@@ -59,8 +59,9 @@ Rotated files are named `<feed>.000001`, `<feed>.000002`, and so on. A
 `<feed>.manifest.json` records each segment's index, first/last sequence,
 record count, byte size, and SHA-256. The manifest and checkpoint files are
 written atomically. If a crash lands between the rename and the manifest write,
-`read()` and `append()` recover the unmanifested segment; `verify()` reports it
-until recovery. `rebuild_manifest()` rebuilds the manifest from disk.
+`read()`/`stats()` and the next rotation recover the unmanifested segment;
+`verify()` reports it until recovery. `rebuild_manifest()` rebuilds the
+manifest from disk.
 
 ### Consumer checkpoints
 
@@ -79,9 +80,10 @@ feed.set_checkpoint("indexer", 42)
 delivery: a crash before the checkpoint write replays the batch, so process
 events idempotently or advance the checkpoint after your own commit.
 
-`follow(consumer, interval=1.0, limit=100, max_polls=None)` yields batches until
-`max_polls` or a `stop()` callable ends it. The CLI exposes a bounded form with
-`--max-polls`.
+`follow(consumer, *, interval=1.0, limit=100, max_batches=None,
+max_polls=None, advance=True, stop=None)` yields batches until `max_batches`,
+`max_polls`, or a `stop()` callable ends it. The CLI exposes a bounded form
+with `--max-polls`.
 
 ### Verify and prune
 

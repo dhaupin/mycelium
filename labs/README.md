@@ -9,7 +9,7 @@ Start here:
 - [`PRD_INDEX.md`](PRD_INDEX.md) - agent entry point: order, gates, first action.
 - [`TASKS.md`](TASKS.md) - live task list, acceptance criteria, handoff notes.
 - [`PRD.md`](PRD.md) - what the store is for, requirements, milestones.
-- [`COREFORGE_MIGRATION.md`](COREFORGE_MIGRATION.md) - active site migration checklist and evidence.
+- [`COREFORGE_MIGRATION.md`](COREFORGE_MIGRATION.md) - completed site migration checklist and evidence.
 - [`PRD_REPO.md`](PRD_REPO.md) - monorepo layout, `web/dist` Pages output, OSS readiness.
 - [`PRD_ENGINE.md`](PRD_ENGINE.md) - shared Python/Node engine architecture and phased plan.
 - [`PRD_RUNTIMES.md`](PRD_RUNTIMES.md) - packaging, local/server/serverless/browser/site operations, and sharding.

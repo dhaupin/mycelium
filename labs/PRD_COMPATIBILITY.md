@@ -351,20 +351,20 @@ The planner must answer:
 
 ## Semantics decisions
 
-| Topic | Decision needed |
+| Topic | Current choice / open point |
 | --- | --- |
-| Types | SQLite-like dynamic types, PostgreSQL-like strict types, or a small fixed set? |
-| NULL | three-valued logic and index behavior |
-| Text | case sensitivity, collation, Unicode normalization |
-| Numbers | integer/float precision and overflow |
-| JSON | path operators and indexing |
-| Time | timestamp type, timezone, formatting |
-| Vector | dimension, metric, normalization, NULL vectors |
-| Transactions | autocommit only, batch transactions, or savepoints |
+| Types | SQLite dynamic affinity plus typed PostgreSQL and MySQL columns; cross-dialect mapping remains open |
+| NULL | SQL three-valued logic; dialect-specific ordering and index behavior |
+| Text | dialect identifier and string rules; SQLite `LIKE` is ASCII case-insensitive; Unicode normalization remains open |
+| Numbers | integer/float subset; overflow boundaries remain open |
+| JSON | JSON1 operators and documented JSON functions are implemented |
+| Time | no dedicated timestamp type yet; timestamps use text |
+| Vector | `VECTOR(dim)` in the catalog; `<->` and `vector_distance` are supported; exact rerank |
+| Transactions | autocommit plus transactions and savepoints on pgwire, MySQL wire, and SQLite; HTTP query stays stateless |
 | Joins | nested loop with a 1,000,000-pair guard; hash and index-aware joins later |
-| Aggregates | exact only, or approximate for large sets |
-| Errors | SQLSTATE-like codes or Mycelium errors |
-| Limits | max query size, max result size, max vector k |
+| Aggregates | exact aggregate subset; approximate aggregates remain open |
+| Errors | SQLSTATE-like codes |
+| Limits | bounded query, result, and vector k limits; see `docs/SQL.md` |
 
 These are product decisions, not parser details. A query that parses but has
 undefined semantics is a bug.
@@ -407,7 +407,8 @@ corpus. Do not let stage 2 delay `pgwire`.
 ## Non-goals
 
 - Full SQL standard compliance.
-- SQLite dialect or file-format work in this PRD; see `PRD_SQLITE.md`.
+- SQLite dialect work in this PRD: it lives in `PRD_SQLITE.md`; SQLite
+  file-format compatibility remains a no-go.
 - Full Supabase platform parity (Auth, RLS, Realtime, Storage) unless stage 2
   explicitly approves it.
 - Full MySQL protocol parity: compression, server-side cursors, long data,
@@ -480,7 +481,9 @@ storage path for HTTP.
 1. ~~Does stage 2 mean PostgREST-style HTTP, Supabase client compatibility, or
    both?~~ Resolved: the PostgREST-style read slice is shipped; Supabase client
    compatibility remains a separate decision.
-2. Are Auth, RLS, Realtime, and Storage out of scope for stage 2?
+2. ~~Are Auth, RLS, Realtime, and Storage out of scope for stage 2?~~
+   Resolved: they are deferred beyond the PostgREST-style read slice and need a
+   separate decision.
 3. Which AWS service is the first real deployment target: Aurora PostgreSQL or
    RDS PostgreSQL?
 4. ~~Which Postgres client is the first certification target: `psql`, a Python
@@ -529,7 +532,8 @@ python -m experiments.sqlite_http_receipt
 # sqlite D1 HTTP: 16/16 passed, 0 failed
 ```
 
-C7c and C8 are closed. Do not advertise MySQL protocol support beyond the
+C7c, C8, and C9 are closed. Do not advertise MySQL protocol support beyond the
 receipts and the tests named in [../docs/SQL.md](../docs/SQL.md). Do not claim
-`UNION`, recursive CTEs, `LATERAL`, `NATURAL` joins, triggers, views, or
-full-text search; they remain out of scope.
+`UNION`, recursive CTEs, `LATERAL`, `NATURAL` joins, PostgreSQL/MySQL triggers
+or views, or full-text search; they remain out of scope. SQLite views and
+single-statement triggers are documented in [PRD_SQLITE.md](PRD_SQLITE.md).

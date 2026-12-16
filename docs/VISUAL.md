@@ -64,8 +64,10 @@ npm run eyes:gate
 ```
 
 `eyes:update` copies candidates into the canon slots and appends one `adopt`
-wave row. The row starts as an unratified proposal. The pinned CI lane is the
-only writer of ratify rows, so a local update never claims official canon.
+wave row. The row starts as an unratified proposal; this repo's CI runs
+`eyes:gate` and `eyes:check`, not `eyestruct ratify`, so a local update never
+claims official canon. Run `eyestruct ratify <base-url>` in the pinned browser
+if you need a ratify row.
 
 To inspect one page without touching the ledger:
 

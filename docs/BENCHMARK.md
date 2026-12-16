@@ -112,9 +112,9 @@ IVF-PQ, and HNSW, and `experiments/baselines_services.py` runs pgvector IVFFlat
 and HNSW plus Qdrant HNSW. All use a disjoint 200-query tuning split and a
 1,000-query evaluation split. The table and negative results are in
 `labs/reports/S2_BASELINES.md` and `/scale`. Both harnesses warm one query;
-Mycelium's lazy cold index build is reported separately as `warmup_ms`. The
-service rows run in local Docker containers; service latency includes localhost
-TCP/HTTP overhead. S5 adds a bounded reliability slice in
+Mycelium reports the first-query `warmup_ms` separately, and an explicit
+warm-index pass as `index_warm_s`. The service rows run in local Docker
+containers; service latency includes localhost TCP/HTTP overhead. S5 adds a bounded reliability slice in
 `labs/reports/S5_RELIABILITY.md`; it is fault injection, fuzz, and a 60 s soak,
 not the 24 h gate. B1 field reports are separate and never a scale claim.
 
@@ -179,11 +179,11 @@ result is 0.994 recall@10, p50 1005 ms, 4.6 GB peak RSS, 1.85 GB snapshot, and
 is in `labs/reports/S3_STREAM.md`. The true SIFT 10M probe is done (T211:
 recall@10 0.990 at nprobe 40, p50 35.33 ms, 5.49 GB RSS;
 `labs/reports/T211_SIFT_10M.md`), and T226 adds the graph and batch results.
-The 24-hour soak gate is tracked by T228 and still needs a durable host. A
-laptop or small VM can run the 60-second soak and small slices, but not the
-10M gate: the non-streaming 1M peak is 10.4 GB, while the streaming 10M
-synthetic build peaked at 4.6 GB with about 1.4 GB per shard worker. Use a
-16-24 GB host with the native wheel for the gate.
+The 24-hour soak gate is tracked by T228; run `49800274737` is in progress on
+GitHub-hosted runners. A laptop or small VM can run the 60-second soak and
+small slices, but not the 10M gate: the non-streaming 1M peak is 10.4 GB, while
+the streaming 10M synthetic build peaked at 4.6 GB with about 1.4 GB per shard
+worker. Use a 16-24 GB host with the native wheel for the gate.
 
 The current native wheel covers Linux x86_64, Linux aarch64, macOS arm64, and
 Windows x86_64. Build from source (`docs/NATIVE.md`) only for older releases or

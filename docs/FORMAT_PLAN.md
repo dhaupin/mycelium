@@ -100,7 +100,8 @@ Directory rules:
 | 5 | `codes` | yes | `count * code_nbytes` raw packed codes |
 | 6 | `lane_spec` | no | canonical JSON `LaneSpec` |
 | 7-255 | reserved | no | must be ignored by a v1 reader |
-| 256+ | application | no | private extensions |
+| 256 | `payload_index` | no | binary `MYPI` payload index state |
+| 257+ | application | no | private extensions |
 
 `record_index` is relative to `key_blob` and `payload_blob`, not to the file.
 The sentinel entry at index `count` gives the end offsets. A zero-record file

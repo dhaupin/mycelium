@@ -9,7 +9,7 @@ is a process Vant starts (or a developer runs beside Vant).
 | mycelium-sidecar | 8765 | compact `MyceliumKV` | Vector index/search for Vant `VectorStorage` | [mycelium-sidecar/README.md](./mycelium-sidecar/README.md) |
 
 The sidecar is stdlib-only apart from the Mycelium packages and NumPy. It binds
-`127.0.0.1` by default and uses a shared token by default, with optional
+`127.0.0.1` by default and supports a shared token or optional
 read/write/admin token roles.
 
 ```bash

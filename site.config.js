@@ -38,7 +38,7 @@ export default {
   author: 'Mycelium contributors',
   license: 'MIT',
   keywords:
-    'vector database, E8, D4, Python, Node, Cloudflare',
+    'vector database, E8, D4, Python, Node, Rust, Cloudflare',
 
   // AI-crawler policy: prestruct writes dist/robots.txt from this block.
   robots: { aeo: { aiBots: 'allow' } },
@@ -145,8 +145,8 @@ export default {
   ],
 
   // --- routes -------------------------------------------------------------
-  // One entry per Route in web/src/AppLayout.jsx; drives the sitemap, the
-  // prerender list, and the per-page meta. `title`/`description` are the
+  // One entry per client route in web/src/pages/routes.jsx; drives the sitemap,
+  // the prerender list, and the per-page meta. `title`/`description` are the
   // canonical per-route meta; the page component may override via usePageMeta.
   routes: [
     {

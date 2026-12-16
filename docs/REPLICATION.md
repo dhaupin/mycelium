@@ -97,8 +97,9 @@ keys before the cursor may intentionally be absent.
 
 `expected_count` and `expected_fit_sha256` abort before writing when the target
 changed since the caller read its stats. They raise `ReplicationConflict`. After
-a full (non-resumed) run, `replicate` also verifies the target count matches the
-source count and reports a concurrent writer instead of claiming success.
+a full, non-resumed run with `delete_missing=True`, `replicate` also verifies
+that the target count matches the source count and reports a concurrent writer
+instead of claiming success.
 
 ## CLI
 
@@ -128,7 +129,8 @@ JSON output includes the same counts as the Python result plus `next_after`.
   streaming replica for millions of keys.
 - There is no consistent cut across concurrent writers. Quiesce the source and
   target before replicating, or accept a best-effort snapshot of each. The
-  count/fit guards catch a changed target before and after a full run, not a
+  guards check the target before writing, and a full non-resumed run with
+  `delete_missing=True` checks the final count; neither closes the window for a
   write that lands between the last batch and the final check.
 - Replication is idempotent for identical inputs but does not preserve vector
   codes byte for byte; the target re-encodes through its configured lane.

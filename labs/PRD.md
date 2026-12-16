@@ -69,8 +69,9 @@ A benchmark winner that degrades the installed path does not become the default.
 - `MyceliumDB`: open, put, get, delete, search, batch writes, filtered counts,
   deletion, payload updates, key ranges, bounded and sharded counts, flush,
   portable export.
-- SQL: read-only and writable PostgreSQL-wire slices, a planner, `EXPLAIN`, and
-  a JSON HTTP API with scoped bearer keys.
+- SQL: PostgreSQL `pgwire`, MySQL wire, SQLite/D1 HTTP, an embedded SQLite
+  connector, a shared planner, `EXPLAIN`, a PostgREST-style read slice, and a
+  JSON HTTP API with scoped bearer keys.
 - `MYCS3` and `MYCS4`: checksummed portable snapshots; `MYCS4` adds a section
   directory, per-section CRC-32, range reads, and an optional codec descriptor.
 - Branches, managed backups, explicit transactions, local and HTTP
@@ -267,10 +268,10 @@ Acceptance for the first slice:
 - Python and the edge validator compute the same canonical hash and lane id;
 - tests cover the gate in Python, the CLI, and Node.
 
-The local lane catalog is shipped: `lane-add`, `lane-list`, `lane-show`,
-`lane-release`, and `lane-recommend` operate on `private/` and `public/` roots
-(see `labs/USER_FLOWS.md` and `docs/LANES.md`). It stays data-only and adds no
-paid private path.
+The local lane catalog is shipped: `lane-add`, `lane-list`, `lane-show`, and
+`lane-release` operate on `private/` and `public/` roots; `lane-recommend`
+selects from measured Pareto data (see `labs/USER_FLOWS.md` and
+`docs/LANES.md`). It stays data-only and adds no paid private path.
 
 ## Community dogfood
 

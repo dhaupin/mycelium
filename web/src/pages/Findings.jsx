@@ -8,11 +8,12 @@ const intersections = [
 ]
 
 const roadmap = [
-  ['D4 / 24-cell vector quantization', 'D4 is the densest lattice in 4D and the 24-cell is its Voronoi cell. Quantize keys to D4, decode nearest neighbours exactly.'],
-  ['Validate the 3D/4D cut-and-project', 'Fix the window/density and check against known icosahedral diffraction peaks.'],
+  ['Validate the 3D/4D cut-and-project', 'Fix the window and density, then check the point set against known icosahedral diffraction peaks.'],
+  ['Exceptional polytopes from deeper intersections', 'Intersect three or more duoprisms, or use {3}x{3}, {4}x{4}, {3}x{5}, and look for the 24-cell, 120-cell, or 600-cell.'],
+  ['Algebraic field', 'Determine the exact ring for the {5}x{12} intersection vertices and whether it supports a useful multiplication.'],
+  ['Classify the generic 240-vertex polytopes', 'Check whether any are uniform; compute f-vectors and compare against the uniform polychora tables.'],
   ['Parameter sweeps', 'Vary p, q, radii, and rotations; score candidates on symmetry, volume ratio, vertex count, and computation cost.'],
-  ['Find the exceptional polytopes', 'Intersect three or more duoprisms and look for the 24-cell, 120-cell, or 600-cell.'],
-  ['Define an operation', 'A real vector successor needs an algebra or algorithm that beats vector math. Quaternion multiplication and D4 decoding are the two candidates.'],
+  ['Define an operation', 'A real successor to vectors needs an algebraic or algorithmic win. Quaternion multiplication and exact D4 decoding are the two candidates.'],
 ]
 
 export default function Findings() {

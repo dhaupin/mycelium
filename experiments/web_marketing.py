@@ -129,9 +129,10 @@ all use one command and a durable receipt. Opt in to data-only lane solves
 while you test if you want to contribute to the frontier.</p>
 <p><a class="btn" href="https://docs.creadev.org/mycelium/audit">Open the community audit ladder</a></p>
 
-<h2>Proof, not vibes</h2>
+<h2>Measured holdout</h2>
 <p class="lead">The public holdout is 20 Newsgroups LSA. Recall is against exact
-brute force, not a synthetic self-hit.</p>
+brute force, not a synthetic self-hit. These are lane receipts on one corpus,
+not universal ranking claims.</p>
 <table class="proof-table">
 <tr><th>lane</th><th>bytes / 64D vector</th><th>real holdout recall@10</th><th>role</th></tr>
 <tr><td><code>packed-d4</code> 6-bit</td><td>48 B</td><td>92.9%</td><td>smallest code</td></tr>
@@ -151,9 +152,10 @@ brute force, not a synthetic self-hit.</p>
       <li>One-writer local DB with WAL, close-on-context, and checksums.</li>
       <li>Local 4-shard fanout and a bounded browser lab.</li>
       <li>Registry installs on npm, PyPI, and crates.io.</li>
-      <li>HTTP JSON API, PostgreSQL-wire SQL, branches, backups, transactions,
+      <li>HTTP JSON API, SQL surfaces, branches, backups, transactions,
       replication, and vector shards.</li>
-      <li>Version-gated release lane with npm and PyPI provenance.</li>
+      <li>Version-gated release lane with provenance on npm and both PyPI
+      projects.</li>
     </ul>
   </div>
   <div class="panel">
@@ -163,7 +165,7 @@ brute force, not a synthetic self-hit.</p>
       replication and an HTTP target exist, but they are not a cluster.</li>
       <li>Online shard rebalancing and a managed control plane.</li>
       <li>Universal ranking or competitor-parity claims beyond the recorded
-      S2/S5 slices. The frontier is corpus-specific.</li>
+      S2/S3 slices. The frontier is corpus-specific.</li>
     </ul>
   </div>
 </div>
@@ -436,7 +438,8 @@ before a result is reported.</p>
 <tr><td><code>5</code></td><td>integrity or verification failure</td></tr>
 </table>
 <p>Errors are machine-readable and include a remediation hint where the
-command can offer one. A missing key is not a crash.</p>
+command can offer one. A missing key is not a crash. The Python CLI uses
+these codes; the Node CLI uses 0, 2, 3, and 5.</p>
 
 <h2>Stable identifiers</h2>
 <ul>
@@ -455,7 +458,8 @@ command can offer one. A missing key is not a crash.</p>
   <li>No network access in the local DB path.</li>
   <li>One writer per path; a second writer fails closed.</li>
   <li>Close flushes pending WAL; reopen replays it.</li>
-  <li>Exports are checksummed and verified before success is reported.</li>
+  <li>Exports are checksummed; run <code>verify</code> on the file before you
+  rely on it.</li>
 </ul>
 <p>The opt-in audit runner follows the same rule: no background upload, no
 network in the local path, and a receipt for every run.</p>
@@ -570,8 +574,8 @@ versions. The links below go to the live projects.</p>
 </div>
 
 <h2>Release ledger</h2>
-<p>The generated release ledger reads versions and provenance from the public
-registries. Historical notes stay in
+<p>The generated release ledger reads versions and publish status from the
+public registries; its notes come from
 <a href="https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 
 <h2>Verify a release</h2>

@@ -13,10 +13,10 @@ active SQLite/D1 lane with an in-process `sql.embedded` connector and
 writable `ATTACH DATABASE`. The server
 speaks PostgreSQL protocol v3 and MySQL protocol 4.1 and executes a
 deliberately small SELECT subset with joins, derived tables, CTEs, and
-scalar/IN/EXISTS subqueries. Writes stay
-single-table over one Mycelium collection. It is not a general PostgreSQL or
-MySQL server and does not claim compatibility beyond the messages, grammar, and
-queries listed here.
+scalar/IN/EXISTS subqueries. Each write statement targets one table; SQLite
+snapshots can hold multiple tables, and writable `ATTACH DATABASE` adds
+attached snapshots. It is not a general PostgreSQL or MySQL server and does not
+claim compatibility beyond the messages, grammar, and queries listed here.
 
 The decision record is [labs/PRD_COMPATIBILITY.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_COMPATIBILITY.md):
 PostgreSQL plus `pgwire` is stage 1; a Supabase-style HTTP API is stage 2;

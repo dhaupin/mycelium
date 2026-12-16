@@ -124,8 +124,11 @@ snapshot = RemoteSnapshot.open(
 ```
 
 Node passes the same option: `RemoteMycs4.open(url, { token: 'reader-token' })`.
-An explicit `Authorization` header wins over `token`. `VectorShardedRemote.open`
-uses the token for the shard manifest and every shard read.
+An explicit `Authorization` header wins over `token`. Node's
+`VectorShardedRemote.open(base, options)` uses the same token or headers for the
+shard manifest and every shard read. Python's
+`VectorShardedRemote.open(directory, base_url)` reads the manifest from the
+local `directory` and currently has no token option for remote shard reads.
 
 ## CLI
 

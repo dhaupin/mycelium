@@ -11,7 +11,7 @@
     {
       "id": "attach-database",
       "status": "done",
-      "reason": "ATTACH DATABASE opens another Mycelium snapshot read-only under a schema name. Schema-qualified SELECTs, joins, sqlite_master, table_info, database_list, and DETACH work; writes to attached schemas are rejected. It never opens a .sqlite/.sqlite3 file.",
+      "reason": "ATTACH DATABASE opens another Mycelium snapshot under a schema name. Schema-qualified SELECTs, joins, sqlite_master, table_info, database_list, and DETACH work; SQ19 also allows attached DML/DDL on writable snapshots. It never opens a .sqlite/.sqlite3 file.",
       "sql": "ATTACH DATABASE 'other.npz' AS other"
     },
     {

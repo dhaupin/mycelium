@@ -2,7 +2,7 @@
 permalink: succession
 layout: default
 title: "Storage succession"
-description: "Status: proven locally (T54) and on two real corpora (T54b), 2026-12-09 Scope: one local writer, local readers, no network or distributed claims."
+description: "How storage succession preserves keys and payloads across codec, shard, and portable-format changes, with rollback and tamper checks."
 ---
 
 # Storage succession

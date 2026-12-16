@@ -37,7 +37,7 @@ Every record uses the envelope `mycelium-community-record@1`:
 | Field | Meaning |
 | --- | --- |
 | `schema` | `mycelium-community-record@1` |
-| `type` | `store`, `role`, `observer`, `proposal`, `ballot`, `roster`, `vote`, `decision`, `signoff`, `tally`, `quorum`, `authority`, `evidence`, `submission`, or `receipt` |
+| `type` | `store`, `role`, `observer`, `proposal`, `ballot`, `roster`, `vote`, `conflict_of_interest`, `decision`, `signoff`, `tally`, `quorum`, `authority`, `evidence`, `submission`, or `receipt` |
 | `id` | stable id within the type |
 | `status` | current state |
 | `source` | repository path the record came from |
@@ -57,18 +57,21 @@ the maintainer decision and its basis.
 
 ## Fail-closed path
 
-The browser reader (`web/public/js/community-reader.mjs`) checks, in order:
+The browser reader (`web/public/js/community-reader.mjs`) checks:
 
-1. the pointer schema and the snapshot SHA-256, byte count, and record count;
-2. the `MYCS3` magic and internal SHA-256 checksum;
-3. the snapshot format and version;
-4. `lane_visibility == "public"`;
-5. the key and payload counts;
-6. every record envelope and its `type` and `id`.
+1. the pointer schema;
+2. the `MYCS3` magic and the snapshot SHA-256 against the pointer;
+3. the internal `MYCS3` length fields and SHA-256 checksum;
+4. the snapshot format and version;
+5. a valid `lane_visibility` (`public` or `private`);
+6. the key and payload counts and the pointer record count;
+7. every record envelope and its `type` and `id`.
 
-A stale pointer, tampered byte, unknown schema, non-public lane, or malformed
-record fails closed. The page shows no records. The generator also runs a byte
-flip and a stale-pointer check and writes both results into the receipt.
+A stale pointer, tampered byte, unknown schema, invalid `lane_visibility`, or
+malformed record fails closed. The page shows no records. The generator rejects
+a non-public snapshot before publishing; the committed snapshot is public. The
+generator also runs a byte flip and a stale-pointer check and writes both
+results into the receipt.
 
 ## T42 and T52
 

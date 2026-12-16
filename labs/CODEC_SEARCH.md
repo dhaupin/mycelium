@@ -76,8 +76,12 @@ bad under exact search. But they should not be fused in the spec: a user may wan
 the same E8 codec with flat, IVF, or exact search. The default profile can bundle
 both; advanced users can swap the search half without changing stored bytes.
 
-The leaderboard should therefore publish profiles, not just codecs. The simplest
-user experience is:
+The leaderboard should therefore publish profiles, not just codecs. The current
+CLI exposes `mycelium lane-list`, `lane-show`, `lane-add`, `lane-release`, and
+`lane-recommend`; sweeps and submission checks run through
+`python -m experiments.lane_sweep` and
+`python -m experiments.lane_submit --result <result.json>`. A simpler target UX
+would add:
 
 ```text
 mycelium lane list
@@ -102,7 +106,8 @@ Promotion requires:
 - fixed-corpus scores with the corpus hash and code version;
 - a reproducible command, not a screenshot;
 - a holdout or hidden validation set to reduce overfitting;
-- community review and maintainer sign-off;
+- review and maintainer sign-off through the recorded community-vote or
+  maintainer-decision path (ADR-63);
 - a release that pins the new default while keeping old lanes readable.
 
 “Move the system to the Pareto frontier by default” means the **next release**
@@ -249,9 +254,9 @@ canonicalized and deduplicated.
 
 The SETI/amino-folding analogy works if candidates are **data-only**:
 
-- contributors run a signed worker with a fixed corpus
-- they submit JSON results, not arbitrary executables
-- the server re-runs or verifies the winning candidates
+- contributors run a local worker on a fixed corpus
+- they submit data-only JSON receipts, not arbitrary executables
+- a trusted job re-runs or verifies the winning candidates
 - a leaderboard shows the Pareto frontier
 - a visualizer projects lattice points and residuals so the search is legible
 
@@ -288,6 +293,7 @@ the kernels we already trust are on the Pareto frontier?"
 
 - Are rotations/permutations of E8 genuinely different lanes or one lane?
 - Can 12-5 duoprism blocks mix cleanly with E8/D4 blocks at fixed code width?
-- Should the search index be part of the lane or a separate axis?
+- How should a query planner choose a runtime index while `SearchSpec` remains
+  part of the lane identity?
 - How much fit cost is acceptable for a static snapshot versus a live write path?
 - What is the smallest corpus that predicts full-corpus ranking?

@@ -9,7 +9,7 @@ description: "The lane migration note: a plan for moving collections between cod
 
 This is a plan, not an executed default change. The default remains
 `e8.v1.d64.b8.q6.r5` (6+5). The T225 maintainer decision keeps it; no community
-vote was opened, and this migration is not authorized.
+ballot was opened, and this migration is not authorized.
 
 ## Rule
 

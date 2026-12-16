@@ -24,7 +24,7 @@ const site = {
   "npm": "https://www.npmjs.com/package/mycelium-db",
   "author": "Mycelium contributors",
   "license": "MIT",
-  "keywords": "vector database, E8, D4, Python, Node, Cloudflare",
+  "keywords": "vector database, E8, D4, Python, Node, Rust, Cloudflare",
   "robots": {
     "aeo": {
       "aiBots": "allow"

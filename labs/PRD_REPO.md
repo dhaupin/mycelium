@@ -220,7 +220,7 @@ Chosen distribution names:
 | PyPI | `mycelium-db` | `mycelium` |
 | PyPI | `mycelium-db-native` | `mycelium_core` (optional) |
 | npm | `mycelium-db` | `mycelium-db` |
-| crates.io | `mycelium-db`, `mycelium-sql`, `mycelium-pgwire` | crate names; `mycelium-core` is taken |
+| crates.io | `mycelium-db` live; `mycelium-sql`, `mycelium-pgwire` planned | crate names; `mycelium-core` is taken |
 
 Do not publish under `mycelium` on PyPI or npm. Both are already taken.
 `mycelium-db` is live on npm, PyPI, and crates.io, and `mycelium-db-native` is
@@ -320,12 +320,14 @@ is a map, not a checklist for one commit.
 
 ## Open questions
 
-1. Keep Python at root, or move to `python/` now?
+1. ~~Keep Python at root, or move to `python/` now?~~ Resolved for now: keep
+   `mycelium/` at the repo root; revisit after the Node workspace.
 2. Does the site generator move to `web/build.py`, or stay in `experiments/`?
 3. Extract Node packages now, or at engine Phase 4?
 4. Does `sql/` hold corpora only, or also dialect docs?
 5. npm workspaces or a single root package for now?
-6. Is there a separate docs site, or does `docs/` stay Markdown in-repo?
+6. ~~Is there a separate docs site, or does `docs/` stay Markdown in-repo?~~
+   Resolved: `docs/` Markdown deploys to `https://docs.creadev.org/mycelium`.
 7. Which packstruct packages (`crashtest`, `eyestruct`, `govstruct`,
    `poststruct`) become required release gates, and when?
 

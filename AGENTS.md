@@ -150,9 +150,9 @@ The active split is one integration lane and one hypha lane:
 | Integration | `staging` | direction, shared docs, review, tests, merges, release sync | direct; fast-forward `main` only at a gate |
 | Hypha | `hypha/<topic>` | one bounded task from its launch prompt and its feature files | PR base `staging`; squash merge; never merges itself |
 
-The current hypha branch name is `hypha-linux-aarch64-wheel` (S3E). The remote
-`hypha` ref is stale and still blocks `hypha/<topic>`; do not create that form
-until it is removed. Use `hypha-<topic>` in the meantime.
+The earlier hypha branch name is `hypha-linux-aarch64-wheel` (S3E). Check for
+a stale remote `hypha` ref before creating `hypha/<topic>`; use
+`hypha-<topic>` in the meantime.
 
 Rules:
 
@@ -199,7 +199,7 @@ srv/                      /srv contract + optional Julia sidecar
 experiments/              reproducible benchmarks + legacy site builder
 scripts/ops/              community audit runner + local soak/scale wrappers
 integrations/vant/        Node/Vant connector and demos
-sql/corpus/postgres/      committed PostgreSQL dialect corpus
+sql/corpus/              committed PostgreSQL, MySQL, and SQLite corpora
 site.config.js            site identity, routes, theme, docs URL
 web/src/                  React pages and shell components
 web/public/               static inputs, data, headers, redirects
@@ -325,7 +325,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   symlinked backup/branch/lane manifests and branch `HEAD`, turns search-budget,
   SQL/planner, CLI-vector, timeout, and fit-threshold numeric overflow into
   validation errors, and validates canonical JSON keys before sorting. Gates:
-  996 Python, 247 Node, 16 Rust, `cargo audit` clean.
+  the Python suite with and without the native wheel, Node tests, the Rust
+  workspace tests, and `cargo audit`.
 - Community audit ladder: `scripts/ops/audit.py` wraps the S0 scale and S5
   soak harnesses. Work defaults to `~/.local/share/mycelium/audit`; raw
   receipts get a `mycelium-audit@1` host envelope. `sift100k` uses the first
@@ -356,7 +357,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   the parent's native Rayon pool. Workers disable native by default;
   `--native-in-workers` opts in. Four 1M workers share ~1.33 GB PSS.
 - T139: `experiments/durability_drill.py` passes three 1M SIGKILL/replay/
-  reader cycles. The 24-hour soak still needs a durable host.
+  reader cycles. The 24-hour soak is in progress as T228 (`49800274737`).
 - T140: `tests/test_format_freeze.py` pins MYCS1/2/3/4, MYCD1/2/3, snapshot
   meta v1, and the default packed-E8/D4 descriptor digests. Report:
   `labs/reports/T140_FORMAT_FREEZE.md`.
@@ -377,9 +378,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `.github/workflows/docs-deploy.yml` at `https://docs.creadev.org/mycelium`;
   `staging-ff-sync.yml` keeps `staging` a fast-forward mirror. ADR-56.
   Preview: D4, duoprism, Penrose, and research render; build 27/27; the site
-  doctor gates pass; current full suite is 996 Python with the native wheel,
-  247 Node, and 16 Rust; CI also runs the pure-Python path; geometry tests
-  15/15.
+  doctor gates pass; at that cutover the full suite was 996 Python with the
+  native wheel, 247 Node, and 16 Rust; CI also runs the pure-Python path;
+  geometry tests 15/15.
 
 - T156 (2026-12-13): `/releases` is generated from `CHANGELOG.md` and the npm,
   PyPI, native PyPI, and crates.io APIs by
@@ -449,8 +450,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   and installs all four native wheels (Linux x86_64, Linux aarch64, macOS
   arm64, Windows x86_64) and publishes nothing. The current release carries all
   four wheels. The GitHub environments `npm`, `pypi`, and `crates-io` exist and
-  the publish jobs use them; the Trusted Publishers must point at `publish.yml`
-  before the next tag.
+  the publish jobs use them; the Trusted Publishers point at `publish.yml`;
+  confirm before the next tag.
   `python scripts/check_published.py` compares all four public projects with
   the local version. First-upload checklist: `labs/reports/first-publish.md`.
 - `npm pack` ships 16 files (library + CLI + shared codec + README/LICENSE);
@@ -1062,7 +1063,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - S5: `experiments/reliability.py` is the bounded slice. 11/11 fault
   scenarios, 600 fuzz cases, and a 60 s soak passed with 0 errors; report is
   `labs/reports/S5_RELIABILITY.md`, raw `labs/data/s5_reliability.json`. The
-  24 h soak, power-loss, disk-full, and concurrent-reader cases remain.
+  24 h soak is in progress as T228; power-loss, disk-full, and concurrent-reader
+  cases remain.
   A bit-flipped compressed `.npz` leaked `zlib.error`; `_open_snapshot` now
   wraps it as `ValueError` (T60). The old fuzz run opened 181/200 mutated
   `MYCW1` WALs with at least one record; T126 adds per-frame CRC-32 in
@@ -1097,10 +1099,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   accumulated to 8.6 GB in one process; each worker now peaks near 1.4 GB.
   `--resume` skips completed shards and removes a partial `.myc`/`.wal`/`.lock`.
   Report: `labs/reports/S3_10M_NATIVE.md`; receipt: `labs/data/stream_10m.json`.
-- The SIFT1M 10M corpus, durable-host run, and 24-hour soak still need a host.
-  The measured 1M peak is 10.4 GB, so a phone is suitable only for the
-  60-second soak and small slices, not the gates. Use the native wheel for a
-  practical 10M build.
+- The true SIFT 10M probe is done (T211), and the 10M synthetic and SIFT 1M
+  receipts exist. The 24-hour soak is in progress as T228. The measured 1M
+  peak is 10.4 GB, so a phone is suitable only for the 60-second soak and small
+  slices, not the gates. Use the native wheel for a practical 10M build.
 - Tests after this batch: 888 Python, 246 Node; docs link check 144 files, 0
   missing.
 
@@ -1387,7 +1389,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_engine.py`, `tests/test_sql_pgwire.py`,
   `tests/test_transactions.py`, `tests/test_http_api.py`; report:
   `labs/reports/T178_SQL_TRANSACTIONS.md`.
-- T179: the PostgreSQL corpus is `sql/corpus/postgres/corpus.json` (36 cases at T179; now 83).
+- T179: the PostgreSQL corpus is `sql/corpus/postgres/corpus.json` (36 cases at T179; now 84).
   Run `python -m experiments.sql_corpus`; it writes
   `labs/data/sql_corpus_receipt.json`. The dev extra includes `pg8000`, and
   `tests/test_pgwire_pg8000.py` certifies a real Python driver over pgwire.

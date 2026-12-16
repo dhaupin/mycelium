@@ -9,7 +9,7 @@ the last deployed build until the next Pages deploy.
 This is the working checklist for replacing the Python-generated
 `web/dist/` site with the coreforge React shell and Jekyll docs rig. It records
 the steps that are easy to lose across sessions; `labs/TASKS.md` carries the
-current handoff and `labs/DECISIONS.md` will carry the superseding ADR.
+current handoff and `labs/DECISIONS.md` records the superseding ADR (ADR-56).
 
 ## Why
 
@@ -151,16 +151,16 @@ experiments/              generators, benchmarks, legacy builder only
   `description`; descriptions 70-165 characters.
 - [x] Convert all 80 relative docs links to `/mycelium/<permalink>`; convert
   links outside `docs/` to GitHub URLs.
-- [x] Add `docs/_data/nav.yml`, `docs/index.md`, and a five-group structure.
+- [x] Add `docs/_data/nav.yml`, `docs/index.md`, and a seven-group structure.
 - [x] Fix the 15 em/en dashes; `DOCS STYLE` passes with no fence, heading, or
   whitespace findings.
 - [x] Verified the docs path is inherited from the user-site custom domain;
   no per-repo `docs/CNAME` is needed for `/mycelium`. DNS is documented in
   `DEPLOY.md`.
 - [x] Update `scripts/check_docs.py` for the docs baseurl.
-- [ ] Verify Pagefind search under `/mycelium`.
-- [ ] Verify the existing `docs` CNAME and GitHub Pages custom domain, then
-  enable HTTPS after the first docs deployment.
+- [x] Verify Pagefind search under `/mycelium` (cutover evidence).
+- [x] Verify the docs custom domain and HTTPS at `docs.creadev.org/mycelium`;
+  `DEPLOY.md` records the GitHub Pages settings.
 
 ### 7. Compatibility and security
 

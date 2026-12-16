@@ -58,9 +58,9 @@ Loopback-only, token-checked when `MYCELIUM_SIDECAR_TOKEN` is set.
 | `POST /put` | `{"id","vector","text?","metadata?"}` | `{"ok":true,"count":N}` |
 | `POST /write-batch` | `{"ops":[{"op":"put",...},{"op":"delete","id"}]}` | `{"ok":true,"written":N,"deleted":N,"count":N}` |
 | `POST /compare-and-set` | `{"id","vector","expected":"<absent>" or {text,metadata}}` | `{"ok":true,"applied":true,"current":{...}}` |
-| `POST /update` | `{"id","vector?","payload?","merge_payload?"}` | `{"ok":true,"count":N}` |
+| `POST /update` | `{"id","vector?","payload?","merge_payload?"}` | `{"ok":<bool>,"count":N}` |
 | `POST /delete-prefix` | `{"prefix":"doc-"}` | `{"ok":true,"deleted":N}` |
-| `POST /search` | `{"vector":[...],"top_k":5,"where?":{},"prefix?":"...","explain?":false}` | `{"ok":true,"top_k":5,"results":[...],"plan?":{"mode":"index","indexed":true,"candidate_count":N}}` |
+| `POST /search` | `{"vector":[...],"top_k":5,"where?":{},"prefix?":"...","after?":null,"before?":null,"explain?":false}` | `{"ok":true,"top_k":5,"results":[...],"candidates":N,"searched":N,"plan?":{"mode":"index","indexed":true,"candidate_count":N}}` |
 | `POST /delete` | `{"id":"..."}` | `{"ok":true,"deleted":true}` |
 | `POST /delete-many` | `{"ids":[...]}` | `{"ok":true,"deleted":N,"missing":[...]}` |
 | `POST /delete-where` | `{"where?":{},"prefix?":"..."}` | `{"ok":true,"deleted":N}` |
@@ -138,7 +138,7 @@ falls back to exact vectors.
 
 ## Portable snapshot (T18-T20)
 
-The compact index exports to a `MYCS1` file so Node can read and search it
+The compact index exports to a `MYCS3` file so Node can read and search it
 without the sidecar. The export is a one-time Python step; the read path is
 Python-free.
 
@@ -422,7 +422,7 @@ covered by `node --test tests/db_cli_node.test.mjs`.
 
 ## Install into Vant
 
-Copy the JS files into Vant:
+If you cannot use the npm package, copy the JS files into Vant:
 
 ```text
 lib/connectors/mycelium.js

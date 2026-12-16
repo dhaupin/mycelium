@@ -31,11 +31,12 @@ reading `labs/`.
 What they see:
 
 - Python and Node APIs
-- `MyceliumKV` / `MyceliumDB` and the portable `MYCS3` format
+- `MyceliumKV` / `MyceliumDB` and the portable `MYCS3`/`MYCS4` formats
 - a lane workflow: sweep, inspect, and submit through
   `python -m experiments.lane_sweep`, `lane_worker`, and `lane_submit`; the
-  local catalog uses `lane-add`, `lane-list`, `lane-show`, `lane-release`, and
-  `lane-recommend`. A single `mycelium lane` parent command is not implemented
+  local catalog uses `lane-add`, `lane-list`, `lane-show`, and `lane-release`,
+  and `lane-recommend` selects from measured Pareto data. A single
+  `mycelium lane` parent command is not implemented
 - `--lane-visibility private` plus a per-export `--release-lane`
 - reproducible JSON reports and Pareto output
 - explicit failure modes: unknown codec, corrupt delta, dimension mismatch

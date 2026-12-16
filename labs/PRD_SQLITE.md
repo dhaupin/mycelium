@@ -131,11 +131,14 @@ D1 HTTP.
 
 ### Done in SQ11
 
-- `ATTACH DATABASE` opens another Mycelium snapshot read-only under a schema
-  name; `DETACH DATABASE` releases it.
+- `ATTACH DATABASE` opens another Mycelium snapshot under a schema name;
+  `DETACH DATABASE` releases it. SQ11 started read-only; SQ19 adds attached DML
+  and DDL.
 - Schema-qualified `SELECT`, joins, `sqlite_master`, `PRAGMA table_info`, and
   `PRAGMA database_list` work across the main and attached snapshots.
-- Writes and DDL against an attached schema are rejected with `0A000`.
+- Attached writes are rejected inside a transaction, attached views and
+  triggers fail closed with `0A000`, and a statement may touch only one
+  database.
 - The path must be a Mycelium snapshot. `.sqlite` / `.sqlite3` paths and the
   primary database path are rejected; D1 and HTTP query endpoints reject
   `ATTACH`.
@@ -159,9 +162,10 @@ D1 HTTP.
   `foreign_key_check` are implemented. `INSERT`, `UPDATE`, and `DELETE` enforce
   single-column foreign keys with `NO ACTION`, `RESTRICT`, `CASCADE`, `SET NULL`,
   and `SET DEFAULT`; SQ20 adds composite keys.
-- Schema version 3 stores multiple tables in one snapshot using per-table key
-  prefixes and optional `key_columns`. Existing `documents` keys stay
-  unprefixed; vectorless relational tables are allowed; v1/v2 schemas load.
+- Schema version 2 stores multiple tables in one snapshot using per-table key
+  prefixes; version 3 adds `key_columns` for composite keys. Existing
+  `documents` keys stay unprefixed; vectorless relational tables are allowed;
+  v1/v2 schemas load.
 
 ### Active build
 
@@ -216,7 +220,7 @@ KV, filters, vector search, snapshot
 | SQ8 | Views | SQ7 | done: read-only `CREATE VIEW` / `DROP VIEW`, optional column aliases, nested views, `sqlite_master` rows, durable schema storage, circular-view guard; `tests/test_sqlite_views.py`; report `labs/reports/SQ8_SQLITE_VIEWS.md` |
 | SQ9 | Triggers | SQ8 | done: single-statement `BEFORE` / `AFTER` `INSERT`/`UPDATE`/`DELETE` triggers, `WHEN`, `NEW`/`OLD`, `DROP TRIGGER`, `sqlite_master` rows, durable storage, self-recursion suppression; `tests/test_sqlite_triggers.py`; report `labs/reports/SQ9_SQLITE_TRIGGERS.md` |
 | SQ10 | In-process embedded connector | SQ9 | done: `sql.embedded` over `MyceliumDB` + `Catalog` + `Engine`; `execute`/`query`, explicit transactions, context-managed close, read-only mode, one-writer lock, no HTTP, no SQLite file format; `tests/test_sql_embedded.py`; report `labs/reports/SQ10_SQL_EMBEDDED.md` |
-| SQ11 | `ATTACH DATABASE` | SQ10 | done: read-only attached Mycelium snapshots, schema-qualified reads and joins, `DETACH`, attached `sqlite_master`/`PRAGMA`; writes rejected; `tests/test_sqlite_attach.py`; report `labs/reports/SQ11_ATTACH_DATABASE.md` |
+| SQ11 | `ATTACH DATABASE` | SQ10 | done: read-only attached Mycelium snapshots, schema-qualified reads and joins, `DETACH`, attached `sqlite_master`/`PRAGMA`; SQ19 extends attached snapshots to writable DML/DDL; `tests/test_sqlite_attach.py`; report `labs/reports/SQ11_ATTACH_DATABASE.md` |
 | SQ12 | Documented `PRAGMA` setters | SQ11 | done: persisted `user_version`, `application_id`, and `journal_mode` in `<database>.pragma.json`; connection-local `synchronous` and `foreign_keys`; validation, read-only/transaction/attached rejection; `tests/test_sqlite_pragmas.py`; report `labs/reports/SQ12_PRAGMA_SETTERS.md` |
 | SQ13 | `synchronous` fsync policy | SQ12 | done: 0/1/2/3 map to `store.fsync`, `OFF` requires the unsafe opt-in, `NORMAL` is conservative; `tests/test_sqlite_pragmas.py` |
 | SQ14 | `journal_mode` storage policy | SQ13 | done: WAL append/replay versus snapshot-on-write; `delete`/`memory`/`off` remove the WAL, `truncate`/`persist` leave a zero-byte marker; persisted and reapplied; `tests/test_sqlite_pragmas.py` |
@@ -274,7 +278,8 @@ KV, filters, vector search, snapshot
 
 ## Open questions
 
-1. Is D1 compatibility required for the first SQLite release, or is local first?
+1. ~~Is D1 compatibility required for the first SQLite release, or is local
+   first?~~ Resolved: both shipped; D1 HTTP and `sql.embedded` are live.
 2. ~~Do we support `rowid` only for single-column primary keys?~~ Resolved:
    `rowid` displays the first primary-key component for a composite key. It is
    a display alias, not a second hidden rowid.
@@ -285,7 +290,9 @@ KV, filters, vector search, snapshot
    `ON UPDATE` actions; SQ21 adds REPLACE parent actions and
    `legacy_alter_table`; SQ22 adds table/column rename and
    `recursive_triggers`.
-4. Do we expose a SQLite-like embedded API, or only SQL text?
+4. ~~Do we expose a SQLite-like embedded API, or only SQL text?~~ Resolved:
+   `sql.embedded` exposes SQL text in process; no separate SQLite-like native
+   API is planned.
 5. ~~Is `ON CONFLICT` enough, or is `INSERT OR REPLACE` required?~~ Resolved:
    both are supported; `INSERT OR IGNORE` is also mapped.
 6. ~~Do we need dynamic type affinity in v1?~~ Resolved: yes; SQ5 implements
@@ -303,9 +310,9 @@ KV, filters, vector search, snapshot
   shared `DROP INDEX` and `ALTER TABLE ... DROP COLUMN`. SQLite keeps the same
   behavior and corpus coverage.
 - Do not add SQLite syntax to the PostgreSQL or MySQL dialect adapters. The
-  SQLite-only `INSERT OR ...`, `ON CONFLICT`, `CREATE TABLE`, `PRIMARY KEY
-  (a, b)`, and composite `FOREIGN KEY (a, b)` forms live behind the `sqlite`
-  dialect.
+  `INSERT OR ...` forms, composite `PRIMARY KEY (a, b)`, and composite
+  `FOREIGN KEY (a, b)` forms live behind the `sqlite` dialect; shared DDL and
+  upsert behavior stays behind the dialect adapters.
 - Composite keys use `\x1e` plus a compact typed JSON array; do not replace it
   with a delimiter-joined string. Existing single-key storage keys must stay
   byte-identical.

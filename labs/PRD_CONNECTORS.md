@@ -225,6 +225,7 @@ mycelium_ext/
       __init__.py         # SQL_ADAPTERS, aliases, get_sql_adapter
       base.py             # SqlAdapter(Adapter) + Dialect
       dialect.py          # SQL dialect capability table
+      errors.py           # SQL error helpers
       types.py            # SQL value and PostgreSQL OID types
       parser.py           # shared SQL grammar
       planner.py          # shared SQL planner
@@ -240,6 +241,8 @@ mycelium_ext/
     base.py               # Connector, Principal, Binding, Session, ConnectorSpec
     values.py             # JSON-safe helpers shared by HTTP connectors
     http_api.py           # adapter-agnostic HTTP API connector
+    http_api_server.py    # stage-2 JSON HTTP server
+    http_replicas.py      # read-only HTTP replica cluster
     sql/
       __init__.py         # SQL_CONNECTORS, aliases
       base.py             # SchemaBinding
@@ -247,7 +250,8 @@ mycelium_ext/
       pgwire_server.py    # PostgreSQL packet implementation
       mysql_wire.py       # MySqlWireConnector + MySqlServer export
       mysql_wire_server.py # MySQL packet implementation
-      d1_http.py
+      d1_http.py          # D1-style HTTP connector
+      embedded.py         # in-process SQLite-dialect connector
       __main__.py         # python -m mycelium_ext.connectors.sql
   srv/
     __init__.py

@@ -242,8 +242,8 @@ DESCRIPTIONS = {
     "developer": "Use the Python and Node APIs, choose a codec lane, prove it on your corpus, and ship checksummed MYCS3 snapshots.",
     "agent": "Stable JSON commands, explicit exit codes, and checksummed snapshots make mycelium-db safe to plan, execute, and verify.",
     "research": "The geometry behind mycelium: Penrose tilings, duoprisms, the 600-cell, D4/E8 lattices, and the findings that survived.",
-    "penrose": "An exact Penrose tiling generated from de Bruijn's pentagrid: five-fold symmetry, golden-ratio edges, and no repeats.",
-    "duoprism": "Interactive 4D duoprism viewers: the {5}x{12} at three rotations, with the vertex intersection each one shares with the 600-cell.",
+    "penrose": "An exact Penrose tiling generated from de Bruijn's pentagrid: five-fold symmetry, a thick/thin ratio near the golden ratio, and no repeats.",
+    "duoprism": "Interactive 4D duoprism viewers: half-step and generic rotations of the {5}x{12} duoprism, with their convex intersections and a 600-cell comparison.",
     "600cell": "The 600-cell: 120 vertices that are exactly the unit quaternions, closed under multiplication and linked to the E8 lattice.",
     "24cell": "The 24-cell: the Voronoi cell of the D4 lattice, the densest 4D packing, with 24 vertices and 24 facets.",
     "d4": "D4 vector quantization: exact nearest-point decoding, integer keys, and 24-cell search over the densest 4D lattice.",
@@ -340,7 +340,7 @@ def _page(
 </div>
 </nav>
 <main id="main" tabindex="-1">{body}</main>
-<footer>mycelium &middot; research preview &middot; &copy; {date.today().year} <a href="https://creadev.org">Creadev.org</a> &middot; <a href="https://www.npmjs.com/package/mycelium-db">npm</a> &middot; <a href="https://pypi.org/project/mycelium-db/">PyPI</a> &middot; <a href="https://crates.io/crates/mycelium-db">crates.io</a> &middot; <a href="/releases">releases</a> &middot; <a href="/scale">scale</a> &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="https://github.com/dhaupin/mycelium/actions/workflows/test.yml">verify</a> &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
+<footer>mycelium &middot; research preview &middot; &copy; {date.today().year} <a href="https://creadev.org">Creadev.org</a> &middot; <a href="https://www.npmjs.com/package/mycelium-db">npm</a> &middot; <a href="https://pypi.org/project/mycelium-db/">PyPI</a> &middot; <a href="https://crates.io/crates/mycelium-db">crates.io</a> &middot; <a href="/releases">releases</a> &middot; <a href="/scale">scale</a> &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="https://github.com/dhaupin/mycelium/actions/workflows/test.yml">verify</a> &middot; <a href="/host-policy.json">hosts</a> &middot; legacy static build</footer>
 <script>
 (function(){{
   var b=document.getElementById('burger'),l=document.getElementById('links');
@@ -481,10 +481,10 @@ Python path, with a 224 s cold first build and 7.7 GB RSS. Even the service
 baselines are 29-137x faster.</li>
 <li><b>Compressed PQ is strong at the same byte budget.</b> FAISS IVF-PQ with
 128 bytes/vector reaches 0.963 recall at 4.48 ms. Mycelium's 93-byte default
-has no comparable measured query path at 1M yet.</li>
+was not measured in this S2 slice.</li>
 <li><b>No competitor-parity claim.</b> The evidence says the opposite for the
-flat Python path. The next work is the native/IVF query path, warm-at-open
-indexes, and range-readable sections.</li>
+flat Python path. Later receipts measure the native/IVF query path,
+warm-at-open indexes, and range-readable sections; see <code>docs/BENCHMARK.md</code>.</li>
 </ul>
 
 <h2>Method and negative results</h2>
@@ -575,9 +575,9 @@ plus nearby cells and reranks exactly. On 20k clustered 4D vectors: 86.8%
 recall@10 at 1.8% of candidates (radius 1.5), 99.7% at 8.8% (radius 2.5), and
 about 3x faster than brute force. For higher dimensions, <code>D4PQIndex</code>
 splits a vector into 4D blocks and stores one D4 integer per block; on 64D data
-(16 codes/vector, 11.8x compression) ADC plus exact rerank keeps 98.6%
+(16 codes/vector, 13.5x compression) ADC plus exact rerank keeps 96.0%
 recall@10 at 300 candidates. Naive block voting is a negative result: it
-shortlists 76% of the data and still loses recall. Pure-Python ADC is not
+shortlists 83% of the data and reaches only 30.9% recall. Pure-Python ADC is not
 faster than numpy brute force; the win there is memory.</p>
 
 <h2>4. Higher dimensions</h2>
@@ -610,18 +610,20 @@ its minimum angular separation is 22.7&deg; versus 36&deg; for the 600-cell.</li
 
 <h2>Roadmap</h2>
 <ul>
-<li><b>D4 / 24-cell vector quantization.</b> D4 is the densest lattice in 4D and
-the 24-cell is its Voronoi cell. This is the most store-relevant thread:
-quantize keys to D4, decode nearest neighbours exactly.</li>
-<li><b>Validate the 3D/4D cut-and-project.</b> Fix the window/density and check
-against known icosahedral diffraction peaks.</li>
+<li><b>Validate the 3D/4D cut-and-project.</b> Fix the window and density, then
+check the point set against known icosahedral diffraction peaks.</li>
+<li><b>Exceptional polytopes from deeper intersections.</b> Intersect three or
+more duoprisms, or use {3}x{3}, {4}x{4}, {3}x{5}, and look for the 24-cell,
+120-cell, or 600-cell.</li>
+<li><b>Algebraic field.</b> Determine the exact ring for the {5}x{12}
+intersection vertices and whether it supports a useful multiplication.</li>
+<li><b>Classify the generic 240-vertex polytopes.</b> Check whether any are
+uniform; compute f-vectors and compare against the uniform polychora tables.</li>
 <li><b>Parameter sweeps.</b> Vary p, q, radii, and rotations; score candidates on
 symmetry, volume ratio, vertex count, and computation cost.</li>
-<li><b>Find the exceptional polytopes.</b> Intersect three or more duoprisms and
-look for the 24-cell, 120-cell, or 600-cell.</li>
 <li><b>Define an operation.</b> A real &ldquo;vector successor&rdquo; needs an
-algebra or algorithm that beats vector math. Quaternion multiplication and D4
-decoding are the two candidates.</li>
+algebra or algorithmic win. Quaternion multiplication and exact D4 decoding are
+the two candidates.</li>
 </ul>
 
 <h2>Reproduce</h2>
@@ -1061,7 +1063,7 @@ per-document <code>addBulk</code> path took 19.9 s for the same corpus.</p>
 </table>
 <p>The connector is async; Vant's sync surfaces refuse it instead of silently
 reading local memory. The hash embedder is lexical, so relevance is modest.
-T18 targets a portable JS snapshot so reads no longer need the Python
+T18 adds a portable JS snapshot so reads no longer need the Python
 sidecar.</p>
 """
 

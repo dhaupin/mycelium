@@ -423,15 +423,19 @@ front-ends over the same engine, not a second database.
 
 ## Open questions
 
-1. Python package name is `mycelium-db`; first platform set is Python 3.11+ on
-   Linux, macOS, and Windows.
-2. Node package name is `mycelium-db`; a native addon, if needed, is a separate
-   optional package.
-3. Is the first server protocol HTTP/JSON, or something binary?
-4. Which serverless target is first: Cloudflare R2 or AWS S3?
+1. ~~Python package name and first platform set?~~ Resolved: `mycelium-db`,
+   Python 3.11+ on Linux, macOS, and Windows, with a pure-Python base install.
+2. ~~Node package name and native addon?~~ Resolved: `mycelium-db` with the
+   shared JavaScript codec; a native addon, if needed, is a separate optional
+   package.
+3. ~~Is the first server protocol HTTP/JSON, or something binary?~~ Resolved:
+   JSON HTTP (`serve-http`, `serve-snapshots`); no binary protocol is planned.
+4. Which serverless target gets the first production receipt: Cloudflare R2 or
+   AWS S3?
 5. Is browser mode read-only forever, or does IndexedDB persistence matter?
-6. Is key-hash sharding enough for the first server release?
-7. Do we need read replicas before writable serverless?
+6. Which sharding strategy should the first server release use by default?
+7. Does writable serverless need read replicas, or can it start with snapshot
+   reads only?
 8. What is the cold-start budget for a serverless query?
 9. Does the server need multi-tenant auth in v1, or a single token?
 10. How long must old snapshot generations remain readable?

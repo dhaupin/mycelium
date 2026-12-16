@@ -165,8 +165,9 @@ Limitations:
 
 ## Relational storage
 
-Schema sidecar version 3 stores a `tables` list instead of one `table` object.
-Each table keeps its own key, optional `key_columns`, vector, columns, indexes,
+Schema sidecar version 3 stores a `tables` list with optional `key_columns`
+instead of one `table` object; version 2 introduced multi-table storage. Each
+table keeps its own key, optional `key_columns`, vector, columns, indexes,
 foreign keys, and storage prefix. A version 1 or 2 sidecar loads with
 `key_columns = [key]`, so existing keys do not move.
 
@@ -267,7 +268,7 @@ batch rollback, cascade delete, and `foreign_key_check` over `/query` and
 
 ## Tracker reconciliation
 
-The session tracker held eight items. Logical mapping:
+The session tracker items map as follows:
 
 | Tracker item | Status |
 | --- | --- |
@@ -285,7 +286,7 @@ The session tracker held eight items. Logical mapping:
 | `/labs` documentation | this PRD plus the SQ13 report |
 | Pipeline check (PostgreSQL/MySQL/SQLite) | unchanged; all three corpora remain in CI |
 
-## Next session
+## Follow-ups
 
 1. ~~Add composite primary and foreign keys.~~ Done in SQ20: `key_columns`,
    schema v3, a `\x1e` typed JSON storage key, v1/v2 read compatibility, and

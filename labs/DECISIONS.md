@@ -900,10 +900,9 @@ and the documented write-side `PRAGMA` set. SQ7-SQ12 closed all of them.
 Decision: supersede ADR-49's lane separation. SQLite is an active dialect lane
 alongside PostgreSQL and MySQL. The PostgreSQL, MySQL, and SQLite corpora run in
 the same CI pipeline. SQ7, SQ8, SQ9, SQ10, SQ11, and SQ12 shipped; no SQLite
-roadmap item is active.
-ADR-59 still
-governs the boundary: SQLite is a dialect adapter over the shared engine, not a
-SQLite file-format implementation, second storage engine, or forked grammar.
+roadmap item is active. ADR-59 still governs the boundary: SQLite is a dialect
+adapter over the shared engine, not a SQLite file-format implementation, second
+storage engine, or forked grammar.
 
 Why: users should not need to know that the three doors were once staged
 separately. One engine, one snapshot, and one corpus pipeline keep the
@@ -914,6 +913,9 @@ it competes for the same release gate. PostgreSQL and MySQL behavior must stay
 green when SQLite changes, and SQLite grammar stays behind its adapter. File
 format, FTS/R-Tree, loadable extensions, and virtual-table modules remain
 explicit non-goals.
+
+Status update (2026-12-16): SQ13-SQ22 shipped after this decision; the SQLite
+lane has no active feature item.
 
 ## ADR-61 - SQLite PRAGMAs control Mycelium behavior
 
@@ -961,6 +963,9 @@ writes are single-database and non-transactional with the primary snapshot, so
 they are not SQLite's multi-database atomic commit. The reserved `\x1f`
 separator is rejected in the unprefixed table so a user key cannot collide with
 a prefixed table key.
+
+Status update (2026-12-16): ADR-62 adds composite keys and schema v3; SQ21/SQ22
+add REPLACE parent actions, rename, and recursive triggers.
 
 ## ADR-62 - Composite SQLite keys use a typed structured storage key
 

@@ -81,8 +81,9 @@ the window.
 ## Non-goals
 
 - A million-scale promise before the harness produces the evidence.
-- An HNSW clone just to match a competitor. Add a search policy only when the
-  measured gap demands it.
+- An HNSW clone in the base install; the optional graph lane wraps faiss behind
+  the `mycelium-db[graph]` extra, and other search policies need a measured
+  gap.
 - Multi-writer consensus, cross-shard transactions, or a distributed database.
 - GPU/SIMD work before the CPU baseline and memory profile are understood.
 - Benchmark gaming: self-hit recall, synthetic-only corpora, per-query cache
@@ -217,11 +218,14 @@ plan with its actual recall and latency. Do not invent a guarantee.
 ### Scale architecture
 
 Shipped scale features: range-readable `MYCS4` snapshots, vector-aware sharding,
-read replicas over immutable snapshots, query budgets/explain, and admission
-control with a fail-closed `503` path. Open scale features: mmap/zero-copy reads,
-persisted IVF list locality and cache, and broader backpressure hardening.
+read replicas over immutable snapshots, query budgets/explain, admission control
+with a fail-closed `503` path, the persisted int8 scan cache, batch search, the
+optional HNSW graph lane behind `mycelium-db[graph]`, and larger IVF profiles.
+Open scale features: mmap/zero-copy reads, persisted IVF list locality, and
+broader backpressure hardening.
 
-Do not add a graph index until the IVF/flat result shows the gap. Do not add
+The graph lane is an optional extra for latency; keep IVF/flat as the base path
+and add graph only behind the measured gap and optional dependency. Do not add
 multi-writer consensus to solve a read-scale problem.
 
 ### Reliability gates

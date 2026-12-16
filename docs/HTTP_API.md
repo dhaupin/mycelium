@@ -59,10 +59,11 @@ process and must be applied before the first native scan;
 
 `--workers N` starts N read-only processes on one `SO_REUSEPORT` port. It
 requires `--read-only` and a flushed snapshot; writes are not supported in a
-replica set. On POSIX, the parent opens and warms the snapshot before forking,
-so workers share the read-only arrays copy-on-write. `--no-preload` opens a
-separate database per worker instead. Forked workers disable the native Rayon
-pool by default because it is not fork-safe; `--native-in-workers` opts back in
+replica set. On POSIX, the parent opens the snapshot (and warms the index when
+`--warm-index` is set) before forking, so workers share the read-only arrays
+copy-on-write. `--no-preload` opens a separate database per worker instead.
+Forked workers disable the native Rayon pool by default because it is not
+fork-safe; `--native-in-workers` opts back in
 only when the caller has verified it is safe. A four-worker 1M SIFT set shares
 about 1.33 GB PSS. Each worker has its own metrics and
 reports `worker_id`. This is POSIX-only because it uses `SO_REUSEPORT`.
@@ -274,8 +275,10 @@ traceback.
   always zero because admission is fail-fast; `admission_rejections_total`
   counts the `503` path.
 - `--max-body` defaults to 1 MiB. A negative, non-integer, oversized, or
-  truncated `Content-Length` is a `400`. A body that is not a JSON object is a
-  `400`; `NaN` and `Infinity` are rejected.
+  truncated `Content-Length` is a `400`. For endpoints other than the D1
+  `/query` and `/execute` routes, a body that is not a JSON object is a `400`;
+  the D1 routes also accept a JSON array batch. `NaN` and `Infinity` are
+  rejected.
 - `k`, page `limit`, `max_rows`, and transaction operation counts cap at
   `1000`. Values above the cap are a `400`.
 - Boolean query parameters (`vectors`) accept `1`/`true`/`yes`/`on` or

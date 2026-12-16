@@ -100,7 +100,8 @@ The risk is not only effort. It is divergence:
 
 ### Python
 
-- Installed with `pip install -e .` today and `pip install mycelium-db` later.
+- Installed with `pip install mycelium-db`; editable installs use
+  `pip install -e .` for development.
 - Python 3.11+.
 - Base install must not require Rust, Cargo, or a compiler.
 - Native extension must ship as wheels for supported platforms.
@@ -479,11 +480,14 @@ crates are a future option, not a current boundary.
 
 ## Open questions
 
-1. The Node package is a separate, unscoped npm package named `mycelium-db`;
-   `integrations/vant` stays an adapter. Extraction starts at R2.
+1. ~~Which package names and Node boundary?~~ Resolved: `mycelium-db` is the
+   separate unscoped npm package; `integrations/vant` stays an adapter. R2
+   extraction remains open in `PRD_REPO.md`.
 2. What is the browser bundle budget?
 3. Is a pure-Python fallback required forever, or only during migration?
-4. Which platforms must ship Python wheels in the first release?
+4. ~~Which platforms must ship Python wheels in the first release?~~ Resolved:
+   the current release carries Linux x86_64, Linux aarch64, macOS arm64, and
+   Windows x86_64 wheels.
 5. Does Node need full DB semantics, or snapshot read/write plus CLI first?
 6. What performance regression is acceptable for the first shared-core release?
 7. Is a native N-API addon ever worth the distribution cost?

@@ -31,8 +31,9 @@ committed. It is about 24 KiB with no large binaries.
 | `puts.mycd` | `MYCD3` journal: two puts, one tombstone, one extra put |
 
 The manifest inside each `.mycs` is frozen with a fixed `created` timestamp, so
-regeneration is deterministic and the harness never refits before comparing. A
-codec drift cannot be hidden by a fresh fit.
+regeneration is deterministic. The harness decodes from the frozen manifest
+instead of refitting it, and a separate fresh fit must match it
+(`fit_max_delta = 0`), so codec or fit drift is visible.
 
 ## What is compared
 
@@ -47,7 +48,7 @@ Every lane is checked in all three runtimes, not only the top-1 result:
 | lane id | yes | yes | yes |
 | packed code bytes (sha256) | yes | yes | yes |
 | decoded float64 vectors (sha256) | yes | yes | yes |
-| top-k keys and distances | yes | yes | yes |
+| top-k keys | yes | yes | yes |
 | re-encode from the frozen manifest | yes | E8 only | n/a |
 | `MYCS3` envelope rebuild (sha256) | yes | yes | n/a |
 | `MYCD3` bytes and CRC32 | yes | yes | n/a |
@@ -73,8 +74,10 @@ hidden.
 
 ## Mutation coverage
 
-The harness writes each mutation to a temporary directory and asks both readers
-to open it. `tests/test_conformance.py` asserts every one is rejected:
+The harness writes each mutation to a temporary directory and asks both the
+Python and Node readers to open it. `tests/test_conformance.py` asserts every
+checksummed snapshot and delta mutation is rejected; the checksum-free
+packed-code variant is accepted only when its decoded vectors change:
 
 | target | mutation |
 | --- | --- |
@@ -99,15 +102,14 @@ must either refuse with a base-packing error (`status: refused`) or encode
 exactly the same padded bytes as Python (`status: same-bytes`). On current
 staging it reports `same-bytes`, so the check stays green without edits.
 
-Node decodes into `Float32Array` and Python into float64, so two shard candidates
-within float32 epsilon can swap order. Lane receipts are compared exactly (both
-use float64 `decodeInto`); shard fanout is compared as a set, plus a check that
-the global top-k spans more than one shard.
+The Node shard reader decodes into `Float32Array` and Python into float64, so
+two shard candidates within float32 epsilon can swap order. Lane receipts are
+compared exactly because both probes use float64 `decodeInto`; shard fanout is
+compared as a set, plus a check that the global top-k spans more than one shard.
 
 ## Browser module path
 
-After the R0 cutover the browser codec is committed at
-`web/public/js/lane-codec.mjs`; `web/js/` no longer exists. `browser_probe.mjs`
-imports that built module directly and never writes to `web/dist`. If the
-browser bundle moves again, update the import and the guard in
-`tests/test_conformance.py` together.
+The browser codec is committed at `web/public/js/lane-codec.mjs`; `web/js/` no
+longer exists. `browser_probe.mjs` imports that built module directly and never
+writes to `web/dist`. If the browser bundle moves again, update the import and
+the guard in `tests/test_conformance.py` together.

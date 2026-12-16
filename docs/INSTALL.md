@@ -13,7 +13,7 @@ account, or network hop in the local read path.
 
 ## Requirements
 
-- **Python:** 3.11 or newer, plus numpy.
+- **Python:** 3.11 or newer; pip installs numpy and scipy.
 - **Node:** 20 or newer.
 - **Rust:** 1.85 or newer, optional; only for the library crate or the
   native wheel.

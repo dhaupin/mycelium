@@ -42,9 +42,10 @@ delay. `--request-timeout SECONDS` bounds socket reads; a timed-out body returns
 
 `mycelium serve-http DB --read-only --workers 4 --warm-index --port 8080`
 starts four processes over one flushed snapshot on one `SO_REUSEPORT` port.
-`HttpReplicaCluster` is the programmatic form. On POSIX, the parent opens and
-warms the snapshot before forking, so workers share the read-only arrays
-copy-on-write. `--no-preload` opens a separate database in each worker instead.
+`HttpReplicaCluster` is the programmatic form. On POSIX, the parent opens the
+snapshot (and warms the index when `--warm-index` is set) before forking, so
+workers share the read-only arrays copy-on-write. `--no-preload` opens a
+separate database in each worker instead.
 Each worker has a `worker_id`, its own connection/request metrics, and no write
 path. Replicas require a POSIX host with `SO_REUSEPORT` and a snapshot with an
 empty `DB.wal`; the parent stops all workers on shutdown. On a local 100k

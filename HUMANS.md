@@ -264,5 +264,5 @@ roster or ballots exist, and the default lane remains packed-residual-e8 6+5.
 
 The runtime family includes a site/operations profile for on-prem,
 business-backend, factory-floor, and automation deployments. It is a profile
-over the same engine, not a second database. No million-scale or
-safety-certification claim is allowed before the scale evidence exists.
+over the same engine, not a second database. Do not turn a scale receipt into a
+universal million-scale claim, and do not make a safety-certification claim.

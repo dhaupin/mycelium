@@ -2243,6 +2243,6 @@
     "affinity": "SQ5 applies SQLite type affinity: INTEGER, REAL, TEXT, BLOB, and NUMERIC columns convert only lossless values; non-numeric text stays text.",
     "returning": "SQ5 covers INSERT, UPDATE, and DELETE RETURNING on the SQLite dialect.",
     "plan": "SQ5 adds SQLite-shaped EXPLAIN QUERY PLAN rows with id, parent, notused, and detail columns.",
-    "attach": "SQ11 ATTACH DATABASE opens another Mycelium snapshot read-only under a schema name; it never opens a .sqlite/.sqlite3 file."
+    "attach": "ATTACH DATABASE opens another Mycelium snapshot under a schema name; SQ11 started read-only and SQ19 adds attached DML/DDL on writable snapshots. It never opens a .sqlite/.sqlite3 file."
   }
 }
