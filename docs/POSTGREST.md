@@ -1,4 +1,6 @@
 ---
+permalink: postgrest
+layout: default
 title: "PostgREST-style HTTP read slice"
 description: "Read-only GET /rest/v1/{table}: select, filters, order, limit, offset, and PostgREST error shape over the shared SQL engine."
 ---

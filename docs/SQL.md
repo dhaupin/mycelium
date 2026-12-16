@@ -488,7 +488,7 @@ Stage 2 starts with a **PostgREST-style HTTP read slice**. `GET
 the SQL lane, with `select`, `eq`/`neq`/`gt`/`gte`/`lt`/`lte`/`like`/`ilike`
 filters, `in.(...)`, `is.null|true|false`, `not.`, `order`, `limit` (at most
 1000), and `offset`. Errors use the PostgREST envelope. The contract and limits
-are in [POSTGREST.md](POSTGREST.md). Full Supabase Auth, RLS, Realtime, Storage,
+are in [POSTGREST.md](/mycelium/postgrest). Full Supabase Auth, RLS, Realtime, Storage,
 and client library parity are deferred until that slice is measured. The
 generic JSON API in [HTTP_API.md](/mycelium/http-api) is a separate surface and
 is not the PostgREST contract. Do not add a second SQL parser or storage path
