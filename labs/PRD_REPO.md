@@ -1,8 +1,9 @@
 # PRD - repository layout and OSS readiness
 
 **Version:** 0.1 draft
-**Status:** active; R0/R1/R4/R5 done and the R3 SQL corpora are done; R2 (Node
-workspace) and the `mycelium-sql` crate remain open.
+**Status:** active; R0/R1/R4/R5 done and the R3 SQL corpora are done. R2 (Node
+workspace) and the `mycelium-sql` crate are structural items, not missing Node
+or SQL features; see "R2 and R3 are layout, not missing features".
 **Owner:** unassigned
 **Updated:** 2026-12-16
 **Related:** [PRD_INDEX.md](PRD_INDEX.md), [PRD_ENGINE.md](PRD_ENGINE.md),
@@ -14,8 +15,12 @@ workspace) and the `mycelium-sql` crate remain open.
 
 - **Build:** a monorepo with clear engine, binding, SQL, web, research, and
   docs boundaries, plus the minimum files an OSS project needs.
-- **Start here:** R2 (Node workspace) or the R3 `mycelium-sql` crate. R0, R1,
-  R4, R5, and the R3 SQL corpora are complete.
+- **Start here:** no active R2/R3 feature gap. The Node API, CLI, and npm
+  package are shipped under `integrations/vant`; the SQL engine, corpora,
+  pgwire, MySQL wire, and SQLite/D1 lanes are shipped in Python. Do R2 only
+  when a second JS package or browser/WASM lane starts; do the Rust
+  `mycelium-sql` crate only when a second SQL host needs the shared parser and
+  planner.
 - **Do not:** create a second storage engine; publish under bare `mycelium`;
   move the Python package just for symmetry; put `web/functions/` inside
   `web/dist/`; commit generated output by hand.
@@ -264,6 +269,45 @@ Start simple:
 - no arbitrary code execution in the grid;
 - a clear "research vs product" boundary.
 
+## R2 and R3 are layout, not missing features
+
+The same letters mean different things in two PRDs. `PRD_RUNTIMES.md` R2 is
+read-only server mode (`serve-http`, `serve-snapshots`) and R3 is the serverless
+range reader (`HttpRangeSource`, `RemoteSnapshot`); both are shipped. This PRD's
+R2 and R3 are repository-shape items.
+
+### R2: the Node product exists; the workspace does not
+
+The Node snapshot reader/writer, range reader, sharded fanout, payload index,
+connectors, adapters, and CLI already ship. The root `package.json` is the
+`mycelium-db` npm package, with `integrations/vant/lib` as the main surface and
+`integrations/vant/bin/mycelium-db.js` as the CLI. The tests exercise that
+surface directly.
+
+R2 is the move to `js/packages/{core,node,browser,cli}` with npm workspaces. It
+does not add a Node capability. It buys separate publishable packages and a
+place for a WASM core wrapper. Browser WASM is currently a no-go, and the CLI can
+stay inside the Node package, so a full four-package split would create empty
+packages. The PRD's own rule says not to do that. Do R2 when a second JS package
+or the browser/WASM lane actually starts; until then the single `mycelium-db`
+package is the product.
+
+### R3: the SQL product exists; the Rust crate does not
+
+The SQL parser, catalog, planner, executor, PostgreSQL wire, MySQL wire and
+prepared statements, SQLite/D1 HTTP, and the committed corpora are shipped in
+Python under `mycelium_ext/adapters/sql` and `mycelium_ext/connectors/sql`. The
+corpora already pass 84/84 PostgreSQL, 81/81 MySQL, and 51/51 SQLite cases.
+
+The `mycelium-sql` crate is not a wrapper around that code. It would be a second
+implementation of parsing, catalog, planning, and dialect semantics in Rust,
+plus a migration path for the Python host. That only pays off when a second SQL
+host needs the same engine (for example a Rust pgwire server, a Node SQL
+surface, or a WASM build), or when the Python engine is a measured bottleneck.
+Creating the crate now would duplicate working code and put the conformance
+corpora at risk without a consumer. Do it with a bounded parser/planner slice
+and the existing corpora as the pass/fail gate.
+
 ## What not to build yet
 
 Do not create empty crates or packages just to match the tree. Start with the
@@ -278,8 +322,8 @@ is a map, not a checklist for one commit.
 | --- | --- | --- | --- |
 | R0 | Web cutover: coreforge `web/src` + `web/public` + `web/functions`; `web/dist` generated | done 2026-12-13 | preview + production smoke |
 | R1 | Rust workspace `crates/mycelium-core`; PyO3 and WASM bindings | done | `cargo test --workspace` |
-| R2 | Node workspace `js/packages/*`; move `integrations/vant/lib` behind it | open | npm pack + tests |
-| R3 | `sql/` corpus and `mycelium-sql` crate | Postgres, MySQL, and SQLite corpora done; SQLite SQ0-SQ22 passes 51/51 and D1 HTTP 16/16; both MySQL wire receipts done; crate open | `python -m experiments.sql_corpus` passes 84/84; `--dialect mysql` passes 81/81; `--dialect sqlite` passes 51/51; `python -m experiments.mysql_wire_receipt` passes 9/9; `python -m experiments.mysql_prepared_receipt` passes 6/6; `python -m experiments.sqlite_corpus` validates 51 cases; `python -m experiments.sqlite_http_receipt` passes 16/16; `python -m experiments.sql_conformance` passes 14/14 on all three dialects |
+| R2 | Node workspace `js/packages/*`; move `integrations/vant/lib` behind it | deferred; Node API/CLI/npm package shipped, workspace split waits for a second JS package | npm pack + tests |
+| R3 | `sql/` corpus and `mycelium-sql` crate | corpora and Python SQL engine done; Rust crate deferred until a second SQL host needs it | `python -m experiments.sql_corpus` passes 84/84; `--dialect mysql` passes 81/81; `--dialect sqlite` passes 51/51; `python -m experiments.mysql_wire_receipt` passes 9/9; `python -m experiments.mysql_prepared_receipt` passes 6/6; `python -m experiments.sqlite_corpus` validates 51 cases; `python -m experiments.sqlite_http_receipt` passes 16/16; `python -m experiments.sql_conformance` passes 14/14 on all three dialects |
 | R4 | OSS files, package names, release automation | baseline done | `pip`/`npm` smoke |
 | R5 | PyPI, npm, and crates.io OIDC lane after the first manual uploads | done | dry run `48777250618`; non-tag lane `48777615314`; `scripts/check_published.py` |
 

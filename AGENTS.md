@@ -1637,6 +1637,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `.github/ISSUE_TEMPLATE/lane_vote_nomination.md`. Four distinct real people,
   one seat each, roster PR before `open`, ballots by PR, 3/4 quorum. No voters
   are generated.
+- PRD_REPO R2/R3 are layout, not missing features. R2 is the `js/packages/*`
+  workspace split; the Node API/CLI/npm package already ship under
+  `integrations/vant`. R3's corpora and Python SQL engine already ship; the
+  `mycelium-sql` crate would be a second Rust parser/planner, not a wrapper.
+  Both are deferred until a second JS or SQL host exists. PRD_RUNTIMES R2/R3
+  (read-only server and serverless range reads) are different and shipped.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,

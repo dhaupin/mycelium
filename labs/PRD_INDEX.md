@@ -23,7 +23,7 @@ goes into `DECISIONS.md`.
 | Order | PRD | Builds | Status | Depends on | Start here |
 | --- | --- | --- | --- | --- | --- |
 | 0 | [PRD.md](PRD.md) | product contract and release bar | active | - | package quality bar |
-| 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active; R0/R1/R4/R5 done, R2 open, R3 corpora and both MySQL wire receipts done | - | R2 Node workspace or R3 `mycelium-sql` crate |
+| 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active; R0/R1/R4/R5 done; R2/R3 are structural and deferred, not feature gaps | - | no active R2/R3 feature gap; revisit when a second JS or SQL host exists |
 | 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | active; Phases 0-3 done, Phase 4 deferred | PRD.md | Phase 5 only after a measured need |
 | 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar and wire; SQLite/D1; PostgREST-style HTTP stage 2 | active; C0-C9 done; C6 PostgREST-style read slice shipped; MySQL grammar, wire, prepared statements, metadata surface, and SQLite SQ0-SQ22 shipped | engine contract | no active SQL compatibility gate; conformance receipt `labs/data/sql_conformance.json` |
 | 2b | [PRD_CONNECTORS.md](PRD_CONNECTORS.md) | engine-level adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges | AC1-AC13 implemented; SQL adapter behavior extraction done | PRD_COMPATIBILITY + PRD_SQLITE | next compatibility lane |
@@ -103,8 +103,11 @@ implemented features, and 5 non-goals.
 The site and docs cutover is complete: coreforge 1.8.1 builds 27 routes from
 `site.config.js` + `web/src` + `web/public`, and docs deploy to
 `https://docs.creadev.org/mycelium`. R0, R1, R4, and R5 are done. R2 (Node
-workspace) remains open; R3 has its SQL corpus, while the `mycelium-sql` crate
-remains open.
+workspace) and the `mycelium-sql` crate are structural items, not missing Node
+or SQL features. The Node API/CLI/npm package and the Python SQL engine,
+corpora, pgwire, MySQL wire, and SQLite/D1 lanes are shipped. Revisit R2 when a
+second JS package starts and R3 when a second SQL host needs the shared parser
+and planner.
 
 The scale contract is in [PRD_SCALE.md](PRD_SCALE.md). S0-S6 have measured
 first slices, including FAISS, pgvector, and Qdrant baselines, 1M/10M receipts,
