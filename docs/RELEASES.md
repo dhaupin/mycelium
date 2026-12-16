@@ -50,6 +50,6 @@ non-zero when a registry is missing, mismatched, or unreachable.
 
 ## Release flow
 
-The tag lane is [`.github/workflows/release.yml`](https://github.com/dhaupin/mycelium/blob/main/.github/workflows/release.yml).
+The tag lane is [`.github/workflows/publish.yml`](https://github.com/dhaupin/mycelium/blob/main/.github/workflows/publish.yml).
 The version surfaces, Trusted Publishers, and dry-run steps are in
 [Publishing](/mycelium/publishing).

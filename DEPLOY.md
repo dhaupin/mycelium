@@ -434,9 +434,10 @@ What stays ours:
 - the Python package, benchmarks, and release lane
 - the canonical/direct-origin policy and the edge KV binding
 
-Do not edit `web/dist`. Do not copy coreforge's `publish.yml`; Mycelium keeps
-`.github/workflows/release.yml`. Do not fork the shell casually: a shell change
-needs a separate task and a diff that shows only brand or content changes.
+Do not edit `web/dist`. The publish lane is `.github/workflows/publish.yml`,
+rendered from the `release` block in `site.config.js`; `release.yml` remains the
+dry-run/build lane. Do not fork the shell casually: a shell change needs a
+separate task and a diff that shows only brand or content changes.
 
 ## 5. Release
 
@@ -444,7 +445,7 @@ Current version: canonical in `pyproject.toml`; `scripts/check_release.py`
 verifies every version surface. All four public projects are live at the
 current release, and npm plus both PyPI projects carry provenance attestations.
 Release evidence: `labs/TASKS.md` (T163) and release run `49229716769`. Normal
-releases use the tag lane in `.github/workflows/release.yml`; the manual
+releases use the tag lane in `.github/workflows/publish.yml`; the manual
 commands below are the bootstrap path for a new registry project.
 
 ### Release surfaces
@@ -536,10 +537,10 @@ Register these Trusted Publishers once:
 
 | Registry | Project | Repository | Workflow | Environment |
 | --- | --- | --- | --- | --- |
-| npm | `mycelium-db` | `dhaupin/mycelium` | `release.yml` | `npm` |
-| PyPI | `mycelium-db` | `dhaupin/mycelium` | `release.yml` | `pypi` |
-| PyPI | `mycelium-db-native` | `dhaupin/mycelium` | `release.yml` | `pypi` |
-| crates.io | `mycelium-db` | `dhaupin/mycelium` | `release.yml` | `crates-io` |
+| npm | `mycelium-db` | `dhaupin/mycelium` | `publish.yml` | `npm` |
+| PyPI | `mycelium-db` | `dhaupin/mycelium` | `publish.yml` | `pypi` |
+| PyPI | `mycelium-db-native` | `dhaupin/mycelium` | `publish.yml` | `pypi` |
+| crates.io | `mycelium-db` | `dhaupin/mycelium` | `publish.yml` | `crates-io` |
 
 The GitHub environments `npm`, `pypi`, and `crates-io` must exist. They hold no
 registry secret; they are the OIDC claim boundary. Do not add a long-lived
@@ -582,19 +583,19 @@ registry secret; they are the OIDC claim boundary. Do not add a long-lived
 6. Watch the release run and verify the registries:
 
    ```bash
-   gh run list --workflow release.yml --limit 1
+   gh run list --workflow publish.yml --limit 1
    python scripts/check_published.py
    ```
 
    The `release` job creates or updates the GitHub Release and attaches the
-   built artifacts. The `verify` job then re-reads every registry and fails if
-   a version, filename, SHA-256, or npm SHA-512 integrity is missing or
-   different. `check_published.py` remains the fast version-only check.
+   tarball the npm job packed. The `verify` job re-reads npm and the GitHub
+   Release; the PyPI and crates jobs prove their own served versions.
+   `check_published.py` remains the fast version-only check.
 
-The tag lane uses no long-lived registry token. A `workflow_dispatch` with the
-default `dry_run: true` builds and uploads workflow artifacts but skips every
-publish job. The `release` and `verify` jobs are tag-only, so no dispatch can
-create a Release or run registry verification.
+The tag lane uses no long-lived registry token. A `workflow_dispatch` with
+`mode: verify-only` skips every publish job and judges what is already served.
+The `release` and `verify` jobs only run on a tag or a publish-mode dispatch, so
+no verify-only run can create a Release.
 
 ## 6. Deploy checklist
 
@@ -616,7 +617,7 @@ create a Release or run registry verification.
 - [ ] Cloudflare Pages production deploy is for `main`
 - [ ] Pages Functions, if any, are preview-tested and bounded
 - [ ] `npm`, `pypi`, and `crates-io` environments exist
-- [ ] npm, PyPI, and crates.io Trusted Publishers point at `dhaupin/mycelium`, `release.yml`, and the matching environment
+- [ ] npm, PyPI, and crates.io Trusted Publishers point at `dhaupin/mycelium`, `publish.yml`, and the matching environment
 - [ ] release dry run is green before the tag
 
 ## 7. Links

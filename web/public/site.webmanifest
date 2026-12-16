@@ -4,8 +4,8 @@
   "description": "Mycelium is a local vector database and research project built on E8 and D4 lattice codes.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#edf3f2",
-  "theme_color": "#edf3f2",
+  "background_color": "#0a1113",
+  "theme_color": "#0a1113",
   "lang": "en",
   "icons": [
     {

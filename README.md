@@ -1,7 +1,7 @@
 # mycelium
 
 [![test](https://github.com/dhaupin/mycelium/actions/workflows/test.yml/badge.svg)](https://github.com/dhaupin/mycelium/actions/workflows/test.yml)
-[![release](https://github.com/dhaupin/mycelium/actions/workflows/release.yml/badge.svg)](https://github.com/dhaupin/mycelium/actions/workflows/release.yml)
+[![publish](https://github.com/dhaupin/mycelium/actions/workflows/publish.yml/badge.svg)](https://github.com/dhaupin/mycelium/actions/workflows/publish.yml)
 [![PyPI](https://img.shields.io/pypi/v/mycelium-db)](https://pypi.org/project/mycelium-db/)
 [![npm](https://img.shields.io/npm/v/mycelium-db)](https://www.npmjs.com/package/mycelium-db)
 [![crates.io](https://img.shields.io/crates/v/mycelium-db)](https://crates.io/crates/mycelium-db)

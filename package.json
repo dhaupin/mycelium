@@ -79,7 +79,7 @@
     "test": "npm run check"
   },
   "devDependencies": {
-    "coreforge": "1.7.0",
+    "coreforge": "^1.8.0",
     "eyestruct": "1.5.0",
     "packstruct": "1.1.5",
     "poststruct": "1.6.0",

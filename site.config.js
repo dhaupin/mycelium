@@ -32,6 +32,7 @@ export default {
     'Mycelium is a local vector database and research project built on E8 and D4 lattice codes.',
   url: 'https://mycelium.creadev.org',
   docsOnly: false,
+  release: { publishers: ['npm', 'pypi', 'pypi:native', 'crates'], refuseZero: false, cratesPackage: 'mycelium-db' },
   repo: 'https://github.com/dhaupin/mycelium',
   npm: npmUrl,
   author: 'Mycelium contributors',
