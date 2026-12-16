@@ -1,14 +1,16 @@
 """SQL catalog over a Mycelium collection.
 
-The catalog is intentionally small: each table maps to a key namespace inside
-one collection, the key column maps to the Mycelium key, the vector column maps
-to the stored vector, and every other column is a payload field. A table may
-carry a separate database handle, which lets a join read another collection.
+Each table maps to a key namespace inside one collection: the key column maps
+to the Mycelium key, the vector column maps to the stored vector, and every
+other column is a payload field. A table may carry a separate database handle,
+which lets a join read another collection.
 
-The first slice infers the schema from a sample of rows. SQLite `CREATE TABLE`
-can declare a table schema and records it in ``<database>.schema.json`` so an
-empty table survives a reopen. Schema version 2 stores multiple tables, each
-with its own key prefix.
+When no declared schema exists, the catalog infers it from a sample of rows.
+SQL `CREATE TABLE` records the declared schema in ``<database>.schema.json`` so
+an empty table survives a reopen. Schema version 3 stores multiple tables, each
+with its own key prefix; composite primary keys add structured key columns.
+Versions 1 and 2 still load. Views and triggers persist in the same schema
+file, and ``information_schema_tables`` reports views.
 """
 
 from __future__ import annotations
@@ -872,6 +874,10 @@ class Catalog:
             ("public", table.name, "BASE TABLE")
             for table in self._ordered_tables()
         ]
+        rows.extend(
+            ("public", view.name, "VIEW")
+            for view in sorted(self.views.values(), key=lambda item: item.name)
+        )
         return columns, rows
 
     def information_schema_schemata(self) -> tuple[list[str], list[tuple]]:

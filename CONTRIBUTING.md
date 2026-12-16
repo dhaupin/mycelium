@@ -11,6 +11,11 @@ Keep changes narrow, measured, and reproducible.
 - For a format, SQL, or wire-protocol change, open an issue or ADR first. Those
   changes need a compatibility note, not just a patch.
 - Security reports do not go in public issues. Use [`SECURITY.md`](SECURITY.md).
+- For site, onboarding, or marketing copy, read
+  [`labs/USER_FLOWS.md`](labs/USER_FLOWS.md) for the hobbyist, developer, and
+  agent vocabulary and the shared marketing starter, and keep the content
+  checks in [`packs/public/mycelium-content/`](packs/public/mycelium-content/)
+  in mind.
 
 ## Workflow
 
@@ -27,14 +32,20 @@ Keep changes narrow, measured, and reproducible.
 ```bash
 pip install -e ".[dev,plot,experiments]"
 npm ci
+npm ci --prefix web
 ```
 
 ## Checks
 
 ```bash
 python -m pytest -q
+python scripts/check_docs.py
+python scripts/check_release.py
+npm run releases:check
 npm run test:edge
+npm run sync:check
 npm run build
+npm run content
 npm run doctor
 python -m pytest -q tests/test_web_contract.py
 git diff --exit-code -- labs/data

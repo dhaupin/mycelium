@@ -1,4 +1,4 @@
-# T140 — format freeze for the 0.3.0 window
+# T140: format freeze for the 0.3.0 window
 
 Date: 2026-12-13
 
@@ -36,5 +36,5 @@ descriptor digests, and the optional snapshot metadata fields.
 
 ## Release note
 
-The version remains `0.2.0` in this change. The 0.3.0 release still needs a
-version bump, changelog cut, tag, and the normal publish gate.
+The version remained `0.2.0` in this change; the 0.3.0 release later included
+the version bump, changelog cut, tag, and normal publish gate.

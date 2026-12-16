@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Run a reproducible Mycelium scale or soak audit on this host.
 
-The official profiles are intentionally small and explicit. They write to a
-durable work directory, never to ``/tmp`` by default, and keep the raw runner
-receipt alongside a host/audit envelope.
+The official profiles are explicit; the long profiles are opt-in. Every run
+writes to a durable work directory, never to ``/tmp`` by default, and keeps the
+raw runner receipt alongside a host/audit envelope.
 
     python scripts/ops/audit.py doctor
     python scripts/ops/audit.py scale --profile sift100k --data-dir /data/sift.hdf5
     python scripts/ops/audit.py scale --profile sift1m --data-dir /data/sift.hdf5
     python scripts/ops/audit.py soak --level smoke
     python scripts/ops/audit.py --work-dir /srv/mycelium/audit soak --level 24h --resume
+    python scripts/ops/audit.py solve --jobs 20
+    python scripts/ops/audit.py soak --level smoke --solve-jobs 20
 """
 
 from __future__ import annotations

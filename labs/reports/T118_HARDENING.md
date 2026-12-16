@@ -75,8 +75,14 @@ for the normalized zlib error message.
 
 ## Remaining gaps
 
-- No HTTP request timeout; a slow client can hold a worker thread.
+- At T118 there was no HTTP request timeout; the server later added
+  `--request-timeout` socket-read timeouts.
 - No TLS or chunked transfer support; use a reverse proxy.
 - The API still serves one collection per process.
 - `MYCS4` `read_record()` validates the manifest and index bounds, but does not
   re-verify every section CRC unless the caller asks for it.
+
+> **Update 2026-12-16:** `--request-timeout`, read-only replicas, queue and
+> connection metrics, scoped API keys, and the PostgREST read slice later
+> landed; see `docs/HTTP_API.md` and `docs/SERVICE.md`. TLS, streaming, and the
+> one-collection-per-process limit remain current.

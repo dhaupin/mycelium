@@ -1,6 +1,6 @@
-"""Small, deterministic planner for the SQL slice.
+"""Deterministic query planner for the shared SQL engine.
 
-The planner has two strategies. A vector `ORDER BY ... <-> ...` with a `LIMIT`
+The planner uses one of two strategies. A vector `ORDER BY ... <-> ...` with a `LIMIT`
 uses the index through ``MyceliumDB.search_with_budget``. Everything else scans
 the collection, pushing a supported SQL predicate into the payload index when
 possible. Unsupported predicates and non-L2 vector metrics fall back to an
@@ -209,6 +209,8 @@ def to_json_filter(expression, table, params, dialect=None):
             field, value = _field_and_value(expression, table, params, adapter)
             if field is None:
                 return None
+            if isinstance(value, str) and not adapter.supports_text_pushdown():
+                return None
             operator = COMPARISONS[expression.op]
             return {field: value} if operator == "$eq" else {field: {operator: value}}
         if expression.op == "IN":
@@ -222,6 +224,10 @@ def to_json_filter(expression, table, params, dialect=None):
                 _coerce(value, table, field, adapter) for value in values
             ]
             if any(value is _UNSUPPORTED for value in coerced):
+                return None
+            if not adapter.supports_text_pushdown() and any(
+                isinstance(value, str) for value in coerced
+            ):
                 return None
             return {field: {"$in": coerced}}
         if expression.op == "BETWEEN":
@@ -237,6 +243,10 @@ def to_json_filter(expression, table, params, dialect=None):
             low = _coerce(low, table, field, adapter)
             high = _coerce(high, table, field, adapter)
             if low is _UNSUPPORTED or high is _UNSUPPORTED:
+                return None
+            if not adapter.supports_text_pushdown() and (
+                isinstance(low, str) or isinstance(high, str)
+            ):
                 return None
             return {field: {"$gte": low, "$lte": high}}
     if isinstance(expression, Unary) and expression.op in ("IS NULL", "IS NOT NULL"):

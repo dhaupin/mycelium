@@ -253,8 +253,8 @@ snapshots. On 10k synthetic 64D vectors: `get` ~0.5 us; flat search 1.21 ms
 E8-IVF 0.27 ms (99.7%). A snapshot is 2.27 MB (exact float32 vectors plus a JSON
 manifest); save ~110 ms, load ~20 ms. The ANN index is rebuilt on the first
 search after load (1.3-1.8 s), so cold-start latency is the open issue. The
-snapshot keeps exact vectors for reranking; packed codes and a persisted index
-are the next step.
+snapshot keeps exact vectors for reranking; later results add packed codes and
+persisted indexes.
 
 ## Open questions
 
@@ -296,7 +296,8 @@ Persisting PQ centers, IVF centroids, codes, and labels in the snapshot raises
 size 10-20% (2.27 -> 2.49-2.73 MB for 10k x 64D) and load to 0.23-0.59 s, but
 the first query after load drops from 1.3-1.8 s to 4-6 ms. `nearest` stays
 0.27 ms for IVF/E8-IVF and `get` stays ~0.5 us. Stale snapshots still rebuild
-lazily; a code-only snapshot that drops exact vectors is not implemented.
+lazily. At this step snapshots still kept exact vectors; Result 16 later adds
+compact code-only snapshots.
 
 ## Result 15: Crash-safe writes with a WAL
 
@@ -311,7 +312,7 @@ with fsync, 3.4 MB log, 88 ms replay; flush compacts to a 0.61 MB snapshot.
 A 6-bit E8 base plus a 5-bit packed residual stores 10k x 64D in a 0.953 MB
 snapshot (95.3 bytes/vector), MSE 8.3e-05, and keeps 99.0% recall@10 versus
 100% for exact float32 vectors; compact flat first query is 5.8 ms. Compact
-E8-PQ is 0.953 MB at 98.1% but cold (1.3 s) because index state is skipped. A
+E8-PQ is 0.953 MB at 98.0% but cold (1.3 s) because index state is skipped. A
 4-bit residual reaches 98.8% at 0.863 MB, only 0.2 points below 5-bit. A 10-bit
 scalar baseline is 80 bytes/vector and 99.2%, slightly better than the lattice
 residual; the lattice advantage is in the index.
@@ -484,7 +485,7 @@ all passed and 15 were Pareto non-dominated on the fixed 64D corpus. The frontie
 runs from D4 q2 at 16 B/code and MSE 44.319 to E8 q8+r8 at 133 B/code and
 MSE 7e-08. Mid-range E8 q6+r5 is 93 B and MSE 0.000081. The JSONL cache reused
 56/56 rows on the second run. This is a harness baseline, not a universal
-ranking: transform, layout, and permutation are not yet swept.
+ranking: transform, layout, and permutation were not swept in this first pass.
 
 ## Result 36: Data-only lane leaderboard
 
@@ -551,8 +552,8 @@ T41 ran a 24-voter synthetic role panel on `e8 6+5 → e8 7+5`. The panel split
 13 keep / 11 promote / 0 abstain, quorum met, recommendation keep 6+5. The
 simulation is explicitly `binding: false`; the default is unchanged. Storage and
 release roles opposed the +8 B (+8.6%) change; accuracy and agent roles supported
-the +0.6 recall-point gain and lower MSE. Objections and T42 gates are recorded
-in `labs/data/lane_promotion_vote.json` and `docs/PROMOTION.md`.
+the +0.6 recall-point gain and lower MSE. Objections are recorded in
+`labs/data/lane_promotion_vote.json`; the gate history is in `docs/PROMOTION.md`.
 
 ## Result 44: Local browser lab
 
@@ -573,10 +574,10 @@ and the new export schema is `mycelium-browser-job@1`.
 
 T42a cleared the Node half of the 7+5 gate: a 256-vector E8 7+5 snapshot is
 101 B/code; Node loads it, reports the same codec and checksum, and returns the
-same top-1 as Python. The remaining T42 gates are a second corpus/larger holdout,
-real role votes with conflict-of-interest disclosure, and a migration note.
-Later, T225 recorded a single-maintainer decision to keep 6+5; no community vote
-was claimed.
+same top-1 as Python. T42b cleared the second-corpus and larger-holdout gate on
+sklearn digits. The remaining gates are real role votes with conflict-of-interest
+disclosure and a migration note (draft at `docs/MIGRATION.md`). Later, T225
+recorded a single-maintainer decision to keep 6+5; no community vote was claimed.
 
 ## Result 46: Package vertical slice
 
@@ -591,8 +592,10 @@ separately from export. See `docs/PACKAGE.md`.
 `MyceliumDB` now acquires an exclusive `<path>.lock`, supports context-managed
 close, exposes iteration/items, and rejects reads/writes after close. A second
 writer gets `DatabaseLockedError`. Existing reopen experiments were corrected to
-close the first handle. The contract is one local writer; read replicas and
-transactions are not claimed. See `docs/DB.md`.
+close the first handle. The contract is one writer per path; local transactions
+(T109), one-way replication (T108), and read-only HTTP replicas (T142) were added
+later, while multi-writer concurrency and automatic failover are still not
+claimed. See `docs/DB.md`.
 
 ## Result 48: Fair-tuned external baselines on SIFT1M
 
@@ -611,23 +614,27 @@ Python query path, not a codec result. See `labs/reports/S2_BASELINES.md` and
 
 ## Result 49: Bounded reliability slice
 
-S5's first slice runs 11 fault scenarios, 600 deterministic fuzz cases, and a
+The T121 S5 slice runs 11 fault scenarios, 600 deterministic fuzz cases, and a
 60 s soak. All 11 scenarios pass: crash replay, torn-WAL repair with
 `verify()` failing closed until `acknowledge_repair()`, truncated and
 bit-flipped snapshots, MYCS3 truncation/checksum, MYCS4 section CRC, an injected
 atomic-replace failure, a second writer, stale-WAL restore, and corrupt restore.
-Fuzz rejects 200/200 MYCS3 and 199/200 MYCS4 cases with no non-`ValueError`
-outcome; the one accepted MYCS4 mutation lands in unchecksummed reserved header
-padding. The WAL was the negative result at the time: 200/200 mutated `MYCW1` logs
+The first slice rejected 200/200 MYCS3 and 199/200 MYCS4 cases with no
+non-`ValueError` outcome; the one accepted MYCS4 mutation landed in reserved
+header padding. Since ADR-55, both readers require those bytes to be zero, so
+the current corpus rejects 200/200 MYCS4 cases as well. The WAL was the
+negative result at the time: 200/200 mutated `MYCW1` logs
 opened because frames had no checksum. T126 added the `MYCW2` CRC-32 frame
 format, and T174 adds read-only deferred damage reporting and failed-append
 rollback, so the current reader fails closed instead of replaying altered
 frames. The 60 s soak completes 546 cycles and 41,770 operations with
-0 errors, `verify()` true, p50 14.61 ms, p99 650.72 ms, and RSS 47.1 -> 75.0 MB.
+0 errors, `verify()` true, p50 14.44 ms, p99 637.04 ms, and RSS 46.4 -> 77.6 MB.
 The slice found and fixed a real break: a bit-flipped compressed `.npz` leaked
 `zlib.error` from `MyceliumDB.open()`; `mycelium/store/kv.py` now wraps it as
-`ValueError`. The 24 h soak and power-loss gate remain open. See
-`labs/reports/S5_RELIABILITY.md`.
+`ValueError`. T191 later expanded the fault matrix to 17 scenarios. The 24 h soak
+gate is tracked by T228 and remains open; the bounded 1M SIGKILL/replay drill
+(T139) passes 3/3. See `labs/reports/S5_RELIABILITY.md` and
+`labs/reports/T191_RELIABILITY.md`.
 
 ## Reproduce
 
@@ -642,5 +649,5 @@ python -m experiments.build_web               # refresh web/public/data (legacy 
 npm run build                                 # coreforge site in web/dist/
 python -m experiments.baselines --data /workspace/data/sift-128-euclidean.hdf5
 python -m experiments.reliability --soak-seconds 60 --fuzz-iterations 200
-python -m pytest -q                           # geometry test suite
+python -m pytest -q                           # full test suite
 ```

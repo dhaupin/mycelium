@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Fail when the release version surfaces disagree.
 
-The Python package, npm package, native wheel, and Rust workspace each carry
-the same version. A release tag must match all of them before a wheel can be
-minted.
+Checks ``pyproject.toml``, ``mycelium.__version__``, ``Cargo.toml``,
+``crates/mycelium-core/pyproject.toml``, ``package.json``, both
+``package-lock.json`` version fields, and ``Cargo.lock`` against the canonical
+project version. ``--tag`` also requires ``v<version>``. A product version in
+``web/package.json`` or ``web/package-lock.json`` is rejected.
 """
 
 from __future__ import annotations

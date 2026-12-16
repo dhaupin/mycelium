@@ -47,8 +47,8 @@ normal build cannot leave the page behind a version bump. Run
 The page labels a cached registry snapshot as cached instead of claiming a live
 check. Run `python scripts/check_published.py` before bumping the next version:
 it compares the live version with the checkout and exits non-zero when a
-registry is missing, mismatched, or unreachable. After a bump it reports the
-new version as not yet published by design.
+registry is missing, mismatched, or unreachable. After a version bump, it fails
+until every registry serves the new version.
 
 ## Release flow
 

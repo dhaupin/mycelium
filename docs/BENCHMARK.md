@@ -116,7 +116,8 @@ Mycelium reports the first-query `warmup_ms` separately, and an explicit
 warm-index pass as `index_warm_s`. The service rows run in local Docker
 containers; service latency includes localhost TCP/HTTP overhead. S5 adds a bounded reliability slice in
 `labs/reports/S5_RELIABILITY.md`; it is fault injection, fuzz, and a 60 s soak,
-not the 24 h gate. B1 field reports are separate and never a scale claim.
+not the 24 h gate. The 24-hour gate is tracked by T228 (`49800274737`). B1
+field reports are separate and never a scale claim.
 
 ## Official ops profiles
 
@@ -184,11 +185,13 @@ M12, four workers give 0.996 recall, 2.86 ms p50, 4.98 ms p99, and 345.1 QPS at
 8.76 GB: 2.48 ms p50 and 388.43 QPS, or 1.69 ms and 593.03 QPS for batch.
 `get()` and `nearest(keys=...)` are unavailable in that mode. Keep
 `--batch-queries` sequential; FAISS already parallelizes a query matrix. See
-`labs/reports/T231_PARALLEL_FANOUT.md`.
+`labs/reports/T234_PARALLEL_FANOUT.md`.
 
 The 10M synthetic result is 0.994 recall@10, p50 1005 ms, 4.6 GB peak RSS,
 1.85 GB snapshot, and 832.7 s of shard build time
-(`labs/reports/S3_10M_NATIVE.md`). The 20k SIFT smoke is in
+(`labs/reports/S3_10M_NATIVE.md`). T165 later repeated the build on the current
+release: recall 0.9940, p50 1005.65 ms, p99 1098.04 ms, 3.97 GB peak RSS, and
+845.7 s (`labs/reports/T165_STREAM_030.md`). The 20k SIFT smoke is in
 `labs/reports/S3_STREAM.md`.
 
 The true SIFT 10M probe is measured (T211/T213/T216/T226), not open. T211
@@ -200,8 +203,8 @@ Host budget for the gate: 4+ cores, 16-24 GB RAM, and about 50 GB free disk for
 the 1.32 GB `.bvecs` stream, 4.8 GB HDF5, 2.3 GB snapshot, and build temp. Use
 the native wheel. A standard GitHub-hosted runner (4 cores, 16 GB RAM, 14 GB
 SSD) is borderline for disk, so prefer a self-hosted or cloud VM with 50 GB SSD.
-The current agent sandbox (4 cores, 15 GB RAM, 21 GB free on `/workspace` plus a
-50 GB overlay) can run a bounded confirmation, but it is not a durable host.
+A development sandbox can run a bounded confirmation, but it is not a durable
+host.
 
 The current native wheel covers Linux x86_64, Linux aarch64, macOS arm64, and
 Windows x86_64. Build from source (`docs/NATIVE.md`) only for older releases or

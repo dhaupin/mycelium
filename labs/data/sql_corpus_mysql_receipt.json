@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 81,
-    "total": 81
+    "passed": 85,
+    "total": 85
   },
   "corpus": "sql/corpus/mysql/corpus.json",
-  "corpus_sha256": "4eb9bfb498e7df9479a9d31d4f08dd7c2a10c5ef9828391e684bce3cc5e22729",
+  "corpus_sha256": "a3e878b79066e9e6caa39a70cb2d65bf2a2b138c923e32c2a600e51d3a8a51b7",
   "dialect": "mysql",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-16T09:45:18+00:00",
+  "generated_at": "2026-12-16T22:40:00+00:00",
   "results": [
     {
       "id": "select-backticks",
@@ -1264,6 +1264,90 @@
           },
           "ok": true,
           "sql": "INSERT INTO documents (id, embedding) VALUES ('a','[1,0,0,0]') ON CONFLICT (id) DO NOTHING"
+        }
+      ]
+    },
+    {
+      "id": "completion-insert-select",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE copied (id TEXT PRIMARY KEY, title TEXT, embedding BLOB)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO copied (id, title, embedding) SELECT id, title, embedding FROM documents WHERE tenant = 't1'",
+          "tag": "INSERT 0 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id, title FROM copied ORDER BY id",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "completion-view",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE VIEW t1 AS SELECT id, title FROM documents WHERE tenant = 't1'",
+          "tag": "CREATE VIEW"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id, title FROM t1 ORDER BY id",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DROP VIEW t1",
+          "tag": "DROP VIEW"
+        }
+      ]
+    },
+    {
+      "id": "completion-set-ops",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id FROM documents WHERE tenant = 't1' UNION SELECT id FROM documents WHERE tenant = 't2' ORDER BY id",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents INTERSECT SELECT id FROM documents WHERE price >= 20 ORDER BY id",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents EXCEPT SELECT id FROM documents WHERE price >= 20 ORDER BY id",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "completion-recursive-cte",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 5,
+          "sql": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM t WHERE n < 5) SELECT n FROM t ORDER BY n",
+          "tag": "SELECT 5"
         }
       ]
     }

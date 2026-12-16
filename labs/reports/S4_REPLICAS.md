@@ -79,7 +79,8 @@ This slice does not measure 1M RSS or a durable-host service run.
   reports PSS on Linux only.
 - No TLS, reverse proxy, or multi-host load balancer.
 - A replica set needs a flushed snapshot and rejects a non-empty WAL.
-- The next gate is a 1M durable-host replica run with recall, p99, QPS, and
-  RSS recorded.
+- A 1M durable-host replica run with recall, p99, QPS, and RSS recorded remains
+  unmeasured; S4 closed on the single-process query-SLO gate and local replica
+  slices (`S4_QUERY_SLO.md`).
 
 Receipt: `labs/data/s4_replicas.json`.

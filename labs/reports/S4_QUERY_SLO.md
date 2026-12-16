@@ -92,11 +92,13 @@ The baseline failed only the p99 budget. The single-query p99 was 21.15 ms.
   production readiness claim.
 - nprobe 1 is a measured service setting, not a new default. The default lane
   remains nprobe 8 unless a caller opts in.
-- The 10M and 24-hour gates still need a durable host.
+- At this slice, the 10M and 24-hour gates still needed a durable host.
+  T211/T226/T229 later measured true SIFT 10M on a 4-core sandbox; a
+  durable-host repeat remains open, and the T228 24-hour run is in progress.
 
 A 100k exact slice with `max_concurrent` admission control is recorded in
 `labs/reports/S4_SERVICE_SLO.md`. It shows the same queueing shape and the
 fail-closed `503` path under overload.
 
 Receipt suite: `labs/data/s4_query_slo.json` (`mycelium-query-slo-suite@1`;
-  each run keeps the `mycelium-query-slo@1` shape).
+each run keeps the `mycelium-query-slo@1` shape).

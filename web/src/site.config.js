@@ -6,7 +6,7 @@ const site = {
     "rest": "celium"
   },
   "badge": "research preview",
-  "tagline": "A 4D-geometry vector store with portable snapshots.",
+  "tagline": "A database engine for geometric vector codes.",
   "description": "Mycelium is a local vector database and research project built on E8 and D4 lattice codes.",
   "url": "https://mycelium.creadev.org",
   "docsOnly": false,
@@ -20,7 +20,9 @@ const site = {
     "refuseZero": false,
     "cratesPackage": "mycelium-db",
     "tagTrigger": true,
-    "environments": true
+    "environments": {
+      "crates": "crates-io"
+    }
   },
   "repo": "https://github.com/dhaupin/mycelium",
   "npm": "https://www.npmjs.com/package/mycelium-db",
@@ -300,7 +302,7 @@ const site = {
       "changefreq": "monthly",
       "meta": {
         "title": "Search your own notes locally | mycelium",
-        "description": "One install, one default E8 lane, and one portable MYCS3 snapshot. A local vector search on-ramp with no server or account."
+        "description": "One install, one default setting, and one portable file. Local vector search with no server or account."
       }
     },
     {

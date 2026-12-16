@@ -33,6 +33,9 @@ test('npm pack ships the Vant connector and adapter', () => {
     'integrations/vant/lib/connectors/mycelium-snapshot.js',
     'integrations/vant/lib/adapters/mycelium.js',
     'integrations/vant/lib/payload-index.js',
+    'integrations/vant/lib/payload-filter.js',
+    'integrations/vant/lib/sharded-snapshot.js',
+    'integrations/vant/lib/mycelium-range.js',
   ]) {
     assert.ok(paths.has(rel), `tarball is missing ${rel}`)
   }

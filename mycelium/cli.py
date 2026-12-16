@@ -2008,7 +2008,9 @@ def build_parser() -> argparse.ArgumentParser:
     replicate.set_defaults(handler=cmd_replicate)
 
     serve_http = _command(
-        subparsers, "serve-http", "serve the JSON and D1-style SQLite HTTP API"
+        subparsers,
+        "serve-http",
+        "serve the JSON, PostgREST-style, and D1-style SQLite HTTP API",
     )
     serve_http.add_argument("path")
     serve_http.add_argument("--host", default="127.0.0.1")
@@ -2235,7 +2237,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     export.set_defaults(handler=cmd_export)
 
-    import_ = _command(subparsers, "import", "create a local database from MYCS3")
+    import_ = _command(
+        subparsers, "import", "create a local database from a portable snapshot"
+    )
     import_.add_argument("source")
     import_.add_argument("path")
     import_.set_defaults(handler=cmd_import)

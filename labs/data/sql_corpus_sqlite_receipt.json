@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 51,
-    "total": 51
+    "passed": 55,
+    "total": 55
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "bb0556dcd6b22687cb9aa1bb23e216afc3e3f60b2eff72824982caff20d066a6",
+  "corpus_sha256": "f23d4b759b945099f490622aed754df436035dd9bc4a1d7f3430a70fb04ded8f",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-16T09:45:20+00:00",
+  "generated_at": "2026-12-16T20:55:08+00:00",
   "results": [
     {
       "id": "select-basic",
@@ -1094,7 +1094,7 @@
         {
           "ok": true,
           "rows": 0,
-          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-y0bppzdu/attach-database.tenants.npz' AS tenants",
+          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-dot94i9v/attach-database.tenants.npz' AS tenants",
           "tag": "ATTACH"
         },
         {
@@ -1234,6 +1234,90 @@
           "rows": 1,
           "sql": "SELECT id, title FROM migrated ORDER BY id",
           "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "completion-insert-select",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE copied (id TEXT PRIMARY KEY, title TEXT, embedding BLOB)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO copied (id, title, embedding) SELECT id, title, embedding FROM documents WHERE tenant = 't1'",
+          "tag": "INSERT 0 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id, title FROM copied ORDER BY id",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "completion-view",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE VIEW t1 AS SELECT id, title FROM documents WHERE tenant = 't1'",
+          "tag": "CREATE VIEW"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id, title FROM t1 ORDER BY id",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DROP VIEW t1",
+          "tag": "DROP VIEW"
+        }
+      ]
+    },
+    {
+      "id": "completion-set-ops",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id FROM documents WHERE tenant = 't1' UNION SELECT id FROM documents WHERE tenant = 't2' ORDER BY id",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents INTERSECT SELECT id FROM documents WHERE price >= 20 ORDER BY id",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents EXCEPT SELECT id FROM documents WHERE price >= 20 ORDER BY id",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "completion-recursive-cte",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 5,
+          "sql": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM t WHERE n < 5) SELECT n FROM t ORDER BY n",
+          "tag": "SELECT 5"
         }
       ]
     }

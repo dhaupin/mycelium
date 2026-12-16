@@ -72,7 +72,7 @@ export default function Kit() {
       <section className="section" id="type">
         <div className="wrap">
           <h2 className="section-title">Type</h2>
-          <p className="sub">The h1 at the top of the page is the page's own. A body starts at h2 and steps down.</p>
+          <p className="sub">The h1 is this page's title. Body sections start at h2 and step down.</p>
           <h3>Heading three</h3>
           <h4>Heading four</h4>
           <h5>Heading five</h5>
@@ -177,7 +177,7 @@ export default function Kit() {
           <Dialog open={dialog} onClose={() => setDialog(false)} title="A labelled dialog">
             <p>The first Tab stays inside, Escape closes, and focus returns to the trigger.</p>
           </Dialog>
-          <Toast open={toast} onDismiss={() => setToast(false)}>Saved. The toast is announced, not just drawn.</Toast>
+          <Toast open={toast} onDismiss={() => setToast(false)}>Saved. The toast is announced, not only drawn.</Toast>
         </div>
       </section>
 

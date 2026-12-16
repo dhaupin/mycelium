@@ -1,7 +1,7 @@
 # Coreforge migration plan
 
-**Status:** complete 2026-12-13; source is on coreforge 1.8.1. Production carries
-the last deployed build until the next Pages deploy.
+**Status:** complete 2026-12-13; source is on coreforge 1.8.1, and the
+production Pages cutover is live.
 **Owner:** main thread
 **Branch:** `staging` / `main`
 **Upstream:** coreforge `v1.8.1`
@@ -36,7 +36,8 @@ experiments/              generators, benchmarks, legacy builder only
 - One canonical host: `https://mycelium.creadev.org`; direct Pages origin
   `https://mycelium-pub.pages.dev` stays a fallback with no host redirect.
 - `web/dist/` is never hand-edited and is not committed after cutover.
-- Cloudflare Pages must build with Node only. No Python or numpy at deploy time.
+- Cloudflare Pages builds with Node and a Python 3 interpreter for the offline
+  release-ledger prebuild. No numpy or Rust is required at deploy time.
 - Docs live at `https://docs.creadev.org/mycelium`.
 - Every route keeps a 70-165 character description, one h1, canonical, OG,
   Twitter, and JSON-LD.
@@ -116,7 +117,7 @@ experiments/              generators, benchmarks, legacy builder only
 - [x] Port the remaining 10 routes: research and the nine geometry pages.
   The full set is home, install, hobbyist, developer, agent, findings,
   d4-store, lanes, succession, community, lab, bench, scale, releases,
-  penrose, duoprism, three duoprism variants, 600cell, 24cell, d4,
+  research, penrose, duoprism, three duoprism variants, 600cell, 24cell, d4,
   compare120, terms, privacy, kit, plus 404.
 - [x] Move global page CSS into tokenized `pages.css`/`content.css`; no raw
   spacing, font-size, radius, line-height, or transition values in those files.

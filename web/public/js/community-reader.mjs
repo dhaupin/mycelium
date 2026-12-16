@@ -1,8 +1,10 @@
 /* Read-only MYCS3 reader for the static community page.
  *
- * The page fetches the pointer first, then the snapshot. A stale pointer, a
- * tampered byte, an unknown schema, or a non-public lane fails closed. This
- * module never writes and never uploads.
+ * The page fetches the pointer first, then the snapshot. A stale pointer (wrong
+ * hash, byte size, or record count), a tampered byte, an unknown schema, or a
+ * missing or invalid lane_visibility fails closed. The generator rejects a
+ * non-public snapshot before publishing; the published community snapshot is
+ * public. This module never writes and never uploads.
  */
 
 const MAGIC = new Uint8Array([77, 89, 67, 83, 51, 10]); // "MYCS3\n"
@@ -99,6 +101,9 @@ export async function parseCommunitySnapshot(input, options = {}) {
   if (options.expectedSha256 && !equalHex(actualSha256, String(options.expectedSha256).toLowerCase())) {
     fail('stale_pointer', 'snapshot hash does not match its pointer');
   }
+  if (options.expectedBytes !== undefined && bytes.length !== Number(options.expectedBytes)) {
+    fail('stale_pointer', 'snapshot size does not match its pointer');
+  }
 
   let offset = MAGIC.length;
   const manifestLength = readUint32(bytes, offset);
@@ -177,6 +182,9 @@ export async function loadCommunitySnapshot(pointerUrl, options = {}) {
   if (typeof pointer.snapshot !== 'string' || !pointer.snapshot) {
     fail('bad_pointer', 'community pointer is missing a snapshot path');
   }
+  if (!Number.isInteger(pointer.snapshot_bytes) || pointer.snapshot_bytes <= 0) {
+    fail('bad_pointer', 'community pointer is missing a valid snapshot size');
+  }
   const snapshotUrl = new URL(pointer.snapshot, new URL(pointerUrl, document.baseURI));
   const snapshotResponse = await fetch(snapshotUrl, { cache: 'no-store' });
   if (!snapshotResponse.ok) {
@@ -186,6 +194,7 @@ export async function loadCommunitySnapshot(pointerUrl, options = {}) {
   return parseCommunitySnapshot(bytes, {
     ...options,
     expectedSha256: pointer.snapshot_sha256,
+    expectedBytes: pointer.snapshot_bytes,
     expectedCount: pointer.record_count,
   });
 }

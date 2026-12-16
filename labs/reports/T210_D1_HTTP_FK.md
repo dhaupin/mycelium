@@ -49,6 +49,10 @@ settings because they fork from the default server engine.
 # sqlite corpus: 48/48 passed, 0 failed
 ```
 
+> **Update 2026-12-16:** T221 and T230 later grow the corpora to PostgreSQL
+> 87/87, MySQL 85/85, and SQLite 55/55. The commands and counts above are the
+> T210 evidence snapshot.
+
 ## Files
 
 - `mycelium_ext/adapters/sql/executor.py`: `Engine.fork()` copies
@@ -64,8 +68,8 @@ settings because they fork from the default server engine.
 
 ## Known limits
 
-- `INSERT OR REPLACE` still does not run parent-side delete actions for the
-  replaced row.
-- `PRAGMA legacy_alter_table` is still not handled.
+- At T210, `INSERT OR REPLACE` did not run parent-side delete actions for the
+  replaced row, and `PRAGMA legacy_alter_table` was not handled. SQ21 later
+  adds both (`labs/reports/SQ21_REPLACE_FK.md`).
 - The full Python suite was not rerun in this session; the focused SQL suite
   and the D1 receipt pass.

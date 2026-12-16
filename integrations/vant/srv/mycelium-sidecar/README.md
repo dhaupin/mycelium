@@ -133,8 +133,9 @@ the same read. Every answer reports `candidates` (ranked candidates) and
 
 ## Collections
 
-Every POST accepts an optional `collection` (default `"default"`). Each
-collection has its own dimension, codec, index, and file:
+Every store request accepts an optional `collection` (default `"default"`).
+`/call` and `/stop` do not use a collection. Each collection has its own
+dimension, codec, index, and file:
 
 ```text
 index.npz                 # default

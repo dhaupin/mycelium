@@ -1,4 +1,4 @@
-"""Typed sidecar function contract shared by Python, Julia, and future runtimes."""
+"""Typed sidecar function contract shared by Python, Julia, and other runtimes."""
 
 from __future__ import annotations
 

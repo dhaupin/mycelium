@@ -91,5 +91,6 @@ Does not prove:
 - A production query SLO. Flat key-hash fanout reads the full 960 MB snapshot
   per query (`bytes_per_query` is the full snapshot), so p50 506 ms is a local
   baseline, not a remote or service claim.
-- The 24-hour soak or the SIFT 10M gate. Those still need the SIFT HDF5 and a
-  durable host.
+- The 24-hour soak or the SIFT 10M gate. Both were still open at this probe;
+  T211/T226/T229 later measured true SIFT 10M on a sandbox, and T228 is the
+  in-progress 24-hour run. A durable-host repeat remains open.

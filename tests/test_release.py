@@ -89,7 +89,7 @@ def test_publish_workflow_publishes_the_crate_with_oidc():
     assert "CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}" in workflow
     assert "https://crates.io/api/v1/crates/$NAME/$VERSION" in workflow
     assert "cargo publish -p mycelium-db" in workflow
-    assert "inputs.mode == 'dry-run' && 'dry-run' || 'crates'" in workflow
+    assert "inputs.mode == 'dry-run' && 'dry-run' || 'crates-io'" in workflow
 
 
 def test_published_version_parsers():
@@ -138,6 +138,13 @@ def test_release_builds_native_wheels_from_the_crate():
         encoding="utf-8"
     )
     assert "pip install --no-index --find-links dist mycelium-db-native" in test_workflow
+
+
+def test_ci_cancels_duplicate_push_runs():
+    workflow = (ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
+    assert "concurrency:" in workflow
+    assert "github.event_name == 'push' && github.sha || github.ref" in workflow
+    assert "cancel-in-progress: true" in workflow
 
 
 def test_ci_packs_and_installs_the_npm_tarball():
@@ -228,10 +235,12 @@ def test_the_lane_carries_its_declared_release_properties():
     )
     config = (ROOT / "site.config.js").read_text(encoding="utf-8")
     assert "tagTrigger: true" in config
-    assert "environments: true" in config
+    # a map, not a switch: crates.io's trusted publisher is registered for
+    # `crates-io`, and the lane has to name what the registry has on file
+    assert "environments: { crates: 'crates-io' }" in config
     assert "  push:\n    tags: ['v*']\n" in workflow
     assert "concurrency:\n  group: publish-${{ github.ref }}\n  cancel-in-progress: false" in workflow
-    for registry in ("npm", "pypi", "crates"):
+    for registry in ("npm", "pypi", "crates-io"):
         assert (
             f"name: ${{{{ inputs.mode == 'dry-run' && 'dry-run' || '{registry}' }}}}"
             in workflow
@@ -326,7 +335,7 @@ def test_dry_run_uses_unprotected_environment_and_plural_wheels():
     )
     assert "inputs.mode == 'dry-run' && 'dry-run' || 'npm'" in workflow
     assert "inputs.mode == 'dry-run' && 'dry-run' || 'pypi'" in workflow
-    assert "inputs.mode == 'dry-run' && 'dry-run' || 'crates'" in workflow
+    assert "inputs.mode == 'dry-run' && 'dry-run' || 'crates-io'" in workflow
     assert "name: native-wheels-${{ matrix.os }}" in workflow
 
 

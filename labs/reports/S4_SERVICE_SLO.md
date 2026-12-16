@@ -1,5 +1,10 @@
 # S4: query-service SLO and admission control
 
+> **Update 2026-12-16:** S4 is done. T132 and T166 later closed the local 1M
+> service p99 gate and added read-only replicas, timeouts, and metrics; see
+> `S4_QUERY_SLO.md`, `T166_SERVICE_THREADS.md`, and `S4_REPLICAS.md`. The 100k
+> slice below remains the admission-control evidence.
+
 Date: 2026-12-12. Status: first slice. No 1M or 10M service run.
 
 ## What was built
@@ -48,14 +53,17 @@ throughput falls; `success_qps` and `error_rate` are the useful numbers.
   database access, so concurrent clients queue rather than search in parallel.
 - The cap-2 drill proves fail-closed behavior: 95/100 requests get a fast `503`
   with `Retry-After: 1` instead of unbounded queueing.
-- This does not close the PRD 1M p99 20 ms gate. T123 measured 1M E8-IVF p99 at
-  23.00 ms; S4 needs a real 1M service run on a durable host.
+- This slice did not close the PRD 1M p99 20 ms gate. T123 measured 1M E8-IVF
+  p99 at 23.00 ms; T132/T166 later closed the local 1M service p99 gate, and a
+  durable-host run remains open.
 
 ## Limits and next
 
 - One process, one database, one collection, and a global search lock.
 - No request timeout, connection cap, TLS, streaming, or compression.
 - The cap limits in-flight handling, not every socket or thread.
-- Next S4 work: a 1M service run with 4/8 clients, a lock-free read path or
-  multi-process replicas, request timeouts, and connection/queue metrics.
-- S4 stays open until that evidence exists.
+- At this slice, next S4 work was a 1M service run with 4/8 clients, a
+  lock-free read path or multi-process replicas, request timeouts, and
+  connection/queue metrics.
+- Later S4 reports and T166 cover the 1M local service runs and replicas; a
+  durable-host run remains open.

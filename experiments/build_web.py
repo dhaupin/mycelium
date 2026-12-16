@@ -254,7 +254,7 @@ DESCRIPTIONS = {
     "lab": "The browser lab: run the lane codec in a Web Worker, measure it locally, and compare what you get with the Python benchmark.",
     "bench": "A local browser benchmark arena: fixed workloads, p50/p95/p99, memory gates, and opt-in aggregate field reports with no raw vectors or identifiers.",
     "findings": "What the mycelium experiments found: quantizer recall, sharding costs, and where the lattice index wins or loses against brute force.",
-    "releases": "mycelium-db release history: the first tagged release carried provenance on npm and both PyPI projects; registry links and verification steps are on the page.",
+    "releases": "mycelium-db release ledger and registry links for npm, PyPI, native PyPI, and crates.io, with verification steps and provenance notes.",
     "scale": "Mycelium scale evidence: SIFT1M recall, p50/p95/p99, QPS, RSS, and fair-tuned FAISS, pgvector, and Qdrant baselines with the tuning split and negative results.",
 }
 
@@ -462,7 +462,7 @@ slice. This is one measured slice, not a general million-scale claim.</p>
 <th>build s</th><th>RSS MB</th></tr>
 {table}
 </table>
-<p class="small">Both harnesses warm one query before timing. Mycelium's cold
+<p class="small">All runs warm one query before timing. Mycelium's cold
 first query is recorded separately: 1.0 s for flat and 224 s for E8-IVF, which
 is a full lazy index build. Use p50/p95/p99 and warm QPS for the comparison.
 RSS is process peak for FAISS/Mycelium and container memory at the end for
@@ -573,7 +573,7 @@ exact, and the search is bounded by the 24-cell's 24 facets.</p>
 <p><b>From quantizer to index.</b> <code>D4Index</code> searches the query cell
 plus nearby cells and reranks exactly. On 20k clustered 4D vectors: 86.8%
 recall@10 at 1.8% of candidates (radius 1.5), 99.7% at 8.8% (radius 2.5), and
-about 3x faster than brute force. For higher dimensions, <code>D4PQIndex</code>
+about 3.5x faster than brute force. For higher dimensions, <code>D4PQIndex</code>
 splits a vector into 4D blocks and stores one D4 integer per block; on 64D data
 (16 codes/vector, 13.5x compression) ADC plus exact rerank keeps 96.0%
 recall@10 at 300 candidates. Naive block voting is a negative result: it
@@ -963,8 +963,8 @@ store.save("data/mycelium.npz")
 <tr><th>index</th><th>build ms</th><th>nearest ms</th><th>recall@10</th><th>get us</th><th>snapshot MB</th><th>load ms</th><th>first query after load ms</th></tr>
 {rows_kv}
 </table>
-<p>IVF is the latency choice: 0.27 ms per query at 99.7% recall. E8-PQ is the
-accuracy choice on a flat index: 99.1% versus 96.8% for D4-PQ. Snapshots now
+<p>IVF and E8-IVF are the latency choice: 0.27-0.28 ms per query at 99.7% recall.
+E8-PQ is the accuracy choice on a flat index: 99.1% versus 96.8% for D4-PQ. Snapshots now
 carry the index state: the first query after load is 4-6 ms instead of
 1.3-1.8 s, for a 10-20% size increase (2.49-2.73 MB). A snapshot saved before
 the index is built still rebuilds lazily. Set <code>compact=True</code> for a
@@ -1006,7 +1006,7 @@ per coordinate instead of float32 vectors. The code is 93 bytes per 64D vector;
 </table>
 <p>Compact flat is the sweet spot: 0.953 MB, 99.0% recall versus 100% for exact
 flat, and the same 6.2 ms first query. Exact E8-PQ is 2.76 MB at 99.1% and warm
-(4.1 ms); compact E8-PQ is 0.953 MB at 98.1% but cold (1.3 s) because compact
+(4.1 ms); compact E8-PQ is 0.953 MB at 98.0% but cold (1.3 s) because compact
 snapshots skip index state. A 4-bit residual reaches 98.8% at 0.863 MB, only
 0.2 points below 5-bit. Saving 10k takes ~5 s; incremental writes are below.</p>
 """
@@ -1075,10 +1075,11 @@ sidecar.</p>
         snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
         vant_snapshot_section = f"""
 <h3>Portable snapshot</h3>
-<p>The same index exports to a {snapshot['snapshot_mb']:.3f} MB
-<code>MYCS1</code> file; Node loads it in {snapshot['load_ms']} ms and searches
+<p>In that historical run the index exported to a {snapshot['snapshot_mb']:.3f} MB
+<code>MYCS2</code> file; Node loads it in {snapshot['load_ms']} ms and searches
 in {snapshot['search_ms_avg']} ms without the sidecar. Exact-chunk self-hit:
-{snapshot['self_hit']}. The export is one Python step; reads are Python-free.</p>
+{snapshot['self_hit']}. The export is one Python step; reads are Python-free.
+The current exporter writes checksummed <code>MYCS3</code>.</p>
 """
 
     vant_writable_section = ""
@@ -1315,7 +1316,7 @@ one core.</p>
 {rows_scale}
 </table>
 <p>The candidate fraction stays near 10% as N grows, so the speedup holds
-(2-3x): the index examines a fixed share of the data instead of all of it.</p>
+(2.9-3.8x): the index examines a fixed share of the data instead of all of it.</p>
 
 <h2>64D product quantization (10,000 vectors, 16 blocks)</h2>
 <p>Reconstruction MSE {six['reconstruction_mse']:.2f}; mean code length
@@ -1339,7 +1340,7 @@ scans only the nearest cells with residual D4-PQ, then reranks.
 {rows_ivf}
 </table>
 <p>At nprobe=8 the index keeps 99.9% recall@10 while scanning 5.9% of the data,
-about 4.3x faster than brute force. This is the sublinear step flat ADC was
+about 4.6x faster than brute force. This is the sublinear step flat ADC was
 missing.</p>
 
 <h3>IVF scaling</h3>
@@ -1457,10 +1458,11 @@ and cannot change the default.</p>
 &middot; <span class="k">abstain</span> {counts['abstain']}
 &middot; <span class="k">recommendation</span> <code>{html.escape(vote['recommendation'])}</code>
 &middot; <span class="k">binding</span> {vote['binding']}</p>
-<p>The split is the useful part: storage/migration roles kept 6+5; accuracy and
-agent roles promoted 7+5. The real holdout gain is +0.6 recall points for
-+8 B/code. The default remains <code>packed-residual-e8</code> 6+5 by a
-single-maintainer decision; no community roster or ballot exists.</p>
+<p>The split is the useful part: the hobbyist, edge, and release roles kept
+6+5; the accuracy and agent roles promoted 7+5; community reviewers split 3
+promote / 1 keep. The real holdout gain is +0.6 recall points for +8 B/code.
+The default remains <code>packed-residual-e8</code> 6+5 by a single-maintainer
+decision; no community roster or ballot exists.</p>
 <ul>{objections}</ul>
 <p>Raw vote: <a href="data/lane_promotion_vote.json"><code>lane_promotion_vote.json</code></a>.
 Mechanism: <code>docs/PROMOTION.md</code>.</p>
@@ -1834,8 +1836,9 @@ the 6+5 default. No voters, aliases, or votes are invented here.</p>
     <div class="community-card"><b>—</b><span>snapshot bytes</span></div>
   </div>
   <p class="muted" id="community-note">The pointer is checked before the
-  snapshot: a stale pointer, tampered byte, unknown schema, or non-public lane
-  fails closed and the page shows no records.</p>
+  snapshot: a stale pointer (hash, byte size, or record count), tampered byte,
+  unknown schema, or missing or invalid lane visibility fails closed and the
+  page shows no records.</p>
 </div>
 
 <h2>Proposal</h2>

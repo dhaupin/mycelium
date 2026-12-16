@@ -31,6 +31,10 @@ python -m experiments.sql_corpus --dialect sqlite
 - MySQL corpus: 22/22.
 - SQLite corpus: 51/51, 151 steps.
 
+> **Update 2026-12-16:** T221 expands the MySQL corpus, and T230 later brings the
+> current counts to PostgreSQL 87/87, MySQL 85/85, and SQLite 55/55. The numbers
+> above are the T220 evidence snapshot.
+
 ## Limits
 
 - `DROP COLUMN` rewrites payloads through `put`, so a very large table costs

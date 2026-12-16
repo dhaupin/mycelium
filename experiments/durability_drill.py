@@ -1,6 +1,6 @@
 """Bounded kill -9 / WAL replay / snapshot drill for a local database.
 
-The 24-hour soak still needs a durable host. This drill gives the same
+The 24-hour soak is a separate long-running gate. This drill gives
 failure-mode evidence at 1M scale in minutes: copy a flushed snapshot, write
 through a child process, kill it without cleanup, reopen, and verify that WAL
 replay and the snapshot replacement path recover cleanly.

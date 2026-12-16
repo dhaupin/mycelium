@@ -23,10 +23,13 @@ name: publish
 #                 == the registry integrity, provenance present, and the GH
 #                 release targets the tag's commit.
 #
-# This lane is stamped by `coreforge create` and is YOURS to edit. It needs a
-# package.json (the version truth) and a prepublishOnly/`test` script - the
-# stamped package.json ships both, plus `prepublishOnly` (the battery that
-# rides every publish).
+# This lane is stamped by `coreforge create` and is YOURS to edit - until the
+# tree declares its publishers. `coreforge publish declare` then owns this file:
+# it re-renders the jobs from the fragments in lib/publish/lane/jobs, so a hand
+# edit here is lost on the next declare. Change site.config.js's `release` line
+# and re-render. It needs a package.json (the version truth) and a
+# prepublishOnly/`test` script - the stamped package.json ships both, plus
+# `prepublishOnly` (the battery that rides every publish).
 #
 # A stamped site is `"private": true` (a website is not an npm library, so the
 # registry cut is OFF until you ask for it). To publish: remove `"private"`,
@@ -34,10 +37,13 @@ name: publish
 # npmjs.com -> package Settings -> Publishing access (the OIDC flow needs that
 # mapping). No secret is ever created.
 #
-# Adapt `on.push.tags` and the verify step's flags to your shape.
+# Adapt the verify step's flags to your shape.
 
-# The tag trigger is OFF by default: a stamped site is private. Uncomment
-# `push: tags: ['v*']` when the package is public and linked to npm.
+# The tag trigger is a declaration: `release.tagTrigger` renders `push: tags`
+# and the concurrency group together, because a re-pushed tag must wait for the
+# run in flight rather than race it. A stamped site has neither until you ask
+# (`coreforge publish declare --tag-trigger`), because a stamped site is private
+# and a private package cannot cut a registry release.
 #
 # One cut lane per tree. If this package needs artifacts the npm ladder cannot
 # verify (pypi, crates, native wheels), that tree owns a lane of the same
@@ -46,11 +52,12 @@ name: publish
 # same registry, which is how mycelium's dormant stamped copy was found sitting
 # beside a hand-written multi-registry lane that also published npm.
 #
-# The jobs are least-privilege - only release may write contents. mycelium's
-# lane also carries `environment: npm`, where a protection rule (required
-# reviewers, a wait timer) attaches and every cut records a deployment. The
-# shell does not ship one: a stamped site has no environment configured, and
-# the default should stay light. Add it in your own tree if you want the gate.
+# The jobs are least-privilege - only release may write contents. A job may
+# also declare an `environment:`, where a protection rule (required reviewers, a
+# wait timer) attaches and every cut records a deployment. `release.environments`
+# turns that on; a stamped site has no environment configured, and the default
+# stays light. The name is the registry's own - the value a tree's trusted
+# publisher is registered under, which is why the knob takes a map.
 on:
   push:
     tags: ['v*']
@@ -175,12 +182,19 @@ jobs:
           case "$VERSION" in *{*) echo "pypi: pyproject.toml inherits its version; state it in the member manifest"; exit 1 ;; esac
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          if curl -sf "https://pypi.org/pypi/$NAME/$VERSION/json" > /dev/null; then
-            echo "pypi: $NAME $VERSION is already served -- skipping publish"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          fi
+          # Read the code, not curl's exit status: `-f` fails the same way on a
+          # 404 (this version is new) and on a 403/429/5xx (the index is
+          # declining to answer), and a refusal read as "not served" publishes
+          # over a version that is already there.
+          UA='coreforge-lane (+https://github.com/dhaupin/coreforge)'
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "https://pypi.org/pypi/$NAME/$VERSION/json")
+          case "$CODE" in
+            200) echo "pypi: $NAME $VERSION is already served -- skipping publish"
+                 echo "skip=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "skip=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "pypi: the index answered HTTP $CODE for $NAME $VERSION - a refusal is not a missing version"
+               exit 1 ;;
+          esac
 
       # A dry run builds even when the version is already served: the point of
       # the run is the build and the metadata check, and skipping both because
@@ -206,6 +220,17 @@ jobs:
           path: dist/*
           if-no-files-found: warn
           retention-days: 1
+
+      # The proof below runs the INSTALLED tool. `npx --no-install coreforge`
+      # with no devDependency on disk exits "canceled due to missing packages"
+      # - and it runs after the publish has already landed, so the cut ships
+      # and then reds. The install rides this job for that reason.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: '22' }
+      - name: Install the tool the proof runs (hermetic when a lockfile ships)
+        run: |
+          if [ -f package-lock.json ]; then npm ci --no-fund --no-audit
+          else npm install --no-fund --no-audit; fi
 
       - if: inputs.mode != 'dry-run' && (steps.probe.outputs.skip != 'true')
         name: prove the served bytes are the bytes this build made
@@ -251,7 +276,10 @@ jobs:
           # dry-run: the renderer composes the mode guard from this marker.
           run: |
             set -e
-            V=$(python3 -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+            # The version is the NATIVE project's, not the root python package's:
+            # the two agree today, and a proof that reads the wrong manifest would
+            # poll a version this job never published the day they diverge.
+            V=$(python3 -c "import tomllib;print(tomllib.load(open('crates/mycelium-core/pyproject.toml','rb'))['project']['version'])")
             for i in $(seq 1 10); do
               if curl -fsS "https://pypi.org/pypi/mycelium-db-native/$V/json" > /dev/null; then
                 echo "pypi: mycelium-db-native $V is served"; exit 0
@@ -267,7 +295,7 @@ jobs:
             retention-days: 1
   publish-crates:
     environment:
-      name: ${{ inputs.mode == 'dry-run' && 'dry-run' || 'crates' }}
+      name: ${{ inputs.mode == 'dry-run' && 'dry-run' || 'crates-io' }}
     needs: publish
     if: github.event_name == 'push' || inputs.mode != 'verify-only'
     runs-on: ubuntu-latest
@@ -292,12 +320,19 @@ jobs:
           fi
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          if curl -sf "https://crates.io/api/v1/crates/$NAME/$VERSION" > /dev/null; then
-            echo "crates: $NAME $VERSION is already served -- skipping publish"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          fi
+          # crates.io refuses a request whose User-Agent it will not accept
+          # (curl's own is refused), so the code is read rather than the exit
+          # status: a 403 is a refusal to answer, not a version that is missing,
+          # and reading it as "not served" would publish over a served version.
+          UA='coreforge-lane (+https://github.com/dhaupin/coreforge)'
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "https://crates.io/api/v1/crates/$NAME/$VERSION")
+          case "$CODE" in
+            200) echo "crates: $NAME $VERSION is already served -- skipping publish"
+                 echo "skip=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "skip=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "crates: the index answered HTTP $CODE for $NAME $VERSION - a refusal is not a missing version"
+               exit 1 ;;
+          esac
 
       - if: inputs.mode == 'dry-run' || steps.probe.outputs.skip != 'true'
         name: package the crate this build produced
@@ -320,6 +355,17 @@ jobs:
           if-no-files-found: warn
           retention-days: 1
 
+      # The proof below runs the INSTALLED tool. `npx --no-install coreforge`
+      # with no devDependency on disk exits "canceled due to missing packages"
+      # - and it runs after the publish has already landed, so the cut ships
+      # and then reds. The install rides this job for that reason.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: '22' }
+      - name: Install the tool the proof runs (hermetic when a lockfile ships)
+        run: |
+          if [ -f package-lock.json ]; then npm ci --no-fund --no-audit
+          else npm install --no-fund --no-audit; fi
+
       - if: inputs.mode != 'dry-run' && (steps.probe.outputs.skip != 'true')
         name: prove the served bytes are the bytes this build made
         env:
@@ -330,7 +376,12 @@ jobs:
             --name "${{ steps.probe.outputs.name }}" --version "${{ steps.probe.outputs.version }}"
   release:
     if: inputs.mode != 'dry-run'
-    needs: publish
+    # Every publisher, not just npm. A job that publishes is also the job that
+    # uploads the artifact of what it published, and this job attaches whatever
+    # has been uploaded by the time it runs - so `needs: publish` alone cut the
+    # release as soon as npm finished, while the wheels and the crate were still
+    # building, and the release page then hid half of what the cut shipped.
+    needs: [publish, publish-pypi, publish-pypi-native, publish-crates]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -355,25 +406,34 @@ jobs:
         run: |
           TAG="$BLOCK_TAG"
           if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "release $TAG already exists - not re-minting; the verify job judges its truth"
+            # Re-minting is not the point (the assets are attached below), but
+            # the notes are GENERATED from the changelog: `release-notes`
+            # refuses an empty section, not a wrong one, so a re-run after a
+            # changelog fix is the only way to land corrected notes.
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
           else
             gh release create "$TAG" --verify-tag --title "${{ github.event.repository.name }} $BLOCK_VERSION" --notes-file "$RUNNER_TEMP/notes.md"
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: ${{ runner.temp }}/ship
-      - name: attach the served tarball to the release
+      - name: attach every published artifact to the release
         env:
           GH_TOKEN: ${{ github.token }}
           BLOCK_TAG: ${{ needs.publish.outputs.tag }}
         run: |
           set -e
           # The bytes the publish job minted from the release commit - no
-          # registry read, no poll. The verify job's --asset leg proves their
-          # sha512 against the registry's own integrity metadata, so a drifted
-          # pack reds instead of shipping.
-          TARBALL="$(ls "$RUNNER_TEMP"/ship/*.tgz)"
-          gh release upload "$BLOCK_TAG" "$TARBALL" --clobber
+          # registry read, no poll. The verify job's --asset leg proves the
+          # npm tarball's sha512 against the registry's own integrity
+          # metadata, so a drifted pack reds instead of shipping.
+          # One subdirectory per artifact name (tarball, dist, crate, the
+          # native wheels), so the glob is what makes this publisher-count
+          # agnostic: a multi-registry tree's release page carries what it
+          # shipped, not only the npm tarball.
+          mapfile -t ASSETS < <(find "$RUNNER_TEMP/ship" -type f)
+          [ "${#ASSETS[@]}" -gt 0 ] || { echo "release: no artifact was published - refusing an empty release"; exit 1; }
+          gh release upload "$BLOCK_TAG" "${ASSETS[@]}" --clobber
 
   # The verify leg judges what the registry and GitHub actually serve, so it
   # must wait for release to cut the object and attach the tarball - a bare
@@ -396,6 +456,13 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: '22' }
+      # The --npm ladder compares the served tarball to a fresh `npm pack` of the
+      # release commit, so both legs must pack with the SAME npm: the pack set is
+      # npm-version sensitive (a nested README that one major includes and the
+      # next omits is enough), and a mismatch reds a cut that landed. Same floor
+      # the publish job installs, same reason.
+      - name: npm floor - the packer the publish job used
+        run: npm install -g npm@^11
       - run: npm install --no-audit --no-fund
       - name: the post-publish trust ladder (npm + GH release)
         env:
@@ -410,4 +477,9 @@ jobs:
           # family defaults still refuse source maps, .env*, and node_modules.
           ALLOW="web/,docs/,.github/"
           npx --no-install coreforge verify-release --npm --version "$V" --allow "$ALLOW"
-          npx --no-install coreforge verify-release --gh --tag "v$V" --asset "$NAME-$V.tgz"
+          # npm flattens the scope into the filename it packs (@acme/widget ->
+          # acme-widget-1.2.3.tgz), and the release attaches that basename, so
+          # the asset this leg looks for is flattened the same way.
+          ASSET="${NAME#@}"
+          ASSET="${ASSET//\//-}-$V.tgz"
+          npx --no-install coreforge verify-release --gh --tag "v$V" --asset "$ASSET"

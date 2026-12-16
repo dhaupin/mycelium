@@ -1,5 +1,11 @@
 # T178: SQL transactions and savepoints
 
+> **Update 2026-12-16:** AC13 moved the SQL modules to
+> `mycelium_ext/adapters/sql/` and `mycelium_ext/connectors/sql/`; the
+> `mycelium/sql/...` paths below are historical. T230 later adds shared SQL
+> features, and the corpora now pass PostgreSQL 87/87, MySQL 85/85, and SQLite
+> 55/55.
+
 Date: 2026-12-14
 Branch: `hypha/sql-transactions`
 Scope: C5 in `labs/PRD_COMPATIBILITY.md`. The parser accepted `BEGIN`,

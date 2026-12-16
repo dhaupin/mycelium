@@ -27,12 +27,12 @@ export default {
   name: 'mycelium',
   wordmark: { accent: 'my', rest: 'celium' },
   badge: 'research preview',
-  tagline: 'A 4D-geometry vector store with portable snapshots.',
+  tagline: 'A database engine for geometric vector codes.',
   description:
     'Mycelium is a local vector database and research project built on E8 and D4 lattice codes.',
   url: 'https://mycelium.creadev.org',
   docsOnly: false,
-  release: { publishers: ['npm', 'pypi', 'pypi:native', 'crates'], refuseZero: false, cratesPackage: 'mycelium-db', tagTrigger: true, environments: true },
+  release: { publishers: ['npm', 'pypi', 'pypi:native', 'crates'], refuseZero: false, cratesPackage: 'mycelium-db', tagTrigger: true, environments: { crates: 'crates-io' } },
   repo: 'https://github.com/dhaupin/mycelium',
   npm: npmUrl,
   author: 'Mycelium contributors',
@@ -95,10 +95,10 @@ export default {
   },
 
   // --- nav vocabulary -----------------------------------------------------
-  // ONE list the header, the burger sidebar, and the footer all render from.
-  // 'site' = internal route (NavLink-active); 'out' = external surface (the
-  // header GitHub icon replaces this entry's label there; the footer still
-  // renders the text link).
+  // ONE list the header and burger sidebar render from. 'site' = internal
+  // route (NavLink-active); 'out' = external surface. The header keeps the
+  // GitHub icon and pages/nav.js filters npm and GitHub out of the inline row;
+  // the footer renders footerExtras plus npm and Docs, not this list.
   nav: [
     { label: 'Home', to: '/', end: true, group: 'site' },
     { label: 'Install', to: '/install', group: 'site' },
@@ -176,7 +176,7 @@ export default {
       meta: {
         title: 'Search your own notes locally | mycelium',
         description:
-          'One install, one default E8 lane, and one portable MYCS3 snapshot. A local vector search on-ramp with no server or account.',
+          'One install, one default setting, and one portable file. Local vector search with no server or account.',
       },
     },
     {

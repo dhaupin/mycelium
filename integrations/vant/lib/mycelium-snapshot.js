@@ -1,9 +1,9 @@
 /**
  * Portable Mycelium snapshot reader for Node.
  *
- * Reads and writes `MYCS1`/`MYCS2`/`MYCS3` snapshots. Node decodes the packed
- * E8 base/residual, searches, appends vectors, and saves a checksummed `MYCS3`
- * file without a Python process or a sidecar.
+ * Reads `MYCS1`/`MYCS2`/`MYCS3`/`MYCS4` snapshots and writes checksummed
+ * `MYCS3` snapshots. Node decodes the packed E8 base/residual, searches,
+ * appends vectors, and saves without a Python process or a sidecar.
  */
 
 const crypto = require('crypto');

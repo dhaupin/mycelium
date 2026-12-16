@@ -1,9 +1,9 @@
 /**
  * Mycelium snapshot connector for Vant's VectorStorage.
  *
- * No sidecar, no Python. Loads `MYCS1`/`MYCS2`/`MYCS3` snapshots and answers searches
- * locally. Writes are opt-in (`write: true`); otherwise they refuse with
- * MYCELIUM_READ_ONLY instead of pretending a local map is the index.
+ * No sidecar, no Python. Loads `MYCS1`/`MYCS2`/`MYCS3`/`MYCS4` snapshots and
+ * answers searches locally. Writes are opt-in (`write: true`); otherwise they
+ * refuse with MYCELIUM_READ_ONLY instead of pretending a local map is the index.
  */
 
 const { MyceliumSnapshot } = require('../mycelium-snapshot');

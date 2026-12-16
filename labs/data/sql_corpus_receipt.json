@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 84,
-    "total": 84
+    "passed": 87,
+    "total": 87
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "204568431da95cc899600ebc5baa5e9c934c2c312a318185d0ddd4432dfa7c10",
+  "corpus_sha256": "ff70e78c30589f8d06e9599517b53a7f35586308990967b0e0a0a10d0ae344a0",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-16T09:45:19+00:00",
+  "generated_at": "2026-12-16T20:55:07+00:00",
   "results": [
     {
       "id": "select-projection",
@@ -784,20 +784,6 @@
       ]
     },
     {
-      "id": "error-recursive-cte",
-      "ok": true,
-      "steps": [
-        {
-          "error": {
-            "code": null,
-            "kind": "SQLSyntaxError"
-          },
-          "ok": true,
-          "sql": "WITH RECURSIVE x AS (SELECT 1) SELECT * FROM x"
-        }
-      ]
-    },
-    {
       "id": "error-unknown-join-table",
       "ok": true,
       "steps": [
@@ -1258,6 +1244,90 @@
           "rows": 1,
           "sql": "SELECT id, title FROM migrated ORDER BY id",
           "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "completion-insert-select",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE copied (id TEXT PRIMARY KEY, title TEXT, embedding BLOB)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO copied (id, title, embedding) SELECT id, title, embedding FROM documents WHERE tenant = 't1'",
+          "tag": "INSERT 0 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id, title FROM copied ORDER BY id",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "completion-view",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE VIEW t1 AS SELECT id, title FROM documents WHERE tenant = 't1'",
+          "tag": "CREATE VIEW"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id, title FROM t1 ORDER BY id",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DROP VIEW t1",
+          "tag": "DROP VIEW"
+        }
+      ]
+    },
+    {
+      "id": "completion-set-ops",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id FROM documents WHERE tenant = 't1' UNION SELECT id FROM documents WHERE tenant = 't2' ORDER BY id",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents INTERSECT SELECT id FROM documents WHERE price >= 20 ORDER BY id",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents EXCEPT SELECT id FROM documents WHERE price >= 20 ORDER BY id",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "completion-recursive-cte",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 5,
+          "sql": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM t WHERE n < 5) SELECT n FROM t ORDER BY n",
+          "tag": "SELECT 5"
         }
       ]
     }

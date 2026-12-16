@@ -1,6 +1,6 @@
 """Adaptive lane selection from measured Pareto data.
 
-The selector is deliberately small and deterministic. It filters measured
+The selector is small and deterministic. It filters measured
 ``LaneSpec`` rows by dimension, bytes, recall, and reconstruction error, then
 picks a row according to the caller's preference. It never trains or benchmarks
 at selection time and never claims a metric the report does not contain.

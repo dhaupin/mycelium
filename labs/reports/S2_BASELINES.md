@@ -8,6 +8,11 @@
 **Harness:** `python -m experiments.baselines`,
 `python -m experiments.baselines_services`
 
+> **Update 2026-12-16:** these are 0.2.0-era baselines. T121/T132/T133/T141
+> later added warm-open index loading, decoded storage, the int8 candidate
+> scan, and the native scan; T164 re-ran 1M SIFT1M on 0.3.0 at p50 5.60 ms and
+> p99 6.65 ms. See `T164_1M_P99.md` and `docs/FINDINGS.md`.
+
 ## Contract
 
 | item | value |
@@ -145,9 +150,9 @@ one `--ivfpq-m` value per invocation; the committed JSON merges all runs.
 - IVFPQ at 16 and 64 bytes does not reach the 0.95 recall target on SIFT1M.
 - Mycelium E8-IVF nprobe 8 improves p50 from 319.8 ms to 156.0 ms, but the
   224 s cold first build and 7.7 GB RSS are not production-ready. Chunked
-  decoded storage cut RSS from 9.9 GB to 7.7 GB in this slice. The next step is
-  to warm the index at open, bound memory further, and expose a native
-  candidate scan.
+decoded storage cut RSS from 9.9 GB to 7.7 GB in this slice. The next step at
+  this slice was to warm the index at open, bound memory further, and expose a
+  native candidate scan; T121/T132/T133 later did so.
 - pgvector and Qdrant are now run on the same split. They are 29-137x faster
   than Mycelium E8-IVF at comparable recall. The remaining negative result is
   Mycelium's query path, not the external service setup.
@@ -156,6 +161,5 @@ one `--ivfpq-m` value per invocation; the committed JSON merges all runs.
 
 ## Next
 
-- S3: 10M-vector and 4-shard fanout, with bytes read per query.
-- S4: query-service p99/QPS with concurrency and backpressure.
-- S5: fault injection, fuzz, and soak before any scale claim.
+- S3 and S4: later done; see `docs/BENCHMARK.md` and `labs/TASKS.md`.
+- S5: fault injection, fuzz, and soak; the 24-hour gate is T228 (in progress).

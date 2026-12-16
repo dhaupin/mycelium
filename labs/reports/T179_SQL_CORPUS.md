@@ -77,4 +77,10 @@ The receipt records the corpus SHA-256, per-case results, and any failures.
   subqueries, CTEs, additional dialects, or full PostgreSQL compatibility.
 - Unsupported cases are deliberate; adding a feature means adding a passing
   case and keeping a clear failure case for the remaining gap.
-- Next: C4 joins/subqueries/CTEs, then the `mycelium-sql` crate part of R3.
+- Next at T179: C4 joins/subqueries/CTEs, then the `mycelium-sql` crate part
+  of R3.
+
+> **Update 2026-12-16:** T180 and later SQL work add joins, subqueries, CTEs,
+> schema migration, set operations, recursive CTEs, `INSERT ... SELECT`, and
+> PostgreSQL/MySQL views. The PostgreSQL corpus is 87/87 after T230 (see
+> `labs/TASKS.md` and `docs/SQL.md`); the `mycelium-sql` crate remains open.

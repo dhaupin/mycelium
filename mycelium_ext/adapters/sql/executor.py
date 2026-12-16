@@ -1,10 +1,14 @@
 """SQL execution over a Mycelium collection.
 
-The read slice supports SELECT with payload predicates, vector ordering,
-LIMIT/OFFSET, aggregates, GROUP BY/HAVING, joins, derived tables, CTEs, and
-scalar/IN/EXISTS subqueries. The write slice is single-table INSERT, UPDATE, and
-DELETE with RETURNING, plus SQLite DDL. Recursive CTEs and LATERAL are still
-rejected with a clear error rather than being approximated.
+The read path supports SELECT with payload predicates, vector ordering,
+LIMIT/OFFSET, aggregates, GROUP BY/HAVING, joins, derived tables, CTEs
+(including bounded WITH RECURSIVE), UNION/INTERSECT/EXCEPT set operations,
+window functions, and scalar/IN/EXISTS subqueries. The write path covers
+INSERT ... SELECT, INSERT/UPDATE/DELETE with RETURNING and dialect upserts, DDL
+for tables, indexes, read-only views, and triggers, ALTER/TRUNCATE,
+transactions and savepoints, SQLite PRAGMA settings, and SQLite
+ATTACH/DETACH of another Mycelium snapshot. LATERAL is rejected with a clear
+error rather than approximated.
 """
 
 from __future__ import annotations
@@ -16,12 +20,14 @@ import numbers
 import os
 import re
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
 import numpy as np
 
 from mycelium.db import MyceliumDB
+from mycelium.filters import compile_where
 from .base import numeric_value, resolve_sql_adapter
 from .errors import SQLError
 from .planner import build_select_plan
@@ -118,6 +124,8 @@ class Result:
 
 _QUALIFIED_PREFIX = "\x00q:"
 MAX_JOIN_ROWS = 1_000_000
+MAX_RECURSIVE_ITERATIONS = 1_000
+MAX_RECURSIVE_ROWS = 100_000
 _VIRTUAL_NAMES = {
     "tables",
     "columns",
@@ -384,30 +392,6 @@ def _decode_composite_key(key: str):
     if not isinstance(payload, list) or not payload:
         raise ValueError("bad composite key")
     return tuple(_decode_key_component(item) for item in payload)
-
-
-def _unique_values(values):
-    seen = set()
-    unique = []
-    for value in values:
-        key = _value_key(value)
-        if key in seen:
-            continue
-        seen.add(key)
-        unique.append(value)
-    return unique
-
-
-def _unique_rows(rows):
-    seen = set()
-    unique = []
-    for row in rows:
-        key = tuple(_value_key(value) for value in row)
-        if key in seen:
-            continue
-        seen.add(key)
-        unique.append(row)
-    return unique
 
 
 def _columns_outside_aggregate(expression) -> list[str]:
@@ -713,6 +697,52 @@ def _coerce(
     return resolve_sql_adapter(dialect).coerce_value(
         value, data_type, declared_type
     )
+
+
+def _sql_round(value, digits: int = 0):
+    quantum = Decimal(1).scaleb(-digits)
+    return float(Decimal(str(value)).quantize(quantum, rounding=ROUND_HALF_UP))
+
+
+def _sql_substr(value, start: int, length=None, dialect: str = "postgres"):
+    text = str(value)
+    if length is not None and length < 0:
+        raise SQLError("negative substring length not allowed", "22011")
+    if dialect == "mysql" and start <= 0:
+        return ""
+    if dialect == "postgres" and start < 0:
+        return ""
+    if start == 0:
+        if length is None:
+            return text
+        return text[: max(length - 1, 0)]
+    if start < 0:
+        start = len(text) + start + 1
+        if start < 1:
+            return ""
+    begin = start - 1
+    if length is None:
+        return text[begin:]
+    return text[begin : begin + length]
+
+
+def _sql_concat(args, null_propagates: bool):
+    if null_propagates and any(value is None for value in args):
+        return None
+    return "".join(str(value) for value in args if value is not None)
+
+
+def _sql_concat_ws(separator, args):
+    if separator is None:
+        return None
+    return str(separator).join(str(value) for value in args if value is not None)
+
+
+def _sql_null_safe_equal(adapter, left_expr, right_expr, left, right):
+    if left is None or right is None:
+        return left is None and right is None
+    left, right = adapter.compare_values(left_expr, right_expr, left, right)
+    return left == right
 
 
 def _json_load(value):
@@ -2581,16 +2611,23 @@ class Engine:
             raise SQLError(
                 f"unsupported ON CONFLICT action: {statement.on_conflict}", "42601"
             )
+        source_rows = statement.rows
+        if statement.select is not None:
+            source_rows = self._select(statement.select, params, None).rows
         prepared = []
         replace_keys = []
         pending: dict[str, dict] = {}
         primary_key = table.primary_key()
-        for values in statement.rows:
+        for values in source_rows:
             if len(values) != len(columns):
                 raise SQLError("INSERT has the wrong number of values", "42601")
             row = {}
             for column, expression in zip(columns, values):
-                value = self._eval(expression, {}, params)
+                value = (
+                    expression
+                    if statement.select is not None
+                    else self._eval(expression, {}, params)
+                )
                 row[column.name] = (
                     value
                     if column.data_type.lower() == "vector"
@@ -3231,6 +3268,18 @@ class Engine:
         self, statement: SelectStatement, ctes: dict[str, tuple[ResultColumn, ...]] | None = None
     ) -> tuple[ResultColumn, ...]:
         local = self._cte_columns(statement.ctes, ctes or {})
+        if statement.set_ops:
+            columns = self._select_columns(
+                replace(statement, set_ops=()), local
+            )
+            for operation in statement.set_ops:
+                other = self._select_columns(operation.select, local)
+                if len(other) != len(columns):
+                    raise SQLError(
+                        "each set operation query must have the same number of columns",
+                        "42601",
+                    )
+            return columns
         sources = (
             self._source_columns(statement.from_item, local)
             if statement.from_item is not None
@@ -3263,7 +3312,25 @@ class Engine:
                     f"WITH query name {cte.name!r} specified more than once", "42712"
                 )
             seen.add(key)
-            columns = self._select_columns(cte.select, local)
+            if cte.recursive and self._select_mentions(cte.select, key):
+                base = replace(cte.select, set_ops=())
+                if self._select_mentions(base, key):
+                    raise SQLError(
+                        f"recursive reference to {cte.name!r} is not in the recursive term",
+                        "42P19",
+                    )
+                columns = self._select_columns(base, local)
+                recursive_scope = dict(local)
+                recursive_scope[key] = columns
+                for operation in cte.select.set_ops:
+                    other = self._select_columns(operation.select, recursive_scope)
+                    if len(other) != len(columns):
+                        raise SQLError(
+                            "each set operation query must have the same number of columns",
+                            "42601",
+                        )
+            else:
+                columns = self._select_columns(cte.select, local)
             if cte.columns is not None:
                 if len(cte.columns) != len(columns):
                     raise SQLError(
@@ -3277,6 +3344,28 @@ class Engine:
                 )
             local[key] = columns
         return local
+
+    @classmethod
+    def _select_mentions(cls, select, name: str) -> bool:
+        if not isinstance(select, SelectStatement):
+            return False
+        if select.from_item is not None and cls._relation_mentions(
+            select.from_item, name
+        ):
+            return True
+        return any(cls._select_mentions(op.select, name) for op in select.set_ops)
+
+    @classmethod
+    def _relation_mentions(cls, item, name: str) -> bool:
+        if isinstance(item, TableRef):
+            return item.name.lower() == name
+        if isinstance(item, SubqueryRef):
+            return cls._select_mentions(item.select, name)
+        if isinstance(item, Join):
+            return cls._relation_mentions(item.left, name) or cls._relation_mentions(
+                item.right, name
+            )
+        return False
 
     def _source_columns(
         self, item, ctes: dict[str, tuple[ResultColumn, ...]]
@@ -3443,6 +3532,8 @@ class Engine:
     ) -> Result:
         local_ctes = self._materialize_ctes(statement.ctes, params, ctes)
         self._cte_scope = local_ctes
+        if statement.set_ops:
+            return self._select_set_ops(statement, params, max_rows, local_ctes)
         offset = (
             self._limit_value(statement.offset, params, "OFFSET")
             if statement.offset is not None
@@ -3496,11 +3587,61 @@ class Engine:
                     for match in result.matches
                 ]
             else:
+                fast_count = self._fast_count(statement, table, db, plan)
+                if fast_count is not None:
+                    columns = self._projection_columns(
+                        statement, sources, local_ctes
+                    )
+                    projected = [(fast_count,)]
+                    self._apply_result_oids(columns, projected)
+                    return Result(
+                        tuple(columns), tuple(projected), "SELECT 1"
+                    )
+                fast_groups = self._fast_group_aggregate(
+                    statement, table, db, plan, params, sources, local_ctes
+                )
+                if fast_groups is not None:
+                    return fast_groups
                 rows = self._scan_rows(
-                    table, plan, bool(statement.order), alias, db
+                    table,
+                    plan,
+                    bool(statement.order),
+                    alias,
+                    db,
+                    qualify=self._needs_qualified(statement),
                 )
         elif from_item is not None:
-            rows, sources = self._relation_rows(from_item, local_ctes, params)
+            fast_join_count = self._fast_join_count(
+                statement, from_item, local_ctes, params
+            )
+            if fast_join_count is not None:
+                return fast_join_count
+            stop_after = None
+            if (
+                limit is not None
+                and not statement.order
+                and not statement.group_by
+                and not statement.distinct
+                and not statement.distinct_on
+                and not statement.set_ops
+                and not any(
+                    _is_aggregate(item.expression) for item in statement.items
+                )
+                and not any(
+                    window
+                    for item in statement.items
+                    for window in _iter_windows(item.expression)
+                )
+                and self._where_fully_pushable(statement.where, from_item)
+            ):
+                stop_after = offset + limit
+            rows, sources = self._relation_rows(
+                from_item,
+                local_ctes,
+                params,
+                where=statement.where,
+                stop_after=stop_after,
+            )
         else:
             rows = [{}]
 
@@ -3606,7 +3747,7 @@ class Engine:
                     )
                 projected.append(tuple(values))
             if statement.distinct:
-                projected = _unique_rows(projected)
+                projected = self._unique_rows(projected)
             self._apply_result_oids(columns, projected)
             return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
 
@@ -3623,7 +3764,7 @@ class Engine:
             seen = set()
             for row in rows:
                 values = self._project_row(statement, row, sources, params)
-                key = tuple(_value_key(value) for value in values)
+                key = tuple(self._value_key(value) for value in values)
                 if key in seen:
                     continue
                 seen.add(key)
@@ -3652,6 +3793,199 @@ class Engine:
         self._apply_result_oids(columns, projected)
         return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
 
+    def _select_set_ops(
+        self,
+        statement: SelectStatement,
+        params,
+        max_rows: int | None,
+        ctes: dict[str, Materialized],
+    ) -> Result:
+        base = replace(statement, set_ops=(), order=(), limit=None, offset=None)
+        result = self._select(base, params, None, ctes)
+        columns = list(result.columns)
+        rows = [tuple(row) for row in result.rows]
+        for operation in statement.set_ops:
+            right = self._select(operation.select, params, None, ctes)
+            if len(right.columns) != len(columns):
+                raise SQLError(
+                    "each set operation query must have the same number of columns",
+                    "42601",
+                )
+            rows = self._combine_set_rows(rows, list(right.rows), operation.operator)
+        names = [column.name for column in columns]
+        row_keys = []
+        seen_names = set()
+        for index, name in enumerate(names):
+            if name in seen_names:
+                row_keys.append(f"__set_column_{index}")
+            else:
+                seen_names.add(name)
+                row_keys.append(name)
+        dictionaries = [dict(zip(row_keys, row)) for row in rows]
+        if statement.order:
+            dictionaries = self._ordered(
+                dictionaries, statement.order, params, statement, []
+            )
+        offset = (
+            self._limit_value(statement.offset, params, "OFFSET")
+            if statement.offset is not None
+            else 0
+        )
+        limit = (
+            self._limit_value(statement.limit, params, "LIMIT")
+            if statement.limit is not None
+            else None
+        )
+        if offset:
+            dictionaries = dictionaries[offset:]
+        if limit is not None:
+            dictionaries = dictionaries[:limit]
+        if max_rows is not None:
+            dictionaries = dictionaries[:max_rows]
+        projected = [
+            tuple(row.get(name) for name in row_keys) for row in dictionaries
+        ]
+        self._apply_result_oids(columns, projected)
+        return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
+
+    def _combine_set_rows(self, left, right, operator: str):
+        left_keys = [tuple(self._value_key(value) for value in row) for row in left]
+        right_keys = [tuple(self._value_key(value) for value in row) for row in right]
+        if operator == "union all":
+            return list(left) + list(right)
+        if operator == "union":
+            seen = set()
+            combined = []
+            for row, key in zip(list(left) + list(right), left_keys + right_keys):
+                if key in seen:
+                    continue
+                seen.add(key)
+                combined.append(row)
+            return combined
+        if operator == "intersect":
+            right_set = set(right_keys)
+            seen = set()
+            return [
+                row
+                for row, key in zip(left, left_keys)
+                if key in right_set and key not in seen and not seen.add(key)
+            ]
+        if operator == "intersect all":
+            counts = {}
+            for key in right_keys:
+                counts[key] = counts.get(key, 0) + 1
+            result = []
+            for row, key in zip(left, left_keys):
+                if counts.get(key, 0):
+                    counts[key] -= 1
+                    result.append(row)
+            return result
+        if operator == "except":
+            right_set = set(right_keys)
+            seen = set()
+            return [
+                row
+                for row, key in zip(left, left_keys)
+                if key not in right_set and key not in seen and not seen.add(key)
+            ]
+        if operator == "except all":
+            counts = {}
+            for key in right_keys:
+                counts[key] = counts.get(key, 0) + 1
+            result = []
+            for row, key in zip(left, left_keys):
+                if counts.get(key, 0):
+                    counts[key] -= 1
+                    continue
+                result.append(row)
+            return result
+        raise SQLError(f"unsupported set operation: {operator}", "0A000")
+
+    def _materialize_recursive_cte(
+        self,
+        cte: CTE,
+        key: str,
+        local: dict[str, Materialized],
+        params,
+    ) -> Materialized:
+        base = replace(cte.select, set_ops=())
+        if self._select_mentions(base, key):
+            raise SQLError(
+                f"recursive reference to {cte.name!r} is not in the recursive term",
+                "42P19",
+            )
+        if len(cte.select.set_ops) != 1:
+            raise SQLError(
+                "a recursive CTE requires exactly one UNION or UNION ALL",
+                "42P19",
+            )
+        operation = cte.select.set_ops[0]
+        if operation.operator not in ("union", "union all"):
+            raise SQLError(
+                "recursive CTEs support only UNION and UNION ALL", "42P19"
+            )
+        base_result = self._select(base, params, None, local)
+        columns = base_result.columns
+        if cte.columns is not None:
+            if len(cte.columns) != len(columns):
+                raise SQLError(
+                    f"WITH query {cte.name!r} has {len(columns)} columns available "
+                    f"but {len(cte.columns)} columns were specified",
+                    "42P10",
+                )
+            columns = tuple(
+                ResultColumn(name, column.oid, column.size)
+                for name, column in zip(cte.columns, columns)
+            )
+        frontier = list(base_result.rows)
+        if operation.operator == "union":
+            deduped = []
+            seen_base = set()
+            for row in frontier:
+                row_key = tuple(self._value_key(value) for value in row)
+                if row_key in seen_base:
+                    continue
+                seen_base.add(row_key)
+                deduped.append(row)
+            frontier = deduped
+        accumulated = list(frontier)
+        if len(accumulated) > MAX_RECURSIVE_ROWS:
+            raise SQLError("recursive query exceeds 100000 rows", "54000")
+        seen = {
+            tuple(self._value_key(value) for value in row) for row in accumulated
+        }
+        for _ in range(MAX_RECURSIVE_ITERATIONS):
+            scope = dict(local)
+            scope[key] = Materialized(columns, tuple(frontier))
+            result = self._select(operation.select, params, None, scope)
+            if len(result.columns) != len(columns):
+                raise SQLError(
+                    "each set operation query must have the same number of columns",
+                    "42601",
+                )
+            if operation.operator == "union all":
+                new_rows = list(result.rows)
+            else:
+                new_rows = []
+                for row in result.rows:
+                    row_key = tuple(self._value_key(value) for value in row)
+                    if row_key in seen:
+                        continue
+                    seen.add(row_key)
+                    new_rows.append(row)
+            if not new_rows:
+                return Materialized(columns, tuple(accumulated))
+            if len(accumulated) + len(new_rows) > MAX_RECURSIVE_ROWS:
+                raise SQLError(
+                    "recursive query exceeds 100000 rows", "54000"
+                )
+            accumulated.extend(new_rows)
+            frontier = new_rows
+        raise SQLError(
+            "recursive query exceeds 1000 iterations; check the termination condition",
+            "54000",
+        )
+
     def _materialize_ctes(
         self,
         ctes: tuple[CTE, ...],
@@ -3667,6 +4001,9 @@ class Engine:
                     f"WITH query name {cte.name!r} specified more than once", "42712"
                 )
             seen.add(key)
+            if cte.recursive and self._select_mentions(cte.select, key):
+                local[key] = self._materialize_recursive_cte(cte, key, local, params)
+                continue
             previous_scope = self._cte_scope
             try:
                 result = self._select(cte.select, params, None, local)
@@ -3697,11 +4034,60 @@ class Engine:
             or key in _VIRTUAL_NAMES
         )
 
+    @staticmethod
+    def _split_conjuncts(expression) -> list:
+        if isinstance(expression, Binary) and expression.op.upper() == "AND":
+            return Engine._split_conjuncts(
+                expression.left
+            ) + Engine._split_conjuncts(expression.right)
+        return [expression] if expression is not None else []
+
+    def _pushdown_for_alias(self, where, alias: str) -> list:
+        conjuncts = []
+        for conjunct in self._split_conjuncts(where):
+            names = _columns_outside_aggregate(conjunct)
+            if not names:
+                continue
+            if all(
+                "." in name and name.split(".", 1)[0].lower() == alias.lower()
+                for name in names
+            ):
+                conjuncts.append(conjunct)
+        return conjuncts
+
+    @staticmethod
+    def _join_aliases(item) -> set[str]:
+        if isinstance(item, TableRef):
+            return {(item.alias or _bare_name(item.name)).lower()}
+        if isinstance(item, Join):
+            return Engine._join_aliases(item.left) | Engine._join_aliases(item.right)
+        return set()
+
+    def _where_fully_pushable(self, where, item) -> bool:
+        if where is None:
+            return True
+        aliases = self._join_aliases(item)
+        if not aliases:
+            return False
+        for conjunct in self._split_conjuncts(where):
+            names = _columns_outside_aggregate(conjunct)
+            if not names:
+                return False
+            for name in names:
+                if "." not in name:
+                    return False
+                if name.split(".", 1)[0].lower() not in aliases:
+                    return False
+        return True
+
     def _relation_rows(
         self,
         item,
         ctes: dict[str, Materialized],
         params,
+        where=None,
+        stop_after=None,
+        include_vectors: bool = True,
     ) -> tuple[list[dict], list[SourceColumn]]:
         if isinstance(item, TableRef):
             alias = item.alias or _bare_name(item.name)
@@ -3748,10 +4134,24 @@ class Engine:
                 return self._rows_from_result(result, alias)
             table = self._table(item.name)
             db = table.db or self.db
-            rows = [
-                self._qualify_row(row, alias)
-                for row in self._collection_rows(table, db)
-            ]
+            conjuncts = self._pushdown_for_alias(where, alias)
+            rows = self._collection_rows(
+                table,
+                db,
+                include_vectors=include_vectors,
+                alias=alias,
+                conjuncts=self._safe_pushdown_conjuncts(table, conjuncts),
+                params=params,
+            )
+            if conjuncts:
+                rows = [
+                    row
+                    for row in rows
+                    if all(
+                        self._truth(self._eval(conjunct, row, params))
+                        for conjunct in conjuncts
+                    )
+                ]
             return rows, self._table_sources(table, alias)
         if isinstance(item, SubqueryRef):
             previous_scope = self._cte_scope
@@ -3761,9 +4161,11 @@ class Engine:
                 self._cte_scope = previous_scope
             return self._rows_from_result(result, item.alias)
         if isinstance(item, Join):
-            left_rows, left_columns = self._relation_rows(item.left, ctes, params)
+            left_rows, left_columns = self._relation_rows(
+                item.left, ctes, params, where=where, include_vectors=False
+            )
             right_rows, right_columns = self._relation_rows(
-                item.right, ctes, params
+                item.right, ctes, params, where=where, include_vectors=False
             )
             if item.using:
                 names = {name.lower() for name in item.using}
@@ -3785,6 +4187,7 @@ class Engine:
                 right_columns,
                 item,
                 params,
+                stop_after=stop_after,
             )
             return rows, left_columns + right_columns
         raise SQLError(f"unsupported FROM item: {type(item).__name__}", "42601")
@@ -3851,14 +4254,28 @@ class Engine:
         right_columns: list[SourceColumn],
         join: Join,
         params,
+        stop_after: int | None = None,
     ) -> list[dict]:
         estimated = max(
             len(left_rows) * len(right_rows), len(left_rows) + len(right_rows)
         )
-        if estimated > MAX_JOIN_ROWS:
+        if stop_after is None and estimated > MAX_JOIN_ROWS:
             raise SQLError(
                 "join result would exceed 1000000 rows; add a WHERE or use a smaller relation",
                 "54000",
+            )
+        keys = self._equi_join_keys(join, left_columns, right_columns)
+        if keys is not None:
+            return self._hash_join(
+                left_rows,
+                right_rows,
+                left_columns,
+                right_columns,
+                join,
+                params,
+                keys[0],
+                keys[1],
+                stop_after,
             )
         rows = []
         matched_right: set[int] = set()
@@ -3869,10 +4286,14 @@ class Engine:
                     rows.append(self._merge_rows(left, right, join.using))
                     matched = True
                     matched_right.add(index)
+                    if stop_after is not None and len(rows) >= stop_after:
+                        return rows
             if not matched and join.kind in ("left", "full"):
                 rows.append(
                     self._merge_rows(left, self._null_row(right_columns), join.using)
                 )
+                if stop_after is not None and len(rows) >= stop_after:
+                    return rows
         if join.kind in ("right", "full"):
             for index, right in enumerate(right_rows):
                 if index not in matched_right:
@@ -3881,6 +4302,137 @@ class Engine:
                             self._null_row(left_columns), right, join.using
                         )
                     )
+                    if stop_after is not None and len(rows) >= stop_after:
+                        return rows
+        return rows
+
+    @staticmethod
+    def _source_column(columns: list[SourceColumn], name: str):
+        lowered = name.lower()
+        if "." in lowered:
+            alias, bare = lowered.split(".", 1)
+            matches = [
+                column
+                for column in columns
+                if column.alias.lower() == alias
+                and column.name.lower() == bare
+            ]
+        else:
+            matches = [
+                column for column in columns if column.name.lower() == lowered
+            ]
+        return matches[0] if len(matches) == 1 else None
+
+    def _equi_join_keys(
+        self, join: Join, left_columns, right_columns
+    ) -> tuple[str, str] | None:
+        if join.kind == "cross":
+            return None
+        if join.using:
+            if len(join.using) != 1:
+                return None
+            name = join.using[0]
+            left = self._source_column(left_columns, name)
+            right = self._source_column(right_columns, name)
+            if left is None or right is None or left.oid != right.oid:
+                return None
+            return name, name
+        condition = join.condition
+        if (
+            not isinstance(condition, Binary)
+            or condition.op != "="
+            or not isinstance(condition.left, ColumnRef)
+            or not isinstance(condition.right, ColumnRef)
+        ):
+            return None
+        left_aliases = {column.alias.lower() for column in left_columns}
+        right_aliases = {column.alias.lower() for column in right_columns}
+
+        def side(reference: ColumnRef):
+            lowered = reference.name.lower()
+            if "." in lowered:
+                alias = lowered.split(".", 1)[0]
+                if alias in left_aliases and alias not in right_aliases:
+                    return "left"
+                if alias in right_aliases and alias not in left_aliases:
+                    return "right"
+                return None
+            in_left = any(
+                column.name.lower() == lowered for column in left_columns
+            )
+            in_right = any(
+                column.name.lower() == lowered for column in right_columns
+            )
+            if in_left and not in_right:
+                return "left"
+            if in_right and not in_left:
+                return "right"
+            return None
+
+        left_side = side(condition.left)
+        right_side = side(condition.right)
+        if left_side is None or right_side is None or left_side == right_side:
+            return None
+        if left_side == "right":
+            left_name, right_name = condition.right.name, condition.left.name
+        else:
+            left_name, right_name = condition.left.name, condition.right.name
+        left = self._source_column(left_columns, left_name)
+        right = self._source_column(right_columns, right_name)
+        if left is None or right is None or left.oid != right.oid:
+            return None
+        return left_name, right_name
+
+    def _hash_join(
+        self,
+        left_rows,
+        right_rows,
+        left_columns,
+        right_columns,
+        join,
+        params,
+        left_key,
+        right_key,
+        stop_after,
+    ) -> list[dict]:
+        buckets: dict[object, list[int]] = {}
+        for index, right in enumerate(right_rows):
+            value = self._side_value(right, right_key)
+            if value is None:
+                continue
+            buckets.setdefault(self._value_key(value), []).append(index)
+        rows = []
+        matched_right: set[int] = set()
+        for left in left_rows:
+            value = self._side_value(left, left_key)
+            candidates = [] if value is None else buckets.get(self._value_key(value), ())
+            matched = False
+            for index in candidates:
+                right = right_rows[index]
+                if not self._join_match(left, right, join, params):
+                    continue
+                rows.append(self._merge_rows(left, right, join.using))
+                matched = True
+                matched_right.add(index)
+                if stop_after is not None and len(rows) >= stop_after:
+                    return rows
+            if not matched and join.kind in ("left", "full"):
+                rows.append(
+                    self._merge_rows(left, self._null_row(right_columns), join.using)
+                )
+                if stop_after is not None and len(rows) >= stop_after:
+                    return rows
+        if join.kind in ("right", "full"):
+            for index, right in enumerate(right_rows):
+                if index in matched_right:
+                    continue
+                rows.append(
+                    self._merge_rows(
+                        self._null_row(left_columns), right, join.using
+                    )
+                )
+                if stop_after is not None and len(rows) >= stop_after:
+                    return rows
         return rows
 
     def _join_match(
@@ -3907,6 +4459,11 @@ class Engine:
 
     def _side_value(self, row: dict, name: str):
         key = name.lower()
+        if "." in key:
+            qualified = _QUALIFIED_PREFIX + key
+            if qualified in row:
+                return row[qualified]
+            raise SQLError(f"column does not exist: {name}", "42703")
         if key in row:
             value = row[key]
             if value is AMBIGUOUS:
@@ -4037,12 +4594,50 @@ class Engine:
                     "42803",
                 )
 
+    def _value_key(self, value):
+        if self.dialect.name == "mysql" and isinstance(value, str):
+            return ("str", value.casefold())
+        return _value_key(value)
+
+    def _average_result(self, total, count, exact):
+        if not count:
+            return None
+        value = total / count
+        if self.dialect.name == "mysql" and exact:
+            return _sql_round(value, 4)
+        return value
+
+    def _unique_values(self, values):
+        seen = set()
+        unique = []
+        for value in values:
+            key = self._value_key(value)
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(value)
+        return unique
+
+    def _unique_rows(self, rows):
+        seen = set()
+        unique = []
+        for row in rows:
+            key = tuple(self._value_key(value) for value in row)
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(row)
+        return unique
+
     def _groups(self, rows, expressions, params):
         if not expressions:
             return [((), list(rows))]
         groups: dict[tuple, list[dict]] = {}
         for row in rows:
-            key = tuple(self._eval(expression, row, params) for expression in expressions)
+            key = tuple(
+                self._value_key(self._eval(expression, row, params))
+                for expression in expressions
+            )
             groups.setdefault(key, []).append(row)
         return list(groups.items())
 
@@ -4087,8 +4682,7 @@ class Engine:
             else not self.dialect.nulls_first
         )
 
-    @staticmethod
-    def _sort_key(value, nulls_first: bool, descending: bool):
+    def _sort_key(self, value, nulls_first: bool, descending: bool):
         null_rank = 0 if nulls_first else 1
         if descending:
             null_rank = 1 - null_rank
@@ -4096,7 +4690,10 @@ class Engine:
             return (null_rank, 0, 0)
         if isinstance(value, (int, float, bool)):
             return (0, 1, value)
-        return (0, 2, str(value))
+        text = str(value)
+        if self.dialect.name == "mysql":
+            text = text.casefold()
+        return (0, 2, text)
 
     def _ordered_groups(self, groups, order, params, statement, sources=None) -> list:
         for item in reversed(order):
@@ -4129,40 +4726,503 @@ class Engine:
             groups = sorted(groups, key=key, reverse=item.descending)
         return groups
 
-    def _scan_rows(
-        self, table: Table, plan, scan_all: bool, alias: str, db
-    ) -> list[dict]:
-        if scan_all or plan.where is None:
-            limit = max(1, len(db))
-        elif plan.limit is not None:
-            limit = max(1, plan.offset + plan.limit)
+    def _fast_join_count(
+        self, statement, from_item, ctes, params
+    ) -> Result | None:
+        if (
+            statement.ctes
+            or statement.set_ops
+            or statement.group_by
+            or statement.having is not None
+            or statement.distinct
+            or statement.distinct_on
+            or statement.order
+            or statement.limit is not None
+            or statement.offset is not None
+            or len(statement.items) != 1
+            or not isinstance(from_item, Join)
+            or from_item.kind != "inner"
+            or not isinstance(from_item.left, TableRef)
+            or not isinstance(from_item.right, TableRef)
+        ):
+            return None
+        expression = statement.items[0].expression
+        if (
+            not isinstance(expression, Function)
+            or expression.name.lower() != "count"
+            or expression.distinct
+            or expression.filter is not None
+            or len(expression.args) != 1
+        ):
+            return None
+        argument = expression.args[0]
+        if not (
+            isinstance(argument, Star)
+            or (
+                isinstance(argument, Literal)
+                and not isinstance(argument.value, bool)
+                and argument.value == 1
+            )
+        ):
+            return None
+        if not self._where_fully_pushable(statement.where, from_item):
+            return None
+        left_rows, left_columns = self._relation_rows(
+            from_item.left,
+            ctes,
+            params,
+            where=statement.where,
+            include_vectors=False,
+        )
+        right_rows, right_columns = self._relation_rows(
+            from_item.right,
+            ctes,
+            params,
+            where=statement.where,
+            include_vectors=False,
+        )
+        keys = self._equi_join_keys(
+            from_item, left_columns, right_columns
+        )
+        if keys is None:
+            return None
+        buckets: dict[object, list[dict]] = {}
+        for right in right_rows:
+            value = self._side_value(right, keys[1])
+            if value is None:
+                continue
+            buckets.setdefault(self._value_key(value), []).append(right)
+        count = 0
+        for left in left_rows:
+            value = self._side_value(left, keys[0])
+            if value is None:
+                continue
+            count += len(buckets.get(self._value_key(value), ()))
+        columns = self._projection_columns(
+            statement, left_columns + right_columns, ctes
+        )
+        projected = [(count,)]
+        self._apply_result_oids(columns, projected)
+        return Result(tuple(columns), tuple(projected), "SELECT 1")
+
+    def _fast_group_aggregate(
+        self, statement, table: Table, db, plan, params, sources, local_ctes
+    ) -> Result | None:
+        """Evaluate a simple single-table GROUP BY from payloads and keys."""
+        if (
+            statement.ctes
+            or statement.set_ops
+            or statement.distinct
+            or statement.distinct_on
+            or statement.having is not None
+            or not statement.group_by
+        ):
+            return None
+        group_expressions = self._resolved_group_expressions(statement, sources)
+        if not group_expressions or not all(
+            isinstance(expression, ColumnRef)
+            for expression in group_expressions
+        ):
+            return None
+        group_names = [
+            expression.name.lower() for expression in group_expressions
+        ]
+        if len(set(group_names)) != len(group_names):
+            return None
+        if self.dialect.name == "mysql" and any(
+            table.column(name).data_type
+            not in {
+                "bigint",
+                "integer",
+                "smallint",
+                "float",
+                "double",
+                "real",
+                "numeric",
+                "decimal",
+                "boolean",
+                "bool",
+            }
+            for name in group_names
+        ):
+            return None
+        specs = []
+        for item in statement.items:
+            expression = item.expression
+            if (
+                isinstance(expression, ColumnRef)
+                and expression.name.lower() in group_names
+            ):
+                specs.append(("group", group_names.index(expression.name.lower())))
+                continue
+            if (
+                not isinstance(expression, Function)
+                or expression.name.lower() not in AGGREGATES
+                or expression.distinct
+                or expression.filter is not None
+                or len(expression.args) != 1
+            ):
+                return None
+            name = expression.name.lower()
+            argument = expression.args[0]
+            if isinstance(argument, Star):
+                if name != "count":
+                    return None
+            elif isinstance(argument, Literal):
+                if name != "count" or argument.value != 1:
+                    return None
+            elif isinstance(argument, ColumnRef):
+                if argument.name.lower() not in {
+                    column.name.lower() for column in table.columns
+                }:
+                    return None
+            else:
+                return None
+            specs.append(("aggregate", expression))
+        select_values = {
+            item.alias.lower(): index
+            for index, item in enumerate(statement.items)
+            if item.alias is not None
+        }
+        for index, item in enumerate(statement.items):
+            if isinstance(item.expression, ColumnRef):
+                select_values.setdefault(
+                    item.expression.name.lower(), index
+                )
+        order = []
+        for item in statement.order:
+            target = self._positional_expression(
+                item.expression, statement, sources, "ORDER BY"
+            )
+            index = None
+            if isinstance(target, ColumnRef):
+                index = select_values.get(target.name.lower())
+            if index is None:
+                for position, select_item in enumerate(statement.items):
+                    if select_item.expression == target:
+                        index = position
+                        break
+            if index is None:
+                return None
+            order.append((index, item))
+        if statement.where is not None and plan.where is None:
+            return None
+        predicate = (
+            compile_where(plan.where) if statement.where is not None else None
+        )
+        primary_key = table.primary_key()
+        primary_keys = {
+            name.lower(): position for position, name in enumerate(primary_key)
+        }
+        single_key = len(primary_key) == 1
+        bigint_key = False
+        if single_key:
+            try:
+                bigint_key = table.column(primary_key[0]).data_type == "bigint"
+            except (KeyError, TypeError):
+                pass
+        group_bare = [_bare_name(name) for name in group_names]
+        aggregate_specs = []
+        for position, (kind, expression) in enumerate(specs):
+            if kind == "group":
+                continue
+            argument = expression.args[0]
+            all_rows = isinstance(argument, Star) or (
+                isinstance(argument, Literal) and argument.value == 1
+            )
+            aggregate_specs.append(
+                (
+                    position,
+                    expression.name.lower(),
+                    None if all_rows else _bare_name(argument.name),
+                    all_rows,
+                )
+            )
+        needs_key = any(
+            bare in primary_keys
+            for bare in group_bare
+            + [spec[2] for spec in aggregate_specs if spec[2] is not None]
+        )
+        missing = object()
+
+        def value_for(payload, key_values, bare):
+            if bare in primary_keys:
+                return key_values[primary_keys[bare]]
+            if isinstance(payload, dict):
+                value = payload.get(bare, missing)
+                if value is not missing:
+                    return value
+                for payload_key, candidate in payload.items():
+                    if str(payload_key).lower() == bare:
+                        return candidate
+            return None
+
+        groups: dict[tuple, list] = {}
+        if predicate is None and statement.order:
+            source_rows = db.store.iter_payloads()
         else:
-            limit = max(1, len(db))
+            source_rows = (
+                (key, db.store.payload_for_key(key))
+                for key in db.store.ordered_keys()
+            )
+        for key, payload in source_rows:
+            if not self._table_key_visible(table, key):
+                continue
+            if predicate is not None and not predicate(payload):
+                continue
+            if needs_key:
+                storage_key = self._display_storage_key(table, key)
+                if single_key:
+                    try:
+                        key_value = (
+                            int(storage_key) if bigint_key else storage_key
+                        )
+                    except (TypeError, ValueError):
+                        key_value = storage_key
+                    key_values = (key_value,)
+                else:
+                    key_values = _decode_composite_key(str(storage_key))
+            else:
+                key_values = ()
+            group_key = tuple(
+                value_for(payload, key_values, bare) for bare in group_bare
+            )
+            try:
+                accumulators = groups.get(group_key)
+            except TypeError:
+                return None
+            if accumulators is None:
+                accumulators = []
+                for kind, value in specs:
+                    if kind == "group":
+                        accumulators.append(None)
+                    elif value.name.lower() == "count":
+                        accumulators.append(0)
+                    elif value.name.lower() == "avg":
+                        accumulators.append([0.0, 0, True])
+                    else:
+                        accumulators.append(None)
+                groups[group_key] = accumulators
+            for position, name, bare, all_rows in aggregate_specs:
+                if all_rows:
+                    if name == "count":
+                        accumulators[position] += 1
+                    continue
+                value = value_for(payload, key_values, bare)
+                if name == "count":
+                    if value is not None:
+                        accumulators[position] += 1
+                elif value is None:
+                    continue
+                elif name == "sum":
+                    number = self._aggregate_number(value)
+                    current = accumulators[position]
+                    accumulators[position] = (
+                        number if current is None else current + number
+                    )
+                elif name == "avg":
+                    pair = accumulators[position]
+                    pair[0] += float(self._aggregate_number(value))
+                    pair[1] += 1
+                    if not isinstance(value, int) or isinstance(value, bool):
+                        pair[2] = False
+                elif name == "min":
+                    current = accumulators[position]
+                    accumulators[position] = (
+                        value
+                        if current is None
+                        else self._aggregate_extreme([current, value], "min")
+                    )
+                elif name == "max":
+                    current = accumulators[position]
+                    accumulators[position] = (
+                        value
+                        if current is None
+                        else self._aggregate_extreme([current, value], "max")
+                    )
+                else:
+                    return None
+
+        output = []
+        for group_key, accumulators in groups.items():
+            values = []
+            for position, (kind, expression) in enumerate(specs):
+                if kind == "group":
+                    values.append(group_key[expression])
+                elif expression.name.lower() == "avg":
+                    total, count, exact = accumulators[position]
+                    values.append(self._average_result(total, count, exact))
+                else:
+                    values.append(accumulators[position])
+            output.append(tuple(values))
+        for index, item in reversed(order):
+            nulls_first = self._order_nulls_first(item)
+            output.sort(
+                key=lambda row, index=index, nulls_first=nulls_first: self._sort_key(
+                    row[index], nulls_first, item.descending
+                ),
+                reverse=item.descending,
+            )
+        offset = (
+            self._limit_value(statement.offset, params, "OFFSET")
+            if statement.offset is not None
+            else 0
+        )
+        limit = (
+            self._limit_value(statement.limit, params, "LIMIT")
+            if statement.limit is not None
+            else None
+        )
+        if offset:
+            output = output[offset:]
+        if limit is not None:
+            output = output[:limit]
+        columns = self._projection_columns(statement, sources, local_ctes)
+        self._apply_result_oids(columns, output)
+        return Result(tuple(columns), tuple(output), f"SELECT {len(output)}")
+
+    def _fast_count(self, statement, table: Table, db, plan) -> int | None:
+        """Count a simple unfiltered/plannable aggregate without building rows."""
+        if (
+            statement.ctes
+            or statement.set_ops
+            or statement.group_by
+            or statement.having is not None
+            or statement.distinct
+            or statement.distinct_on
+            or statement.order
+            or statement.limit is not None
+            or statement.offset is not None
+            or len(statement.items) != 1
+        ):
+            return None
+        expression = statement.items[0].expression
+        if (
+            not isinstance(expression, Function)
+            or expression.name.lower() != "count"
+            or expression.distinct
+            or expression.filter is not None
+            or len(expression.args) != 1
+        ):
+            return None
+        argument = expression.args[0]
+        primary_keys = {name.lower() for name in table.primary_key()}
+        if not (
+            isinstance(argument, Star)
+            or (
+                isinstance(argument, Literal)
+                and not isinstance(argument.value, bool)
+                and argument.value == 1
+            )
+            or (
+                isinstance(argument, ColumnRef)
+                and argument.name.lower() in primary_keys
+            )
+        ):
+            return None
+        if statement.where is not None and plan.where is None:
+            return None
+        if plan.where is None:
+            keys = db.store.ordered_keys()
+            if table.prefix:
+                return sum(1 for key in keys if key.startswith(table.prefix))
+            if not any(TABLE_SEPARATOR in key for key in keys):
+                return len(keys)
+            return sum(1 for key in keys if TABLE_SEPARATOR not in key)
+        predicate = compile_where(plan.where)
+        candidates = db.store.payload_candidates(plan.where)
+        keys = candidates if candidates is not None else db.store.ordered_keys()
+        return sum(
+            1
+            for key in keys
+            if self._table_key_visible(table, key)
+            and predicate(db.store.payload_for_key(key))
+        )
+
+    @staticmethod
+    def _contains_subquery(expression) -> bool:
+        if isinstance(expression, (SubqueryExpr, Exists)):
+            return True
+        if isinstance(expression, (list, tuple)):
+            return any(Engine._contains_subquery(item) for item in expression)
+        if hasattr(expression, "__dataclass_fields__"):
+            return any(
+                Engine._contains_subquery(getattr(expression, field.name))
+                for field in fields(expression)
+            )
+        return False
+
+    @classmethod
+    def _needs_qualified(cls, statement) -> bool:
+        expressions = [item.expression for item in statement.items]
+        expressions.extend(statement.group_by)
+        expressions.extend(item.expression for item in statement.order)
+        expressions.append(statement.where)
+        expressions.append(statement.having)
+        for expression in expressions:
+            if expression is None:
+                continue
+            if isinstance(expression, Star) or cls._contains_subquery(expression):
+                return True
+            if any(
+                "." in name
+                for name in _columns_outside_aggregate(expression)
+            ):
+                return True
+        return False
+
+    def _scan_rows(
+        self,
+        table: Table,
+        plan,
+        scan_all: bool,
+        alias: str,
+        db,
+        qualify: bool = True,
+    ) -> list[dict]:
+        if scan_all or plan.limit is None:
+            wanted = None
+        else:
+            wanted = plan.offset + plan.limit
+            if wanted == 0:
+                return []
         scan_prefix = table.prefix or None
-        if scan_prefix is None:
-            limit = max(1, len(db))
-        page = db.scan(
-            prefix=scan_prefix,
-            where=plan.where,
-            limit=limit,
-            include_vectors=True,
+        build = self._row_builder(
+            table,
+            alias if qualify else None,
+            fill_columns=True,
         )
         rows = []
-        for item in page.items:
-            if not self._table_key_visible(table, item.key):
-                continue
-            payload = item.payload if isinstance(item.payload, dict) else {}
-            storage_key = self._display_storage_key(table, item.key)
-            row = {**payload}
-            self._apply_key(table, row, storage_key)
-            if table.vector is not None:
-                row[table.vector] = item.vector
-            if self.adapter.has_rowid():
-                row["rowid"] = self._rowid_value(table, storage_key)
-            for column in table.columns:
-                row.setdefault(column.name, None)
-            rows.append(self._qualify_row(row, alias))
-        return rows
+        after = None
+        while True:
+            page_limit = (
+                max(1, len(db))
+                if wanted is None
+                else max(1, wanted - len(rows))
+            )
+            page = db.scan(
+                prefix=scan_prefix,
+                where=plan.where,
+                limit=page_limit,
+                after=after,
+                include_vectors=True,
+            )
+            for item in page.items:
+                if not self._table_key_visible(table, item.key):
+                    continue
+                rows.append(
+                    build(
+                        item.payload,
+                        self._display_storage_key(table, item.key),
+                        item.vector,
+                    )
+                )
+            if wanted is not None and len(rows) >= wanted:
+                break
+            if not page.has_more or page.next_after is None:
+                break
+            after = page.next_after
+        return rows[:wanted] if wanted is not None else rows
 
     def _match_row(self, match, table: Table, alias: str, db) -> dict:
         vector, payload = db.get(match.key)
@@ -4338,8 +5398,172 @@ class Engine:
             }
         return None
 
-    def _collection_rows(self, table: Table, db=None) -> list[dict]:
+    @staticmethod
+    def _safe_pushdown_conjuncts(table: Table, conjuncts) -> list:
+        if not conjuncts:
+            return []
+        unavailable = {name.lower() for name in table.primary_key()}
+        unavailable.add("rowid")
+        if table.vector is not None:
+            unavailable.add(table.vector.lower())
+        for conjunct in conjuncts:
+            for name in _columns_outside_aggregate(conjunct):
+                if _bare_name(name) in unavailable:
+                    return []
+        return list(conjuncts)
+
+    def _row_builder(
+        self,
+        table: Table,
+        alias: str | None = None,
+        fill_columns: bool = False,
+    ):
+        primary_key = table.primary_key()
+        single_key = len(primary_key) == 1
+        bigint_key = False
+        if single_key:
+            try:
+                bigint_key = table.column(primary_key[0]).data_type == "bigint"
+            except (KeyError, TypeError):
+                pass
+        qualified = (
+            _QUALIFIED_PREFIX + alias.lower() + "." if alias is not None else None
+        )
+        has_rowid = self.adapter.has_rowid()
+        columns = [column.name for column in table.columns]
+
+        def build(payload, storage_key, vector=None):
+            row = {}
+            if isinstance(payload, dict):
+                for name, value in payload.items():
+                    row[name] = value
+                    if qualified is not None:
+                        row[qualified + name.lower()] = value
+            if single_key:
+                try:
+                    key_value = int(storage_key) if bigint_key else storage_key
+                except (TypeError, ValueError):
+                    key_value = storage_key
+                values = (key_value,)
+            else:
+                values = _decode_composite_key(str(storage_key))
+            for name, value in zip(primary_key, values):
+                row[name] = value
+                if qualified is not None:
+                    row[qualified + name.lower()] = value
+            if table.vector is not None and vector is not None:
+                row[table.vector] = vector
+                if qualified is not None:
+                    row[qualified + table.vector.lower()] = vector
+            if has_rowid:
+                display = values[0] if single_key else values
+                rowid = display[0] if isinstance(display, tuple) else display
+                row["rowid"] = rowid
+                if qualified is not None:
+                    row[qualified + "rowid"] = rowid
+            if fill_columns:
+                for name in columns:
+                    if name not in row:
+                        row[name] = None
+            return row
+
+        return build
+
+    @staticmethod
+    def _simple_equality(conjunct):
+        if not isinstance(conjunct, Binary) or conjunct.op not in ("=", "=="):
+            return None
+        if isinstance(conjunct.left, ColumnRef) and isinstance(
+            conjunct.right, Literal
+        ):
+            if conjunct.right.value is not None:
+                return conjunct.left.name, conjunct.right.value
+        if isinstance(conjunct.right, ColumnRef) and isinstance(
+            conjunct.left, Literal
+        ):
+            if conjunct.left.value is not None:
+                return conjunct.right.name, conjunct.left.value
+        return None
+
+    def _collection_rows(
+        self,
+        table: Table,
+        db=None,
+        include_vectors: bool = True,
+        alias: str | None = None,
+        conjuncts=None,
+        params=None,
+    ) -> list[dict]:
         source = db or table.db or self.db
+        build = self._row_builder(table, alias)
+        qualified = (
+            _QUALIFIED_PREFIX + alias.lower() + "." if alias is not None else None
+        )
+        simple = None
+        if conjuncts:
+            simple = [self._simple_equality(item) for item in conjuncts]
+            if any(item is None for item in simple):
+                simple = None
+        missing = object()
+
+        def keep(payload) -> bool:
+            if not conjuncts:
+                return True
+            probe = payload if isinstance(payload, dict) else {}
+            if simple is not None:
+                fallback = False
+                for name, value in simple:
+                    actual = probe.get(name, missing)
+                    if actual is missing and "." in name:
+                        actual = probe.get(_bare_name(name), missing)
+                    if actual is missing:
+                        return False
+                    numeric = (
+                        isinstance(actual, (int, float))
+                        and not isinstance(actual, bool)
+                        and isinstance(value, (int, float))
+                        and not isinstance(value, bool)
+                    )
+                    if (
+                        type(actual) is type(value)
+                        or numeric
+                        or (
+                            isinstance(actual, str)
+                            and isinstance(value, str)
+                        )
+                    ):
+                        if actual != value:
+                            return False
+                    else:
+                        fallback = True
+                        break
+                if not fallback:
+                    return True
+            if qualified is not None:
+                probe = {
+                    **probe,
+                    **{
+                        qualified + name.lower(): value
+                        for name, value in probe.items()
+                    },
+                }
+            return all(
+                self._eval(conjunct, probe, params) for conjunct in conjuncts
+            )
+
+        if not include_vectors:
+            rows = []
+            for key, payload in source.store.iter_payloads():
+                if table.prefix and not key.startswith(table.prefix):
+                    continue
+                if not self._table_key_visible(table, key):
+                    continue
+                if not keep(payload):
+                    continue
+                rows.append(
+                    build(payload, self._display_storage_key(table, key))
+                )
+            return rows
         page = source.scan(
             prefix=table.prefix or None,
             limit=max(1, len(source)),
@@ -4349,15 +5573,15 @@ class Engine:
         for item in page.items:
             if not self._table_key_visible(table, item.key):
                 continue
-            payload = item.payload if isinstance(item.payload, dict) else {}
-            storage_key = self._display_storage_key(table, item.key)
-            row = {**payload}
-            self._apply_key(table, row, storage_key)
-            if table.vector is not None:
-                row[table.vector] = item.vector
-            if self.adapter.has_rowid():
-                row["rowid"] = self._rowid_value(table, storage_key)
-            rows.append(row)
+            if not keep(item.payload):
+                continue
+            rows.append(
+                build(
+                    item.payload,
+                    self._display_storage_key(table, item.key),
+                    item.vector,
+                )
+            )
         return rows
 
     def _projection_columns(
@@ -4386,7 +5610,7 @@ class Engine:
         unique = []
         for row in rows:
             key = tuple(
-                _value_key(self._eval(expression, row, params))
+                self._value_key(self._eval(expression, row, params))
                 for expression in expressions
             )
             if key in seen:
@@ -4414,7 +5638,7 @@ class Engine:
         partitions: dict[tuple, list[dict]] = {}
         for row in rows:
             key = tuple(
-                _value_key(self._eval(expression, row, params))
+                self._value_key(self._eval(expression, row, params))
                 for expression in spec.partition_by
             )
             partitions.setdefault(key, []).append(row)
@@ -4435,7 +5659,7 @@ class Engine:
                 )
             order_keys = [
                 tuple(
-                    _value_key(self._eval(item.expression, row, params))
+                    self._value_key(self._eval(item.expression, row, params))
                     for item in spec.order
                 )
                 for row in ordered
@@ -4522,7 +5746,7 @@ class Engine:
                         ]
                         present = [item for item in values if item is not None]
                         if function.distinct:
-                            present = _unique_values(present)
+                            present = self._unique_values(present)
                         if name == "count":
                             value = len(present)
                         elif not present:
@@ -4532,10 +5756,19 @@ class Engine:
                                 self._aggregate_number(item) for item in present
                             )
                         elif name == "avg":
-                            value = sum(
-                                float(self._aggregate_number(item))
+                            exact = all(
+                                isinstance(item, int)
+                                and not isinstance(item, bool)
                                 for item in present
-                            ) / len(present)
+                            )
+                            value = self._average_result(
+                                sum(
+                                    float(self._aggregate_number(item))
+                                    for item in present
+                                ),
+                                len(present),
+                                exact,
+                            )
                         elif name in ("min", "max"):
                             value = self._aggregate_extreme(present, name)
                 else:
@@ -4891,6 +6124,33 @@ class Engine:
                 if isinstance(right, (str, list, tuple, np.ndarray)):
                     right = _as_vector(right, len(left_array))
                 return _distance(left_array, right, "l2")
+            if expression.op == "<=>":
+                left = self._eval(expression.left, row, params, aliases, group_rows)
+                right = self._eval(expression.right, row, params, aliases, group_rows)
+                return _sql_null_safe_equal(
+                    self.adapter, expression.left, expression.right, left, right
+                )
+            if expression.op in ("IS DISTINCT FROM", "IS NOT DISTINCT FROM"):
+                left = self._eval(expression.left, row, params, aliases, group_rows)
+                right = self._eval(expression.right, row, params, aliases, group_rows)
+                equal = _sql_null_safe_equal(
+                    self.adapter, expression.left, expression.right, left, right
+                )
+                return not equal if expression.op == "IS DISTINCT FROM" else equal
+            if expression.op == "||":
+                left = self._eval(expression.left, row, params, aliases, group_rows)
+                right = self._eval(expression.right, row, params, aliases, group_rows)
+                if self.dialect.name == "mysql":
+                    return self._or3(left, right)
+                if left is None or right is None:
+                    return None
+                if self.dialect.name == "postgres" and not all(
+                    isinstance(value, (str, bytes)) for value in (left, right)
+                ):
+                    raise SQLError(
+                        "operator does not exist: non-text || non-text", "42883"
+                    )
+                return str(left) + str(right)
             left = self._eval(expression.left, row, params, aliases, group_rows)
             right = self._eval(expression.right, row, params, aliases, group_rows)
             if expression.op in ("=", "!=", "<>", "<", "<=", ">", ">="):
@@ -4990,9 +6250,10 @@ class Engine:
                     return left / right
                 if self.adapter.integer_modulo():
                     return left - int(left / right) * right
+                result = math.fmod(left, right)
                 if isinstance(left, int) and isinstance(right, int):
-                    return left % right
-                return math.fmod(left, right)
+                    return int(result)
+                return result
             raise SQLError(f"unsupported operator: {expression.op}", "42883")
         if isinstance(expression, ListExpr):
             return [
@@ -5067,7 +6328,7 @@ class Engine:
         ]
         present = [value for value in values if value is not None]
         if expression.distinct:
-            present = _unique_values(present)
+            present = self._unique_values(present)
         if name == "count":
             return len(present)
         if not present:
@@ -5075,9 +6336,15 @@ class Engine:
         if name == "sum":
             return sum(self._aggregate_number(value) for value in present)
         if name == "avg":
-            return sum(
-                float(self._aggregate_number(value)) for value in present
-            ) / len(present)
+            exact = all(
+                isinstance(value, int) and not isinstance(value, bool)
+                for value in present
+            )
+            return self._average_result(
+                sum(float(self._aggregate_number(value)) for value in present),
+                len(present),
+                exact,
+            )
         if name in ("min", "max"):
             return self._aggregate_extreme(present, name)
         raise SQLError(f"aggregate function does not exist: {name}", "42883")
@@ -5109,6 +6376,123 @@ class Engine:
             self._eval(value, row, params, aliases, group_rows)
             for value in expression.args
         ]
+        if name == "abs" and len(args) == 1:
+            return None if args[0] is None else abs(self.adapter.numeric_operand(args[0]))
+        if name in ("ceil", "ceiling") and len(args) == 1:
+            if args[0] is None:
+                return None
+            value = math.ceil(self.adapter.numeric_operand(args[0]))
+            return value if self.dialect.name == "mysql" else float(value)
+        if name == "floor" and len(args) == 1:
+            if args[0] is None:
+                return None
+            value = math.floor(self.adapter.numeric_operand(args[0]))
+            return value if self.dialect.name == "mysql" else float(value)
+        if name == "round" and len(args) in (1, 2):
+            if args[0] is None:
+                return None
+            digits = int(args[1]) if len(args) == 2 and args[1] is not None else 0
+            return _sql_round(self.adapter.numeric_operand(args[0]), digits)
+        if name == "sqrt" and len(args) == 1:
+            if args[0] is None:
+                return None
+            value = self.adapter.numeric_operand(args[0])
+            if value < 0:
+                if self.dialect.name == "postgres":
+                    raise SQLError(
+                        "cannot take square root of a negative number", "2201F"
+                    )
+                return None
+            return math.sqrt(value)
+        if name in ("power", "pow") and len(args) == 2:
+            if args[0] is None or args[1] is None:
+                return None
+            try:
+                return math.pow(
+                    self.adapter.numeric_operand(args[0]),
+                    self.adapter.numeric_operand(args[1]),
+                )
+            except ValueError:
+                raise SQLError("invalid argument for power", "2201F") from None
+        if name == "mod" and len(args) == 2:
+            if args[0] is None or args[1] is None:
+                return None
+            left = self.adapter.numeric_operand(args[0])
+            right = self.adapter.numeric_operand(args[1])
+            if right == 0:
+                if self.dialect.name == "postgres":
+                    raise SQLError("division by zero", "22012")
+                return None
+            value = math.fmod(left, right)
+            if isinstance(left, int) and isinstance(right, int):
+                return int(value)
+            return value
+        if name == "sign" and len(args) == 1:
+            if args[0] is None:
+                return None
+            value = self.adapter.numeric_operand(args[0])
+            result = (value > 0) - (value < 0)
+            return float(result) if self.dialect.name == "postgres" else result
+        if name in ("greatest", "least") and args:
+            if self.dialect.name == "mysql" and any(value is None for value in args):
+                return None
+            present = [value for value in args if value is not None]
+            if not present:
+                return None
+            try:
+                return max(present) if name == "greatest" else min(present)
+            except TypeError:
+                raise SQLError(f"cannot compare values for {name}", "42883") from None
+        if name in ("substr", "substring") and len(args) in (2, 3):
+            if args[0] is None or args[1] is None:
+                return None
+            start = int(self.adapter.numeric_operand(args[1]))
+            length = (
+                int(self.adapter.numeric_operand(args[2]))
+                if len(args) == 3 and args[2] is not None
+                else None
+            )
+            return _sql_substr(args[0], start, length, self.dialect.name)
+        if name in ("char_length", "character_length") and len(args) == 1:
+            return None if args[0] is None else len(str(args[0]))
+        if name == "octet_length" and len(args) == 1:
+            if args[0] is None:
+                return None
+            if isinstance(args[0], (bytes, bytearray, memoryview)):
+                return len(bytes(args[0]))
+            return len(str(args[0]).encode("utf-8"))
+        if name in ("trim", "btrim", "ltrim", "rtrim") and len(args) in (1, 2):
+            if args[0] is None:
+                return None
+            if len(args) == 2 and self.dialect.name == "mysql":
+                raise SQLError(f"{name} takes one argument", "1582")
+            chars = None if len(args) == 1 else args[1]
+            if chars is not None:
+                chars = str(chars)
+            text = str(args[0])
+            if name in ("trim", "btrim"):
+                return text.strip(chars)
+            if name == "ltrim":
+                return text.lstrip(chars)
+            return text.rstrip(chars)
+        if name == "replace" and len(args) == 3:
+            if any(value is None for value in args):
+                return None
+            needle = str(args[1])
+            if not needle:
+                return str(args[0])
+            return str(args[0]).replace(needle, str(args[2]))
+        if name in ("instr", "strpos") and len(args) == 2:
+            if args[0] is None or args[1] is None:
+                return None
+            position = str(args[0]).find(str(args[1]))
+            return position + 1 if position >= 0 else 0
+        if name == "concat_ws":
+            if not args:
+                raise SQLError("concat_ws takes at least one argument", "42883")
+            return _sql_concat_ws(args[0], args[1:])
+        if name == "if" and len(args) == 3:
+            return args[1] if self._truth(args[0]) else args[2]
         if name in ("version", "pg_version"):
             return self.adapter.version_string()
         if name == "sqlite_version":
@@ -5186,16 +6570,21 @@ class Engine:
         if name == "upper" and len(args) == 1:
             return None if args[0] is None else str(args[0]).upper()
         if name == "length" and len(args) == 1:
-            return None if args[0] is None else len(str(args[0]))
+            if args[0] is None:
+                return None
+            if isinstance(args[0], (bytes, bytearray, memoryview)):
+                return len(bytes(args[0]))
+            text = str(args[0])
+            if self.dialect.name == "mysql":
+                return len(text.encode("utf-8"))
+            return len(text)
         if name == "coalesce":
             for value in args:
                 if value is not None:
                     return value
             return None
         if name == "concat":
-            if any(value is None for value in args):
-                return None
-            return "".join(str(value) for value in args)
+            return _sql_concat(args, self.dialect.name == "mysql")
         if name == "ifnull" and len(args) == 2:
             return args[0] if args[0] is not None else args[1]
         if name == "nullif" and len(args) == 2:

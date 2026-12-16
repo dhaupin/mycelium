@@ -4,6 +4,12 @@ Status: done. The SQLite dialect records the documented write-side `PRAGMA`
 values. `user_version`, `application_id`, and `journal_mode` persist across a
 reopen; `synchronous` and `foreign_keys` are connection-local.
 
+> **Update 2026-12-16:** SQ13 made `synchronous`, `journal_mode`, and
+> `foreign_keys` functional instead of metadata-only. SQ17-SQ20 later add
+> composite keys, deferred checks, `ON UPDATE`, and attached DML/DDL; the
+> follow-up limits below are the SQ12 snapshot. See
+> `labs/reports/SQ13_PRAGMA_SEMANTICS.md` and `docs/SQL.md`.
+
 ## What changed
 
 - `mycelium_ext/adapters/sql/parser.py` accepts `PRAGMA name = value` and

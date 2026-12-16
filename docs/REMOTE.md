@@ -106,11 +106,12 @@ python -m mycelium serve-snapshots \
 - `--snapshot-allow TOKEN=NAME[,NAME]` restricts a non-admin token to named
   snapshots. If any allow rule is present, a non-admin token that is not listed
   is refused with `403`; `admin` tokens bypass the allow list.
-- Routes are `GET /health`, `GET /v1/snapshots` (name, size, ETag), and
+- Routes are `GET /health`, `GET /v1/snapshots` (`name`, `size`, `etag`), and
   `GET`/`HEAD /v1/snapshots/{name}`.
 
-The response sets `Accept-Ranges: bytes`, `ETag`, and `Content-Range`, and
-exposes them through CORS so a browser range reader works. `If-Match` returns
+A snapshot response sets `Accept-Ranges: bytes` and `ETag`; a `206` range
+response also sets `Content-Range`. They are exposed through CORS so a browser
+range reader works. `If-Match` returns
 `412` on a stale ETag; an unsatisfiable range returns `416` with
 `Content-Range: bytes */SIZE`. Only a single byte range is accepted. A missing
 or forbidden snapshot returns `404` or `403`.

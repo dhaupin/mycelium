@@ -1,5 +1,11 @@
 # First publish bootstrap
 
+> **Historical snapshot (2026-12-08).** This records the 0.1.0 bootstrap. The
+> current release is 0.3.0, all four projects are live, and Trusted Publishers
+> now point at `.github/workflows/publish.yml`; `release.yml` is a manual
+> artifact-build lane. Use [docs/PUBLISHING.md](../../docs/PUBLISHING.md) and
+> [DEPLOY.md section 5](../../DEPLOY.md#5-release) for current steps.
+
 Status after the first uploads. npm `mycelium-db@0.1.0`, PyPI
 `mycelium-db@0.1.0`, PyPI `mycelium-db-native@0.1.0` with all three wheels, and
 crates.io `mycelium-db@0.1.0` are live. The repository is public and `staging`
@@ -66,31 +72,33 @@ cargo publish --dry-run -p mycelium-db
 cargo publish -p mycelium-db
 ```
 
-All four registry projects now exist and their Trusted Publishers are
-configured. 0.1.0 stays untagged: the tag lane would skip the versions already
-on npm, PyPI, and crates.io, and it cannot add npm provenance to 0.1.0. Bump
-every version surface to 0.2.0 and tag `v0.2.0` for the first full OIDC and
-provenance-bearing release.
+All four registry projects exist and their Trusted Publishers are configured.
+0.1.0 stayed untagged: the tag lane would skip the versions already on npm,
+PyPI, and crates.io, and it cannot add npm provenance to 0.1.0. 0.2.0 became
+the first tagged, provenance-bearing release; the current release is 0.3.0.
 
 ## Trusted publishing after the bootstrap
 
-These are configured for 0.1.0. Keep the matrix for re-creation:
+These were first configured for 0.1.0 against `release.yml`; the current
+Trusted Publishers point at workflow `publish.yml`. Keep this matrix for
+re-creation:
 
 - PyPI: `mycelium-db` and `mycelium-db-native` use repository
-  `dhaupin/mycelium`, workflow `release.yml`, environment `pypi`.
-- npm: `mycelium-db` uses repository `dhaupin/mycelium`, workflow `release.yml`,
+  `dhaupin/mycelium`, workflow `publish.yml`, environment `pypi`.
+- npm: `mycelium-db` uses repository `dhaupin/mycelium`, workflow `publish.yml`,
   environment `npm`.
 - crates.io: `mycelium-db` uses repository `dhaupin/mycelium`, workflow
-  `release.yml`, environment `crates-io`. The release workflow uses
+  `publish.yml`, environment `crates-io`. The lane uses
   `rust-lang/crates-io-auth-action` and needs no long-lived token. See
   [docs/PUBLISHING.md](../../docs/PUBLISHING.md).
 
-The release workflow uses no long-lived PyPI, npm, or crates.io token.
+The publish lane uses no long-lived PyPI, npm, or crates.io token.
 
 ## Registry README snapshots
 
 Registry project pages embed the README from the uploaded version. The 0.1.0
 npm and crates.io pages still show the pre-namespace copy, including the old
-relative `crates/mycelium-core/LEGAL.md` link. The source README now uses the
-absolute canonical URL and `mycelium-db` naming; 0.2.0 publishes the corrected
-copy. Do not treat the 0.1.0 registry page as the current docs source.
+relative `crates/mycelium-core/LEGAL.md` link. The source README uses the
+absolute canonical URL and `mycelium-db` naming; 0.2.0 published the corrected
+copy, and the current release is 0.3.0. Do not treat the 0.1.0 registry page as
+current docs.

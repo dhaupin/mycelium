@@ -106,6 +106,10 @@ then `web/functions` is correct and the static output must be a child such as
 └── CHANGELOG.md
 ```
 
+Of the target additions, only `crates/mycelium-core` exists today; `js/` and the
+extra crates (`mycelium-py`, `mycelium-wasm`, `mycelium-node`, `mycelium-sql`,
+`mycelium-pgwire`) are deferred to R2/R3.
+
 ### Dialect layout
 
 ```text
@@ -257,9 +261,11 @@ PyPI extension is `mycelium-db-native`.
   Later releases use the version-gated OIDC Trusted Publishing workflow in
   `.github/workflows/publish.yml`; no long-lived `NPM_TOKEN` or PyPI token. Use
   signed tags and a changelog.
-- Security: fuzz snapshot parsing, SQL parser, and delta replay; run
-  `cargo audit`, `npm audit`, and `pip-audit` on a schedule.
-- Path filters: docs-only changes should not run the full matrix.
+- Security: fuzz snapshot parsing, SQL parser, and delta replay in CI. Scheduled
+  `cargo audit`, `npm audit`, and `pip-audit` runs are a checklist item, not
+  wired in this tree yet.
+- Path filters: docs-only changes currently run the full test matrix; adding
+  path filters is a future CI optimization.
 
 ### Governance
 
@@ -300,7 +306,7 @@ package is the product.
 The SQL parser, catalog, planner, executor, PostgreSQL wire, MySQL wire and
 prepared statements, SQLite/D1 HTTP, and the committed corpora are shipped in
 Python under `mycelium_ext/adapters/sql` and `mycelium_ext/connectors/sql`. The
-corpora already pass 84/84 PostgreSQL, 81/81 MySQL, and 51/51 SQLite cases.
+corpora already pass 87/87 PostgreSQL, 85/85 MySQL, and 55/55 SQLite cases.
 
 The `mycelium-sql` crate is not a wrapper around that code. It would be a second
 implementation of parsing, catalog, planning, and dialect semantics in Rust,
@@ -313,11 +319,12 @@ and the existing corpora as the pass/fail gate.
 
 ## What not to build yet
 
-Do not create empty crates or packages just to match the tree. Start with the
-codec crate (`crates/mycelium-core`; Cargo package `mycelium-db`), `mycelium-py`,
-and `mycelium-wasm`; add `mycelium-sql`,
-`mycelium-pgwire`, and the npm packages when their lanes start. The target tree
-is a map, not a checklist for one commit.
+Do not create empty crates or packages just to match the tree. The current
+workspace keeps the PyO3 and WASM bindings as features of
+`crates/mycelium-core` (Cargo package `mycelium-db`); split binding crates remain
+optional future work. Add `mycelium-sql` and `mycelium-pgwire` only when a second
+SQL host needs them, and the npm workspace only when a second JS package starts.
+The target tree is a map, not a checklist for one commit.
 
 ## Work breakdown
 
@@ -326,7 +333,7 @@ is a map, not a checklist for one commit.
 | R0 | Web cutover: coreforge `web/src` + `web/public` + `web/functions`; `web/dist` generated | done 2026-12-13 | preview + production smoke |
 | R1 | Rust workspace `crates/mycelium-core`; PyO3 and WASM bindings | done | `cargo test --workspace` |
 | R2 | Node workspace `js/packages/*`; move `integrations/vant/lib` behind it | deferred; Node API/CLI/npm package shipped, workspace split waits for a second JS package | npm pack + tests |
-| R3 | `sql/` corpus and `mycelium-sql` crate | corpora and Python SQL engine done; Rust crate deferred until a second SQL host needs it | `python -m experiments.sql_corpus` passes 84/84; `--dialect mysql` passes 81/81; `--dialect sqlite` passes 51/51; `python -m experiments.mysql_wire_receipt` passes 9/9; `python -m experiments.mysql_prepared_receipt` passes 6/6; `python -m experiments.sqlite_corpus` validates 51 cases; `python -m experiments.sqlite_http_receipt` passes 16/16; `python -m experiments.sql_conformance` passes 14/14 on all three dialects |
+| R3 | `sql/` corpus and `mycelium-sql` crate | corpora and Python SQL engine done; Rust crate deferred until a second SQL host needs it | `python -m experiments.sql_corpus` passes 87/87; `--dialect mysql` passes 85/85; `--dialect sqlite` passes 55/55; `python -m experiments.mysql_wire_receipt` passes 9/9; `python -m experiments.mysql_prepared_receipt` passes 6/6; `python -m experiments.sqlite_corpus` validates 55 cases; `python -m experiments.sqlite_http_receipt` passes 16/16; `python -m experiments.sql_conformance` passes 15/15 on all three dialects |
 | R4 | OSS files, package names, release automation | baseline done | `pip`/`npm` smoke |
 | R5 | PyPI, npm, and crates.io OIDC lane after the first manual uploads | done | bootstrap dry run `48777250618`; historical non-tag lane `48777615314`; release-lane dry run `49776685188`; `scripts/check_published.py` |
 
@@ -341,8 +348,8 @@ is a map, not a checklist for one commit.
   `--dialect mysql` passes the MySQL grammar corpus;
   `python -m experiments.mysql_wire_receipt` passes the MySQL text wire
   receipt; `python -m experiments.mysql_prepared_receipt` passes the prepared
-  and metadata receipt; `--dialect sqlite` passes the 51-case SQLite corpus;
-  `python -m experiments.sqlite_corpus` validates 51 cases and 151 steps; and
+  and metadata receipt; `--dialect sqlite` passes the 55-case SQLite corpus;
+  `python -m experiments.sqlite_corpus` validates 55 cases and 161 steps; and
   `python -m experiments.sqlite_http_receipt` passes 16/16.
 - Python and Node tests still pass from their new locations.
 - `pip install mycelium-db` and `npm pack mycelium-db` work without a Rust
@@ -367,9 +374,10 @@ is a map, not a checklist for one commit.
 1. ~~Keep Python at root, or move to `python/` now?~~ Resolved for now: keep
    `mycelium/` at the repo root; revisit after the Node workspace.
 2. Does the site generator move to `web/build.py`, or stay in `experiments/`?
-3. Extract Node packages now, or at engine Phase 4?
+3. ~~Extract Node packages now, or at engine Phase 4?~~ Deferred: R2 waits for a second JS package or browser/WASM lane.
 4. Does `sql/` hold corpora only, or also dialect docs?
-5. npm workspaces or a single root package for now?
+5. ~~npm workspaces or a single root package for now?~~ Resolved: keep the single
+   root `mycelium-db` package until R2 starts.
 6. ~~Is there a separate docs site, or does `docs/` stay Markdown in-repo?~~
    Resolved: `docs/` Markdown deploys to `https://docs.creadev.org/mycelium`.
 7. Which packstruct packages (`crashtest`, `eyestruct`, `govstruct`,
@@ -382,7 +390,8 @@ is a map, not a checklist for one commit.
 - Do not move `mycelium/` as part of the web cutover.
 - R1 is complete: the workspace and `crates/mycelium-core` carry the PyO3 and
   WASM feature bindings. The full multi-crate split remains future work.
-- R2 (Node workspace) and the `mycelium-sql` crate part of R3 are the next
-  tasks. The R3 corpus is committed at `sql/corpus/postgres/corpus.json`.
+- R2 (Node workspace) and the `mycelium-sql` crate part of R3 stay deferred
+  until a second JS package or SQL host needs them. The R3 corpora are committed
+  under `sql/corpus/`.
 - Update `DEPLOY.md` and `AGENTS.md` path references in the same commit as the
   move.

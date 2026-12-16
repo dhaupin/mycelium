@@ -56,7 +56,7 @@ and the SQL runner live in `mycelium_ext/connectors/sql/`. The old
 `python -m mycelium.sql` command is now
 `python -m mycelium_ext.connectors.sql`.
 
-The current code still has honest mixed pieces:
+Current boundary notes:
 
 - `mycelium_ext/adapters/sql/dialect.py` is a capability table, not a full adapter contract.
 - `mycelium_ext/adapters/sql/parser.py`, `planner.py`, and `executor.py` call
@@ -204,9 +204,9 @@ connector test and a corpus or real-client test.
 
 | Connector | Adapter | Current status | Evidence |
 | --- | --- | --- | --- |
-| `sql.pgwire` | `sql.postgres` | live | `pg8000`; 84/84 corpus |
-| `sql.mysql_wire` | `sql.mysql` | live | PyMySQL; Connector/Python; 81/81 corpus; 9/9 + 6/6 wire receipts |
-| `sql.d1_http` | `sql.sqlite` | live | 51/51 corpus; 16/16 D1 receipt; atomic batches; multi-table foreign keys |
+| `sql.pgwire` | `sql.postgres` | live | `pg8000`; 87/87 corpus |
+| `sql.mysql_wire` | `sql.mysql` | live | PyMySQL; Connector/Python; 85/85 corpus; 9/9 + 6/6 wire receipts |
+| `sql.d1_http` | `sql.sqlite` | live | 55/55 corpus; 16/16 D1 receipt; atomic batches; multi-table foreign keys |
 | `sql.embedded` | `sql.sqlite` | live | in-process connector; `tests/test_sql_embedded.py`; no network |
 | `http.api` | `sql.postgres`, `sql.mysql`, `sql.sqlite` | partial | `/v1/query` dialect flag; read-only `/rest/v1/{table}`; `tests/test_postgrest.py`; no real-client matrix |
 | `sqlite_file` | `sql.sqlite` | not built | explicit no-go; SQLite file format, not dialect/API |
@@ -367,7 +367,7 @@ needs a Julia toolchain in the base install or cannot match the Python result.
 | AC0 | Write this PRD, inventory the current files, and link it from the index | - | this file; `PRD_INDEX.md`; `labs/README.md` |
 | AC1 | Add the first adapter and connector packages with no behavior change | AC0 | existing tests pass; import graph check |
 | AC2 | Extract the D1 `/query` and `/execute` handler from `http_api.py` | AC1 | `python -m experiments.sqlite_http_receipt` 16/16 |
-| AC3 | Move SQLite affinity under the SQL adapter | AC1 | `tests/test_sqlite_affinity.py`; 51/51 SQLite corpus |
+| AC3 | Move SQLite affinity under the SQL adapter | AC1 | `tests/test_sqlite_affinity.py`; 55/55 SQLite corpus |
 | AC4 | Wrap `pgwire.py` and `mysql_wire.py` as connectors without rewriting packet code | AC1 | `pg8000`; PyMySQL; Connector/Python; 9/9 + 6/6 receipts |
 | AC5 | Add `experiments/connector_matrix.py` and a committed receipt | AC2-AC4 | matrix receipt; CI check |
 | AC6 | Write `srv/CONTRACT.md` and make the Python sidecar conform | AC1 | sidecar contract test |
@@ -403,7 +403,7 @@ git diff --check
 
 And these remain true:
 
-- PostgreSQL 84/84, MySQL 81/81, SQLite 51/51.
+- PostgreSQL 87/87, MySQL 85/85, SQLite 55/55.
 - D1 receipt 16/16; MySQL wire 9/9; prepared 6/6.
 - `import mycelium` pulls no new optional runtime and does not import
   `mycelium_ext`.
@@ -458,8 +458,9 @@ And these remain true:
   runtime validation, guides, and a CI gate.
 - Next unblocked task: none in this PRD. The compatibility lane has no active
   gate; keep the extension boundary, schemas, and matrix receipt green.
-- Do not touch: `parser.py`/`executor.py` internals beyond adapter extraction,
-  host-side Vant adapters and connectors, or the SQLite file-format no-go.
+- Do not touch: `parser.py`/`executor.py` internals beyond the dialect adapter
+  hooks, host-side Vant adapters and connectors, or the SQLite file-format
+  no-go.
 - Before stopping: update `TASKS.md`, `PRD_INDEX.md`, and `labs/README.md` if
   the boundary or order changes.
 

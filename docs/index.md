@@ -42,6 +42,9 @@ The exported `MYCS3` file is checksummed and readable from Node. See
   and closed-state rules.
 - [Package vertical slice](/mycelium/package) for the clean public surface.
 - [Byte formats](/mycelium/format) for MYCS3, MYCD3, and the packed codes.
+- [Optional native codec](/mycelium/native) and the
+  [MYCS4 section-directory plan](/mycelium/format-plan) for acceleration and
+  ranged reads.
 - [Releases and registry status](/mycelium/releases) for the generated release
   ledger and the registry checks behind it.
 
@@ -51,8 +54,21 @@ The exported `MYCS3` file is checksummed and readable from Node. See
 - [Codecs](/mycelium/codecs) for the registry contract and promotion bar.
 - [Filters](/mycelium/filters) and [query budgets](/mycelium/budget) for the
   search surface.
+- [Optional graph lane](/mycelium/graph) for the opt-in HNSW accelerator.
+- [Promotion](/mycelium/promotion) and [lane receipts](/mycelium/lane-receipt)
+  for the evidence path and portable receipt fields.
 - [Sharding](/mycelium/sharding) and [vector shards](/mycelium/vector-shards)
   for the local fanout contracts.
+
+## Local data
+
+- [Branches](/mycelium/branches), [transactions](/mycelium/transactions),
+  [conditional writes](/mycelium/conditional-writes), and
+  [atomic batches](/mycelium/batches) for local write guarantees.
+- [Reads](/mycelium/reads), [updates](/mycelium/updates), [scan](/mycelium/scan),
+  and [prefix delete](/mycelium/prefix-delete) for read and mutation patterns.
+- [Git delta journals](/mycelium/git-delta) and [migration](/mycelium/migration)
+  for moving between versions and branches.
 
 ## Extend
 
@@ -67,13 +83,19 @@ The exported `MYCS3` file is checksummed and readable from Node. See
 
 ## Operations
 
-- [HTTP API](/mycelium/http-api) and [SQL](/mycelium/sql) for the service
-  surfaces.
+- [HTTP API](/mycelium/http-api),
+  [PostgREST-style read slice](/mycelium/postgrest), and [SQL](/mycelium/sql)
+  for the service surfaces.
 - [Site and operations runtime](/mycelium/site) for host profiles, the local
   service runbook, and the offline pilot checks.
 - [Replication](/mycelium/replication), [change feed](/mycelium/changefeed),
   and [backups](/mycelium/backups) for local operations.
-- [Publishing](/mycelium/publishing) for the release lane and registry flow.
+- [Publishing](/mycelium/publishing) for the release lane and registry flow, and
+  [hosts and fallback](/mycelium/hosts) for the canonical and direct origins.
+- [Service SLO](/mycelium/service) and [long soak](/mycelium/soak) for the local
+  service and bounded runs.
+- [Remote MYCS4 reads](/mycelium/remote) and
+  [browser compute](/mycelium/browser-compute) for ranged and in-browser paths.
 - [Benchmark contract](/mycelium/benchmark) and [cost model](/mycelium/cost)
   for the measured gates.
 - [Community audit ladder](/mycelium/audit) for a 60-second smoke, a 24-hour

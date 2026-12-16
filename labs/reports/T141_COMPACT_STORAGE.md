@@ -1,4 +1,4 @@
-# T141/T144/T143/T142 — compact storage, chunked build, adaptive search, COW replicas
+# T141/T144/T143/T142: compact storage, chunked build, adaptive search, COW replicas
 
 Date: 2026-12-13
 
@@ -96,8 +96,8 @@ Three cycles on 1M SIFT:
 | 1 | 1,000,041 | true | 0 |
 | 2 | 1,000,033 | true | 0 |
 
-The 24-hour soak still needs a durable host. The bounded drill does not replace
-that gate.
+The 24-hour gate run is tracked by T228 on the chained GitHub workflow; the
+bounded drill does not replace it.
 
 ## Reproduce
 

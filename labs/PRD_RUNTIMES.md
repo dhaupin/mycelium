@@ -74,7 +74,8 @@ Rust, Cargo, or a compiler.
 - Use PyO3 with `abi3-py311` where practical, so one wheel covers Python
   3.11+ on a platform.
 - Build wheels for Linux x86_64/aarch64 (manylinux and musllinux where
-  practical), macOS x86_64/arm64, and Windows x86_64.
+  practical), macOS x86_64/arm64, and Windows x86_64. The current release ships
+  Linux x86_64, Linux aarch64, macOS arm64, and Windows x86_64 wheels.
 - Keep a pure-Python fallback for unsupported platforms and research.
 - Select native vs fallback automatically. A user can force the fallback with
   `MYCELIUM_NATIVE=off`.
@@ -122,14 +123,14 @@ format change needs a reader compatibility plan and succession evidence.
 
 ## Runtime shapes
 
-| Shape | Storage | Writes | Reads | First target |
+| Shape | Storage | Writes | Reads | Status |
 | --- | --- | --- | --- | --- |
-| Embedded | local filesystem | one writer | same process, snapshots | now |
-| Server | filesystem or object store | one writer service | HTTP clients, replicas | shipping |
-| Serverless read | object store | none | range reads + cache | shipping |
-| Browser | memory / IndexedDB later | none initially | shared JS codec | lab |
-| Site / operations | local disk + optional object store | one writer per site/shard | local HTTP/Unix socket; store-and-forward | design next |
-| Edge Functions | KV | bounded receipts | validation | current, separate |
+| Embedded | local filesystem | one writer | same process, snapshots | shipped |
+| Server | filesystem or object store | one writer service | HTTP clients, replicas | shipped (`serve-http`, `serve-snapshots`) |
+| Serverless read | object store | none | range reads + cache | shipped (`HttpRangeSource`, `RemoteSnapshot`) |
+| Browser | memory / IndexedDB later | none initially | shared JS codec | lab; product mode open |
+| Site / operations | local disk + optional object store | one writer per site/shard | local HTTP/Unix socket; store-and-forward | runbook ready; pilot open |
+| Edge Functions | KV | bounded receipts | validation | shipped, separate |
 
 ### Lane mapping
 
@@ -140,7 +141,10 @@ separate databases.
 | --- | --- | --- |
 | Hobbyist | local / embedded | one path, one writer, CLI, no service |
 | Developer | embedded + server / serverless / browser | same bytes across Python, Node, browser, and a service |
-| Enterprise | server + site/operations | on-prem or factory site, offline writes, fleet release, audit, scale |
+| Agent | embedded + server / serverless | scripted commands, `--json`, stable ids and hashes, explicit schemas and exit codes |
+
+The site/operations runtime profile is a deployment shape, not a fourth
+audience lane.
 
 A lane may expose a different default lane profile and different operational
 features. It must not fork the snapshot format or the core.
@@ -414,7 +418,7 @@ the Phase 4 no-go.
 | Offline sync creates silent conflicts | explicit conflict policy and surface; no last-writer-wins |
 | Fleet version skew breaks sites | manifest-based release, read-only upgrade, rollback |
 | Safety or ISO claims outrun evidence | certification is out of scope; publish the gap |
-| Enterprise auth expands without bound | start with one site token, then namespace isolation |
+| Site auth expands without bound | start with one site token, then namespace isolation |
 
 SQL and dialect compatibility are covered in
 [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md): PostgreSQL and `pgwire` first,

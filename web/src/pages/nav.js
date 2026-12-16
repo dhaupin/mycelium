@@ -11,8 +11,8 @@
 import site from '../site.js'
 
 export const extraNav = []
-// The header keeps the docs link; the package registry and GitHub text links
-// stay in the drawer and footer so the inline row does not duplicate the
-// GitHub icon or carry two outbound labels.
+// The header keeps the docs link and the GitHub icon; the npm and GitHub text
+// links stay in the drawer so the inline row does not duplicate the GitHub
+// icon or carry two outbound labels. The footer renders npm and Docs.
 export const headerLinks = site.nav.filter(item => !['npm', 'GitHub'].includes(item.label))
 export const sidebarSections = []

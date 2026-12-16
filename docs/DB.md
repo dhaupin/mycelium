@@ -24,10 +24,10 @@ database use and failure. The shared byte contract is in
   on a read-only mount). If the sidecar is absent it is still created, so the
   directory must be writable for a first-ever readonly open.
 - **Default index profile.** A new database uses `index="auto"`: exact `flat`
-  below 50,000 vectors, then `e8ivf` for 8-aligned dimensions or `ivf` for
-  4-aligned dimensions. The resolved index is persisted; existing snapshots
-  keep their stored index. Pass `index=` to choose a different profile. See
-  [LANES.md](/mycelium/lanes).
+  below 50,000 vectors, then `e8ivf` for 8-aligned dimensions, `ivf` for
+  4-aligned dimensions, and `flat` for other dimensions. The resolved index is
+  persisted; existing snapshots keep their stored index. Pass `index=` to
+  choose a different profile. See [LANES.md](/mycelium/lanes).
 - **Snapshot layout.** `persist_index=False` omits the saved index arrays and
   rebuilds them from the codes on open; `snapshot_compresslevel` accepts 0-9.
   The default still persists the index at level 6. On IVF lanes,
@@ -44,7 +44,7 @@ database use and failure. The shared byte contract is in
   next centroid is close to the nearest one. The default remains fixed nprobe.
   `search_batch()` shares one warmed index across a batch.
 - **Read-only means read-only.** A readonly handle supports reads, search,
-  `backup` (when its WAL is empty), `verify`, and `export_portable`; `put`,
+  `backup` and `export_portable` (when its WAL is empty), and `verify`; `put`,
   `put_many`, `delete`, and `flush` raise `PermissionError`.
 - **Context manager.** `with MyceliumDB.open(...) as db:` closes and flushes on
   exit, including when the body raises.
@@ -174,16 +174,18 @@ counted as a dropped frame but its bytes are included in `truncated_bytes`.
 A read-only open does not truncate. It reports the same damage with
 `truncated_bytes: 0` and `deferred: true`, so `verify()["ok"]` is false and a
 reader cannot silently accept a damaged tail. Reopening a writable handle later
-starts clean because the tail is already gone. Acknowledge the repair only after
-deciding the lost frames are acceptable; the truncation itself is never undone,
-so a bad tail cannot block later appends.
+truncates the tail, records the repair with the removed bytes, and stays
+degraded until `acknowledge_repair()`; the next open after that starts clean.
+Acknowledge the repair only after deciding the lost frames are acceptable; the
+truncation itself is never undone, so a bad tail cannot block later appends.
 
 ## Not guaranteed yet
 
-- Multi-writer concurrency or network read replicas.
+- Multi-writer concurrency or automatic failover across a replica cluster.
 - Cross-process transactions or rollback of a committed batch.
-- Offset pagination. Live `scan()` is not isolated; use `scan_view()` for a
-  consistent multi-page view.
+- Offset pagination on the core scan API (HTTP record pages use keyset
+  cursors; `/rest/v1` has offset). Live `scan()` is not isolated; use
+  `scan_view()` for a consistent multi-page view.
 - General secondary indexes beyond the payload index, or SQL on the core
   `MyceliumDB` object. SQL runs through the optional `mycelium_ext` adapters
   and connectors; see [SQL.md](/mycelium/sql).

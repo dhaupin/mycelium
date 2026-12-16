@@ -1,6 +1,6 @@
 # T204: packed-codec batch paths
 
-Status: done on `perf/t204-packed-codec-batch`. Not merged yet.
+Status: done; PR #104 merged at `118b7b7`.
 
 Scope: engine/performance only. This change does not touch SQL, dialect,
 adapter, or connector files.

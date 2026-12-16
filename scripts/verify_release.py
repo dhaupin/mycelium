@@ -5,9 +5,10 @@ The publish lane builds four artifact sets: the Python wheel/sdist, the native
 wheels, the npm tarball, and the crates.io package. This script compares the
 local SHA-256 digests of the Python, native, and crate artifacts with registry
 metadata, and compares the npm tarball's SHA-512 integrity. It retries registry
-reads so a slow CDN does not fail a good release. The publish workflow's
-`verify` job runs it over the artifacts attached to the GitHub Release, so
-`mode: verify-only` rechecks every registry without rebuilding.
+reads so a slow CDN does not fail a good release. The publish lane's `verify`
+job uses `coreforge verify-release --npm` and `--gh` to check npm and the
+GitHub Release. This script remains available as a manual cross-registry check
+for all four artifacts.
 
 Usage:
   python scripts/verify_release.py --version <version> \

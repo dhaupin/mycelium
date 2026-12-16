@@ -39,6 +39,9 @@ class MySQLAdapter(SqlAdapter):
     def supports_replace_into(self) -> bool:
         return True
 
+    def supports_create_view(self) -> bool:
+        return True
+
     def cast_value(self, value, data_type: str, declared_type: str | None = None):
         if value is None:
             return None
@@ -86,7 +89,12 @@ class MySQLAdapter(SqlAdapter):
             right = numeric_value(right)
         elif isinstance(right, (int, float)) and isinstance(left, str):
             left = numeric_value(left)
+        if isinstance(left, str) and isinstance(right, str):
+            return left.casefold(), right.casefold()
         return left, right
+
+    def supports_text_pushdown(self) -> bool:
+        return False
 
     def integer_division(self) -> bool:
         return False

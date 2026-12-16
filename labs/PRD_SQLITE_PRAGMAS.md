@@ -227,6 +227,8 @@ batch rollback, cascade delete, and `foreign_key_check` over `/query` and
 
 ## Evidence
 
+Counts below are from the SQ22 pass.
+
 - `tests/test_sqlite_pragmas.py`: 12 passed, including the
   `legacy_alter_table` read/write/fork and view-rewrite cases.
 - `tests/test_sqlite_rename.py`: 9 passed, including table and column rename,
@@ -242,17 +244,17 @@ batch rollback, cascade delete, and `foreign_key_check` over `/query` and
 - `tests/test_sqlite_composite_keys.py`: 7 passed.
 - Focused SQL suite: 97 passed (eight SQLite/SQL test files).
 - Full Python suite: 1281 passed.
-- SQLite corpus: 51/51; `pragma-setters` covers `legacy_alter_table`,
+- SQLite corpus: 55/55; `pragma-setters` covers `legacy_alter_table`,
   `pragma-recursive-triggers` covers the new setting, and
   `alter-table-rename` covers table and column rename.
-- SQLite plan: 51 cases, 151 steps, 0 planned, 21 implemented, 5 unsupported.
+- SQLite plan: 55 cases, 161 steps, 0 planned, 21 implemented, 5 unsupported.
 - No new runtime dependencies. Only stdlib `os` was already present in the
   executor.
 
 ## Files
 
 - `mycelium_ext/adapters/sql/parser.py`: `ForeignKeyDef`, `ColumnDef.references`,
-  table/column `REFERENCES` parsing, actions, deferred rejection.
+  table/column `REFERENCES` parsing, actions, and deferred-constraint flags.
 - `mycelium_ext/adapters/sql/catalog.py`: `ForeignKey`, `Table.prefix`,
   optional vector, schema v2/v3 save/load, v1 compatibility.
 - `mycelium_ext/adapters/sql/executor.py`: prefix mapping, vectorless rows,

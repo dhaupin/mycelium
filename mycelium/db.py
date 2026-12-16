@@ -954,8 +954,8 @@ class MyceliumDB:
         When the budget asks for recall and does not pin ``nprobe`` or
         ``max_candidates``, the planner selects the lowest-p99 measured fixed
         plan that meets the request. Without a recall target it selects the
-        fastest measured fixed plan under the p99 and byte limits. The reported
-        recall is measured evidence, not a guarantee.
+        lowest-latency measured fixed plan under the p99 and byte limits. The
+        reported recall is measured evidence, not a guarantee.
         """
         self._check_open()
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
@@ -1202,7 +1202,7 @@ class MyceliumDB:
             if value is not None and not isinstance(value, str):
                 raise ValueError(f"{name} must be a string or None")
         predicate = compile_where(where)
-        keys = sorted(self.store.keys(), reverse=reverse)
+        keys = self.store.ordered_keys(reverse=reverse)
         if prefix is not None:
             keys = [key for key in keys if key.startswith(prefix)]
         if start is not None:
@@ -1215,26 +1215,34 @@ class MyceliumDB:
             ]
         if before is not None:
             keys = [key for key in keys if key < before]
-        if predicate is not None:
-            candidate_keys = self.store.payload_candidates(where)
-            if candidate_keys is not None:
-                keys = [key for key in keys if key in candidate_keys]
-            keys = [key for key in keys if predicate(self.store.get(key)[1])]
-        page_keys = keys[:limit]
-        has_more = len(keys) > limit
+        candidate_keys = (
+            self.store.payload_candidates(where) if predicate is not None else None
+        )
         items = []
-        for key in page_keys:
-            vector, payload = self.store.get(key)
+        has_more = False
+        for key in keys:
+            if candidate_keys is not None and key not in candidate_keys:
+                continue
+            payload = self.store.payload_for_key(key)
+            if predicate is not None and not predicate(payload):
+                continue
+            if len(items) >= limit:
+                has_more = True
+                break
             items.append(
                 ScanItem(
                     key=key,
                     payload=payload,
-                    vector=vector.copy() if include_vectors else None,
+                    vector=(
+                        self.store.vector_for_key(key)
+                        if include_vectors
+                        else None
+                    ),
                 )
             )
         return ScanPage(
             items=items,
-            next_after=page_keys[-1] if has_more and page_keys else None,
+            next_after=items[-1].key if has_more and items else None,
             has_more=has_more,
         )
 

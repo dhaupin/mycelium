@@ -50,17 +50,21 @@
     "attach-database",
     "alter-table-rename",
     "pragma-recursive-triggers",
-    "completion-schema-migration"
+    "completion-schema-migration",
+    "completion-insert-select",
+    "completion-view",
+    "completion-set-ops",
+    "completion-recursive-cte"
   ],
   "cases": {
-    "steps": 151,
-    "total": 51
+    "steps": 161,
+    "total": 55
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "cd420304b2f098f2294c7397f2bf0417987a65f7b0d651b19f674f5ae99ed77f",
+  "corpus_sha256": "f23d4b759b945099f490622aed754df436035dd9bc4a1d7f3430a70fb04ded8f",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-16T15:01:38+00:00",
+  "generated_at": "2026-12-16T21:05:14+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [

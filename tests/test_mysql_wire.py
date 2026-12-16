@@ -1,4 +1,4 @@
-"""Raw protocol tests for the MySQL wire slice."""
+"""Raw protocol tests for the MySQL wire server."""
 
 from __future__ import annotations
 

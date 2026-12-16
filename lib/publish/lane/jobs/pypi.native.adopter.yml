@@ -34,7 +34,10 @@
           x-proof: true
           run: |
             set -e
-            V=$(python3 -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+            # The version is the NATIVE project's, not the root python package's:
+            # the two agree today, and a proof that reads the wrong manifest would
+            # poll a version this job never published the day they diverge.
+            V=$(python3 -c "import tomllib;print(tomllib.load(open('crates/mycelium-core/pyproject.toml','rb'))['project']['version'])")
             for i in $(seq 1 10); do
               if curl -fsS "https://pypi.org/pypi/mycelium-db-native/$V/json" > /dev/null; then
                 echo "pypi: mycelium-db-native $V is served"; exit 0

@@ -1,6 +1,6 @@
 """Bounded concurrency and SLO check for the JSON HTTP search endpoint.
 
-This is the S4 first slice: it measures the service, not just the store. It
+This is the S4 query-service slice: it measures the service, not just the store. It
 starts the real ``HttpApiServer`` on a read-only database, sends concurrent
 search requests, and records p50/p95/p99, QPS, and typed errors. It is not a
 production SLO claim; the host, corpus, and concurrency are always recorded.

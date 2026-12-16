@@ -6,8 +6,8 @@
  *   node scripts/eyes.mjs update  # walk, copy candidates into canon, adopt
  *
  * The site must already be built into web/dist. A small Python static server
- * supplies the .mjs MIME type that eyestruct's built-in server does not, so the
- * community reader's dynamic import behaves like production.
+ * serves .mjs as JavaScript, so the community reader's dynamic import behaves
+ * like production.
  */
 
 import { spawn, spawnSync } from 'node:child_process'

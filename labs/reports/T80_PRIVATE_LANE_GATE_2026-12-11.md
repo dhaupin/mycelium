@@ -18,15 +18,15 @@ lane, or persist a public scope into the source?
 
 Two hypotheses were tested on one bounded surface:
 
-1. **H1** — a reopen option can silently re-scope a private database to public
+1. **H1:** a reopen option can silently re-scope a private database to public
    and then export it without `release_lane=True`, persisting the release.
-2. **H2** — a non-canonical `lane_visibility` accepted at creation is persisted
+2. **H2:** a non-canonical `lane_visibility` accepted at creation is persisted
    verbatim, so the sharded manifest and the shards disagree and the database
    can never be reopened.
 
 ## Result: both are real
 
-### H1 — `MyceliumKV.load(..., lane_visibility=...)` overrides a stored scope
+### H1: `MyceliumKV.load(..., lane_visibility=...)` overrides a stored scope
 
 `MyceliumKV.load` built its option dict from the snapshot meta and then applied
 `options.update(overrides)`. A caller-supplied `lane_visibility` therefore
@@ -52,7 +52,7 @@ existing collection's lane". The same override reaches `restore` and
 Reproduction: `/tmp` script equivalent to the snippet above; the source flips
 from `private` to `public` on disk.
 
-### H2 — `ShardedDB` persists `lane_visibility` without normalizing it
+### H2: `ShardedDB` persists `lane_visibility` without normalizing it
 
 `MyceliumKV` normalizes visibility (`normalize_visibility` accepts case and
 whitespace variants). `ShardedDB` stored the raw value in `_storage` and in

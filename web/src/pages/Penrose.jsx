@@ -1,14 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import usePageMeta from '../hooks/usePageMeta.js'
-import site from '../site.js'
+import site, { routeMeta } from '../site.js'
 
 export default function Penrose() {
-  usePageMeta({
-    siteUrl: site.url,
-    path: '/penrose',
-    title: 'Penrose tiling | mycelium',
-    description: 'A Penrose pentagrid: 4,293 rhombi with five-fold symmetry and a thick/thin ratio near the golden ratio, rendered in an interactive 2D canvas.',
-  })
+  const meta = routeMeta('/penrose')
+  usePageMeta({ siteUrl: site.url, path: '/penrose', title: meta.title, description: meta.description })
   const canvasRef = useRef(null)
   const dataRef = useRef(null)
   const fitRef = useRef({ cx: 0, cy: 0, extent: 1 })
@@ -275,8 +271,8 @@ export default function Penrose() {
           <h1>Penrose tiling (pentagrid)</h1>
           <p className="lede">
             A 2D aperiodic tiling with five-fold symmetry. The pentagrid construction places five
-            families of parallel lines; their intersections become the rhombi, and the thick/thin
-            rhombus count ratio converges to the golden ratio.
+            families of parallel lines; the dual of that grid is the rhombus tiling, and the
+            thick/thin rhombus count ratio converges to the golden ratio.
           </p>
         </div>
       </section>

@@ -1,12 +1,12 @@
-"""T37: a small, local, shard-aware database contract.
+"""Small, local, shard-aware database contract.
 
 Shards are assigned by a stable hash of the document key. This is storage
 routing, not vector-space partitioning (IVF cells remain a search concern).
 Each shard is a normal ``MyceliumKV`` snapshot; the directory adds a checksummed
 manifest and a global top-k fanout.
 
-Deliberately not here yet: network shards, replication, cross-shard
-transactions, online rebalancing, or consistency protocols.
+Outside this shard layer: network shards, shard replication, cross-shard
+transactions, online rebalancing, and consistency protocols.
 """
 
 from __future__ import annotations

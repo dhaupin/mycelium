@@ -70,7 +70,9 @@ rewritten, so rollback is a pointer change, not a reverse migration.
   evaluations passed, 24 Pareto lanes. 7+5 gained +0.60 recall points for
   +8 B/code (-76.5% MSE). This is a larger held-out second corpus, not text.
 - T42a: Node reads the 7+5 bytes with matching checksum, codec, and top-1.
-- The maintainer recorded a keep decision on 2026-12-16 (T225); real role votes, a community tally, and release sign-off remain open.
+- The maintainer recorded a keep decision on 2026-12-16 (T225). Real role votes
+  and a community tally remain open; the keep decision does not change the
+  default and needs no release.
 
 ## Not authorized
 

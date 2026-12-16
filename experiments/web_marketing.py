@@ -256,8 +256,8 @@ need to know what E8 means to use it.</p>
 
 <h2 id="install">1. Install</h2>
 <pre><code>pip install mycelium-db</code></pre>
-<p class="small">Python 3.11+ and numpy. No server, no account, no network
-calls at query time. From a checkout, use <code>git clone
+<p class="small">Python 3.11+, numpy, and scipy. No server, no account, no
+network calls at query time. From a checkout, use <code>git clone
 https://github.com/dhaupin/mycelium.git</code> and <code>pip install -e .</code>.</p>
 
 <h2>2. Index and search</h2>
@@ -274,7 +274,7 @@ with MyceliumDB.open("notes.npz", dim=64, compact=True) as db:
         print(hit.key, hit.distance, hit.payload)
     db.export_portable("notes.mycs")</code></pre>
 <p class="small">The default lane is <code>packed-residual-e8</code> 6+5:
-93 bytes per 64D vector, with a decoded vector for exact reranking.</p>
+93 bytes per 64D vector, with decoded reranking over the stored code.</p>
 
 <h2>3. Read it anywhere</h2>
 <pre><code>mycelium-db search notes.mycs --vector "[0.1, 0.2, ...]" --k 5 --json</code></pre>
@@ -308,8 +308,9 @@ solves. Nothing uploads automatically, and the commands work offline.</p>
 
 <h2>When you outgrow the default</h2>
 <p>The developer lane exposes the codec registry, the <code>MYCS3</code> and
-<code>MYCD3</code> formats, and the lane benchmark harness. You can swap search
-policy without changing the bytes already on disk.</p>
+<code>MYCD3</code> formats, and the lane benchmark harness. A lane spec can
+name a different codec or search policy; <code>MYCS3</code> stores the codec
+half, and the search half stays local for now.</p>
 <p><a class="btn" href="/developer">Open the developer lane</a></p>
 """
 
@@ -342,7 +343,7 @@ with MyceliumDB.open("demo.npz", dim=64, compact=True) as db:
 <p><code>MyceliumKV</code> is the lower-level store; <code>MyceliumDB</code>
 adds the one-writer lifecycle, WAL replay, and portable export. A
 <code>LaneSpec</code> names the codec, transform, search policy, and public/private
-scope without changing the on-disk bytes.</p>
+scope; it does not rewrite existing collections.</p>
 
 <h2>Node API</h2>
 <pre><code>const { MyceliumSnapshot } = require("mycelium-db");
@@ -378,15 +379,18 @@ python -m experiments.lane_submit --result labs/data/lane_worker_submission.json
 python scripts/ops/audit.py solve --jobs 20</code></pre>
 <p>Each lane is a data-only spec: codec, bits, transform, search policy, and
 visibility. A private lane stays local until <code>mycelium export ...
---release-lane</code> publishes the codec recipe for one portable file. The
-output is bytes per code, MSE, recall, and latency. The public leaderboard keeps
-the Pareto frontier and the negative results.</p>
+--release-lane</code> publishes the codec recipe for one portable file; the
+search half stays local for now. The output is bytes per code, MSE, recall, and
+latency. The public leaderboard keeps the Pareto frontier and the negative
+results.</p>
 <p><a class="btn" href="/lanes">Open the lane leaderboard</a>
 <a class="btn ghost" href="https://docs.creadev.org/mycelium/audit">Run a community audit</a></p>
 
 <h2>What can change without rewriting bytes</h2>
 <ul>
-  <li>Search policy: flat, D4, E8-PQ, IVF, or a reranked candidate budget.</li>
+  <li>Search policy: flat, ADC, IVF, graph, or exact, carried in the lane spec;
+  the search half is lane metadata today and <code>MYCS3</code> does not carry
+  it yet.</li>
   <li>Payload filters and key ranges, evaluated before or after ranking.</li>
   <li>Shard fanout, as long as the per-shard snapshots and manifest stay valid.</li>
   <li>Runtime: Python and Node read the same portable file.</li>
@@ -551,7 +555,7 @@ versions. The links below go to the live projects.</p>
   <a class="card" href="https://www.npmjs.com/package/mycelium-db">
     <div class="bar" style="background:#ffbf69"></div>
     <h3>npm</h3>
-    <p><code>mycelium-db</code><br>SLSA provenance attestation.</p>
+    <p><code>mycelium-db</code><br>Provenance attestation.</p>
   </a>
   <a class="card" href="https://pypi.org/project/mycelium-db/">
     <div class="bar" style="background:#6ab7ff"></div>

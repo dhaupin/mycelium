@@ -1,9 +1,13 @@
-"""A deliberately small SQL parser for the PostgreSQL slice.
+"""A bounded multi-dialect SQL parser.
 
-The parser accepts SELECT, single-table INSERT/UPDATE/DELETE with RETURNING,
-SQLite DDL and PRAGMA, transactions, EXPLAIN, SHOW, SET, and DISCARD. It is not
-a PostgreSQL grammar.
-Unsupported syntax raises a clear error instead of being silently rewritten.
+The parser accepts SELECT (joins, derived tables, CTEs including bounded
+WITH RECURSIVE, set operations, aggregates, window functions, DISTINCT ON, and
+JSON operators), INSERT ... SELECT / UPDATE / DELETE with RETURNING and dialect
+upserts, DDL (tables, indexes, views, triggers, ALTER, TRUNCATE), PRAGMA,
+transactions and savepoints, EXPLAIN, SHOW, SET, DISCARD, and SQLite
+ATTACH/DETACH. Dialect adapters gate syntax that a dialect does not support. It
+is not a full PostgreSQL, MySQL, or SQLite grammar; unsupported syntax raises a
+clear error instead of being silently rewritten.
 """
 
 from __future__ import annotations
@@ -123,6 +127,9 @@ KEYWORDS = {
     "JSON",
     "WITH",
     "RECURSIVE",
+    "UNION",
+    "INTERSECT",
+    "EXCEPT",
     "JOIN",
     "INNER",
     "LEFT",
@@ -338,7 +345,7 @@ def tokenize(
             tokens.append(Token("KEYWORD" if upper in KEYWORDS else "IDENT", upper if upper in KEYWORDS else value))
             continue
         matched = False
-        for operator in ("<->", "->>", "<=", ">=", "<>", "!=", "->"):
+        for operator in ("<->", "->>", "<=>", "<=", ">=", "<>", "!=", "->", "||"):
             if sql.startswith(operator, index):
                 tokens.append(Token("OP", operator))
                 index += len(operator)
@@ -474,6 +481,7 @@ class CTE:
     name: str
     columns: tuple[str, ...] | None
     select: object
+    recursive: bool = False
 
 
 @dataclass(frozen=True)
@@ -490,6 +498,12 @@ class OrderItem:
 
 
 @dataclass(frozen=True)
+class SetOp:
+    operator: str
+    select: object
+
+
+@dataclass(frozen=True)
 class SelectStatement:
     table: str | None
     items: tuple[SelectItem, ...]
@@ -503,6 +517,7 @@ class SelectStatement:
     from_item: object | None = None
     ctes: tuple[CTE, ...] = ()
     distinct_on: tuple[object, ...] = ()
+    set_ops: tuple[SetOp, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -515,6 +530,7 @@ class InsertStatement:
     on_conflict: str | None = None
     conflict_columns: tuple[str, ...] | None = None
     conflict_assignments: tuple[tuple[str, object], ...] = ()
+    select: object | None = None
 
 
 @dataclass(frozen=True)
@@ -891,7 +907,7 @@ class Parser:
             raise SQLSyntaxError("CREATE TEMPORARY requires VIEW or TRIGGER")
         if not self.match_keyword("TABLE"):
             raise SQLSyntaxError(
-                "only CREATE TABLE, CREATE INDEX, and CREATE VIEW are supported"
+                "only CREATE TABLE, CREATE INDEX, CREATE VIEW, and CREATE TRIGGER are supported"
             )
         if not self.adapter.supports_create_table():
             raise SQLSyntaxError(
@@ -1572,8 +1588,7 @@ class Parser:
 
     def parse_with(self) -> SelectStatement:
         self.expect_keyword("WITH")
-        if self.match_keyword("RECURSIVE"):
-            raise SQLSyntaxError("recursive CTEs are not supported")
+        recursive = self.match_keyword("RECURSIVE")
         ctes = []
         names = set()
         while True:
@@ -1597,7 +1612,7 @@ class Parser:
             self.expect("PUNCT", ")")
             if not isinstance(select, SelectStatement):
                 raise SQLSyntaxError("WITH is only supported for SELECT")
-            ctes.append(CTE(name, columns, select))
+            ctes.append(CTE(name, columns, select, recursive))
             if not self.match("PUNCT", ","):
                 break
         statement = self._parse_statement()
@@ -1646,20 +1661,29 @@ class Parser:
                         break
                 self.expect("PUNCT", ")")
             columns = tuple(names)
-        self.expect_keyword("VALUES")
         rows = []
-        while True:
-            self.expect("PUNCT", "(")
-            values = []
-            if not self.match("PUNCT", ")"):
-                while True:
-                    values.append(self.parse_expression())
-                    if not self.match("PUNCT", ","):
-                        break
-                self.expect("PUNCT", ")")
-            rows.append(tuple(values))
-            if not self.match("PUNCT", ","):
-                break
+        select = None
+        if self.match_keyword("VALUES"):
+            while True:
+                self.expect("PUNCT", "(")
+                values = []
+                if not self.match("PUNCT", ")"):
+                    while True:
+                        values.append(self.parse_expression())
+                        if not self.match("PUNCT", ","):
+                            break
+                    self.expect("PUNCT", ")")
+                rows.append(tuple(values))
+                if not self.match("PUNCT", ","):
+                    break
+        else:
+            token = self.peek()
+            if token.kind == "KEYWORD" and token.value in ("SELECT", "WITH"):
+                select = self._parse_statement()
+                if not isinstance(select, SelectStatement):
+                    raise SQLSyntaxError("INSERT ... SELECT needs a SELECT query")
+            else:
+                raise SQLSyntaxError("expected VALUES or SELECT after INSERT")
         conflict_columns = None
         conflict_assignments = ()
         if self.match_keyword("ON"):
@@ -1723,6 +1747,7 @@ class Parser:
             on_conflict,
             conflict_columns,
             conflict_assignments,
+            select,
         )
 
     def parse_update(self) -> UpdateStatement:
@@ -1783,6 +1808,56 @@ class Parser:
         return None
 
     def parse_select(self) -> SelectStatement:
+        statement = self._parse_intersect_chain(self.parse_select_core())
+        while True:
+            if self.match_keyword("UNION"):
+                operator = "union"
+            elif self.match_keyword("EXCEPT"):
+                operator = "except"
+            else:
+                break
+            if self.match_keyword("ALL"):
+                operator += " all"
+            right = self._parse_intersect_chain(self._parse_set_operand())
+            statement = replace(
+                statement, set_ops=statement.set_ops + (SetOp(operator, right),)
+            )
+        order = self.parse_order_items()
+        limit = None
+        offset = None
+        if self.match_keyword("LIMIT"):
+            first = self.parse_expression()
+            if self.dialect.limit_offset_comma and self.match("PUNCT", ","):
+                offset = first
+                limit = self.parse_expression()
+            else:
+                limit = first
+        if self.match_keyword("OFFSET"):
+            offset = self.parse_expression()
+        self.match("PUNCT", ";")
+        return replace(statement, order=order, limit=limit, offset=offset)
+
+    def _parse_intersect_chain(self, statement: SelectStatement) -> SelectStatement:
+        while self.match_keyword("INTERSECT"):
+            operator = "intersect"
+            if self.match_keyword("ALL"):
+                operator += " all"
+            right = self._parse_set_operand()
+            statement = replace(
+                statement, set_ops=statement.set_ops + (SetOp(operator, right),)
+            )
+        return statement
+
+    def _parse_set_operand(self) -> SelectStatement:
+        if self.match("PUNCT", "("):
+            statement = self._parse_statement()
+            if not isinstance(statement, SelectStatement):
+                raise SQLSyntaxError("set operation operand must be a SELECT")
+            self.expect("PUNCT", ")")
+            return statement
+        return self.parse_select_core()
+
+    def parse_select_core(self) -> SelectStatement:
         self.expect_keyword("SELECT")
         distinct = self.match_keyword("DISTINCT")
         distinct_on: tuple[object, ...] = ()
@@ -1822,27 +1897,14 @@ class Parser:
         having = None
         if self.match_keyword("HAVING"):
             having = self.parse_expression()
-        order = self.parse_order_items()
-        limit = None
-        offset = None
-        if self.match_keyword("LIMIT"):
-            first = self.parse_expression()
-            if self.dialect.limit_offset_comma and self.match("PUNCT", ","):
-                offset = first
-                limit = self.parse_expression()
-            else:
-                limit = first
-        if self.match_keyword("OFFSET"):
-            offset = self.parse_expression()
-        self.match("PUNCT", ";")
         return SelectStatement(
             table,
             tuple(items),
             distinct,
             where,
-            tuple(order),
-            limit,
-            offset,
+            (),
+            None,
+            None,
             tuple(group_by),
             having,
             from_item,
@@ -1876,6 +1938,10 @@ class Parser:
                     raise SQLSyntaxError("NULLS needs FIRST or LAST")
                 nulls = token.value.lower()
                 self.advance()
+                if self.dialect.name == "mysql":
+                    raise SQLSyntaxError(
+                        "NULLS FIRST/LAST is not supported by the mysql dialect"
+                    )
             order.append(OrderItem(expression, descending, nulls))
             if not self.match("PUNCT", ","):
                 break
@@ -2052,8 +2118,10 @@ class Parser:
             "IN": 3,
             "BETWEEN": 3,
             "<->": 3,
+            "<=>": 3,
             "->": 6,
             "->>": 6,
+            "||": 1 if self.dialect.name == "mysql" else 4,
             "+": 4,
             "-": 4,
             "*": 5,
@@ -2068,6 +2136,19 @@ class Parser:
                     break
                 self.advance()
                 negate = self.match_keyword("NOT")
+                if self.match_keyword("DISTINCT"):
+                    if self.dialect.name == "mysql":
+                        raise SQLSyntaxError(
+                            "IS DISTINCT FROM is not supported by the mysql dialect"
+                        )
+                    self.expect_keyword("FROM")
+                    right = self.parse_expression(4)
+                    left = Binary(
+                        "IS NOT DISTINCT FROM" if negate else "IS DISTINCT FROM",
+                        left,
+                        right,
+                    )
+                    continue
                 self.expect_keyword("NULL")
                 left = Unary("IS NOT NULL" if negate else "IS NULL", left)
                 continue
@@ -2102,6 +2183,10 @@ class Parser:
             if op == "ILIKE" and not self.adapter.supports_ilike():
                 raise SQLSyntaxError(
                     f"ILIKE is not supported by the {self.dialect.name} dialect"
+                )
+            if op == "<=>" and self.dialect.name != "mysql":
+                raise SQLSyntaxError(
+                    f"<=> is not supported by the {self.dialect.name} dialect"
                 )
             if op in ("->", "->>") and not self.adapter.supports_json_arrow():
                 raise SQLSyntaxError(

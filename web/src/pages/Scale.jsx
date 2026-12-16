@@ -58,7 +58,7 @@ export default function Scale() {
             </table>
           </div>
           <p className="sub">
-            Both test runs warm one query before timing. Mycelium's cold first query is recorded
+            All runs warm one query before timing. Mycelium's cold first query is recorded
             separately: 1.0 s for flat and 224 s for E8-IVF, which is a full lazy index build. Use
             p50/p95/p99 and warm QPS for the comparison. Later storage/query receipts are in the
             repository: <a href={`${site.repo}/blob/main/labs/reports/T141_COMPACT_STORAGE.md`}>T141</a>,{' '}

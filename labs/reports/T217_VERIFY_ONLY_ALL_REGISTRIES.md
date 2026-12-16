@@ -3,6 +3,14 @@
 Date: 2026-12-16
 Branch: `freebuff/verify-only-all-registries`
 
+> **Update 2026-12-16:** the rendered `.github/workflows/publish.yml` no longer
+> runs `scripts/verify_release.py` in `verify`. The verify leg runs
+> `coreforge verify-release --npm` and `--gh` for npm and the GitHub Release;
+> PyPI, native PyPI, and crates.io prove themselves in their publisher jobs, so
+> `mode: verify-only` does not re-check them. `scripts/verify_release.py` is a
+> manual cross-registry check (`docs/PUBLISHING.md`). The change below is the
+> historical record of this lane revision.
+
 ## Why
 
 `mode: verify-only` in `.github/workflows/publish.yml` re-ran the trust ladder
@@ -13,11 +21,13 @@ triggering that workflow, so the job never ran on manual dispatch.
 
 ## Change
 
-- `.github/workflows/publish.yml` `verify` now downloads the artifacts attached
+- `.github/workflows/publish.yml` `verify` downloaded the artifacts attached
   to the GitHub Release: the Python wheel and sdist, all four native wheels, the
-  npm tarball, and the crate. It then runs `scripts/verify_release.py` with 300
-  seconds of retry. This rechecks PyPI, native PyPI, crates.io, and npm in both
-  tag and `mode: verify-only` runs.
+  npm tarball, and the crate. It then ran `scripts/verify_release.py` with 300
+  seconds of retry. This rechecked PyPI, native PyPI, crates.io, and npm in both
+  tag and `mode: verify-only` runs at that revision; the current lane keeps the
+  npm and GitHub Release ladders and leaves the other registries to their
+  publisher jobs.
 - The existing `coreforge verify-release` npm and GitHub Release ladders remain
   in the same job.
 - `.github/workflows/release.yml` no longer has the dead tag-only `verify` job.

@@ -44,3 +44,10 @@ the Python CLI, and the Node read-only CLI.
   still fall back to Python `==`.
 - Payloads are not schema-validated. A filter can only test fields that exist;
   nested paths are not supported.
+
+> **Update 2026-12-16:** T57/T59 add an in-memory payload index for equality,
+> range, and negative operators; T127/T128 persist it in snapshots and keep it
+> current on writes; `MyceliumDB.plan_filter` and `search --explain` expose the
+> planner, and T98 adds explicit search budgets. The post-filter and
+> candidate-budget risks above describe the T56 baseline. Nested paths remain
+> unsupported.

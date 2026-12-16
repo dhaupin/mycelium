@@ -51,11 +51,12 @@ Rules:
 | search avg | 0.092 ms |
 | first compact flush | 265.9 ms |
 | portable export after flush | 37.3 ms |
-| snapshot | 0.051 MB |
+| portable file | 0.051 MB |
 | top-3 self-hit | true |
 
 The first flush includes fitting and encoding all vectors; it is reported
-separately so a fast export is not mistaken for a fast first write.
+separately so a fast export is not mistaken for a fast first write. Receipt:
+`labs/data/package_vslice_report.json`.
 
 ## Quickstart
 

@@ -7,9 +7,8 @@ description: "Run a Mycelium soak or scale audit on your own hardware and publis
 
 # Community audit ladder
 
-Mycelium is tested on many machines, not one vendor VPS. This page gives every
-level a fixed command, a durable working directory, and a receipt that another
-person can inspect.
+Mycelium results depend on the host. This page gives every level a fixed command,
+a durable working directory, and a receipt that another person can inspect.
 
 The runner lives at [`scripts/ops/audit.py`](https://github.com/dhaupin/mycelium/blob/main/scripts/ops/audit.py).
 It wraps the existing S5 reliability and S0 scale harnesses; it does not
@@ -17,6 +16,8 @@ change the database defaults. The 24-hour soak and the 1M scale profile are
 opt-in runs, never the default `mycelium init` behavior.
 
 ## Pick a level
+
+The commands below use `python scripts/ops/audit.py`.
 
 | Level | Command | Active target | Best for |
 | --- | --- | --- | --- |
@@ -211,9 +212,9 @@ The runner never uploads anything. To contribute:
 4. Do not include secrets, private vectors, customer payloads, or a full user
    agent. The envelope records host class and Python version, not credentials.
 
-Marketing lanes can link to this page from `/hobbyist`, `/developer`, and
-`/agent`. The same ladder works for a first smoke run and a full community
-audit; no separate benchmark setup is required.
+The `/hobbyist`, `/developer`, and `/agent` pages link to this ladder. The same
+steps work for a first smoke run and a full community audit; no separate
+benchmark setup is required.
 
 ## Related
 

@@ -9,6 +9,30 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **SQL scalar and MySQL collation parity (T232).** PostgreSQL, MySQL, and
+  SQLite now share the common scalar set (`abs`, `ceil`, `floor`, `round`,
+  `sqrt`, `power`, `mod`, `sign`, `substr`, `trim`, `replace`, `concat`,
+  `concat_ws`, `length`, `octet_length`, `lower`, `upper`, plus dialect
+  functions such as `strpos`/`instr`, `greatest`/`least`, and `if`). MySQL
+  string comparison, grouping, `DISTINCT`, set operations, joins, and ordering
+  use a case-insensitive collation; NULLs sort first ascending and last
+  descending; `NULLS FIRST`/`NULLS LAST` is rejected. MySQL `AVG` over exact
+  integer inputs rounds to four decimals like `DECIMAL`, while approximate
+  inputs stay float. MySQL text predicates fall back from the byte-ordered
+  payload index to an exact adapter evaluation. Shared cross-dialect cases grow to 15/15, including a scalar
+  expression case; corpora stay PostgreSQL 87/87, MySQL 85/85, SQLite 55/55.
+  Tests: `tests/test_sql_scalar_functions.py`,
+  `tests/test_sql_dialects.py`, `tests/test_sql_conformance.py`.
+- **SQL dialect completion (T230).** `INSERT ... SELECT` now accepts CTEs, set
+  operations, conflict clauses, and `RETURNING` where the dialect supports it.
+  `UNION`/`UNION ALL`/`INTERSECT`/`EXCEPT` support a parenthesized right
+  operand, a final `ORDER BY`/`LIMIT`/`OFFSET`, and `ALL`. `WITH RECURSIVE` runs a base
+  term plus one `UNION`/`UNION ALL` recursive term with 1,000-iteration and
+  100,000-row guards. Read-only views are shared by PostgreSQL, MySQL, and
+  SQLite, and `information_schema.tables` reports them as `VIEW`. Corpora:
+  PostgreSQL 87/87, MySQL 85/85, SQLite 55/55. Tests:
+  `tests/test_sql_insert_select.py`, `tests/test_sql_set_ops.py`,
+  `tests/test_sql_recursive_cte.py`.
 - **Optional graph lane and batch search (T226).** `index="graph"` wraps a
   faiss HNSW graph behind the optional `mycelium-db[graph]` extra; the base
   install never imports faiss. True SIFT 10M M16 efC200 efS256: recall 0.998,
@@ -78,9 +102,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   explicit rejection cases. Report: `labs/reports/T221_MYSQL_CORPUS.md`.
 - **PostgREST-style HTTP read slice (T222).** `HttpApiServer` serves
   `GET /rest/v1/{table}` over the configured SQL `Engine` and `Catalog`. It
-  supports `select`, `eq`/`neq`/`gt`/`gte`/`lt`/`lte`/`like`/`ilike`,
-  `in.(...)`, `is.null|true|false`, `not.`, `order`, `limit` (max 1000), and
-  `offset`. Errors use `{code,details,hint,message}`; a missing table is 404
+  supports `select`, `eq`/`neq`/`gt`/`gte`/`lt`/`lte`/`like`, `ilike` where
+  the dialect implements it, `in.(...)`, `is.null|true|false`, `not.`,
+  `order`, `limit` (max 1000), and `offset`. Errors use `{code,details,hint,message}`; a missing table is 404
   `42P01`. Writes, embedded resources, `or=`, counts, and Supabase Auth/RLS/
   Realtime/Storage remain deferred. Tests: `tests/test_postgrest.py`; docs:
   `docs/POSTGREST.md`; report: `labs/reports/T222_POSTGREST_READ.md`.
@@ -240,27 +264,38 @@ and the project uses [Semantic Versioning](https://semver.org/).
   surface. It does not read or write a SQLite file. Tests:
   `tests/test_sql_embedded.py`.
 - **SQLite `ATTACH DATABASE` (SQ11).** `ATTACH DATABASE '<path>' AS <schema>`
-  opens another Mycelium snapshot read-only, and `DETACH DATABASE` closes it.
-  Schema-qualified `SELECT`, joins, `sqlite_master`, `PRAGMA table_info`, and
-  `PRAGMA database_list` work across the main and attached snapshots. Writes
-  and DDL against an attached schema fail with `0A000`; `.sqlite`/`.sqlite3`
-  paths, the primary path, reserved or duplicate schema names, missing or
-  invalid snapshots, and `ATTACH` inside a transaction fail closed. D1 and the
-  stateless HTTP query endpoint reject `ATTACH`. The SQLite corpus grows to 47
-  cases and 119 steps. Tests: `tests/test_sqlite_attach.py`,
+  opens another Mycelium snapshot and `DETACH DATABASE` closes it. SQ11 shipped
+  read-only attached schemas; SQ17-SQ19 adds DML and DDL through the schema
+  prefix. Schema-qualified `SELECT`, joins, `sqlite_master`, `PRAGMA
+  table_info`, and `PRAGMA database_list` work across the main and attached
+  snapshots. `.sqlite`/`.sqlite3` paths, the primary path, reserved or duplicate
+  schema names, missing or invalid snapshots, and `ATTACH` inside a transaction
+  fail closed; attached views and triggers still fail closed. D1 and the
+  stateless HTTP query endpoint reject `ATTACH`. The SQLite corpus grew to 47
+  cases and 119 steps at SQ11. Tests: `tests/test_sqlite_attach.py`,
   `tests/test_sqlite_http.py`, `tests/test_http_api.py`. Report:
   `labs/reports/SQ11_ATTACH_DATABASE.md`.
 - **SQLite `PRAGMA` setters (SQ12).** `PRAGMA user_version`,
   `application_id`, `journal_mode`, `synchronous`, and `foreign_keys` accept
-  write-side assignments and persist in `<database>.pragma.json` across a
-  reopen. Values are validated; setters return the new `journal_mode` row and
-  reject read-only stores, transactions, and attached schemas. `journal_mode`,
-  `synchronous`, and `foreign_keys` are recorded compatibility metadata, not a
-  change to Mycelium's WAL/snapshot path or a foreign-key enforcement claim.
-  The SQLite corpus grows to 48 cases and 129 steps. Tests:
-  `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_http.py`,
+  write-side assignments. `user_version`, `application_id`, and `journal_mode`
+  persist in `<database>.pragma.json` across a reopen; `synchronous` and
+  `foreign_keys` stay connection-local, matching SQLite. Values are validated;
+  setters return the new `journal_mode` row and reject read-only stores,
+  transactions, and attached schemas. The SQLite corpus grows to 48 cases and
+  129 steps. Tests: `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_http.py`,
   `tests/test_http_api.py`, `tests/test_sql_embedded.py`. Report:
   `labs/reports/SQ12_PRAGMA_SETTERS.md`.
+- **Functional SQLite `PRAGMA` behavior and foreign keys (SQ13-SQ16).**
+  `synchronous` maps to `store.fsync`: `OFF` requires
+  `MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC=1`, and `NORMAL` is conservative because
+  Mycelium has one durability switch. `journal_mode=wal` keeps the WAL;
+  `delete`/`memory`/`off` flush and remove it; `truncate`/`persist` leave a
+  zero-byte marker; and non-`wal` modes use snapshot-on-write. `foreign_keys`
+  parses `REFERENCES`/`FOREIGN KEY`, enforces single-column
+  `NO ACTION`/`RESTRICT`/`CASCADE`/`SET NULL`/`SET DEFAULT` actions, and
+  exposes `foreign_key_list`/`foreign_key_check`. Schema v2 stores multiple
+  tables with per-table key prefixes and allows vectorless parent tables.
+  Report: `labs/reports/SQ13_PRAGMA_SEMANTICS.md`; ADR-61.
 - **Engine adapters, connectors, and `/srv` (AC1-AC11).** Adapters and
   connectors are engine-level peers of `/srv`, not SQL submodules.
   `mycelium_ext/adapters/` owns the generic `Adapter` registry and the SQL
@@ -326,11 +361,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
   no rows. Returning expressions and duplicate keys are validated before writes.
   pgwire and HTTP expose the returned columns. The committed corpus grows to 75
   cases. Report: `labs/reports/T183_SQL_RETURNING.md`.
-- **MySQL grammar adapter (T184).** `mycelium/adapters/sql/dialect.py` selects
-  `postgres` or `mysql` grammar over the same engine. MySQL adds backtick or
-  ANSI identifiers, `?` parameters, `#` comments, backslash string escapes,
-  `LIMIT offset, count`, `SHOW TABLES`, and `CONCAT`/`IFNULL`/`NULLIF`.
-  `Engine(dialect=...)`, `python -m mycelium.connectors.sql --dialect`,
+- **MySQL grammar adapter (T184).** `mycelium_ext/adapters/sql/dialect.py`
+  selects `postgres` or `mysql` grammar over the same engine. MySQL adds
+  backtick or ANSI identifiers, `?` parameters, `#` comments, backslash string
+  escapes, `LIMIT offset, count`, `SHOW TABLES`, and
+  `CONCAT`/`IFNULL`/`NULLIF`. `Engine(dialect=...)`,
+  `python -m mycelium_ext.connectors.sql --dialect`,
   `serve-http --sql-dialect`, and the read-only replica cluster thread it. This
   entry is grammar compatibility; the MySQL protocol door follows in T186. A
   15-case corpus at `sql/corpus/mysql/corpus.json` writes
@@ -398,8 +434,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `labs/data/sqlite_http_receipt.json` (7/7 in SQ4; 8/8 after SQ5). Report:
   `labs/reports/SQ4_SQLITE_HTTP.md`.
 - **SQLite dynamic affinity and remaining features (SQ5).**
-  `mycelium/adapters/sql/sqlite/affinity.py` applies INTEGER, REAL, TEXT, BLOB, and NUMERIC
-  affinity; non-numeric text stays text, and INTEGER/NUMERIC collapse only
+  `mycelium_ext/adapters/sql/sqlite/affinity.py` applies INTEGER, REAL, TEXT,
+  BLOB, and NUMERIC affinity; non-numeric text stays text, and INTEGER/NUMERIC
+  collapse only
   lossless reals. Declared types such as `VARCHAR(255)` survive reopen in
   `<database>.schema.json` and appear in `PRAGMA table_info`. SQLite
   comparisons apply column affinity and storage-class order; ordered range
@@ -439,6 +476,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Shared SQL executor performance and join resolution (T231).** Key order is
+  cached until the next write, scan rows are materialized from payloads, and
+  join sides skip vector copies. Hash-bucket join counts, fast count/group/join
+  aggregate paths, and simple equality pushdown avoid generic row evaluation.
+  Qualified columns (`t.id`, `d.tenant`) resolve across joins, duplicate bare
+  columns raise `42702`, and CTE joins use the same resolution. Corpora:
+  PostgreSQL 87/87, MySQL 85/85, SQLite 55/55. Shared cases: 13/13 on live
+  PostgreSQL 17.12, MariaDB 11.8.9, and SQLite. On 50k rows at d8, a
+  25M-match join is ~182 ms and its count ~194 ms; aggregate is ~60 ms.
 - **T42/T52 maintainer decision (T225).** T224 opened roster collection at
   issue #119; T225 superseded it because no four distinct real voters exist.
   `labs/data/lane_vote_packet.json` is `status=decided`, `binding=true` for
@@ -507,6 +553,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A registry refusal is not a missing version, and a re-run lands the
+  notes.** The PyPI probe read `curl -sf`'s exit status, which is non-zero
+  for a 404 (a new version) and for a 403/429/5xx (the index declining to
+  answer) alike, so a refusal would have published over a version that was
+  already served; it reads the status code now (200 skip, 404 publish,
+  anything else stops the job with the code), the same shape as the crates
+  probe. The release job edits the notes on a re-run (`gh release edit`),
+  because `release-notes` refuses an empty changelog section, not a wrong
+  one, so a corrected section previously could not be landed without a hand
+  edit.
+
 - **SQL dialect edge cases close.** SQLite grouped selects now allow bare
   columns and read them from an arbitrary row in the group, matching SQLite
   instead of raising `42803`. PostgreSQL rejects a `LIKE` pattern that ends
@@ -541,6 +598,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
   file carrying it by hand. Verified by rendering the lane to a scratch file
   and diffing the job: identical except that `if:` sorts before `name:` in the
   lane's own text.
+- **Release lane crates probe and version census.** `publish-crates` reads the
+  crates.io index with an accepted User-Agent and stops on any HTTP status
+  other than 200 or 404, so a refusal cannot be mistaken for a missing version.
+  The rendered lane's version census covers all five release surfaces: root
+  `pyproject.toml`, `package.json`, workspace `Cargo.toml`, the inheriting
+  member, and `crates/mycelium-core/pyproject.toml`.
 - **Streaming scale honors probe settings (T208).** `search_shards()` in
   `experiments/stream_scale.py` ignored `--nprobe` and `--candidates` and used
   the index defaults, so a resumed probe could report the wrong plan. It now

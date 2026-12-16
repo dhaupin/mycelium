@@ -9,8 +9,12 @@
 ## Checks
 
 - [ ] `python -m pytest -q`
+- [ ] `python scripts/check_docs.py` (if docs changed)
+- [ ] `python scripts/check_release.py` and `npm run releases:check` (if version or CHANGELOG changed)
 - [ ] `npm run test:edge` (if edge code changed)
+- [ ] `npm run sync:check` (if site config or generated surfaces changed)
 - [ ] `npm run build`
+- [ ] `npm run content`
 - [ ] `npm run doctor`
 - [ ] `python -m pytest -q tests/test_web_contract.py` (if web content changed)
 - [ ] `git diff --exit-code -- labs/data`

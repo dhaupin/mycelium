@@ -13,7 +13,7 @@ written yet.
 **Scope:** any vector store that keeps a compact or approximate index -- not only
 Mycelium. A receipt makes a geometry decision travel with the data it produced.
 **Related:** [FORMAT.md](/mycelium/format) section 3.2, [LANES.md](/mycelium/lanes),
-[DB.md](/mycelium/db), [../labs/CODEC_SEARCH.md](https://github.com/dhaupin/mycelium/blob/main/labs/CODEC_SEARCH.md).
+[DB.md](/mycelium/db), [CODEC_SEARCH.md](https://github.com/dhaupin/mycelium/blob/main/labs/CODEC_SEARCH.md).
 
 ## The problem
 

@@ -42,7 +42,7 @@ dialect path (backtick identifiers and `?` parameters).
 - Read-only. Writes, upserts, `Prefer` handling, embedded resources, column
   aliases, `or=` groups, full-text operators, row counts, and `Content-Range`
   are not in this slice.
-- `ilike` follows the adapter: PostgreSQL and SQLite accept it; MySQL rejects
+- `ilike` follows the adapter: PostgreSQL accepts it; MySQL and SQLite reject
   it.
 - Auth and scopes are the existing HTTP API bearer tokens. Supabase Auth, RLS,
   Realtime, Storage, and client-library parity remain deferred.

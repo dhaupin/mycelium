@@ -1,4 +1,4 @@
-"""Raw protocol tests for the PostgreSQL wire slice."""
+"""Raw protocol tests for the PostgreSQL wire server."""
 
 from __future__ import annotations
 

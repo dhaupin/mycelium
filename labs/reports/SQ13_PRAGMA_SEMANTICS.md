@@ -33,5 +33,12 @@ Evidence:
 - Full Python suite: 1253 passed.
 - SQLite plan: 48 cases, 129 steps, 0 planned, 16 implemented, 5 unsupported.
 
-Not claimed: SQLite file-format compatibility, rollback-journal byte parity,
-deferred/composite foreign keys, `ON UPDATE`, or writable attached databases.
+Not claimed at SQ13: SQLite file-format compatibility, rollback-journal byte
+parity, deferred/composite foreign keys, `ON UPDATE`, or writable attached
+databases.
+
+> **Update 2026-12-16:** SQ17-SQ20 later add deferred and composite foreign
+> keys, `ON UPDATE` actions, literal defaults, and writable attached databases
+> (attached views and triggers fail closed). SQLite file-format compatibility
+> and rollback-journal byte parity remain non-goals. See `docs/SQL.md` and
+> `labs/TASKS.md`.

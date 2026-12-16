@@ -40,7 +40,7 @@ def test_research_hub_links_the_geometry_and_store_proofs():
     ):
         assert f"href: '{slug}'" in research, slug
     assert "What is verified" in research
-    assert "What is still a first pass" in research
+    assert "What is still open" in research
 
 
 def test_docs_sidebar_links_back_to_the_site():
