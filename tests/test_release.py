@@ -1,9 +1,13 @@
 import importlib.util
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts/check_release.py"
@@ -222,6 +226,113 @@ def test_manual_publish_requires_a_live_version():
     assert "pypi.org/pypi/mycelium-db-native/$V/json" in publish_job
     assert "crates.io/api/v1/crates/mycelium-db/$V" in publish_job
     assert "requires $V to be live on npm, PyPI, native PyPI, and crates.io" in publish_job
+
+
+def _publish_gate_script():
+    workflow = (ROOT / ".github" / "workflows" / "publish.yml").read_text(
+        encoding="utf-8"
+    )
+    gate = workflow.split("      - id: gate\n", 1)[1]
+    gate = gate.split("\n      - name:", 1)[0]
+    lines = gate.splitlines()
+    start = lines.index("        run: |") + 1
+    script = []
+    for line in lines[start:]:
+        if line.startswith("          "):
+            script.append(line[10:])
+        elif not line.strip():
+            script.append("")
+        else:
+            break
+    return "\n".join(script) + "\n"
+
+
+def test_manual_publish_gate_refuses_unpublished_and_accepts_live_version(tmp_path):
+    if os.name == "nt":
+        pytest.skip("shell gate test runs on POSIX runners")
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("bash is not available")
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    node = bin_dir / "node"
+    node.write_text(
+        "#!/bin/sh\n"
+        "case \"$*\" in\n"
+        "  *'.version'*) printf '%s\\n' \"$FAKE_VERSION\" ;;\n"
+        "  *'.name'*) printf '%s\\n' \"mycelium-db\" ;;\n"
+        "  *) echo \"unexpected node call: $*\" >&2; exit 2 ;;\n"
+        "esac\n",
+        encoding="utf-8",
+    )
+    node.chmod(0o755)
+    curl = bin_dir / "curl"
+    curl.write_text(
+        "#!/bin/sh\n"
+        "url=\"\"\n"
+        "for arg in \"$@\"; do\n"
+        "  case \"$arg\" in http://*|https://*) url=\"$arg\" ;; esac\n"
+        "done\n"
+        "printf '%s\\n' \"$url\" >> \"$CURL_LOG\"\n"
+        "case \"$url\" in\n"
+        "  https://registry.npmjs.org/mycelium-db/*|https://pypi.org/pypi/mycelium-db/*|https://pypi.org/pypi/mycelium-db-native/*|https://crates.io/api/v1/crates/mycelium-db/*) ;;\n"
+        "  *) echo \"unexpected curl URL: $url\" >&2; exit 99 ;;\n"
+        "esac\n"
+        "if [ \"$FAKE_LIVE\" = \"1\" ]; then exit 0; fi\n"
+        "exit 22\n",
+        encoding="utf-8",
+    )
+    curl.chmod(0o755)
+
+    env = os.environ.copy()
+    env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
+    env["TAG_REF"] = "freebuff/manual-publish"
+    env["TAG_TYPE"] = "branch"
+    env["EVENT_NAME"] = "workflow_dispatch"
+    env["MODE"] = "publish"
+    env["GITHUB_OUTPUT"] = str(tmp_path / "github-output")
+    env["CURL_LOG"] = str(tmp_path / "curl.log")
+    script = _publish_gate_script()
+
+    unpublished = env | {"FAKE_VERSION": "9.9.9", "FAKE_LIVE": "0"}
+    result = subprocess.run(
+        [bash, "-c", script],
+        cwd=tmp_path,
+        env=unpublished,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1
+    assert (
+        "refusing - manual publish from freebuff/manual-publish requires 9.9.9 to be live"
+        in result.stdout
+    )
+    assert not (tmp_path / "github-output").exists()
+    assert "registry.npmjs.org/mycelium-db/9.9.9" in (
+        tmp_path / "curl.log"
+    ).read_text(encoding="utf-8")
+
+    (tmp_path / "curl.log").write_text("", encoding="utf-8")
+    live = env | {"FAKE_VERSION": "1.2.3", "FAKE_LIVE": "1"}
+    result = subprocess.run(
+        [bash, "-c", script],
+        cwd=tmp_path,
+        env=live,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "1.2.3 is already live on all four registries" in result.stdout
+    output = (tmp_path / "github-output").read_text(encoding="utf-8")
+    assert "version=1.2.3" in output
+    assert "tag=v1.2.3" in output
+    assert (tmp_path / "curl.log").read_text(encoding="utf-8").splitlines() == [
+        "https://registry.npmjs.org/mycelium-db/1.2.3",
+        "https://pypi.org/pypi/mycelium-db/1.2.3/json",
+        "https://pypi.org/pypi/mycelium-db-native/1.2.3/json",
+        "https://crates.io/api/v1/crates/mycelium-db/1.2.3",
+    ]
 
 
 def test_publish_workflow_has_dry_run_mode():

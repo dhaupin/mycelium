@@ -4013,3 +4013,8 @@ SQ12 setters.
   `check_docs.py` 232 files 0 missing/0 drift, `check_release.py` 0.3.0,
   `coreforge check --all` 38 gates (2 skipped), BIRTH-GATE 6 workflows clean,
   `git diff --check` clean. Soak pid `3684` alive.
+- Added focused test `test_manual_publish_gate_refuses_unpublished_and_accepts_live_version`
+  in `tests/test_release.py`. It runs the extracted workflow gate with fake
+  `node` and `curl`, proves an unpublished branch version `9.9.9` is refused,
+  and proves a live version `1.2.3` passes after checking all four registry
+  URLs without network calls. Focused release tests 34 passed.
