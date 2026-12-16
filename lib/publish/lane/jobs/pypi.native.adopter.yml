@@ -3,9 +3,7 @@
       needs: publish
       if: github.event_name == 'push' || inputs.mode != 'verify-only'
       runs-on: ${{ matrix.os }}
-      environment:
-        name: ${{ inputs.mode == 'dry-run' && 'dry-run' || 'pypi' }}
-        url: https://pypi.org/project/mycelium-db-native/
+      {{mode_name}}
       permissions:
         contents: read
         id-token: write

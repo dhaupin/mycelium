@@ -1780,3 +1780,16 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - PR #117 is merged: release tasks are T217-T219 and SQL tasks are T220-T223.
   `publish.yml` supports `mode: dry-run` and `mode: verify-only`; the release
   lane gate passes. The browser lab is in the main nav (`/lab`).
+- T226: the release lane is rendered again, end to end. `publish.yml` had been
+  hand-edited for properties the renderer could not express, which made
+  `coreforge publish declare` destructive here. Upstream (coreforge#240) now
+  declares them: `release.tagTrigger` (fires on `v*`, serializes cuts per ref)
+  and `release.environments` (every publisher job bound to an environment named
+  for its registry, dry-run leg on the unprotected `dry-run` environment). The
+  native job is the tree's own fragment and takes the `{{mode_name}}` token.
+  `publish declare` is idempotent: it reproduces the lane byte for byte, and
+  `sync --check` passes on the published coreforge 1.8.3 too. Dropped with the
+  hand edit, on purpose: the npm manual-publish gate, the `check:package` step,
+  the `scripts/verify_release.py` call in `verify` (each publisher job proves
+  its own registry; the script stays as a manual cross-registry check), and the
+  `environment.url` links. `docs/PUBLISHING.md` follows the rendered lane.

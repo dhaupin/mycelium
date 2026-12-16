@@ -237,17 +237,20 @@ The tag lane's `release` job creates or updates the GitHub Release from the
 dated `CHANGELOG.md` section and attaches every artifact uploaded by the
 publish jobs: the npm tarball, the Python sdist/wheel, the native wheels, and
 the crate. It promotes an orphaned draft release and refuses to leave an
-unpublished draft. The `verify` job re-reads npm and the GitHub Release, then
-downloads the release-attached Python dist, native wheels, and crate and
-compares them with PyPI, native PyPI, and crates.io metadata. It checks the npm
-asset integrity and target commit, and retries for up to five minutes before
-failing. `publish-pypi` and `publish-crates` prove the served bytes are the
-bytes they built at publish time; `publish-pypi-native` proves the version is
-served on all four platforms. A missing platform wheel, a stale version, or a
-changed artifact fails the run. `release.yml` is a manual artifact-build lane;
-it no longer triggers on version tags.
+unpublished draft. The `verify` job is the post-publish trust ladder for the
+two things no publisher job can see - the npm tarball's contents as npm serves
+them, and the release object targeting the tag's commit with each attached
+asset's digest intact. Every registry is proved where it is published instead:
+`publish-pypi` and `publish-crates` prove the served bytes are the bytes they
+built, and `publish-pypi-native` proves the version is served on all four
+platforms. A missing platform wheel, a stale version, or a changed artifact
+fails the run. `release.yml` is a manual artifact-build lane; it no longer
+triggers on version tags.
 
-The same checks can be run locally after downloading the four artifact sets:
+`scripts/verify_release.py` still exists, but the lane no longer runs it: it
+compares all four registries at once, which is what the per-job proofs already
+do, and it needs the artifact sets downloaded. It is a manual cross-registry
+check now, and it still works the same way:
 
 ```bash
 VERSION=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')

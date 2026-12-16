@@ -4086,3 +4086,12 @@ SQ12 setters.
   registries (the verify job is template text, not a fragment). A re-render
   still clobbers all of that, so `publish declare` is unsafe here until the lane
   is either declared tree-owned or the shell learns those knobs.
+- The lane is rendered again (2026-12-16, same day): `coreforge#240` added
+  `release.tagTrigger` and `release.environments`, so the hand edits that made
+  `publish declare` destructive here are now declared config. `site.config.js`
+  carries both; the native fragment takes `{{mode_name}}`; `publish declare`
+  reproduces `.github/workflows/publish.yml` exactly and the lane audits clean
+  for a dry run (every publish step, every proof step, and the crates token
+  fetch guarded; release and verify skip at job level). Dropped: the manual
+  publish gate, the `check:package` step, the `scripts/verify_release.py`
+  recheck (each job proves its own registry), and the environment urls.
