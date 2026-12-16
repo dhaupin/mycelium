@@ -63,6 +63,13 @@ on:
         type: choice
         options: ['publish', 'verify-only']
 
+# One publish per ref, serialized and never cancelled: a release run that dies
+# halfway leaves a tag with no release object, and the verify leg would then
+# judge a half-finished cut. A re-pushed tag waits for the run in flight.
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
