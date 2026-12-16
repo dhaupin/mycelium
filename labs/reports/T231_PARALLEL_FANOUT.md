@@ -109,7 +109,9 @@ The 1M batch result still favors sequential batch search. FAISS already uses
 its own threads for a query matrix; adding one Python task per shard adds
 contention. The 10M index-only batch result is 593.03 QPS versus 564.36
 sequential, a small gain that does not justify the extra resident memory.
-Use `--batch-queries --search-workers 1` for the simple path, and
+Forcing one FAISS thread per batch call (`OMP_NUM_THREADS=1`) gave 575.88 QPS,
+slightly worse than the default 593.03, so the harness leaves FAISS threading
+alone. Use `--batch-queries --search-workers 1` for the simple path, and
 `--graph-index-only --search-workers 8` for single-query latency at 10M.
 
 ## Caveat
@@ -126,7 +128,9 @@ acceptable. Index-only load is not a drop-in for reads that need vectors.
   recall, groups shards without keeping more than one group resident, records
   the parallel latency basis, and fails with `MemoryBudgetError` while loading
   when the RSS budget is exhausted.
-- `python -m pytest -q tests/test_stream_scale.py` (20 passed).
+- `tests/test_graph_index.py` checks `load_vectors=False` search parity and
+  that vector reads fail closed.
+- `python -m pytest -q` (1345 passed, 19 skipped).
 
 ## Receipts
 
@@ -140,3 +144,4 @@ acceptable. Index-only load is not a drop-in for reads that need vectors.
 - `labs/data/stream_sift10m_graph_m12_search4.json`
 - `labs/data/stream_sift10m_graph_m12_indexonly_search8.json`
 - `labs/data/stream_sift10m_graph_m12_indexonly_batch8.json`
+- `labs/data/stream_sift10m_graph_m12_indexonly_batch8_omp1.json`
