@@ -78,9 +78,10 @@ class E8ProductQuantizer:
             points = points + self.center
         return points.reshape(self.dim)
 
-    def decode_batch(self, codes) -> np.ndarray:
-        """Decode a batch of codes to float32 vectors."""
-        array = np.asarray(codes, dtype=np.float32)
+    def decode_batch(self, codes, dtype=np.float32) -> np.ndarray:
+        """Decode a batch of codes to vectors."""
+        dtype = np.dtype(dtype)
+        array = np.asarray(codes, dtype=dtype)
         if array.ndim == 2:
             array = array.reshape(len(array), self.n_blocks, 8)
         if array.ndim != 3 or array.shape[1:] != (self.n_blocks, 8):
@@ -89,10 +90,10 @@ class E8ProductQuantizer:
         if self.affine:
             if self.center is None:
                 raise RuntimeError("fit the quantizer before decoding")
-            scale = (self.scale * self.cell_scale).astype(np.float32)
+            scale = (self.scale * self.cell_scale).astype(dtype)
             points = (
                 points * scale[None, :, None]
-                + self.center.astype(np.float32)[None, :, :]
+                + self.center.astype(dtype)[None, :, :]
             )
         return points.reshape(len(array), self.dim)
 
@@ -139,12 +140,15 @@ class E8PQIndex:
             raise ValueError("payloads must match the number of vectors")
         if self.pq.affine and self.pq.center is None:
             self.pq.fit(array)
-        for vector, payload in zip(array, payloads):
-            code = self.pq.encode(vector)
-            self._codes.append(code)
-            self._vectors.append(np.asarray(vector, dtype=float))
-            self._payloads.append(payload)
-            self._decoded.append(self.pq.decode(code))
+        codes = self.pq.encode_batch(array)
+        decoded = self.pq.decode_batch(codes, dtype=float)
+        self._codes.extend(
+            tuple(tuple(int(value) for value in block) for block in row)
+            for row in codes.tolist()
+        )
+        self._vectors.extend(np.asarray(vector, dtype=float) for vector in array)
+        self._payloads.extend(payloads)
+        self._decoded.extend(decoded)
         self._decoded_matrix = None
         return self
 
@@ -191,13 +195,14 @@ class E8PQIndex:
         if self.pq.affine:
             self.pq.center = np.asarray(arrays["center"], dtype=float)
             self.pq.scale = np.asarray(arrays["scale"], dtype=float)
+        codes = np.asarray(arrays["codes"])
         self._codes = [
             tuple(tuple(int(value) for value in block) for block in row)
-            for row in arrays["codes"]
+            for row in codes
         ]
         self._vectors = [np.asarray(vector, dtype=float) for vector in vectors]
         self._payloads = list(payloads)
-        self._decoded = [self.pq.decode(code) for code in self._codes]
+        self._decoded = list(self.pq.decode_batch(codes, dtype=float))
         self._decoded_matrix = None
         return self
 

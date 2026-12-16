@@ -662,11 +662,13 @@ class MyceliumKV:
             elif operation == "put_many_code":
                 if self._codec is None:
                     raise ValueError("compact WAL record without a codec")
-                for item in record.get("items", []):
-                    code = base64.b64decode(item["code"])
+                items = record.get("items", [])
+                codes = [base64.b64decode(item["code"]) for item in items]
+                vectors = self._codec.decode_batch(codes)
+                for item, vector, code in zip(items, vectors, codes):
                     self._put_array(
                         item["key"],
-                        self._codec.decode(code),
+                        vector,
                         item.get("payload"),
                         flush=False,
                         code=code,
