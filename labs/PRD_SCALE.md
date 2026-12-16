@@ -258,7 +258,7 @@ errors, and bounded recovery. A failed gate is published, not hidden.
 | S2 | External baselines with fair tuning | done | FAISS/pgvector/Qdrant table |
 | S3 | 10M-vector and 4-shard fanout | first slice; SIFT 10M corpus open | report + bytes/query |
 | S4 | Query-service SLO and concurrency test | first slice | p99/QPS/error report |
-| S5 | Fault injection, fuzz, and 24h soak | first slice; 24 h gate open | reliability report; chained workflow `.github/workflows/soak.yml` |
+| S5 | Fault injection, fuzz, and 24h soak | first slice; 24 h gate open | reliability report; chained workflow `.github/workflows/soak.yml`; 60 s smoke passed |
 | S6 | Cost model and CI regression gates | done | cost table + CI job |
 | S7 | Site/operations runtime pilot | open; needs a durable host | pilot report |
 | B1 | Browser benchmark arena (field data) | shipped | example report; never a scale claim |
@@ -417,8 +417,10 @@ stops a CI segment cleanly (`--segment-seconds`), and bounds its key space
 not for a 24-hour run; the 24-hour gate needs a server or laptop that stays up.
 The chained workflow `.github/workflows/soak.yml` is the runnable GitHub-hosted
 path: five explicit jobs, `--segment-seconds 19800`, artifact handoff, and a
-final completeness check. It is manual, not a pull-request check. Runbook:
-`../docs/SOAK.md`.
+final completeness check. It is manual, not a pull-request check. A 60-second
+smoke run passed all five jobs and resumed a completed state; receipt
+`../labs/data/t227_soak_smoke.json`, report
+`../labs/reports/T227_SOAK_WORKFLOW.md`. Runbook: `../docs/SOAK.md`.
 The MYCS4 fuzz corpus rejects 200/200 mutations after reserved header bytes
 became a validated zero field.
 

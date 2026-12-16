@@ -1,0 +1,144 @@
+{
+  "generated": "2026-12-16T12:47:16Z",
+  "python": "3.13.18",
+  "schema": "mycelium-soak@1",
+  "soak": {
+    "complete": true,
+    "cumulative_seconds": 60.098,
+    "cycles": 2580,
+    "errors": [],
+    "operations": 246970,
+    "p50_ms": 8.125,
+    "p99_ms": 85.79,
+    "reason": "complete",
+    "resumed": true,
+    "retain_cycles": 100,
+    "rss_budget_exceeded": false,
+    "rss_end_mb": 56.3,
+    "rss_growth_mb": 2.8,
+    "rss_max_mb": 61.3,
+    "rss_peak_mb": 61.3,
+    "rss_samples": [
+      {
+        "rss_mb": 53.5,
+        "s": 0.0
+      },
+      {
+        "rss_mb": 61.3,
+        "s": 30.1
+      },
+      {
+        "rss_mb": 55.3,
+        "s": 30.1
+      },
+      {
+        "rss_mb": 61.2,
+        "s": 60.0
+      },
+      {
+        "rss_mb": 55.1,
+        "s": 60.0
+      },
+      {
+        "rss_mb": 56.1,
+        "s": 60.1
+      },
+      {
+        "rss_mb": 55.2,
+        "s": 60.1
+      },
+      {
+        "rss_mb": 56.2,
+        "s": 60.1
+      },
+      {
+        "rss_mb": 55.3,
+        "s": 60.1
+      },
+      {
+        "rss_mb": 56.3,
+        "s": 60.1
+      }
+    ],
+    "rss_start_mb": 53.5,
+    "seconds": 60.0,
+    "segments": [
+      {
+        "cycles": 1186,
+        "ended_at": "2026-12-16T12:43:48Z",
+        "operations": 112450,
+        "reason": "segment",
+        "seconds": 30.144,
+        "started_at": "2026-12-16T12:43:17Z"
+      },
+      {
+        "cycles": 1394,
+        "ended_at": "2026-12-16T12:44:47Z",
+        "operations": 134520,
+        "reason": "complete",
+        "seconds": 29.893,
+        "started_at": "2026-12-16T12:44:17Z"
+      },
+      {
+        "cycles": 0,
+        "ended_at": "2026-12-16T12:45:18Z",
+        "operations": 0,
+        "reason": "complete",
+        "seconds": 0.021,
+        "started_at": "2026-12-16T12:45:18Z"
+      },
+      {
+        "cycles": 0,
+        "ended_at": "2026-12-16T12:45:43Z",
+        "operations": 0,
+        "reason": "complete",
+        "seconds": 0.021,
+        "started_at": "2026-12-16T12:45:43Z"
+      },
+      {
+        "cycles": 0,
+        "ended_at": "2026-12-16T12:47:16Z",
+        "operations": 0,
+        "reason": "complete",
+        "seconds": 0.019,
+        "started_at": "2026-12-16T12:47:16Z"
+      }
+    ],
+    "snapshot_bytes": 47627,
+    "target_seconds": 60.0,
+    "verify_ok": true,
+    "wal_bytes": 0,
+    "wal_repairs": [],
+    "wall_seconds": 238.926,
+    "windows": [
+      {
+        "cycles": 1186,
+        "operations": 112450,
+        "p50_ms": 8.385,
+        "p99_ms": 83.26,
+        "rss_mb": 61.3,
+        "start_s": 0.0
+      },
+      {
+        "cycles": 1394,
+        "operations": 134520,
+        "p50_ms": 6.899,
+        "p99_ms": 86.978,
+        "rss_mb": 61.2,
+        "start_s": 30.1
+      }
+    ]
+  },
+  "summary": {
+    "complete": true,
+    "cumulative_seconds": 60.098,
+    "cycles": 2580,
+    "elapsed_s": 0.157,
+    "operations": 246970,
+    "reason": "complete",
+    "segments": 5,
+    "soak_errors": 0,
+    "target_seconds": 60.0,
+    "wal_repairs": 0
+  }
+}

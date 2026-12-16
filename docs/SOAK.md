@@ -197,9 +197,11 @@ gh workflow run soak.yml --ref main \
 ```
 
 The short run completes in the second segment; the remaining segments resume a
-completed state and exit. Watch it with `gh run list --workflow soak.yml` and
-`gh run watch <run-id>`. Download the final receipt with
-`gh run download <run-id> -n soak-24h-receipt`.
+completed state and exit. Smoke run `49799017784` passed all five jobs at
+60.098 s cumulative with zero errors; receipt
+`labs/data/t227_soak_smoke.json`. Watch it with
+`gh run list --workflow soak.yml` and `gh run watch <run-id>`. Download the
+final receipt with `gh run download <run-id> -n soak-24h-receipt`.
 
 Do not run the 24-hour gate in the development sandbox. It is also not the right
 host for the 10M build; see `labs/PRD_SCALE.md` and `labs/reports/T121_MEMORY.md`.
