@@ -438,6 +438,13 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: '22' }
+      # The --npm ladder compares the served tarball to a fresh `npm pack` of the
+      # release commit, so both legs must pack with the SAME npm: the pack set is
+      # npm-version sensitive (a nested README that one major includes and the
+      # next omits is enough), and a mismatch reds a cut that landed. Same floor
+      # the publish job installs, same reason.
+      - name: npm floor - the packer the publish job used
+        run: npm install -g npm@^11
       - run: npm install --no-audit --no-fund
       - name: the post-publish trust ladder (npm + GH release)
         env:
