@@ -9,6 +9,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The npm tarball ships `integrations/vant/README.md` again.** `files` is an
+  allowlist and it named `integrations/vant/lib/`, the bin, and the nested
+  `package.json` but not the README, so the next cut would have dropped a file
+  the published 0.3.0 carries. Found by `coreforge verify-release --npm
+  --version 0.3.0`, whose set comparison reads `extra:
+  ["integrations/vant/README.md"]`; with the entry back the served set and the
+  packed set agree again (16 files).
 - **SQL dialect edge and hardening pass (T233).** MySQL comparisons now use a
   case- and accent-insensitive PAD SPACE collation across equality, `IN`,
   `BETWEEN`, joins, grouping, `DISTINCT`, set operations, `min`/`max`, and
