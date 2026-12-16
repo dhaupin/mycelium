@@ -440,13 +440,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - OSS: MIT; all four public projects are live at the current release. The first
   uploads were the untagged bootstrap: npm `mycelium-db`, PyPI `mycelium-db`,
   PyPI `mycelium-db-native` with three native wheels, and crates.io
-  `mycelium-db`. `.github/workflows/release.yml`
-  is the version-gated build/publish lane; no long-lived registry token. A
-  dry-run dispatch builds and installs all four native wheels (Linux x86_64,
-  Linux aarch64, macOS arm64, Windows x86_64) and skips every publish job. The
-  current release carries all four wheels. Trusted Publishers are configured
-  for npm, both PyPI projects, and crates.io; the GitHub environments `npm`,
-  `pypi`, and `crates-io` exist.
+  `mycelium-db`. `.github/workflows/publish.yml` is the version-gated
+  multi-registry publish lane; `.github/workflows/release.yml` is the dry-run
+  and build lane. No long-lived registry token. A dry-run dispatch builds and
+  installs all four native wheels (Linux x86_64, Linux aarch64, macOS arm64,
+  Windows x86_64) and skips every publish job. The current release carries all
+  four wheels. The GitHub environments `npm`, `pypi`, and `crates-io` exist and
+  the publish jobs use them; the Trusted Publishers must point at `publish.yml`
+  before the next tag.
   `python scripts/check_published.py` compares all four public projects with
   the local version. First-upload checklist: `labs/reports/first-publish.md`.
 - `npm pack` ships 15 files (library + CLI + shared codec + README/LICENSE);
@@ -1605,3 +1606,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `ON CONFLICT`, and `PRAGMA table_info`/`foreign_key_list`. `rowid` displays
   the first key component. Tests: `tests/test_sqlite_composite_keys.py`; docs:
   `docs/SQL.md`, ADR-62.
+- T210: D1/HTTP multi-table foreign keys. `Engine.fork()` now copies the
+  connection-local `_synchronous` and `_foreign_keys` values; a D1 batch forks
+  the server engine, so before this fix `PRAGMA foreign_keys = ON` did not
+  reach the batch transaction. `tests/test_sqlite_http.py` covers multi-table
+  FK DDL, single-statement and batch rejection, atomic batch rollback, cascade
+  delete, and `PRAGMA foreign_key_check`; `tests/test_sqlite_foreign_keys.py`
+  pins fork inheritance. The D1 receipt is now 16/16. Report:
+  `labs/reports/T210_D1_HTTP_FK.md`.

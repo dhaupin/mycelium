@@ -10,7 +10,7 @@ description: "How to create the registry projects and ship mycelium-db through t
 How to create the registry projects and ship `mycelium-db`. All first uploads
 are live: npm, PyPI `mycelium-db`, PyPI `mycelium-db-native`, and crates.io
 `mycelium-db`. Later releases use the OIDC lane in
-`.github/workflows/release.yml`.
+`.github/workflows/publish.yml`.
 
 The canonical release runbook, including the full first-publish and automated
 flow tables, is [DEPLOY.md section 5](https://github.com/dhaupin/mycelium/blob/main/DEPLOY.md#5-release).
@@ -116,7 +116,7 @@ lockfile), so the phone does not download `wrangler`. The repository’s
 For the first upload, an **Automation** token is the simplest choice; a
 **Granular Access Token** scoped to `mycelium-db` can be used after the package
 exists. The first manual upload could not carry provenance. The configured
-Trusted Publisher is repository `dhaupin/mycelium`, workflow `release.yml`,
+Trusted Publisher is repository `dhaupin/mycelium`, workflow `publish.yml`,
 environment `npm`.
 
 ## PyPI: `mycelium-db`
@@ -141,7 +141,7 @@ The configured Trusted Publisher for `mycelium-db` is:
 
 - owner: `dhaupin`
 - repository: `mycelium`
-- workflow: `release.yml`
+- workflow: `publish.yml`
 - environment: `pypi`
 
 ## PyPI: `mycelium-db-native` wheels
@@ -157,7 +157,8 @@ Build the wheels in CI, or use the artifacts from the **latest** green release
 dry run. Do not reuse artifacts from a run before the native-wheel rename: those
 wheels carry the old `mycelium-core` metadata name.
 
-1. Run the `release` workflow with `dry_run: true`.
+1. Run the `release` workflow with `dry_run: true`, or let the `publish` lane
+   build the wheels on a tag.
 2. Download `native-wheels-ubuntu-latest`, `native-wheels-ubuntu-24.04-arm`,
    `native-wheels-macos-latest`, and `native-wheels-windows-latest`.
 3. Confirm the filenames start with `mycelium_db_native-<version>-` and the
@@ -173,7 +174,7 @@ TWINE_USERNAME=__token__ TWINE_PASSWORD=<pypi-token> \
 ```
 
 The configured Trusted Publisher for `mycelium-db-native` is the same:
-repository `dhaupin/mycelium`, workflow `release.yml`, environment `pypi`.
+repository `dhaupin/mycelium`, workflow `publish.yml`, environment `pypi`.
 
 ## crates.io: `mycelium-db`
 
@@ -190,7 +191,7 @@ crate now requires Trusted Publishing for every new version (`trustpub_only:
 true` on crates.io). Token publishing is disabled; the OIDC lane is the only
 working path.
 
-The trusted publisher is repository `dhaupin/mycelium`, workflow `release.yml`,
+The trusted publisher is repository `dhaupin/mycelium`, workflow `publish.yml`,
 environment `crates-io`. The release workflow exchanges a short-lived token
 with `rust-lang/crates-io-auth-action`; no long-lived `CARGO_REGISTRY_TOKEN`
 secret is needed or stored.

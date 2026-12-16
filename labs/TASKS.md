@@ -1,7 +1,11 @@
 # TASKS
 
-Last updated: 2026-12-12
-Current focus: SQLite SQ0-SQ20 are complete; no SQLite gate is active.
+Last updated: 2026-12-16
+Current focus: SQLite SQ0-SQ20 are complete, and T210 closes the D1/HTTP FK
+gap. PR #107 merged at `16cedd8`; PR #111 (true SIFT 10M probe)
+remains a draft until its corpus hash, exact-truth timing, and probe table land.
+The release lane now lives in `.github/workflows/publish.yml`; repoint all four
+Trusted Publishers from `release.yml` to `publish.yml` before the next tag.
 Composite primary/foreign keys are implemented with schema v3.
 Engine lane: T204 vectorizes packed-codec batch encode/decode, compact WAL
 replay, and D4-PQ/E8-PQ index build (merged at `118b7b7`, #104); T205
@@ -21,7 +25,8 @@ enforcement behavior. Multi-table schema v3 supplies the storage for
 cross-table and composite foreign keys. SQ17-SQ19 add `ON UPDATE` actions, literal defaults,
 deferred FK checks at `COMMIT`, and attached DML/DDL. SQ20 adds composite
 primary/foreign keys with a typed structured storage key and schema v3
-`key_columns`; v1/v2 schemas still load. The next gap is the D1/HTTP FK test. The PostgreSQL/MySQL/SQLite corpora run
+`key_columns`; v1/v2 schemas still load. T210 adds the D1/HTTP multi-table FK
+test and keeps connection-local PRAGMAs across `Engine.fork()`. The PostgreSQL/MySQL/SQLite corpora run
 together in the `sql-dialects` CI job. Durable contract:
 `labs/PRD_SQLITE_PRAGMAS.md`; evidence:
 `labs/reports/SQ17_SQ19_SQLITE_SEMANTICS.md`.
@@ -446,6 +451,7 @@ future hypha work must not reuse the branch name.
 | T206 | 10M native-wheel sandbox probe | done | published `mycelium-db-native==0.3.0`, `MYCELIUM_NATIVE=on`; 10M synthetic 64D, 8 compact key-hash shards, flat; build wall 420.6 s, snapshot 960.5 MB (96.05 B/vector), search RSS 2.3 GB, recall@10 0.9930, p50 506.03 ms, p99 631.79 ms, 1.74 QPS; `--resume` skips all eight shards and preserves build times; synthetic probe, not the SIFT 10M gate; report `labs/reports/T206_NATIVE_10M_SANDBOX.md`; receipts `labs/data/stream_10m_sandbox.json`, `labs/data/stream_10m_sandbox_resume.json`; merged at `1f2977f` (#106) |
 | T210 | True SIFT 10M probe | in_progress | first 10M BigANN SIFT vectors (128D), 100 queries, exact L2 truth; 8 compact shards, e8ivf nlist 256. nprobe 32 0.988 @30.38 ms; 40 0.990 @35.33; 48 0.992 @42.36; flat 0.992 @260.94; 5.49 GB RSS under 6 GB. Report `labs/reports/T210_SIFT_10M.md`; PR #111 |
 | T209 | Real 10M corpus ANN probe | done | `deep-image-96-angular` (9.99M x 96, real, angular; L2 on normalized vectors), 8 compact shards, e8ivf nlist 256: nprobe 8/16/32/64/128 recall 0.944/0.976/0.992/0.994/0.994 at p50 10.97/16.61/27.12/47.50/86.91 ms; flat control 0.995 at 227.46 ms; nprobe 32 is 8.4x faster at p50 for 0.003 recall loss; build peak 4.23 GB under a 6 GB guard; report `labs/reports/T209_REAL_10M.md`; receipts `labs/data/stream_10m_deep_*.json`; PR #108, merged at `88372e3` |
+| T210 | D1/HTTP multi-table foreign keys | done | `Engine.fork()` copies connection-local `_synchronous` and `_foreign_keys`, so a D1 batch keeps `PRAGMA foreign_keys = ON`; D1/HTTP tests cover multi-table FK DDL, single-statement and batch enforcement, atomic batch rollback, cascade delete, and `PRAGMA foreign_key_check`; D1 receipt 16/16; tests `tests/test_sqlite_http.py` (13), `tests/test_sqlite_foreign_keys.py` (26); report `labs/reports/T210_D1_HTTP_FK.md` |
 | T208 | 10M e8ivf Gaussian probe and probe forwarding | done | `search_shards()` now forwards `--nprobe`/`--candidates` to `ivf`/`e8ivf` stores instead of silently using index defaults; 10M synthetic 64D Gaussian, 8 shards, nlist 256, warm, 100 queries: nprobe 8/64/128/256 recall 0.353/0.880/0.975/0.993, p50 11.77/66.21/123.33/185.17 ms, QPS 25.10/10.55/6.60/4.67, RSS ~2.95 GB; nprobe 8 is not competitive; flat f32 remains 0.9930 at 192.77 ms; test `tests/test_stream_scale.py`; report `labs/reports/T208_10M_E8IVF_GAUSSIAN.md`; receipts `labs/data/stream_10m_e8ivf*.json` |
 | T207 | Exact flat index keeps float32 rows | done | `FlatIndex.add()` no longer casts float32 rows to float64; float32/float64 input keeps its dtype, other float kinds become float32, and non-float input stays float64; 2M x 64 synthetic, 50 queries, top-10, p50 100.360 ms -> 39.229 ms (2.558x), matrix 1,024,000,000 B -> 512,000,000 B, top-k ids agree; 10M synthetic rerun p50 506.03 -> 192.77 ms, p99 631.79 -> 304.52 ms, QPS 1.74 -> 3.94, RSS 2,305 -> 1,842 MB at the same 0.9930 recall; test `tests/test_auto_index.py`; harness `experiments/flat_dtype_bench.py`; report `labs/reports/T207_FLAT_F32.md`; receipts `labs/data/t207_flat_dtype.json`, `labs/data/stream_10m_flat_f32.json` |
 | SQ1 | SQLite L0 `SELECT` dialect and corpus pass | done | `SQLITE` dialect in `DIALECTS`; `?`/`?NNN` and named parameters, block comments, `LIMIT offset, count` and `LIMIT -1`, case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`, `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with `excluded.*`, and `RETURNING`; `python -m experiments.sql_corpus --dialect sqlite` passes 21/21; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`; report `labs/reports/SQ1_SQLITE_SELECT.md` |
@@ -3811,3 +3817,22 @@ SQ12 setters.
 - Next: run the full Python/Node/sidecar checks, then decide whether `ON UPDATE`
   and column defaults are worth adding. Do not silently change an existing
   collection's lane or schema prefix.
+
+## 2026-12-16 - T210: D1/HTTP multi-table foreign keys
+
+- `Engine.fork()` now copies connection-local `_synchronous` and
+  `_foreign_keys`. D1 batches run on `api.d1_engine.fork()`, so before this fix
+  `PRAGMA foreign_keys = ON` did not reach the batch transaction: a batch could
+  insert an orphan child row or skip `ON DELETE CASCADE`.
+- `tests/test_sqlite_http.py` opens a multi-table schema through `/execute`,
+  enables `foreign_keys`, checks single-statement rejection, batch rejection
+  and rollback, cascade delete, and `PRAGMA foreign_key_check` through D1.
+- `tests/test_sqlite_foreign_keys.py` pins `Engine.fork()` carrying
+  connection-local PRAGMAs.
+- The D1 receipt grows from 11 to 16 checks: FK reject, batch reject, batch
+  rollback, cascade delete, and `foreign_key_check`.
+- Evidence: focused SQL suite 73 passed; D1 receipt 16/16;
+  `python -m experiments.sql_corpus --dialect sqlite --no-write` remains 48/48.
+- Report: `labs/reports/T210_D1_HTTP_FK.md`.
+- Not done: full Python suite not rerun in this session; the `INSERT OR
+  REPLACE` parent-action decision and `PRAGMA legacy_alter_table` remain open.

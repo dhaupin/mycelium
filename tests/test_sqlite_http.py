@@ -434,13 +434,100 @@ def test_d1_aliases_and_health(server):
     assert body["result"][0]["results"] == [{"two": 2}]
 
 
+def test_d1_multi_table_foreign_keys(server):
+    api, _ = server
+    for sql in (
+        "CREATE TABLE parents (id TEXT PRIMARY KEY, name TEXT)",
+        "CREATE TABLE children ("
+        "id TEXT PRIMARY KEY, "
+        "parent TEXT REFERENCES parents(id) ON DELETE CASCADE, "
+        "name TEXT)",
+    ):
+        status, body = call(api, "POST", "/execute", {"sql": sql})
+        assert status == 200
+        assert body["success"] is True
+        assert body["result"][0]["meta"]["changed_db"] is True
+
+    status, body = call(
+        api, "POST", "/execute", {"sql": "PRAGMA foreign_keys = ON"}
+    )
+    assert status == 200
+    assert body["result"][0]["meta"]["changed_db"] is True
+    status, body = call(
+        api, "POST", "/query", {"sql": "PRAGMA foreign_keys"}
+    )
+    assert body["result"][0]["results"] == [{"foreign_keys": 1}]
+
+    status, body = call(
+        api,
+        "POST",
+        "/execute",
+        {"sql": "INSERT INTO parents (id, name) VALUES ('p', 'P')"},
+    )
+    assert status == 200
+    status, body = call(
+        api,
+        "POST",
+        "/execute",
+        {"sql": "INSERT INTO children (id, parent, name) VALUES ('c', 'p', 'C')"},
+    )
+    assert status == 200
+
+    status, body = call(
+        api,
+        "POST",
+        "/execute",
+        {"sql": "INSERT INTO children (id, parent, name) VALUES ('x', 'missing', 'X')"},
+    )
+    assert status == 400
+    assert body["success"] is False
+    assert body["errors"][0]["code"] == "23503"
+
+    status, body = call(
+        api,
+        "POST",
+        "/execute",
+        [
+            {
+                "sql": "INSERT INTO children (id, parent, name) "
+                "VALUES ('d', 'p', 'D')"
+            },
+            {
+                "sql": "INSERT INTO children (id, parent, name) "
+                "VALUES ('y', 'missing', 'Y')"
+            },
+        ],
+    )
+    assert status == 400
+    assert body["success"] is False
+    assert body["errors"][0]["code"] == "23503"
+    status, body = call(
+        api, "POST", "/query", {"sql": "SELECT id FROM children ORDER BY id"}
+    )
+    assert body["result"][0]["results"] == [{"id": "c"}]
+
+    status, body = call(
+        api, "POST", "/execute", {"sql": "DELETE FROM parents WHERE id = 'p'"}
+    )
+    assert status == 200
+    assert body["result"][0]["meta"]["changes"] == 1
+    status, body = call(
+        api, "POST", "/query", {"sql": "SELECT id FROM children"}
+    )
+    assert body["result"][0]["results"] == []
+    status, body = call(
+        api, "POST", "/query", {"sql": "PRAGMA foreign_key_check"}
+    )
+    assert body["result"][0]["results"] == []
+
+
 def test_d1_http_receipt():
     from experiments.sqlite_http_receipt import run
 
     receipt = run()
     assert receipt["format"] == "mycelium-sqlite-http@1"
     assert receipt["failed"] == 0
-    assert receipt["passed"] == len(receipt["checks"]) == 11
+    assert receipt["passed"] == len(receipt["checks"]) == 16
 
 
 def test_d1_rejects_attach_database(server):

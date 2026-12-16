@@ -543,7 +543,9 @@ a D1 batch of up to 100 statements. SQ7 executes the whole batch in one
 transaction: every statement commits together or rolls back on the first
 failure, and later statements see earlier writes. DDL is accepted only as a
 single statement; a batch that contains DDL fails with `0A000` rather than
-claiming atomicity. The D1 receipt is 11/11.
+claiming atomicity. A D1 batch forks the server engine and keeps its
+connection-local PRAGMA settings, so `PRAGMA foreign_keys = ON` applies inside
+the batch transaction. The D1 receipt is 16/16.
 
 SQ5 adds SQLite dynamic type affinity.
 `mycelium_ext/adapters/sql/sqlite/affinity.py` applies the INTEGER, REAL, TEXT, BLOB, and NUMERIC
