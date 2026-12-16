@@ -1,9 +1,8 @@
 {
   "schema": "mycelium-releases@1",
   "local_version": "0.3.0",
-  "generated_at": "2026-12-16T22:08:57Z",
   "registry_status": "live",
-  "registry_checked_at": "2026-12-16T22:08:57Z",
+  "registry_checked_at": "2026-12-16T21:09:50Z",
   "registries": [
     {
       "id": "npm",
@@ -404,6 +403,7 @@
       {
         "name": "Fixed",
         "notes": [
+          "A registry refusal is not a missing version, and a re-run lands the notes. The PyPI probe read curl -sf's exit status, which is non-zero for a 404 (a new version) and for a 403/429/5xx (the index declining to answer) alike, so a refusal would have published over a version that was already served; it reads the status code now (200 skip, 404 publish, anything else stops the job with the code), the same shape as the crates probe. The release job edits the notes on a re-run (gh release edit), because release-notes refuses an empty changelog section, not a wrong one, so a corrected section previously could not be landed without a hand edit.",
           "SQL dialect edge cases close. SQLite grouped selects now allow bare columns and read them from an arbitrary row in the group, matching SQLite instead of raising 42803. PostgreSQL rejects a LIKE pattern that ends with the escape character with SQLSTATE 22025; MySQL and SQLite still return false. CAST(... AS BLOB|BYTEA) returns bytes instead of routing through the vector type and raising. The MySQL Connector/Python and PyMySQL certification tests run against the wire server.",
           "The lane is rendered again, end to end. publish.yml had been hand-edited for properties the renderer could not express, so any coreforge publish declare would have deleted them. Two of them are now declared instead: release.tagTrigger (the lane fires on v* and serializes cuts per ref) and release.environments (every publisher job is bound to an environment named for its registry, with the dry-run leg on the unprotected dry-run environment). coreforge publish declare reproduces the lane byte for byte; the native job is the tree's own fragment. Dropped with the hand edit, on purpose: the npm manual-publish gate (a dispatch from a non-tag ref no longer has to find the version live on all four registries), the check:package step, and the scripts/verify_release.py recheck in verify - every publisher job already proves its own registry with coreforge verify-release, so the recheck judged the same bytes twice. The environment.url links go too: the knob emits the name, and a url is a tree edit that a render would overwrite.",
           "The native lane's fragment is the job again. pypi.native.adopter.yml had drifted from the publish-pypi-native job it renders: the job carried needs: publish, the verify-only gate, a dry-run environment, a smoke install, and mode guards on its publish and proof steps, and the fragment carried none of them - so any coreforge publish declare would have thrown the job away and produced a lane that published a wheel ahead of the npm job's tag==version gate and proved a registry nothing had reached. The fragment now reproduces the job key for key, and its proof step is declared x-proof: true so the renderer composes the dry-run guard instead of the file carrying it by hand. Verified by rendering the lane to a scratch file and diffing the job: identical except that if: sorts before name: in the lane's own text.",
