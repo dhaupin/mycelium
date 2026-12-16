@@ -1796,4 +1796,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_release.py` follows it too: the manual gate test became the
   rendered gate's own test (a tag must equal the packaged version, a branch
   dispatch passes), the verify test asserts the two-leg ladder, and a new test
-  holds each publisher job to proving its own registry.
+  holds each publisher job to proving its own registry. PR #122 is CLEAN on
+  `881c20d7` with all 19 checks green. Two things stay open on purpose: the
+  lane's own dry-run dispatch (it must publish nothing, fetch no credential, and
+  reach no proof) and the first real cut - both need `coreforge#240` merged, and
+  neither can be proved by a render.

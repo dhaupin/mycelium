@@ -4095,3 +4095,15 @@ SQ12 setters.
   fetch guarded; release and verify skip at job level). Dropped: the manual
   publish gate, the `check:package` step, the `scripts/verify_release.py`
   recheck (each job proves its own registry), and the environment urls.
+- T226 closes (2026-12-16): PR #122 is CLEAN on `881c20d7`, all 19 checks green
+  (python 3.11/3.12, npm-pack, native-wheel-matrix on 4 os, native-python on 3
+  arch, rust, node, web, windows, sql-dialects, python-wheel, docs build,
+  scale-gate, sync-check). `tests/test_release.py` follows the rendered lane -
+  the tag must equal the packaged version, a branch dispatch passes, each
+  publisher job proves its own registry, and `verify` is the two-leg ladder - so
+  the five assertions that held the hand edit are gone. `releases.json` was
+  regenerated after the changelog entry (the check compares content, not the
+  timestamps the generator stamps). Still open, and it is not this PR's to
+  prove: the lane's own dry-run dispatch (`mode: dry-run` publishes nothing,
+  fetches no credential, reaches no proof) and the first real cut. Depends on
+  `coreforge#240` landing first - `tagTrigger`/`environments` are its knobs.
