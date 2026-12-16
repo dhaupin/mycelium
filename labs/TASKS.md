@@ -18,8 +18,10 @@ string truncation, PostgreSQL strict string casts and boolean predicates,
 `substr` zero/negative rules, `round`/`power`/non-finite edges, and JSON depth.
 It also adds a `LIKE` string-search fast path and skips vector reads when no
 expression references the vector column; on the 50k d8 probe prefix `LIKE`
-falls to ~255 ms and ordered top-10 to ~181 ms. Receipt:
-`labs/data/sql_bench_t233.json`; report: `labs/reports/T233_SQL_EDGE_PERF.md`.
+falls to ~255 ms and ordered top-10 to ~181 ms. PR #135 targets `staging`;
+the full suite is 1453 passed, 1 skipped, and all three corpora stay green.
+Receipt: `labs/data/sql_bench_t233.json`; report:
+`labs/reports/T233_SQL_EDGE_PERF.md`.
 T230 closes the shared SQL
 dialect gaps: `INSERT ... SELECT`,
 `UNION`/`INTERSECT`/`EXCEPT`, `WITH RECURSIVE`, and read-only views in all
