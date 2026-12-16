@@ -20,7 +20,9 @@ const site = {
     "refuseZero": false,
     "cratesPackage": "mycelium-db",
     "tagTrigger": true,
-    "environments": true
+    "environments": {
+      "crates": "crates-io"
+    }
   },
   "repo": "https://github.com/dhaupin/mycelium",
   "npm": "https://www.npmjs.com/package/mycelium-db",
