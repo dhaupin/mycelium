@@ -7,6 +7,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed: the site's own CSS lived inside the shell's file
+
+`web/src/styles.css` is shell-owned, and the tree had grown two site blocks inside it - the geometry viewers and the field row - plus a hand-applied copy of coreforge 1.8.4's `.btn` font fix. The cost was structural, not cosmetic: every `coreforge update` reported `conflicts: web/src/styles.css`, and no shell CSS fix could ever land, because the tree's copy differed from the shell's.
+
+The site blocks moved to `web/src/pages.css` (site-owned, imported after the shell), where they belong; `web/src/styles.css` is the pinned coreforge's copy again, so updates flow. The `.btn` override stays in `pages.css` with a note to drop it at the 1.8.4 bump, which is where that fix ships.
+
+`coreforge update --check` now reports `updated: web/src/styles.css` (the shell file moving, as designed) and no conflicts.
+
+
 ### Added
 
 - **SQL scalar and MySQL collation parity (T232).** PostgreSQL, MySQL, and
