@@ -498,7 +498,7 @@ python -m twine check python-dist/*
 TWINE_USERNAME=__token__ TWINE_PASSWORD=<pypi-token> \
   python -m twine upload python-dist/*
 
-# PyPI, native project (all native wheels from the latest green dry run)
+# PyPI, native project (all native wheels from the latest green dry-run dispatch)
 python -m twine check native-wheels-*/*.whl
 TWINE_USERNAME=__token__ TWINE_PASSWORD=<pypi-token> \
   python -m twine upload native-wheels-*/*.whl
@@ -513,8 +513,9 @@ cargo publish -p mycelium-db
 Trigger the lane with a version tag (`v*`), or use `workflow_dispatch` with
 `mode: publish` (the default), `mode: dry-run`, or `mode: verify-only`.
 `mode: dry-run` builds and checks every publish lane and uploads workflow
-artifacts without publishing. `mode: verify-only` skips the publish jobs and
-judges what is already served.
+artifacts without publishing. It uses the unprotected `dry-run` environment,
+so publish environment approval rules do not block it. `mode: verify-only`
+skips the publish jobs and judges what is already served.
 
 | Job | What it does | Auth |
 | --- | --- | --- |
@@ -522,7 +523,7 @@ judges what is already served.
 | `publish-pypi` | builds and publishes the `mycelium-db` sdist/wheel to PyPI with `skip-existing`, then proves the served bytes | PyPI OIDC, environment `pypi` |
 | `publish-pypi-native` | builds and publishes `mycelium-db-native` wheels on Linux x86_64, Linux aarch64, macOS arm64, and Windows x86_64, proves the version is served, and uploads the wheels for the Release | PyPI OIDC, environment `pypi` |
 | `publish-crates` | packages `mycelium-db` and publishes it unless the crates.io API already has the version, then proves the served bytes | crates.io OIDC, environment `crates-io` |
-| `release` | creates or updates the GitHub Release with the dated CHANGELOG body, promotes an orphaned draft, and attaches every published artifact (npm tarball, Python dist, native wheels, crate) | GitHub token, `contents: write` |
+| `release` | runs only on a tag ref; creates or updates the GitHub Release with the dated CHANGELOG body, promotes an orphaned draft, and attaches every published artifact (npm tarball, Python dist, native wheels, crate) | GitHub token, `contents: write` |
 | `verify` | re-reads npm, PyPI, native PyPI, crates.io, and the GitHub Release; also runs alone in `verify-only` mode | none |
 
 The lane is idempotent: a tag for a version that is already live skips the npm
@@ -537,11 +538,15 @@ pack, the PyPI build and `twine check`, the four-OS native wheel build and
 install smoke, and `cargo package`. It uploads workflow artifacts only. Registry
 uploads, OIDC exchanges, the GitHub Release, and live verification are skipped.
 
-A non-tag `workflow_dispatch` in `mode: publish` is safe for an already-live
-version. It exercises the PyPI OIDC exchange and `skip-existing`; npm and
-crates.io stop at their version checks. A `mode: verify-only` dispatch runs no
-publish job and re-checks what is already served in every registry and the
-GitHub Release. If PyPI attestation fails
+A non-tag `workflow_dispatch` in `mode: publish` is refused unless the
+version is already live on npm, PyPI, native PyPI, and crates.io. It
+exercises the PyPI OIDC exchange and `skip-existing`; npm and crates.io stop
+at their version checks. It skips the release and verify jobs. A
+`mode: verify-only` dispatch runs no publish job and re-checks the version in
+`package.json` on the dispatched ref in every registry and the GitHub Release.
+That version must be the current latest npm version and have a matching GitHub
+Release, so verify-only cannot check an older version or an unreleased branch
+version. If PyPI attestation fails
 with a transient `sigstore ... RekorClientError: 500`, rerun the failed jobs;
 that is an upstream transparency-log error, not a publisher configuration error.
 
@@ -608,8 +613,10 @@ registry secret; they are the OIDC claim boundary. Do not add a long-lived
 
 The tag lane uses no long-lived registry token. A `workflow_dispatch` with
 `mode: verify-only` skips every publish job and judges what is already served.
-The `release` job only runs on a tag or a `mode: publish` dispatch; a
-`mode: verify-only` dispatch skips it and runs `verify` alone. The `verify` job
+The `release` job runs only on a tag ref (`github.ref_type == 'tag'`); a
+`mode: verify-only` dispatch skips it and runs `verify` alone. A branch
+`mode: publish` dispatch is refused unless the version is already live on all
+four registries, and it skips `release` and `verify`. The `verify` job
 downloads the artifacts already attached to the Release and compares them with
 all four registries, so no verify-only run can create a Release.
 
@@ -634,7 +641,7 @@ all four registries, so no verify-only run can create a Release.
 - [ ] Pages Functions, if any, are preview-tested and bounded
 - [ ] `npm`, `pypi`, and `crates-io` environments exist
 - [ ] npm, PyPI, and crates.io Trusted Publishers point at `dhaupin/mycelium`, `publish.yml`, and the matching environment
-- [ ] release dry run is green before the tag
+- [ ] `mode: dry-run` dispatch is green before the tag
 
 ## 7. Links
 

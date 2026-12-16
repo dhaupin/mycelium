@@ -450,7 +450,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   before the next tag.
   `python scripts/check_published.py` compares all four public projects with
   the local version. First-upload checklist: `labs/reports/first-publish.md`.
-- `npm pack` ships 15 files (library + CLI + shared codec + README/LICENSE);
+- `npm pack` ships 16 files (library + CLI + shared codec + README/LICENSE);
   CI installs the tarball in a clean directory and runs the CLI help. Checkout
   bootstrap is `scripts/npm-bootstrap.cjs`; the phone lane is
   `scripts/ship-from-download.cjs`; `prepublishOnly` runs
@@ -462,7 +462,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   unrelated 2019 crate.
 - Next product work: open T42/T52 collection on the C1 store. The release is
   tagged and live; the bootstrap upload stays untagged and its registry READMEs
-  are frozen snapshots. The release dry run and non-tag lane are green. C1 now
+  are frozen snapshots. The `mode: dry-run` lane and non-tag publish lane are green. C1 now
   writes roster, proposals, ballots, and receipts to MyceliumDB and exports a
   read-only `MYCS3` snapshot for `/community`. The roster and votes are still
   empty, no real ballots exist, and `binding` is false. The lane leaderboard is
@@ -733,12 +733,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - T50/T51: read-only shared readers use a read-only sidecar lock and never
   repair a torn WAL; Vant rejects mixed-lane portable shards. T52: real-vote
   packet is awaiting a real roster; default remains 6+5.
-- [Coreforge](https://github.com/dhaupin/coreforge) is 1.7.0: the React site
-  shell and Jekyll docs rig; it explicitly has no server layer. 1.7.0 moves
-  the shell CLI reference to `shell-cli/`, adds `check-lock` and lock refresh
-  on a moved pin, and pins the docs lane to freestruct 1.6.0 and poststruct to
-  1.6.0. The cutover is live (T150): the public site and
-  `docs.creadev.org/mycelium` both serve the new build. See
+- [Coreforge](https://github.com/dhaupin/coreforge) is pinned at 1.8.1
+  (T215). It is the React site shell and Jekyll docs rig; it explicitly has no
+  server layer. 1.7.0 moved the shell CLI reference to `shell-cli/`, added
+  `check-lock` and lock refresh on a moved pin, and pinned the docs lane to
+  freestruct 1.6.0 and poststruct to 1.6.0. The cutover is live (T150): the
+  public site and `docs.creadev.org/mycelium` both serve the new build. See
   [DEPLOY.md](./DEPLOY.md).
 
 - S0/S1: `docs/BENCHMARK.md` is the scale contract; `experiments/corpora.json`
@@ -1328,6 +1328,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   artifacts only and skips registry uploads, OIDC, the release job, and live
   verification. Coreforge issue #234 tracks upstream support. Report:
   `labs/reports/T217_DRY_RUN_LANE.md`.
+- T218: `release.yml` drops the stale `dry_run` input, unused version output,
+  and version read step; the Node CLI answers `--version`. `publish.yml`
+  verifies the four registry artifacts before the coreforge ladders, splits the
+  npm and GitHub Release ladders so both run, requires release success in
+  verify, guards manual `mode: publish` against an untagged new version, and
+  uses an unprotected `dry-run` environment. Docs and TASKS record the limits
+  of `mode: verify-only` and the current dry-run artifact names.
 - T178: SQL transactions are real on pgwire. Each `PgConnection` forks a
   connection-local `Engine`; `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`,
   `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes, and `COMMIT`

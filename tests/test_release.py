@@ -73,7 +73,7 @@ def test_publish_workflow_publishes_python_and_npm():
     assert "NPM_TOKEN" not in workflow
     assert "NODE_AUTH_TOKEN" not in workflow
     assert "pypa/gh-action-pypi-publish" in workflow
-    assert "name: npm" in workflow
+    assert "inputs.mode == 'dry-run' && 'dry-run' || 'npm'" in workflow
 
 
 def test_publish_workflow_publishes_the_crate_with_oidc():
@@ -85,7 +85,7 @@ def test_publish_workflow_publishes_the_crate_with_oidc():
     assert "CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}" in workflow
     assert "https://crates.io/api/v1/crates/$NAME/$VERSION" in workflow
     assert "cargo publish -p mycelium-db" in workflow
-    assert "name: crates-io" in workflow
+    assert "inputs.mode == 'dry-run' && 'dry-run' || 'crates-io'" in workflow
 
 
 def test_published_version_parsers():
@@ -128,7 +128,7 @@ def test_release_builds_native_wheels_from_the_crate():
     assert "publish-pypi-native:" in publish_workflow
     assert "--manifest-path crates/mycelium-core/Cargo.toml" in publish_workflow
     assert "https://pypi.org/pypi/mycelium-db-native/$V/json" in publish_workflow
-    assert "name: pypi" in publish_workflow
+    assert "inputs.mode == 'dry-run' && 'dry-run' || 'pypi'" in publish_workflow
 
     test_workflow = (ROOT / ".github" / "workflows" / "test.yml").read_text(
         encoding="utf-8"
@@ -198,6 +198,30 @@ def test_verify_only_rechecks_all_registries():
     assert verify_job.index("scripts/verify_release.py") < verify_job.index(
         "coreforge verify-release --npm"
     )
+    assert "needs.release.result == 'success'" in verify_job
+    assert "id: npm_ladder" in verify_job
+    assert "name: the post-publish npm trust ladder" in verify_job
+    assert "name: the GitHub Release trust ladder" in verify_job
+    assert verify_job.index("verify-release --npm") < verify_job.index(
+        "verify-release --gh"
+    )
+    assert "steps.npm_ladder.outcome != 'skipped'" in verify_job
+
+
+def test_manual_publish_requires_a_live_version():
+    workflow = (ROOT / ".github" / "workflows" / "publish.yml").read_text(
+        encoding="utf-8"
+    )
+    publish_job = workflow.split("  publish:\n", 1)[1].split(
+        "  publish-pypi:\n", 1
+    )[0]
+    assert "TAG_TYPE: ${{ github.ref_type }}" in publish_job
+    assert "MODE: ${{ inputs.mode }}" in publish_job
+    assert "registry.npmjs.org/$NAME/$V" in publish_job
+    assert "pypi.org/pypi/mycelium-db/$V/json" in publish_job
+    assert "pypi.org/pypi/mycelium-db-native/$V/json" in publish_job
+    assert "crates.io/api/v1/crates/mycelium-db/$V" in publish_job
+    assert "requires $V to be live on npm, PyPI, native PyPI, and crates.io" in publish_job
 
 
 def test_publish_workflow_has_dry_run_mode():
@@ -212,10 +236,22 @@ def test_publish_workflow_has_dry_run_mode():
     assert "smoke install the wheel" in workflow
 
     release_job = workflow.split("  release:\n", 1)[1].split("  verify:\n", 1)[0]
-    assert "if: inputs.mode != 'verify-only' && inputs.mode != 'dry-run'" in release_job
+    assert "inputs.mode != 'verify-only'" in release_job
+    assert "inputs.mode != 'dry-run'" in release_job
+    assert "github.ref_type == 'tag'" in release_job
 
     verify_job = workflow.split("  verify:\n", 1)[1]
     assert "inputs.mode != 'dry-run'" in verify_job
+
+
+def test_dry_run_uses_unprotected_environment_and_plural_wheels():
+    workflow = (ROOT / ".github" / "workflows" / "publish.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "inputs.mode == 'dry-run' && 'dry-run' || 'npm'" in workflow
+    assert "inputs.mode == 'dry-run' && 'dry-run' || 'pypi'" in workflow
+    assert "inputs.mode == 'dry-run' && 'dry-run' || 'crates-io'" in workflow
+    assert "name: native-wheels-${{ matrix.os }}" in workflow
 
 
 def test_manual_release_workflow_has_no_tag_only_verify_job():

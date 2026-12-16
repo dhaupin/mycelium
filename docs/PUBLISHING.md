@@ -153,14 +153,16 @@ macOS arm64, and Windows x86_64 wheels. The release matrix includes
 `ubuntu-24.04-arm`; older releases required a source build on Arm. See
 `docs/NATIVE.md`.
 
-Build the wheels in CI, or use the artifacts from the **latest** green release
-dry run. Do not reuse artifacts from a run before the native-wheel rename: those
-wheels carry the old `mycelium-core` metadata name.
+Build the wheels in CI, or use the artifacts from the **latest** green
+dry-run dispatch or manual `release` workflow run. Do not reuse artifacts from
+a run before the native-wheel rename: those wheels carry the old
+`mycelium-core` metadata name.
 
-1. Run the `release` workflow to build the wheels, or let the `publish` lane
-   build them on a tag.
+1. Run `publish.yml` with `mode: dry-run` (or the manual `release` workflow)
+   to build the wheels, or let the `publish` lane build them on a tag.
 2. Download `native-wheels-ubuntu-latest`, `native-wheels-ubuntu-24.04-arm`,
-   `native-wheels-macos-latest`, and `native-wheels-windows-latest`.
+   `native-wheels-macos-latest`, and `native-wheels-windows-latest` from that
+   run.
 3. Confirm the filenames start with `mycelium_db_native-<version>-` and the
    wheel metadata says `Name: mycelium-db-native`. The aarch64 wheel is tagged
    `manylinux2014_aarch64.manylinux_2_17_aarch64` on the current Arm runner
@@ -210,8 +212,7 @@ validates packaging locally but does not exercise the OIDC exchange.
 
 The bootstrap upload is intentionally untagged. Its npm upload cannot carry
 provenance. Do not tag it. Tag the next version only after every version
-surface is bumped and the release dry run plus
-`python scripts/check_published.py` are green.
+surface is bumped and a `mode: dry-run` dispatch is green.
 
 ### Current release status
 
@@ -312,13 +313,19 @@ python -m venv /tmp/native-clean
   publishing: npm package gate and pack, PyPI build and `twine check`, four-OS
   native wheel build and install smoke, and `cargo package`. Workflow
   artifacts upload for inspection; registry uploads, OIDC, the GitHub Release,
-  and live verification are skipped.
-- A non-tag `workflow_dispatch` in `mode: publish` is safe for an already-live
-  version: PyPI uses `skip-existing`, and npm/crates.io skip at their version
-  checks. It verifies the PyPI OIDC exchange but not npm/crates.io OIDC; those
-  run on the next version. `mode: verify-only` skips every publish job and
-  re-checks npm, PyPI, native PyPI, crates.io, and the GitHub Release against
-  what is already served.
+  and live verification are skipped. Dry-run jobs use the unprotected
+  `dry-run` environment, so publish environment approval rules do not block
+  them.
+- A non-tag `workflow_dispatch` in `mode: publish` is refused unless the
+  version is already live on npm, PyPI, native PyPI, and crates.io. For an
+  already-live version, PyPI uses `skip-existing`, npm and crates.io skip at
+  their version checks, and the release and verify jobs are skipped. It
+  verifies the PyPI OIDC exchange but not npm/crates.io OIDC; those run on the
+  next version. `mode: verify-only` skips every publish job and re-checks npm,
+  PyPI, native PyPI, crates.io, and the GitHub Release for the version in
+  `package.json` on the dispatched ref. That version must be the current latest
+  npm version and have a matching GitHub Release; verify-only cannot check an
+  older version or an unreleased branch version.
 - If PyPI attestation fails with `sigstore ... RekorClientError: 500`, rerun the
   failed jobs. That is an upstream transparency-log error, not a publisher
   misconfiguration.
