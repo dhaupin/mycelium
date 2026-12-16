@@ -32,7 +32,8 @@ remain Python-owned.
 
 `packed-e8` is a first-class snapshot codec alongside `packed-d4` and
 `packed-residual-e8`. Python writes and reads it; Node and the WASM binding read
-it. Node still writes only `packed-residual-e8`. The golden fixture
+it. Node writes both E8 codecs (`packed-residual-e8` and `packed-e8`);
+`packed-d4` is read-only there. The golden fixture
 `labs/data/codec_golden/packed_e8_base.mycs` proves a Node read of a base-E8
 `MYCS3` file.
 
@@ -89,7 +90,7 @@ decoded view, scans it with AVX2/FMA (scalar on other targets), and reranks the
 top candidates with exact float32 vectors. On 1M SIFT1M `e8ivf` (`nprobe=8`)
 T123 cut p50 from 87.87 ms to 13.48 ms at 0.99849 recall and 65.7 QPS; T132
 cuts p50/p99 to 4.91/7.81 ms and reaches 182.2 QPS at the same recall. The
-native scans also run under `Python::allow_threads`, so concurrent HTTP
+native scans also release the GIL with `py.detach`, so concurrent HTTP
 searches no longer serialize on the GIL. T133 adds `quantize_i8_f32`, a
 parallel native builder for that view: 0.256 s and 122 MB transient RSS versus
 0.323 s and 976 MB for NumPy on a 1M x 128 matrix. Flat nearest is about 2x faster; flat

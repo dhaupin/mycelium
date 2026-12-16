@@ -1,9 +1,11 @@
-"""Build the committed static site in /web/dist (Cloudflare Pages ready).
+"""Legacy static-site builder and public-data copier.
 
 Run: python -m experiments.build_web
 
-The output is plain HTML/JS with no build step or server code. Cloudflare Pages
-uses ``web`` as the project root and serves ``web/dist`` as the output.
+The current public site is the coreforge React app under ``web/src`` and is
+built with ``npm run build``. This legacy builder still refreshes
+``web/public/data`` and ``web/public/js/codec-core.js`` and writes the ignored
+plain-HTML site into ``web/dist`` when run deliberately.
 """
 
 from __future__ import annotations
@@ -203,7 +205,7 @@ SITE = "https://mycelium.creadev.org"
 ORIGIN_SITE = "https://mycelium-pub.pages.dev"
 # Bumped when the published content changes. The build clock is not a source
 # of truth: a lastmod that moves on every rebuild tells crawlers nothing.
-SITE_UPDATED = "2026-12-12"
+SITE_UPDATED = "2026-12-16"
 
 DEFAULT_DESCRIPTION = (
     "mycelium-db is a research-preview vector store built on E8 and D4 codes, "
@@ -236,23 +238,23 @@ PACKAGES = [
 DESCRIPTIONS = {
     "": "mycelium-db is a research-preview vector store built on E8 and D4 codes, with portable snapshots Python and Node read and write.",
     "install": "Install mycelium-db from npm, PyPI, or crates.io, or clone the repository for the examples, experiments, and site source.",
-    "hobbyist": "Start with mycelium-db in ten minutes: install, index your notes, search them locally, and export one portable snapshot.",
+    "hobbyist": "Start with mycelium-db locally: install, index your notes, search them, and export one portable snapshot.",
     "developer": "Use the Python and Node APIs, choose a codec lane, prove it on your corpus, and ship checksummed MYCS3 snapshots.",
     "agent": "Stable JSON commands, explicit exit codes, and checksummed snapshots make mycelium-db safe to plan, execute, and verify.",
     "research": "The geometry behind mycelium: Penrose tilings, duoprisms, the 600-cell, D4/E8 lattices, and the findings that survived.",
-    "penrose": "An exact Penrose tiling generated from de Bruijn's pentagrid: five-fold symmetry, golden-ratio edges, and no repeats.",
-    "duoprism": "Interactive 4D duoprism viewers: the {5}x{12} at three rotations, with the vertex intersection each one shares with the 600-cell.",
+    "penrose": "An exact Penrose tiling generated from de Bruijn's pentagrid: five-fold symmetry, a thick/thin ratio near the golden ratio, and no repeats.",
+    "duoprism": "Interactive 4D duoprism viewers: half-step and generic rotations of the {5}x{12} duoprism, with their convex intersections and a 600-cell comparison.",
     "600cell": "The 600-cell: 120 vertices that are exactly the unit quaternions, closed under multiplication and linked to the E8 lattice.",
     "24cell": "The 24-cell: the Voronoi cell of the D4 lattice, the densest 4D packing, with 24 vertices and 24 facets.",
     "d4": "D4 vector quantization: exact nearest-point decoding, integer keys, and 24-cell search over the densest 4D lattice.",
     "d4-store": "The proof behind mycelium-db: codec lanes, recall, snapshot size, and Python/Node parity on real and synthetic corpora.",
     "lanes": "The mycelium lane leaderboard: E8 and D4 codec candidates ranked by bytes per code, MSE, and decode cost, with a submission schema.",
     "succession": "Storage succession proof: one corpus survives exact, D4, E8, sharded, and portable generations, rollback, mutation, and tamper checks.",
-    "community": "The community records page: a read-only MYCS3 snapshot of roles, a proposal, ballot metadata, evidence, and receipts stored in MyceliumDB.",
+    "community": "The community records page: a read-only MYCS3 snapshot of the maintainer decision, proposal, evidence, and receipts stored in MyceliumDB.",
     "lab": "The browser lab: run the lane codec in a Web Worker, measure it locally, and compare what you get with the Python benchmark.",
     "bench": "A local browser benchmark arena: fixed workloads, p50/p95/p99, memory gates, and opt-in aggregate field reports with no raw vectors or identifiers.",
     "findings": "What the mycelium experiments found: quantizer recall, sharding costs, and where the lattice index wins or loses against brute force.",
-    "releases": "mycelium-db release history: the first tagged release carried provenance on npm, PyPI, and crates.io; the release ledger shows the live versions.",
+    "releases": "mycelium-db release history: the first tagged release carried provenance on npm and both PyPI projects; registry links and verification steps are on the page.",
     "scale": "Mycelium scale evidence: SIFT1M recall, p50/p95/p99, QPS, RSS, and fair-tuned FAISS, pgvector, and Qdrant baselines with the tuning split and negative results.",
 }
 
@@ -338,7 +340,7 @@ def _page(
 </div>
 </nav>
 <main id="main" tabindex="-1">{body}</main>
-<footer>mycelium &middot; research preview &middot; &copy; {date.today().year} <a href="https://creadev.org">Creadev.org</a> &middot; <a href="https://www.npmjs.com/package/mycelium-db">npm</a> &middot; <a href="https://pypi.org/project/mycelium-db/">PyPI</a> &middot; <a href="https://crates.io/crates/mycelium-db">crates.io</a> &middot; <a href="/releases">releases</a> &middot; <a href="/scale">scale</a> &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="https://github.com/dhaupin/mycelium/actions/workflows/test.yml">verify</a> &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
+<footer>mycelium &middot; research preview &middot; &copy; {date.today().year} <a href="https://creadev.org">Creadev.org</a> &middot; <a href="https://www.npmjs.com/package/mycelium-db">npm</a> &middot; <a href="https://pypi.org/project/mycelium-db/">PyPI</a> &middot; <a href="https://crates.io/crates/mycelium-db">crates.io</a> &middot; <a href="/releases">releases</a> &middot; <a href="/scale">scale</a> &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="https://github.com/dhaupin/mycelium/actions/workflows/test.yml">verify</a> &middot; <a href="/host-policy.json">hosts</a> &middot; legacy static build</footer>
 <script>
 (function(){{
   var b=document.getElementById('burger'),l=document.getElementById('links');
@@ -444,7 +446,7 @@ def build_scale() -> str:
 <h1>Scale &amp; baselines</h1>
 <p class="lead">S2 first slice: SIFT1M, one million 128D vectors, 1,000 held-out
 queries, and FAISS, pgvector, and Qdrant baselines tuned on a disjoint 200-query
-slice. This is evidence, not a million-scale claim.</p>
+slice. This is one measured slice, not a general million-scale claim.</p>
 <p><span class="k">corpus SHA-256</span>
 <code>{html.escape(data['corpus']['sha256'])}</code>
 &middot; <span class="k">base</span> {data['corpus']['count']:,}
@@ -479,10 +481,10 @@ Python path, with a 224 s cold first build and 7.7 GB RSS. Even the service
 baselines are 29-137x faster.</li>
 <li><b>Compressed PQ is strong at the same byte budget.</b> FAISS IVF-PQ with
 128 bytes/vector reaches 0.963 recall at 4.48 ms. Mycelium's 93-byte default
-has no comparable measured query path at 1M yet.</li>
+was not measured in this S2 slice.</li>
 <li><b>No competitor-parity claim.</b> The evidence says the opposite for the
-flat Python path. The next work is the native/IVF query path, warm-at-open
-indexes, and range-readable sections.</li>
+flat Python path. Later receipts measure the native/IVF query path,
+warm-at-open indexes, and range-readable sections; see <code>docs/BENCHMARK.md</code>.</li>
 </ul>
 
 <h2>Method and negative results</h2>
@@ -573,9 +575,9 @@ plus nearby cells and reranks exactly. On 20k clustered 4D vectors: 86.8%
 recall@10 at 1.8% of candidates (radius 1.5), 99.7% at 8.8% (radius 2.5), and
 about 3x faster than brute force. For higher dimensions, <code>D4PQIndex</code>
 splits a vector into 4D blocks and stores one D4 integer per block; on 64D data
-(16 codes/vector, 11.8x compression) ADC plus exact rerank keeps 98.6%
+(16 codes/vector, 13.5x compression) ADC plus exact rerank keeps 96.0%
 recall@10 at 300 candidates. Naive block voting is a negative result: it
-shortlists 76% of the data and still loses recall. Pure-Python ADC is not
+shortlists 83% of the data and reaches only 30.9% recall. Pure-Python ADC is not
 faster than numpy brute force; the win there is memory.</p>
 
 <h2>4. Higher dimensions</h2>
@@ -608,18 +610,20 @@ its minimum angular separation is 22.7&deg; versus 36&deg; for the 600-cell.</li
 
 <h2>Roadmap</h2>
 <ul>
-<li><b>D4 / 24-cell vector quantization.</b> D4 is the densest lattice in 4D and
-the 24-cell is its Voronoi cell. This is the most store-relevant thread:
-quantize keys to D4, decode nearest neighbours exactly.</li>
-<li><b>Validate the 3D/4D cut-and-project.</b> Fix the window/density and check
-against known icosahedral diffraction peaks.</li>
+<li><b>Validate the 3D/4D cut-and-project.</b> Fix the window and density, then
+check the point set against known icosahedral diffraction peaks.</li>
+<li><b>Exceptional polytopes from deeper intersections.</b> Intersect three or
+more duoprisms, or use {3}x{3}, {4}x{4}, {3}x{5}, and look for the 24-cell,
+120-cell, or 600-cell.</li>
+<li><b>Algebraic field.</b> Determine the exact ring for the {5}x{12}
+intersection vertices and whether it supports a useful multiplication.</li>
+<li><b>Classify the generic 240-vertex polytopes.</b> Check whether any are
+uniform; compute f-vectors and compare against the uniform polychora tables.</li>
 <li><b>Parameter sweeps.</b> Vary p, q, radii, and rotations; score candidates on
 symmetry, volume ratio, vertex count, and computation cost.</li>
-<li><b>Find the exceptional polytopes.</b> Intersect three or more duoprisms and
-look for the 24-cell, 120-cell, or 600-cell.</li>
 <li><b>Define an operation.</b> A real &ldquo;vector successor&rdquo; needs an
-algebra or algorithm that beats vector math. Quaternion multiplication and D4
-decoding are the two candidates.</li>
+algebra or algorithmic win. Quaternion multiplication and exact D4 decoding are
+the two candidates.</li>
 </ul>
 
 <h2>Reproduce</h2>
@@ -1059,7 +1063,7 @@ per-document <code>addBulk</code> path took 19.9 s for the same corpus.</p>
 </table>
 <p>The connector is async; Vant's sync surfaces refuse it instead of silently
 reading local memory. The hash embedder is lexical, so relevance is modest.
-T18 targets a portable JS snapshot so reads no longer need the Python
+T18 adds a portable JS snapshot so reads no longer need the Python
 sidecar.</p>
 """
 
@@ -1293,7 +1297,8 @@ data. These are the receipts: recall against exact brute force, candidate
 fractions, snapshot size, and Python/Node parity. Two indexes are built on D4
 cells: a direct 4D index with exact reranking, and a product-quantized index for
 higher dimensions. Synthetic clustered data comes first, then real text
-embeddings. Timings are pure Python/numpy on one core.</p>
+embeddings. Unless a row names Node or a service, timings are pure Python/numpy on
+one core.</p>
 
 <h2>4D index (20,000 vectors)</h2>
 <table>
@@ -1454,7 +1459,8 @@ and cannot change the default.</p>
 &middot; <span class="k">binding</span> {vote['binding']}</p>
 <p>The split is the useful part: storage/migration roles kept 6+5; accuracy and
 agent roles promoted 7+5. The real holdout gain is +0.6 recall points for
-+8 B/code. The default remains <code>packed-residual-e8</code> 6+5.</p>
++8 B/code. The default remains <code>packed-residual-e8</code> 6+5 by a
+single-maintainer decision; no community roster or ballot exists.</p>
 <ul>{objections}</ul>
 <p>Raw vote: <a href="data/lane_promotion_vote.json"><code>lane_promotion_vote.json</code></a>.
 Mechanism: <code>docs/PROMOTION.md</code>.</p>
@@ -1810,9 +1816,9 @@ def build_community_page() -> str:
 </style>
 <h1>Community, on MyceliumDB</h1>
 <p class="lead">This page reads a read-only <code>MYCS3</code> snapshot generated
-from a local MyceliumDB store. The roster and vote list are empty on purpose:
-the project has not opened real roster or ballot collection. No voters, aliases,
-or votes are invented here.</p>
+from a local MyceliumDB store. The roster and ballot lists are empty: no real
+roster entries or community ballots exist. A single-maintainer decision keeps
+the 6+5 default. No voters, aliases, or votes are invented here.</p>
 
 <div class="communitybox">
   <div class="communityrow">

@@ -4,8 +4,8 @@ import site, { routeMeta } from '../site.js'
 import releases from '../data/releases.json'
 
 const contract = [
-  ['MYCS3', 'magic, compressed manifest, codes, and a SHA-256 checksum over the body'],
-  ['MYCD3', 'append-only puts and tombstones with a CRC32 per journal'],
+  ['MYCS3', 'magic, compressed manifest, codes, and a SHA-256 trailer over the manifest and codes'],
+  ['MYCD3', 'append-only puts and tombstones with a CRC32 per record'],
   ['codec manifest', 'codec id, dimension, bits, block count, fitted center/scale, and code width'],
   ['portable shards', 'relative filenames, per-shard SHA-256, and a checksummed top-level manifest'],
 ]
@@ -51,8 +51,8 @@ with MyceliumDB.open("demo.npz", dim=64, compact=True) as db:
           <p className="sub">
             <code>MyceliumKV</code> is the lower-level store; <code>MyceliumDB</code> adds the
             one-writer lifecycle, WAL replay, and portable export. A <code>LaneSpec</code> names
-            the codec, transform, search policy, and public/private scope without changing the
-            on-disk bytes.
+            the codec, transform, search policy, and public/private scope. Changing search policy
+            or visibility does not rewrite stored codes.
           </p>
         </div>
       </section>

@@ -62,5 +62,5 @@ node integrations/vant/bin/mycelium-db.js delete-range demo.mycs --start doc-001
 node integrations/vant/bin/mycelium-db.js clear demo.mycs --json
 ```
 
-Node uses the same key order and limit rules, writes a full `MYCS3` snapshot,
-and remains limited to single `packed-residual-e8` files.
+Node uses the same key order and limit rules and writes a full `MYCS3` snapshot
+for single-file `packed-residual-e8` or `packed-e8` files; D4 is read-only there.

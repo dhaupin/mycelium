@@ -18,10 +18,12 @@ unchanged. See [docs/PROMOTION.md](../docs/PROMOTION.md).
 
 **T42b evidence:** 7+5 gained +0.60 recall points for +8 B/code on a larger
 digits holdout (1,197 fit / 600 queries, three seeds), with 168/168 lane
-evaluations passing. Node conformance and a second corpus are cleared. The
-maintainer recorded a decision to keep 6+5; no community roster or ballot
-exists, and migration review remains not authorized. See
-[docs/VOTES.md](../docs/VOTES.md) and [docs/MIGRATION.md](../docs/MIGRATION.md).
+evaluations passing. Node conformance and a second corpus are cleared.
+
+**T225 decision:** The maintainer recorded a decision to keep 6+5; no community
+roster or ballot exists, and migration review remains not authorized. See
+ADR-63, [docs/VOTES.md](../docs/VOTES.md), and
+[docs/MIGRATION.md](../docs/MIGRATION.md).
 
 ## Promotion states
 
@@ -39,6 +41,8 @@ proposed -> measured -> reproduced -> vetted -> accepted -> default
 - **accepted**: a release notes entry and changelog entry exist.
 - **default**: the release changes the default codec constant, the PRD, this
   file, and `labs/data/lane_default.json`.
+- **deprecated**: a superseded lane stays readable and documented, but no new
+  collection adopts it.
 
 Promotion is never automatic and never rewrites an existing collection. Old
 lanes remain readable; a database that wants the new lane creates a new
@@ -64,7 +68,10 @@ submitter's command.
 - [ ] holdout or real-corpus benchmark
 - [ ] reviewer sign-off and rationale
 - [ ] changelog + release notes
-- [ ] `pyproject.toml` and `mycelium.__version__` bumped
+- [ ] every version surface checked by `scripts/check_release.py` bumped
+      (`pyproject.toml`, `mycelium/__init__.py`, `Cargo.toml`,
+      `crates/mycelium-core/pyproject.toml`, `package.json`,
+      `package-lock.json`, `Cargo.lock`)
 - [ ] `labs/PRD.md`, `labs/LANE_DEFAULT.md`, and
       `labs/data/lane_default.json` updated
 - [ ] old collections remain on their original lane

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..dialect import SQLITE
-from ..base import SqlAdapter, numeric_value
+from ..base import SqlAdapter, blob_value, numeric_value
 from ..errors import SQLError
 from .affinity import (
     BLOB,
@@ -91,6 +91,9 @@ class SQLiteAdapter(SqlAdapter):
     def cast_value(self, value, data_type: str, declared_type: str | None = None):
         if value is None:
             return None
+        declared = (declared_type or "").lower().split("(", 1)[0].strip()
+        if declared in {"blob", "bytea", "binary", "varbinary"}:
+            return blob_value(value)
         if data_type.lower() == "vector":
             raise SQLError("vector values are handled separately", "22000")
         return sqlite_cast(value, declared_type or data_type)

@@ -57,10 +57,10 @@
     "total": 51
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "bb0556dcd6b22687cb9aa1bb23e216afc3e3f60b2eff72824982caff20d066a6",
+  "corpus_sha256": "cd420304b2f098f2294c7397f2bf0417987a65f7b0d651b19f674f5ae99ed77f",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-16T09:42:09+00:00",
+  "generated_at": "2026-12-16T15:01:38+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [
@@ -72,7 +72,7 @@
       },
       {
         "id": "attach-database",
-        "reason": "ATTACH DATABASE opens another Mycelium snapshot read-only under a schema name. Schema-qualified SELECTs, joins, sqlite_master, table_info, database_list, and DETACH work; writes to attached schemas are rejected. It never opens a .sqlite/.sqlite3 file.",
+        "reason": "ATTACH DATABASE opens another Mycelium snapshot under a schema name. Schema-qualified SELECTs, joins, sqlite_master, table_info, database_list, and DETACH work; SQ19 also allows attached DML/DDL on writable snapshots. It never opens a .sqlite/.sqlite3 file.",
         "sql": "ATTACH DATABASE 'other.npz' AS other",
         "status": "done"
       },
@@ -192,13 +192,13 @@
       }
     ],
     "path": "sql/corpus/sqlite/implemented.json",
-    "sha256": "509b7a45f4352ee8c8655c9e90b30c4bea877a5192d9e4cadbdf42b466f252c4",
+    "sha256": "53e243e43726079981a3a5fe2968842d35b01921163bfe6216b2d17659b950d4",
     "total": 21
   },
   "next_gate": "done",
   "notes": {
     "affinity": "SQ5 applies SQLite type affinity: INTEGER, REAL, TEXT, BLOB, and NUMERIC columns convert only lossless values; non-numeric text stays text.",
-    "attach": "SQ11 ATTACH DATABASE opens another Mycelium snapshot read-only under a schema name; it never opens a .sqlite/.sqlite3 file.",
+    "attach": "ATTACH DATABASE opens another Mycelium snapshot under a schema name; SQ11 started read-only and SQ19 adds attached DML/DDL on writable snapshots. It never opens a .sqlite/.sqlite3 file.",
     "catalog": "sqlite_master/sqlite_schema list the catalog tables and the implicit primary-key index; PRAGMA table_info, index_list, and database_list are read-only.",
     "ddl": "SQ2 implements CREATE TABLE [IF NOT EXISTS] and DROP TABLE for SQLite tables; the declared schema persists in <database>.schema.json. Schema v2 can hold multiple tables.",
     "file_format": "No .sqlite file is read or written.",

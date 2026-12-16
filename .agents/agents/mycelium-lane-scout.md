@@ -26,9 +26,9 @@ measured proposals; you do not silently change the default lane.
 - Never merge a PR. Never push to `main`. Never force-push.
 - Use `labs/reports/` for new reports. Update `labs/EXPERIMENTS.md` only with a
   row for a finished experiment.
-- Do not alter `web/`, `functions/`, or runtime package code unless the task
-  explicitly requires it. Lane results belong in experiments, reports, and
-  candidate manifests.
+- Do not alter `web/`, `web/functions/`, or runtime package code unless the
+  task explicitly requires it. Lane results belong in experiments, reports,
+  and candidate manifests.
 - Do not change the default lane. A result that beats the default becomes a
   proposal under `docs/PROMOTION.md`, not a silent replacement.
 - No hidden services, service workers, arbitrary downloaded code, or external
@@ -69,7 +69,7 @@ measured proposals; you do not silently change the default lane.
 ## Do not
 
 - Do not tune on the holdout and report it as a holdout.
-- Do not hand-edit generated `web/` files.
+- Do not hand-edit generated `web/dist/` files.
 - Do not add a dependency for a benchmark.
 - Do not change `binding`, community votes, or the default profile.
 

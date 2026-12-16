@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
 
@@ -27,11 +28,11 @@ export default function Duoprism() {
         <div className="wrap">
           <div className="grid">
             {viewers.map((viewer) => (
-              <a className="card" href={viewer.href} key={viewer.href}>
+              <Link className="card" to={viewer.href} key={viewer.href}>
                 <div className="bar" style={{ background: viewer.color }} />
                 <h3>{viewer.title}</h3>
                 <p>{viewer.text}</p>
-              </a>
+              </Link>
             ))}
           </div>
           <p className="sub">

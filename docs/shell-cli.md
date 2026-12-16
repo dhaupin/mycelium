@@ -30,7 +30,7 @@ refuses an identity literal that lives anywhere but the one file.
 | `coreforge doctor [dir]` | the truth battery: config, placeholder residue, derived freshness, then the gates. Exit 0 is PASS only when nothing failed. |
 | `coreforge update [dir]` | move the shell to the installed coreforge without clobbering the site. `--check` reports and exits 1 when behind; `--dry-run` prints; `--adopt` baselines a pre-receipt site; `--write-needs` seeds the site-owned seams the new shell imports. A pin it moves refreshes that package's lockfile in the same run. |
 
-Every verb takes `--root <dir>` to act on another tree, which is what the fleet tools use when they walk the family from one checkout; the positional `[dir]` does the same thing.
+Every site verb takes `--root <dir>` to act on another tree, which is what the fleet tools use when they walk the family from one checkout; the positional `[dir]` does the same thing. The release verbs run in the current checkout; `lint-packs` accepts an optional pack directory positional.
 
 The release verbs (called by the stamped `publish.yml`):
 

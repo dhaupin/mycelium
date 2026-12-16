@@ -7,7 +7,9 @@ description: "Lane receipt v1 binds a lane id, space, fit metadata, and conforma
 
 # Lane receipt v1
 
-**Status:** draft, implemented in Python 2026-12-11.
+**Status:** draft. Python carries the lane, space, and fit fields in the `MYCS3`
+manifest (implemented 2026-12-11); the full `lane-receipt@1` sidecar is not
+written yet.
 **Scope:** any vector store that keeps a compact or approximate index -- not only
 Mycelium. A receipt makes a geometry decision travel with the data it produced.
 **Related:** [FORMAT.md](/mycelium/format) section 3.2, [LANES.md](/mycelium/lanes),
@@ -38,9 +40,9 @@ and what was measured on this exact file.
 
 Inside the snapshot manifest where the format allows it (`MYCS3` today, fields
 `lane`, `space`, `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`,
-`reconstruction`), and as a sidecar `<snapshot>.receipt.json` for formats that
-cannot change. The sidecar and the in-file block hold the same `receipt` object;
-when both exist they must be equal.
+`reconstruction`). For a store whose format cannot change, the draft contract
+proposes a sidecar `<snapshot>.receipt.json` with the same `receipt` object;
+when both exist they must agree. Mycelium does not write that sidecar yet.
 
 ## Shape
 

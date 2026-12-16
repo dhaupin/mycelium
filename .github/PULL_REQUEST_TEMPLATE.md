@@ -10,8 +10,10 @@
 
 - [ ] `python -m pytest -q`
 - [ ] `npm run test:edge` (if edge code changed)
-- [ ] `python -m experiments.build_web`
-- [ ] `git diff --exit-code -- web/dist labs/data`
+- [ ] `npm run build`
+- [ ] `npm run doctor`
+- [ ] `python -m pytest -q tests/test_web_contract.py` (if web content changed)
+- [ ] `git diff --exit-code -- labs/data`
 - [ ] No generated `web/dist/` file was hand-edited
 
 ## Compatibility

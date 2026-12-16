@@ -46,9 +46,9 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E39 | Real-corpus lane sweep | `python -m experiments.lane_real` | 20 Newsgroups LSA, 2000 fit / 300 holdout | 56/56; 22 Pareto; E8 6+5 96.8% |
 | E40 | Real-corpus leaderboard | `python -m experiments.build_web` | generated lanes page | both frontiers + report links |
 | E41 | Promotion dry run | `python -m experiments.lane_promotion` | 24 synthetic role voters | 13 keep / 11 promote; advisory |
-| E43 | Local browser lab | open `web/lab.html` and opt in | 56 lanes x 1-1000 runs, 192 fit / 64 queries | 1 run 394 ms; 5 runs 1.85 s; no upload |
-| E44a | Browser receipt | `python -m experiments.browser_receipt ...` | legacy + current JSON | structure valid; verification false |
 | E42a | Node 7+5 | `python -m experiments.lane_node_conformance` | 256 x 64D | 101 B/code; Node top-1 matches Python |
+| E43 | Local browser lab | open `/lab` in the built site and opt in | 56 lanes x 1-1000 runs, 192 fit / 64 queries | 1 run 394 ms; 5 runs 1.85 s; no upload |
+| E44a | Browser receipt | `python -m experiments.browser_receipt ...` | legacy + current JSON | structure valid; verification false |
 | E45 | Package vertical slice | `python -m experiments.package_vslice` | 512 x 64D base install | put 11.8 ms; search 0.086 ms; export 40.1 ms |
 | E46 | DB contract | `pytest tests/test_db_contract.py` | local writer lifecycle | lock, context close, iteration, closed errors |
 | E47 | Duoprism exceptional sweep | `python -m experiments.duoprism_exceptional` | 6,441 cases, `{3}x{3}` / `{4}x{4}` / `{3}x{5}` | 0 exceptional matches; plane-preserving cases are duoprisms (1,728/1,728); max V 71 |
@@ -61,10 +61,10 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | S1 | 1M SIFT1M flat | `python -m experiments.scale_run ...` | 1M x 128D | 0.998 recall, p50 336.9 ms, 2.9 QPS |
 | S2 | External baselines | `python -m experiments.baselines ...` | SIFT1M | FAISS, pgvector, Qdrant comparison |
 | S3 | 200k shard slice | `python -m experiments.scale_shards ...` | 200k x 128D, 4 shards | recall 1.0; bytes/query = full snapshot |
-| S3a | Streaming loader | `python -m experiments.stream_scale ...` | 20k SIFT subset | 0.997 recall, 127.1 MB RSS; 10M host run pending |
+| S3a | Streaming loader | `python -m experiments.stream_scale ...` | 20k SIFT subset | 0.997 recall, 127.1 MB RSS; 10M synthetic build recorded in S3c/T206 |
 | S3b | MYCS4 vector fanout | `python -m experiments.vector_fanout_receipt` | 2k x 64D, 4 shards | 18.1/36.1/71.9% bytes at nprobe 1/2/4 |
 | S3c | 10M native streaming build | `MYCELIUM_NATIVE=on python -m experiments.stream_scale ... --isolate-shards` | 10M x 128D, 8 shards | 0.994 recall, p50 1005 ms, 4.6 GB RSS, 832.7 s build |
-| S5 | Reliability slice | `python -m experiments.reliability ...` | fault/fuzz/soak | 11/11 faults, 200/200 MYCS4 fuzz, 60 s soak |
+| S5 | Reliability slice | `python -m experiments.reliability ...` | fault/fuzz/soak | 17/17 faults, 200/200 MYCS4 fuzz, 60 s soak |
 | T121 | 1M warm/reopen | `python -m experiments.scale_run ... --warm-index --reopen` | 1M x 128D | 0.99799 recall, p50 87.87 ms, 10.4 GB peak |
 
 Reports: `labs/reports/T72_SCALE.md`, `S2_BASELINES.md`, `S3_SHARDS.md`,

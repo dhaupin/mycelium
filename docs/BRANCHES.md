@@ -20,7 +20,7 @@ concurrent branch writer.
 ```python
 from mycelium import MyceliumDB
 
-db = MyceliumDB.open("./corpus.npz")
+db = MyceliumDB.open("./corpus.npz", dim=64)
 db.put("doc-1", vector, {"title": "first"})
 
 main = db.branch("main", "before the experiment")
@@ -34,6 +34,7 @@ print([entry["name"] for entry in db.branch_store().log("feature")])
 restored = db.branch_store().checkout("main", "./corpus-main.npz")
 print(len(restored))  # 1
 restored.close()
+db.close()
 ```
 
 `db.branch(name)` flushes the database, writes
@@ -68,7 +69,7 @@ A merge is three-way over immutable snapshots. For each key:
 
 `strategy="fail"` raises `MergeConflict` with the conflicting keys and creates
 nothing. `strategy="left"` or `"right"` resolves conflicts to that side and
-records the resolved keys in the new branch manifest. The merge branch records
+records the conflicting keys in the new branch manifest. The merge branch records
 `parent` (left), `parents` (left and right), `merged_from` (base), the strategy,
 and conflict keys. It is not a Git commit graph and has no automatic merge
 commit on a working branch.
@@ -127,7 +128,8 @@ missing snapshot fails closed.
 
 ## Limits
 
-- A read-only handle can branch only when its WAL is empty.
+- A local read-only handle can branch only when its WAL is empty; a portable
+  read-only handle cannot branch.
 - Branch snapshots are local `.myc` files, not portable `MYCS3`/`MYCS4`
   snapshots. Export the working database when you need a portable artifact.
 - Merge is three-way over whole records. There is no per-field merge, rename

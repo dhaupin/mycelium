@@ -99,8 +99,9 @@ database use and failure. The shared byte contract is in
   `MYCS4` snapshot, preserving keys, payloads, codes, and decoded vectors. Bad
   checksums and bad delta journals fail closed before the target changes.
 - **Keyspace scan.** `scan(prefix=None, where=None, limit=100, after=None,
-  reverse=False, include_vectors=False)` returns a `ScanPage` with key-ordered
-  items, an exclusive cursor, and `has_more`. See [SCAN.md](/mycelium/scan).
+  before=None, reverse=False, include_vectors=False, start=None, end=None)`
+  returns a `ScanPage` with key-ordered items, an exclusive cursor, and
+  `has_more`. See [SCAN.md](/mycelium/scan).
 - **Payload filters.** `search(..., where=...)` filters payloads before returning
   the top `k`; equality, membership, and ordered predicates use a payload index,
   while non-indexable operands fall back to a scan. `build_payload_index()`
@@ -183,7 +184,9 @@ so a bad tail cannot block later appends.
 - Cross-process transactions or rollback of a committed batch.
 - Offset pagination. Live `scan()` is not isolated; use `scan_view()` for a
   consistent multi-page view.
-- Range queries, general secondary indexes beyond the payload index, or SQL.
+- General secondary indexes beyond the payload index, or SQL on the core
+  `MyceliumDB` object. SQL runs through the optional `mycelium_ext` adapters
+  and connectors; see [SQL.md](/mycelium/sql).
 - Online rebalancing across shards.
 - Automatic stale-lock cleanup: the OS lock is authoritative, so a stale
   `.lock` file is harmless but remains on disk.

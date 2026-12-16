@@ -1,7 +1,8 @@
 # PRD - SQLite PRAGMA semantics and relational tables
 
-Status: implemented; SQ20 closes the composite-key gap. This is the durable
-multi-session contract for the "make PRAGMAs real" lane.
+Status: implemented; SQ20-SQ22 close composite keys, REPLACE actions, rename,
+and recursive triggers. This is the durable multi-session contract for the
+"make PRAGMAs real" lane.
 
 ## Intent
 
@@ -27,7 +28,6 @@ The lane is deliberately narrow:
 - No `MATCH` semantics. `MATCH` is parsed and ignored, as before.
 - Composite keys use the SQ20 structured storage key; they are not faked with
   concatenated text.
-- No byte-level SQLite rollback journal or SQLite file format.
 - Attached databases accept DML and DDL, but only one database at a time. They
   are not transactional with the primary database; see below.
 - No change to the core/extension boundary: `mycelium` never imports
@@ -165,8 +165,9 @@ Limitations:
 
 ## Relational storage
 
-Schema sidecar version 3 stores a `tables` list instead of one `table` object.
-Each table keeps its own key, optional `key_columns`, vector, columns, indexes,
+Schema sidecar version 3 stores a `tables` list with optional `key_columns`
+instead of one `table` object; version 2 introduced multi-table storage. Each
+table keeps its own key, optional `key_columns`, vector, columns, indexes,
 foreign keys, and storage prefix. A version 1 or 2 sidecar loads with
 `key_columns = [key]`, so existing keys do not move.
 
@@ -253,7 +254,7 @@ batch rollback, cascade delete, and `foreign_key_check` over `/query` and
 - `mycelium_ext/adapters/sql/parser.py`: `ForeignKeyDef`, `ColumnDef.references`,
   table/column `REFERENCES` parsing, actions, deferred rejection.
 - `mycelium_ext/adapters/sql/catalog.py`: `ForeignKey`, `Table.prefix`,
-  optional vector, schema v2 save/load, v1 compatibility.
+  optional vector, schema v2/v3 save/load, v1 compatibility.
 - `mycelium_ext/adapters/sql/executor.py`: prefix mapping, vectorless rows,
   PRAGMA policy, FK checks, delete plans, REPLACE parent actions,
   table/column rename, `legacy_alter_table`, `recursive_triggers`,
@@ -267,7 +268,7 @@ batch rollback, cascade delete, and `foreign_key_check` over `/query` and
 
 ## Tracker reconciliation
 
-The session tracker held eight items. Logical mapping:
+The session tracker items map as follows:
 
 | Tracker item | Status |
 | --- | --- |
@@ -275,7 +276,7 @@ The session tracker held eight items. Logical mapping:
 | `synchronous` to fsync policy | done |
 | `journal_mode` storage policy | done |
 | `foreign_keys` parsing and enforcement | done for the documented subset |
-| Cross-table storage prerequisite | done (schema v2 prefixes) |
+| Cross-table storage prerequisite | done (schema v2 prefixes; schema v3 adds `key_columns`) |
 | Composite primary/foreign keys | done (SQ20; schema v3 `key_columns`) |
 | `INSERT OR REPLACE` parent actions | done (SQ21) |
 | `PRAGMA legacy_alter_table` | done (SQ21/SQ22; controls rename rewrites) |
@@ -285,7 +286,7 @@ The session tracker held eight items. Logical mapping:
 | `/labs` documentation | this PRD plus the SQ13 report |
 | Pipeline check (PostgreSQL/MySQL/SQLite) | unchanged; all three corpora remain in CI |
 
-## Next session
+## Follow-ups
 
 1. ~~Add composite primary and foreign keys.~~ Done in SQ20: `key_columns`,
    schema v3, a `\x1e` typed JSON storage key, v1/v2 read compatibility, and

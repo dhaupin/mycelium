@@ -16,16 +16,21 @@ npm run doctor
 ```
 
 `npm run build` renders every route into `web/dist`; `web/dist` is not
-committed. The Pages build runs the same `web` package build.
+committed. Cloudflare Pages runs `npm run build` from `web`, which runs
+`prestruct build`.
 
 ## Routes
 
 - `/` is the product home: promises, how it works, audience lanes, proof, and
   the boundary between what ships and what does not.
 - `/install`, `/hobbyist`, `/developer`, and `/agent` are the on-ramps.
-- `/research` is the geometry hub.
-- `/d4-store`, `/lanes`, `/succession`, `/community`, `/lab`, `/bench`, and
-  `/releases` are the technical receipts.
+- `/research` is the geometry hub; `/penrose`, `/duoprism`,
+  `/duoprism-halfstep-p`, `/duoprism-halfstep-both`,
+  `/duoprism-generic-6deg`, `/600cell`, `/24cell`, `/d4`, and `/compare120`
+  are the geometry pages.
+- `/d4-store`, `/lanes`, `/succession`, `/community`, `/lab`, `/bench`,
+  `/scale`, `/findings`, and `/releases` are the technical receipts.
+- `/kit` is the style guide; `/terms` and `/privacy` are the legal pages.
 - `/releases` reads `src/data/releases.json`, generated from `CHANGELOG.md`
   and the public registry APIs by `python scripts/generate_releases.py`.
 

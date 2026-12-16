@@ -9,7 +9,7 @@ description: "The lane migration note: a plan for moving collections between cod
 
 This is a plan, not an executed default change. The default remains
 `e8.v1.d64.b8.q6.r5` (6+5). The T225 maintainer decision keeps it; no community
-vote was opened, and this migration is not authorized.
+ballot was opened, and this migration is not authorized.
 
 ## Rule
 
@@ -70,7 +70,7 @@ rewritten, so rollback is a pointer change, not a reverse migration.
   evaluations passed, 24 Pareto lanes. 7+5 gained +0.60 recall points for
   +8 B/code (-76.5% MSE). This is a larger held-out second corpus, not text.
 - T42a: Node reads the 7+5 bytes with matching checksum, codec, and top-1.
-- Real role votes and maintainer/release sign-off remain open.
+- The maintainer recorded a keep decision on 2026-12-16 (T225); real role votes, a community tally, and release sign-off remain open.
 
 ## Not authorized
 

@@ -2,7 +2,7 @@
 
 **Version:** current release; canonical in `pyproject.toml`
 **Status:** active research, working end to end  
-**Updated:** 2026-12-14
+**Updated:** 2026-12-16
 
 ## Agent brief
 
@@ -69,8 +69,9 @@ A benchmark winner that degrades the installed path does not become the default.
 - `MyceliumDB`: open, put, get, delete, search, batch writes, filtered counts,
   deletion, payload updates, key ranges, bounded and sharded counts, flush,
   portable export.
-- SQL: read-only and writable PostgreSQL-wire slices, a planner, `EXPLAIN`, and
-  a JSON HTTP API with scoped bearer keys.
+- SQL: PostgreSQL `pgwire`, MySQL wire, SQLite/D1 HTTP, an embedded SQLite
+  connector, a shared planner, `EXPLAIN`, a PostgREST-style read slice, and a
+  JSON HTTP API with scoped bearer keys.
 - `MYCS3` and `MYCS4`: checksummed portable snapshots; `MYCS4` adds a section
   directory, per-section CRC-32, range reads, and an optional codec descriptor.
 - Branches, managed backups, explicit transactions, local and HTTP
@@ -174,7 +175,8 @@ Non-functional:
 - pure Python/numpy reference implementation;
 - Node reader/writer for portable snapshots;
 - no hidden services;
-- static site under `web/`, deployable without a build step;
+- static site built from `web/` with `npm run build`; `web/dist` is generated
+  and ignored;
 - tests for every codec/format claim the store relies on;
 - a reproducible scale harness and a published report for every scale claim;
 - fault-injection, fuzz, and soak gates for durability claims.
@@ -207,7 +209,8 @@ Promotion to the default requires:
 - conformance tests in Python and Node;
 - fixed-corpus benchmark and reproducible report;
 - proof or a stated empirical claim;
-- review and community consensus;
+- review and community consensus, or an explicit maintainer decision when no
+  community quorum exists;
 - a versioned release; old readers keep reading old lanes.
 
 The leaderboard is a Pareto frontier over bytes/code, reconstruction error,
@@ -265,9 +268,10 @@ Acceptance for the first slice:
 - Python and the edge validator compute the same canonical hash and lane id;
 - tests cover the gate in Python, the CLI, and Node.
 
-Next slice: a local lane catalog with `private/` and `public/` roots, release
-by move, and a read order of private then public (the Vant brain pattern). It
-must stay data-only and must not add a paid private path.
+The local lane catalog is shipped: `lane-add`, `lane-list`, `lane-show`, and
+`lane-release` operate on `private/` and `public/` roots; `lane-recommend`
+selects from measured Pareto data (see `labs/USER_FLOWS.md` and
+`docs/LANES.md`). It stays data-only and adds no paid private path.
 
 ## Community dogfood
 
@@ -320,13 +324,15 @@ four-seat vote. See ADR-53 and ADR-63 in [DECISIONS.md](DECISIONS.md).
 - M7 (in progress): T35 worker done; T36 production Pages deploy and KV binding done (staging preview degraded, optional); T37 local shard contract done; T38 portable export done; T39/T40 real holdout done; T41 promotion dry run done; T42 binding gates resolved by a maintainer decision; T43 local browser lab done; T44a-h done including production receipt smoke and kill-switch drill; T45 package vertical slice done; T46 DB contract done. T42/T52 recorded a maintainer decision to keep 6+5; no community ballot, roster, or fake voters exist.
 - M8 (design): runtime family extended to site/operations; scale, benchmark,
   reliability, and query-service contracts drafted in
-  [PRD_SCALE.md](PRD_SCALE.md) and [PRD_RUNTIMES.md](PRD_RUNTIMES.md). No build
-  commitment until S0/S1 produce evidence.
+  [PRD_SCALE.md](PRD_SCALE.md) and [PRD_RUNTIMES.md](PRD_RUNTIMES.md). No full
+  site/operations build commitment until the 24-hour soak and S7 pilot produce
+  evidence.
 
 ## Release process
 
 1. Run `python -m pytest -q` and the sidecar tests.
-2. Rebuild committed reports and `web/`.
+2. Rebuild committed reports and run `npm run build`; `web/dist` is generated
+   and ignored, and committed release data is `web/src/data/releases.json`.
 3. Update `CHANGELOG.md` under `Unreleased`.
 4. Bump `pyproject.toml` and `mycelium.__version__` when releasing.
 5. Commit `staging`, fast-forward `main`, push both; main deploys.

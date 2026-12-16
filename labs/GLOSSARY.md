@@ -31,7 +31,8 @@
 - **Matched density**: comparing lattices after scaling cells to the same
   volume; E8 uses `2**(1/8)` relative to unit D4.
 - **KV store**: string key to `(vector, payload)`, with nearest-neighbor lookup.
-- **Snapshot**: one compressed `.npz` with float32 vectors and a JSON manifest.
+- **Snapshot**: one compressed `.npz` archive with its arrays (exact vectors,
+  packed codes, or index state) and a JSON manifest.
 - **Lazy rebuild**: deletes/updates mark the index stale; the next search
   rebuilds it.
 - **Duoprism**: Cartesian product of two regular polygons; `{p}x{q}` lives in
@@ -66,12 +67,14 @@
   `addAsync`/`searchAsync` and owns the remote store.
 - **Sidecar**: a long-lived localhost process beside the host runtime, here the
   Python Mycelium index behind Vant's connector.
-- **Portable snapshot**: a `MYCS1` manifest plus packed codes that a non-Python
-  reader can decode and search.
+- **Portable snapshot**: a checksummed snapshot (`MYCS3` or `MYCS4`) that a
+  non-Python reader can decode and search.
 - **MYCS2**: the legacy compressed portable snapshot format: zlib manifest plus
   raw E8 codes, no checksum.
-- **MYCS3**: the current portable snapshot format: zlib manifest, raw E8 codes,
-  and a trailing SHA-256.
+- **MYCS3**: the frozen portable snapshot format: zlib manifest, raw codes, and
+  a trailing SHA-256.
+- **MYCS4**: the range-readable portable snapshot format with a section
+  directory and per-section CRC-32; v1 is frozen.
 - **Writable snapshot**: a `MYCS3` file that Node can append to and rewrite
   without Python.
 - **Batch append**: adding many vectors with one code/matrix allocation and
@@ -90,7 +93,7 @@
   export is explicitly released. Publication control, not encryption.
 - **Codec lane**: a lane whose identity is just the encode/decode implementation,
   such as `packed-residual-e8` or `packed-d4`; a shorthand, not the full lane.
-- **Delta journal**: the `MYCD1` sidecar beside a snapshot that holds appended
+- **Delta journal**: the `MYCD3` sidecar beside a snapshot that holds appended
   records until a full save compacts it.
 - **MYCD3**: the current delta journal; each record carries an op byte (put or
 tombstone) and CRC32. Earlier `MYCD1`/`MYCD2` journals load read-only.

@@ -61,9 +61,10 @@ The decision keeps 6+5. The 7+5 proposal remains evidence, not a default.
 
 A future packet may reopen the four-seat vote if four distinct real people join.
 The roles, ballot, conflict-of-interest rules, and quorum below stay in the
-packet for that future vote. A future packet may rename the `hobbyist` seat to
-`application-developer` before the ballot opens; that is a packet change made
-before the roster is fixed, not a mid-vote change.
+packet for that future vote. Role ids are fixed by `ROLE_IDS` in
+`experiments/lane_vote_packet.py`; renaming a seat, such as `hobbyist` to
+`application-developer`, requires a code change before a future ballot opens,
+not a data-only packet edit.
 
 Each role holds one seat and one ballot. A ballot answers that role's question,
 not a general popularity question.

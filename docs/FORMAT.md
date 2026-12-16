@@ -262,8 +262,8 @@ do not need it ignore the section.
 `u64 payload_offset`, relative to their blobs. A record's code is at
 `codes.offset + index * code_nbytes`. The manifest carries a `content_hash`
 over its canonical JSON without `content_hash`, `created`, or `updated`.
-Canonical numbers use 17 significant digits so Python and Node produce the same
-hash.
+Canonical numbers use 17 fractional digits in normalized exponential form so
+Python and Node produce the same hash.
 
 A reader can fetch the header and directory once, then one record's index
 entry, key, payload, and code with bounded ranges. Python exposes
@@ -302,8 +302,9 @@ field. Python exposes `codec_descriptor()` and `validate_codec_descriptor()`;
 Node exposes `validateCodecDescriptor()` and `normalizeCodecId()`.
 
 `MYCS3` remains the default writer. `export_portable(..., format="mycs4")` and
-`mycelium export --format mycs4` opt in. A `MYCS3` reader rejects `MYCS4` with an
-unsupported-version error; a `MYCS4` reader accepts `MYCS1` through `MYCS4`.
+`mycelium export --format mycs4` opt in. A `MYCS3`-only reader rejects `MYCS4`
+with an unsupported-version error; the current Python and Node readers accept
+`MYCS1` through `MYCS4`.
 
 ### 3.8 Compatibility
 
@@ -311,8 +312,8 @@ unsupported-version error; a `MYCS4` reader accepts `MYCS1` through `MYCS4`.
 - A `MYCS2` reader must not silently accept `MYCS3`; it must reject an unknown
   magic.
 - A writer may emit `MYCS1`/`MYCS2` only through an explicit compatibility flag.
-- A `MYCS4` reader may accept `MYCS3`; a `MYCS3` reader must reject `MYCS4` with
-  a clear unsupported-version error.
+- A `MYCS4` reader may accept `MYCS3`; a `MYCS3`-only reader must reject `MYCS4`
+  with a clear unsupported-version error.
 - No in-place upgrade is allowed. Conversion is export plus import.
 
 ### 3.9 Malformed input
@@ -568,14 +569,19 @@ The shared core owns bytes, not files. These formats stay in the host:
 
 The native Python snapshot is a `numpy.savez_compressed` archive containing:
 
-- `meta`: JSON string with dim, count, metric, index, compact codec, bits, keys,
-  payloads, index options, and the compact fit receipt (`fit_generation`,
-  `fit_sha256`, `fit_basis`, `saturation`, `reconstruction`);
-- `index_meta`: JSON string for non-compact index state;
-- `vectors`: `float32` array `(N, dim)` when non-compact;
+- `meta`: JSON string with dim, count, space, metric, index and index modes,
+  compact codec and bits, keys, payloads, `vector_dtype`, `lane_visibility`,
+  `persist_index`/`persist_q8`, index options, and the compact fit receipt
+  (`fit_generation`, `fit_sha256`, `fit_basis`, `saturation`,
+  `reconstruction`);
+- `index_meta`: JSON string for serialized index metadata;
+- `vectors`: `float32` or `float64` array `(N, dim)` when non-compact, matching
+  `meta.vector_dtype`;
 - `codes`: `uint8` array `(N, code_nbytes)` when compact;
 - `compact_center`, `compact_scale`: `float32` fit arrays;
-- optional `idx_*` arrays for index state.
+- optional `idx_*` arrays for index state;
+- optional `payload_index`: `uint8` array holding the binary `MYPI` payload
+  index state.
 
 This is a Python persistence format. It is not a portable cross-language
 contract, and its ZIP metadata is not byte-stable. Do not use it as a
@@ -785,8 +791,8 @@ still open or explicitly out of scope:
    payload.
 4. Legacy `MYCW1` logs have no per-frame CRC; the writer rewrites them as
    `MYCW2` on the next append.
-5. Node writes only `packed-residual-e8`; it reads `packed-d4` and
-   `packed-e8` but does not write them.
+5. Node writes `packed-residual-e8` and `packed-e8`; it reads all four
+   registered codecs but does not write `packed-d4` or `scalar-int8`.
 6. The Node portable shard reader does not verify key-to-shard routing; Python
    does.
 7. Canonical JSON is not one function across Python and JavaScript. Integral
@@ -810,7 +816,6 @@ still open or explicitly out of scope:
 14. Python `LaneSpec.from_lane_id` and the JavaScript edge parser both reject
     non-canonical ids, including non-canonical transform suffixes. Keep the two
     parsers in sync when a new transform tag is added.
-
 15. Closed: the `MYCS4` header bytes 40-63 are outside the header CRC. Both
     readers require them to be zero (ADR-55), so they are a reserved zero field
     rather than unchecked padding.

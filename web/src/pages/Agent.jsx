@@ -66,7 +66,8 @@ python scripts/ops/audit.py soak --level smoke --solve-jobs 5`}</pre>
           </div>
           <p className="sub">
             Errors are machine-readable and include a remediation hint where the command can offer
-            one. A missing key is not a crash.
+            one. A missing key is not a crash. The Python CLI uses these codes; the Node CLI uses
+            0, 2, 3, and 5.
           </p>
         </div>
       </section>
@@ -84,7 +85,7 @@ python scripts/ops/audit.py soak --level smoke --solve-jobs 5`}</pre>
             </article>
             <article className="card">
               <h3>Checksums at the boundary</h3>
-              <p>MYCS3 carries a SHA-256 checksum over the compressed body. Portable shard manifests carry per-shard SHA-256 and relative filenames.</p>
+              <p>MYCS3 carries a SHA-256 trailer over the length-prefixed manifest and codes. Portable shard manifests carry per-shard SHA-256 and relative filenames.</p>
             </article>
           </div>
         </div>

@@ -17,9 +17,13 @@ throughput/balanced/quality tradeoffs. T215 lands coreforge 1.8.1, resolves the 
 conflicts, drops the `release.yml` tag trigger, ports the 1.8.1 release-job
 fixes, and fixes the PyPI/crates verifier setup; PR #116 merges T215 and fixes
 the Windows parallel-shard metadata race. PR #107 merged at `16cedd8`, PR #112
-at `6e4e330`, PR #113 at `628de61`, PR #116 at `29c0bdc`, and PR #118 at
-`818d45b`. The release lane lives in `.github/workflows/publish.yml`; repoint
-all four Trusted Publishers from `release.yml` to `publish.yml` and run
+at `6e4e330`, PR #113 at `628de61`, PR #116 at `29c0bdc`, PR #117 at `542830e`,
+PR #118 at `818d45b`, PR #120 at `f0099a0`, PR #121 at `6d86106`, and PR #122
+at `0a350b2`. The post-merge SQL audit closes SQLite bare columns in aggregate
+selects, PostgreSQL trailing-`LIKE`-escape SQLSTATE `22025`, and `CAST(... AS
+BLOB|BYTEA)`. The release lane lives in
+`.github/workflows/publish.yml`; confirm
+all four Trusted Publishers point at `publish.yml` and run
 `mode: verify-only` before the next tag.
 Composite primary/foreign keys are implemented with schema v3.
 Engine lane: T204 vectorizes packed-codec batch encode/decode, compact WAL
@@ -179,7 +183,7 @@ comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`,
 `CONCAT`/`IFNULL`/`NULLIF`, and a 21-case corpus at
 `sql/corpus/mysql/corpus.json`; the wire stays PostgreSQL. The next SQL task is
 the next C7 door, either another Postgres-family grammar or the separate MySQL
-wire protocol; the next product gate remains the durable-host 24-hour soak.
+wire protocol; the next product gate remains the 24-hour soak.
 T159 added the content gates. Packstruct and poststruct are
 pinned devDependencies; the web CI job lints `/packs/public` and audits the
 baked tree with the prose pack. T158 finished the shell chrome and content pass: the
@@ -205,8 +209,8 @@ preserves float32 vectors and int8 E8 codes: 1M SIFT steady RSS is 1.41 GiB
 GiB), and recall is 0.973. Chunked fit/receipts and 100k index adds remove the
 build peak. Adaptive nprobe is opt-in and raises recall to 0.985 at +1 ms p99.
 Forked COW replicas share ~1.33 GiB PSS across four 1M workers; native Rayon is
-disabled after fork. T139 has a bounded 1M SIGKILL/replay drill; the full
-24-hour soak still needs a durable host. T140 freezes the formats and T145 adds
+disabled after fork. T139 has a bounded 1M SIGKILL/replay drill; T228 is the full
+24-hour soak gate run. T140 freezes the formats and T145 adds
 `persist_index=False`; 0.3.0 is released and T164 closes the direct 1M p99 gate. 0.2.0 is tagged at `v0.2.0` (`74b6e31`)
 and fully
 published. T156 is the generated release ledger: `scripts/generate_releases.py`
@@ -221,15 +225,16 @@ a scalar-int8 pilot, the Hadamard gate includes a text holdout, and the SQL
 engine is in `mycelium_ext/adapters/sql/` with wire doors in
 `mycelium_ext/connectors/sql/`. AC13 keeps the core package free of extension
 imports. E1 Phase 3
-and R0 web cutover are complete. T42 real votes/sign-off and T52 ballots are
-blocked on a real roster; roster nominations are open at issue #119. Engine/runtime/feature/compatibility/
+and R0 web cutover are complete. T42/T52 use the T225 maintainer decision to
+keep 6+5; no community roster or ballot exists, and issue #119 remains the
+future four-seat path. Engine/runtime/feature/compatibility/
 serverless PRDs are drafted; the scale contract is in `labs/PRD_SCALE.md`.
 S3 now has a bounded-memory streaming loader, Python/Node MYCS4 vector fanout,
-and a 10M synthetic native build; the SIFT1M 10M corpus and 24-hour soak still
-need a durable host. T122 adds a read-only snapshot server (`serve-snapshots`)
+and a 10M synthetic native build; the SIFT1M 10M probe is done (T211), and the
+24-hour soak runs through the chained GitHub workflow (T227) with T228 as the
+real gate run. T122 adds a read-only snapshot server (`serve-snapshots`)
 with scoped tokens and a per-token snapshot allow list. S5b makes the soak
-checkpoint/resume, segmentable, and key-bounded; the 24-hour gate still needs a
-host. Runbook: `docs/SOAK.md`. S3E adds Linux aarch64 to the native-wheel test
+checkpoint/resume, segmentable, and key-bounded. Runbook: `docs/SOAK.md`. S3E adds Linux aarch64 to the native-wheel test
 and release matrices; the next release publishes the fourth wheel. T123 cuts
 the 1M SIFT E8-IVF p50 from 87.87 ms to 13.48 ms at nprobe 8 (recall 0.99849,
 65.7 QPS); p99 is 23.00 ms, so the PRD p99 20 ms gate is still open. T124
@@ -408,7 +413,7 @@ future hypha work must not reuse the branch name.
 | T135 | `SELECT DISTINCT` | done | Parser flag and executor dedupe projected rows before `LIMIT`/`OFFSET`; vector ordering is rejected with `0A000`. Tests cover ordered distinct, limit-before-dedupe, NULL values, `SELECT DISTINCT *`, and the vector-order rejection. Docs: `docs/SQL.md`; tests: `tests/test_sql_engine.py` |
 | T136 | Release the decoded IVF matrix after q8 | done | The q8 candidate view is the normal scan path; the decoded float32 code matrix is rebuilt from stored codes only for code-space reads or a pre-q8 fallback. Saves about 366 MiB steady RSS on 1M x 128; add-after-release rebuild is covered. Report: `labs/reports/T136_DECODED_RELEASE.md`; receipt: `labs/data/t136_memory.json`; test: `tests/test_ivf.py` |
 | T138 | Automatic 1M index profile | done | `index="auto"` is the default for new stores: exact flat below 50k vectors, then e8ivf for 8-aligned dims or ivf for 4-aligned dims. Resolved index persists; existing snapshots keep their index. E8/D4 batch encoding cuts a 1M SIFT build from ~295 s to 54.8 s. 1M SIFT: 0.971 recall@10, direct p50/p99 3.38/5.96 ms, HTTP c4 p99 19.47 ms, 2.26 GiB steady RSS. Report: `labs/reports/T138_AUTO_PROFILE.md`; receipt: `labs/data/t138_auto_profile.json`; tests: `tests/test_auto_index.py`, `tests/test_e8.py`, `tests/test_d4.py` |
-| T139 | 24-hour soak and crash matrix | in_progress | Bounded 1M SIGKILL/replay/reader drill passes 3/3; 24-hour soak still needs a durable host. `python -m experiments.durability_drill --path /tmp/sift1m.db --cycles 3 --crash-after 2.0`; receipt: `labs/data/t139_crash_matrix.json` |
+| T139 | 24-hour soak and crash matrix | in_progress | Bounded 1M SIGKILL/replay/reader drill passes 3/3; 24-hour soak is tracked by T228. `python -m experiments.durability_drill --path /tmp/sift1m.db --cycles 3 --crash-after 2.0`; receipt: `labs/data/t139_crash_matrix.json` |
 | T140 | Format freeze for 0.3.0 | done | Frozen magic/header versions, default descriptor digests, snapshot meta v1; `tests/test_format_freeze.py`; report `labs/reports/T140_FORMAT_FREEZE.md`. 0.3.0 tag/publish remains |
 | T141 | Compact vector and code storage | done | float32 vector rows, int8 E8 codes with promotion, 1.41 GiB steady RSS, 224 MB snapshot; report `labs/reports/T141_COMPACT_STORAGE.md` |
 | T142 | Copy-on-write replica memory | done | Four forked 1M workers share 1.33 GiB PSS; native Rayon disabled after fork by default; `--native-in-workers` opt-in |
@@ -432,7 +437,7 @@ future hypha work must not reuse the branch name.
 | T167 | 0.3.0 root docs refresh | done | README, HUMANS, DEPLOY, LEGAL, AGENTS, docs/index, docs/PUBLISHING, docs/NATIVE, docs/BENCHMARK, docs/SOAK, labs/PRD, labs/PRD_INDEX, labs/README, and horcrux/README now agree on 0.3.0, four native wheels, 975 Python / 247 Node, T163 release evidence, and the durable-host 24-hour next gate. Historical 0.2.0 notes stay; PR #80 |
 | T168 | Remove version drift from static docs | done | Root docs, `docs/`, current-status `labs/` docs, legacy marketing copy, and site source no longer restate a product version; `/releases` remains the generated ledger. `scripts/generate_releases.py` and `check_published.py` read `pyproject.toml`; `check_release.py` checks `package-lock.json`, `Cargo.lock`, and rejects a version in `web/package.json`; `check_docs.py` rejects release-version literals outside CHANGELOG/TASKS/DECISIONS/reports; browser bench and lab receipts take the current version instead of hardcoded 0.1.0. 976 Python, 247 Node, 27 sidecar, docs/release/ledger/site checks green; PR #81 |
 | T171 | Search plan calibration | done | `experiments/search_perf.py` sweeps 71 fixed/adaptive E8-IVF plans with exact truth and writes `mycelium-search-perf@1`; `SearchCalibration`/`SearchPlan` select the lowest-p99 measured fixed row for a recall/p99 request, and `search_with_budget(calibration=...)` reports the measured recall instead of `None`; synthetic 100k x 64, 1M x 64, digits, nlist, cell-scale, and training-sample receipts committed; T166 SIFT1M auto profile is the default; report `labs/reports/T171_SEARCH_PERF.md` |
-| T172 | Calibration-backed CLI and HTTP search | done | `mycelium search --calibration` and `serve-http --calibration` load `mycelium-search-perf@1` receipts; `HttpApiServer`/`HttpReplicaCluster` validate index and dimension at startup, `/health` reports the receipt identity, and an unbudgeted calibration selects the fastest measured fixed plan; 62 targeted tests; report `labs/reports/T172_CALIBRATION_SURFACE.md` |
+| T172 | Calibration-backed CLI and HTTP search | done | `mycelium search --calibration` and `serve-http --calibration` load `mycelium-search-perf@1` receipts; `HttpApiServer`/`HttpReplicaCluster` validate index and dimension at startup, `/health` reports the receipt identity, and an unbudgeted calibration selects the lowest-latency measured fixed plan; 62 targeted tests; report `labs/reports/T172_CALIBRATION_SURFACE.md` |
 | T173 | Pure-Python top-k fallback | done | `mycelium/store/l2.py` uses `argpartition` plus distance/index `lexsort` when `k < rows`, stable argsort when `k` covers the set; native tie order preserved; 100k x 64 top-10 fallback 5.30-5.80 ms -> 1.32-1.77 ms; 2 tests; report `labs/reports/T173_TOPK_FALLBACK.md` |
 | T174 | WAL damage visibility and append rollback | done | `read_records(repair=False)` reports a damaged tail with `deferred: true` and leaves the file untouched; `append_records()` truncates a failed write/fsync back to its previous length; `_replace()` cleans its temporary file; `experiments/reliability.py` adds checksum, read-only, and fsync-failure scenarios; stale S5/FINDINGS WAL claims corrected; report `labs/reports/T174_WAL_INTEGRITY.md`; tests `tests/test_wal_integrity.py` |
 | T175 | Coreforge 1.5.1 site and docs update | done | `coreforge` moves from 1.5.0 to 1.5.1; the adopter parity gate now reads `web/src/themes/active.css`, so `coreforge doctor` passes; `package.json`, `package-lock.json`, and `.coreforge/stamp.json` carry 1.5.1; shell `docs/cli.md` and `docs/theme.md` stay omitted; web build passes, docs Jekyll build is CI-only here; report `labs/reports/T175_COREFORGE_151.md` |
@@ -457,14 +462,14 @@ future hypha work must not reuse the branch name.
 | T195 | SQL adapter dialect behavior extraction | done | `SqlAdapter` owns named-parameter prefixes, DDL/PRAGMA/EXPLAIN/INSERT-OR/ON-CONFLICT gates, rowid and `sqlite_master`, negative LIMIT, type coercion, comparisons/IN/BETWEEN, MySQL system variables/SHOW surfaces/version text, and SQLite payload-range pushdown; parser, planner, and executor call those methods instead of `dialect.name`; `dialect.name` remains only in error text; tests `tests/test_sql_dialects.py`; SQL corpora 75/75, 15/15, 36/36; D1 8/8 |
 | T196 | SQL adapter review follow-up | done | `Engine.execute`/`describe` and the pgwire, MySQL, D1, and HTTP query doors now pass the engine's `SqlAdapter` object to `parse`/`split_statements` instead of only its `Dialect`, so a custom adapter's grammar hooks are honored end to end; planner helpers keep the `dialect=` keyword while accepting an adapter; regression tests `tests/test_sql_dialects.py::test_engine_uses_adapter_grammar_hooks`, `tests/test_sql_planner.py::test_planner_keeps_the_dialect_keyword`; full Python 1166, Node 249, sidecar 29, docs/release/extensions checks pass |
 | T197 | SQL dialect completion (C8) | done | shared parser/executor now covers PostgreSQL `ON CONFLICT`, `ILIKE`, `DISTINCT ON`, JSON1 operators, window functions, aggregate `FILTER`, `CREATE TABLE`, `DROP TABLE`, `CREATE INDEX ... USING mycelium`, `ALTER TABLE ADD COLUMN`, and `TRUNCATE`; MySQL `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, `AUTO_INCREMENT`, DDL, JSON1, and windows; SQLite JSON1 `->`/`->>`, `WITHOUT ROWID`, `AUTOINCREMENT`, windows, savepoints, `CREATE INDEX`, `ALTER TABLE ADD COLUMN`, and the documented `PRAGMA` set; `sql/corpus/{postgres,mysql,sqlite}` pass 83/83, 21/21, 46/46; tests `tests/test_sql_completion.py`; docs `docs/SQL.md`, `labs/PRD_COMPATIBILITY.md`, `labs/PRD_SQLITE.md` |
-| T202 | SQLite `ATTACH DATABASE` (SQ11) | done | `ATTACH DATABASE '<path>' AS <schema>` opens another Mycelium snapshot read-only; schema-qualified SELECT/joins, attached `sqlite_master`, `PRAGMA table_info`, and `PRAGMA database_list` work; writes/DDL to attached schemas fail `0A000`; `.sqlite`/`.sqlite3`, primary path, reserved/duplicate schemas, missing/invalid files, and ATTACH in a transaction fail closed; D1 and HTTP reject ATTACH; corpus gains `attach-database` (47 cases / 119 steps) and `{extra:<name>}` path placeholders; tests `tests/test_sqlite_attach.py`, `tests/test_sqlite_http.py`, `tests/test_http_api.py`; report `labs/reports/SQ11_ATTACH_DATABASE.md` |
+| T202 | SQLite `ATTACH DATABASE` (SQ11) | done | `ATTACH DATABASE '<path>' AS <schema>` opens another Mycelium snapshot read-only; schema-qualified SELECT/joins, attached `sqlite_master`, `PRAGMA table_info`, and `PRAGMA database_list` work; writes/DDL to attached schemas fail `0A000`; `.sqlite`/`.sqlite3`, primary path, reserved/duplicate schemas, missing/invalid files, and ATTACH in a transaction fail closed; D1 and HTTP reject ATTACH; corpus gains `attach-database` (47 cases / 119 steps) and `{extra:<name>}` path placeholders; tests `tests/test_sqlite_attach.py`, `tests/test_sqlite_http.py`, `tests/test_http_api.py`; report `labs/reports/SQ11_ATTACH_DATABASE.md`; SQ19 later makes attached snapshots writable and adds attached DML/DDL |
 | T203 | SQLite `PRAGMA` setters (SQ12) | done | `PRAGMA user_version`, `application_id`, `journal_mode`, `synchronous`, and `foreign_keys` accept write-side assignments, validate values, and persist in `<database>.pragma.json` across reopen; `journal_mode` returns the new mode as a row; read-only stores, transactions, attached schemas, and catalog-only PRAGMAs fail closed; D1 and HTTP treat setters as writes; corpus grows to 48 cases / 129 steps; tests `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_http.py`, `tests/test_http_api.py`, `tests/test_sql_embedded.py`; report `labs/reports/SQ12_PRAGMA_SETTERS.md` |
 | SQ13 | `synchronous` fsync policy | done | `PRAGMA synchronous` maps to `store.fsync`: `OFF` disables fsync only with `MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC=1`; `NORMAL`/`FULL`/`EXTRA` keep it on because Mycelium has one durability switch; connection-local; tests `tests/test_sqlite_pragmas.py` |
 | SQ14 | `journal_mode` storage policy | done | `wal` keeps the append/replay WAL and disables snapshot-on-write; `delete`/`memory`/`off` flush and remove the WAL; `truncate`/`persist` flush and leave a zero-byte marker; the mode persists in `<database>.pragma.json` and is reapplied on open; tests `tests/test_sqlite_pragmas.py` |
 | SQ15 | Foreign-key parsing and enforcement | done | `REFERENCES` and `FOREIGN KEY` parse into a persisted catalog, single-column targets must be the parent primary key, `INSERT`/`UPDATE`/`DELETE` enforce `NO ACTION`/`RESTRICT`/`CASCADE`/`SET NULL`/`SET DEFAULT`, and `PRAGMA foreign_key_list|foreign_key_check` work; composite/deferred/non-primary targets fail closed; tests `tests/test_sqlite_foreign_keys.py` |
 | SQ16 | Multi-table relational storage | done | schema v2 stores a `tables` list with per-table key prefixes (`documents` keeps `""`); vectorless tables are allowed for relational parents; `DROP TABLE` and `TRUNCATE` stay table-scoped; v1 schemas still load; `\x1f` is reserved; tests `tests/test_sqlite_ddl.py`, `tests/test_sqlite_foreign_keys.py`; docs `labs/PRD_SQLITE_PRAGMAS.md` |
 | SQ21 | REPLACE parent actions and `legacy_alter_table` | done | `INSERT OR REPLACE` and `REPLACE INTO` run the parent-side `ON DELETE` plan before reinserting: `CASCADE`/`SET NULL`/`SET DEFAULT` act, `RESTRICT` fails `23503`, and `NO ACTION` succeeds on the same reinserted key; child cascade triggers fire and the replaced parent row does not. `PRAGMA legacy_alter_table` reads/writes a connection-local 0/1 value. Tests `tests/test_sqlite_foreign_keys.py` (32), `tests/test_sqlite_pragmas.py` (12); report `labs/reports/SQ21_REPLACE_FK.md` |
-| T212 | SQLite rename and recursive triggers (SQ22) | done | `ALTER TABLE ... RENAME TO` moves the table storage keys to the new prefix and updates foreign-key parents, indexes, view SQL, and trigger targets/bodies; `ALTER TABLE ... RENAME [COLUMN] old TO new` migrates payload keys, key/vector roles, composite key columns, indexes, foreign-key parent columns, and dependent SQL. `PRAGMA recursive_triggers` is a connection-local 0/1 setting: 0 suppresses active-trigger re-entry and 1 allows it. `legacy_alter_table` now controls whether view and trigger body references are rewritten. Tests `tests/test_sqlite_rename.py` (9), `tests/test_sqlite_recursive_triggers.py` (2), `tests/test_sqlite_pragmas.py` (12); corpus 50/50, 143 steps; report `labs/reports/SQ22_RENAME.md` |
+| SQ22 | SQLite rename and recursive triggers | done | `ALTER TABLE ... RENAME TO` moves the table storage keys to the new prefix and updates foreign-key parents, indexes, view SQL, and trigger targets/bodies; `ALTER TABLE ... RENAME [COLUMN] old TO new` migrates payload keys, key/vector roles, composite key columns, indexes, foreign-key parent columns, and dependent SQL. `PRAGMA recursive_triggers` is a connection-local 0/1 setting: 0 suppresses active-trigger re-entry and 1 allows it. `legacy_alter_table` now controls whether view and trigger body references are rewritten. Tests `tests/test_sqlite_rename.py` (9), `tests/test_sqlite_recursive_triggers.py` (2), `tests/test_sqlite_pragmas.py` (12); corpus 50/50, 143 steps; report `labs/reports/SQ22_RENAME.md` |
 | T201 | In-process SQLite connector (SQ10) | done | `sql.embedded` opens a MyceliumDB, builds Catalog + Engine, and exposes execute/query, explicit transactions, context-managed close, read-only mode, and the one-writer lock with no HTTP or SQLite file format; `sqlite` aliases `sql.embedded`; tests `tests/test_sql_embedded.py`; report `labs/reports/SQ10_SQL_EMBEDDED.md` |
 | T200 | SQLite triggers (SQ9) | done | single-statement `BEFORE`/`AFTER` `INSERT`/`UPDATE`/`DELETE` triggers, `WHEN`, `NEW`/`OLD`, `DROP TRIGGER`, `sqlite_master` rows, durable schema storage, self-recursion suppression; D1 trigger DDL is single-statement only; tests `tests/test_sqlite_triggers.py`; report `labs/reports/SQ9_SQLITE_TRIGGERS.md` |
 | T199 | SQLite views (SQ8) | done | read-only `CREATE VIEW [IF NOT EXISTS]` / `DROP VIEW [IF EXISTS]`, optional column aliases, nested views, `sqlite_master` rows, durable schema sidecar storage, circular-view guard; D1 view DDL is single-statement only; tests `tests/test_sqlite_views.py`; report `labs/reports/SQ8_SQLITE_VIEWS.md` |
@@ -567,7 +572,7 @@ the engine gates; S1+ need the current release work to settle.
 | S4c | Read-only replicas, request timeouts, queue metrics | done | `HttpReplicaCluster`, `serve-http --workers`, shared `SO_REUSEPORT` read-only snapshot, non-empty WAL rejection, `--request-timeout` 408/57014, `/v1/metrics` connection/admission/duration counters; `tests/test_http_replicas.py`, `tests/test_http_api.py`; local 100k replica slice 402 QPS at 4 workers/c8 vs 102 single, report `labs/reports/S4_REPLICAS.md`, receipt `labs/data/s4_replicas.json`; POSIX-only |
 | S4e | Shared replica snapshot preload | done | Parent opens/warms one read-only snapshot then forks; workers share arrays COW; `--no-preload` fallback; 100k x 64D, 4 workers: 286.4 MB total PSS vs 916.6 MB per-worker (68.8% saved); `experiments/replica_memory.py`, receipt `labs/data/s4_replica_memory.json`; `tests/test_http_replicas.py` |
 | S6 | Cost model and CI regression gates | done | `experiments/cost_model.py`, `experiments/scale_gate.py`, `docs/COST.md`, `scale-gate` workflow; report `labs/reports/S6_COST_MODEL.md` |
-| S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; resumable/segmentable/key-bounded runner (S5b); `labs/reports/S5_RELIABILITY.md`; 24 h soak remains |
+| S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; resumable/segmentable/key-bounded runner (S5b); `labs/reports/S5_RELIABILITY.md`; T228 is the 24 h soak gate run |
 | S5b | Resumable long soak | done | `--soak-dir`/`--resume`/`--segment-seconds`/`--retain-cycles`; unclean segments and WAL repairs recorded; `docs/SOAK.md`; crash/resume test passes |
 | S7a | Site runbook and pilot plan | done | `docs/SITE.md`: host profiles, install/init/serve/backup runbook, offline/restart/replica/backup pilot checks, and `mycelium-site-pilot@1` receipt shape; no durable-host run yet |
 | S7 | Site/operations runtime pilot | todo | `labs/PRD_RUNTIMES.md`; depends on S3/S4/S5; runbook `docs/SITE.md`; needs a durable host |
@@ -1778,14 +1783,14 @@ Evidence: `docs/SUCCESSION.md`, `labs/data/succession_report.json`.
 
 ## Next action
 
-T42b and T52 are done. T225 records a single-maintainer decision to keep 6+5;
-no community roster or ballot exists. 7+5 cleared Node conformance, sharded
-portable parity, and the second-corpus/larger-holdout gate on digits (1,197 fit
-/ 600 queries, seeds 7/11/23; 168/168 pass; 24 Pareto). A future packet can
-reopen the four-seat vote if four distinct real people join. T44's production
-receipt store is live; the remaining item is a real production kill-switch
-drill. T36 production deploy is live; staging preview is degraded and optional. Coreforge follow-ups: #146,
-#147, #148.
+The open product gate is T228, the real 24-hour soak run (`49800274737`). Do not
+call S5 done until the final `soak-24h-receipt` artifact lands with
+`complete=true` and zero soak errors. T227's workflow smoke is green. T42b/T52
+remain on the T225 maintainer decision to keep 6+5; no community roster or
+ballot exists, and issue #119 remains the future four-seat path. T44's
+production receipt store, smoke, and kill-switch drill (T44g/T44h) are done.
+T36 production deploy is live; staging preview is degraded and optional. The
+current docs/accuracy work is PR #121.
 
 ## Session log
 
@@ -3942,8 +3947,10 @@ SQ12 setters.
   artifact; `release` waits for all publisher jobs; native wheels upload an
   artifact; `publish-pypi` and `publish-crates` install Node and Coreforge
   before `npx --no-install coreforge verify-release`; `verify` uses `npm ci`.
-- No tag or publish was created. Trusted Publishers still need repointing from
-  `release.yml` to `publish.yml`, then a `mode: verify-only` dispatch.
+- No tag or publish was created. At T215, Trusted Publishers still needed
+  repointing from `release.yml` to `publish.yml`; they are configured now.
+  Confirm they point at `publish.yml` and run `mode: verify-only` before the
+  next tag.
 - Evidence: `sync --check` PASS, `doctor` 0 fails, release-lane gate PASS,
   `check --all` 38 gates (2 skipped), `check_docs.py` 227 files 0 drift,
   focused release/web tests 38 passed, `npm run build` 27/27 clean.
@@ -4152,3 +4159,55 @@ SQ12 setters.
     `npm@^11` for the publish and uses setup-node's bundled npm for the
     verify, so they agree today; a verify-only run under npm 12 against a
     tarball packed by 11 would red on that one file.
+
+## 2026-12-16 - Docs, fiction, and accuracy pass
+
+- Fixed the fiction-signature gate hits by replacing unsupported "fastest"
+  wording with "lowest-latency measured" in `AGENTS.md`, `CHANGELOG.md`,
+  `docs/BUDGET.md`, `labs/PRD_FEATURES.md`, `labs/reports/T172_CALIBRATION_SURFACE.md`,
+  and the T172 row in `labs/TASKS.md`. Regenerated `web/src/data/releases.json`
+  offline for the CHANGELOG change.
+- Corrected stale release-lane claims. `AGENTS.md` now says the dry-run run
+  `49776685188` is green and non-tag `mode: publish` is accepted only for a
+  version already live on all four registries; it no longer says the non-tag
+  publish lane is green. `docs/PUBLISHING.md` now describes the T216/T218
+  verify flow and explains that `check_published.py` runs before the version
+  bump. `scripts/check_published.py` docstring matches.
+- Checks: direct fiction-signature gate PASS (440 files scanned, 4 signatures);
+  `check_docs.py` 243 files 0 missing/0 drift; `check_release.py` 0.3.0;
+  `generate_releases.py --check` matches; release-lane gate PASS;
+  `git diff --check` clean. Soak pid `3684` alive.
+- Added the `docs/fiction` opt-in marker. `coreforge check --all` now runs
+  `FICTION SIGNATURES: PASS (440 files scanned, 4 signatures)` with 39 gates
+  ran and 1 skipped (exit 0); `sync:check` and docs checks still pass.
+
+## 2026-12-16 - Multi-area docs, web, and labs accuracy pass
+
+- Read and fixed root docs, `docs/`, web content and SEO, legacy web copy,
+  labs PRDs, labs references, and component docs across 76 files. Fixed stale
+  SQL, scale, soak, and release claims; added missing CLI, HTTP, connector,
+  and sidecar entries; fixed broken links, format issues, fiction wording, and
+  SEO descriptions. Updated generated `web/src/site.config.js` and
+  `web/src/data/releases.json` from the source changes.
+- Checks: `coreforge check --all` 39 gates ran, 1 skipped,
+  `FICTION SIGNATURES: PASS (440 files scanned, 4 signatures)`;
+  `coreforge sync --check` PASS; `scripts/check_docs.py` 243 files 0 missing/0
+  drift; `scripts/check_release.py` 0.3.0; `scripts/generate_releases.py --check`
+  matches; `npm run build` 27/27 pages, SEO audit 0 failures, poststruct clean;
+  focused tests 59 passed; `git diff --check` clean. Soak pid `3684` alive.
+
+## 2026-12-16 - Second multi-area docs, web, and labs accuracy pass
+
+- Re-read root docs, `docs/`, web content and SEO, legacy web copy, labs PRDs
+  and references, and component docs across 72 files. Fixed remaining S3/S5,
+  SQLite `ATTACH`, codec, HTTP/SRV, release-verifier, and web copy claims;
+  corrected `docs/theme.md` CLI and path references; refreshed generated
+  `web/src/site.config.js` and `labs/data/sqlite_corpus_plan.json` from source
+  changes. `web/src/data/releases.json` still matches `CHANGELOG.md`.
+- Checks: `coreforge check --all` 39 gates ran, 1 skipped,
+  `FICTION SIGNATURES: PASS (440 files scanned, 4 signatures)`;
+  `coreforge sync --check` PASS; `scripts/check_docs.py` 243 files 0 missing/0
+  drift; `scripts/check_release.py` 0.3.0; `scripts/generate_releases.py --check`
+  matches; `npm run build` 27/27 pages, SEO audit 0 failures, poststruct clean;
+  focused tests 63 passed; `git diff --check` clean. Soak pid `3684` alive
+  with 0 errors.

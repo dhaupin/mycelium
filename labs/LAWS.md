@@ -147,11 +147,11 @@ The quantizer is better, but the rerank ceiling hides it on this corpus.
 
 The KV snapshot is one compressed `.npz`: float32 vectors plus a JSON manifest
 (keys, payloads, index config). 10k x 64D is 2.27 MB; save ~110 ms, load ~20 ms.
-The ANN index is not serialized, so the first search after load pays the build:
-1.3-1.8 s for PQ/IVF, ~10 ms for flat. `get` is a dict lookup plus a copy
-(~0.5 us). Deletes and updates mark the index stale and rebuild it on the next
-search. This keeps snapshots simple and consistent at the cost of a cold-start
-rebuild; persisting centroids and codes is the next step.
+In the initial design the ANN index was not serialized, so the first search
+after load paid the build: 1.3-1.8 s for PQ/IVF, ~10 ms for flat. `get` is a
+dict lookup plus a copy (~0.5 us). Deletes and updates mark the index stale and
+rebuild it on the next search. L15 later persists index state in warm snapshots
+(0.23-0.59 s load, 4-6 ms first query); L12 records the simpler baseline.
 
 ## L13 - IVF is the KV latency choice; E8-PQ is the accuracy choice
 

@@ -4,7 +4,7 @@
 **Status:** active; Phases 0-3 are complete. Phase 4 is deferred: the browser
 WASM cutover is a no-go for now and Node stays on the JavaScript codec. Phase 5
 is not started.
-**Updated:** 2026-12-14
+**Updated:** 2026-12-16
 **Related:** [PRD.md](PRD.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
 [PRD_FEATURES.md](PRD_FEATURES.md), [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
 [PRD_REPO.md](PRD_REPO.md), [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md),
@@ -17,13 +17,15 @@ is not started.
 
 - **Build:** the shared byte/storage contract and conformance harness, then a
   timeboxed Rust core spike.
-- **Start here:** Phase 0. Do not start Phase 2 before Phase 0 and Phase 1 pass.
+- **Start here:** Phases 0-3 are complete; Phase 4 is deferred and Phase 5 is
+  not started. Do not start Phase 5 without a measured need.
 - **Do not:** rewrite the database; change snapshot bytes without a succession
   plan; move filesystem, locks, or KV into the core; add a native Node addon
   before a measured miss.
 - **Done when:** Python, Node, and browser produce identical bytes on the
-  conformance corpus, and the Phase 2 go/no-go is recorded.
-- **Blocked by:** nothing for Phase 0.
+  conformance corpus, and the Phase 2 go/no-go is recorded (done).
+- **Blocked by:** no active work; Phase 4 is deferred after the no-go and Phase
+  5 needs a measured need.
 - **Read next:** `PRD_INDEX.md`, `PRD_COMPATIBILITY.md`, `TASKS.md`.
 
 ## Decision summary
@@ -47,15 +49,15 @@ Python; the browser WASM cutover was rejected.
 
 ## Why this exists
 
-The repo currently has three implementations of the same low-level ideas:
+Before Phase 1, the repo had three implementations of the same low-level ideas:
 
 | Layer | Main files | Approx. size |
 | --- | --- | ---: |
 | Python core | `mycelium/db.py`, `mycelium/store/*`, `mycelium/portable*.py` | ~5k lines |
 | Node snapshot + CLI | `integrations/vant/lib/*.js`, `integrations/vant/bin/mycelium-db.js` | ~3.2k lines |
-| Browser codec | `web/js/lane-codec.mjs` | ~425 lines |
+| Browser codec | `web/public/js/lane-codec.mjs` | ~425 lines |
 
-Those layers independently implement D4/E8 encode and decode, packed codes,
+Those layers independently implemented D4/E8 encode and decode, packed codes,
 CRC32, `MYCS3` snapshot headers, `MYCD3` frames, manifests, filters, and lane
 ids.
 
@@ -76,7 +78,7 @@ The risk is not only effort. It is divergence:
 2. Keep Python and Node as first-class, idiomatic surfaces.
 3. Make new storage features land once, with bindings, not twice.
 4. Preserve every existing `MYCS3`, `MYCD3`, key, and receipt.
-5. Keep `pip install mycelium` free of a Rust toolchain.
+5. Keep `pip install mycelium-db` free of a Rust toolchain.
 6. Keep `npm install` free of a native build by default.
 7. Reuse the same core in the browser where it makes sense.
 8. Open a stable path for future languages through WASM or a narrow ABI.
@@ -98,7 +100,8 @@ The risk is not only effort. It is divergence:
 
 ### Python
 
-- Installed with `pip install -e .` today and `pip install mycelium` later.
+- Installed with `pip install mycelium-db`; editable installs use
+  `pip install -e .` for development.
 - Python 3.11+.
 - Base install must not require Rust, Cargo, or a compiler.
 - Native extension must ship as wheels for supported platforms.
@@ -152,7 +155,7 @@ The first core scope is deliberately narrow:
 
 - D4 and E8 encode/decode.
 - Packed D4/E8 codecs.
-- `MYCS3` header, manifest, checksums, and section layout.
+- `MYCS3` and `MYCS4` headers, manifests, checksums, and section layout.
 - `MYCD3` record framing and CRC.
 - Canonical JSON for lane specs and receipt ids where it affects bytes,
   including `SearchSpec` and lane visibility.
@@ -241,7 +244,7 @@ records the mutations each reader rejects and the remaining gaps.
 ### Phase 1 - deduplicate the JavaScript codec
 
 **Status:** complete, 2026-12-10. `shared/codec-core.js` is the single source;
-Node requires it, and `web/dist/js/codec-core.js` is the generated browser copy.
+Node requires it, and `web/public/js/codec-core.js` is the generated browser copy.
 See [ADR-52](DECISIONS.md).
 
 **Goal:** remove the cheapest duplication before adding Rust.
@@ -323,8 +326,7 @@ abi3 `mycelium-db-native` wheel with maturin, installs it, and runs the full
 suite.
 The PyO3 methods use NumPy buffers, and a native squared-L2 scan accelerates
 every index search. Phase 3 acceptance is met on Linux: pure
-Python install, all tests, receipts, shadow mode, and latency budgets. Wheel
-index publishing remains release work. Report: `reports/e1-native-python.md`.
+Python install, all tests, receipts, shadow mode, and latency budgets. Wheels ship in the current release. Report: `reports/e1-native-python.md`.
 
 **Goal:** make Python use the core without breaking the package.
 
@@ -338,7 +340,7 @@ Deliverables:
 
 Acceptance:
 
-- `pip install mycelium` works without Rust;
+- `pip install mycelium-db` works without Rust;
 - all existing Python tests pass;
 - cross-language receipts pass;
 - import time and search latency stay within budget;
@@ -478,11 +480,14 @@ crates are a future option, not a current boundary.
 
 ## Open questions
 
-1. The Node package is a separate, unscoped npm package named `mycelium-db`;
-   `integrations/vant` stays an adapter. Extraction starts at R2.
+1. ~~Which package names and Node boundary?~~ Resolved: `mycelium-db` is the
+   separate unscoped npm package; `integrations/vant` stays an adapter. R2
+   extraction remains open in `PRD_REPO.md`.
 2. What is the browser bundle budget?
 3. Is a pure-Python fallback required forever, or only during migration?
-4. Which platforms must ship Python wheels in the first release?
+4. ~~Which platforms must ship Python wheels in the first release?~~ Resolved:
+   the current release carries Linux x86_64, Linux aarch64, macOS arm64, and
+   Windows x86_64 wheels.
 5. Does Node need full DB semantics, or snapshot read/write plus CLI first?
 6. What performance regression is acceptable for the first shared-core release?
 7. Is a native N-API addon ever worth the distribution cost?
@@ -490,11 +495,9 @@ crates are a future option, not a current boundary.
 
 ## Immediate next actions
 
-1. Write the format spec and conformance harness (Phase 0).
-2. Deduplicate the JS codec (Phase 1).
-3. Open a Rust core spike branch with a strict scope (Phase 2).
-4. Add the phase tasks to `labs/TASKS.md` when work starts.
-5. Record the architecture decision in `labs/DECISIONS.md`.
+No Phase 0-3 action remains. Revisit Phase 4 only after a measured Node miss or
+a bundle-size requirement that JavaScript cannot meet. Phase 5 waits for a
+measured need.
 
 ## Success definition
 
