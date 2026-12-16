@@ -83,7 +83,7 @@ smaller file at the cost of the cold decode.
   validation; skipped when `faiss-cpu` is absent.
 - `tests/test_index_persistence.py`: q8 opt-out snapshot and reopen.
 - `tests/test_stream_scale.py`: graph and batch argument plumbing.
-- Full Python suite: 1,298 passed, 23 warnings in 126.82 s. Docs link check: 0 missing.
+- Full Python suite: 1,334 passed, 23 warnings in 131.13 s. Docs link check: 241 files, 0 missing.
 
 ## Receipts
 
