@@ -1,6 +1,6 @@
 {
   "schema": "mycelium-lane-gate@1",
-  "generated_at": "2026-12-09T02:32:06.208803+00:00",
+  "generated_at": "2026-12-16T12:05:43.197921+00:00",
   "default": "e8.v1.d64.b8.q6.r5",
   "candidate": "e8.v1.d64.b8.q7.r5",
   "gates": {
@@ -12,13 +12,35 @@
     "sharded_portable": true,
     "migration_note": true,
     "real_votes": false,
-    "maintainer_signoff": false
+    "maintainer_decision": true,
+    "maintainer_signoff": true,
+    "community_signoff": false
   },
   "evidence_ready": true,
-  "ready_for_binding": false,
-  "binding": false,
+  "ready_for_binding": true,
+  "binding": true,
   "default_changed": false,
-  "note": "Evidence gates can clear without authorizing a default change. Real votes and sign-off are read from the T52 packet; the T41 panel is a labeled simulation.",
+  "decision": {
+    "authority": "maintainer",
+    "decided_by": "dhaupin",
+    "decided_at": "2026-12-16",
+    "result": "keep-e8.v1.d64.b8.q6.r5",
+    "community_vote": false,
+    "quorum_met": false,
+    "basis": "No four-person real roster exists. I reviewed lane_gate.json, the 20 Newsgroups and digits holdouts, Node conformance, sharded portable parity, and docs/MIGRATION.md. The 7+5 evidence is real but not enough to change the default without a community roster. Keep 6+5 for new collections; aliases and same-owner accounts were not used.",
+    "reviewed_evidence": [
+      "first_corpus",
+      "fixed_corpus_sweep",
+      "gate",
+      "migration",
+      "node_conformance",
+      "promotion_policy",
+      "second_corpus",
+      "simulated_panel"
+    ],
+    "future_community_vote": "Reopen the four-seat packet if four distinct real people join. The roles and quorum rules stay in this file for that future vote."
+  },
+  "note": "Evidence gates can clear without authorizing a default change. A community tally or a maintainer decision is read from the T52 packet; the T41 panel is a labeled simulation.",
   "evidence": {
     "first_corpus": "labs/data/lane_real_report.json",
     "second_corpus": "labs/data/lane_second_corpus.json",

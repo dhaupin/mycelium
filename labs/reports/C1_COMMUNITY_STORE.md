@@ -1,6 +1,6 @@
 # C1 community store receipt
 
-Date: 2026-12-12
+Date: 2026-12-12; snapshot regenerated 2026-12-16 for T225
 Status: shipped
 Command:
 
@@ -13,12 +13,12 @@ node --test tests/community_reader.test.mjs
 
 ## Result
 
-- 25 records in an 8-dimensional compact MyceliumDB.
-- Types: store, role, observer, proposal, ballot, quorum, tally, authority,
-  conflict-of-interest, signoff, evidence, submission, and receipt.
-- Public `MYCS3`: `labs/data/community/community.mycs`, 5,063 bytes.
+- 26 records in an 8-dimensional compact MyceliumDB.
+- Types: store, role, observer, proposal, ballot, decision, quorum, tally,
+  authority, conflict-of-interest, signoff, evidence, submission, and receipt.
+- Public `MYCS3`: `labs/data/community/community.mycs`, 5,859 bytes.
 - Snapshot SHA-256:
-  `0273b15de22124326b45f63c7e7af2b566de2705c908d96e4dee8e221a565cc0`.
+  `6fe088d087e56053c096ab4c05295d963adc3864d1527afa13a4275dca09ef64`.
 - Pointer: `labs/data/community/community.manifest.json`.
 - Receipt: `labs/data/community/community_receipt.json`.
 - Static page: `/community`, reading the pointer and snapshot through

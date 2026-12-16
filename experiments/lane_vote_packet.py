@@ -76,13 +76,15 @@ def structure_errors(packet: dict, root: Path = ROOT) -> list[str]:
         errors.append(f"status must be one of {STATUSES}")
     binding = packet.get("binding")
     if binding is True:
-        if (
-            packet.get("status") != "decided"
-            or not real_votes_ready(packet)
-            or not signoff_ready(packet)
+        if packet.get("status") != "decided":
+            errors.append("binding=true requires decided status")
+        elif not (
+            (real_votes_ready(packet) and signoff_ready(packet))
+            or maintainer_decision_ready(packet)
         ):
             errors.append(
-                "binding=true requires decided status, real votes, and both sign-offs"
+                "binding=true requires a community tally with both sign-offs "
+                "or a maintainer decision with maintainer sign-off"
             )
     elif binding is not False:
         errors.append("binding must be a boolean")
@@ -221,6 +223,23 @@ def structure_errors(packet: dict, root: Path = ROOT) -> list[str]:
     if not isinstance(signoff, dict) or signoff.get("required") is not True:
         errors.append("signoff.required must be true")
 
+    decision = packet.get("decision")
+    if decision is not None:
+        if not isinstance(decision, dict):
+            errors.append("decision must be an object")
+        else:
+            if decision.get("authority") != "maintainer":
+                errors.append("decision.authority must be maintainer")
+            if decision.get("result") not in OPTION_IDS[:2]:
+                errors.append("decision.result must be a keep or promote option")
+            for key in ("decided_by", "decided_at", "basis"):
+                if not isinstance(decision.get(key), str) or not decision[key].strip():
+                    errors.append(f"decision.{key} must be recorded")
+            if decision.get("community_vote") is not False:
+                errors.append("decision.community_vote must be false")
+            if decision.get("quorum_met") is not False:
+                errors.append("decision.quorum_met must be false")
+
     votes = packet.get("votes")
     if not isinstance(votes, list):
         errors.append("votes must be a list")
@@ -238,6 +257,15 @@ def structure_errors(packet: dict, root: Path = ROOT) -> list[str]:
             errors.append("awaiting-votes must keep ballots closed")
         if packet.get("status") == "open" and collection.get("ballots_open") is not True:
             errors.append("open status requires collection.ballots_open=true")
+        if packet.get("status") in ("closed", "decided", "cancelled") and collection.get(
+            "ballots_open"
+        ) is True:
+            errors.append(f"{packet.get('status')} must keep ballots closed")
+
+    if packet.get("status") == "decided" and not (
+        real_votes_ready(packet) or maintainer_decision_ready(packet)
+    ):
+        errors.append("decided status requires a community tally or maintainer decision")
 
     if packet.get("status") == "awaiting-votes":
         if votes:
@@ -356,6 +384,40 @@ def real_votes_ready(packet: dict) -> bool:
     )
 
 
+def maintainer_signoff_ready(packet: dict) -> bool:
+    signoff = packet.get("signoff")
+    if not isinstance(signoff, dict):
+        return False
+    entry = signoff.get("maintainer")
+    return (
+        isinstance(entry, dict)
+        and bool(entry.get("name"))
+        and bool(entry.get("signed_at"))
+    )
+
+
+def maintainer_decision_ready(packet: dict) -> bool:
+    if packet.get("status") != "decided":
+        return False
+    decision = packet.get("decision")
+    if not isinstance(decision, dict):
+        return False
+    if decision.get("authority") != "maintainer":
+        return False
+    if decision.get("result") not in OPTION_IDS[:2]:
+        return False
+    if decision.get("community_vote") is not False:
+        return False
+    if decision.get("quorum_met") is not False:
+        return False
+    if not all(
+        isinstance(decision.get(key), str) and decision[key].strip()
+        for key in ("decided_by", "decided_at", "basis")
+    ):
+        return False
+    return maintainer_signoff_ready(packet)
+
+
 def signoff_ready(packet: dict) -> bool:
     signoff = packet.get("signoff")
     if not isinstance(signoff, dict):
@@ -388,6 +450,7 @@ def main() -> None:
         "votes": len(_votes(packet)),
         "quorum_met": quorum_met(packet),
         "real_votes_ready": real_votes_ready(packet),
+        "maintainer_decision_ready": maintainer_decision_ready(packet),
         "signoff_ready": signoff_ready(packet),
         "binding": packet.get("binding"),
         "default_changed": packet.get("default_changed"),

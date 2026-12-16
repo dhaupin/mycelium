@@ -258,8 +258,71 @@ def tally_packet(packet: dict) -> dict:
     return packet["tally"]
 
 
+def record_maintainer_decision(
+    packet: dict,
+    decided_by: str,
+    result: str,
+    basis: str,
+    *,
+    signed_at: str | None = None,
+) -> dict:
+    """Record a single-maintainer decision when no real roster exists."""
+    if packet.get("status") not in ("awaiting-votes", "open", "closed"):
+        raise CollectionError("a maintainer decision needs an undecided packet")
+    if packet.get("votes"):
+        raise CollectionError("a maintainer decision cannot override recorded ballots")
+    handle = _handle(decided_by)
+    if result not in OPTION_IDS[:2]:
+        raise CollectionError("result must be a keep or promote option")
+    text = basis.strip()
+    if not text:
+        raise CollectionError("basis must record what was reviewed")
+    signed = signed_at or date.today().isoformat()
+    packet["status"] = "decided"
+    packet["binding"] = True
+    packet["default_changed"] = False
+    packet["decision"] = {
+        "authority": "maintainer",
+        "decided_by": handle,
+        "decided_at": signed,
+        "result": result,
+        "community_vote": False,
+        "quorum_met": False,
+        "basis": text,
+        "reviewed_evidence": sorted((packet.get("evidence") or {}).keys()),
+    }
+    signoff = packet.setdefault("signoff", {})
+    signoff["required"] = True
+    signoff["state"] = "maintainer-recorded"
+    signoff["maintainer"] = {
+        "name": handle,
+        "role": "maintainer",
+        "signed_at": signed,
+        "basis": text,
+    }
+    signoff["release_maintainer"] = None
+    signoff["note"] = (
+        "A maintainer decision requires the maintainer sign-off only. "
+        "A community vote requires both maintainer and release-maintainer sign-offs."
+    )
+    collection = packet.setdefault("collection", {})
+    collection["roster_open"] = False
+    collection["ballots_open"] = False
+    collection["closed_at"] = signed
+    collection["note"] = (
+        "No four-person real roster exists. Aliases and same-owner accounts "
+        "were not used; the maintainer decision path is active."
+    )
+    packet["vote_count"] = len(packet.get("votes", []))
+    errors = structure_errors(packet) + vote_errors(packet)
+    if errors:
+        raise CollectionError("; ".join(errors))
+    return packet["decision"]
+
+
 def status(packet: dict) -> dict:
     roster = packet.get("eligibility", {}).get("roster", [])
+    decision = packet.get("decision") if isinstance(packet.get("decision"), dict) else {}
     return {
         "packet": packet.get("packet_id"),
         "status": packet.get("status"),
@@ -275,6 +338,13 @@ def status(packet: dict) -> dict:
         },
         "votes": len(packet.get("votes", [])),
         "quorum_met": quorum_met(packet),
+        "decision": {
+            "authority": decision.get("authority"),
+            "result": decision.get("result"),
+            "community_vote": decision.get("community_vote"),
+        }
+        if decision
+        else None,
         "binding": packet.get("binding"),
         "default_changed": packet.get("default_changed"),
     }
@@ -308,6 +378,12 @@ def main() -> None:
 
     sub.add_parser("tally")
 
+    decide = sub.add_parser("maintainer-decide")
+    decide.add_argument("--decided-by", required=True)
+    decide.add_argument("--result", required=True, choices=OPTION_IDS[:2])
+    decide.add_argument("--basis", required=True)
+    decide.add_argument("--signed-at", default=None)
+
     args = parser.parse_args()
     packet = load(args.packet)
     try:
@@ -340,6 +416,14 @@ def main() -> None:
             )
         elif args.command == "tally":
             tally_packet(packet)
+        elif args.command == "maintainer-decide":
+            record_maintainer_decision(
+                packet,
+                args.decided_by,
+                args.result,
+                args.basis,
+                signed_at=args.signed_at,
+            )
         _save(args.packet, packet)
         print(json.dumps(status(packet), indent=2))
     except CollectionError as error:

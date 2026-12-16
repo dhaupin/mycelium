@@ -93,8 +93,8 @@ Start here:
   canonical parity. `SearchSpec` is not a runtime query planner yet.
 - Promotion dry run: 13 keep / 11 promote, advisory; binding gates are next.
 - Browser lab: 56 lanes, 1-1000 runs; 5 runs in 1.85 s; no upload path.
-- Community store: 25 records in MyceliumDB, public `MYCS3` + pointer +
-  receipt, `/community`; roster and votes empty.
+- Community store: 26 records in MyceliumDB, public `MYCS3` + pointer +
+  receipt, `/community`; roster and votes empty; decision record included.
 - Browser arena: six fixed workloads at 1k/10k/100k/1M, `/bench`, typed 512 MiB
   gate, committed 1k field example.
 - Main-thread tasks through T166 are done. T10 remains an open research fork;

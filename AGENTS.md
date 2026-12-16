@@ -21,7 +21,7 @@ Read first:
 - [labs/LANE_DEFAULT.md](./labs/LANE_DEFAULT.md) - default lane + promotion
 - [docs/SHARDING.md](./docs/SHARDING.md) - local shard contract and limits
 - [docs/PROMOTION.md](./docs/PROMOTION.md) - lane promotion and T41 dry run
-- [docs/VOTES.md](./docs/VOTES.md) - real-vote packet, COI, quorum, authority
+- [docs/VOTES.md](./docs/VOTES.md) - decision packet, maintainer path, COI, quorum, authority
 - [docs/MIGRATION.md](./docs/MIGRATION.md) - lane migration and rollback
 - [docs/BROWSER_COMPUTE.md](./docs/BROWSER_COMPUTE.md) - opt-in browser compute contract
 - [docs/FORMAT.md](./docs/FORMAT.md) - shared byte formats: `MYCS3`, `MYCD3`, packed codes, checksums
@@ -314,7 +314,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     picked up without asking a design question, fix the PRD first. Use
     `labs/PRD_TEMPLATE.md` for new PRDs.
 
-## Current notes (2026-12-14)
+## Current notes (2026-12-16)
 
 - Pre-release hardening: `pyo3` 0.29.3 and `numpy` 0.29.0 clear
   RUSTSEC-2026-0176; PyO3 calls use `py.detach`. SQL `LIKE` uses a wildcard
@@ -463,17 +463,18 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   the library crate remains `mycelium_core`. PyPI `mycelium-core` belongs to
   `giskard09` and is not ours; crates.io `mycelium-core` is taken by an
   unrelated 2019 crate.
-- Next product work: open T42/T52 collection on the C1 store. The release is
-  tagged and live; the bootstrap upload stays untagged and its registry READMEs
-  are frozen snapshots. The `mode: dry-run` lane and non-tag publish lane are green. C1 now
-  writes roster, proposals, ballots, and receipts to MyceliumDB and exports a
-  read-only `MYCS3` snapshot for `/community`. The roster and votes are still
-  empty, no real ballots exist, and `binding` is false. The lane leaderboard is
-  live at `/lanes`; submissions are data-only through
-  `experiments/lane_submit.py`. The native PyO3 bridge, Linux x86_64,
-  Linux aarch64, macOS arm64, and Windows x86_64 wheel builds, base-E8 JS/WASM
-  decoding, and the PyPI OIDC release workflow are in place. The current release
-  carries all four native wheels.
+- Next product work: the durable-host 24-hour soak. The release is tagged and
+  live; the bootstrap upload stays untagged and its registry READMEs are frozen
+  snapshots. The `mode: dry-run` lane and non-tag publish lane are green. C1 now
+  writes roster, proposals, ballots, receipts, and the lane decision to
+  MyceliumDB and exports a read-only `MYCS3` snapshot for `/community` (26
+  records). T42/T52 is `decided` by a single-maintainer decision to keep 6+5;
+  `binding` is true for that decision, `community_vote` is false, and no roster
+  or ballot exists. The lane leaderboard is live at `/lanes`; submissions are
+  data-only through `experiments/lane_submit.py`. The native PyO3 bridge, Linux
+  x86_64, Linux aarch64, macOS arm64, and Windows x86_64 wheel builds, base-E8
+  JS/WASM decoding, and the PyPI OIDC release workflow are in place. The current
+  release carries all four native wheels.
 - Site discovery: `robots.txt` points at `sitemap.xml` (27 URLs) on the
   canonical host. Google Search Console submission is still manual.
 - Lane visibility is lane-level, not codec-level. `LaneSpec` carries codec +
@@ -530,11 +531,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - Current suite: 1255 Python with the native wheel, 249 Node, 29 sidecar; conformance
   123/123; CI green with the native-wheel, npm-pack, and python-wheel smoke
   jobs.
-- C1: `experiments/community_store.py` writes 25 records to MyceliumDB and
+- C1: `experiments/community_store.py` writes 26 records to MyceliumDB and
   exports `labs/data/community/community.mycs` with a pointer and receipt.
   `web/src/pages/Community.jsx` reads it through
   `web/public/js/community-reader.mjs`; stale pointers, tampered bytes, and
-  non-public lanes fail closed. Roster and vote records are empty on purpose.
+  non-public lanes fail closed. Roster and vote records are empty on purpose;
+  the decision record carries the T225 maintainer decision.
 - B1: `web/src/pages/Bench.jsx` runs six fixed workloads at 1k/10k/100k/1M
   rows in `web/public/js/bench-worker.mjs`. Results are `field`, include
   p50/p95/p99 and QPS, and the 1M tier fails closed above a 512 MiB estimate
@@ -730,12 +732,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   (`manifest_sha256`); local `--disabled` and edge `LANE_GRID_ENABLED=false`
   stop writes with `503`. Production receipt store is live; the T44h production
   kill-switch drill passes.
-- T42/T52: evidence gates are clear and C1 now supplies the MyceliumDB store,
-  but real votes and a real roster are still not collected. Opening collection
-  is an explicit decision. The default remains 6+5.
+- T42/T52: evidence gates are clear and C1 supplies the MyceliumDB store. The
+  maintainer recorded a single-authority decision to keep 6+5 on 2026-12-16;
+  `binding` is true for that decision, `community_vote` is false, and no roster
+  or ballot exists. Issue #119 remains the future four-seat path.
 - T50/T51: read-only shared readers use a read-only sidecar lock and never
-  repair a torn WAL; Vant rejects mixed-lane portable shards. T52: real-vote
-  packet is awaiting a real roster; default remains 6+5.
+  repair a torn WAL; Vant rejects mixed-lane portable shards. T52: decision
+  packet is decided by maintainer; default remains 6+5.
 - [Coreforge](https://github.com/dhaupin/coreforge) is pinned at 1.8.1
   (T215). It is the React site shell and Jekyll docs rig; it explicitly has no
   server layer. 1.7.0 moved the shell CLI reference to `shell-cli/`, added
@@ -1715,13 +1718,20 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   delete, and `PRAGMA foreign_key_check`; `tests/test_sqlite_foreign_keys.py`
   pins fork inheritance. The D1 receipt is now 16/16. Report:
   `labs/reports/T210_D1_HTTP_FK.md`.
-- T224: T42/T52 roster collection is open at
+- T224: T42/T52 roster collection opened at
   https://github.com/dhaupin/mycelium/issues/119. The packet allows a partial
   roster while `status=awaiting-votes`; ballots are refused until all four seats
   are filled and `experiments.lane_vote_collect open` fixes the roster. The
   collection tool writes only explicit roster entries and ballots, never
-  invented voters. `labs/data/lane_vote_packet.json` stays `binding=false` and
-  `default_changed=false`. Tests: `tests/test_lane_vote_collect.py` (7).
+  invented voters.
+- T225: T224 was superseded by a single-maintainer decision. No four distinct
+  real people exist, so `labs/data/lane_vote_packet.json` is `status=decided`,
+  `binding=true` for `decision.authority=maintainer`, `community_vote=false`,
+  `quorum_met=false`, and `default_changed=false`. The decision keeps
+  `e8.v1.d64.b8.q6.r5` (6+5). `record_maintainer_decision()` and the
+  `maintainer-decide` CLI refuse to override recorded ballots. Aliases and
+  same-owner accounts are not a roster. Tests: `tests/test_lane_vote_collect.py`
+  (9), `tests/test_lane_vote_packet.py`, `tests/test_lane_promotion_gate.py`.
 - PR #117 is merged: release tasks are T217-T219 and SQL tasks are T220-T223.
   `publish.yml` supports `mode: dry-run` and `mode: verify-only`; the release
   lane gate passes. The browser lab is in the main nav (`/lab`).

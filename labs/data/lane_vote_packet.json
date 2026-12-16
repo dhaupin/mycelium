@@ -2,15 +2,15 @@
   "schema": "mycelium-lane-vote-packet@1",
   "packet_id": "t52-lane-default-e8-6-5-to-7-5",
   "created": "2026-12-09",
-  "status": "awaiting-votes",
+  "status": "decided",
   "status_values": {
     "awaiting-votes": "Roster collection is open; ballots are closed. No roster or ballots are invented.",
     "open": "Roster fixed and conflict-of-interest declarations filed; ballots may be cast.",
     "closed": "No further ballots; the tally is computed from the recorded votes.",
-    "decided": "Tally published and required sign-offs recorded. Still not a release.",
+    "decided": "Decision recorded by a community tally or a maintainer decision. Still not a release.",
     "cancelled": "Packet withdrawn; no decision."
   },
-  "binding": false,
+  "binding": true,
   "default_changed": false,
   "proposal": {
     "id": "lane-default-e8-6-5-to-7-5",
@@ -142,14 +142,14 @@
   },
   "eligibility": {
     "roster": [],
-    "roster_status": "collecting",
+    "roster_status": "not-collected",
     "seats_per_role": 1,
     "one_person_one_seat": true,
     "one_ballot_per_voter": true,
     "how_to_join": "Open a pull request to staging that adds one {voter_id, role, coi} entry to `roster` before status=open. A maintainer checks that the handle is a real person, the role is declared, and no seat is double-filled.",
     "roster_fixed_at": "open",
     "synthetic_voters": false,
-    "note": "Roster collection is open. An empty or partial roster cannot meet quorum; this packet contains no names, aliases, or generated voters."
+    "note": "No real four-person roster exists. No names, aliases, or same-owner accounts were used. The maintainer decision path is active; the four-seat community vote remains available for a future packet."
   },
   "quorum": {
     "rule": "Quorum is met when at least 75% of the fixed roster casts a non-abstaining ballot and every voting role has at least one non-abstaining ballot.",
@@ -197,16 +197,15 @@
       "blocking_objection": "any voter may file one; it stops promotion even if the count passes, until resolved or withdrawn in a new packet",
       "invalid_ballots": "excluded from counts and quorum; listed in notes",
       "recount": "the recorded votes are the record; a changed vote is a new entry that marks the first as superseded"
-    }
+    },
+    "note": "No community ballot was opened. The maintainer decision is in `decision`."
   },
   "authority": {
-    "current": "advisory; no default change",
+    "current": "maintainer decision; default unchanged",
     "binding_requires": [
-      "status=closed with a published tally and quorum met",
+      "either status=closed with a published community tally and quorum met, or status=decided with a maintainer decision and maintainer sign-off",
       "no invalid ballots and no unresolved blocking objection",
       "every evidence gate true in labs/data/lane_gate.json",
-      "release-maintainer sign-off recorded in `signoff`",
-      "maintainer sign-off recorded in `signoff`",
       "a release that updates CHANGELOG.md, labs/LANE_DEFAULT.md, labs/data/lane_default.json, and the default codec constant"
     ],
     "who_can_mark_binding": [
@@ -218,14 +217,21 @@
       "rewrite an existing collection",
       "treat the T41 simulated panel as real votes",
       "treat a comment or reaction as a ballot",
+      "treat aliases or same-owner accounts as a real roster",
+      "claim community quorum from a maintainer decision",
       "bypass a release"
     ],
     "simulation_is_not_a_vote": "labs/data/lane_promotion_vote.json is a labeled simulation and carries no authority."
   },
   "signoff": {
     "required": true,
-    "state": "missing",
-    "maintainer": null,
+    "state": "maintainer-recorded",
+    "maintainer": {
+      "name": "dhaupin",
+      "role": "maintainer",
+      "signed_at": "2026-12-16",
+      "basis": "Reviewed lane_gate.json, docs/MIGRATION.md, and the 6+5 vs 7+5 evidence; kept the 6+5 default."
+    },
     "release_maintainer": null,
     "format": {
       "name": "<public handle>",
@@ -233,7 +239,7 @@
       "signed_at": "<YYYY-MM-DD>",
       "basis": "<what was reviewed>"
     },
-    "note": "Sign-off is recorded only after the ballot closes and the tally is public. A sign-off is not a vote and does not replace quorum."
+    "note": "A maintainer decision requires the maintainer sign-off only. A community vote requires both maintainer and release-maintainer sign-offs."
   },
   "votes": [],
   "vote_count": 0,
@@ -249,28 +255,48 @@
   },
   "reproduce": [
     "python -m experiments.lane_vote_packet --validate",
+    "python -m experiments.lane_vote_collect status",
     "python -m experiments.lane_promotion_gate",
-    "python -m pytest -q tests/test_lane_vote_packet.py"
+    "python -m pytest -q tests/test_lane_vote_packet.py tests/test_lane_vote_collect.py tests/test_lane_promotion_gate.py"
   ],
   "notes": [
-    "Roster collection is open at https://github.com/dhaupin/mycelium/issues/119. No ballots have been cast and no voters are named yet.",
-    "C1 shipped; the ADR-53 pause is cleared. The roster is still empty, so quorum cannot be met.",
-    "T42c cleared the evidence gates; a real roster, real ballots, and sign-off are the open gates.",
+    "The maintainer recorded a single-authority decision to keep 6+5 on 2026-12-16. No community ballot was opened.",
+    "No four-person real roster exists. Aliases and same-owner accounts were not used; binding is true for the maintainer decision, not for a community vote.",
+    "The 7+5 evidence gates pass, but the default is unchanged and no migration is authorized.",
     "The T41 panel was synthetic; it is calibration, not a mandate.",
-    "This packet does not change the default and does not authorize a migration."
+    "A future packet can reopen the four-seat community vote if four distinct real people join."
   ],
   "next_actions": [
-    "Collect one real nominee per role at https://github.com/dhaupin/mycelium/issues/119.",
-    "Add each confirmed nominee to eligibility.roster with a COI declaration, then run `python -m experiments.lane_vote_collect open`.",
-    "Collect ballots through pull requests or the collection tool, then close and publish the tally.",
-    "Record maintainer and release-maintainer sign-off only after the tally is public.",
+    "Keep 6+5 for new collections; do not rewrite existing collections.",
+    "If four distinct real people join, reopen issue #119 and run a fresh community vote with this packet contract.",
     "Only a release may change the default, after every gate passes."
   ],
   "collection": {
-    "roster_open": true,
+    "roster_open": false,
     "ballots_open": false,
     "opened": "2026-12-16",
+    "closed_at": "2026-12-16",
     "nomination_url": "https://github.com/dhaupin/mycelium/issues/119",
-    "note": "Nominate one real person per role in issue #119 or by pull request. The roster is fixed and ballots open only after all four seats are filled."
+    "note": "No four-person real roster exists. Roster collection is paused; ballots were never opened. Issue #119 remains the future recruitment path."
+  },
+  "decision": {
+    "authority": "maintainer",
+    "decided_by": "dhaupin",
+    "decided_at": "2026-12-16",
+    "result": "keep-e8.v1.d64.b8.q6.r5",
+    "community_vote": false,
+    "quorum_met": false,
+    "basis": "No four-person real roster exists. I reviewed lane_gate.json, the 20 Newsgroups and digits holdouts, Node conformance, sharded portable parity, and docs/MIGRATION.md. The 7+5 evidence is real but not enough to change the default without a community roster. Keep 6+5 for new collections; aliases and same-owner accounts were not used.",
+    "reviewed_evidence": [
+      "first_corpus",
+      "fixed_corpus_sweep",
+      "gate",
+      "migration",
+      "node_conformance",
+      "promotion_policy",
+      "second_corpus",
+      "simulated_panel"
+    ],
+    "future_community_vote": "Reopen the four-seat packet if four distinct real people join. The roles and quorum rules stay in this file for that future vote."
   }
 }

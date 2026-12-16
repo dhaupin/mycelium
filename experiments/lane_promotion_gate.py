@@ -12,6 +12,8 @@ from pathlib import Path
 
 from experiments.lane_vote_packet import (
     load as load_vote_packet,
+    maintainer_decision_ready,
+    maintainer_signoff_ready,
     real_votes_ready,
     signoff_ready,
 )
@@ -55,7 +57,9 @@ def evaluate(root: Path = ROOT) -> dict:
         "migration_note": migration.exists()
         and "not authorized" in migration.read_text(encoding="utf-8").lower(),
         "real_votes": real_votes_ready(packet),
-        "maintainer_signoff": signoff_ready(packet),
+        "maintainer_decision": maintainer_decision_ready(packet),
+        "maintainer_signoff": maintainer_signoff_ready(packet),
+        "community_signoff": signoff_ready(packet),
     }
     evidence_ready = all(
         gates[name]
@@ -69,6 +73,7 @@ def evaluate(root: Path = ROOT) -> dict:
             "migration_note",
         )
     )
+    decision_ready = gates["real_votes"] or gates["maintainer_decision"]
     return {
         "schema": "mycelium-lane-gate@1",
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -77,14 +82,15 @@ def evaluate(root: Path = ROOT) -> dict:
         "gates": gates,
         "evidence_ready": evidence_ready,
         "ready_for_binding": evidence_ready
-        and gates["real_votes"]
+        and decision_ready
         and gates["maintainer_signoff"],
-        "binding": False,
-        "default_changed": False,
+        "binding": bool(packet.get("binding")),
+        "default_changed": bool(packet.get("default_changed")),
+        "decision": packet.get("decision"),
         "note": (
             "Evidence gates can clear without authorizing a default change. "
-            "Real votes and sign-off are read from the T52 packet; the T41 "
-            "panel is a labeled simulation."
+            "A community tally or a maintainer decision is read from the T52 "
+            "packet; the T41 panel is a labeled simulation."
         ),
         "evidence": {
             "first_corpus": "labs/data/lane_real_report.json",

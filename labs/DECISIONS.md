@@ -687,9 +687,10 @@ arbitrary code, and no writable edge. The first slice is local/embedded; server
 and site modes come later. If MyceliumDB cannot serve the slice, record the gap
 and fix the engine rather than adding a side store.
 
-Status: C1 shipped on 2026-12-12, so the pause is cleared. Roster collection is
-open at https://github.com/dhaupin/mycelium/issues/119; ballots stay closed
-until all four seats are filled and the roster is fixed.
+Status: C1 shipped on 2026-12-12, so the pause is cleared. T225 recorded a
+single-maintainer decision on 2026-12-16; see ADR-63. No four-person roster was
+filled, no ballot was opened, and issue #119 remains the future recruitment
+path.
 
 ## ADR-54 - Lane visibility is lane-level and release is per export
 
@@ -985,3 +986,38 @@ users; that is acceptable because the storage key is hidden. `rowid` displays
 the first primary-key component for a composite key. Self-referential
 `ON UPDATE` actions still fail closed. `INSERT OR REPLACE` still does not run
 parent-side delete actions for the replaced row.
+
+## ADR-63 - A maintainer decision is valid when no real roster exists
+
+Date: 2026-12-16
+Status: accepted
+
+Context: T42/T52 defined a four-seat community vote for the 7+5 default. The
+project has one maintainer and no four distinct real voters. Filling seats with
+aliases, same-owner accounts, or generated voters would make the tally look like
+community consent when it is not.
+
+Decision:
+
+1. The packet has two decision paths: a community vote with a fixed real roster,
+   or a single-maintainer decision with `decision.authority: maintainer`.
+2. A maintainer decision sets `status: decided`, `binding: true`,
+   `community_vote: false`, and `quorum_met: false`. It requires the maintainer
+   sign-off and the evidence gates; it does not require ballots or a roster.
+3. The maintainer decision of 2026-12-16 keeps `e8.v1.d64.b8.q6.r5` (6+5).
+   `default_changed` stays false. The 7+5 evidence remains a proposal.
+4. `record_maintainer_decision()` and `lane_vote_collect maintainer-decide`
+   refuse to override recorded ballots. Aliases, shared accounts, and
+   same-owner accounts are not a roster.
+5. A future packet may reopen the four-seat community vote if four distinct real
+   people join. The community rules stay in the packet, but the maintainer
+   decision must never be described as a community vote.
+
+Why: the alternative is either a fake quorum or an indefinite block. A labeled
+maintainer decision is honest about who decided, preserves the evidence, and
+keeps the community path available.
+
+Consequences: `binding` now means "the recorded decision is authoritative", not
+"a community vote passed". Readers must check `decision.authority` and
+`community_vote`. The site and docs must say "maintainer decision" and must not
+claim community support.

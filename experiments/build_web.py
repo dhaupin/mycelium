@@ -1899,11 +1899,14 @@ try {
   const store = (byType.get('store') || [])[0] || { data: {} };
   const recordCount = records.length;
   const binding = store.data.binding ? 'true' : 'false';
+  const decision = store.data.decision || {};
   state.textContent = `Verified ${result.sha256.slice(0, 16)}… · ${result.lane_visibility}`;
   cards.replaceChildren(
     card(String(recordCount), 'records'),
     card(String(store.data.status || 'unknown'), 'status'),
     card(binding, 'binding'),
+    card(String(decision.authority || 'none'), 'authority'),
+    card(String(decision.result || 'none'), 'decision'),
     card(String(result.bytes), 'snapshot bytes'),
   );
   const proposalRecord = (byType.get('proposal') || [])[0];

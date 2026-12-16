@@ -1,30 +1,47 @@
 ---
 permalink: votes
 layout: default
-title: "Lane vote packet"
-description: "The real-vote packet for the 7+5 lane proposal, with roster, conflict-of-interest, quorum, and authority rules."
+title: "Lane decision packet"
+description: "The T52 lane-default decision: a maintainer decision for 6+5, with the four-seat community vote reserved for a future packet."
 ---
 
-# Lane vote packet
+# Lane decision packet
 
-This is the real-vote packet for the 7+5 lane proposal. It defines who may vote,
-what they are voting on, how a ballot is cast, how conflicts of interest are
-declared, and when a result could bind.
+This packet records the decision on the 7+5 lane proposal. It defines who may
+vote, what they are voting on, how a ballot is cast, how conflicts of interest
+are declared, and when a result could bind.
 
-**Status: `awaiting-votes`; roster collection open, ballots closed.** No
-roster entries, no ballots, no sign-off. Nominate one real person per role in
-[issue #119](https://github.com/dhaupin/mycelium/issues/119). The default
-remains `e8.v1.d64.b8.q6.r5` (6+5). Machine-readable packet:
-`labs/data/lane_vote_packet.json`.
+**Status: `decided` by maintainer decision; default unchanged.** The maintainer
+recorded a single-authority decision to keep `e8.v1.d64.b8.q6.r5` (6+5) on
+2026-12-16. `binding` is `true` for that decision. It does **not** mean a
+community vote passed: `community_vote` is `false`, `quorum_met` is `false`,
+the roster is empty, and ballots were never opened.
 
-**C1 shipped; roster collection is open.** The community layer now stores
-roster, proposals, ballots, and receipts in MyceliumDB and exports a read-only
-`MYCS3` snapshot for the site. Ballots open only after all four seats are filled
-and the roster is fixed. No vote is solicited before that point.
+The project does not have four distinct real voters. Aliases, same-owner
+accounts, and generated voters were not used. The four-seat community vote
+remains defined below for a future packet if four real people join. Machine
+readable packet: `labs/data/lane_vote_packet.json`.
 
 The T41 role panel was a **simulation**. It is calibration for this packet, not
 community input, and it carries no authority. See
 [PROMOTION.md](/mycelium/promotion).
+
+## Current decision
+
+| item | value |
+| --- | --- |
+| authority | `maintainer` |
+| decided by | `dhaupin` |
+| decided at | `2026-12-16` |
+| result | `keep-e8.v1.d64.b8.q6.r5` |
+| community vote | `false` |
+| quorum met | `false` |
+| default changed | `false` |
+
+The basis is recorded in the packet. In short: the 7+5 evidence gates pass, but
+a default change still needs a real community roster or an explicit maintainer
+decision. The maintainer kept 6+5 for new collections and did not authorize a
+migration.
 
 ## What is being decided
 
@@ -38,10 +55,15 @@ community input, and it carries no authority. See
 | MSE | 5.13e-06 to 1.24e-06 on the first holdout |
 | migration | [MIGRATION.md](/mycelium/migration), not authorized |
 
-This packet asks whether 7+5 should become the default for **new** collections
-in a future release. It does not rewrite an existing collection.
+The decision keeps 6+5. The 7+5 proposal remains evidence, not a default.
 
-## The four voting roles
+## Future community vote
+
+A future packet may reopen the four-seat vote if four distinct real people join.
+The roles, ballot, conflict-of-interest rules, and quorum below stay in the
+packet for that future vote. A future packet may rename the `hobbyist` seat to
+`application-developer` before the ballot opens; that is a packet change made
+before the roster is fixed, not a mid-vote change.
 
 Each role holds one seat and one ballot. A ballot answers that role's question,
 not a general popularity question.
@@ -55,13 +77,11 @@ not a general popularity question.
 
 `agent-developer` and `community-reviewer` appear in the T41 simulation but are
 **observers** here: no seat, no ballot weight. Public comments are welcome and
-are not ballots. If the project later decides those roles need seats, that is a
-packet change made before the ballot opens, not a mid-vote expansion.
+are not ballots.
 
-## Roster and eligibility
+### Roster and eligibility
 
-The roster is **empty as collection opens**. There are no names, aliases, or
-generated voters in this packet. Nominate at
+A future roster starts empty. Nominate at
 [issue #119](https://github.com/dhaupin/mycelium/issues/119), or add a confirmed
 entry with `python -m experiments.lane_vote_collect roster-add`.
 
@@ -74,8 +94,10 @@ entry with `python -m experiments.lane_vote_collect roster-add`.
 - The roster is fixed at `open`. Late additions do not count for this ballot.
 - The roster (minus pre-declared recusals) is the quorum denominator. An empty
   roster cannot meet quorum.
+- Aliases, shared accounts, and accounts controlled by the same person are not
+  a roster.
 
-## Ballot
+### Ballot
 
 | choice | effect |
 | --- | --- |
@@ -110,7 +132,7 @@ A `reason` that only restates a metric is not an answer to the role question.
 The point of the split is to surface the byte, migration, and accuracy
 tradeoffs separately.
 
-## Conflict of interest
+### Conflict of interest
 
 The declaration is mandatory and is made before the vote.
 
@@ -137,7 +159,7 @@ Rules:
    a re-tally.
 5. A false declaration voids the ballot and is recorded in the packet notes.
 
-## Quorum and tally
+### Quorum and tally
 
 Quorum is met when:
 
@@ -160,15 +182,11 @@ The tally follows these rules:
 - The recorded votes are the record. A changed vote is a new entry that marks
   the first as superseded; it is not a silent edit.
 
-The packet records `tally.state: "not-tallied"` until the ballot closes. A
-published tally must match the recorded votes and the fixed roster.
-
 ## Authority boundary
 
-This packet is **advisory** today. `binding` is `false` and `default_changed` is
-`false`.
+There are two valid decision paths:
 
-A binding promotion requires all of:
+**Community vote**
 
 1. `status: closed` with a published tally and quorum met;
 2. no invalid ballots and no unresolved blocking objection;
@@ -178,12 +196,19 @@ A binding promotion requires all of:
 6. a release that updates `CHANGELOG.md`, `labs/LANE_DEFAULT.md`,
    `labs/data/lane_default.json`, and the default codec constant.
 
-Only the maintainer and release maintainer may mark a packet binding, and only
-after the tally is public. Sign-off is not a vote and does not replace quorum.
+**Maintainer decision**
 
-This packet cannot change the default, rewrite an existing collection, treat the
-T41 simulation as real votes, treat a comment or reaction as a ballot, or skip
-a release.
+1. `status: decided` with `decision.authority: maintainer`;
+2. `decision.community_vote: false` and `decision.quorum_met: false`;
+3. maintainer sign-off recorded in `signoff`;
+4. every evidence gate true in `labs/data/lane_gate.json`;
+5. a release that updates the default artifacts if the result changes the
+   default.
+
+A maintainer decision is not a community vote and must not be described as one.
+It cannot use aliases or same-owner accounts as a roster, cannot claim quorum,
+and cannot skip a release. `default_changed` stays `false` until a release
+actually changes the default.
 
 ## Evidence
 
@@ -200,7 +225,7 @@ a release.
 
 The digits result is image-pixel modality, not text. A raw-pixel sensitivity
 run measured only +0.02 recall points, so the +0.60 result is
-preprocessing-sensitive. Voters should read that as evidence, not as a promise.
+preprocessing-sensitive. The evidence is recorded, not promoted.
 
 ## Validate and reproduce
 
@@ -208,18 +233,27 @@ preprocessing-sensitive. Voters should read that as evidence, not as a promise.
 python -m experiments.lane_vote_packet --validate
 python -m experiments.lane_vote_collect status
 python -m experiments.lane_promotion_gate
-python -m pytest -q tests/test_lane_vote_packet.py tests/test_lane_vote_collect.py
+python -m pytest -q tests/test_lane_vote_packet.py tests/test_lane_vote_collect.py tests/test_lane_promotion_gate.py
 ```
 
 The validator checks the packet structure, ballot fields, roster rules, and
 evidence paths. It does not cast, generate, or infer votes.
 
+To record a future maintainer decision:
+
+```bash
+python -m experiments.lane_vote_collect maintainer-decide \
+  --decided-by dhaupin \
+  --result keep-e8.v1.d64.b8.q6.r5 \
+  --basis "what was reviewed and why"
+```
+
 ## What is missing
 
-- A real named roster with conflict-of-interest declarations.
+- A real four-person roster with conflict-of-interest declarations, if the
+  community vote is reopened.
 - Real ballots from those voters.
-- A published tally.
-- Maintainer and release-maintainer sign-off.
-- The release itself.
+- A published community tally.
 
-Until then, 6+5 stays the default and the 7+5 evidence remains a proposal.
+None of those are required for the recorded maintainer decision. They are
+required before anyone may claim community consent. The default remains 6+5.

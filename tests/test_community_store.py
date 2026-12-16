@@ -31,7 +31,8 @@ def test_records_cover_the_contract_and_do_not_invent_voters():
     records, metadata = build_records(ROOT)
     keys = [f"{record['type']}/{record['id']}" for record in records]
     assert len(keys) == len(set(keys)) == metadata["record_count"]
-    assert {"proposal", "role", "ballot", "signoff", "submission", "receipt"} <= set(metadata["types"])
+    assert {"proposal", "role", "ballot", "decision", "signoff", "submission", "receipt"} <= set(metadata["types"])
+    assert [record for record in records if record["type"] == "decision"][0]["data"]["authority"] == "maintainer"
     assert not [record for record in records if record["type"] in {"roster", "vote"}]
     synthetic = [record for record in records if record["synthetic"]]
     assert synthetic

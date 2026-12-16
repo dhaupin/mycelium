@@ -9,17 +9,53 @@ from experiments.lane_vote_collect import (
     add_ballot,
     add_roster,
     open_packet,
+    record_maintainer_decision,
     status,
     tally_packet,
 )
-from experiments.lane_vote_packet import ROLE_IDS, load, structure_errors, vote_errors
+from experiments.lane_vote_packet import (
+    ROLE_IDS,
+    load,
+    maintainer_decision_ready,
+    real_votes_ready,
+    signoff_ready,
+    structure_errors,
+    vote_errors,
+)
 
 KEEP = "keep-e8.v1.d64.b8.q6.r5"
 PROMOTE = "promote-e8.v1.d64.b8.q7.r5"
 
 
 def _packet():
-    return deepcopy(load())
+    packet = deepcopy(load())
+    packet["status"] = "awaiting-votes"
+    packet["binding"] = False
+    packet["default_changed"] = False
+    packet.pop("decision", None)
+    packet["votes"] = []
+    packet["vote_count"] = 0
+    packet["eligibility"]["roster"] = []
+    packet["eligibility"]["roster_status"] = "collecting"
+    packet["collection"] = {
+        "roster_open": True,
+        "ballots_open": False,
+        "opened": "2026-12-16",
+        "nomination_url": "https://github.com/dhaupin/mycelium/issues/119",
+    }
+    packet["signoff"] = {
+        **packet["signoff"],
+        "state": "missing",
+        "maintainer": None,
+        "release_maintainer": None,
+    }
+    packet["tally"] = {
+        **packet["tally"],
+        "state": "not-tallied",
+        "quorum_met": False,
+        "result": None,
+    }
+    return packet
 
 
 def _fill(packet):
@@ -131,3 +167,45 @@ def test_recusal_is_recorded_as_abstain():
     )
     assert packet["votes"][0]["coi"]["recusal"] is True
     assert vote_errors(packet) == []
+
+
+def test_maintainer_decision_records_without_a_roster():
+    packet = _packet()
+    decision = record_maintainer_decision(
+        packet,
+        "dhaupin",
+        KEEP,
+        "No four-person real roster exists; keep the default.",
+        signed_at="2026-12-16",
+    )
+    assert decision["authority"] == "maintainer"
+    assert decision["result"] == KEEP
+    assert packet["status"] == "decided"
+    assert packet["binding"] is True
+    assert packet["default_changed"] is False
+    assert packet["collection"]["roster_open"] is False
+    assert packet["collection"]["ballots_open"] is False
+    assert maintainer_decision_ready(packet) is True
+    assert real_votes_ready(packet) is False
+    assert signoff_ready(packet) is False
+    assert structure_errors(packet) == []
+
+
+def test_maintainer_decision_cannot_override_ballots():
+    packet = _fill(_packet())
+    open_packet(packet)
+    add_ballot(
+        packet,
+        "hobbyist-voter",
+        KEEP,
+        0.8,
+        "The extra bytes are not worth a default change.",
+        coi_detail="none",
+    )
+    with pytest.raises(CollectionError, match="cannot override"):
+        record_maintainer_decision(
+            packet,
+            "dhaupin",
+            KEEP,
+            "Do not override recorded ballots.",
+        )
