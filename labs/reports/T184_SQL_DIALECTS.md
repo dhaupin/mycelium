@@ -95,8 +95,10 @@ python -m experiments.sql_corpus
 - The wire is PostgreSQL v3. A MySQL client cannot connect.
 - Error codes remain the shared PostgreSQL-style SQLSTATEs. For example an
   unknown column is `42703`, not MySQL's `42S22`.
-- `ON DUPLICATE KEY UPDATE`, `REPLACE`, `INSERT ... SELECT`, MySQL-specific
-  vector functions, and MySQL type coercion are not implemented.
+- At T184, `ON DUPLICATE KEY UPDATE`, `REPLACE`, `INSERT ... SELECT`,
+  MySQL-specific vector functions, and MySQL type coercion were not
+  implemented; T197 adds the upserts and `INSERT IGNORE`, and T230 adds
+  `INSERT ... SELECT` and views.
 - ANSI double-quoted identifiers are accepted, but MySQL's default
   double-quoted-string mode is not.
 - `SHOW TABLES` lists the local catalog; it is not a MySQL metadata protocol.
@@ -110,4 +112,7 @@ Pick the next C7 door and add its corpus first:
 2. the separate MySQL wire protocol, with authentication, prepared statements,
    type mapping, and its own conformance gate.
 
-The durable-host 24-hour soak remains the next product gate.
+> **Update 2026-12-16:** the MySQL wire protocol landed in T186 and hardened
+> in T187; the SQLite/D1 corpus lane runs SQ0-SQ22, T221 expands the MySQL
+> grammar corpus, and T230 closes shared SQL gaps. The 24-hour soak gate is
+> T228 (in progress). See `docs/SQL.md`.

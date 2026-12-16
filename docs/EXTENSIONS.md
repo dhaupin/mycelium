@@ -72,7 +72,7 @@ mycelium_ext/
     sql/                 # built-in pgwire, MySQL wire, D1, runner
   srv/
     contract.py          # SrvFunction, SrvRegistry, typed validation
-    efi.py               # built-in echo, l2_topk, store_stats, count
+    efi.py               # built-in echo, l2_topk; store_stats and count when a backend is attached
 schemas/
   adapter.schema.json
   connector.schema.json

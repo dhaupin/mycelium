@@ -40,8 +40,8 @@ Issue #119 stays open as the recruitment path if four distinct real people join.
 - `labs/reports/vant_shard_75_parity.json`
 - `docs/MIGRATION.md`
 
-The 7+5 evidence gates pass, but a default change still needs a release. The
-release has not happened.
+The 7+5 evidence gates pass, but a default change still needs a release; no
+release changes the default lane.
 
 ## Tooling
 

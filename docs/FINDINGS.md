@@ -616,9 +616,11 @@ S5's first slice runs 11 fault scenarios, 600 deterministic fuzz cases, and a
 `verify()` failing closed until `acknowledge_repair()`, truncated and
 bit-flipped snapshots, MYCS3 truncation/checksum, MYCS4 section CRC, an injected
 atomic-replace failure, a second writer, stale-WAL restore, and corrupt restore.
-Fuzz rejects 200/200 MYCS3 and 199/200 MYCS4 cases with no non-`ValueError`
-outcome; the one accepted MYCS4 mutation lands in unchecksummed reserved header
-padding. The WAL was the negative result at the time: 200/200 mutated `MYCW1` logs
+The first slice rejected 200/200 MYCS3 and 199/200 MYCS4 cases with no
+non-`ValueError` outcome; the one accepted MYCS4 mutation landed in reserved
+header padding. Since ADR-55, both readers require those bytes to be zero, so
+the current corpus rejects 200/200 MYCS4 cases as well. The WAL was the
+negative result at the time: 200/200 mutated `MYCW1` logs
 opened because frames had no checksum. T126 added the `MYCW2` CRC-32 frame
 format, and T174 adds read-only deferred damage reporting and failed-append
 rollback, so the current reader fails closed instead of replaying altered

@@ -21,12 +21,10 @@
 # staging, on the theory that an update should pass the full suite there before
 # promotion. That cannot work: staging is a fast-forward mirror of main
 # (staging-ff-sync.yml), so a PR merged into staging puts staging ahead of main
-# and the mirror job fails with a non-fast-forward rejection. That is exactly
-# what happened on 2026-12-12: five dependabot PRs (#155, #157, #158, #160 and a
-# docs one) landed on staging, main sat without them, and the mirror job stayed
-# red until a promotion PR recovered them. Merging to main is the normal state -
-# the mirror fast-forwards on the same push - and validation comes from the pull
-# request's own CI (the docs build now runs on pull requests too).
+# and the mirror job fails with a non-fast-forward rejection until a promotion
+# recovers it. Merging to main is the normal state - the mirror fast-forwards on
+# the same push - and validation comes from the pull request's own CI (the docs
+# build now runs on pull requests too).
 
 version: 2
 updates:

@@ -119,7 +119,7 @@ branch-gc PATH [--keep N] [--root DIR]
 
 | Command | Meaning |
 | --- | --- |
-| `init` | Create a new local database. Refuses to overwrite an existing path. Compact storage is on by default only when `--dim` is a multiple of 8. `--codec` is `packed-residual-e8` (default for a multiple of 8), `packed-e8`, `packed-d4` (dimension multiple of 4), or the `scalar-int8` registry pilot (any dimension; not a default lane). `--lane-visibility private` keeps the lane (index + codec) local until an export explicitly releases it. |
+| `init` | Create a new local database. Refuses to overwrite an existing path. Compact storage is on by default only when `--dim` is a multiple of 8. `--codec` is `packed-residual-e8` (default for a compact multiple of 8), `packed-e8`, `packed-d4` (dimension multiple of 4; default for a compact multiple of 4 that is not a multiple of 8), or the `scalar-int8` registry pilot (any dimension; not a default lane). `--lane-visibility private` keeps the lane (index + codec) local until an export explicitly releases it. |
 | `put` | Write or replace one key. `--vector` is a JSON array of numbers; `--payload` is any JSON value. |
 | `put-many` | Write a JSON or JSONL batch. Each record is `{"key", "vector", "payload"}`; `id` is accepted as a key alias. |
 | `batch` | Apply ordered `put` and `delete` operations as one atomic WAL frame. See [BATCHES.md](/mycelium/batches). |
@@ -152,7 +152,7 @@ branch-gc PATH [--keep N] [--root DIR]
 | `backup-restore` | Restore a backup into a new database; `--overwrite` replaces an existing target. |
 | `backup-delete` / `backup-prune` | Delete one backup or keep only recent backups. |
 | `replicate` | Incrementally copy one local database into a local database or an HTTP target. `--keep-extra` keeps target-only keys; `--dry-run` only compares. |
-| `serve-http` | Serve the JSON and D1-style SQLite HTTP API over one collection. `--read-only` rejects writes; `--token` enables bearer auth; `--native-threads`, `--nprobe`, and `--candidates` tune search at startup; `--calibration` loads a measured plan receipt for budgeted searches; `--sql-dialect` selects the SQL grammar dialect. |
+| `serve-http` | Serve the JSON, D1-style SQLite, and read-only PostgREST-style HTTP API over one collection. `--read-only` rejects writes; `--token` enables bearer auth and repeatable `--api-key TOKEN:SCOPE` adds read, write, or admin scopes; `--native-threads`, `--nprobe`, and `--candidates` tune search at startup; `--calibration` loads a measured plan receipt for budgeted searches; `--sql-dialect` selects the SQL grammar dialect. |
 | `serve-snapshots` | Serve `MYCS4` snapshots over HTTP Range requests with optional bearer tokens and per-token snapshot access. |
 | `lane-list` | List catalog entries in read order, private first then public. `--visibility` filters one root. |
 | `lane-show` | Show one catalog entry by lane id. |
@@ -290,7 +290,7 @@ Core command fields:
 
 | Command | Fields |
 | --- | --- |
-| `init` | `path`, `dim`, `index`, `compact`, `codec`, `count` |
+| `init` | `path`, `dim`, `index`, `nlist`, `nprobe`, `compact`, `codec`, `lane_visibility`, `count` |
 | `put` | `path`, `key`, `count` |
 | `put-many` | `path`, `written`, `count` |
 | `batch` | `path`, `written`, `deleted`, `count` |
@@ -404,10 +404,10 @@ The CLI prefers lifecycle methods when they are present on the public facade:
 When a method is absent, the CLI uses existing public operations: flush plus an
 atomic snapshot copy for `backup`, a locked snapshot copy for `restore`,
 `MyceliumDB.open(...).put_many(...)` for `import`, and a read-only consistency
-check for `verify`. This keeps the CLI usable before the lifecycle layer lands
-and gives the lifecycle work one narrow place to plug in. A forced `restore`
-always uses the local copy path, so `--force` replaces an existing generation
-even if a lifecycle restore refuses to.
+check for `verify`. The fallbacks keep the CLI usable with minimal or older
+handles; the lifecycle methods are the normal path. A forced `restore` always
+uses the local copy path, so `--force` replaces an existing generation even if a
+lifecycle restore refuses to.
 
 ## Limits
 

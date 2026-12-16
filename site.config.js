@@ -95,10 +95,10 @@ export default {
   },
 
   // --- nav vocabulary -----------------------------------------------------
-  // ONE list the header, the burger sidebar, and the footer all render from.
-  // 'site' = internal route (NavLink-active); 'out' = external surface (the
-  // header GitHub icon replaces this entry's label there; the footer still
-  // renders the text link).
+  // ONE list the header and burger sidebar render from. 'site' = internal
+  // route (NavLink-active); 'out' = external surface. The header keeps the
+  // GitHub icon and pages/nav.js filters npm and GitHub out of the inline row;
+  // the footer renders footerExtras plus npm and Docs, not this list.
   nav: [
     { label: 'Home', to: '/', end: true, group: 'site' },
     { label: 'Install', to: '/install', group: 'site' },

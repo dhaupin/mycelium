@@ -10,8 +10,8 @@ lanes. This closes the platform gap identified in
 AWS Graviton, and Ampere bare metal are the cheapest durable hosts, and the
 pure-Python codec is 13-16x slower on the 10M build.
 
-The 0.2.0 release remains three wheels: Linux x86_64, macOS arm64, and Windows
-x86_64. The next release adds the Linux aarch64 wheel.
+The 0.2.0 release was three wheels: Linux x86_64, macOS arm64, and Windows
+x86_64. The 0.3.0 release adds the Linux aarch64 wheel and carries all four.
 
 ## Changes
 

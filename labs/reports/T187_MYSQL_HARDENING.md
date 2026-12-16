@@ -83,3 +83,8 @@ Results:
 
 SQLite/D1 SQ0: collect the SQLite/D1 query corpus and the unsupported-feature
 list. Do not start SQ1 until that corpus exists. MySQL first, SQLite second.
+
+> **Update 2026-12-16:** SQ0-SQ22 later complete the SQLite/D1 lane, T221
+> expands the MySQL grammar corpus, and T230 closes shared SQL gaps; source
+> paths moved to `mycelium_ext/` (AC13). The 24-hour soak gate is T228 (in
+> progress). See `docs/SQL.md`.

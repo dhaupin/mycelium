@@ -27,6 +27,7 @@ Keep changes narrow, measured, and reproducible.
 ```bash
 pip install -e ".[dev,plot,experiments]"
 npm ci
+npm ci --prefix web
 ```
 
 ## Checks
@@ -34,7 +35,9 @@ npm ci
 ```bash
 python -m pytest -q
 npm run test:edge
+npm run sync:check
 npm run build
+npm run content
 npm run doctor
 python -m pytest -q tests/test_web_contract.py
 git diff --exit-code -- labs/data

@@ -3,8 +3,9 @@
 Date: 2026-12-12
 
 Status: done. PostgreSQL, MySQL, and SQLite now share the completed in-scope
-grammar and DDL surface. Stage 2 (Supabase/PostgREST HTTP) is still not
-started.
+grammar and DDL surface. Stage 2 (Supabase/PostgREST HTTP) had not started at
+C8; T222 later adds a read-only PostgREST-style slice
+(`T222_POSTGREST_READ.md`).
 
 ## Scope
 
@@ -85,9 +86,10 @@ The remaining gap is storage-class dispatch, not the new grammar.
 
 ## Remaining unsupported
 
-The SQLite unsupported list is now only `never` items: SQLite file format,
-FTS3/4/5, R-Tree, loadable extensions, and virtual tables. At C8,
+The SQLite unsupported list is now only five `never` items: SQLite file
+format, FTS3/4/5, R-Tree, loadable extensions, and virtual tables. At C8,
 `UNION`/`INTERSECT`/`EXCEPT`, recursive CTEs, `INSERT ... SELECT`, and
 PostgreSQL/MySQL views were out of scope. T230 adds those and keeps `LATERAL`,
 `NATURAL` joins, PostgreSQL/MySQL triggers, and full-text search out of scope.
-Stage 2 is not started.
+Stage 2 had not started at C8; T222 later adds the read-only PostgREST-style
+slice.

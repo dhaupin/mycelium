@@ -97,7 +97,7 @@ deployment profile, not a second database.
 | Server | shipping | one writer service, HTTP clients, read replicas |
 | Serverless read | shipping | immutable object-store snapshots, range reads |
 | Browser | lab | shared JS codec, local memory, no query upload |
-| Site / operations | design only | on-prem or factory site, offline writes, store-and-forward |
+| Site / operations | design; runbook ready | on-prem or factory site, offline writes, store-and-forward |
 
 Edge Functions stay a bounded validation surface, not a database runtime.
 Site/operations is the enterprise/industrial shape for business backends,

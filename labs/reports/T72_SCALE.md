@@ -1,16 +1,20 @@
-# T72 — scale contract and first 1M-vector run
+# T72: scale contract and first 1M-vector run
 
 Date: 2026-12-08. Branch: `staging`. Contract: `mycelium-scale-run@1`.
 
+> **Update 2026-12-16:** S2/S3/S4 are now done; S3 used synthetic and true SIFT
+> 10M runs rather than GIST1M. The 24-hour soak gate is T228 (in progress).
+> Current benchmark evidence is in `docs/BENCHMARK.md` and `labs/TASKS.md`.
+
 ## What landed
 
-- `docs/BENCHMARK.md` — the S0 contract: corpus, split, hardware, ground
+- `docs/BENCHMARK.md`: the S0 contract: corpus, split, hardware, ground
   truth, metrics, and failure recording.
-- `experiments/corpora.json` — SIFT1M, GIST1M, 20 Newsgroups, digits, and a
+- `experiments/corpora.json`: SIFT1M, GIST1M, 20 Newsgroups, digits, and a
   deterministic synthetic corpus, each with source and license notes.
-- `experiments/scale-run.schema.json` — result schema.
-- `experiments/scale_contract.py` — validator used before a result is quoted.
-- `experiments/scale_run.py` — S1 harness with exact chunked ground truth,
+- `experiments/scale-run.schema.json`: result schema.
+- `experiments/scale_contract.py`: validator used before a result is quoted.
+- `experiments/scale_run.py`: S1 harness with exact chunked ground truth,
   SIFT `.fvecs` and ann-benchmarks HDF5 input, and a validated JSON result.
 
 ## Results

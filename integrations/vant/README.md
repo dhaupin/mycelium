@@ -17,7 +17,10 @@ integrations/vant/
     connectors/mycelium.js           Vant connector (async VectorStorage surface)
     connectors/mycelium-snapshot.js  local snapshot connector (writes opt-in)
     adapters/mycelium.js             brain/docs chunker + adapter
-    mycelium-snapshot.js             Node MYCS1/2/3, E8+D4 read, E8 base/residual write
+    mycelium-snapshot.js             Node MYCS1/2/3/4 read, E8/D4 decode, MYCS3 write, MYCD3 deltas
+    mycelium-range.js                bounded-range MYCS4 reader for Node and browsers
+    payload-filter.js                shared payload predicates
+    payload-index.js                 in-memory payload index
     sharded-snapshot.js              read-only portable shard fanout
   bin/
     mycelium-db.js                   inspect/search/scan/write/verify/doctor CLI
@@ -31,6 +34,10 @@ integrations/vant/
     delete-snapshot.js               Node-only snapshot delete/reload check
     durable-save.js                  Node-only fsync/checksum demo
     batch-delete.js                  Node-only 100-ID batch delete
+    delta-*.js                       MYCD3 delta write/delete/integrity/replay demos
+    parity-75.js                    7+5 E8 cross-language parity probe
+    sharded-portable.js              portable shard fanout demo
+    sharded-parity-75.js             7+5 E8 shard parity probe
 ```
 
 ## Install from npm
@@ -71,14 +78,14 @@ Loopback-only, token-checked when `MYCELIUM_SIDECAR_TOKEN` is set.
 | `POST /reset` | `{}` | `{"ok":true,"count":0,...}` |
 | `POST /stop` | `{}` | `{"ok":true}` then exits |
 
-Read routes `/get`, `/get-many`, `/scan`, and `/count` mirror the Python
+`POST` read routes `/get`, `/get-many`, `/scan`, and `/count` mirror the Python
 `get`, `get_many`, `scan`, and `count` shapes, so the connector can hydrate a
 hit or enumerate keys without a vector search.
 
-Every POST accepts `collection` (default `"default"`); each collection has its
-own width, codec, and file, and search never crosses collections. The connector
-sets it globally with `new MyceliumConnector({ collection })` or
-`MYCELIUM_COLLECTION`.
+Every store request accepts `collection` (default `"default"`); each collection
+has its own width, codec, and file, and search never crosses collections. `/call`
+and `/stop` do not use a collection. The connector sets it globally with
+`new MyceliumConnector({ collection })` or `MYCELIUM_COLLECTION`.
 
 The token rides `X-Mycelium-Token` or `Authorization: Bearer <token>`. A wrong
 or missing token is HTTP 401 with `WWW-Authenticate: Bearer`; the credential is
@@ -110,7 +117,8 @@ node integrations/vant/demo/index-vant.js
 
 The demo starts its own sidecar, indexes `vant/docs` through Vant's
 `VectorStorage`, runs five searches, verifies an exact-chunk self-hit, and
-writes `labs/data/vant_sidecar_report.json`.
+writes `labs/data/vant_sidecar_report.json`. It needs a Vant checkout at
+`../vant` beside this repository, or `VANT_ROOT=/path/to/vant`.
 
 To exercise Vant's per-document `VectorStorage.addBulk` path instead of the
 connector's single-request batch path:
@@ -350,7 +358,7 @@ Report: `labs/reports/vant_shard_75_parity.md`; regression:
 
 `integrations/vant/bin/mycelium-db.js` inspects, searches, scans, writes, and verifies a
 portable snapshot or a portable shard set without Python, a sidecar, or a
-network call.
+network call. The `doctor` command checks a live sidecar's `/health` instead.
 
 ```bash
 node integrations/vant/bin/mycelium-db.js init demo.mycs --dim 64 --json

@@ -104,3 +104,9 @@ SQ2 and SQ3 are now closed. The corpus has grown to 33 cases and 78 steps;
 it passes 33/33. `sqlite_master`, `rowid`, `last_insert_rowid()`, `changes()`,
 and the small `PRAGMA` set are implemented. See
 `labs/reports/SQ3_SQLITE_CATALOG.md`.
+
+## Later updates
+
+SQ4-SQ22 and T230 later complete the SQLite/D1 lane and shared SQL features.
+The `Next gate` and "not implemented" list above are the SQ1 snapshot; current
+state is in `docs/SQL.md` and `labs/TASKS.md`.

@@ -78,8 +78,8 @@ export default function Community() {
               <h3>Failed closed: {state.code}</h3>
               <p>{state.message}</p>
               <p className="sub">
-                A stale pointer, tampered byte, unknown schema, or non-public lane fails closed.
-                The page shows no records rather than guessing.
+                A stale pointer, tampered byte, or unknown schema fails closed. The generator
+                rejects a non-public lane before publishing. The page shows no records rather than guessing.
               </p>
             </div>
           )}

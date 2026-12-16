@@ -10,7 +10,9 @@
 
 - [ ] `python -m pytest -q`
 - [ ] `npm run test:edge` (if edge code changed)
+- [ ] `npm run sync:check` (if site config or generated surfaces changed)
 - [ ] `npm run build`
+- [ ] `npm run content`
 - [ ] `npm run doctor`
 - [ ] `python -m pytest -q tests/test_web_contract.py` (if web content changed)
 - [ ] `git diff --exit-code -- labs/data`

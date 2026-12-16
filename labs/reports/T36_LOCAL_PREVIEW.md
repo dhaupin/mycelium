@@ -10,7 +10,7 @@ preview degraded because the Pages UI exposes no Preview binding**
 
 A pinned `wrangler` dev dependency plus a minimal Pages config can boot the real
 Pages runtime (wrangler + workerd) in this sandbox and exercise the committed
-`functions/api/lanes/validate.js` over HTTP, with no Cloudflare account, no API
+`web/functions/api/lanes/validate.js` over HTTP, with no Cloudflare account, no API
 token, and no network at request time.
 
 Result: **supported**. All documented edge paths answered as specified.
@@ -30,7 +30,7 @@ Result: **supported**. All documented edge paths answered as specified.
 - `.gitignore` - ignores `node_modules/` and `.wrangler/`.
 - Docs: `functions/README.md`, `DEPLOY.md`, `labs/TASKS.md`.
 
-`functions/api/lanes/validate.js` is unchanged. No edge-contract change was
+`web/functions/api/lanes/validate.js` is unchanged. No edge-contract change was
 needed; no bug blocked the preview.
 
 ## Environment

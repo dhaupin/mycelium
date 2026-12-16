@@ -52,7 +52,8 @@ with MyceliumDB.open("demo.npz", dim=64, compact=True) as db:
             <code>MyceliumKV</code> is the lower-level store; <code>MyceliumDB</code> adds the
             one-writer lifecycle, WAL replay, and portable export. A <code>LaneSpec</code> names
             the codec, transform, search policy, and public/private scope. Changing search policy
-            or visibility does not rewrite stored codes.
+            or visibility does not rewrite stored codes. The search half is lane metadata today;
+            <code>MYCS3</code> carries the codec half.
           </p>
         </div>
       </section>
@@ -114,7 +115,7 @@ python scripts/ops/audit.py solve --jobs 20`}</pre>
         <div className="wrap">
           <h2 className="section-title">What can change without rewriting bytes</h2>
           <div className="grid">
-            <article className="card"><h3>Search policy</h3><p>Flat, D4, E8-PQ, IVF, or a reranked candidate budget.</p></article>
+            <article className="card"><h3>Search policy</h3><p>Flat, ADC, IVF, graph, or exact, with an optional reranked candidate budget. The search half is lane metadata today; <code>MYCS3</code> stores the codec half.</p></article>
             <article className="card"><h3>Filters and ranges</h3><p>Payload predicates and key ranges, evaluated before or after ranking.</p></article>
             <article className="card"><h3>Shard fanout</h3><p>As long as the per-shard snapshots and manifest stay valid.</p></article>
             <article className="card"><h3>Runtime</h3><p>Python and Node read the same portable file.</p></article>

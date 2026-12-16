@@ -6,7 +6,7 @@ const exitCodes = [
   ['0', 'success'],
   ['2', 'usage or validation error'],
   ['3', 'missing path or key'],
-  ['4', 'path is locked by another writer'],
+  ['4', 'path is locked or a conflict occurred'],
   ['5', 'integrity or verification failure'],
 ]
 

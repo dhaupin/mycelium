@@ -1,4 +1,4 @@
-"""In-memory vector indexes built on D4 cells."""
+"""Vector indexes and persistent storage built on D4/E8 codes."""
 
 from .d4_index import D4Index, D4PQIndex, D4ProductQuantizer
 from .e8_index import E8IVFPQIndex, E8PQIndex, E8ProductQuantizer, code_bits

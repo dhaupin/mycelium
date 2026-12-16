@@ -69,6 +69,12 @@ The receipt covers version, backtick reads, `LIMIT offset, count`,
 `SHOW TABLES`, multi-statement queries, writes, transaction rollback,
 unknown-column error, and `RETURNING` rejection.
 
+> **Update 2026-12-16:** T187 later adds prepared statements, `COM_FIELD_LIST`,
+> and the `SHOW VARIABLES` / `information_schema` slice. T221 expands the
+> MySQL grammar corpus, T230 closes shared SQL gaps, and SQ0-SQ22 complete
+> SQLite/D1. The limits and next gate below are the T186 snapshot; see
+> `docs/SQL.md`.
+
 ## Limits and no-gos
 
 - Trust authentication only. Do not expose the port to an untrusted network.

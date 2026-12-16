@@ -3,6 +3,11 @@
 Status: done. The SQLite dialect can attach another Mycelium snapshot read-only
 under a schema name and query it alongside the primary snapshot.
 
+> **Update 2026-12-16:** SQ17-SQ19 later make attached SQLite schemas writable
+> (DML and DDL; writes inside a transaction still fail closed) and add deferred
+> FK checks. The read-only limits below are the SQ11 snapshot; see
+> `labs/reports/SQ17_SQ19_SQLITE_SEMANTICS.md` and `docs/SQL.md`.
+
 ## What changed
 
 - `mycelium_ext/adapters/sql/parser.py` adds `ATTACH [DATABASE] <path> AS

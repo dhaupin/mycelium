@@ -2,9 +2,10 @@
 /**
  * Mycelium DB CLI for Node.
  *
- * Reads and writes `MYCS3` portable snapshots through the existing
- * `mycelium-snapshot` reader/writer, and reads portable shard exports through
- * `sharded-snapshot`. Writes are single-snapshot only and use a full save.
+ * Reads `MYCS3`/`MYCS4` portable snapshots and writes `MYCS3` snapshots through
+ * the existing `mycelium-snapshot` reader/writer, and reads portable shard
+ * exports through `sharded-snapshot`. Writes are single-snapshot only and use a
+ * full save.
  *
  *   mycelium-db init FILE --dim N [--file BATCH] [--json]
  *   mycelium-db compact FILE [--json]
@@ -38,7 +39,7 @@
  *       [--expected-vector JSON] [--json]
  *   mycelium-db verify FILE [--json]
  *   mycelium-db inspect-shards DIR [--json]
- *   mycelium-db doctor [--url URL] [--token TOKEN] [--json]
+ *   mycelium-db doctor [--url URL] [--token TOKEN] [--collection NAME] [--json]
  *   mycelium-db --version
  *
  * Exit codes: 0 ok, 2 usage/validation, 3 missing/not found,

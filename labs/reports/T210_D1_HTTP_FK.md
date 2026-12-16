@@ -64,8 +64,8 @@ settings because they fork from the default server engine.
 
 ## Known limits
 
-- `INSERT OR REPLACE` still does not run parent-side delete actions for the
-  replaced row.
-- `PRAGMA legacy_alter_table` is still not handled.
+- At T210, `INSERT OR REPLACE` did not run parent-side delete actions for the
+  replaced row, and `PRAGMA legacy_alter_table` was not handled. SQ21 later
+  adds both (`labs/reports/SQ21_REPLACE_FK.md`).
 - The full Python suite was not rerun in this session; the focused SQL suite
   and the D1 receipt pass.

@@ -14,13 +14,13 @@ writable `ATTACH DATABASE`. The server
 speaks PostgreSQL protocol v3 and MySQL protocol 4.1 and executes a bounded
 SELECT surface with joins, derived tables, recursive CTEs, set operations,
 views, and scalar/IN/EXISTS subqueries. Each write statement targets one table;
-SQLite
-snapshots can hold multiple tables, and writable `ATTACH DATABASE` adds
+SQLite snapshots can hold multiple tables, and writable `ATTACH DATABASE` adds
 attached snapshots. It is not a general PostgreSQL or MySQL server and does not
 claim compatibility beyond the messages, grammar, and queries listed here.
 
 The decision record is [labs/PRD_COMPATIBILITY.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_COMPATIBILITY.md):
-PostgreSQL plus `pgwire` is stage 1; a Supabase-style HTTP API is stage 2;
+PostgreSQL plus `pgwire` is stage 1; a read-only PostgREST-style HTTP slice is
+shipped as the first stage-2 slice, and Supabase platform parity is deferred;
 SQLite/D1 is an active lane alongside PostgreSQL and MySQL, with no file-format
 compatibility claim. All three corpora run in the same CI pipeline.
 
@@ -89,9 +89,10 @@ send the same JSON text through `$1`.
   (`WITH t(k, v) AS (...)`), and references from later CTEs or subqueries.
   `WITH RECURSIVE` supports a base term plus one `UNION`/`UNION ALL` recursive
   term, with a 1,000-iteration and 100,000-row guard.
-- `UNION [ALL]`, `INTERSECT [ALL]`, and `EXCEPT [ALL]`, including parenthesized
-  operands and a final `ORDER BY`/`LIMIT`/`OFFSET`. `INTERSECT` binds tighter
-  than `UNION` and `EXCEPT`; `ALL` keeps duplicates.
+- `UNION [ALL]`, `INTERSECT [ALL]`, and `EXCEPT [ALL]`, with optional
+  parentheses around a right operand and a final `ORDER BY`/`LIMIT`/`OFFSET`.
+  `INTERSECT` binds tighter than `UNION` and `EXCEPT`; `ALL` keeps duplicates.
+  A leading parenthesized `SELECT` is not accepted.
 - Scalar subqueries, `IN (SELECT ...)`, and `EXISTS (SELECT ...)` /
   `NOT EXISTS (SELECT ...)`. Correlated references to the outer row are
   supported.
@@ -155,9 +156,12 @@ send the same JSON text through `$1`.
 - `CREATE TABLE [IF NOT EXISTS]`, `DROP TABLE [IF EXISTS]`,
   `CREATE INDEX [IF NOT EXISTS]`, `DROP INDEX [IF EXISTS] [ON table]`,
   `ALTER TABLE ... ADD COLUMN`, `ALTER TABLE ... DROP [COLUMN] [IF EXISTS]`,
-  `ALTER TABLE ... RENAME TO new_table`, and `ALTER TABLE ... RENAME [COLUMN]
-  old TO new`; `TRUNCATE` is PostgreSQL and MySQL only (SQLite has no native
-  `TRUNCATE`). DDL declares a table schema and persists it in
+  `ALTER TABLE ... RENAME TO new_table`, `ALTER TABLE ... RENAME [COLUMN]
+  old TO new`, `CREATE VIEW [IF NOT EXISTS] name [(column, ...)] AS SELECT ...`,
+  and `DROP VIEW [IF EXISTS] name`; `TRUNCATE` is PostgreSQL and MySQL only
+  (SQLite has no native `TRUNCATE`). Views are read-only and cannot be write
+  targets; SQLite also accepts `CREATE TEMP VIEW`. DDL declares a table schema
+  and persists it in
   `<database>.schema.json`; DDL inside a transaction fails with `0A000`. A
   table needs one or more text or integer primary-key columns; composite
   primary keys are supported. A vector column is optional. SQLite schema
@@ -601,14 +605,14 @@ pushdown. `EXPLAIN QUERY PLAN` returns the SQLite `id`, `parent`, `notused`,
 and `detail` columns. `RETURNING` is covered for `INSERT`, `UPDATE`, and
 `DELETE`.
 
-SQ8 adds read-only views. `CREATE VIEW [IF NOT EXISTS] name [(column, ...)] AS
-SELECT ...` stores the query in the schema sidecar and supports nested views
-and set operations. `DROP VIEW [IF EXISTS]` removes the definition. A circular
-view fails closed and a view cannot be a write target. SQLite returns a
-`type = 'view'` row from `sqlite_master`/`sqlite_schema`, keeps `CREATE TEMP
-VIEW` in memory, and rejects view DDL in a D1 batch. PostgreSQL and MySQL use
-the same view store and expose views as `VIEW` rows in
-`information_schema.tables`.
+SQ8 adds read-only views to SQLite. `CREATE VIEW [IF NOT EXISTS] name
+[(column, ...)] AS SELECT ...` stores the query in the schema sidecar and
+supports nested views, set operations, and recursive CTEs. `DROP VIEW [IF
+EXISTS]` removes the definition. A circular view fails closed and a view cannot
+be a write target. SQLite returns a `type = 'view'` row from
+`sqlite_master`/`sqlite_schema`, keeps `CREATE TEMP VIEW` in memory, and rejects
+view DDL in a D1 batch. T230 extends the same view store to PostgreSQL and
+MySQL, which expose views as `VIEW` rows in `information_schema.tables`.
 
 SQ9 adds single-statement triggers. `CREATE TRIGGER [IF NOT EXISTS] name
 [BEFORE|AFTER] {INSERT|UPDATE|DELETE} ON table [FOR EACH ROW] [WHEN ...] BEGIN
@@ -788,7 +792,6 @@ See `labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
 `labs/reports/SQ22_RENAME.md`, and
 `labs/reports/C8_SQL_COMPLETION.md`. The durable PRAGMA/FK contract is
 `labs/PRD_SQLITE_PRAGMAS.md`.
-
 
 ## Connectors, adapters, and `/srv`
 

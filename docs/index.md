@@ -51,6 +51,7 @@ The exported `MYCS3` file is checksummed and readable from Node. See
 - [Codecs](/mycelium/codecs) for the registry contract and promotion bar.
 - [Filters](/mycelium/filters) and [query budgets](/mycelium/budget) for the
   search surface.
+- [Optional graph lane](/mycelium/graph) for the opt-in HNSW accelerator.
 - [Sharding](/mycelium/sharding) and [vector shards](/mycelium/vector-shards)
   for the local fanout contracts.
 
@@ -67,8 +68,9 @@ The exported `MYCS3` file is checksummed and readable from Node. See
 
 ## Operations
 
-- [HTTP API](/mycelium/http-api) and [SQL](/mycelium/sql) for the service
-  surfaces.
+- [HTTP API](/mycelium/http-api),
+  [PostgREST-style read slice](/mycelium/postgrest), and [SQL](/mycelium/sql)
+  for the service surfaces.
 - [Site and operations runtime](/mycelium/site) for host profiles, the local
   service runbook, and the offline pilot checks.
 - [Replication](/mycelium/replication), [change feed](/mycelium/changefeed),

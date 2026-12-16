@@ -1,5 +1,12 @@
 # SQ4 - D1-style SQLite HTTP endpoints
 
+> **Update 2026-12-16:** this is the SQ4 snapshot. SQ5-SQ22 and T230 later
+> complete the SQLite/D1 lane and shared SQL features; source paths moved to
+> `mycelium_ext/connectors/http_api_server.py`,
+> `mycelium_ext/adapters/sql/executor.py`, and `mycelium_ext/connectors/sql/`
+> (AC13). The next gate below is historical; see `docs/SQL.md` and
+> `labs/TASKS.md`.
+
 ## Verdict
 
 SQ4 passes and is merged. PR #99 squash-merged to `staging` as `1853e61`;

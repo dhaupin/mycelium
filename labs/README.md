@@ -98,7 +98,9 @@ Start here:
   receipt, `/community`; roster and votes empty; decision record included.
 - Browser arena: six fixed workloads at 1k/10k/100k/1M, `/bench`, typed 512 MiB
   gate, committed 1k field example.
-- Main-thread tasks through T228 are recorded; T228 is the in-progress
+- Graph profiles: true SIFT 10M M8 0.978 recall at 3.63 ms p50 / 276 QPS;
+  M12 0.996 at 4.53 ms / 223 QPS; M16 remains 0.998 at 5.37 ms / 187 QPS (T229).
+- Main-thread tasks through T229 are recorded; T228 is the in-progress
   24-hour soak gate run. T10 remains an open research fork; T11 closed
   negative. C1 shipped the community store and `/community`; B1 shipped
   `/bench`. T42/T52 recorded a maintainer decision to keep 6+5; issue #119
@@ -106,8 +108,11 @@ Start here:
 - Release lane: the current release is tagged and live on npm, PyPI, PyPI
   native (four wheels), and crates.io. T161 creates the GitHub Release object; T162
   verifies the served artifacts by hash; T163 was the first live exercise of
-  both jobs. The 24-hour soak gate run is in progress (T228); the S7
-  site/operations pilot remains open.
+  both jobs. The rendered lane now makes `release` wait for all four publishers
+  and `verify` check npm and the GitHub Release through `coreforge
+  verify-release`; `scripts/verify_release.py` remains a manual check. The
+  24-hour soak gate run is in progress (T228); the S7 site/operations pilot
+  remains open.
 - Site/docs: coreforge 1.8.1 builds 27 routes from `site.config.js` +
   `web/src` + `web/public`; `web/dist` is generated and ignored. Docs deploy to
   `https://docs.creadev.org/mycelium`.

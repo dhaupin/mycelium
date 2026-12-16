@@ -555,14 +555,16 @@ S1/S2 in `PRD_SCALE.md`; field reports are labeled separately.
 
 ## Acceptance for the first three
 
-The first three features should be considered ready only when:
+The first two are met by shipped slices. The first three features are ready only
+when:
 
 1. a serverless read fetches less than the full snapshot and returns exact
    results;
 2. a query budget produces a measured recall/latency report and a truthful
    explain record;
 3. a branch can be created, written, compacted, and rolled back without copying
-   the base snapshot.
+   the base snapshot; the local branch store copies the base today, so this
+   remains open.
 
 ## Open questions
 

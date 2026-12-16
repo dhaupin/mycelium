@@ -107,8 +107,9 @@ Regression coverage:
 - The measurement host is a 4-core x86_64 sandbox. T125 adds an AArch64 NEON
   kernel; the ARM CI job validates it, but no aarch64 latency number is
   measured here.
-- This is a 1M result. The 10M gate and 24-hour soak still need the durable
-  host.
+- This is a 1M result. At T123, the 10M gate and 24-hour soak still needed a
+  durable host; T211/T226/T229 later measured true SIFT 10M on a 4-core
+  sandbox, and T228 is the in-progress 24-hour run.
 - p99 was 23.00 ms at T123, so the `PRD_SCALE` local p99 20 ms gate was not
   met at this revision. T132/T133 closed it; T164 confirms 6.65 ms on 0.3.0.
 - nprobe 6 control: recall 0.9905, p50 11.18 ms, p99 22.31 ms, 80.8 QPS.

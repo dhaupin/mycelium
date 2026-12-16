@@ -68,8 +68,9 @@ recorded `keep-e8.v1.d64.b8.q6.r5`. `binding` is `true` for that decision;
 `community_vote` and `quorum_met` are `false`, the roster is empty, and ballots
 were never opened. No aliases or same-owner accounts were used.
 
-The community layer still stores roster, proposals, ballots, and receipts in
-MyceliumDB and exports a read-only `MYCS3` snapshot for the site. A future packet
+The community layer still stores the proposal, roles, evidence, decision, and
+receipts in MyceliumDB and exports a read-only `MYCS3` snapshot for the site. A
+future packet
 may reopen the four-seat vote at
 [issue #119](https://github.com/dhaupin/mycelium/issues/119) if four distinct
 real people join. The current decision does not claim community consent.
@@ -94,8 +95,9 @@ A binding decision requires:
 - a second real corpus or a larger held-out set
 - no failed lanes in the candidate sweep
 
-The T41 dry run failed the Node and second-corpus gates; T42b cleared both. The
-T41 panel remains advisory because it is a simulation, not a vote.
+The T41 dry run failed the Node and second-corpus gates; T42a cleared the Node
+gate and T42b cleared the second-corpus gate. The T41 panel remains advisory
+because it is a simulation, not a vote.
 
 ### 3. Ballot
 
@@ -148,8 +150,8 @@ The first run gives us more than a tally:
 
 1. **A tested objection list.** The byte and migration roles are the swing
    votes, not the accuracy roles.
-2. **A concrete evidence queue.** Node conformance and a second real corpus are
-   the two hard blockers.
+2. **A concrete evidence queue.** Node conformance and a second real corpus were
+   the two hard blockers; T42a and T42b cleared them.
 3. **A calibration target.** Real voters can be compared with the simulated
    role split rather than replacing it with an unexplained number.
 4. **A safe boundary.** The T41 simulation page and JSON say `binding: false`;

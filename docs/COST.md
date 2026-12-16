@@ -127,7 +127,8 @@ after the flat scale gate. Report: `labs/reports/T192_SEARCH_GATE.md`.
 - CPU cost only; storage is separate, and network, replicas, backups, egress,
   and payloads are not modeled.
 - The 20k CI baseline is a structural regression check, not a 1M or 10M claim.
-- S4 concurrency and p99-under-load are not covered yet.
+- S4 concurrency and p99-under-load are measured in `labs/reports/S4_QUERY_SLO.md`
+  and `labs/reports/S4_SERVICE_SLO.md`; this cost model does not include them.
 - S2 external baselines use a different schema and are not in this table yet.
 
 The measured table and CI gate record are in

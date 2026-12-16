@@ -125,13 +125,13 @@ cleanly so a 6-hour job can hand off to the next one.
 python -m experiments.reliability --soak-only \
   --soak-dir /var/lib/mycelium/soak-24h \
   --soak-seconds 86400 --rss-interval 30 --window-seconds 3600 \
-  --max-rss-mb 12000 --retain-cycles 100 --checkpoint-interval 60 \
+  --max-rss-mb 512 --retain-cycles 100 --checkpoint-interval 60 \
   --out labs/data/s5_soak_24h.json
 
 python -m experiments.reliability --resume \
   --soak-dir /var/lib/mycelium/soak-24h \
   --soak-seconds 86400 --rss-interval 30 --window-seconds 3600 \
-  --max-rss-mb 12000 --retain-cycles 100 --checkpoint-interval 60 \
+  --max-rss-mb 512 --retain-cycles 100 --checkpoint-interval 60 \
   --out labs/data/s5_soak_24h.json
 ```
 
@@ -145,9 +145,10 @@ not one row per cycle. Runbook and host options: `docs/SOAK.md`.
 
 The soak is not the 10M gate. The soak is 16-D and low-memory; the 10M
 streaming build is S3c (`labs/reports/S3_10M_NATIVE.md`). The synthetic 10M
-build peaked at 4.6 GB with the native wheel; the SIFT1M 10M corpus still needs
-a durable host. The published native wheel has no Linux aarch64 build, so an
-Arm host needs a source build (`docs/NATIVE.md`).
+build peaked at 4.6 GB with the native wheel; T211/T226/T229 later measured
+true SIFT 10M on a 4-core sandbox, and a durable-host repeat remains open. The
+0.3.0 native wheel covers Linux x86_64, Linux aarch64, macOS arm64, and Windows
+x86_64; see `docs/NATIVE.md`.
 
 ## Reproduce
 

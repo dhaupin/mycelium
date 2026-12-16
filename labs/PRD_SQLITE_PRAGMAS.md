@@ -227,6 +227,8 @@ batch rollback, cascade delete, and `foreign_key_check` over `/query` and
 
 ## Evidence
 
+Counts below are from the SQ22 pass.
+
 - `tests/test_sqlite_pragmas.py`: 12 passed, including the
   `legacy_alter_table` read/write/fork and view-rewrite cases.
 - `tests/test_sqlite_rename.py`: 9 passed, including table and column rename,

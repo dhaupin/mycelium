@@ -78,13 +78,14 @@ is why `build_wall_s` is 0.001 s while `build_s` is 832.693 s.
 
 ## Limits
 
-- Synthetic Gaussian data only. SIFT1M has 1M rows in this workspace; a 10M
-  SIFT corpus and a durable host are still needed for the SIFT 10M gate.
+- Synthetic Gaussian data only. True SIFT 10M was later measured on a 4-core,
+  15.6 GB sandbox (`T211_SIFT_10M.md`, `T226_GRAPH_BATCH.md`,
+  `T229_GRAPH_PROFILES.md`); a durable-host repeat remains open.
 - `flat` gives exact recall and a predictable memory bound. It is not a
   production SLO; 0.93 QPS at 1 s p50 is a baseline.
 - Shards are built sequentially. Peak memory is bounded, but wall time is the
   sum of the eight worker builds.
-- The 24-hour soak remains S5.
+- The 24-hour soak gate is T228 (in progress).
 
 ## Reproduce
 

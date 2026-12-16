@@ -589,6 +589,9 @@ surface pass a conformance corpus. Do not claim SQLite file-format compatibility
 SQLite support means dialect plus API, not reading `.sqlite` B-trees. The shared
 parser/planner must keep dialect-specific semantics behind an adapter.
 
+Status update (2026-12-16): ADR-60 made SQLite an active dialect lane
+alongside PostgreSQL and MySQL; the ordering above is historical.
+
 ## ADR-49 - SQLite is a separate lane; Supabase style is stage 2
 
 Context: PostgreSQL and SQLite are both popular SQL surfaces, but they pull in

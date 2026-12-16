@@ -5,8 +5,8 @@ routing, not vector-space partitioning (IVF cells remain a search concern).
 Each shard is a normal ``MyceliumKV`` snapshot; the directory adds a checksummed
 manifest and a global top-k fanout.
 
-Deliberately not here yet: network shards, replication, cross-shard
-transactions, online rebalancing, or consistency protocols.
+Deliberately outside this shard layer: network shards, shard replication,
+cross-shard transactions, online rebalancing, or consistency protocols.
 """
 
 from __future__ import annotations

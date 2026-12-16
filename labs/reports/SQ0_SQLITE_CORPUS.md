@@ -98,3 +98,13 @@ moving them into the corpus first.
 
 SQ1-SQ3 are now closed. The corpus has grown to 33 cases and 78 steps; it
 passes 33/33. See `labs/reports/SQ3_SQLITE_CATALOG.md`.
+
+## Later updates
+
+SQ4 adds the D1 HTTP endpoints; SQ5-SQ22 complete the SQLite/D1 lane
+(dynamic affinity, query plans, views, triggers, embedded connector,
+`ATTACH DATABASE`, durable PRAGMAs, schema v3 composite and deferred foreign
+keys, and attached DML/DDL). T230 adds shared `INSERT ... SELECT`, set
+operations, recursive CTEs, and PostgreSQL/MySQL views. The "What this does not
+claim" section and the SQ1 next gate are the SQ0 snapshot; current state is in
+`docs/SQL.md` and `labs/TASKS.md`.

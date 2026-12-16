@@ -114,8 +114,7 @@ functions:
 - `enum`;
 - `minimum`, `maximum`, and `minLength`.
 
-An unsupported or malformed schema is `EFI_BAD_SCHEMA` (500). Booleans are not
-integers.
+A malformed schema is `EFI_BAD_SCHEMA` (500). Booleans are not integers.
 
 ## Error codes
 

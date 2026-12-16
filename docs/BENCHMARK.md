@@ -116,7 +116,8 @@ Mycelium reports the first-query `warmup_ms` separately, and an explicit
 warm-index pass as `index_warm_s`. The service rows run in local Docker
 containers; service latency includes localhost TCP/HTTP overhead. S5 adds a bounded reliability slice in
 `labs/reports/S5_RELIABILITY.md`; it is fault injection, fuzz, and a 60 s soak,
-not the 24 h gate. B1 field reports are separate and never a scale claim.
+not the 24 h gate. The 24-hour gate is tracked by T228 (`49800274737`). B1
+field reports are separate and never a scale claim.
 
 ## Official ops profiles
 
@@ -187,8 +188,8 @@ Host budget for the gate: 4+ cores, 16-24 GB RAM, and about 50 GB free disk for
 the 1.32 GB `.bvecs` stream, 4.8 GB HDF5, 2.3 GB snapshot, and build temp. Use
 the native wheel. A standard GitHub-hosted runner (4 cores, 16 GB RAM, 14 GB
 SSD) is borderline for disk, so prefer a self-hosted or cloud VM with 50 GB SSD.
-The current agent sandbox (4 cores, 15 GB RAM, 21 GB free on `/workspace` plus a
-50 GB overlay) can run a bounded confirmation, but it is not a durable host.
+A development sandbox can run a bounded confirmation, but it is not a durable
+host.
 
 The current native wheel covers Linux x86_64, Linux aarch64, macOS arm64, and
 Windows x86_64. Build from source (`docs/NATIVE.md`) only for older releases or

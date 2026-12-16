@@ -61,7 +61,7 @@ def main(argv=None) -> int:
     parser.add_argument(
         "--read-only",
         action="store_true",
-        help="reject INSERT, UPDATE, and DELETE",
+        help="reject writes and DDL",
     )
     parser.add_argument("--budget", help="SearchBudget JSON for vector queries")
     parser.add_argument(

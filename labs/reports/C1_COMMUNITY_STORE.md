@@ -31,13 +31,15 @@ node --test tests/community_reader.test.mjs
 - Portable round-trip: key order, payloads, count, visibility, and checksum match.
 - Byte flip: rejected.
 - Stale pointer hash: rejected.
+- Stale pointer byte size and a missing pointer size: rejected.
 - Roster and vote records: empty. No synthetic voters or ballots were added.
 - T41 simulated panel: stored as synthetic evidence with no authority.
 
 ## Tests
 
 - Python: 6 community-store tests and 3 community-web tests.
-- Node: 3 community-reader tests.
+- Node: 5 community-reader tests, including stale pointer byte size and a
+  missing pointer size.
 - Full suite after merging the T80 visibility fixes: 578 Python passed, 9
   skipped; 216 Node passed.
 

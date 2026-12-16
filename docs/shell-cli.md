@@ -118,5 +118,6 @@ The shell's entry points import site-owned modules, and the update may not write
 The tool half lives in `lib/` and travels by `npm install coreforge`. The site
 half travels by `create` and is yours to edit. When a gate or a lane improves,
 the tool half improves through the package version; your site keeps your brand
-data. That split is why a stamped repo's `package.json` carries one
-devDependency (`coreforge`) and nothing else at the root.
+data. That split is why `coreforge` is a root devDependency; this tree also
+pins the visual, content, and deploy tools it runs (`eyestruct`, `packstruct`,
+`poststruct`, and `wrangler`) there.

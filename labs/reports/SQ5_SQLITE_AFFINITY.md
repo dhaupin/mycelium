@@ -93,8 +93,13 @@ Focused tests:
 
 - No `.sqlite` or `.sqlite3` file is read or written.
 - `AUTOINCREMENT`, `WITHOUT ROWID`, JSON1 operators, window functions,
-  savepoints, full `PRAGMA` parity, FTS, R-Tree, and extensions remain
-  unsupported.
-- D1 batch has no atomicity guarantee.
+  savepoints, full `PRAGMA` parity, FTS, R-Tree, and extensions remained
+  unsupported at SQ5.
+- D1 batch had no atomicity guarantee at SQ5.
 - The SQLite planner still uses the shared payload and vector indexes; it does
   not model SQLite B-tree indexes.
+
+> **Update 2026-12-16:** SQ7 later makes D1 batches atomic, and T197 adds JSON1
+> operators, `WITHOUT ROWID`, `AUTOINCREMENT`, window functions, savepoints,
+> DDL, and the 21-feature SQLite plan. FTS, R-Tree, extensions, and the SQLite
+> file format remain non-goals. See `docs/SQL.md` and `labs/TASKS.md`.

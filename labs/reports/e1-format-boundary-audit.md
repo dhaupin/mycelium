@@ -14,7 +14,7 @@ Where the two differ, the code is the defect, not the spec.
 `mycelium/store/packed.py`, `mycelium/store/delta.py`,
 `mycelium/store/codecs.py`, `mycelium/store/lane_spec.py`,
 `integrations/vant/lib/mycelium-snapshot.js`,
-`integrations/vant/lib/sharded-snapshot.js`, `web/js/lane-codec.mjs`.
+`integrations/vant/lib/sharded-snapshot.js`, `web/public/js/lane-codec.mjs`.
 
 **Environment.** Linux 6.8 x86_64, Python 3.13.15, numpy 2.5.5, Node v24.22.3.
 Probe corpus: 16 vectors x 64D, compact `packed-residual-e8` 6+5, exported to
@@ -112,7 +112,7 @@ e8.v1.d<dim>.b8.q<base_bits>.r<residual_bits>
 
 `spec` is 1; `dim` is a positive multiple of the block; `base_bits` and
 `residual_bits` are 2..8. All 56 dim-64 lanes produce identical strings from
-`LaneSpec.lane_id()` and `laneId()` (`web/js/lane-codec.mjs`).
+`LaneSpec.lane_id()` and `laneId()` (`web/public/js/lane-codec.mjs`).
 
 ### 1.7 Canonical JSON
 

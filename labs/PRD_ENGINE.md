@@ -116,7 +116,7 @@ The risk is not only effort. It is divergence:
 - WASM was the intended shared-core delivery; Phase 4 rejected it, so the
   shipped Node/browser path is the shared JavaScript codec.
 - Native N-API addon is optional and only after benchmarks justify it.
-- Node needs filesystem access for WAL, snapshots, and CLI operations.
+- Node needs filesystem access for snapshots, delta journals, and CLI operations.
 - The existing connector and CLI behavior must remain.
 
 ### Browser

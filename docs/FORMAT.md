@@ -114,14 +114,14 @@ The manifest is a JSON object. The current writer emits these fields:
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `format` | string | yes | `"mycelium-snapshot"` |
-| `version` | integer | yes | currently `2` |
+| `version` | integer | yes | `2` for `MYCS3`; `4` for `MYCS4` |
 | `created` | string | no | ISO-8601 timestamp; volatile |
 | `updated` | string | no | ISO-8601 timestamp; volatile |
 | `dim` | integer | yes | vector dimension |
 | `count` | integer | yes | record count |
 | `metric` | string | yes | `"l2"` today |
 | `codec` | string | yes | `"packed-d4"`, `"packed-e8"`, `"packed-residual-e8"`, or the pilot `"scalar-int8"` |
-| `codec_descriptor` | object | no | `MYCS4` only: `{id, version, params, digest}`; absent in `MYCS3` and legacy `MYCS4` |
+| `codec_descriptor` | object | no | new `MYCS4` only: `{id, version, params, digest}`; absent in `MYCS3` and legacy `MYCS4` |
 | `lane_visibility` | string | no | `"public"` (default) or `"private"` |
 | `keys` | array of strings | yes | one key per record, in record order |
 | `payloads` | array | yes | one JSON value per record, in record order |
@@ -135,7 +135,7 @@ The manifest is a JSON object. The current writer emits these fields:
 | `reconstruction` | object or null | no | `vectors`, `rmse`, `mean_relative_l2`, `max_abs` measured against the original vectors at fit time |
 
 The `version` field is the manifest schema version, not the magic version. It
-stays `2` for `MYCS3`.
+stays `2` for `MYCS3` and is `4` for `MYCS4`.
 
 The receipt rows above (`lane`, `space`, `fit_generation`, `fit_sha256`,
 `fit_basis`, `saturation`, `reconstruction`) are OPTIONAL and additive: a
@@ -279,12 +279,16 @@ A `MYCS4` writer adds a `codec_descriptor` object to the manifest:
   "id": "packed-residual-e8",
   "version": 1,
   "params": {
-    "dim": 64,
     "base_bits": 6,
+    "base_mask": 63,
+    "base_nbytes": 49,
+    "base_offset": 32,
+    "code_nbytes": 93,
+    "dim": 64,
     "residual_bits": 5,
-    "base_nbytes": 48,
+    "residual_mask": 31,
     "residual_nbytes": 40,
-    "code_nbytes": 93
+    "residual_offset": 16
   },
   "digest": "<sha256 of canonical params>"
 }
@@ -630,7 +634,7 @@ Primitives:
 `MYCW2` has a per-frame CRC. A torn tail or checksum mismatch is truncated on
 writable repair; a failed append is truncated back to its previous length
 before the error returns. A reader must not append after a partial frame. WAL
-framing and replay are Phase 5 work, not part of the Phase 0 shared core.
+framing and replay stay in the host, not in the shared byte core.
 
 ## 7. Shard manifests
 
@@ -810,9 +814,8 @@ still open or explicitly out of scope:
     append makes the intact base snapshot unreadable too.
 12. Python writers use native-endian `float32` in `packed.py` and `wal.py`;
     on a big-endian host they would not match the little-endian contract.
-13. `MYCS3` carries manifest `"version": 2`; the container and manifest
-    versions advance independently and this is not yet documented at the
-    writer.
+13. `MYCS3` carries manifest `"version": 2` and `MYCS4` carries `"version":
+    4`; the container and manifest versions advance independently.
 14. Python `LaneSpec.from_lane_id` and the JavaScript edge parser both reject
     non-canonical ids, including non-canonical transform suffixes. Keep the two
     parsers in sync when a new transform tag is added.

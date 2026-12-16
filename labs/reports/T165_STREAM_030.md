@@ -2,8 +2,8 @@
 
 Date: 2026-12-14. Scope: one 4-core x86_64 sandbox. These are regression
 confirmations of the existing streaming path on `0.3.0`, not new scale claims.
-The 10M corpus is synthetic Gaussian; the SIFT 10M corpus and 24-hour soak
-remain open.
+The 10M corpus is synthetic Gaussian; true SIFT 10M was later measured in
+T211/T213/T216/T226/T229, and the T228 24-hour soak is in progress.
 
 ## Results
 
@@ -87,4 +87,6 @@ python experiments/scale_contract.py validate labs/data/stream_10m_030.json
   and memory result, not the SIFT 10M gate.
 - Latency is the sum of per-shard search times while one shard is loaded at a
   time. It is not a concurrent fanout number.
-- The 24-hour soak and durable-host run remain open.
+- Later true SIFT 10M runs are in `T211_SIFT_10M.md`, `T213_STABILITY.md`,
+  `T216_Q8_CACHE.md`, `T226_GRAPH_BATCH.md`, and `T229_GRAPH_PROFILES.md`.
+- A durable-host repeat and the T228 24-hour soak remain open.

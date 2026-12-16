@@ -204,9 +204,9 @@ Vector-aware shards and bounded remote `MYCS4` readers are separate contracts.
 ## Contributing
 
 - The maintainer flow is direct: commit to `staging`, fast-forward `main`, push
-  both. There is no PR requirement in the current repo.
-- External contributors should open an issue first; keep changes small and
-  measured.
+  both. No PR is required for maintainer commits.
+- External contributors and subagents open a PR to `staging`; external
+  contributors should open an issue first and keep changes small and measured.
 - Lane submissions are **data only**. Do not add dynamic code execution, `eval`,
   or an unreviewed decoder.
 - Add a reproduce command for every claim. Negative results stay.
@@ -241,15 +241,20 @@ by hash. T164 and T165 close the direct 1M p99 and streaming confirmations.
 T166 measured one native Rayon worker per request plus `nprobe` and `candidates`
 overrides at recall 0.9695, p99 13.42 ms, and 504 QPS on 1M SIFT at concurrency
 4. T220-T223 add shared SQL schema migration, the expanded MySQL corpus, the
-PostgREST-style read slice, and cross-dialect conformance.
+PostgREST-style read slice, and cross-dialect conformance. T230 completes the
+shared SQL surface with `INSERT ... SELECT`, `UNION`/`INTERSECT`/`EXCEPT`,
+`WITH RECURSIVE`, and read-only views in PostgreSQL, MySQL, and SQLite; the
+corpora pass 87/87, 85/85, and 55/55.
 
 T225 records a single-maintainer decision to keep the 6+5 default
 (`e8.v1.d64.b8.q6.r5`) because no four distinct real voters exist;
 `community_vote` is false and issue #119 remains the future four-seat path.
 T226 adds the optional faiss HNSW graph lane, batch search, and larger IVF
 lists. T227 adds the chained GitHub-hosted 24-hour soak workflow; the real
-24-hour gate run `49800274737` is in progress. The next product gate is that
-S5 24-hour soak receipt.
+24-hour gate run `49800274737` is in progress. T229 measures graph efficiency
+profiles on true SIFT 10M: M8 reaches 0.978 recall at 3.63 ms p50, M12 reaches
+0.996 at 4.53 ms, and M16 stays at 0.998 at 5.37 ms. The next product gate is
+that S5 24-hour soak receipt.
 
 The community audit ladder wraps the S0 scale and S5 soak harnesses, and
 `solve --jobs` runs the existing data-only lane worker. The 24-hour soak and

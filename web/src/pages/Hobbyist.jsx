@@ -27,8 +27,8 @@ export default function Hobbyist() {
           <h2 className="section-title">1. Install</h2>
           <pre className="code">pip install mycelium-db</pre>
           <p className="sub">
-            Python 3.11+ and numpy. No server, no account, and the local DB path makes no network
-            calls at query time. From a checkout, use{' '}
+            Python 3.11+; pip installs numpy and scipy. No server, no account, and the local DB
+            path makes no network calls at query time. From a checkout, use{' '}
             <code>git clone https://github.com/dhaupin/mycelium.git</code> and{' '}
             <code>pip install -e .</code>.
           </p>

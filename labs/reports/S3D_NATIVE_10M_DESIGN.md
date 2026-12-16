@@ -1,7 +1,8 @@
 # S3d: native-wheel 10M design
 
 Date: 2026-12-12. Status: proposed; Option A is implemented by
-`S3E_AARCH64_WHEEL.md`. The 10M execution remains pending. Do not run the 10M
+`S3E_AARCH64_WHEEL.md`. A durable-host 10M execution remains pending; T211/
+T226/T229 later measured true SIFT 10M on a 4-core sandbox. Do not run the 10M
 gate in the agent sandbox.
 
 Scope: the SIFT 10M gate on a durable host with `mycelium-db-native`, and the
@@ -32,10 +33,11 @@ pure-Python build.
 
 ## The gap: Linux aarch64
 
-The published wheel matrix is Linux x86_64, macOS arm64, and Windows x86_64.
-There is no Linux aarch64 wheel. That is a product gap, not just a benchmark
-inconvenience: Oracle Cloud A1 (Ampere Altra), AWS Graviton, and Ampere-based
-bare metal are the cheapest durable hosts, and they are all aarch64.
+At this design point the published wheel matrix was Linux x86_64, macOS
+arm64, and Windows x86_64; there was no Linux aarch64 wheel. That was a product
+gap, not just a benchmark inconvenience: Oracle Cloud A1 (Ampere Altra), AWS
+Graviton, and Ampere-based bare metal are the cheapest durable hosts, and they
+are all aarch64. The 0.3.0 release adds the Linux aarch64 wheel.
 
 Pure Python still works on aarch64. It is the wrong path for the 10M gate:
 S3c's 20k matched run puts it 16.4x behind native on the build, and the 10M

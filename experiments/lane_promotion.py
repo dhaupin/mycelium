@@ -235,11 +235,9 @@ def build_report() -> dict:
         "objections": [
             "Holdout is 300 queries from one text corpus; add a second real corpus before binding.",
             "The challenger adds 8 B/code (+8.6%) and changes the new-collection default.",
-            "Node conformance for 7+5 is not yet recorded; Python conformance alone is not enough.",
             "This ballot is synthetic; real maintainer, release, and community sign-off are missing.",
         ],
         "next_gates": [
-            "Run 7+5 through Python and Node conformance.",
             "Add a second real corpus and a larger held-out query set.",
             "Collect real role votes with conflict-of-interest disclosure.",
             "Write the migration note and release decision; keep old lanes readable.",

@@ -46,5 +46,6 @@ Covered cases:
 ## Scope
 
 `sql.embedded` is a local connector, not a SQLite implementation. It shares
-the SQLite dialect adapter and Mycelium storage. `ATTACH DATABASE` and the
-documented write-side `PRAGMA` setters remain SQ11 and SQ12.
+the SQLite dialect adapter and Mycelium storage. SQ11 and SQ12 later add
+`ATTACH DATABASE` and the documented write-side `PRAGMA` setters; SQ17-SQ19
+later make attached schemas writable. See `docs/SQL.md`.

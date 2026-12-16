@@ -15,8 +15,8 @@ declared `content-length` is only a fast path.
 - `POST` accepts one bounded JSON submission (`64 KiB` max), JSON only.
 - It applies a 60s per-client cooldown and a 10-minute denylist after three
   failed validations. The client key is a SHA-256 hash, not a raw IP.
-- It validates the schema, canonical `LaneSpec` hash, metric ranges, and the
-  command label.
+- It validates the schema, canonical `LaneSpec` hash, 64-hex corpus hash,
+  code and harness version strings, command label, and metric ranges.
 - It does **not** execute the submitted command, persist anything, or require a
   secret.
 - It returns `measured`; the Python validator (`experiments/lane_submit.py`)
@@ -62,13 +62,18 @@ Validation is structural only:
 - `schema` must be `mycelium-browser-job@1`;
 - `network` must be `false`; `verification: true` is rejected;
 - `runs` must be an integer `1..10`, and each row's `runs` must match;
+- `corpus` must carry a positive `dim` (a multiple of 8), positive `train` and
+  `queries`, an integer `seed`, and `lanes` in `1..64`; the optional transform
+  is `identity` or `hadamard`, with bounded seed and outlier fields;
 - lane ids must be canonical `LaneSpec` ids (`d4.v1.d64.b4.q6`,
-  `e8.v1.d64.b8.q5.r5`); leading zeros, wrong blocks, unknown kernels, missing
-  residuals, and duplicate lanes are rejected;
+  `e8.v1.d64.b8.q5.r5`); optional transform, search, and `.private` suffixes
+  follow the same canonical spelling. Leading zeros, wrong blocks, unknown
+  kernels, missing residuals, and duplicate lanes are rejected;
 - `bytes` is a positive integer, `mse` is finite and non-negative,
   `recall_at_10` is in `[0, 1]`, and `pareto_runs` is within `runs`;
-- `pareto_ids` must be unique and reference submitted lanes;
-- `best_bytes` must name a canonical lane and carry a positive byte count;
+- optional `pareto_ids` must be unique and reference submitted lanes;
+- optional `best_bytes` must name a canonical lane and carry a positive byte
+  count;
 - at most `64` rows.
 
 Unverified extras such as `fit_ms`, `search_ms`, the client's `kernel`, and any
@@ -76,14 +81,12 @@ submitted `command` are dropped by normalization. A trusted job
 (`experiments/browser_verify.mjs`) still has to recompute the metrics.
 
 Bind `MYCELIUM_LANE_EDGE_KV` under Production in the Pages dashboard:
-Settings -> Bindings -> Add -> KV namespace. The committed `web/wrangler.jsonc` is
-local-preview only and deliberately has no `pages_build_output_dir`, so the
-dashboard stays editable. Preview is optional; if the UI exposes it, bind the
-same namespace there, otherwise staging reports `degraded`. The legacy
-`LANE_EDGE_KV` name remains accepted as a fallback.
-
-Set the Pages KV binding `MYCELIUM_LANE_EDGE_KV` before relying on either
-function's persistence or cross-isolate cooldowns.
+Settings -> Bindings -> Add -> KV namespace. Set it before relying on either
+function's persistence or cross-isolate cooldowns. The committed
+`web/wrangler.jsonc` is local-preview only and deliberately has no
+`pages_build_output_dir`, so the dashboard stays editable. Preview is optional;
+if the UI exposes it, bind the same namespace there, otherwise staging reports
+`degraded`. The legacy `LANE_EDGE_KV` name remains accepted as a fallback.
 
 Local checks, from the repo root:
 

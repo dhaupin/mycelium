@@ -241,6 +241,12 @@ native wheels is this tree's own fragment,
 `lib/publish/lane/jobs/pypi.native.adopter.yml`, which the renderer prefers
 over the shell's.
 
+The tree still pins `coreforge: 1.8.1`, which predates the `tagTrigger` and
+`environments` knobs. The committed lane already carries them, but running
+`coreforge publish declare` from that pinned tool would strip them. Wait for a
+coreforge release with those knobs (open coreforge#240), bump the pin, then
+re-render.
+
 The environment names are the registry ids unless `release.environments` says
 otherwise. It is a map here because the trusted publishers are registered on
 the registries' side under names this repository cannot rename:
@@ -258,14 +264,16 @@ mismatched name fails the OIDC exchange rather than the publish.
 
 ## Verification after each upload
 
-The tag lane's `release` job creates or updates the GitHub Release from the
-dated `CHANGELOG.md` section and attaches every artifact uploaded by the
-publish jobs: the npm tarball, the Python sdist/wheel, the native wheels, and
-the crate. It promotes an orphaned draft release and refuses to leave an
-unpublished draft. The `verify` job is the post-publish trust ladder for the
-two things no publisher job can see - the npm tarball's contents as npm serves
-them, and the release object targeting the tag's commit with each attached
-asset's digest intact. Every registry is proved where it is published instead:
+The tag lane's `release` job waits for all four publisher jobs, then creates
+or updates the GitHub Release from the dated `CHANGELOG.md` section and
+attaches every artifact uploaded by the publish jobs: the npm tarball, the
+Python sdist/wheel, the native wheels, and the crate. It promotes an orphaned
+draft release and refuses to leave an unpublished draft. The `verify` job is
+the post-publish trust ladder for the two things no publisher job can see -
+the npm tarball's contents as npm serves them, and the release object targeting
+the tag's commit with each attached asset's digest intact. Both the publish and
+verify legs pack with npm 11, because the npm pack set can change between
+majors. Every registry is proved where it is published instead:
 `publish-pypi` and `publish-crates` prove the served bytes are the bytes they
 built, and `publish-pypi-native` proves the version is served on all four
 platforms. A missing platform wheel, a stale version, or a changed artifact

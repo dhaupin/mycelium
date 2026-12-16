@@ -1,5 +1,11 @@
 # Torn WAL tail after a valid snapshot: silent corruption and swallowed writes
 
+> **Update 2026-12-16:** T59 later makes torn-tail repair visible through
+> `stats()["wal"]["repaired"]`, a failed `verify()` until
+> `acknowledge_repair()`, and `wal.repaired`; T126 adds per-frame CRC-32, and
+> T174 adds deferred read-only damage reporting. The findings and next step
+> below are the 2026-12-09 snapshot.
+
 Date: 2026-12-09
 Base: `staging` @ `77e9a81`
 Branch: `hunter/wal-residual-20261209`

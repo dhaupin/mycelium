@@ -162,7 +162,7 @@ jobs:
 
   native-wheel-matrix:
     # Build the abi3 wheel on every supported desktop OS and Linux aarch64.
-    # Publishing waits for the release lane; this job proves the source builds
+    # Publishing happens in the publish lane; this job proves the source builds
     # and the wheel imports.
     strategy:
       fail-fast: false

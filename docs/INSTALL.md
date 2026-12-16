@@ -95,7 +95,7 @@ npx mycelium-db search notes.mycs --vector "[0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8]" -
 ## Command-line quickstart
 
 ```bash
-mycelium init notes.npz --dim 4 --codec packed-d4
+mycelium init notes.npz --dim 4 --compact --codec packed-d4
 mycelium put notes.npz --key note-a --vector "[0.1,0.2,0.3,0.4]" --payload '{"title":"Alpha"}'
 mycelium search notes.npz --vector "[0.1,0.2,0.3,0.4]" --k 2 --json
 mycelium export notes.npz notes.mycs

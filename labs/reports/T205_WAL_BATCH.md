@@ -1,6 +1,6 @@
 # T205: batched WAL frame encoding
 
-Status: done on `perf/t205-wal-append-batch`. Stacked on T204; not merged yet.
+Status: done; PR #105 merged at `c01a060`. Stacked on T204.
 
 Scope: engine/performance only. This change does not touch SQL, dialect,
 adapter, or connector files.

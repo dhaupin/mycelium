@@ -59,19 +59,20 @@ the maintainer decision and its basis.
 
 The browser reader (`web/public/js/community-reader.mjs`) checks:
 
-1. the pointer schema;
-2. the `MYCS3` magic and the snapshot SHA-256 against the pointer;
+1. the pointer schema and a positive `snapshot_bytes`;
+2. the `MYCS3` magic, the snapshot SHA-256, and the byte count against the
+   pointer;
 3. the internal `MYCS3` length fields and SHA-256 checksum;
 4. the snapshot format and version;
 5. a valid `lane_visibility` (`public` or `private`);
 6. the key and payload counts and the pointer record count;
 7. every record envelope and its `type` and `id`.
 
-A stale pointer, tampered byte, unknown schema, invalid `lane_visibility`, or
-malformed record fails closed. The page shows no records. The generator rejects
-a non-public snapshot before publishing; the committed snapshot is public. The
-generator also runs a byte flip and a stale-pointer check and writes both
-results into the receipt.
+A stale pointer (hash, byte size, or record count), tampered byte, unknown
+schema, invalid `lane_visibility`, or malformed record fails closed. The page
+shows no records. The generator rejects a non-public snapshot before publishing;
+the committed snapshot is public. The generator also runs a byte flip and a
+stale-pointer check and writes both results into the receipt.
 
 ## T42 and T52
 

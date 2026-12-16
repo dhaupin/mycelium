@@ -2,7 +2,7 @@
 
 This is not a full PostgreSQL server. It implements the startup handshake,
 simple queries, and the common extended-query messages so a client can connect,
-run SELECT, INSERT, UPDATE, and DELETE, and read the catalog. Authentication is
+run supported SQL statements, and read the catalog. Authentication is
 trust-only and must stay on a local or trusted network until a real auth story
 exists.
 """

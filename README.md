@@ -181,8 +181,9 @@ import the extension package. The contracts and JSON schemas are in
   family: the engine lives in `mycelium_ext/adapters/sql/`; the PostgreSQL/MySQL
   wire doors and runner live in `mycelium_ext/connectors/sql/`. PostgreSQL-wire
   and MySQL-wire subsets support L1 writes and prepared statements; PostgreSQL
-  adds `RETURNING`. PostgreSQL/MySQL/SQLite grammar adapters, SQLite DDL and
-  catalog surfaces, D1-style `/query` and `/execute`, a PostgREST-style
+  adds `RETURNING`. PostgreSQL/MySQL/SQLite grammar adapters, shared
+  `INSERT ... SELECT`, set operations, recursive CTEs, and read-only views,
+  SQLite DDL and catalog surfaces, D1-style `/query` and `/execute`, a PostgREST-style
   `/rest/v1/{table}` read slice, and a JSON HTTP API with scoped auth are
   included.
 - Local key-hash shards, vector-aware shards, and bounded remote `MYCS4`
@@ -220,12 +221,14 @@ viewers are still public.
 
 ## Current state
 
-- **Done:** main-thread work through T227, plus C1 and B1. The package, portable
+- **Done:** main-thread work through T230, plus C1 and B1. The package, portable
   formats, lane leaderboard, community worker, community store, local shards,
   browser lab, browser benchmark arena, community audit ladder, PostgreSQL,
   MySQL, and SQLite/D1 dialects, release lane, and marketing site are wired end
-  to end. Research fork T10 remains open; T11 closed as a negative result. T228
-  (the 24-hour soak gate run) is in progress.
+  to end. T230 adds `INSERT ... SELECT`, set operations, recursive CTEs, and
+  read-only views across all three SQL dialects. Research fork T10 remains open;
+  T11 closed as a negative result. T228 (the 24-hour soak gate run) is in
+  progress.
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. The
   coreforge 1.8.1 source builds 27 routes; the live site is
@@ -234,7 +237,9 @@ viewers are still public.
   [docs/HOSTS.md](docs/HOSTS.md) and [DEPLOY.md](DEPLOY.md).
 - **Tests:** CI runs the Python suite with and without the native wheel, the
   Node tests, the native-wheel builds, and clean installs of the packed npm
-  tarball and built Python wheel.
+  tarball and built Python wheel. Push runs are grouped by commit so a
+  `staging`/`main` promotion does not queue duplicate builds; PR runs cancel
+  superseded commits on the same branch.
 - **Release:** the current release is live on npm, PyPI, and crates.io;
   `mycelium-db-native` carries Linux x86_64, Linux aarch64, macOS arm64, and
   Windows x86_64 wheels. npm and both PyPI projects carry provenance
@@ -265,7 +270,7 @@ viewers are still public.
 | Using the optional graph lane | [docs/GRAPH.md](docs/GRAPH.md) — faiss HNSW graph index, batch search, IVF list tuning |
 | Looking for byte formats | [docs/FORMAT.md](docs/FORMAT.md) — `MYCS3`, `MYCD3`, packed codes, checksums |
 | Merging delta journals in git | [docs/GIT_DELTA.md](docs/GIT_DELTA.md) — driver, replay order, duplicate counts |
-| Running SQL over Mycelium | [docs/SQL.md](docs/SQL.md) — PostgreSQL and MySQL wire, prepared statements, L1 writes, adapters/connectors, SQLite catalog/`PRAGMA`, D1 HTTP, planner, `EXPLAIN` |
+| Running SQL over Mycelium | [docs/SQL.md](docs/SQL.md) — PostgreSQL and MySQL wire, prepared statements, L1 writes, adapters/connectors, `INSERT ... SELECT`, set operations, recursive CTEs, read-only views, SQLite catalog/`PRAGMA`, D1 HTTP, planner, `EXPLAIN` |
 | Calling the PostgREST-style read API | [docs/POSTGREST.md](docs/POSTGREST.md) — `/rest/v1/{table}` read slice, filters, ordering, limits |
 | Designing a new SQL dialect or connector | [labs/PRD_CONNECTORS.md](labs/PRD_CONNECTORS.md) — engine adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges |
 | Running a sidecar or typed external function | [srv/CONTRACT.md](srv/CONTRACT.md) — `/health`, `/call`, `/stop`, tokens, bounds, EFI registry |

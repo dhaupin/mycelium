@@ -1,6 +1,6 @@
 # T209 - real 10M corpus ANN probe
 
-Status: in progress (PR `perf/10m-real-corpus`).
+Status: done; PR #108 merged at `88372e3`.
 
 ## Question
 

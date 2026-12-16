@@ -72,19 +72,16 @@ New coverage:
 
 ## Limits
 
-This is a compatibility view, not the full PostgreSQL system catalog. Still
-open:
+This is a compatibility view, not the full PostgreSQL system catalog. At T181,
+`pg_index`, `pg_constraint`, and index metadata were not exposed; T182 later
+adds `pg_index`, `pg_constraint`, and `pg_indexes`. Still open:
 
-- `pg_index`, `pg_constraint`, `pg_enum`, `pg_proc`, `pg_depend`, and the rest
-  of the catalog
-- index, constraint, default, identity, and generated-column metadata
+- `pg_enum`, `pg_proc`, `pg_depend`, and the rest of the catalog
+- default, identity, and generated-column metadata
 - persisted OIDs; table OIDs are deterministic for a given catalog but shift
   when the set of table names changes
-- `pg_class.relhasindex` is false because the local catalog does not expose
-  index metadata yet
-- `pg_attribute.attnotnull` follows the inferred nullable flag; there are no
-  defaults or `attidentity`/`attgenerated` values
+- parts of `pg_attribute`; `attnotnull` follows the inferred nullable flag,
+  and there are no `attidentity`/`attgenerated` values
 
-The next SQL slice is C7 dialect adapters, `pg_index`/`pg_constraint`, or the
-remaining catalog surface. The durable-host 24-hour soak remains the next
-product gate.
+C7 dialect adapters later landed in T184/T186/T187, and T230 closed the shared
+SQL grammar gaps. The 24-hour soak gate is T228 (in progress).

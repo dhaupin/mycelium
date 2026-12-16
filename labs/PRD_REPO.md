@@ -313,11 +313,12 @@ and the existing corpora as the pass/fail gate.
 
 ## What not to build yet
 
-Do not create empty crates or packages just to match the tree. Start with the
-codec crate (`crates/mycelium-core`; Cargo package `mycelium-db`), `mycelium-py`,
-and `mycelium-wasm`; add `mycelium-sql`,
-`mycelium-pgwire`, and the npm packages when their lanes start. The target tree
-is a map, not a checklist for one commit.
+Do not create empty crates or packages just to match the tree. The current
+workspace keeps the PyO3 and WASM bindings as features of
+`crates/mycelium-core` (Cargo package `mycelium-db`); split binding crates remain
+optional future work. Add `mycelium-sql` and `mycelium-pgwire` only when a second
+SQL host needs them, and the npm workspace only when a second JS package starts.
+The target tree is a map, not a checklist for one commit.
 
 ## Work breakdown
 
@@ -367,7 +368,7 @@ is a map, not a checklist for one commit.
 1. ~~Keep Python at root, or move to `python/` now?~~ Resolved for now: keep
    `mycelium/` at the repo root; revisit after the Node workspace.
 2. Does the site generator move to `web/build.py`, or stay in `experiments/`?
-3. Extract Node packages now, or at engine Phase 4?
+3. ~~Extract Node packages now, or at engine Phase 4?~~ Deferred: R2 waits for a second JS package or browser/WASM lane.
 4. Does `sql/` hold corpora only, or also dialect docs?
 5. npm workspaces or a single root package for now?
 6. ~~Is there a separate docs site, or does `docs/` stay Markdown in-repo?~~
@@ -382,7 +383,8 @@ is a map, not a checklist for one commit.
 - Do not move `mycelium/` as part of the web cutover.
 - R1 is complete: the workspace and `crates/mycelium-core` carry the PyO3 and
   WASM feature bindings. The full multi-crate split remains future work.
-- R2 (Node workspace) and the `mycelium-sql` crate part of R3 are the next
-  tasks. The R3 corpus is committed at `sql/corpus/postgres/corpus.json`.
+- R2 (Node workspace) and the `mycelium-sql` crate part of R3 stay deferred
+  until a second JS package or SQL host needs them. The R3 corpora are committed
+  under `sql/corpus/`.
 - Update `DEPLOY.md` and `AGENTS.md` path references in the same commit as the
   move.
