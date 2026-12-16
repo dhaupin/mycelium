@@ -25,7 +25,7 @@ goes into `DECISIONS.md`.
 | 0 | [PRD.md](PRD.md) | product contract and release bar | active | - | package quality bar |
 | 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active; R0/R1/R4/R5 done, R2 open, R3 corpora and both MySQL wire receipts done | - | R2 Node workspace or R3 `mycelium-sql` crate |
 | 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | active; Phases 0-3 done, Phase 4 deferred | PRD.md | Phase 5 only after a measured need |
-| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar and wire; SQLite/D1; Supabase HTTP stage 2 | active; C0-C8 done; MySQL grammar, wire, prepared statements, metadata surface, and SQLite SQ0-SQ22 shipped | engine contract | no active SQLite gate |
+| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar and wire; SQLite/D1; PostgREST-style HTTP stage 2 | active; C0-C8 done; C6 decided as PostgREST-style HTTP; MySQL grammar, wire, prepared statements, metadata surface, and SQLite SQ0-SQ22 shipped | engine contract | T216 schema parity, then T217 MySQL corpus, then T218 stage 2 |
 | 2b | [PRD_CONNECTORS.md](PRD_CONNECTORS.md) | engine-level adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges | AC1-AC13 implemented; SQL adapter behavior extraction done | PRD_COMPATIBILITY + PRD_SQLITE | next compatibility lane |
 | 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | active; packaging, local/server, shards, and remote reads shipped | engine Phase 3 | browser product mode or writable serverless decision |
 | 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured | S0-S6 | 24 h soak on a durable host; S7 pilot |
@@ -47,6 +47,10 @@ collection on the C1 store: roster, proposals, ballots, and receipts already
 run on MyceliumDB and export a read-only `MYCS3` snapshot, but no real roster
 or ballots exist and `binding` is false. The default lane remains
 packed-residual-e8 6+5.
+
+SQL lane order: T216 schema-migration parity, T217 MySQL corpus expansion,
+T218 PostgREST-style stage-2 read slice, then T219 unsupported manifests and
+cross-dialect conformance. C6 is decided; Supabase platform parity is deferred.
 
 C5 is done: pgwire connections now support `BEGIN`/`COMMIT`/`ROLLBACK`,
 savepoints, staged reads, abort status, and exact transaction-local vector

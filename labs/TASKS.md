@@ -1,16 +1,18 @@
 # TASKS
 
 Last updated: 2026-12-16
-Current focus: SQLite SQ0-SQ22 are complete; T210 closes the D1/HTTP FK gap,
-T211 records the true SIFT 10M probe, SQ22 adds real table/column rename and
-`PRAGMA recursive_triggers`, and T214 aligns the release-lane docs and site
-copy with `publish.yml`. T215 lands coreforge 1.8.1, resolves the update
-conflicts, drops the `release.yml` tag trigger, ports the 1.8.1 release-job
-fixes, and fixes the PyPI/crates verifier setup. PR #107 merged at
-`16cedd8`, PR #112 at `6e4e330`, and PR #113 at `628de61`. The release lane
-lives in `.github/workflows/publish.yml`; repoint all four Trusted Publishers
-from `release.yml` to `publish.yml` and run `mode: verify-only` before the
-next tag.
+Current focus: SQLite SQ0-SQ22 are complete and the SQL lane moves to
+cross-dialect parity. T216 adds PostgreSQL/MySQL rename corpus coverage plus
+shared `DROP INDEX` and `ALTER TABLE ... DROP COLUMN`; T217 expands the MySQL
+corpus; T218 starts the PostgREST-style stage-2 read slice; T219 adds
+PostgreSQL/MySQL unsupported manifests and cross-dialect conformance. T215
+lands coreforge 1.8.1, resolves the update conflicts, drops the `release.yml`
+tag trigger, ports the 1.8.1 release-job fixes, and fixes the PyPI/crates
+verifier setup; PR #116 merges T215 and fixes the Windows parallel-shard
+metadata race. PR #107 merged at `16cedd8`, PR #112 at `6e4e330`, PR #113 at
+`628de61`, and PR #116 at `29c0bdc`. The release lane lives in
+`.github/workflows/publish.yml`; repoint all four Trusted Publishers from
+`release.yml` to `publish.yml` and run `mode: verify-only` before the next tag.
 Composite primary/foreign keys are implemented with schema v3.
 Engine lane: T204 vectorizes packed-codec batch encode/decode, compact WAL
 replay, and D4-PQ/E8-PQ index build (merged at `118b7b7`, #104); T205

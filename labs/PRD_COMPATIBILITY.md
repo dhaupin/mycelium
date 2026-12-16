@@ -443,11 +443,24 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C3 | `pgwire`, `pg_catalog`, `information_schema`; native-compat gate | done for the tested slice; namespace/class/attribute/type/tables/index/constraint/indexes views added |
 | C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, non-recursive CTEs, and scalar/correlated/`IN`/`EXISTS` subqueries; 83-case corpus |
 | C5 | transactions/savepoints within one shard | done for PostgreSQL and MySQL wire connections; `BEGIN`/`COMMIT`/`ROLLBACK`, savepoints, abort status, and staged reads |
-| C6 | Supabase-style HTTP stage 2 | not started: the generic JSON HTTP API exists, but it is not the Supabase/PostgREST contract |
+| C6 | Supabase-style HTTP stage 2 | decided: PostgREST-style HTTP first (T218); Supabase Auth/RLS/Realtime/Storage stay deferred |
 | C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`; 21-case corpus |
 | C7b | MySQL wire hardening | done: prepared statements with binary rows, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`/`WARNINGS`, `@@variables`, `information_schema.schemata`; TLS terminates at a proxy; PyMySQL receipt 9/9 and MySQL Connector/Python prepared receipt 6/6 |
 | C7c | SQLite/D1 lane | done: 50/50 corpus, D1 HTTP 16/16, SQ0-SQ22 complete in `PRD_SQLITE.md` |
 | C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 83/83, MySQL 21/21, SQLite 50/50; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; tests `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py` |
+
+## Stage 2 decision
+
+Stage 2 starts with a **PostgREST-style HTTP surface**, not full Supabase
+platform parity. The first slice is a read-only `GET /rest/v1/{table}` over the
+existing `Engine` and `Catalog`: `select`, equality and comparison filters,
+`order`, `limit`, and `offset`. It reuses the SQL planner and result types, so
+the wire and HTTP surfaces cannot diverge. Write verbs and Supabase client
+compatibility are separate follow-up decisions.
+
+Supabase Auth, RLS, Realtime, Storage, and client-library parity remain out of
+scope until the read slice is measured. Do not add a second parser or a second
+storage path for HTTP.
 
 ## Open questions
 
