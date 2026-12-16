@@ -62,7 +62,8 @@ The shared process text is in [`srv/CONTRACT.md`](https://github.com/dhaupin/myc
 }
 ```
 
-The `/health` body wraps the list as `{ "contract": 1, "functions": [...] }`.
+The `/health` body includes `"srv_contract": 1` and `"functions": [...]`; the
+Python sidecar also reports its own connector `"contract": 2`.
 The schema is [`schemas/srv.schema.json`](https://github.com/dhaupin/mycelium/blob/main/schemas/srv.schema.json).
 
 ## Registration

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Extract a dated release section from CHANGELOG.md.
 
-The tag lane refuses to create an empty or unreleased GitHub Release body. A
-version must have a dated ``## [version] - YYYY-MM-DD`` heading and at least one
-non-blank line before the next release heading.
+The tag lane refuses to create an empty or unreleased GitHub Release body. This
+local helper applies the same rule: a version must have a dated
+``## [version] - YYYY-MM-DD`` heading and at least one non-blank line before the
+next release heading.
 
 Usage:
   python scripts/release_notes.py --version <version>

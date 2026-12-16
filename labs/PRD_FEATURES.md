@@ -1,8 +1,8 @@
 # PRD - differentiated features
 
 **Version:** 0.1 draft
-**Status:** active; feature 0 shipped, remaining candidates proposed
-**Updated:** 2026-12-14
+**Status:** active; public/private lanes, range-readable MYCS4, query budgets/explain, snapshot branches, community dogfood, and browser arena shipped; remaining candidates proposed
+**Updated:** 2026-12-16
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_SCALE.md](PRD_SCALE.md),
 [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
@@ -13,12 +13,14 @@
 
 - **Build:** differentiated features that exploit geometry, portable snapshots,
   and verifiable compute. One feature at a time.
-- **Start here:** P0 format decisions before the snapshot format freezes, then
-  the query budget API and explain record.
+- **Start here:** review the open features below and pick one without a no-go;
+  format, range-read, query-budget, sharding, community, and browser-arena
+  slices are already shipped.
 - **Do not:** add multi-writer consensus, a blockchain, arbitrary code in the
   grid, full SQL in this PRD, or a feature that delays engine Phase 0/2.
 - **Done when:** the first three acceptance criteria are measured and committed.
-- **Blocked by:** P0 before the format freeze; P1 after the core spike.
+- **Blocked by:** no active gate; open features need a bounded design and
+  evidence.
 - **Read next:** `PRD_ENGINE.md`, `PRD_COMPATIBILITY.md`, `TASKS.md`.
 
 ## Positioning
@@ -40,23 +42,23 @@ verifiability, it is probably not a differentiator.
 
 ## Candidate tiers
 
-| Tier | Feature | Why it fits | Effort | Risk |
+| Status | Feature | Why it fits | Effort | Risk |
 | --- | --- | --- | --- | --- |
-| Now | Range-readable snapshot layout | serverless and browser need partial reads | M | format change |
-| Now | Query budget API + planner | makes recall/latency/bytes explicit | M | calibration |
-| Next | Snapshot branches and time travel | immutable snapshots + deltas already exist | M | GC and conflicts |
-| Now | Public/private lane release | user-owned lanes, local-first OSS | S | accidental release |
-| Next | Adaptive lane selection | lane sweep already measures Pareto lanes | S/M | selection stability |
-| Next | Vector-aware sharding | IVF already exists | M | rebalancing |
-| Later | SQL/dialect compatibility | familiar front-end over the same engine | L | semantics and scope |
-| Next | Query explain / observability | content-addressed plan and byte accounting | S | low |
+| Shipped | Range-readable snapshot layout | serverless and browser need partial reads | M | format change |
+| Shipped | Query budget API + planner | makes recall/latency/bytes explicit | M | calibration |
+| Local shipped; delta-backed next | Snapshot branches and time travel | immutable snapshots + deltas already exist | M | GC and conflicts |
+| Shipped | Public/private lane release | user-owned lanes, local-first OSS | S | accidental release |
+| Partial | Adaptive lane selection | lane sweep already measures Pareto lanes | S/M | selection stability |
+| Shipped | Vector-aware sharding | IVF already exists | M | rebalancing |
+| Shipped subset | SQL/dialect compatibility | familiar front-end over the same engine | L | semantics and scope |
+| Shipped | Query explain / observability | content-addressed plan and byte accounting | S | low |
 | Later | Verifiable build receipts | extends T44 receipts from votes to index builds | M | scope |
 | Later | Browser-local private search | shared JS codec + snapshot loading | M | memory and UX |
 | Later | Zero-copy mmap / borrowed buffers | Rust core can expose slices | M | binding complexity |
 | Later | Local-first sync | append-only deltas + snapshots | L | conflict semantics |
 | Later | Encryption at rest | envelope encryption over snapshots | L | key management |
-| Next | Community dogfood | roster, proposals, ballots, receipts in MyceliumDB | M | scope and privacy |
-| Next | Browser benchmark arena | local `/bench` page and opt-in field reports | L | privacy and scope |
+| Shipped | Community dogfood | roster, proposals, ballots, receipts in MyceliumDB | M | scope and privacy |
+| Shipped | Browser benchmark arena | local `/bench` page and opt-in field reports | L | privacy and scope |
 | No | Multi-writer consensus | conflicts with single-writer model | XL | product risk |
 | No | Blockchain / token | no product need | XL | distraction |
 | No | Arbitrary code in the grid | violates T44 constraints | XL | security |
@@ -94,7 +96,9 @@ runtime search plan; `SearchSpec` is identity and validation metadata for now.
 **First slice shipped:** `SearchSpec` and lane-level `LaneSpec.visibility`,
 `lane_visibility` in local snapshots, `MYCS3`, and shard manifests, the export
 gate, CLI flags, Python/edge canonical parity, and Python/Node tests. The lane
-catalog (`private/` then `public/` roots) is the next slice.
+catalog (`private/` then `public/` roots) is also shipped: `lane-add`,
+`lane-list`, `lane-show`, and `lane-release` operate on those roots, and
+`lane-recommend` selects from measured Pareto data (see `docs/LANES.md`).
 
 ## 1. Range-readable snapshots
 
@@ -126,16 +130,17 @@ serverless, CDN, and browser modes.
 - old `MYCS3` readers still work;
 - a format version bump is documented with succession evidence.
 
-**Format decisions needed in engine Phase 0.**
+**Status.** Shipped as `MYCS4` v1; `MYCS3` stays frozen and is still the default
+writer. ADR-55 records the format decisions:
 
-- section table shape and alignment;
-- whether sections are independently compressed;
-- checksum granularity;
-- IVF list locality;
-- compatibility with `MYCS3` and future `MYCS4`.
+- 64-byte header with bytes 40-63 reserved and validated as zero;
+- 32-byte section-directory entries with per-section CRC-32;
+- `MYCS3` compatibility stays frozen; `MYCS4` is the range-readable export;
+- IVF list locality is not persisted in v1; lists rebuild from labels on load;
+- E8 IVF codes use `int32`; D4 IVF codes stay `int64`.
 
-Do not freeze the format without deciding these. A range-readable layout is much
-cheaper to design now than to retrofit later.
+The range readers and vector fanout are live. A future index revision may
+persist IVF list offsets without changing `MYCS3` or `MYCS4` bytes.
 
 ## 2. Query budget API and planner
 
@@ -162,6 +167,9 @@ bytes read, estimated recall, and actual latency.
 
 **Why it is different.** It turns storage geometry into a service-level
 contract. The user asks for an outcome, not an index knob.
+
+**Status.** Shipped: `search_with_budget()`, CLI `--budget`/`--calibration`,
+and the `explain` record; see `docs/BUDGET.md`.
 
 **Acceptance.**
 
@@ -203,6 +211,10 @@ succession and delta primitives, not a bolt-on backup system.
 - GC never removes a reachable generation;
 - tampered deltas are rejected.
 
+**Status.** A local branch store ships with named snapshot copies, parent
+lineage, diff, three-way merge, and checkout (`docs/BRANCHES.md`). The
+delta-backed branch proposal below remains future work.
+
 This is not multi-writer. Branches are separate single-writer histories.
 
 ## 4. Adaptive lane selection
@@ -215,13 +227,18 @@ and choose a lane by a declared objective:
 
 - smallest bytes within a recall target;
 - lowest MSE within a byte budget;
-- fastest search within a recall target.
+- lowest-latency search within a recall target.
 
 Store the choice and the evidence in the manifest. Re-evaluate on compact when
 the distribution changes enough.
 
 **Why it is different.** The geometry search becomes an automatic storage
 optimizer, not a research demo.
+
+**Status.** Partial: `mycelium/lane_select.py` ships `LaneSelector` and the
+`lane-recommend` CLI over measured Pareto rows, with dimension, bytes, recall,
+MSE, kernel, and preference filters. Automatic first-compact sampling and
+manifest-recorded selection remain open.
 
 **Acceptance.**
 
@@ -255,8 +272,10 @@ with the number of probed regions, not the total shard count.
 - stale manifests fail closed;
 - updates have a documented path.
 
-Start with key-hash. Add this only after range-readable snapshots and the IVF
-layout exist.
+**Status.** Shipped: key-hash `ShardedDB` and vector-aware `VectorShardedDB`
+with `VectorShardSpec`, `MYCS4` portable export, Python and Node fanout readers,
+and receipts in `PRD_SCALE.md`. Key-hash remains for exact KV; vector routing is
+for ANN.
 
 ## 6. Query explain and observability
 
@@ -277,6 +296,8 @@ why recall changed.
 
 **Why it is different.** It makes the geometry and the cost model visible. It
 also gives the planner and benchmarks a shared vocabulary.
+
+**Status.** Shipped with the query budget API; see `docs/BUDGET.md`.
 
 **Acceptance.**
 
@@ -400,13 +421,18 @@ familiar query is a hard sell outside a narrow SDK audience.
 **Proposal.** A SQL front-end that parses and plans into the same Mycelium
 operations. Start with a documented single-table subset, then add writes,
 aggregates, joins, and wire protocol. PostgreSQL + `pgwire` is stage 1;
-Supabase-style HTTP is stage 2. SQLite/D1 is an active lane in
+the PostgREST-style HTTP read slice is shipped as stage 2, while Supabase
+platform parity remains deferred. SQLite/D1 is shipped as a documented subset in
 `PRD_SQLITE.md`, alongside PostgreSQL and MySQL. Treat AWS as a dialect family:
 PostgreSQL first, then
 MySQL/Redshift/Athena/Spark. PartiQL is not SQL.
 
 **Why it is different.** It combines a familiar interface with the geometry and
 portable snapshot underneath. It is not a second storage engine.
+
+**Status.** PostgreSQL `pgwire`, MySQL wire, SQLite/D1, and the PostgREST-style
+read slice are shipped for documented subsets. Supabase platform parity and AWS
+warehouse dialects remain open.
 
 See [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) for levels, dialects, vector
 syntax, semantics decisions, and testing.
@@ -507,30 +533,25 @@ S1/S2 in `PRD_SCALE.md`; field reports are labeled separately.
 
 ## Prioritization
 
-### P0 - before the format freezes
+### Shipped
 
-- section directory and offsets for range reads;
-- checksum granularity;
-- IVF list locality;
-- compatibility plan for `MYCS3`.
+- public/private lanes and the local lane catalog;
+- range-readable `MYCS4` v1 and vector-aware sharding;
+- query budget API and `explain`;
+- SQL compatibility for the documented PostgreSQL, MySQL, SQLite/D1, and
+  PostgREST-style read subsets;
+- local snapshot branches, diff, merge, and checkout;
+- community dogfood and the browser benchmark arena.
 
-### P1 - after the core spike
+### Open
 
-- query budget API and explain;
-- adaptive lane selection;
-- snapshot branches.
-
-### P2 - after range reads
-
-- vector-aware sharding;
-- browser-local search;
-- zero-copy reads.
-
-### P3 - research
-
+- automatic adaptive lane selection on first compact (`lane-recommend` is
+  shipped);
+- browser-local private search;
+- zero-copy reads and mmap;
 - verifiable build receipts beyond T44;
 - local-first sync;
-- encryption.
+- encryption at rest.
 
 ## Acceptance for the first three
 
@@ -545,12 +566,14 @@ The first three features should be considered ready only when:
 
 ## Open questions
 
-1. Is `MYCS4` the range-readable format, or can `MYCS3` gain a compatible
-   section table?
+1. ~~Is `MYCS4` the range-readable format, or can `MYCS3` gain a compatible
+   section table?~~ Resolved: `MYCS4` v1 is the range-readable format; `MYCS3`
+   stays frozen (ADR-55).
 2. Do we compress sections independently, or only the code section?
 3. Is the budget API a hard cap or a target with a fallback?
 4. How much recall drift is acceptable for vector-aware sharding?
-5. Do branches need merge, or only independent histories?
+5. ~~Do branches need merge, or only independent histories?~~ Resolved: local
+   diff, three-way merge, and checkout ship; delta-backed branches remain open.
 6. Is snapshot provenance a default field or an optional sidecar?
 7. What is the browser memory budget?
 8. Which feature is the first public differentiator: serverless range reads,

@@ -104,4 +104,5 @@ node integrations/vant/bin/mycelium-db.js update demo.mycs --key doc-2 \
 ```
 
 Node follows the same merge, create, and miss rules and writes a full `MYCS3`
-snapshot. It stays limited to single `packed-residual-e8` files.
+snapshot for single-file `packed-residual-e8` or `packed-e8` files; D4 is
+read-only there.

@@ -24,8 +24,9 @@ access.
 - `main` is the release mirror; `staging` is integration.
 - The first PyPI, npm, and crates.io publish was a manual bootstrap. Later
   releases use OIDC trusted publishing, not long-lived registry tokens.
-- A release needs a green test matrix, a clean `web/dist` drift check, a
-  changelog entry, and matching version surfaces.
+- A release needs a green test matrix, a clean site build and site doctor
+  (`npm run build`, `npm run doctor`), a changelog entry, and matching version
+  surfaces.
 - Do not publish under the bare `mycelium` name. The public package is
   `mycelium-db` on PyPI, npm, and crates.io.
 

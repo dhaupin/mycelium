@@ -51,7 +51,7 @@ export default function D4Store() {
           <h2 className="section-title">4D index (20,000 vectors)</h2>
           <DataTable table={tables[0]} />
           <p className="sub">
-            Brute force is 1.38 ms/query. At radius 2.5 the index keeps 99.7% recall@10 while
+            Brute force is 1.39 ms/query. At radius 2.5 the index keeps 99.7% recall@10 while
             touching 8.8% of the data, and is about 3.5x faster.
           </p>
         </div>
@@ -62,7 +62,7 @@ export default function D4Store() {
           <h2 className="section-title">Scaling (4D, radius 2.5)</h2>
           <DataTable table={tables[1]} />
           <p className="sub">
-            The candidate fraction stays near 10% as N grows, so the speedup holds (2-3x): the
+            The candidate fraction stays near 10% as N grows, so the speedup holds (2.9-3.8x): the
             index examines a fixed share of the data instead of all of it.
           </p>
         </div>
@@ -172,8 +172,8 @@ export default function D4Store() {
           <DataTable table={tables[12]} />
           <p className="sub">
             At 6 bits E8 lowers MSE 30% on synthetic data and 21% on real LSA for one extra byte;
-            at 8 bits it is 65 versus 64 bytes and 31% lower. Recall is unchanged because the
-            300-candidate rerank already saturates.
+            at 8 bits it uses 65 versus 64 bytes, with 31% lower synthetic MSE and 27% lower
+            real-LSA MSE. Recall is unchanged because the 300-candidate rerank already saturates.
           </p>
         </div>
       </section>
@@ -219,7 +219,7 @@ store.save("data/mycelium.npz")`}</pre>
           <p className="sub">
             Compact flat is the sweet spot: 0.953 MB, 99.0% recall versus 100% for exact flat, and
             the same 6.2 ms first query. Exact E8-PQ is 2.76 MB at 99.1% and warm (4.1 ms);
-            compact E8-PQ is 0.953 MB at 98.1% but cold (1.3 s) because compact snapshots skip
+            compact E8-PQ is 0.953 MB at 98.0% but cold (1.3 s) because compact snapshots skip
             index state. A 4-bit residual reaches 98.8% at 0.863 MB, only 0.2 points below 5-bit.
           </p>
           <p className="sub">
@@ -246,7 +246,7 @@ store.save("data/mycelium.npz")`}</pre>
           <p className="sub">
             The connector is async; Vant's sync surfaces refuse it instead of silently reading
             local memory. The hash embedder is lexical, so relevance is modest. The same index
-            exports to a 0.747 MB MYCS1 file; Node loads it in 21.5 ms and searches in 0.8 ms
+            exports to a 0.747 MB MYCS2 file; Node loads it in 21.5 ms and searches in 0.8 ms
             without the sidecar. Exact-chunk self-hit: True. The export is one Python step; reads
             are Python-free.
           </p>

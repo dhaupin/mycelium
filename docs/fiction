@@ -1,0 +1,2 @@
+This file opts this tree into the coreforge fiction-signature gate.
+The marker is read by coreforge checkTree before it runs check-fiction-signatures.

@@ -147,8 +147,8 @@ The receipt reports `complete=false, reason=segment` for a segment and
 ## Opt in to lane solves while you test
 
 The soak is a reliability run; the lane worker is the existing data-only
-solver. They can share one community audit. Add `--solve-jobs` after the soak
-target, or run solves on their own:
+solver. They can share one community audit. Add `--solve-jobs` to run solves
+after the soak target, or run solves on their own:
 
 ```bash
 python scripts/ops/audit.py solve --jobs 20

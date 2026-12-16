@@ -11,7 +11,8 @@ in [`docs/AUDIT.md`](../../../docs/AUDIT.md). Raw receipts stay next to their
 | SIFT 1M | `audit.py scale --profile sift1m --data-dir FILE` | full SIFT1M, corpus neighbors | 0.998995 | 5.85 ms | 8.15 ms | 170.2 | 4,815.8 MB |
 
 Host: 4-core AMD EPYC 9B14, 15.6 GB RAM, Linux, Python 3.13, `e8ivf.compact`,
-nprobe 8, 200 queries, `--compact --warm-index --reopen`. The corpus SHA-256 is
+nprobe 8, 200 queries, `--compact --warm-index --reopen`. The receipts record
+the code version. The corpus SHA-256 is
 `dd6f0a6e...ca5984`; the 100k receipt records `corpus.subset: true` and
 recomputes exact truth, so it is a regression profile, not a full-corpus claim.
 The 1M and 24-hour profiles are opt-in and never init defaults. `rss_mb` is

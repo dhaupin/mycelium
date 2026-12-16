@@ -112,9 +112,9 @@ IVF-PQ, and HNSW, and `experiments/baselines_services.py` runs pgvector IVFFlat
 and HNSW plus Qdrant HNSW. All use a disjoint 200-query tuning split and a
 1,000-query evaluation split. The table and negative results are in
 `labs/reports/S2_BASELINES.md` and `/scale`. Both harnesses warm one query;
-Mycelium's lazy cold index build is reported separately as `warmup_ms`. The
-service rows run in local Docker containers; service latency includes localhost
-TCP/HTTP overhead. S5 adds a bounded reliability slice in
+Mycelium reports the first-query `warmup_ms` separately, and an explicit
+warm-index pass as `index_warm_s`. The service rows run in local Docker
+containers; service latency includes localhost TCP/HTTP overhead. S5 adds a bounded reliability slice in
 `labs/reports/S5_RELIABILITY.md`; it is fault injection, fuzz, and a 60 s soak,
 not the 24 h gate. B1 field reports are separate and never a scale claim.
 

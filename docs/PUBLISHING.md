@@ -310,8 +310,9 @@ python -m venv /tmp/native-clean
 - Trusted Publishers are configured for npm, both PyPI projects, and crates.io.
 - The GitHub environments `npm`, `pypi`, and `crates-io` exist.
 - The current release is tagged and verified; the next product gate is the
-  durable-host 24-hour soak. Do not tag the next version until
-  `python scripts/check_published.py` is green.
+  durable-host 24-hour soak. Run `python scripts/check_published.py` before
+  bumping the next version: it compares the live version with the checkout.
+  After a bump it reports the new version as not yet published by design.
 - A `mode: dry-run` dispatch builds and checks all four lanes without
   publishing: npm package gate and pack, PyPI build and `twine check`, four-OS
   native wheel build and install smoke, and `cargo package`. Workflow
@@ -321,10 +322,11 @@ python -m venv /tmp/native-clean
   them.
 - A non-tag `workflow_dispatch` in `mode: publish` is refused unless the
   version is already live on npm, PyPI, native PyPI, and crates.io. For an
-  already-live version, PyPI uses `skip-existing`, npm and crates.io skip at
-  their version checks, and the release and verify jobs are skipped. It
-  verifies the PyPI OIDC exchange but not npm/crates.io OIDC; those run on the
-  next version. `mode: verify-only` skips every publish job and re-checks npm,
+  already-live version, the native PyPI job still runs the OIDC publish action
+  with `skip-existing`, so it exercises the PyPI OIDC exchange; the pure PyPI,
+  npm, and crates.io jobs skip at their version checks, and the release and
+  verify jobs are skipped. The npm and crates.io OIDC exchanges run on the next
+  version. `mode: verify-only` skips every publish job and re-checks npm,
   PyPI, native PyPI, crates.io, and the GitHub Release for the version in
   `package.json` on the dispatched ref. That version must be the current latest
   npm version and have a matching GitHub Release; verify-only cannot check an

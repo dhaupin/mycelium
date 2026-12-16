@@ -12,6 +12,8 @@
  * Site-owned: `update` never overwrites this file.
  */
 import { useState } from 'react'
+import usePageMeta from '../hooks/usePageMeta.js'
+import site, { routeMeta } from '../site.js'
 import { Spinner, Skeleton, Progress, Empty } from '../components/Feedback.jsx'
 import { Dialog, Toast, Popover } from '../components/Overlay.jsx'
 import { AspectBox, Figure } from '../components/Media.jsx'
@@ -31,6 +33,8 @@ const SWATCHES = [
 ]
 
 export default function Kit() {
+  const meta = routeMeta('/kit')
+  usePageMeta({ siteUrl: site.url, path: '/kit', title: meta.title, description: meta.description })
   const [dialog, setDialog] = useState(false)
   const [toast, setToast] = useState(false)
   const [progress, setProgress] = useState(40)

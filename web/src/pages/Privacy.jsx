@@ -9,7 +9,7 @@ export default function Privacy() {
     <section className="section" style={{ paddingTop: 56 }}>
       <div className="wrap legal">
         <h1>Privacy</h1>
-        <p className="sub">Last updated 2026-12-13. This page covers the public mycelium site, not the installed library.</p>
+        <p className="sub">Last updated 2026-12-16. This page covers the public mycelium site, not the installed library.</p>
 
         <h2>Who runs this site</h2>
         <p>
@@ -54,8 +54,9 @@ export default function Privacy() {
         <p>
           Cloudflare Pages serves this site. Cloudflare may process request metadata such as IP
           address, user agent, path, timing, and security events, and may retain it under its own
-          terms. The content security policy permits Cloudflare's insights and Zaraz script origin
-          so the host can report aggregate performance and security data.
+          terms. The content security policy permits same-origin, inline, and Cloudflare insights
+          scripts; Cloudflare Zaraz injects its tag at the edge so the host can report aggregate
+          performance and security data.
         </p>
 
         <h2>Lane receipts and the edge API</h2>

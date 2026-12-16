@@ -83,9 +83,9 @@ A manifest must fail closed on:
 - a code of the wrong width;
 - non-finite input for codecs that claim finite-only input.
 
-New codecs must reject non-finite input before encoding. The existing lattice
-codecs rely on the lattice helpers for some of that check; a follow-up should
-make the rejection explicit in every codec.
+New codecs must reject non-finite input before encoding. The lattice codecs do
+not check it directly; the store rejects non-finite vectors before calling a
+codec. A follow-up should make the rejection explicit in every codec.
 
 ## Manifest example
 

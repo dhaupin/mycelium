@@ -180,16 +180,17 @@ import the extension package. The contracts and JSON schemas are in
   read-only replicas. The core `mycelium` package never imports it. SQL is one
   family: the engine lives in `mycelium_ext/adapters/sql/`; the PostgreSQL/MySQL
   wire doors and runner live in `mycelium_ext/connectors/sql/`. PostgreSQL-wire
-  and MySQL-wire subsets
-  support L1 writes, `RETURNING`, and prepared statements, alongside
-  PostgreSQL/MySQL/SQLite grammar adapters, SQLite DDL and catalog surfaces,
-  D1-style `/query` and `/execute`, and a JSON HTTP API with scoped auth.
+  and MySQL-wire subsets support L1 writes and prepared statements; PostgreSQL
+  adds `RETURNING`. PostgreSQL/MySQL/SQLite grammar adapters, SQLite DDL and
+  catalog surfaces, D1-style `/query` and `/execute`, a PostgREST-style
+  `/rest/v1/{table}` read slice, and a JSON HTTP API with scoped auth are
+  included.
 - Local key-hash shards, vector-aware shards, and bounded remote `MYCS4`
   readers.
 - Local 4-shard fanout and a bounded browser lab.
 - Lane-level public/private scope with `--lane-visibility` and a per-export
   `--release-lane` gate.
-- A version-gated release lane for PyPI, npm, and crates.io OIDC.
+- A version-gated release lane for PyPI, native PyPI, npm, and crates.io OIDC.
 
 **Not yet**
 
@@ -201,10 +202,11 @@ import the extension package. The contracts and JSON schemas are in
   payload pushdown work for the supported subset; the store still selects its
   index separately.
 - Universal ranking claims: the frontier is corpus-specific.
-- Real community voting and the roster. C1 stores the roster, proposals,
+- Real community voting and a roster. C1 stores the roster, proposals,
   ballots, and receipts in MyceliumDB and exports a read-only `MYCS3` snapshot
-  for `/community`, but the roster is empty and no ballots exist. Opening real
-  collection is still a separate decision.
+  for `/community`. The roster is empty, no ballots exist, and the T42/T52
+  packet is a single-maintainer decision to keep 6+5 (`community_vote=false`).
+  Issue #119 remains the future four-seat path.
 
 ## From the geometry lab
 
@@ -218,11 +220,12 @@ viewers are still public.
 
 ## Current state
 
-- **Done:** main-thread work through T211, plus C1 and B1. The package, portable
+- **Done:** main-thread work through T227, plus C1 and B1. The package, portable
   formats, lane leaderboard, community worker, community store, local shards,
   browser lab, browser benchmark arena, community audit ladder, PostgreSQL,
   MySQL, and SQLite/D1 dialects, release lane, and marketing site are wired end
-  to end. Research fork T10 remains open; T11 closed as a negative result.
+  to end. Research fork T10 remains open; T11 closed as a negative result. T228
+  (the 24-hour soak gate run) is in progress.
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. The
   coreforge 1.8.1 source builds 27 routes; the live site is
@@ -239,8 +242,9 @@ viewers are still public.
   path; the public
   [release ledger](https://mycelium.creadev.org/releases) is generated from
   `CHANGELOG.md` and the registry APIs, so it does not repeat versions by hand.
-  Next: the durable-host 24-hour soak, then open T42/T52 collection on the C1
-  store. Research fork T10 continues in parallel.
+  Next: finish the S5 24-hour soak gate run (`49800274737`). T42/T52 is decided
+  by the maintainer to keep 6+5; issue #119 remains the future four-seat path.
+  Research fork T10 continues in parallel.
 
 ## Docs
 
@@ -258,9 +262,11 @@ viewers are still public.
 | Looking for the work queue | [labs/TASKS.md](labs/TASKS.md) |
 | Looking for evidence | [docs/FINDINGS.md](docs/FINDINGS.md), [labs/LAWS.md](labs/LAWS.md) |
 | Looking for codec lanes | [docs/LANES.md](docs/LANES.md), [docs/CODECS.md](docs/CODECS.md), [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |
+| Using the optional graph lane | [docs/GRAPH.md](docs/GRAPH.md) — faiss HNSW graph index, batch search, IVF list tuning |
 | Looking for byte formats | [docs/FORMAT.md](docs/FORMAT.md) — `MYCS3`, `MYCD3`, packed codes, checksums |
 | Merging delta journals in git | [docs/GIT_DELTA.md](docs/GIT_DELTA.md) — driver, replay order, duplicate counts |
 | Running SQL over Mycelium | [docs/SQL.md](docs/SQL.md) — PostgreSQL and MySQL wire, prepared statements, L1 writes, adapters/connectors, SQLite catalog/`PRAGMA`, D1 HTTP, planner, `EXPLAIN` |
+| Calling the PostgREST-style read API | [docs/POSTGREST.md](docs/POSTGREST.md) — `/rest/v1/{table}` read slice, filters, ordering, limits |
 | Designing a new SQL dialect or connector | [labs/PRD_CONNECTORS.md](labs/PRD_CONNECTORS.md) — engine adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges |
 | Running a sidecar or typed external function | [srv/CONTRACT.md](srv/CONTRACT.md) — `/health`, `/call`, `/stop`, tokens, bounds, EFI registry |
 | Calling Mycelium over HTTP | [docs/HTTP_API.md](docs/HTTP_API.md) — JSON query, search, records, auth, CORS |
@@ -293,6 +299,8 @@ Site discovery: [sitemap.xml](https://mycelium.creadev.org/sitemap.xml) ·
 mycelium/geometry/   polytopes, duoprisms, Penrose, cut-and-project, SO(4)
 mycelium/lattice/    D4 quantization, integer keys, cell offsets
 mycelium/store/      codecs, indexes, WAL/deltas, LaneSpec, sharding
+mycelium_ext/        optional adapters, connectors, and /srv package
+sql/corpus/          committed PostgreSQL, MySQL, and SQLite corpora
 mycelium/viz/        self-contained 2D/4D viewers
 examples/            installed-package quickstart
 experiments/         reproducible benchmarks + static site builder

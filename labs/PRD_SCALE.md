@@ -34,9 +34,9 @@ open.
 
 The evidence now covers more than the early 10k-40k synthetic runs and the
 2k 20 Newsgroups holdout: SIFT1M has exact-truth receipts, the streaming
-runner has a 10M synthetic build, and the HTTP service has p99/QPS receipts.
-It is still not a universal answer for 100M vectors, every corpus, or 1M
-queries per hour. The 24-hour soak and SIFT 10M corpus remain open.
+runner has a 10M synthetic build and a true SIFT 10M probe (T211), and the HTTP
+service has p99/QPS receipts. It is still not a universal answer for 100M
+vectors, every corpus, or 1M queries per hour. The 24-hour soak remains open.
 
 The missing evidence is not another benchmark number. It is a benchmark
 **contract**:
@@ -83,8 +83,9 @@ the window.
 ## Non-goals
 
 - A million-scale promise before the harness produces the evidence.
-- An HNSW clone just to match a competitor. Add a search policy only when the
-  measured gap demands it.
+- An HNSW clone in the base install; the optional graph lane wraps faiss behind
+  the `mycelium-db[graph]` extra, and other search policies need a measured
+  gap.
 - Multi-writer consensus, cross-shard transactions, or a distributed database.
 - GPU/SIMD work before the CPU baseline and memory profile are understood.
 - Benchmark gaming: self-hit recall, synthetic-only corpora, per-query cache
@@ -218,21 +219,15 @@ plan with its actual recall and latency. Do not invent a guarantee.
 
 ### Scale architecture
 
-The first scale features should be the ones the benchmark proves necessary:
+Shipped scale features: range-readable `MYCS4` snapshots, vector-aware sharding,
+read replicas over immutable snapshots, query budgets/explain, admission control
+with a fail-closed `503` path, the persisted int8 scan cache, batch search, the
+optional HNSW graph lane behind `mycelium-db[graph]`, and larger IVF profiles.
+Open scale features: mmap/zero-copy reads, persisted IVF list locality, and
+broader backpressure hardening.
 
-1. **Range-readable snapshots** (`PRD_FEATURES` #1). Fetch the manifest and
-   probed IVF lists, not the whole file.
-2. **mmap / zero-copy reads** (`PRD_FEATURES` #9). Avoid a full-snapshot copy on
-   open.
-3. **IVF list locality and cache.** A query should read a bounded set of lists.
-4. **Vector-aware sharding** (`PRD_FEATURES` #5). Fan out by centroid, not every
-   shard.
-5. **Read replicas and immutable generations.** One writer per shard; readers
-   use immutable snapshots.
-6. **Backpressure and admission control.** Bound concurrent queries and memory.
-7. **Query planner and explain.** Make the cost model visible.
-
-Do not add a graph index until the IVF/flat result shows the gap. Do not add
+The graph lane is an optional extra for latency; keep IVF/flat as the base path
+and add graph only behind the measured gap and optional dependency. Do not add
 multi-writer consensus to solve a read-scale problem.
 
 ### Reliability gates
@@ -369,8 +364,9 @@ indexes in 44 s. The receipt is `../labs/data/s3_shards.json`.
 The bytes result is negative: key-hash fanout contacts every shard, and `MYCS3`
 packs keys and payloads into the manifest, so bytes read per query equals the
 full snapshot (36.9 MB). A lower floor needs vector-aware routing and a `MYCS4`
-shard export. The 10M claim stays blocked on a streaming corpus loader, that
-routing, and a durable host. Report: `../labs/reports/S3_SHARDS.md`.
+shard export. The 10M SIFT claim needed a streaming corpus loader, vector-aware
+routing, and a durable host; later slices add the loader and routing. Report:
+`../labs/reports/S3_SHARDS.md`.
 
 ### S3 streaming loader and MYCS4 fanout (2026-12-12)
 
@@ -384,17 +380,18 @@ and 127.1 MB RSS. It is a bounded smoke, not the 10M result. Receipt:
 `VectorShardedRemote` readers add vector routing and range reads. On 2,000 x 64D with
 four shards, `nprobe` 1/2/4 reads 18.1/36.1/71.9% of snapshot bytes at recall
 0.396/0.672/0.996. Receipt: `../labs/data/vector_fanout_receipt.json`; report:
-`../labs/reports/S3_STREAM.md`. The 10M gate still needs a durable host and the
-native wheel; the streaming path bounds memory but does not make the pure-Python
-build fast.
+`../labs/reports/S3_STREAM.md`. At that point the 10M gate still needed a
+durable host and the native wheel; S3c records the native build. The streaming
+path bounds memory but does not make the pure-Python build fast.
 
 ### S3c 10M native build (2026-12-12)
 
 The published native wheel makes a 10M synthetic build practical on the
 4-core runtime: 8 isolated shards, `flat`, compact, 0.994
 recall@10, p50 1005 ms, 4.6 GB peak RSS, 1.85 GB snapshot, and 832.7 s of shard
-build time. A matched 20k run is 22.7 s pure versus 1.4 s native. The SIFT1M 10M
-corpus and the 24-hour soak remain open; this is not a SIFT frontier claim.
+build time. A matched 20k run is 22.7 s pure versus 1.4 s native. The true
+SIFT 10M probe is done (T211); the 24-hour soak remains open. This synthetic
+build is not a SIFT frontier claim.
 The current native wheel covers Linux x86_64, Linux aarch64, macOS arm64, and
 Windows x86_64. The 10M SIFT gate no longer needs a source build on Arm; if a
 host has no wheel, build it from source (`../docs/NATIVE.md`) so it does not use
@@ -407,8 +404,8 @@ ms, p99 3.92 ms, 356.5 QPS, and 318.3 MB peak RSS. The 10M synthetic run with
 8 key-hash shards and `flat` gives recall@10 0.9940, p50 1005.65 ms, p99
 1098.04 ms, 0.92 QPS, 3,971.9 MB peak RSS, and 845.729 s build with no
 failures. The 10M run used `--isolate-shards`, `--max-rss-mb 6000`, `--resume`,
-and an 8 GB process-tree guard. The SIFT 10M corpus and 24-hour soak remain
-open. Report: `../labs/reports/T165_STREAM_030.md`; receipts:
+and an 8 GB process-tree guard. The true SIFT 10M probe is done (T211); the
+24-hour soak remains open. Report: `../labs/reports/T165_STREAM_030.md`; receipts:
 `../labs/data/stream_100k_030.json`, `../labs/data/stream_10m_030.json`.
 
 ### S3d true SIFT 10M probe (T211/T213/T216/T226)
@@ -506,8 +503,9 @@ benchmark.
 
 ## Handoff
 
-- Start with S0 and S1. Do not add a new index or a new runtime before the
-  harness exists.
+- S0-S6 have measured first slices; the open work is the 24-hour soak receipt
+  (T228) and the S7 site/operations pilot. Do not add a new index or runtime
+  without a measured gap.
 - Keep `PRD_RUNTIMES.md` for runtime shapes and `PRD_SCALE.md` for the
   performance and reliability contract.
 - Publish failed runs and negative results. They are evidence.

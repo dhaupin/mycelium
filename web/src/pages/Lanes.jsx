@@ -92,8 +92,9 @@ export default function Lanes() {
           </div>
           <p className="sub">
             The split is the useful part: storage/migration roles kept 6+5; accuracy and agent
-            roles promoted 7+5. The real holdout gain is +0.6 recall points for +8 B/code. The
-            default remains packed-residual-e8 6+5.
+            roles promoted 7+5; community reviewers split 3 promote / 1 keep. The first holdout
+            gain is +0.6 recall points for +8 B/code; the second holdout gain is
+            preprocessing-sensitive. The default remains packed-residual-e8 6+5.
           </p>
           <div className="grid">
             <article className="card">

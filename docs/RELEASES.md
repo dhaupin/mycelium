@@ -45,8 +45,10 @@ normal build cannot leave the page behind a version bump. Run
 | `unknown` | The registry did not answer and no cached version exists. |
 
 The page labels a cached registry snapshot as cached instead of claiming a live
-check. `python scripts/check_published.py` is the release gate: it exits
-non-zero when a registry is missing, mismatched, or unreachable.
+check. Run `python scripts/check_published.py` before bumping the next version:
+it compares the live version with the checkout and exits non-zero when a
+registry is missing, mismatched, or unreachable. After a bump it reports the
+new version as not yet published by design.
 
 ## Release flow
 

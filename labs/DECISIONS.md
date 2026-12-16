@@ -50,6 +50,9 @@ Why: no build dependencies in the deploy; fast, predictable deploys.
 Consequences: rebuild and commit `web/` after site changes. CF strips `.html`
 from URLs (pretty URLs); internal `.html` links 308-redirect.
 
+Status: superseded by ADR-56 (coreforge build; `web/dist` is generated, not
+committed).
+
 ## ADR-6 - First real dataset: 20 Newsgroups LSA
 
 Context: synthetic clusters are friendly; we need a real benchmark.
@@ -412,6 +415,8 @@ benchmark reproducible.
 Consequences: T35 can ship an edge receipt API and a batch worker independently.
 Coreforge adoption is explicit, not implicit.
 
+Status: superseded by ADR-56 (coreforge 1.4.1 adopted; now 1.8.1).
+
 ## ADR-37 - One command, two lanes: batch reproduces, edge measures
 
 Context: T34 needed community submissions; T35 needed a worker that could run
@@ -560,8 +565,9 @@ close, iteration/items, and closed-state checks; document one-local-writer scope
 in `docs/DB.md`.
 Why: people expect a DB to be safe to open, use, and close, not just fast on a
 benchmark.
-Consequences: callers must close before reopening. Distributed locks and read
-replicas remain future work; local transactions shipped in T109.
+Consequences: callers must close before reopening. Distributed locks remain
+future work; local transactions shipped in T109 and read-only HTTP replicas
+shipped in S4c.
 
 ## ADR-48 - PostgreSQL is the first SQL door
 
@@ -600,6 +606,8 @@ Consequences: do not implement SQLite syntax in the Postgres adapter. Do not
 claim Supabase platform compatibility from `pgwire` alone. Do not claim SQLite
 file-format compatibility. Each lane has its own acceptance corpus.
 
+Status: superseded by ADR-60 (SQLite is an active dialect lane).
+
 ## ADR-50 - OSS release baseline: MIT, `mycelium-db`, OIDC after first publish
 
 Context: the project is moving from a private research tree to a public package.
@@ -617,11 +625,12 @@ Consequences: do not publish under `mycelium`; `mycelium-db` is reserved on all
 three registries; do not add a second license without an ADR. Package publishing
 uses the manual bootstrap only for 0.1.0 and OIDC after that.
 
-Status update (T75/E5): `.github/workflows/release.yml` implements the PyPI,
-npm, and crates.io OIDC lanes with a version/tag gate. All four public projects
-are live at 0.2.0, and the Trusted Publishers are configured. 0.1.0 stays an
-untagged bootstrap; 0.2.0 was the first tagged, full npm/crates.io OIDC run.
-The next tag is 0.3.0.
+Status update (T75/E5): `.github/workflows/publish.yml` implements the PyPI,
+npm, and crates.io OIDC lanes with a version/tag gate; `release.yml` is the
+manual artifact-build lane. All four public projects are live at 0.3.0, and
+the Trusted Publishers are configured. 0.1.0 stays an untagged bootstrap;
+0.2.0 was the first tagged, full npm/crates.io OIDC run; 0.3.0 is the current
+release (tag `v0.3.0` at `a92c88e`, release run `49229716769`).
 
 ## ADR-51 - Freeze the byte contract before adding a section directory
 
@@ -642,6 +651,9 @@ plan, not a shipped format. `MYCS4` writers must be opt-in, and readers must
 reject unknown required flags. Do not start the Rust spike until Phase 0 and
 Phase 1 pass.
 
+Status: `MYCS4` v1 shipped and is frozen in ADR-55; `MYCS3` remains the default
+writer.
+
 ## ADR-52 - One JavaScript codec core, copied into the web build
 
 Context: the Node snapshot layer and the browser lane lab each carried D4/E8
@@ -650,8 +662,9 @@ current corpus but could drift on a tie, a padded base section, or a decode
 order. Pages cannot import files outside `web/dist`, and the npm package must
 stay dependency-free.
 Decision: `shared/codec-core.js` is the single implementation. Node requires it
-directly. The browser imports a generated copy at `web/dist/js/codec-core.js`;
-`python -m experiments.build_web` writes that copy from the source. The core
+directly. The browser imports a generated copy at `web/public/js/codec-core.js`
+(copied into `web/dist/js` at build); `python -m experiments.build_web` writes
+that copy from the source. The core
 exposes into-variants (`decodeD4Into`, `decodeE8Into`) so Node can keep its
 Float32Array storage order and the browser can keep Float64 results without a
 second decoder. `shared/` ships in the npm package.
@@ -887,10 +900,9 @@ and the documented write-side `PRAGMA` set. SQ7-SQ12 closed all of them.
 Decision: supersede ADR-49's lane separation. SQLite is an active dialect lane
 alongside PostgreSQL and MySQL. The PostgreSQL, MySQL, and SQLite corpora run in
 the same CI pipeline. SQ7, SQ8, SQ9, SQ10, SQ11, and SQ12 shipped; no SQLite
-roadmap item is active.
-ADR-59 still
-governs the boundary: SQLite is a dialect adapter over the shared engine, not a
-SQLite file-format implementation, second storage engine, or forked grammar.
+roadmap item is active. ADR-59 still governs the boundary: SQLite is a dialect
+adapter over the shared engine, not a SQLite file-format implementation, second
+storage engine, or forked grammar.
 
 Why: users should not need to know that the three doors were once staged
 separately. One engine, one snapshot, and one corpus pipeline keep the
@@ -901,6 +913,9 @@ it competes for the same release gate. PostgreSQL and MySQL behavior must stay
 green when SQLite changes, and SQLite grammar stays behind its adapter. File
 format, FTS/R-Tree, loadable extensions, and virtual-table modules remain
 explicit non-goals.
+
+Status update (2026-12-16): SQ13-SQ22 shipped after this decision; the SQLite
+lane has no active feature item.
 
 ## ADR-61 - SQLite PRAGMAs control Mycelium behavior
 
@@ -949,6 +964,9 @@ they are not SQLite's multi-database atomic commit. The reserved `\x1f`
 separator is rejected in the unprefixed table so a user key cannot collide with
 a prefixed table key.
 
+Status update (2026-12-16): ADR-62 adds composite keys and schema v3; SQ21/SQ22
+add REPLACE parent actions, rename, and recursive triggers.
+
 ## ADR-62 - Composite SQLite keys use a typed structured storage key
 
 Context: ADR-61 stored one primary-key column per SQLite table and rejected
@@ -984,8 +1002,8 @@ second storage engine or a SQLite file-format claim.
 Consequences: composite keys are longer than a joined string and are opaque to
 users; that is acceptable because the storage key is hidden. `rowid` displays
 the first primary-key component for a composite key. Self-referential
-`ON UPDATE` actions still fail closed. `INSERT OR REPLACE` still does not run
-parent-side delete actions for the replaced row.
+`ON UPDATE` actions still fail closed. SQ21 later added parent-side `ON DELETE`
+actions for `INSERT OR REPLACE`/`REPLACE INTO`.
 
 ## ADR-63 - A maintainer decision is valid when no real roster exists
 

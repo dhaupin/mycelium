@@ -124,8 +124,11 @@ snapshot = RemoteSnapshot.open(
 ```
 
 Node passes the same option: `RemoteMycs4.open(url, { token: 'reader-token' })`.
-An explicit `Authorization` header wins over `token`. `VectorShardedRemote.open`
-uses the token for the shard manifest and every shard read.
+An explicit `Authorization` header wins over `token`. Node's
+`VectorShardedRemote.open(base, options)` uses the same token or headers for the
+shard manifest and every shard read. Python's
+`VectorShardedRemote.open(directory, base_url)` reads the manifest from the
+local `directory` and currently has no token option for remote shard reads.
 
 ## CLI
 
@@ -189,7 +192,7 @@ shards, `nprobe` 1/2/4 reads 18.1/36.1/71.9% of snapshot bytes at recall
 
 Node has the same reader: `VectorShardedRemote` and `routeVectorShards()` in
 `integrations/vant/lib/mycelium-range.js`. It validates the portable manifest,
-routes the query, and reads only the probed shards. `ShardedDB.export_portable(
-format="mycs4")` writes the same per-shard format for key-hash shards.
-`ShardedDB.load_portable()` rejects MYCS4 on purpose; use `RemoteSnapshot` or
-`VectorShardedRemote` for the range path.
+routes the query, and reads only the probed shards.
+`ShardedDB.export_portable(format="mycs4")` writes the same per-shard format
+for key-hash shards. `ShardedDB.load_portable()` rejects MYCS4 on purpose; use
+`RemoteSnapshot` or `VectorShardedRemote` for the range path.

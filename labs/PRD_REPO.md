@@ -115,6 +115,7 @@ crates/mycelium-sql/src/
 ├── planner/
 └── dialect/
     ├── postgres.rs
+    ├── mysql.rs
     └── sqlite.rs
 
 sql/
@@ -224,7 +225,7 @@ Chosen distribution names:
 | PyPI | `mycelium-db` | `mycelium` |
 | PyPI | `mycelium-db-native` | `mycelium_core` (optional) |
 | npm | `mycelium-db` | `mycelium-db` |
-| crates.io | `mycelium-db`, `mycelium-sql`, `mycelium-pgwire` | crate names; `mycelium-core` is taken |
+| crates.io | `mycelium-db` live; `mycelium-sql`, `mycelium-pgwire` planned | crate names; `mycelium-core` is taken |
 
 Do not publish under `mycelium` on PyPI or npm. Both are already taken.
 `mycelium-db` is live on npm, PyPI, and crates.io, and `mycelium-db-native` is
@@ -245,8 +246,10 @@ PyPI extension is `mycelium-db-native`.
 
 ### CI and release
 
-- Python matrix: 3.11, 3.12, 3.13; Linux/macOS/Windows.
-- Node matrix: 20 and 22; WASM and native optional.
+- Python: 3.11 and 3.12 on Ubuntu, 3.12 on Windows; native wheels on Linux
+  x86_64/aarch64, macOS, and Windows.
+- Node: 20 for the Node and npm lanes, 22 for the web build; WASM and native
+  optional.
 - Rust: `fmt`, `clippy`, `test`, `wasm32-unknown-unknown`.
 - Web: build drift, link check, edge tests, preview smoke.
 - Packages: `pip install`, `npm pack`, wheel/sdist smoke.
@@ -325,7 +328,7 @@ is a map, not a checklist for one commit.
 | R2 | Node workspace `js/packages/*`; move `integrations/vant/lib` behind it | deferred; Node API/CLI/npm package shipped, workspace split waits for a second JS package | npm pack + tests |
 | R3 | `sql/` corpus and `mycelium-sql` crate | corpora and Python SQL engine done; Rust crate deferred until a second SQL host needs it | `python -m experiments.sql_corpus` passes 84/84; `--dialect mysql` passes 81/81; `--dialect sqlite` passes 51/51; `python -m experiments.mysql_wire_receipt` passes 9/9; `python -m experiments.mysql_prepared_receipt` passes 6/6; `python -m experiments.sqlite_corpus` validates 51 cases; `python -m experiments.sqlite_http_receipt` passes 16/16; `python -m experiments.sql_conformance` passes 14/14 on all three dialects |
 | R4 | OSS files, package names, release automation | baseline done | `pip`/`npm` smoke |
-| R5 | PyPI, npm, and crates.io OIDC lane after the first manual uploads | done | dry run `48777250618`; non-tag lane `48777615314`; `scripts/check_published.py` |
+| R5 | PyPI, npm, and crates.io OIDC lane after the first manual uploads | done | bootstrap dry run `48777250618`; historical non-tag lane `48777615314`; release-lane dry run `49776685188`; `scripts/check_published.py` |
 
 ## Acceptance evidence
 
@@ -338,7 +341,7 @@ is a map, not a checklist for one commit.
   `--dialect mysql` passes the MySQL grammar corpus;
   `python -m experiments.mysql_wire_receipt` passes the MySQL text wire
   receipt; `python -m experiments.mysql_prepared_receipt` passes the prepared
-  and metadata receipt; `--dialect sqlite` passes the 50-case SQLite corpus;
+  and metadata receipt; `--dialect sqlite` passes the 51-case SQLite corpus;
   `python -m experiments.sqlite_corpus` validates 51 cases and 151 steps; and
   `python -m experiments.sqlite_http_receipt` passes 16/16.
 - Python and Node tests still pass from their new locations.
@@ -361,12 +364,14 @@ is a map, not a checklist for one commit.
 
 ## Open questions
 
-1. Keep Python at root, or move to `python/` now?
+1. ~~Keep Python at root, or move to `python/` now?~~ Resolved for now: keep
+   `mycelium/` at the repo root; revisit after the Node workspace.
 2. Does the site generator move to `web/build.py`, or stay in `experiments/`?
 3. Extract Node packages now, or at engine Phase 4?
 4. Does `sql/` hold corpora only, or also dialect docs?
 5. npm workspaces or a single root package for now?
-6. Is there a separate docs site, or does `docs/` stay Markdown in-repo?
+6. ~~Is there a separate docs site, or does `docs/` stay Markdown in-repo?~~
+   Resolved: `docs/` Markdown deploys to `https://docs.creadev.org/mycelium`.
 7. Which packstruct packages (`crashtest`, `eyestruct`, `govstruct`,
    `poststruct`) become required release gates, and when?
 

@@ -152,8 +152,8 @@ The first run gives us more than a tally:
    the two hard blockers.
 3. **A calibration target.** Real voters can be compared with the simulated
    role split rather than replacing it with an unexplained number.
-4. **A safe boundary.** The page and JSON say `binding: false`; nobody can
-   mistake the simulation for a default change.
+4. **A safe boundary.** The T41 simulation page and JSON say `binding: false`;
+   nobody can mistake the simulation for a default change.
 5. **A reusable artifact.** The proposal, votes, tally, objections, and next
    gates are one JSON file plus one generated page.
 

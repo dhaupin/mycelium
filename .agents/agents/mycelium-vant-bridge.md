@@ -27,7 +27,7 @@ shard fanout.
 - Never merge. Never push to `main`. Never force-push.
 - Scope: `integrations/vant/`, Node tests, cross-language fixtures, and
   `labs/reports/`. Change Python only when a parity test proves it is needed.
-- Keep `web/` generated; do not hand-edit it.
+- Keep `web/dist/` generated; do not hand-edit it.
 - No network except git/GitHub. No service workers, hidden compute, or uploads.
 - If push/PR authentication is unavailable, commit locally, report the branch
   and exact push/PR command, and stop.
@@ -59,12 +59,12 @@ shard fanout.
 - Batch writes and deletes can diverge on tombstone handling.
 - Shard fanout must merge global top-k, not take per-shard winners only.
 - The sidecar is local; do not turn it into a network API in a test.
-- 7+5 is the promotion lane; 6+5 is the default. Test both when the change
-  touches packing.
+- 7+5 is the candidate promotion lane; 6+5 is the default. Test both when the
+  change touches packing.
 
 ## Do not
 
-- Do not edit generated `web/` output.
+- Do not edit generated `web/dist/` output.
 - Do not add a third-party Node dependency.
 - Do not call a network service from a test.
 - Do not accept “works on one seed” as parity.

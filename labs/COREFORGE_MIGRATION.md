@@ -9,7 +9,7 @@ the last deployed build until the next Pages deploy.
 This is the working checklist for replacing the Python-generated
 `web/dist/` site with the coreforge React shell and Jekyll docs rig. It records
 the steps that are easy to lose across sessions; `labs/TASKS.md` carries the
-current handoff and `labs/DECISIONS.md` will carry the superseding ADR.
+current handoff and `labs/DECISIONS.md` records the superseding ADR (ADR-56).
 
 ## Why
 
@@ -63,7 +63,7 @@ experiments/              generators, benchmarks, legacy builder only
 - [x] Keep the root package CJS-safe while `site.config.js` is ESM: nested
   `type: commonjs` manifests cover `integrations/vant`, `shared`, and
   `experiments/conformance`; Node 246/246 and `npm pack` stay green.
-- [x] Do not copy coreforge's `publish.yml`; Mycelium keeps `release.yml`.
+- [x] Mycelium keeps its own multi-registry `publish.yml`; `release.yml` remains the manual artifact-build lane.
 
 ### 1. Source assets and test decoupling
 
@@ -151,16 +151,16 @@ experiments/              generators, benchmarks, legacy builder only
   `description`; descriptions 70-165 characters.
 - [x] Convert all 80 relative docs links to `/mycelium/<permalink>`; convert
   links outside `docs/` to GitHub URLs.
-- [x] Add `docs/_data/nav.yml`, `docs/index.md`, and a five-group structure.
+- [x] Add `docs/_data/nav.yml`, `docs/index.md`, and a seven-group structure.
 - [x] Fix the 15 em/en dashes; `DOCS STYLE` passes with no fence, heading, or
   whitespace findings.
 - [x] Verified the docs path is inherited from the user-site custom domain;
   no per-repo `docs/CNAME` is needed for `/mycelium`. DNS is documented in
   `DEPLOY.md`.
 - [x] Update `scripts/check_docs.py` for the docs baseurl.
-- [ ] Verify Pagefind search under `/mycelium`.
-- [ ] Verify the existing `docs` CNAME and GitHub Pages custom domain, then
-  enable HTTPS after the first docs deployment.
+- [x] Verify Pagefind search under `/mycelium` (cutover evidence).
+- [x] Verify the docs custom domain and HTTPS at `docs.creadev.org/mycelium`;
+  `DEPLOY.md` records the GitHub Pages settings.
 
 ### 7. Compatibility and security
 
@@ -184,7 +184,7 @@ experiments/              generators, benchmarks, legacy builder only
   built `web/dist` in the site job.
 - [x] Update `tests/test_codec_shared.py` and `tests/test_conformance.py` paths
   (already source-based).
-- [x] Keep `npm pack` at 15 files; site files must not enter the package.
+- [x] Keep `npm pack` at 16 files; site files must not enter the package.
 - [x] Update `AGENTS.md`, `DEPLOY.md`, `README.md`, `HUMANS.md`,
   `docs/HOSTS.md`, `docs/BROWSER_COMPUTE.md`, `docs/COMMUNITY.md`,
   `docs/PROMOTION.md`, and `docs/SUBAGENTS.md`. Historical findings keep
@@ -202,16 +202,17 @@ experiments/              generators, benchmarks, legacy builder only
 - [x] Keep the previous release tag and Cloudflare deployment for rollback.
 - [x] Cut over `main` through the PR; smoke production; record the result.
 
-## Open decisions
+## Decisions recorded during migration
 
-1. Suite launcher: empty `apps` list, or a small Creadev set.
-2. Custom theme pack name and whether dark is the default (recommended: dark).
-3. Commit generated public assets or generate them in CI (recommended: commit
-   plus drift check).
-4. Keep `experiments/build_web.py` as legacy, or delete after cutover.
-5. `og.png` compatibility redirect versus renaming all social metadata.
-6. Docs nav grouping and whether historical `labs/reports` become public docs.
-7. Terms and privacy copy for the coreforge profile.
+1. Suite launcher: the full 20-app Creadev suite launcher (T158).
+2. Theme: the default pack, light mode, and the `bestiary` scheme.
+3. Generated public assets are committed and guarded by drift checks.
+4. `experiments/build_web.py` stays as the legacy builder; it is not a release
+   path.
+5. `/og.png` redirects to `/og-image.png` with a 301.
+6. Docs navigation uses the seven groups in `docs/_data/nav.yml`; historical
+   `labs/reports` stay out of the public docs.
+7. Terms and privacy use the real site copy from T155.
 
 ## Evidence
 
@@ -221,14 +222,13 @@ experiments/              generators, benchmarks, legacy builder only
   `web/dist` (head, canonical, JSON-LD, sitemap, robots, headers, redirects,
   task manifest, host policy, OG card, internal links).
 - Full suites at cutover: Python 890 passed, 23 skipped; Node 247 passed. The
-  current suite is 943 Python (17 native tests skipped) and 247 Node; 960
-  Python with the native wheel. The Python-only CI lane
-  skips the built contract test; the `web` CI job builds first.
+  Python-only CI lane skips the built contract test; the `web` CI job builds
+  first. Current suite counts live in `labs/TASKS.md`.
 - Local Pages runtime: `npm run smoke:edge` passes static `/`, `/lanes`,
   validate GET/POST, cooldown, 415, 413, receipts without KV, and 413.
-- Docs lane: `site.config.js` enables docs; all 46 pages pass frontmatter,
-  links, and style gates; `scripts/check_docs.py` reports 0 missing local
-  links. Jekyll is not installed in this sandbox, so the first real docs build
+- Docs lane: `site.config.js` enables docs; all 46 pages at cutover passed
+  frontmatter, links, and style gates; `scripts/check_docs.py` reports 0
+  missing local links. Jekyll is not installed in this sandbox, so the first real docs build
   is the `docs-deploy` workflow.
 - Geometry preview: D4 and a duoprism variant rendered through `Geometry4D`;
   Penrose rendered 4,293 rhombi. Geometry JSON is fetched on demand, so

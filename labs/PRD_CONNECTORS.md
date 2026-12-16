@@ -3,7 +3,7 @@
 **Version:** 0.5
 **Status:** implemented for AC1-AC13 and the SQL adapter behavior extraction
 **Owner:** unassigned
-**Updated:** 2026-12-15
+**Updated:** 2026-12-16
 **Related:** [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md), [PRD_SQLITE.md](PRD_SQLITE.md), [PRD_ENGINE.md](PRD_ENGINE.md), [PRD_REPO.md](PRD_REPO.md), [docs/SQL.md](../docs/SQL.md), [docs/SUBAGENTS.md](../docs/SUBAGENTS.md), [DECISIONS.md](DECISIONS.md)
 
 ## Agent brief
@@ -105,9 +105,9 @@ The current code still has honest mixed pieces:
 
 ## Scope
 
-### Implementation status (2026-12-15)
+### Implementation status (2026-12-16)
 
-AC1-AC12 are implemented:
+AC1-AC13 are implemented:
 
 - `mycelium_ext/adapters/` owns the generic `Adapter` contract, the registry, and
   family registration. `adapters/sql/` contains PostgreSQL, MySQL, and SQLite
@@ -124,6 +124,9 @@ AC1-AC12 are implemented:
   `mycelium_ext/adapters/sql/`; its wire implementations and CLI moved to
   `mycelium_ext/connectors/sql/`. The new command is
   `python -m mycelium_ext.connectors.sql`.
+- AC13 separates the core and extension packages: adapters, connectors,
+  `/srv`, validation, the HTTP API server, and the replica cluster live under
+  `mycelium_ext/`; the core CLI loads extension commands lazily.
 - `mycelium_ext/srv/` defines the typed `SrvRegistry`/EFI contract. The Python Vant
   sidecar serves `/call`, reports `srv_contract`, and exposes its function
   manifest.
@@ -214,7 +217,7 @@ one connector. The registry must not encode a 1:1 assumption.
 ### Layout
 
 ```text
-mycelium/
+mycelium_ext/
   adapters/
     __init__.py           # ADAPTERS, register_adapter, get_adapter, families
     base.py               # generic Adapter
@@ -222,6 +225,7 @@ mycelium/
       __init__.py         # SQL_ADAPTERS, aliases, get_sql_adapter
       base.py             # SqlAdapter(Adapter) + Dialect
       dialect.py          # SQL dialect capability table
+      errors.py           # SQL error helpers
       types.py            # SQL value and PostgreSQL OID types
       parser.py           # shared SQL grammar
       planner.py          # shared SQL planner
@@ -237,6 +241,8 @@ mycelium/
     base.py               # Connector, Principal, Binding, Session, ConnectorSpec
     values.py             # JSON-safe helpers shared by HTTP connectors
     http_api.py           # adapter-agnostic HTTP API connector
+    http_api_server.py    # stage-2 JSON HTTP server
+    http_replicas.py      # read-only HTTP replica cluster
     sql/
       __init__.py         # SQL_CONNECTORS, aliases
       base.py             # SchemaBinding
@@ -244,7 +250,8 @@ mycelium/
       pgwire_server.py    # PostgreSQL packet implementation
       mysql_wire.py       # MySqlWireConnector + MySqlServer export
       mysql_wire_server.py # MySQL packet implementation
-      d1_http.py
+      d1_http.py          # D1-style HTTP connector
+      embedded.py         # in-process SQLite-dialect connector
       __main__.py         # python -m mycelium_ext.connectors.sql
   srv/
     __init__.py
@@ -257,9 +264,10 @@ srv/                      # process contract and language implementations
   julia/
 ```
 
-`parser.py`, `planner.py`, and `executor.py` live in
-`mycelium_ext/adapters/sql/`. The SQL family owns grammar and execution; the
-connector family wraps it and does not fork the parser.
+The core `mycelium/` package holds the DB, store, codecs, and engine; it has no
+`adapters`, `connectors`, or `srv` submodules. `parser.py`, `planner.py`, and
+`executor.py` live in `mycelium_ext/adapters/sql/`. The SQL family owns grammar
+and execution; the connector family wraps it and does not fork the parser.
 
 ### Generic adapter shape
 
@@ -448,8 +456,8 @@ And these remain true:
   loads `serve-http` lazily. SQL is a family under `adapters/sql/` and
   `connectors/sql/`. The three extension surfaces have specs, JSON schemas,
   runtime validation, guides, and a CI gate.
-- Next unblocked task: run the full Python, Node, and sidecar suites, then
-  continue the compatibility gaps in `labs/PRD_COMPATIBILITY.md`.
+- Next unblocked task: none in this PRD. The compatibility lane has no active
+  gate; keep the extension boundary, schemas, and matrix receipt green.
 - Do not touch: `parser.py`/`executor.py` internals beyond adapter extraction,
   host-side Vant adapters and connectors, or the SQLite file-format no-go.
 - Before stopping: update `TASKS.md`, `PRD_INDEX.md`, and `labs/README.md` if

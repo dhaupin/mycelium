@@ -10,13 +10,13 @@ description: "The SQL surface: PostgreSQL wire, MySQL wire, the SQLite dialect, 
 Status: L2 read slice, L1 write slice, aggregates, planner v1, MySQL and SQLite
 grammar adapters, a hardened MySQL wire slice with prepared statements, and an
 active SQLite/D1 lane with an in-process `sql.embedded` connector and
-read-only `ATTACH DATABASE`. The server
+writable `ATTACH DATABASE`. The server
 speaks PostgreSQL protocol v3 and MySQL protocol 4.1 and executes a
 deliberately small SELECT subset with joins, derived tables, CTEs, and
-scalar/IN/EXISTS subqueries. Writes stay
-single-table over one Mycelium collection. It is not a general PostgreSQL or
-MySQL server and does not claim compatibility beyond the messages, grammar, and
-queries listed here.
+scalar/IN/EXISTS subqueries. Each write statement targets one table; SQLite
+snapshots can hold multiple tables, and writable `ATTACH DATABASE` adds
+attached snapshots. It is not a general PostgreSQL or MySQL server and does not
+claim compatibility beyond the messages, grammar, and queries listed here.
 
 The decision record is [labs/PRD_COMPATIBILITY.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_COMPATIBILITY.md):
 PostgreSQL plus `pgwire` is stage 1; a Supabase-style HTTP API is stage 2;
@@ -185,10 +185,11 @@ transaction block.
 
 Joins run as nested loops and materialize their result in memory. A join whose
 estimated pair count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a
-selective `WHERE` or use a smaller relation. Only tables in the primary
-database are writable. A catalog may expose additional tables backed by
-separate read-only stores, which is how the corpus exercises a cross-collection
-join.
+selective `WHERE` or use a smaller relation. Tables in the primary database
+and attached SQLite schemas are writable. Attached writes are rejected inside a
+transaction and do not share an atomic commit with the primary database. A
+catalog may also expose additional tables backed by separate read-only stores,
+which is how the corpus exercises a cross-collection join.
 
 Grouped example:
 
@@ -620,7 +621,8 @@ with get_connector("embedded").connect("vectors.npz", dim=8) as sql:
 `connect()` requires `dim` only when it creates a new database. A read-only
 session uses `readonly=True` and still rejects writes through the engine.
 
-SQ11 adds read-only `ATTACH DATABASE` over another Mycelium snapshot:
+SQ11 adds `ATTACH DATABASE` over another Mycelium snapshot. SQ19 later makes
+the attached snapshot writable; see below.
 
 ```sql
 ATTACH DATABASE 'other.npz' AS other;
@@ -632,15 +634,13 @@ SELECT type, name FROM other.sqlite_master;
 DETACH DATABASE other;
 ```
 
-The attached database opens read-only, so `INSERT`, `UPDATE`, `DELETE`, and DDL
-against `other.*` fail with SQLSTATE `0A000`. `PRAGMA table_info(other.documents)`
-and `other.sqlite_master` resolve inside the attached schema. The path must be a
-Mycelium snapshot; `.sqlite` / `.sqlite3` paths, the primary path, reserved
-schema names, duplicate schema names, and missing or invalid files fail closed.
-D1 and the stateless HTTP query endpoint reject `ATTACH`; use the in-process
-connector for it. Attached views are rejected with `0A000` rather than resolved
-against the wrong catalog. The attached handles close on `DETACH` and on session
-close.
+`PRAGMA table_info(other.documents)` and `other.sqlite_master` resolve inside
+the attached schema. The path must be a Mycelium snapshot; `.sqlite` /
+`.sqlite3` paths, the primary path, reserved schema names, duplicate schema
+names, and missing or invalid files fail closed. D1 and the stateless HTTP query
+endpoint reject `ATTACH`; use the in-process connector for it. Attached views
+and triggers are rejected with `0A000` rather than resolved against the wrong
+catalog. The attached handles close on `DETACH` and on session close.
 
 SQ12 adds durable documented `PRAGMA` setters:
 
@@ -749,9 +749,9 @@ with `23502`. Duplicate composite keys fail with `23505`. A composite foreign
 key must name every parent primary-key column in the same order; a shorter,
 longer, or reordered target fails with `0A000`.
 
-`ATTACH DATABASE` opens another Mycelium snapshot read-write. DML and DDL work
-through the schema prefix, but attached writes are rejected inside a
-transaction and do not share an atomic commit with the primary database.
+SQ19 makes `ATTACH DATABASE` open another Mycelium snapshot read-write. DML
+and DDL work through the schema prefix, but attached writes are rejected inside
+a transaction and do not share an atomic commit with the primary database.
 Attached views and triggers fail closed.
 
 PostgreSQL and MySQL keep their strict coercion; the SQLite-only forms are not
@@ -764,6 +764,7 @@ See `labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
 `labs/reports/SQ11_ATTACH_DATABASE.md`,
 `labs/reports/SQ12_PRAGMA_SETTERS.md`,
 `labs/reports/SQ13_PRAGMA_SEMANTICS.md`,
+`labs/reports/SQ17_SQ19_SQLITE_SEMANTICS.md`,
 `labs/reports/SQ20_COMPOSITE_KEYS.md`,
 `labs/reports/SQ21_REPLACE_FK.md`,
 `labs/reports/SQ22_RENAME.md`, and

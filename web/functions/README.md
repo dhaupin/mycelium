@@ -37,12 +37,14 @@ lane, never executes a submitted command, and never changes the default lane.
   `400`.
 - `POST /api/lanes/receipts` accepts one `mycelium-browser-job@1` receipt as
   JSON, up to `256 KiB`.
-- The receipt id is `sha256(canonical-json(normalized receipt))[:32]`. The
-  canonical form sorts keys recursively and uses compact separators, so key
-  order and whitespace do not change the id.
+- The receipt id is `sha256(canonical-json(receipt id payload))[:32]`, where
+  the id payload is the normalized receipt without `calibration`. Device
+  calibration is stored with the receipt but does not split otherwise
+  identical receipts. The canonical form sorts keys recursively and uses
+  compact separators, so key order and whitespace do not change the id.
 - The normalized receipt is stored at `lane:receipt:v1:<id>` with
   `expirationTtl` of 30 days.
-- Posting the same canonical receipt again is idempotent: it returns the same
+- Posting the same receipt id payload again is idempotent: it returns the same
   id, `duplicate: true`, and does not rewrite the key.
 - If the KV binding is missing or throws, `POST` and `GET ?id=` return `503`
   with `{"error": "receipt store unavailable"}`. Nothing is reported as stored
@@ -52,8 +54,8 @@ lane, never executes a submitted command, and never changes the default lane.
   idempotent retry still succeeds.
 - Both endpoints return public CORS headers and answer `OPTIONS`, so the
   canonical host and the direct Pages origin can call each other.
-- Set `LANE_GRID_ENABLED=false` (or `0`) to disable readiness and reject new
-  receipts with `503`. Unset means enabled.
+- Set `LANE_GRID_ENABLED=false` (or `0`) to report readiness as disabled and
+  reject new receipts with `503`. Unset means enabled.
 
 Validation is structural only:
 

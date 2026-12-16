@@ -107,7 +107,7 @@ python -m examples.quickstart`}</pre>
             </table>
           </div>
           <p className="sub">
-            {latest.version} is the current release. {latest.summary} Publish dates and live
+            {latest.version} is the current release. {latest.summary || 'See CHANGELOG.md for the release notes.'} Publish dates and live
             registry status are on <Link to="/releases">/releases</Link>.
           </p>
         </div>

@@ -16,7 +16,7 @@ ANN index uses the Python sidecar. Node alone is not a full engine: the Node
 snapshot reader/writer is for offline inspection, portable exports, and
 read-only shards.
 
-Requirements: Python 3.10+, `numpy`, the `mycelium` package, and a writable
+Requirements: Python 3.11+, `numpy`, the `mycelium` package, and a writable
 path for the snapshot, `.wal`, and `.lock`.
 
 ```bash
@@ -101,8 +101,9 @@ the production and preview settings editable.
 
 ### The static contract
 
-The files that make Pages behave live in `web/public` and are copied into
-`web/dist` by the build:
+The static contract files live in `web/public` (headers, redirects, routes,
+and host policy) or are generated into `web/dist` by the build (`404.html`,
+`robots.txt`, `sitemap.xml`):
 
 | file | why it ships |
 | --- | --- |
@@ -157,8 +158,8 @@ instead of inheriting the user-site path. The DNS record is:
 
 GitHub Pages settings: Source **GitHub Actions**, custom domain
 `docs.creadev.org`, enforce HTTPS after verification. The docs lane runs on
-`docs/**`, `site.config.js`, and its own workflow, builds on `staging`, and
-publishes only from `main`.
+`docs/**`, `site.config.js`, and its own workflow, builds on `main`, `staging`,
+and pull requests, and publishes only from `main`.
 
 ### Branch flow
 
@@ -460,11 +461,14 @@ commands below are the bootstrap path for a new registry project.
 - `Cargo.toml`
 - `crates/mycelium-core/pyproject.toml`
 - `package.json`
+- `package-lock.json`
+- `Cargo.lock`
 - `CHANGELOG.md`
 - `labs/PRD.md` if the default lane or product direction changes
 
-`python scripts/check_release.py` is the gate. It checks every surface above
-and, on a tag run, the tag name.
+`python scripts/check_release.py` is the gate. It checks every version surface
+above and, on a tag run, the tag name. It also rejects a product version in
+`web/package.json` or `web/package-lock.json`.
 
 ### First-publish status
 
@@ -472,7 +476,7 @@ and, on a tag run, the tag name.
 | --- | --- | --- | --- | --- |
 | npm | `mycelium-db` | live | manual npm token | OIDC + provenance, environment `npm` |
 | PyPI | `mycelium-db` | live | OIDC | OIDC, environment `pypi` |
-| PyPI | `mycelium-db-native` | live, 3 wheels | manual PyPI token | OIDC, environment `pypi` |
+| PyPI | `mycelium-db-native` | live, 3 wheels (bootstrap) | manual PyPI token | OIDC, environment `pypi` |
 | crates.io | `mycelium-db` | live | manual `publish-new` token | OIDC via `rust-lang/crates-io-auth-action`, environment `crates-io` |
 
 The first npm upload could not carry provenance. The first crates.io upload could
@@ -539,9 +543,10 @@ install smoke, and `cargo package`. It uploads workflow artifacts only. Registry
 uploads, OIDC exchanges, the GitHub Release, and live verification are skipped.
 
 A non-tag `workflow_dispatch` in `mode: publish` is refused unless the
-version is already live on npm, PyPI, native PyPI, and crates.io. It
-exercises the PyPI OIDC exchange and `skip-existing`; npm and crates.io stop
-at their version checks. It skips the release and verify jobs. A
+version is already live on npm, PyPI, native PyPI, and crates.io. The native
+PyPI job runs the OIDC publish action with `skip-existing`, so it exercises
+the PyPI OIDC exchange; the pure PyPI, npm, and crates.io jobs stop at their
+version checks. It skips the release and verify jobs. A
 `mode: verify-only` dispatch runs no publish job and re-checks the version in
 `package.json` on the dispatched ref in every registry and the GitHub Release.
 That version must be the current latest npm version and have a matching GitHub
@@ -550,7 +555,7 @@ version. If PyPI attestation fails
 with a transient `sigstore ... RekorClientError: 500`, rerun the failed jobs;
 that is an upstream transparency-log error, not a publisher configuration error.
 
-Register these Trusted Publishers once:
+Confirm these Trusted Publishers point at `publish.yml`:
 
 | Registry | Project | Repository | Workflow | Environment |
 | --- | --- | --- | --- | --- |
@@ -559,7 +564,7 @@ Register these Trusted Publishers once:
 | PyPI | `mycelium-db-native` | `dhaupin/mycelium` | `publish.yml` | `pypi` |
 | crates.io | `mycelium-db` | `dhaupin/mycelium` | `publish.yml` | `crates-io` |
 
-The GitHub environments `npm`, `pypi`, and `crates-io` must exist. They hold no
+The GitHub environments `npm`, `pypi`, and `crates-io` exist. They hold no
 registry secret; they are the OIDC claim boundary. Do not add a long-lived
 `NPM_TOKEN`, `TWINE_PASSWORD`, or `CARGO_REGISTRY_TOKEN` to repository secrets.
 

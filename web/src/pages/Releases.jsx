@@ -6,7 +6,7 @@ const statusCopy = {
   current: 'Matches the local version.',
   ahead: 'Ahead of the local version.',
   behind: 'Behind the local version.',
-  unknown: 'No registry version recorded.',
+  unknown: 'Registry did not answer and no cached version exists.',
 }
 
 function dateLabel(value) {
@@ -37,7 +37,7 @@ export default function Releases() {
             {latest.summary || 'Release entries are read from CHANGELOG.md and the public registries.'}
           </p>
           <p className="sub">
-            Local version <code>{releases.local_version}</code>. The page is generated from{' '}
+            Local version <code>{releases.local_version}</code>. The release data is generated from{' '}
             <code>CHANGELOG.md</code> and the npm, both PyPI projects, and crates.io
             APIs; it does not keep a second copy of the release story.
           </p>
@@ -113,7 +113,7 @@ python scripts/check_published.py`}</pre>
             publishing, with no long-lived registry token.
           </p>
           <p className="sub">
-            To change this page, edit <code>CHANGELOG.md</code> and run
+            To update the release notes on this page, edit <code>CHANGELOG.md</code> and run
             <code>npm run releases:sync</code>. The build only re-reads the changelog; it does not
             invent a release note.
           </p>
