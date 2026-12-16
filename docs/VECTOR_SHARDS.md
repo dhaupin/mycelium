@@ -52,6 +52,8 @@ hits = search_vector_shards(spec, shards, query, k=10, nprobe=2)
 
 `search_vector_shards()` asks each routed shard for its top `k`, merges by
 `(distance, key)`, and returns `VectorShardMatch(key, distance, payload, shard)`.
+`search_workers=N` searches up to N routed shards at once; the merge and tie
+order are unchanged.
 `nprobe=None` probes every shard for an exact fanout. A smaller `nprobe` reduces
 work and can reduce recall; the caller chooses the trade-off. The function does
 not claim recall it did not measure.
@@ -92,7 +94,13 @@ db.close()
 
 loaded = VectorShardedDB.open("./vector-shards", readonly=True)
 print(loaded.stats())
+
+# Parallel fanout over routed shards.
+hits = loaded.search(query, k=10, nprobe=2, search_workers=2)
 ```
+
+`VectorShardedDB.open(..., readonly=True, load_vectors=False)` skips decoded
+vectors for graph shards; search still works, but `get` fails closed.
 
 The directory contains one `MyceliumKV` snapshot per shard plus `manifest.json`:
 

@@ -60,14 +60,21 @@ Each shard is a normal `MyceliumKV` snapshot with its own WAL.
 - `put` / `get` / `delete` route to one shard by key.
 - `put_many` groups by shard and writes each group once.
 - `search` asks every shard for `k`, merges by distance, returns top-k with the
-  shard id.
+  shard id. `search_workers=N` fans out to N shards at once; the default is 1.
+  Results are still sorted by `(distance, key)`, so the merge is deterministic.
 - `count(where=None, *, prefix=None, after=None, before=None)` counts across
   shards, applying the same key bounds and payload filter as `MyceliumDB`.
 - `flush` saves every shard and then writes the manifest.
 
 Exact sharded search currently costs one fanout plus merge. On 512 x 64D,
 4 shards: recall@10 **1.0**, 4.12 ms vs 2.30 ms flat. The first win is the
-boundary and durability, not latency.
+boundary and durability, not latency. Parallel fanout changes the constant, not
+the contract: use `search_workers` for multi-core hosts.
+
+A read-only handle can use `load_vectors=False` with a graph shard set. It keeps
+the persisted graph blobs and skips decoded vectors, so search works but `get`
+fails closed. This is the product counterpart to
+`stream_scale --graph-index-only`.
 
 ## Guarantees
 

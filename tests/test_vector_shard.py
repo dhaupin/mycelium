@@ -70,6 +70,35 @@ def test_partition_and_bounded_search():
     assert len(search_vector_shards(spec, shards, query, k=2, nprobe=2)) == 2
 
 
+def test_parallel_routed_search_matches_sequential():
+    spec = train_vector_shards(two_clusters(), 2, seed=4)
+    records = [
+        (f"k{index}", vector, {"index": index})
+        for index, vector in enumerate(two_clusters())
+    ]
+    shards = []
+    for group in partition_records(spec, records):
+        shard = MyceliumKV(2, auto_flush=False, log=False, fsync=False)
+        for key, vector, payload in group:
+            shard.put(key, vector, payload)
+        shards.append(shard)
+    query = [10.0, 10.0]
+    sequential = search_vector_shards(spec, shards, query, k=4, nprobe=2)
+    parallel = search_vector_shards(
+        spec, shards, query, k=4, nprobe=2, search_workers=2
+    )
+    assert [hit.key for hit in parallel] == [hit.key for hit in sequential]
+    assert [hit.shard for hit in parallel] == [hit.shard for hit in sequential]
+    assert all(
+        abs(a.distance - b.distance) < 1e-9
+        for a, b in zip(parallel, sequential)
+    )
+    with pytest.raises(ValueError, match="search_workers"):
+        search_vector_shards(
+            spec, shards, query, k=4, nprobe=2, search_workers=0
+        )
+
+
 def test_index_nprobe_is_forwarded_to_each_shard(tmp_path):
     rng = np.random.default_rng(12)
     vectors = rng.normal(size=(400, 8)).astype(np.float32)

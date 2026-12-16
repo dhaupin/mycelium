@@ -1678,6 +1678,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   search-only; `get()` and `nearest(keys=...)` raise. Batch stays sequential at
   1M (1.24 ms / 809.66 QPS). Report:
   `labs/reports/T231_PARALLEL_FANOUT.md`.
+- T232: product shard fanout. `ShardedDB` and `VectorShardedDB` accept
+  `search_workers`; routed shards search concurrently and the
+  `(distance, key)` merge is unchanged. Read-only handles accept
+  `load_vectors=False` for graph shards, so product search can use the
+  index-only path. Tests: `tests/test_sharding.py`,
+  `tests/test_vector_shard.py`; docs: `docs/SHARDING.md`,
+  `docs/VECTOR_SHARDS.md`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,
