@@ -921,6 +921,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `information_schema.tables` reports views as `VIEW`. Corpora: PostgreSQL
   87/87, MySQL 85/85, SQLite 55/55. Tests: `tests/test_sql_insert_select.py`,
   `tests/test_sql_set_ops.py`, `tests/test_sql_recursive_cte.py`.
+- CI: `test.yml` groups push runs by commit and cancels superseded PR runs.
+  A promotion pushes the same commit to `staging` and `main`; without the
+  group the macOS wheel job queued twice. A single macOS job can still queue
+  on GitHub runner capacity; that is not a tree failure.
 - SQ13-SQ16: SQLite `journal_mode`, `synchronous`, and `foreign_keys` are
   functional. `synchronous` maps to `store.fsync` (`NORMAL` is conservative;
   `OFF` needs `MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC=1`). `journal_mode=wal` keeps the
