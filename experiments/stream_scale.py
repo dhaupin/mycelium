@@ -177,7 +177,9 @@ def exact_top_k_stream(factory, query, k: int, chunk: int = 50000):
     return np.take_along_axis(best_idx, order, axis=1)
 
 
-def _shard_command(args, number: int) -> list[str]:
+def _shard_command(
+    args, number: int, worker_max_rss_mb: float | None = None
+) -> list[str]:
     command = [
         sys.executable,
         "-m",
@@ -214,8 +216,13 @@ def _shard_command(args, number: int) -> list[str]:
         command.append("--compact")
     if getattr(args, "warm_index", False):
         command.append("--warm-index")
-    if getattr(args, "max_rss_mb", 0):
-        command.extend(["--max-rss-mb", str(args.max_rss_mb)])
+    max_rss = (
+        getattr(args, "max_rss_mb", 0)
+        if worker_max_rss_mb is None
+        else worker_max_rss_mb
+    )
+    if max_rss:
+        command.extend(["--max-rss-mb", str(max_rss)])
     return command
 
 
@@ -245,9 +252,62 @@ def build_shards(args, spec: ShardSpec, dim: int, factory, only_shard: int | Non
     build_started = time.perf_counter()
     index_warm_s = 0.0
     max_rss = float(getattr(args, "max_rss_mb", 0) or 0)
-    numbers = [only_shard] if only_shard is not None else range(spec.shards)
+    numbers = [only_shard] if only_shard is not None else list(range(spec.shards))
     isolated = bool(getattr(args, "isolate_shards", False)) and only_shard is None
+    workers = max(1, int(getattr(args, "workers", 1)))
+    if workers > 1 and not isolated:
+        raise SystemExit("--workers > 1 requires --isolate-shards")
+    completed: set[int] = set()
+    if isolated and workers > 1:
+        pending = []
+        for number in numbers:
+            path = root / f"shard-{number:03d}.myc"
+            done_path = root / f"shard-{number:03d}.done"
+            if resume and done_path.is_file() and path.is_file():
+                continue
+            pending.append(number)
+        worker_cap = max_rss / workers if max_rss else None
+        for start in range(0, len(pending), workers):
+            batch = pending[start : start + workers]
+            processes = []
+            for number in batch:
+                print(f"shard {number}: worker", flush=True)
+                processes.append(
+                    (
+                        number,
+                        subprocess.Popen(
+                            _shard_command(args, number, worker_cap)
+                        ),
+                    )
+                )
+            failed = None
+            for number, process in processes:
+                code = process.wait()
+                if code != 0 and failed is None:
+                    failed = (number, code)
+            if failed is not None:
+                for _, process in processes:
+                    if process.poll() is None:
+                        process.terminate()
+                for _, process in processes:
+                    process.wait()
+                raise MemoryBudgetError(
+                    f"shard {failed[0]} worker failed with exit code {failed[1]}"
+                )
+            for number, _ in processes:
+                done_path = root / f"shard-{number:03d}.done"
+                entry = json.loads(done_path.read_text(encoding="utf-8"))
+                entries.append(entry)
+                index_warm_s += float(entry.get("index_warm_s", 0.0))
+                completed.add(number)
+                print(
+                    f"shard {number}: done count={entry['count']} "
+                    f"bytes={entry['bytes']} build_s={entry['build_s']}",
+                    flush=True,
+                )
     for number in numbers:
+        if number in completed:
+            continue
         path = root / f"shard-{number:03d}.myc"
         done_path = root / f"shard-{number:03d}.done"
         if resume and done_path.is_file() and path.is_file():
@@ -286,7 +346,7 @@ def build_shards(args, spec: ShardSpec, dim: int, factory, only_shard: int | Non
                         "residual_bits": store.residual_bits,
                     }
                 )
-            temporary_meta = root / "build_meta.tmp"
+            temporary_meta = root / f"build_meta.{number}.tmp"
             temporary_meta.write_text(
                 json.dumps(first_meta, indent=2) + "\n", encoding="utf-8"
             )
@@ -351,6 +411,7 @@ def build_shards(args, spec: ShardSpec, dim: int, factory, only_shard: int | Non
         )
         del store
         gc.collect()
+    entries.sort(key=lambda item: int(item["id"]))
     storage_meta = {
         "index": args.index,
         "compact": bool(args.compact),
@@ -569,6 +630,7 @@ def run(args) -> dict:
             "warm_index": bool(getattr(args, "warm_index", False)),
             "resume": bool(getattr(args, "resume", False)),
             "isolate_shards": bool(getattr(args, "isolate_shards", False)),
+            "workers": int(getattr(args, "workers", 1)),
             "exact_chunk": args.exact_chunk,
         },
         "shards": entries,
@@ -603,6 +665,12 @@ def main(argv=None) -> int:
     parser.add_argument("--max-rss-mb", type=float, default=0.0)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--isolate-shards", action="store_true")
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="parallel isolated shard workers (requires --isolate-shards)",
+    )
     parser.add_argument("--shard-worker", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--root", default="labs/data/stream-shards")
     parser.add_argument("--out", default="labs/data/stream_scale.json")

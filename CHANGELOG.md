@@ -9,6 +9,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **SIFT 10M stability rounds (T213).** Three independent query passes at
+  nprobe 40 and 48 on the T212 index. nprobe 40 p50/p99 spreads were 0.40/2.81
+  ms; nprobe 48 spreads were 0.18/0.72 ms. Recall was 0.990/0.992 and RSS was
+  5.48 GB in every run; the cold first query was a repeatable 3.83-3.95 s.
+  Report: `labs/reports/T213_STABILITY.md`; receipts:
+  `labs/data/stream_sift10m_stability_*.json`.
 - **SQLite table/column rename and recursive triggers (SQ22).**
   `ALTER TABLE ... RENAME TO` moves a table's storage keys to the new prefix,
   preserves rows and vectors, and updates foreign-key parents, indexes, view
@@ -22,6 +28,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
   50 cases and 143 steps. Tests: `tests/test_sqlite_rename.py`,
   `tests/test_sqlite_recursive_triggers.py`; report:
   `labs/reports/SQ22_RENAME.md`.
+- **Parallel isolated shard builds (T212).** `experiments.stream_scale` accepts
+  `--workers N` with `--isolate-shards`. The parent divides `--max-rss-mb`
+  across workers (3 GB each at `--workers 2 --max-rss-mb 6000`), starts two
+  isolated shard processes at a time, and fails the run if a child exits
+  non-zero. On the true SIFT 10M build, two workers cut the build+warm wall
+  from about 1,224 s to 533 s (2.30x); query recall and latency were unchanged
+  (0.990, p50 35.62 ms, p99 89.76 ms). Receipt:
+  `labs/data/stream_sift10m_parallel_np40.json`; report:
+  `labs/reports/T212_PARALLEL_BUILD.md`.
 - **True SIFT 10M ANN probe (T211).** The streaming harness now carries a
   `sift10m` corpus: the first 10,000,000 BigANN SIFT vectors (128D), 100
   queries, and exact squared-L2 truth over the subset. Eight compact `e8ivf`

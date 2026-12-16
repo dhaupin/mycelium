@@ -1544,6 +1544,19 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/reports/T206_NATIVE_10M_SANDBOX.md`; receipts:
   `labs/data/stream_10m_sandbox.json`,
   `labs/data/stream_10m_sandbox_resume.json`; merged at `1f2977f` (#106).
+- T213: SIFT 10M stability is steady across independent runs. Three passes
+  each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
+  90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,
+  not noise; the cold first query is a repeatable 3.83-3.95 s. Report:
+  `labs/reports/T213_STABILITY.md`.
+- T212: `experiments.stream_scale --isolate-shards --workers N` runs
+  isolated shard builds in parallel. The parent divides `--max-rss-mb` across
+  workers (3 GB each at 2 workers / 6 GB) and fails on a non-zero child exit.
+  True SIFT 10M e8ivf: build+warm wall 533.1 s vs ~1,223.6 s serial (2.30x);
+  recall 0.990, p50 35.62 ms, p99 89.76 ms; peak 5.48 GB. Two workers are the
+  documented safe setting; three would exceed the 6 GB guard at current RSS.
+  Receipt: `labs/data/stream_sift10m_parallel_np40.json`; report:
+  `labs/reports/T212_PARALLEL_BUILD.md`.
 - T211: true SIFT 10M subset from the first 10M BigANN base vectors
   (128D, 1.32 GB, SHA-256 `8b2ab2f...`; HDF5 `29f3d56...`), 100 queries,
   exact squared-L2 truth. Eight compact `e8ivf` shards, nlist 256: nprobe
