@@ -197,6 +197,41 @@ jobs:
           VERIFY_RELEASE_ATTEMPTS: '40'
           VERIFY_RELEASE_DELAY_MS: '15000'
         run: npx --no-install coreforge verify-release --pypi dist --name "${{ steps.probe.outputs.name }}" --version "${{ steps.probe.outputs.version }}"
+  publish-pypi-native:
+      runs-on: ${{ matrix.os }}
+      permissions:
+        contents: read
+        id-token: write
+      strategy:
+        fail-fast: false
+        matrix:
+          os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+      steps:
+        - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+          with:
+            python-version: '3.12'
+        - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+          with:
+            command: build
+            args: --release --out dist --manifest-path crates/mycelium-core/Cargo.toml
+            manylinux: auto
+        - name: publish the wheels (skip a version that is already served)
+          uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+          with:
+            packages-dir: dist
+            skip-existing: true
+        - name: prove the version is served
+          run: |
+            set -e
+            V=$(python3 -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+            for i in $(seq 1 10); do
+              if curl -fsS "https://pypi.org/pypi/mycelium-db-native/$V/json" > /dev/null; then
+                echo "pypi: mycelium-db-native $V is served"; exit 0
+              fi
+              sleep 6
+            done
+            echo "pypi: mycelium-db-native $V is NOT served"; exit 1
   publish-crates:
     needs: publish
     if: github.event_name == 'push' || inputs.mode != 'verify-only'
