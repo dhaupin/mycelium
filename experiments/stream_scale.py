@@ -582,7 +582,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--corpus",
-        choices=["synthetic", "sift1m", "sift10m"],
+        choices=["synthetic", "sift1m", "sift10m", "deep10m"],
         default="synthetic",
     )
     parser.add_argument("--data-dir", default="/workspace/data/sift-128-euclidean.hdf5")

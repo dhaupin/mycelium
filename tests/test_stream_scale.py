@@ -166,6 +166,22 @@ def test_hdf5_corpus_name_is_explicit(tmp_path):
     assert subset["corpus"]["name"] == "sift10m-subset"
     assert subset["corpus"]["subset"] is True
 
+    deep = run(
+        _args(
+            tmp_path,
+            corpus="deep10m",
+            data_dir=str(path),
+            count=200,
+            shards=2,
+            batch=32,
+            compact=False,
+            root=str(tmp_path / "deep"),
+            out=str(tmp_path / "deep.json"),
+        )
+    )
+    assert deep["corpus"]["name"] == "deep10m"
+    assert "subset" not in deep["corpus"]
+
 
 def test_hdf5_preflight_rejects_query_dim_mismatch(tmp_path):
     rng = np.random.default_rng(10)

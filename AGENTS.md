@@ -523,7 +523,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   aggregates, `GROUP BY`/`HAVING`, joins, and `INSERT`/`UPDATE`/`DELETE`).
   T97 adds writes; `--read-only` opts out. Trust auth only; no TLS.
   `docs/SQL.md`.
-- Current suite: 1226 Python with the native wheel, 249 Node; conformance
+- Current suite: 1255 Python with the native wheel, 249 Node, 29 sidecar; conformance
   123/123; CI green with the native-wheel, npm-pack, and python-wheel smoke
   jobs.
 - C1: `experiments/community_store.py` writes 25 records to MyceliumDB and
@@ -1534,6 +1534,17 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/reports/T206_NATIVE_10M_SANDBOX.md`; receipts:
   `labs/data/stream_10m_sandbox.json`,
   `labs/data/stream_10m_sandbox_resume.json`; merged at `1f2977f` (#106).
+- T209: `experiments/stream_scale.py --corpus deep10m` reads
+  `deep-image-96-angular` (9,990,000 x 96 real image embeddings, normalized,
+  so L2 order matches cosine; not SIFT). Eight compact shards, `e8ivf`
+  `nlist=256`, 100 queries: nprobe 8/16/32/64/128 recall
+  0.944/0.976/0.992/0.994/0.994 at p50 10.97/16.61/27.12/47.50/86.91 ms. The
+  flat float32 control was 0.995 at p50 227.46 ms, p99 251.61 ms, 4.06 QPS, so
+  nprobe 32 is 8.4x faster at p50 for a 0.003 recall loss. Build 710 s, warm
+  308 s, snapshot 1.82 GB, search peak 4.23 GB under a 6 GB guard. nprobe 32
+  is the candidate point; nprobe 64 is the higher-recall option. Report:
+  `labs/reports/T209_REAL_10M.md`; receipts:
+  `labs/data/stream_10m_deep_*.json`; PR #108.
 - T208: `experiments/stream_scale.py` now forwards `--nprobe` and
   `--candidates` to `ivf`/`e8ivf` stores; before the fix a resumed run used the
   index defaults. A 10M synthetic 64D Gaussian `e8ivf` probe measured recall
