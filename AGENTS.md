@@ -1780,3 +1780,31 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - PR #117 is merged: release tasks are T217-T219 and SQL tasks are T220-T223.
   `publish.yml` supports `mode: dry-run` and `mode: verify-only`; the release
   lane gate passes. The browser lab is in the main nav (`/lab`).
+- T226: the release lane is rendered again, end to end. `publish.yml` had been
+  hand-edited for properties the renderer could not express, which made
+  `coreforge publish declare` destructive here. Upstream (coreforge#240) now
+  declares them: `release.tagTrigger` (fires on `v*`, serializes cuts per ref)
+  and `release.environments` (every publisher job bound to an environment named
+  for its registry, dry-run leg on the unprotected `dry-run` environment). The
+  native job is the tree's own fragment and takes the `{{mode_name}}` token.
+  `publish declare` is idempotent: it reproduces the lane byte for byte, and
+  `sync --check` passes on the published coreforge 1.8.3 too. Dropped with the
+  hand edit, on purpose: the npm manual-publish gate, the `check:package` step,
+  the `scripts/verify_release.py` call in `verify` (each publisher job proves
+  its own registry; the script stays as a manual cross-registry check), and the
+  `environment.url` links. `docs/PUBLISHING.md` follows the rendered lane, and
+  `tests/test_release.py` follows it too: the manual gate test became the
+  rendered gate's own test (a tag must equal the packaged version, a branch
+  dispatch passes), the verify test asserts the two-leg ladder, and a new test
+  holds each publisher job to proving its own registry. PR #122 is CLEAN on
+  `881c20d7` with all 19 checks green. Two things stay open on purpose: the
+  lane's own dry-run dispatch (it must publish nothing, fetch no credential, and
+  reach no proof) and the first real cut - both need `coreforge#240` merged, and
+  neither can be proved by a render. The `native-wheel-matrix (macos-latest)`
+  job is runner-capacity flaky: on the close-out commit two attempts were
+  cancelled after ~15 minutes with `runner_name: ""` and zero steps, and a third
+  rerun passed. A cancelled macOS job with no runner is capacity, not the tree.
+  One hand is still on the wheel: `package.json` pins `coreforge: 1.8.1`, which
+  cannot express `tagTrigger`/`environments`, so `publish declare` from the
+  pinned tool would strip them again. Bump the pin to 1.8.4 after coreforge#240
+  ships; the lane file is already correct either way, only `declare` is not.

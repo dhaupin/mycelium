@@ -4068,3 +4068,51 @@ SQ12 setters.
   `default_changed=false`.
 - Community snapshot regenerated with a `decision` record (26 records).
 - A future packet can reopen issue #119 if four real people join.
+
+- Native fragment restored to its job (2026-12-16): the dry-run fix landed in
+  `.github/workflows/publish.yml` by hand - `needs: publish`, the `verify-only`
+  gate, a dry-run `environment`, a smoke install, and mode guards - while
+  `lib/publish/lane/jobs/pypi.native.adopter.yml` still described the older job.
+  The two disagreed by 51 lines, so the next `coreforge publish declare` would
+  have deleted the job's safety and re-rendered a lane that publishes ahead of
+  the npm gate. The fragment now carries the job it renders, and its proof step
+  is marked `x-proof: true` (coreforge#238/#239) so the renderer composes the
+  guard. Checked by rendering to a scratch file: the job matches except `if:`
+  ordering. `sync:check` PASS, `coreforge check` 28 gates 0 fails.
+- Open: the rest of `publish.yml` is hand-edited in ways the shell cannot
+  express - the tag trigger (the adopter template ships it commented out), the
+  `concurrency` group, `environment:` on the npm and crates jobs, the header
+  prose, and the verify job's `scripts/verify_release.py` recheck of all four
+  registries (the verify job is template text, not a fragment). A re-render
+  still clobbers all of that, so `publish declare` is unsafe here until the lane
+  is either declared tree-owned or the shell learns those knobs.
+- The lane is rendered again (2026-12-16, same day): `coreforge#240` added
+  `release.tagTrigger` and `release.environments`, so the hand edits that made
+  `publish declare` destructive here are now declared config. `site.config.js`
+  carries both; the native fragment takes `{{mode_name}}`; `publish declare`
+  reproduces `.github/workflows/publish.yml` exactly and the lane audits clean
+  for a dry run (every publish step, every proof step, and the crates token
+  fetch guarded; release and verify skip at job level). Dropped: the manual
+  publish gate, the `check:package` step, the `scripts/verify_release.py`
+  recheck (each job proves its own registry), and the environment urls.
+- T226 closes (2026-12-16): PR #122 is CLEAN on `881c20d7`, all 19 checks green
+  (python 3.11/3.12, npm-pack, native-wheel-matrix on 4 os, native-python on 3
+  arch, rust, node, web, windows, sql-dialects, python-wheel, docs build,
+  scale-gate, sync-check). `tests/test_release.py` follows the rendered lane -
+  the tag must equal the packaged version, a branch dispatch passes, each
+  publisher job proves its own registry, and `verify` is the two-leg ladder - so
+  the five assertions that held the hand edit are gone. `releases.json` was
+  regenerated after the changelog entry (the check compares content, not the
+  timestamps the generator stamps). Still open, and it is not this PR's to
+  prove: the lane's own dry-run dispatch (`mode: dry-run` publishes nothing,
+  fetches no credential, reaches no proof) and the first real cut. Depends on
+  `coreforge#240` landing first - `tagTrigger`/`environments` are its knobs.
+- The pin is the last hand on the wheel: `package.json` still declares
+  `coreforge: 1.8.1`, and 1.8.1 has no `tagTrigger`/`environments`, so a
+  `coreforge publish declare` run from the pinned tool would strip both back
+  out - the destructive path, one version removed. 1.8.4 is not on the registry
+  yet (checked: the highest published is 1.8.3, which has the knobs but not this
+  branch's fixes). Order: merge `coreforge#240`, cut coreforge 1.8.4, bump this
+  pin to it, re-render (byte-identical), then the dry-run dispatch and the first
+  real cut. The lane file itself does not need the bump to be correct - it is
+  already the rendered bytes - only `declare` does.
