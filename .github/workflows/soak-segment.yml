@@ -10,6 +10,9 @@ on:
       segment:
         required: true
         type: number
+      state_artifact:
+        required: true
+        type: string
       soak_seconds:
         required: true
         type: string
@@ -39,7 +42,7 @@ jobs:
       - if: inputs.segment > 1
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: soak-state-${{ inputs.segment - 1 }}
+          name: ${{ inputs.state_artifact }}
           path: /tmp/soak
       - name: Run soak segment
         env:
