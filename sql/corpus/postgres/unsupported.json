@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "dialect": "postgres",
+  "features": [
+    {
+      "id": "postgres-full-server",
+      "status": "never",
+      "reason": "The pgwire door executes the documented SQL subset, not a full PostgreSQL server."
+    },
+    {
+      "id": "wire-tls",
+      "status": "never",
+      "reason": "The door does not advertise or terminate TLS. A trusted proxy terminates TLS."
+    },
+    {
+      "id": "replication",
+      "status": "never",
+      "reason": "No streaming, logical, or physical replication protocol."
+    },
+    {
+      "id": "extensions",
+      "status": "never",
+      "reason": "No arbitrary PostgreSQL extensions or dynamic code loading."
+    },
+    {
+      "id": "copy",
+      "status": "never",
+      "reason": "No COPY FROM or COPY TO protocol."
+    },
+    {
+      "id": "cursors",
+      "status": "never",
+      "reason": "No DECLARE, FETCH, or MOVE cursors."
+    },
+    {
+      "id": "listen-notify",
+      "status": "never",
+      "reason": "No LISTEN, UNLISTEN, or NOTIFY."
+    },
+    {
+      "id": "advisory-locks",
+      "status": "never",
+      "reason": "No advisory lock functions."
+    },
+    {
+      "id": "two-phase-commit",
+      "status": "never",
+      "reason": "No PREPARE TRANSACTION or COMMIT PREPARED."
+    },
+    {
+      "id": "stored-procedures",
+      "status": "never",
+      "reason": "No PL/pgSQL or stored procedure execution."
+    },
+    {
+      "id": "triggers",
+      "status": "later",
+      "reason": "Shared DDL currently exposes triggers only for the SQLite dialect."
+    },
+    {
+      "id": "views",
+      "status": "later",
+      "reason": "Read-only views are SQLite-only in the shared DDL layer today."
+    },
+    {
+      "id": "rls",
+      "status": "later",
+      "reason": "Row-level security is not part of the SQL subset."
+    },
+    {
+      "id": "arrays",
+      "status": "later",
+      "reason": "Array types and array operators are not in the corpus."
+    },
+    {
+      "id": "jsonpath",
+      "status": "later",
+      "reason": "JSON1 operators are supported; the full SQL/JSON path language is not."
+    },
+    {
+      "id": "partitioning",
+      "status": "later",
+      "reason": "Declarative table partitioning is not implemented."
+    }
+  ]
+}

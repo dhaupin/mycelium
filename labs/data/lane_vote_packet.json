@@ -4,7 +4,7 @@
   "created": "2026-12-09",
   "status": "awaiting-votes",
   "status_values": {
-    "awaiting-votes": "No roster and no ballots. Nothing is being decided yet.",
+    "awaiting-votes": "Roster collection is open; ballots are closed. No roster or ballots are invented.",
     "open": "Roster fixed and conflict-of-interest declarations filed; ballots may be cast.",
     "closed": "No further ballots; the tally is computed from the recorded votes.",
     "decided": "Tally published and required sign-offs recorded. Still not a release.",
@@ -142,14 +142,14 @@
   },
   "eligibility": {
     "roster": [],
-    "roster_status": "awaiting-nominations",
+    "roster_status": "collecting",
     "seats_per_role": 1,
     "one_person_one_seat": true,
     "one_ballot_per_voter": true,
     "how_to_join": "Open a pull request to staging that adds one {voter_id, role, coi} entry to `roster` before status=open. A maintainer checks that the handle is a real person, the role is declared, and no seat is double-filled.",
     "roster_fixed_at": "open",
     "synthetic_voters": false,
-    "note": "The roster is empty on purpose. An empty roster cannot meet quorum; this packet contains no names, aliases, or generated voters."
+    "note": "Roster collection is open. An empty or partial roster cannot meet quorum; this packet contains no names, aliases, or generated voters."
   },
   "quorum": {
     "rule": "Quorum is met when at least 75% of the fixed roster casts a non-abstaining ballot and every voting role has at least one non-abstaining ballot.",
@@ -253,15 +253,24 @@
     "python -m pytest -q tests/test_lane_vote_packet.py"
   ],
   "notes": [
-    "No votes have been cast. `votes` and `eligibility.roster` are empty on purpose.",
-    "T42c cleared the evidence gates; real votes and sign-off are the only open gates.",
+    "Roster collection is open at https://github.com/dhaupin/mycelium/issues/119. No ballots have been cast and no voters are named yet.",
+    "C1 shipped; the ADR-53 pause is cleared. The roster is still empty, so quorum cannot be met.",
+    "T42c cleared the evidence gates; a real roster, real ballots, and sign-off are the open gates.",
     "The T41 panel was synthetic; it is calibration, not a mandate.",
     "This packet does not change the default and does not authorize a migration."
   ],
   "next_actions": [
-    "Nominate one real person per role and fill `roster` with public handles and COI declarations.",
-    "Open the ballot, collect votes through pull requests to staging, then close it.",
-    "Publish the tally, then record maintainer and release-maintainer sign-off.",
+    "Collect one real nominee per role at https://github.com/dhaupin/mycelium/issues/119.",
+    "Add each confirmed nominee to eligibility.roster with a COI declaration, then run `python -m experiments.lane_vote_collect open`.",
+    "Collect ballots through pull requests or the collection tool, then close and publish the tally.",
+    "Record maintainer and release-maintainer sign-off only after the tally is public.",
     "Only a release may change the default, after every gate passes."
-  ]
+  ],
+  "collection": {
+    "roster_open": true,
+    "ballots_open": false,
+    "opened": "2026-12-16",
+    "nomination_url": "https://github.com/dhaupin/mycelium/issues/119",
+    "note": "Nominate one real person per role in issue #119 or by pull request. The roster is fixed and ballots open only after all four seats are filled."
+  }
 }

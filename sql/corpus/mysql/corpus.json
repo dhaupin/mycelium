@@ -655,6 +655,1521 @@
           }
         }
       ]
+    },
+    {
+      "id": "completion-schema-migration",
+      "steps": [
+        {
+          "sql": "CREATE TABLE migration (id TEXT PRIMARY KEY, name TEXT, note TEXT, embedding BLOB)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "INSERT INTO migration (id, name, note, embedding) VALUES ('a', 'alpha', 'first', '[1, 0, 0, 0]')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "CREATE INDEX migration_note ON migration (note)",
+          "expect": {
+            "tag": "CREATE INDEX"
+          }
+        },
+        {
+          "sql": "DROP INDEX migration_note",
+          "expect": {
+            "tag": "DROP INDEX"
+          }
+        },
+        {
+          "sql": "ALTER TABLE migration DROP COLUMN note",
+          "expect": {
+            "tag": "ALTER TABLE"
+          }
+        },
+        {
+          "sql": "ALTER TABLE migration RENAME COLUMN name TO title",
+          "expect": {
+            "tag": "ALTER TABLE"
+          }
+        },
+        {
+          "sql": "ALTER TABLE migration RENAME TO migrated",
+          "expect": {
+            "tag": "ALTER TABLE"
+          }
+        },
+        {
+          "sql": "SELECT id, title FROM migrated ORDER BY id",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id",
+              "title"
+            ],
+            "rows": [
+              [
+                "a",
+                "alpha"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "select-constants",
+      "steps": [
+        {
+          "sql": "SELECT 1 AS one, 'ok' AS status",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "one",
+              "status"
+            ],
+            "rows": [
+              [
+                1,
+                "ok"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "filter-equality",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents WHERE tenant = 't1' ORDER BY id",
+          "expect": {
+            "tag": "SELECT 2",
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "filter-in",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents WHERE id IN ('a', 'c') ORDER BY id",
+          "expect": {
+            "tag": "SELECT 2",
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "filter-like",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents WHERE title LIKE 'b%' ORDER BY id",
+          "expect": {
+            "tag": "SELECT 1",
+            "rows": [
+              [
+                "b"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "filter-between",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents WHERE price BETWEEN 15 AND 25 ORDER BY id",
+          "expect": {
+            "tag": "SELECT 1",
+            "rows": [
+              [
+                "b"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "filter-is-null",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents WHERE tag IS NULL ORDER BY id",
+          "expect": {
+            "tag": "SELECT 1",
+            "rows": [
+              [
+                "a"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "filter-is-not-null",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents WHERE tag IS NOT NULL ORDER BY id",
+          "expect": {
+            "tag": "SELECT 2",
+            "rows": [
+              [
+                "b"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "filter-and-or-not",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents WHERE tenant = 't1' AND (price >= 20 OR NOT title LIKE 'b%') ORDER BY id",
+          "expect": {
+            "tag": "SELECT 2",
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "order-limit-offset",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents ORDER BY price DESC LIMIT 1 OFFSET 1",
+          "expect": {
+            "tag": "SELECT 1",
+            "rows": [
+              [
+                "b"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "select-distinct",
+      "steps": [
+        {
+          "sql": "SELECT DISTINCT tenant FROM documents ORDER BY tenant",
+          "expect": {
+            "tag": "SELECT 2",
+            "rows": [
+              [
+                "t1"
+              ],
+              [
+                "t2"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "vector-l2-order",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents ORDER BY embedding <-> '[1,0,0,0]' LIMIT 2",
+          "expect": {
+            "tag": "SELECT 2",
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "vector-cosine-alias",
+      "steps": [
+        {
+          "sql": "SELECT id, vector_distance(embedding, '[1,0,0,0]', 'cosine') AS distance FROM documents ORDER BY distance LIMIT 2",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "id",
+              "distance"
+            ],
+            "rows": [
+              [
+                "a",
+                0.0
+              ],
+              [
+                "b",
+                1.0
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "vector-where-filter",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents WHERE tenant = 't1' ORDER BY embedding <-> '[0,1,0,0]' LIMIT 1",
+          "expect": {
+            "tag": "SELECT 1",
+            "rows": [
+              [
+                "b"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "aggregate-summary",
+      "steps": [
+        {
+          "sql": "SELECT count(*) AS n, sum(price) AS total, avg(price) AS mean, min(price) AS low, max(price) AS high FROM documents",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "n",
+              "total",
+              "mean",
+              "low",
+              "high"
+            ],
+            "rows": [
+              [
+                3,
+                60,
+                20.0,
+                10,
+                30
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "group-by-having",
+      "steps": [
+        {
+          "sql": "SELECT tenant, count(*) AS n FROM documents GROUP BY tenant HAVING n > 1 ORDER BY tenant",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "tenant",
+              "n"
+            ],
+            "rows": [
+              [
+                "t1",
+                2
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "transaction-rollback",
+      "steps": [
+        {
+          "sql": "BEGIN",
+          "expect": {
+            "tag": "BEGIN"
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('d', '[0,0,0,1]', 'delta')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 4",
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ],
+              [
+                "c"
+              ],
+              [
+                "d"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "ROLLBACK",
+          "expect": {
+            "tag": "ROLLBACK"
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 3",
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "transaction-commit",
+      "steps": [
+        {
+          "sql": "START TRANSACTION",
+          "expect": {
+            "tag": "BEGIN"
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('d', '[0,0,0,1]', 'delta')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "COMMIT",
+          "expect": {
+            "tag": "COMMIT"
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 4",
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ],
+              [
+                "c"
+              ],
+              [
+                "d"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "savepoint-recover",
+      "steps": [
+        {
+          "sql": "BEGIN",
+          "expect": {
+            "tag": "BEGIN"
+          }
+        },
+        {
+          "sql": "SAVEPOINT before_insert",
+          "expect": {
+            "tag": "SAVEPOINT"
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('d', '[0,0,0,1]', 'delta')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "ROLLBACK TO SAVEPOINT before_insert",
+          "expect": {
+            "tag": "ROLLBACK"
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 3",
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "COMMIT",
+          "expect": {
+            "tag": "COMMIT"
+          }
+        }
+      ]
+    },
+    {
+      "id": "error-unknown-table",
+      "steps": [
+        {
+          "sql": "SELECT id FROM missing",
+          "error": {
+            "kind": "SQLError",
+            "code": "42P01",
+            "message": "relation does not exist"
+          }
+        }
+      ]
+    },
+    {
+      "id": "error-vector-dimension",
+      "steps": [
+        {
+          "sql": "INSERT INTO documents (id, embedding) VALUES ('d', '[1,2]')",
+          "error": {
+            "kind": "SQLError",
+            "code": "22000",
+            "message": "4 dimensions"
+          }
+        }
+      ]
+    },
+    {
+      "id": "join-inner",
+      "steps": [
+        {
+          "sql": "SELECT d.id AS doc_id, t.name AS tenant_name FROM documents d JOIN tenants t ON d.tenant = t.id ORDER BY d.id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "doc_id",
+              "tenant_name"
+            ],
+            "rows": [
+              [
+                "a",
+                "Tenant One"
+              ],
+              [
+                "b",
+                "Tenant One"
+              ],
+              [
+                "c",
+                "Tenant Two"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "join-left",
+      "steps": [
+        {
+          "sql": "WITH t AS (SELECT id, name FROM tenants WHERE id = 't1') SELECT d.id AS doc_id, t.name AS tenant_name FROM documents d LEFT JOIN t ON d.tenant = t.id ORDER BY d.id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "doc_id",
+              "tenant_name"
+            ],
+            "rows": [
+              [
+                "a",
+                "Tenant One"
+              ],
+              [
+                "b",
+                "Tenant One"
+              ],
+              [
+                "c",
+                null
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "join-right",
+      "steps": [
+        {
+          "sql": "SELECT d.id AS doc_id, t.name AS tenant_name FROM documents d RIGHT JOIN tenants t ON d.tenant = t.id ORDER BY t.id, d.id",
+          "expect": {
+            "tag": "SELECT 4",
+            "columns": [
+              "doc_id",
+              "tenant_name"
+            ],
+            "rows": [
+              [
+                "a",
+                "Tenant One"
+              ],
+              [
+                "b",
+                "Tenant One"
+              ],
+              [
+                "c",
+                "Tenant Two"
+              ],
+              [
+                null,
+                "Tenant Three"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "join-cross",
+      "steps": [
+        {
+          "sql": "SELECT count(*) AS n FROM documents a CROSS JOIN tenants t",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "n"
+            ],
+            "rows": [
+              [
+                9
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "join-using",
+      "steps": [
+        {
+          "sql": "SELECT a.id AS left_id, b.title AS right_title FROM documents a JOIN documents b USING (tenant) ORDER BY a.id, b.id",
+          "expect": {
+            "tag": "SELECT 5",
+            "columns": [
+              "left_id",
+              "right_title"
+            ],
+            "rows": [
+              [
+                "a",
+                "alpha"
+              ],
+              [
+                "a",
+                "beta"
+              ],
+              [
+                "b",
+                "alpha"
+              ],
+              [
+                "b",
+                "beta"
+              ],
+              [
+                "c",
+                "gamma"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "join-self",
+      "steps": [
+        {
+          "sql": "SELECT a.id AS left_id, b.id AS right_id FROM documents a JOIN documents b ON a.tenant = b.tenant AND a.id < b.id ORDER BY a.id, b.id",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "left_id",
+              "right_id"
+            ],
+            "rows": [
+              [
+                "a",
+                "b"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "subquery-from",
+      "steps": [
+        {
+          "sql": "SELECT * FROM (SELECT id, price FROM documents WHERE price >= 20) x ORDER BY id",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "id",
+              "price"
+            ],
+            "rows": [
+              [
+                "b",
+                20
+              ],
+              [
+                "c",
+                30
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "subquery-scalar",
+      "steps": [
+        {
+          "sql": "SELECT (SELECT count(*) FROM documents) AS n",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "n"
+            ],
+            "rows": [
+              [
+                3
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "subquery-correlated",
+      "steps": [
+        {
+          "sql": "SELECT a.id, (SELECT count(*) FROM documents b WHERE b.tenant = a.tenant) AS n FROM documents a ORDER BY a.id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "id",
+              "n"
+            ],
+            "rows": [
+              [
+                "a",
+                2
+              ],
+              [
+                "b",
+                2
+              ],
+              [
+                "c",
+                1
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "subquery-in",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents WHERE tenant IN (SELECT tenant FROM documents WHERE price >= 30) ORDER BY id",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "c"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "subquery-exists",
+      "steps": [
+        {
+          "sql": "SELECT a.id FROM documents a WHERE EXISTS (SELECT 1 FROM documents b WHERE b.tenant = a.tenant AND b.id <> a.id) ORDER BY a.id",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "subquery-not-exists",
+      "steps": [
+        {
+          "sql": "SELECT a.id FROM documents a WHERE NOT EXISTS (SELECT 1 FROM documents b WHERE b.tenant = a.tenant AND b.id <> a.id) ORDER BY a.id",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "c"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cte-basic",
+      "steps": [
+        {
+          "sql": "WITH t AS (SELECT tenant, count(*) AS n FROM documents GROUP BY tenant) SELECT tenant, n FROM t ORDER BY tenant",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "tenant",
+              "n"
+            ],
+            "rows": [
+              [
+                "t1",
+                2
+              ],
+              [
+                "t2",
+                1
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cte-columns",
+      "steps": [
+        {
+          "sql": "WITH t(k, v) AS (SELECT id, price FROM documents) SELECT k, v FROM t ORDER BY k",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "k",
+              "v"
+            ],
+            "rows": [
+              [
+                "a",
+                10
+              ],
+              [
+                "b",
+                20
+              ],
+              [
+                "c",
+                30
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cte-join",
+      "steps": [
+        {
+          "sql": "WITH t AS (SELECT tenant, count(*) AS n FROM documents GROUP BY tenant) SELECT d.id, t.n FROM documents d JOIN t ON d.tenant = t.tenant ORDER BY d.id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "id",
+              "n"
+            ],
+            "rows": [
+              [
+                "a",
+                2
+              ],
+              [
+                "b",
+                2
+              ],
+              [
+                "c",
+                1
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cte-multi",
+      "steps": [
+        {
+          "sql": "WITH t1 AS (SELECT id FROM documents WHERE price >= 20), t2 AS (SELECT id FROM t1 WHERE id <> 'c') SELECT id FROM t2 ORDER BY id",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "b"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "error-ambiguous-column",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents a JOIN documents b ON a.id = b.id",
+          "error": {
+            "kind": "SQLError",
+            "code": "42702",
+            "message": "ambiguous"
+          }
+        }
+      ]
+    },
+    {
+      "id": "error-unknown-join-table",
+      "steps": [
+        {
+          "sql": "SELECT * FROM documents d JOIN missing m ON d.id = m.id",
+          "error": {
+            "kind": "SQLError",
+            "code": "42P01",
+            "message": "relation does not exist"
+          }
+        }
+      ]
+    },
+    {
+      "id": "error-cte-column-count",
+      "steps": [
+        {
+          "sql": "WITH x(a, b) AS (SELECT 1) SELECT * FROM x",
+          "error": {
+            "kind": "SQLError",
+            "code": "42P10",
+            "message": "columns were specified"
+          }
+        }
+      ]
+    },
+    {
+      "id": "error-subquery-multiple-rows",
+      "steps": [
+        {
+          "sql": "SELECT (SELECT id FROM documents) AS n",
+          "error": {
+            "kind": "SQLError",
+            "code": "21000",
+            "message": "more than one row"
+          }
+        }
+      ]
+    },
+    {
+      "id": "error-join-missing-on",
+      "steps": [
+        {
+          "sql": "SELECT * FROM documents a JOIN documents b",
+          "error": {
+            "kind": "SQLSyntaxError",
+            "message": "JOIN requires ON or USING"
+          }
+        }
+      ]
+    },
+    {
+      "id": "error-secondary-write",
+      "steps": [
+        {
+          "sql": "INSERT INTO tenants (id, embedding, name) VALUES ('t4', '[1,1]', 'Tenant Four')",
+          "error": {
+            "kind": "SQLError",
+            "code": "0A000",
+            "message": "read-only in this catalog"
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-drop",
+      "steps": [
+        {
+          "sql": "DROP TABLE documents",
+          "expect": {
+            "tag": "DROP TABLE"
+          }
+        },
+        {
+          "sql": "SELECT count(*) FROM documents",
+          "error": {
+            "kind": "SQLError",
+            "code": "42P01"
+          }
+        }
+      ]
+    },
+    {
+      "id": "update-primary-key",
+      "steps": [
+        {
+          "sql": "UPDATE documents SET id = 'z' WHERE id = 'a'",
+          "expect": {
+            "tag": "UPDATE 1"
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 3",
+            "rows": [
+              [
+                "b"
+              ],
+              [
+                "c"
+              ],
+              [
+                "z"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "mysql-show-variables",
+      "steps": [
+        {
+          "sql": "SHOW VARIABLES LIKE 'version'",
+          "expect": {
+            "tag": "SHOW",
+            "columns": [
+              "Variable_name",
+              "Value"
+            ],
+            "rows": [
+              [
+                "version",
+                "8.0.36-mycelium"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "mysql-show-columns",
+      "steps": [
+        {
+          "sql": "SHOW COLUMNS FROM documents",
+          "expect": {
+            "tag": "SHOW",
+            "columns": [
+              "Field",
+              "Type",
+              "Null",
+              "Key",
+              "Default",
+              "Extra"
+            ],
+            "rows": [
+              [
+                "id",
+                "text",
+                "NO",
+                "PRI",
+                null,
+                ""
+              ],
+              [
+                "embedding",
+                "vector",
+                "NO",
+                "",
+                null,
+                ""
+              ],
+              [
+                "tenant",
+                "text",
+                "NO",
+                "",
+                null,
+                ""
+              ],
+              [
+                "title",
+                "text",
+                "NO",
+                "",
+                null,
+                ""
+              ],
+              [
+                "price",
+                "bigint",
+                "NO",
+                "",
+                null,
+                ""
+              ],
+              [
+                "tag",
+                "text",
+                "YES",
+                "",
+                null,
+                ""
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "mysql-session-variable",
+      "steps": [
+        {
+          "sql": "SELECT @@version_comment AS v",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "v"
+            ],
+            "rows": [
+              [
+                "MyceliumDB MySQL-compatible wire"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "mysql-json-extract",
+      "steps": [
+        {
+          "sql": "CREATE TABLE j (id TEXT PRIMARY KEY, doc JSON, embedding BLOB)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "INSERT INTO j (id, doc, embedding) VALUES ('a', '{\"a\":1}', '[1,0,0,0]')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "SELECT id, doc->'$.a' AS a FROM j",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id",
+              "a"
+            ],
+            "rows": [
+              [
+                "a",
+                1
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "mysql-json-unquote",
+      "steps": [
+        {
+          "sql": "CREATE TABLE j (id TEXT PRIMARY KEY, doc JSON, embedding BLOB)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "INSERT INTO j (id, doc, embedding) VALUES ('a', '{\"a\":1}', '[1,0,0,0]')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "SELECT id, doc->>'$.a' AS a FROM j",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id",
+              "a"
+            ],
+            "rows": [
+              [
+                "a",
+                1
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "mysql-case",
+      "steps": [
+        {
+          "sql": "SELECT id, CASE WHEN price > 15 THEN 'high' ELSE 'low' END AS band FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "id",
+              "band"
+            ],
+            "rows": [
+              [
+                "a",
+                "low"
+              ],
+              [
+                "b",
+                "high"
+              ],
+              [
+                "c",
+                "high"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "mysql-distinct-aggregate",
+      "steps": [
+        {
+          "sql": "SELECT count(DISTINCT tenant) AS n, avg(DISTINCT price) AS mean FROM documents",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "n",
+              "mean"
+            ],
+            "rows": [
+              [
+                2,
+                20.0
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "mysql-multi-insert",
+      "steps": [
+        {
+          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('d','[0,0,0,1]','t2','delta',40), ('e','[0,0,1,0]','t2','epsilon',50)",
+          "expect": {
+            "tag": "INSERT 0 2"
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 5",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ],
+              [
+                "c"
+              ],
+              [
+                "d"
+              ],
+              [
+                "e"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "mysql-window-partition",
+      "steps": [
+        {
+          "sql": "SELECT id, row_number() OVER (PARTITION BY tenant ORDER BY price) AS rn, sum(price) OVER (PARTITION BY tenant ORDER BY price) AS total FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "id",
+              "rn",
+              "total"
+            ],
+            "rows": [
+              [
+                "a",
+                1,
+                10
+              ],
+              [
+                "b",
+                2,
+                30
+              ],
+              [
+                "c",
+                1,
+                30
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "mysql-explain-scan",
+      "steps": [
+        {
+          "sql": "EXPLAIN SELECT id FROM documents WHERE tenant = 't1' ORDER BY id",
+          "expect": {
+            "tag": "EXPLAIN",
+            "columns": [
+              "QUERY PLAN"
+            ],
+            "plan": {
+              "budget": null,
+              "estimated_candidates": 2,
+              "execution": null,
+              "fallback": null,
+              "index": "flat",
+              "k": null,
+              "limit": null,
+              "offset": 0,
+              "source": "vectors",
+              "strategy": "scan",
+              "table": "documents",
+              "vector_order": null,
+              "version": 1,
+              "where": {
+                "tenant": "t1"
+              },
+              "where_pushdown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "mysql-explain-vector",
+      "steps": [
+        {
+          "sql": "EXPLAIN SELECT id FROM documents ORDER BY embedding <-> '[1,0,0,0]' LIMIT 2",
+          "expect": {
+            "tag": "EXPLAIN",
+            "columns": [
+              "QUERY PLAN"
+            ],
+            "plan": {
+              "budget": null,
+              "estimated_candidates": 3,
+              "execution": null,
+              "fallback": null,
+              "index": "flat",
+              "k": 2,
+              "limit": 2,
+              "offset": 0,
+              "source": "vectors",
+              "strategy": "vector_search",
+              "table": "documents",
+              "vector_order": {
+                "descending": false,
+                "metric": "l2"
+              },
+              "version": 1,
+              "where": null,
+              "where_pushdown": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "mysql-ddl-index-alter",
+      "steps": [
+        {
+          "sql": "CREATE TABLE m (id TEXT PRIMARY KEY, name TEXT, note TEXT, embedding BLOB)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "INSERT INTO m (id, name, note, embedding) VALUES ('a', 'alpha', 'first', '[1,0,0,0]')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "CREATE INDEX m_note ON m (note)",
+          "expect": {
+            "tag": "CREATE INDEX"
+          }
+        },
+        {
+          "sql": "ALTER TABLE m ADD COLUMN extra TEXT",
+          "expect": {
+            "tag": "ALTER TABLE"
+          }
+        },
+        {
+          "sql": "DROP INDEX m_note",
+          "expect": {
+            "tag": "DROP INDEX"
+          }
+        },
+        {
+          "sql": "ALTER TABLE m DROP COLUMN note",
+          "expect": {
+            "tag": "ALTER TABLE"
+          }
+        },
+        {
+          "sql": "SELECT id, name, extra FROM m",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id",
+              "name",
+              "extra"
+            ],
+            "rows": [
+              [
+                "a",
+                "alpha",
+                null
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "mysql-error-returning",
+      "steps": [
+        {
+          "sql": "INSERT INTO documents (id, embedding) VALUES ('d','[0,0,0,1]') RETURNING id",
+          "error": {
+            "kind": "SQLSyntaxError",
+            "message": "RETURNING is not supported"
+          }
+        }
+      ]
+    },
+    {
+      "id": "mysql-error-ilike",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents WHERE title ILIKE 'a%'",
+          "error": {
+            "kind": "SQLSyntaxError",
+            "message": "ILIKE is not supported"
+          }
+        }
+      ]
+    },
+    {
+      "id": "mysql-error-on-conflict",
+      "steps": [
+        {
+          "sql": "INSERT INTO documents (id, embedding) VALUES ('a','[1,0,0,0]') ON CONFLICT (id) DO NOTHING",
+          "error": {
+            "kind": "SQLSyntaxError",
+            "message": "ON CONFLICT is not supported"
+          }
+        }
+      ]
     }
   ]
 }

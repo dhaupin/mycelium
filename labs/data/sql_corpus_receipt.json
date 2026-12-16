@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 83,
-    "total": 83
+    "passed": 84,
+    "total": 84
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "44b4b7ce1ed4078d66e0c2e069f97f02e39aba03fd60e9e315cb0bf482d4c8d4",
+  "corpus_sha256": "204568431da95cc899600ebc5baa5e9c934c2c312a318185d0ddd4432dfa7c10",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-16T03:35:10+00:00",
+  "generated_at": "2026-12-16T09:45:19+00:00",
   "results": [
     {
       "id": "select-projection",
@@ -508,16 +508,20 @@
       ]
     },
     {
-      "id": "error-primary-key-update",
+      "id": "update-primary-key",
       "ok": true,
       "steps": [
         {
-          "error": {
-            "code": "0A000",
-            "kind": "SQLError"
-          },
           "ok": true,
-          "sql": "UPDATE documents SET id = 'z' WHERE id = 'a'"
+          "rows": 0,
+          "sql": "UPDATE documents SET id = 'z' WHERE id = 'a'",
+          "tag": "UPDATE 1"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id FROM documents ORDER BY id",
+          "tag": "SELECT 3"
         }
       ]
     },
@@ -1200,6 +1204,60 @@
           },
           "ok": true,
           "sql": "SELECT count(*) FROM documents"
+        }
+      ]
+    },
+    {
+      "id": "completion-schema-migration",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE migration (id TEXT PRIMARY KEY, name TEXT, note TEXT, embedding BLOB)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO migration (id, name, note, embedding) VALUES ('a', 'alpha', 'first', '[1, 0, 0, 0]')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE INDEX migration_note ON migration (note)",
+          "tag": "CREATE INDEX"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DROP INDEX migration_note",
+          "tag": "DROP INDEX"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "ALTER TABLE migration DROP COLUMN note",
+          "tag": "ALTER TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "ALTER TABLE migration RENAME COLUMN name TO title",
+          "tag": "ALTER TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "ALTER TABLE migration RENAME TO migrated",
+          "tag": "ALTER TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, title FROM migrated ORDER BY id",
+          "tag": "SELECT 1"
         }
       ]
     }

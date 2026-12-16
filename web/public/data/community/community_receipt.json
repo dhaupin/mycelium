@@ -9,11 +9,11 @@
   "generated": "2026-12-09",
   "schema": "mycelium-community-receipt@1",
   "snapshot": {
-    "bytes": 5296,
+    "bytes": 5442,
     "lane_visibility": "public",
     "path": "labs/data/community/community.mycs",
     "record_count": 25,
-    "sha256": "8db48b921797d47f6d82a533f1793ff80a6a72cff3debc0e1ff61ad54553019f"
+    "sha256": "5662015c609897d9d11b27e6fd3398a033bbc45df80e680e6e8470f106d03ce4"
   },
   "source": "labs/data/lane_vote_packet.json",
   "store": {

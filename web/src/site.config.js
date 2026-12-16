@@ -97,6 +97,11 @@ const site = {
       "group": "site"
     },
     {
+      "label": "Lab",
+      "to": "/lab",
+      "group": "site"
+    },
+    {
       "label": "Docs",
       "href": "https://docs.creadev.org/mycelium",
       "group": "out"

@@ -435,8 +435,8 @@ It also proves the product on the product.
 
 **Status.** C1 shipped. `experiments.community_store` writes 25 community
 records to MyceliumDB and exports a public `MYCS3` snapshot for `/community`.
-The roster and vote records are empty. T42 real votes and T52 roster collection
-still wait for an explicit decision to open collection, not for the store.
+The roster and vote records are empty. T42/T52 roster collection is open at
+issue #119; ballots wait for four real seats.
 
 **Acceptance.**
 

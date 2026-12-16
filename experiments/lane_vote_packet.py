@@ -227,11 +227,21 @@ def structure_errors(packet: dict, root: Path = ROOT) -> list[str]:
     elif packet.get("vote_count") != len(votes):
         errors.append("vote_count must match len(votes)")
 
+    collection = packet.get("collection")
+    if not isinstance(collection, dict):
+        errors.append("collection must be an object")
+    else:
+        for key in ("roster_open", "ballots_open"):
+            if not isinstance(collection.get(key), bool):
+                errors.append(f"collection.{key} must be a boolean")
+        if packet.get("status") == "awaiting-votes" and collection.get("ballots_open") is True:
+            errors.append("awaiting-votes must keep ballots closed")
+        if packet.get("status") == "open" and collection.get("ballots_open") is not True:
+            errors.append("open status requires collection.ballots_open=true")
+
     if packet.get("status") == "awaiting-votes":
         if votes:
             errors.append("awaiting-votes must not contain ballots")
-        if isinstance(eligibility, dict) and eligibility.get("roster"):
-            errors.append("awaiting-votes must not contain a roster")
         if isinstance(tally, dict) and tally.get("state") != "not-tallied":
             errors.append("awaiting-votes must not publish a tally")
 

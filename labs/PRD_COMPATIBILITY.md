@@ -24,20 +24,24 @@ lane, and the remaining grammar/DDL gaps are shipped. Stage 2
   `AUTO_INCREMENT`; and SQLite JSON1 operators, `WITHOUT ROWID`,
   `AUTOINCREMENT`, window functions, savepoints, and the documented extra
   `PRAGMA` set. The committed corpora are `sql/corpus/postgres/corpus.json`
-  (83 cases), `sql/corpus/mysql/corpus.json` (21 cases), and
-  `sql/corpus/sqlite/corpus.json` (50 cases); the MySQL wire receipts are
+  (84 cases), `sql/corpus/mysql/corpus.json` (81 cases), and
+  `sql/corpus/sqlite/corpus.json` (51 cases); the MySQL wire receipts are
   `labs/data/mysql_wire_receipt.json` and
   `labs/data/mysql_prepared_receipt.json`. C4 joins, subqueries, CTEs, and the
   `pg_catalog` compatibility views are gated by the PostgreSQL corpus.
+- **T220:** shared schema migration is now proven across all three dialects:
+  rename table/column, `DROP INDEX`, and `ALTER TABLE ... DROP COLUMN` with
+  dependency checks. Tests: `tests/test_sql_migration.py`.
 - **Do not:** claim full MySQL protocol parity; claim native Supabase/RDS
-  beyond the tested single-table slice; start the Supabase/PostgREST stage 2;
+  beyond the tested single-table slice; start Supabase Auth/RLS/Realtime/Storage
+  parity before the PostgREST read slice is measured;
   add a dialect feature that the corpus cannot prove; terminate TLS in the
   MySQL door.
 - **Done when:** a real MySQL client can connect, run the documented reads and
   writes, use prepared statements and metadata probes, receive MySQL error
   numbers, and pass both wire receipts; the MySQL grammar corpus, the
   PostgreSQL client lane, and the SQLite corpus still pass. C8 evidence:
-  PostgreSQL 83/83, MySQL 21/21, SQLite 50/50; the SQLite plan now carries 0
+  PostgreSQL 84/84, MySQL 81/81, SQLite 51/51; the SQLite plan now carries 0
   planned features, 21 implemented features, and 5 non-goals.
 - **Blocked by:** nothing. SQLite is an active lane: SQ7 (atomic D1 batches),
   SQ8 (views), SQ9 (triggers), SQ10 (`sql.embedded`), SQ11 (`ATTACH
@@ -441,18 +445,35 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C1 | parser, catalog, read-only PostgreSQL single-table `SELECT` | done |
 | C2 | writes, filters, vector search, `EXPLAIN` | done |
 | C3 | `pgwire`, `pg_catalog`, `information_schema`; native-compat gate | done for the tested slice; namespace/class/attribute/type/tables/index/constraint/indexes views added |
-| C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, non-recursive CTEs, and scalar/correlated/`IN`/`EXISTS` subqueries; 83-case corpus |
+| C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, non-recursive CTEs, and scalar/correlated/`IN`/`EXISTS` subqueries; 84-case corpus |
 | C5 | transactions/savepoints within one shard | done for PostgreSQL and MySQL wire connections; `BEGIN`/`COMMIT`/`ROLLBACK`, savepoints, abort status, and staged reads |
-| C6 | Supabase-style HTTP stage 2 | not started: the generic JSON HTTP API exists, but it is not the Supabase/PostgREST contract |
-| C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`; 21-case corpus |
+| C6 | Supabase-style HTTP stage 2 | done for the read slice: `GET /rest/v1/{table}` with `select`, filters, `order`, `limit`, and `offset` over the shared `Engine`; Supabase Auth/RLS/Realtime/Storage stay deferred |
+| C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`; 81-case corpus |
 | C7b | MySQL wire hardening | done: prepared statements with binary rows, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`/`WARNINGS`, `@@variables`, `information_schema.schemata`; TLS terminates at a proxy; PyMySQL receipt 9/9 and MySQL Connector/Python prepared receipt 6/6 |
-| C7c | SQLite/D1 lane | done: 50/50 corpus, D1 HTTP 16/16, SQ0-SQ22 complete in `PRD_SQLITE.md` |
-| C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 83/83, MySQL 21/21, SQLite 50/50; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; tests `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py` |
+| C7c | SQLite/D1 lane | done: 51/51 corpus, D1 HTTP 16/16, SQ0-SQ22 complete in `PRD_SQLITE.md` |
+| C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 84/84, MySQL 81/81, SQLite 51/51; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; tests `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py` |
+| C9 | cross-dialect conformance and explicit non-goals | done: `sql/corpus/{postgres,mysql,sqlite}/unsupported.json`; `experiments/sql_conformance.py` runs 14 shared cases on all three dialects and records `EXPLAIN` snapshots; tests `tests/test_sql_conformance.py` |
+
+## Stage 2 decision
+
+Stage 2 starts with a **PostgREST-style HTTP surface**, not full Supabase
+platform parity. The first slice is shipped: read-only `GET /rest/v1/{table}`
+over the existing `Engine` and `Catalog`, with `select`, comparison and
+`IN`/`IS`/`LIKE` filters, `not.`, `order`, `limit`, and `offset`. It reuses the
+SQL parser and result types, so the wire and HTTP surfaces cannot diverge.
+Write verbs and Supabase client compatibility are separate follow-up decisions.
+The contract is [POSTGREST.md](../docs/POSTGREST.md); evidence is
+`tests/test_postgrest.py`.
+
+Supabase Auth, RLS, Realtime, Storage, and client-library parity remain out of
+scope until the read slice is measured. Do not add a second parser or a second
+storage path for HTTP.
 
 ## Open questions
 
-1. Does stage 2 mean PostgREST-style HTTP, Supabase client compatibility, or
-   both?
+1. ~~Does stage 2 mean PostgREST-style HTTP, Supabase client compatibility, or
+   both?~~ Resolved: the PostgREST-style read slice is shipped; Supabase client
+   compatibility remains a separate decision.
 2. Are Auth, RLS, Realtime, and Storage out of scope for stage 2?
 3. Which AWS service is the first real deployment target: Aurora PostgreSQL or
    RDS PostgreSQL?
@@ -481,21 +502,23 @@ The compatibility claim is the test corpus, not the parser's grammar.
 A user can write a familiar SQL query with a vector `ORDER BY`, payload
 filters, and the documented join/subquery/CTE subset, and get the same result
 as the native API. The query plan shows the Mycelium index and lane. Unsupported
-SQL fails clearly. A documented dialect corpus proves the compatibility claim:
+SQL fails clearly. Each dialect names its non-goals in `unsupported.json`, 14
+shared cases pass on PostgreSQL, MySQL, and SQLite, and a documented dialect
+corpus proves the compatibility claim:
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 83/83 passed, 0 failed
+# postgres corpus: 84/84 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 21/21 passed, 0 failed
+# mysql corpus: 81/81 passed, 0 failed
 python -m experiments.mysql_wire_receipt
 # mysql wire: 9/9 passed, 0 failed
 python -m experiments.mysql_prepared_receipt
 # mysql prepared: 6/6 passed, 0 failed
 python -m experiments.sql_corpus --dialect sqlite
-# sqlite corpus: 50/50 passed, 0 failed
+# sqlite corpus: 51/51 passed, 0 failed
 python -m experiments.sqlite_corpus
-# sqlite SQ0: 50 cases, 143 steps, 0 planned, 21 implemented, 5 unsupported
+# sqlite SQ0: 51 cases, 151 steps, 0 planned, 21 implemented, 5 unsupported
 python -m experiments.sqlite_http_receipt
 # sqlite D1 HTTP: 16/16 passed, 0 failed
 ```

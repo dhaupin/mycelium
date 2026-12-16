@@ -1,0 +1,171 @@
+{
+  "cases": 14,
+  "dialects": {
+    "mysql": {
+      "cases": 14,
+      "explain": {
+        "scan": {
+          "budget": null,
+          "estimated_candidates": 2,
+          "execution": null,
+          "fallback": null,
+          "index": "flat",
+          "k": null,
+          "limit": null,
+          "offset": 0,
+          "source": "vectors",
+          "strategy": "scan",
+          "table": "documents",
+          "vector_order": null,
+          "version": 1,
+          "where": {
+            "tenant": "t1"
+          },
+          "where_pushdown": true
+        },
+        "vector": {
+          "budget": null,
+          "estimated_candidates": 3,
+          "execution": null,
+          "fallback": null,
+          "index": "flat",
+          "k": 2,
+          "limit": 2,
+          "offset": 0,
+          "source": "vectors",
+          "strategy": "vector_search",
+          "table": "documents",
+          "vector_order": {
+            "descending": false,
+            "metric": "l2"
+          },
+          "version": 1,
+          "where": null,
+          "where_pushdown": false
+        }
+      },
+      "failed": 0,
+      "failures": [],
+      "passed": 14
+    },
+    "postgres": {
+      "cases": 14,
+      "explain": {
+        "scan": {
+          "budget": null,
+          "estimated_candidates": 2,
+          "execution": null,
+          "fallback": null,
+          "index": "flat",
+          "k": null,
+          "limit": null,
+          "offset": 0,
+          "source": "vectors",
+          "strategy": "scan",
+          "table": "documents",
+          "vector_order": null,
+          "version": 1,
+          "where": {
+            "tenant": "t1"
+          },
+          "where_pushdown": true
+        },
+        "vector": {
+          "budget": null,
+          "estimated_candidates": 3,
+          "execution": null,
+          "fallback": null,
+          "index": "flat",
+          "k": 2,
+          "limit": 2,
+          "offset": 0,
+          "source": "vectors",
+          "strategy": "vector_search",
+          "table": "documents",
+          "vector_order": {
+            "descending": false,
+            "metric": "l2"
+          },
+          "version": 1,
+          "where": null,
+          "where_pushdown": false
+        }
+      },
+      "failed": 0,
+      "failures": [],
+      "passed": 14
+    },
+    "sqlite": {
+      "cases": 14,
+      "explain": {
+        "scan": {
+          "budget": null,
+          "estimated_candidates": 2,
+          "execution": null,
+          "fallback": null,
+          "index": "flat",
+          "k": null,
+          "limit": null,
+          "offset": 0,
+          "source": "vectors",
+          "strategy": "scan",
+          "table": "documents",
+          "vector_order": null,
+          "version": 1,
+          "where": {
+            "tenant": "t1"
+          },
+          "where_pushdown": true
+        },
+        "vector": {
+          "budget": null,
+          "estimated_candidates": 3,
+          "execution": null,
+          "fallback": null,
+          "index": "flat",
+          "k": 2,
+          "limit": 2,
+          "offset": 0,
+          "source": "vectors",
+          "strategy": "vector_search",
+          "table": "documents",
+          "vector_order": {
+            "descending": false,
+            "metric": "l2"
+          },
+          "version": 1,
+          "where": null,
+          "where_pushdown": false
+        }
+      },
+      "failed": 0,
+      "failures": [],
+      "passed": 14
+    }
+  },
+  "format": "mycelium-sql-conformance@1",
+  "generated_at": "2026-12-16T09:52:36+00:00",
+  "unsupported": {
+    "mysql": {
+      "by_status": {
+        "later": 2,
+        "never": 14
+      },
+      "total": 16
+    },
+    "postgres": {
+      "by_status": {
+        "later": 6,
+        "never": 10
+      },
+      "total": 16
+    },
+    "sqlite": {
+      "by_status": {
+        "later": 0,
+        "never": 5
+      },
+      "total": 5
+    }
+  }
+}

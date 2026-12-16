@@ -6,12 +6,12 @@
   "record_schema": "mycelium-community-record@1",
   "schema": "mycelium-community-pointer@1",
   "snapshot": "community.mycs",
-  "snapshot_bytes": 5296,
-  "snapshot_sha256": "8db48b921797d47f6d82a533f1793ff80a6a72cff3debc0e1ff61ad54553019f",
+  "snapshot_bytes": 5442,
+  "snapshot_sha256": "5662015c609897d9d11b27e6fd3398a033bbc45df80e680e6e8470f106d03ce4",
   "source_hashes": {
     "labs/data/lane_gate.json": "214f3012c6bd5a698b0a87dba1e31153ff6905a5496d69ee8e7dd120c6037062",
     "labs/data/lane_node_conformance.json": "525ec197f87347baff056f9ae1a63b0c0fc4cd152ed755ea3a4724ee80ef73b6",
-    "labs/data/lane_vote_packet.json": "f567cf28419bde3763f5f98e829be0b55ae4964cd92da44253a97272388f8c22",
+    "labs/data/lane_vote_packet.json": "5fac2bb38343eae04c267e621f4b2630113233cbaa43f9730535442ae29e1bb1",
     "labs/data/lane_worker_submission.json": "18da16f17d6284eb8f4cae4ffa3685374f96b1b4df875ede0f9f430ecaea3b6b"
   },
   "status": "awaiting-votes",

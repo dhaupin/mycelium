@@ -25,15 +25,21 @@ goes into `DECISIONS.md`.
 | 0 | [PRD.md](PRD.md) | product contract and release bar | active | - | package quality bar |
 | 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active; R0/R1/R4/R5 done, R2 open, R3 corpora and both MySQL wire receipts done | - | R2 Node workspace or R3 `mycelium-sql` crate |
 | 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | active; Phases 0-3 done, Phase 4 deferred | PRD.md | Phase 5 only after a measured need |
-| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar and wire; SQLite/D1; Supabase HTTP stage 2 | active; C0-C8 done; MySQL grammar, wire, prepared statements, metadata surface, and SQLite SQ0-SQ22 shipped | engine contract | no active SQLite gate |
+| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar and wire; SQLite/D1; PostgREST-style HTTP stage 2 | active; C0-C9 done; C6 PostgREST-style read slice shipped; MySQL grammar, wire, prepared statements, metadata surface, and SQLite SQ0-SQ22 shipped | engine contract | no active SQL compatibility gate; conformance receipt `labs/data/sql_conformance.json` |
 | 2b | [PRD_CONNECTORS.md](PRD_CONNECTORS.md) | engine-level adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges | AC1-AC13 implemented; SQL adapter behavior extraction done | PRD_COMPATIBILITY + PRD_SQLITE | next compatibility lane |
 | 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | active; packaging, local/server, shards, and remote reads shipped | engine Phase 3 | browser product mode or writable serverless decision |
 | 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured | S0-S6 | 24 h soak on a durable host; S7 pilot |
 | 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active (feature 0 shipped) | engine Phase 2/3 | next feature review |
 | 5 | [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md) | managed single-writer serverless writes | proposed; decisions needed | runtimes + engine | S0 decisions |
-| 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, active pipeline lane | active; SQ0-SQ22 done; 50/50 corpus passes; D1 HTTP and in-process connectors live; functional PRAGMA/FK semantics and composite keys; 0 planned / 21 implemented / 5 non-goals | shared SQL core | no active SQLite gate; contract in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) |
+| 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, active pipeline lane | active; SQ0-SQ22 done; 51/51 corpus passes; D1 HTTP and in-process connectors live; functional PRAGMA/FK semantics and composite keys; 0 planned / 21 implemented / 5 non-goals | shared SQL core | no active SQLite gate; contract in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) |
 
 ## Current next action
+
+T217-T219 close the release lane; T220-T223 close the SQL compatibility lane.
+T220 adds shared schema migration, T221 grows the MySQL corpus to 81 cases,
+T222 serves the PostgREST-style read slice, and T223 adds unsupported
+manifests, 14 shared cross-dialect cases, and `EXPLAIN` snapshots. No SQL
+compatibility gate is open; the next lane comes from `PRD_INDEX.md`.
 
 **The current release is tagged (T163).** The tag is pushed at `a92c88e`;
 release run `49229716769` is green; npm, PyPI, native PyPI (four wheels), and
@@ -42,22 +48,26 @@ confirmations, T166 closes 1M service tuning, T210 closes the D1/HTTP
 multi-table foreign-key gap, and T211 records a true SIFT 10M probe. The
 bootstrap upload stays untagged.
 
-The next product gate is the durable-host 24-hour soak. Then open T42/T52
-collection on the C1 store: roster, proposals, ballots, and receipts already
-run on MyceliumDB and export a read-only `MYCS3` snapshot, but no real roster
-or ballots exist and `binding` is false. The default lane remains
-packed-residual-e8 6+5.
+The next product gate is the durable-host 24-hour soak. T42/T52 roster
+collection is open at issue #119 on the C1 store: roster, proposals, ballots,
+and receipts already run on MyceliumDB and export a read-only `MYCS3` snapshot.
+No real roster or ballots exist yet, so `binding` is false. The default lane
+remains packed-residual-e8 6+5.
+
+SQL lane order: T220 schema-migration parity, T221 MySQL corpus expansion,
+T222 PostgREST-style stage-2 read slice, then T223 unsupported manifests and
+cross-dialect conformance. C6 is decided; Supabase platform parity is deferred.
 
 C5 is done: pgwire connections now support `BEGIN`/`COMMIT`/`ROLLBACK`,
 savepoints, staged reads, abort status, and exact transaction-local vector
 search. The HTTP query endpoint stays stateless. The dialect corpus is shipped:
-`sql/corpus/postgres/corpus.json` runs 83 cases with
+`sql/corpus/postgres/corpus.json` runs 84 cases with
 `python -m experiments.sql_corpus`, and `pg8000` connects as a real client in
 the dev test lane. C4 joins, derived tables, non-recursive CTEs,
 scalar/correlated/`IN`/`EXISTS` subqueries, and the `pg_catalog`
 namespace/class/attribute/type/tables/index/constraint/indexes views are live,
 including primary-key index rows in `pg_class`, and `INSERT`/`UPDATE`/`DELETE`
-support `RETURNING`. The MySQL grammar adapter is live with a 21-case corpus
+support `RETURNING`. The MySQL grammar adapter is live with an 81-case corpus
 at `sql/corpus/mysql/corpus.json`; it runs with
 `python -m experiments.sql_corpus --dialect mysql`. The MySQL wire door is live
 in `mycelium_ext/connectors/sql/mysql_wire_server.py`: handshake v10, trust auth, text and binary
@@ -67,8 +77,8 @@ Connector/Python connect in the dev test lane;
 `python -m experiments.mysql_wire_receipt` passes 9/9 and
 `python -m experiments.mysql_prepared_receipt` passes 6/6. TLS terminates at a
 trusted proxy. SQLite/D1 SQ0-SQ22 are done:
-`sql/corpus/sqlite/corpus.json` has 50 cases and 143 steps, and
-`python -m experiments.sql_corpus --dialect sqlite` passes 50/50. The dialect
+`sql/corpus/sqlite/corpus.json` has 51 cases and 151 steps, and
+`python -m experiments.sql_corpus --dialect sqlite` passes 51/51. The dialect
 supports `?` parameters, `LIMIT offset, count`, `CASE`, `typeof`,
 `INSERT OR REPLACE`, `ON CONFLICT`, `CREATE TABLE [IF NOT EXISTS]`,
 `DROP TABLE [IF EXISTS]`, `CREATE INDEX`, `ALTER TABLE ADD COLUMN`, `ALTER TABLE ... RENAME`,
@@ -106,12 +116,12 @@ reports, never an automatic upload or a substitute for S1/S2.
 | Gate | Status | Pass condition | If it fails |
 | --- | --- | --- | --- |
 | Engine Phase 2 | passed; browser WASM is a no-go | Rust core matches Python bytes and is not slower than the JS codec | keep Python/JS, record no-go |
-| SQL native compatibility | L0/L2, `pgwire`, the 83-case Postgres corpus, the 21-case MySQL grammar corpus, the 9-case MySQL text wire receipt, and the 6-case prepared/metadata receipt pass; DDL, upserts, JSON1, window functions, index/constraint catalogs, `RETURNING`, and prepared statements pass; TLS is proxy-only | `pgwire`, `pg_catalog`, `information_schema`, joins, subqueries, CTEs, and real MySQL clients pass | call it "Postgres-style and MySQL-wire SQL", not native |
+| SQL native compatibility | L0/L2, `pgwire`, the 84-case Postgres corpus, the 81-case MySQL grammar corpus, the 51-case SQLite corpus, 14/14 shared cross-dialect cases, the 9-case MySQL text wire receipt, and the 6-case prepared/metadata receipt pass; DDL, upserts, JSON1, window functions, index/constraint catalogs, `RETURNING`, and prepared statements pass; TLS is proxy-only | `pgwire`, `pg_catalog`, `information_schema`, joins, subqueries, CTEs, and real MySQL clients pass | call it "Postgres-style and MySQL-wire SQL", not native |
 | Serverless writes | proposed; decisions needed | durable commit, idempotency, lease fencing, crash tests | do not ship writable serverless |
 | SQLite lane | active; SQ0-SQ22 done | documented subset passes corpus; D1 HTTP and in-process connectors; atomic batches; views, triggers, ATTACH, functional PRAGMA policy, foreign keys, multi-table storage, table/column rename, and recursive trigger control; no file-format claim | ship dialect only, or defer |
 | Packaging | passed; Rust is optional | install works without a Rust/C compiler | fix packages before release |
 | Scale claim | 1M/10M receipts exist; 24 h soak and S7 pilot open | S1 report + baseline table + reliability gates | do not publish a universal million-scale or competitor claim |
-| Community layer | C1 done; real roster and ballots open | C1 stores roster/proposals/ballots/receipts in MyceliumDB and exports a read-only snapshot | do not launch on a second database or ad hoc KV |
+| Community layer | C1 done; roster collection open at #119, ballots closed | C1 stores roster/proposals/ballots/receipts in MyceliumDB and exports a read-only snapshot | do not launch on a second database or ad hoc KV |
 | Browser field reports | B1 shipped | B1 is opt-in, aggregate-only, labeled `field`, and has no raw vectors, keys, IDs, IPs, or full UA | do not auto-upload or use field data as a scale claim |
 
 ## Definition of ready
@@ -142,7 +152,7 @@ A PRD slice is done when:
   grammar and wire, then Supabase-style HTTP stage 2.
 - **SQLite:** `PRD_SQLITE.md`. Active pipeline lane alongside PostgreSQL and
   MySQL. SQ0-SQ22 are done, including functional `PRAGMA` semantics and
-  foreign-key enforcement. The corpus passes 50/50, `ATTACH DATABASE` reads
+  foreign-key enforcement. The corpus passes 51/51, `ATTACH DATABASE` reads
   another snapshot read-only, and D1 `/query`/`/execute` are live. The durable
   PRAGMA/FK contract is `PRD_SQLITE_PRAGMAS.md`.
 - **Connectors/adapters:** `PRD_CONNECTORS.md`. Engine-level adapter and

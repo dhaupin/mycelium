@@ -105,6 +105,7 @@ export default {
     { label: 'Developer', to: '/developer', group: 'site' },
     { label: 'Agent', to: '/agent', group: 'site' },
     { label: 'Lanes', to: '/lanes', group: 'site' },
+    { label: 'Lab', to: '/lab', group: 'site' },
     { label: 'Docs', href: 'https://docs.creadev.org/mycelium', group: 'out' },
     ...(npmUrl ? [{ label: 'npm', href: npmUrl, group: 'out' }] : []),
     { label: 'GitHub', href: 'https://github.com/dhaupin/mycelium', group: 'out' },

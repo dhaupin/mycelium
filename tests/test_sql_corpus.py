@@ -86,7 +86,7 @@ def test_mysql_corpus_passes_against_the_engine():
     receipt = run_corpus(CORPUS_PATHS["mysql"], write=False)
     assert receipt["dialect"] == "mysql"
     assert receipt["cases"]["failed"] == 0
-    assert receipt["cases"]["passed"] == receipt["cases"]["total"] == 21
+    assert receipt["cases"]["passed"] == receipt["cases"]["total"] == 81
     assert len(receipt["corpus_sha256"]) == 64
 
 

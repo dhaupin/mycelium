@@ -606,6 +606,7 @@ class AlterTableStatement:
     action: str = "add_column"
     old_name: str | None = None
     new_name: str | None = None
+    if_exists: bool = False
 
 
 @dataclass(frozen=True)
@@ -616,6 +617,13 @@ class TruncateStatement:
 @dataclass(frozen=True)
 class DropTableStatement:
     table: str
+    if_exists: bool = False
+
+
+@dataclass(frozen=True)
+class DropIndexStatement:
+    index: str
+    table: str | None = None
     if_exists: bool = False
 
 
@@ -1353,9 +1361,23 @@ class Parser:
                 old_name=old_name,
                 new_name=new_name,
             )
+        if self.match_keyword("DROP"):
+            self.match_keyword("COLUMN")
+            if_exists = False
+            if self.match_keyword("IF"):
+                self.expect_keyword("EXISTS")
+                if_exists = True
+            old_name = self.parse_identifier()
+            self.match("PUNCT", ";")
+            return AlterTableStatement(
+                table,
+                action="drop_column",
+                old_name=old_name,
+                if_exists=if_exists,
+            )
         if not self.match_keyword("ADD"):
             raise SQLSyntaxError(
-                "only ALTER TABLE ... ADD COLUMN or RENAME is supported"
+                "only ALTER TABLE ... ADD COLUMN, DROP COLUMN, or RENAME is supported"
             )
         self.match_keyword("COLUMN")
         if_not_exists = False
@@ -1428,6 +1450,17 @@ class Parser:
 
     def parse_drop(self):
         self.expect_keyword("DROP")
+        if self.match_keyword("INDEX"):
+            if_exists = False
+            if self.match_keyword("IF"):
+                self.expect_keyword("EXISTS")
+                if_exists = True
+            index = self.parse_identifier()
+            table = None
+            if self.match_keyword("ON"):
+                table = self.parse_identifier()
+            self.match("PUNCT", ";")
+            return DropIndexStatement(index, table, if_exists)
         if self.match_keyword("TRIGGER"):
             if not self.adapter.supports_create_trigger():
                 raise SQLSyntaxError(

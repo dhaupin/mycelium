@@ -11,14 +11,16 @@ This is the real-vote packet for the 7+5 lane proposal. It defines who may vote,
 what they are voting on, how a ballot is cast, how conflicts of interest are
 declared, and when a result could bind.
 
-**Status: `awaiting-votes`.** No roster, no ballots, no sign-off. The default
+**Status: `awaiting-votes`; roster collection open, ballots closed.** No
+roster entries, no ballots, no sign-off. Nominate one real person per role in
+[issue #119](https://github.com/dhaupin/mycelium/issues/119). The default
 remains `e8.v1.d64.b8.q6.r5` (6+5). Machine-readable packet:
 `labs/data/lane_vote_packet.json`.
 
-**Paused by ADR-53.** Do not solicit real votes yet. The community layer must
-first run on MyceliumDB in the C1 vertical slice: roster, proposals, ballots,
-and receipts in the DB, with a read-only `MYCS3` snapshot for the site. The
-packet remains valid; only the collection window is blocked.
+**C1 shipped; roster collection is open.** The community layer now stores
+roster, proposals, ballots, and receipts in MyceliumDB and exports a read-only
+`MYCS3` snapshot for the site. Ballots open only after all four seats are filled
+and the roster is fixed. No vote is solicited before that point.
 
 The T41 role panel was a **simulation**. It is calibration for this packet, not
 community input, and it carries no authority. See
@@ -58,8 +60,10 @@ packet change made before the ballot opens, not a mid-vote expansion.
 
 ## Roster and eligibility
 
-The roster is **empty on purpose**. There are no names, aliases, or generated
-voters in this packet.
+The roster is **empty as collection opens**. There are no names, aliases, or
+generated voters in this packet. Nominate at
+[issue #119](https://github.com/dhaupin/mycelium/issues/119), or add a confirmed
+entry with `python -m experiments.lane_vote_collect roster-add`.
 
 - One real person per role by default; one person holds at most one seat.
 - A voter joins by opening a pull request to `staging` that adds
@@ -202,8 +206,9 @@ preprocessing-sensitive. Voters should read that as evidence, not as a promise.
 
 ```bash
 python -m experiments.lane_vote_packet --validate
+python -m experiments.lane_vote_collect status
 python -m experiments.lane_promotion_gate
-python -m pytest -q tests/test_lane_vote_packet.py
+python -m pytest -q tests/test_lane_vote_packet.py tests/test_lane_vote_collect.py
 ```
 
 The validator checks the packet structure, ballot fields, roster rules, and

@@ -21,14 +21,14 @@ def test_sqlite_dialect_is_implemented():
 def test_sqlite_corpus_shape():
     corpus = load_corpus(CORPUS_PATH, "sqlite")
     assert corpus["dialect"] == "sqlite"
-    assert len(corpus["cases"]) == 50
-    assert sum(len(case["steps"]) for case in corpus["cases"]) == 143
+    assert len(corpus["cases"]) == 51
+    assert sum(len(case["steps"]) for case in corpus["cases"]) == 151
     assert corpus["notes"]["file_format"].startswith("No .sqlite file")
 
 
 def test_sqlite_corpus_passes():
     receipt = run_corpus(CORPUS_PATH, dialect="sqlite", write=False)
-    assert receipt["cases"] == {"total": 50, "passed": 50, "failed": 0}
+    assert receipt["cases"] == {"total": 51, "passed": 51, "failed": 0}
     assert receipt["failures"] == []
 
 
@@ -39,7 +39,7 @@ def test_sqlite_plan_receipt(tmp_path):
     assert receipt["format"] == "mycelium-sqlite-corpus-plan@1"
     assert receipt["implemented"] is True
     assert receipt["next_gate"] == "done"
-    assert receipt["cases"] == {"total": 50, "steps": 143}
+    assert receipt["cases"] == {"total": 51, "steps": 151}
     assert receipt["planned"]["total"] == 0
     assert receipt["planned"]["by_gate"] == {}
     assert receipt["implemented_features"]["total"] == 21

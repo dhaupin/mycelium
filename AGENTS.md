@@ -236,6 +236,9 @@ npm ci && npm ci --prefix web && npm run build && npm run doctor
 python3 experiments/scale_contract.py manifest
 python3 experiments/scale_run.py --corpus synthetic --count 100000 --dim 64 --queries 100
 python3 experiments/scale_run.py --corpus sift1m --data-dir /tmp/sift-128-euclidean.hdf5
+python -m experiments.sql_conformance
+python -m experiments.lane_vote_packet --validate
+python -m experiments.lane_vote_collect status
 python -m experiments.vector_stream_scale --corpus clustered --count 1000000 --dim 64 --queries 100 --shards 8 --index flat --nprobe 1 --root /tmp/vector-1m --portable /tmp/vector-1m-portable --out /tmp/vector-1m.json
 python -m experiments.search_gate --baseline labs/data/search_perf_baseline_20k.json --candidate /tmp/search-perf.json
 python scripts/ops/audit.py doctor
@@ -441,16 +444,16 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   uploads were the untagged bootstrap: npm `mycelium-db`, PyPI `mycelium-db`,
   PyPI `mycelium-db-native` with three native wheels, and crates.io
   `mycelium-db`. `.github/workflows/publish.yml` is the version-gated
-  multi-registry publish lane; `.github/workflows/release.yml` is the dry-run
-  and build lane. No long-lived registry token. A dry-run dispatch builds and
-  installs all four native wheels (Linux x86_64, Linux aarch64, macOS arm64,
-  Windows x86_64) and skips every publish job. The current release carries all
+  multi-registry publish lane; `.github/workflows/release.yml` is the manual
+  artifact-build lane. No long-lived registry token. A manual dispatch builds
+  and installs all four native wheels (Linux x86_64, Linux aarch64, macOS
+  arm64, Windows x86_64) and publishes nothing. The current release carries all
   four wheels. The GitHub environments `npm`, `pypi`, and `crates-io` exist and
   the publish jobs use them; the Trusted Publishers must point at `publish.yml`
   before the next tag.
   `python scripts/check_published.py` compares all four public projects with
   the local version. First-upload checklist: `labs/reports/first-publish.md`.
-- `npm pack` ships 15 files (library + CLI + shared codec + README/LICENSE);
+- `npm pack` ships 16 files (library + CLI + shared codec + README/LICENSE);
   CI installs the tarball in a clean directory and runs the CLI help. Checkout
   bootstrap is `scripts/npm-bootstrap.cjs`; the phone lane is
   `scripts/ship-from-download.cjs`; `prepublishOnly` runs
@@ -462,7 +465,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   unrelated 2019 crate.
 - Next product work: open T42/T52 collection on the C1 store. The release is
   tagged and live; the bootstrap upload stays untagged and its registry READMEs
-  are frozen snapshots. The release dry run and non-tag lane are green. C1 now
+  are frozen snapshots. The `mode: dry-run` lane and non-tag publish lane are green. C1 now
   writes roster, proposals, ballots, and receipts to MyceliumDB and exports a
   read-only `MYCS3` snapshot for `/community`. The roster and votes are still
   empty, no real ballots exist, and `binding` is false. The lane leaderboard is
@@ -733,12 +736,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - T50/T51: read-only shared readers use a read-only sidecar lock and never
   repair a torn WAL; Vant rejects mixed-lane portable shards. T52: real-vote
   packet is awaiting a real roster; default remains 6+5.
-- [Coreforge](https://github.com/dhaupin/coreforge) is 1.7.0: the React site
-  shell and Jekyll docs rig; it explicitly has no server layer. 1.7.0 moves
-  the shell CLI reference to `shell-cli/`, adds `check-lock` and lock refresh
-  on a moved pin, and pins the docs lane to freestruct 1.6.0 and poststruct to
-  1.6.0. The cutover is live (T150): the public site and
-  `docs.creadev.org/mycelium` both serve the new build. See
+- [Coreforge](https://github.com/dhaupin/coreforge) is pinned at 1.8.1
+  (T215). It is the React site shell and Jekyll docs rig; it explicitly has no
+  server layer. 1.7.0 moved the shell CLI reference to `shell-cli/`, added
+  `check-lock` and lock refresh on a moved pin, and pinned the docs lane to
+  freestruct 1.6.0 and poststruct to 1.6.0. The cutover is live (T150): the
+  public site and `docs.creadev.org/mycelium` both serve the new build. See
   [DEPLOY.md](./DEPLOY.md).
 
 - S0/S1: `docs/BENCHMARK.md` is the scale contract; `experiments/corpora.json`
@@ -1318,6 +1321,53 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   triggers on tags; `publish.yml` ports the 1.8.1 release-job fixes and the
   PyPI/crates proof steps install coreforge before calling it. No tag or
   publish. Report: `labs/reports/T215_COREFORGE_181.md`.
+- T217: `publish.yml`'s `verify` job downloads the GitHub Release artifacts
+  and runs `scripts/verify_release.py`, so `mode: verify-only` rechecks PyPI,
+  native PyPI, crates.io, npm, and the GitHub Release. The dead tag-only
+  `verify` job is removed from `release.yml`. Report:
+  `labs/reports/T217_VERIFY_ONLY_ALL_REGISTRIES.md`.
+- T218: `publish.yml` has a `mode: dry-run` dispatch that builds and checks
+  npm, PyPI, native PyPI, and crates.io without publishing. It uploads workflow
+  artifacts only and skips registry uploads, OIDC, the release job, and live
+  verification. Coreforge issue #234 tracks upstream support. Report:
+  `labs/reports/T218_DRY_RUN_LANE.md`.
+- T219: `release.yml` drops the stale `dry_run` input, unused version output,
+  and version read step; the Node CLI answers `--version`. `publish.yml`
+  verifies the four registry artifacts before the coreforge ladders, splits the
+  npm and GitHub Release ladders so both run, requires release success in
+  verify, guards manual `mode: publish` against an untagged new version, and
+  uses an unprotected `dry-run` environment. Docs and TASKS record the limits
+  of `mode: verify-only` and the current dry-run artifact names.
+- T220: schema migration is shared by PostgreSQL, MySQL, and SQLite. `DROP
+  INDEX [IF EXISTS] [ON table]` removes a declared index and refuses
+  `<table>_pkey`; `ALTER TABLE ... DROP [COLUMN] [IF EXISTS]` migrates payload
+  rows and refuses the primary key, vector column, indexed columns,
+  foreign-key columns, and columns referenced by a view or trigger. Rename
+  table/column now has corpus coverage in all three dialects. Corpora:
+  PostgreSQL 84/84, MySQL 81/81, SQLite 51/51 (151 steps). Tests:
+  `tests/test_sql_migration.py`; report: `labs/reports/T220_SCHEMA_MIGRATION.md`.
+- T221: the MySQL grammar corpus grows from 22 to 81 cases and 124 steps.
+  It now covers filters, aggregates/`DISTINCT`, vector order, join variants,
+  subqueries, CTEs, transactions/savepoints, `EXPLAIN`, JSON `->`/`->>`,
+  `SHOW VARIABLES`/`COLUMNS`, `@@version_comment`, multi-row insert, windows,
+  and DDL. `RETURNING`, `ILIKE`, and `ON CONFLICT` have explicit rejection
+  cases. Corpora: PostgreSQL 84/84, MySQL 81/81, SQLite 51/51. Report:
+  `labs/reports/T221_MYSQL_CORPUS.md`.
+- T222: `HttpApiServer` serves the PostgREST-style read slice at
+  `GET /rest/v1/{table}`. It builds a `SELECT` over the configured `Engine`
+  and `Catalog`; no second parser or storage path. It supports `select`,
+  `eq`/`neq`/`gt`/`gte`/`lt`/`lte`/`like`/`ilike`, `in.(...)`,
+  `is.null|true|false`, `not.`, `order`, `limit` (max 1000), and `offset`.
+  Errors use `{code,details,hint,message}`; a missing table is 404 `42P01`.
+  Writes, embedded resources, `or=`, counts, and Supabase Auth/RLS/Realtime/
+  Storage remain deferred. Tests: `tests/test_postgrest.py`; docs:
+  `docs/POSTGREST.md`; report: `labs/reports/T222_POSTGREST_READ.md`.
+- T223: each implemented SQL dialect has an explicit
+  `sql/corpus/<dialect>/unsupported.json` manifest. `experiments/sql_conformance.py`
+  validates the manifests, runs 14 shared cases on PostgreSQL, MySQL, and
+  SQLite, and records scan/vector `EXPLAIN` snapshots. All three pass 14/14;
+  the receipt is `labs/data/sql_conformance.json`. Tests:
+  `tests/test_sql_conformance.py`; report: `labs/reports/T223_SQL_CONFORMANCE.md`.
 - T178: SQL transactions are real on pgwire. Each `PgConnection` forks a
   connection-local `Engine`; `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`,
   `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes, and `COMMIT`
@@ -1552,14 +1602,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   falls to 3.39 GB (was 5.48). Snapshot bytes rise 25.8% and build+warm wall
   rises 7.4%. `MyceliumKV.warm_search()` and `stream_scale --warmup` expose the
   warm step. Report: `labs/reports/T216_Q8_CACHE.md`.
-- T217: optional graph lane. `mycelium/store/graph.py` wraps faiss HNSW behind
+- T225: optional graph lane. `mycelium/store/graph.py` wraps faiss HNSW behind
   `index="graph"` and `mycelium-db[graph]`; the base install never imports
   faiss. The serialized graph is `idx_index_blob`; exact vectors remain in the
   snapshot. True SIFT 10M M16 efC200 efS256: recall 0.998, p50 5.37 ms, p99
   7.74 ms, QPS 187.17, RSS 4.01 GB, index 4.11 GB, build wall 2,446 s;
   `--batch-queries` gives p50 2.01 ms and QPS 498.52. e8ivf nlist 1024 nprobe
   80 keeps 0.990 at p50 24.62 ms, p99 34.52 ms, QPS 39.14. `persist_q8=False`
-  opts out of the q8 cache. Report: `labs/reports/T217_GRAPH_BATCH.md`.
+  opts out of the q8 cache. Report: `labs/reports/T225_GRAPH_BATCH.md`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,
@@ -1673,3 +1723,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   delete, and `PRAGMA foreign_key_check`; `tests/test_sqlite_foreign_keys.py`
   pins fork inheritance. The D1 receipt is now 16/16. Report:
   `labs/reports/T210_D1_HTTP_FK.md`.
+- T224: T42/T52 roster collection is open at
+  https://github.com/dhaupin/mycelium/issues/119. The packet allows a partial
+  roster while `status=awaiting-votes`; ballots are refused until all four seats
+  are filled and `experiments.lane_vote_collect open` fixes the roster. The
+  collection tool writes only explicit roster entries and ballots, never
+  invented voters. `labs/data/lane_vote_packet.json` stays `binding=false` and
+  `default_changed=false`. Tests: `tests/test_lane_vote_collect.py` (7).
+- PR #117 is merged: release tasks are T217-T219 and SQL tasks are T220-T223.
+  `publish.yml` supports `mode: dry-run` and `mode: verify-only`; the release
+  lane gate passes. The browser lab is in the main nav (`/lab`).

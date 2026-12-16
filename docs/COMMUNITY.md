@@ -71,8 +71,8 @@ flip and a stale-pointer check and writes both results into the receipt.
 
 ## T42 and T52
 
-C1 removes the storage objection to opening real community collection. T42 real
-votes and T52 roster collection can now use this store. They are not open yet:
-the roster is still empty and no ballots exist. Opening them remains a separate
-decision and must keep the conflict-of-interest, quorum, tally, and sign-off
-rules in `labs/data/lane_vote_packet.json`.
+C1 removes the storage objection to opening real community collection. T42/T52
+roster collection is open at issue #119; ballots stay closed until four real
+seats are filled. The roster is still empty and no ballots exist. Collection
+must keep the conflict-of-interest, quorum, tally, and sign-off rules in
+`labs/data/lane_vote_packet.json`.
