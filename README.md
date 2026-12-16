@@ -218,25 +218,25 @@ viewers are still public.
 
 ## Current state
 
-- **Done:** main-thread work through T173, plus C1 and B1. The package, portable
+- **Done:** main-thread work through T211, plus C1 and B1. The package, portable
   formats, lane leaderboard, community worker, community store, local shards,
-  browser lab, browser benchmark arena, community audit ladder, release lane,
-  and marketing site are wired end to end. Research fork T10 remains open;
-  T11 closed as a negative result.
+  browser lab, browser benchmark arena, community audit ladder, PostgreSQL,
+  MySQL, and SQLite/D1 dialects, release lane, and marketing site are wired end
+  to end. Research fork T10 remains open; T11 closed as a negative result.
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. The
-  coreforge 1.7.0 source builds 27 routes; the live site is
+  coreforge 1.8.0 source builds 27 routes; the live site is
   [mycelium.creadev.org](https://mycelium.creadev.org) and docs are at
   [docs.creadev.org/mycelium](https://docs.creadev.org/mycelium). See
   [docs/HOSTS.md](docs/HOSTS.md) and [DEPLOY.md](DEPLOY.md).
-- **Tests:** 996 Python tests pass with the native wheel; CI runs the Python
-  3.11/3.12 suites, the native-wheel builds, and 247 Node tests. CI also
-  installs the packed npm tarball and the built Python wheel in clean
-  environments.
+- **Tests:** CI runs the Python suite with and without the native wheel, the
+  Node tests, the native-wheel builds, and clean installs of the packed npm
+  tarball and built Python wheel.
 - **Release:** the current release is live on npm, PyPI, and crates.io;
   `mycelium-db-native` carries Linux x86_64, Linux aarch64, macOS arm64, and
   Windows x86_64 wheels. npm and both PyPI projects carry provenance
-  attestations. The tag lane is the release path; the public
+  attestations. The tag lane in `.github/workflows/publish.yml` is the release
+  path; the public
   [release ledger](https://mycelium.creadev.org/releases) is generated from
   `CHANGELOG.md` and the registry APIs, so it does not repeat versions by hand.
   Next: the durable-host 24-hour soak, then open T42/T52 collection on the C1

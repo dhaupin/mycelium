@@ -2,8 +2,9 @@
 
 Last updated: 2026-12-16
 Current focus: SQLite SQ0-SQ21 are complete; T210 closes the D1/HTTP FK gap,
-T211 records the true SIFT 10M probe, and SQ21 runs REPLACE parent actions and
-accepts `PRAGMA legacy_alter_table` as a documented no-op. PR #107 merged at
+T211 records the true SIFT 10M probe, SQ21 runs REPLACE parent actions and
+accepts `PRAGMA legacy_alter_table` as a documented no-op, and T214 aligns the
+release-lane docs and site copy with `publish.yml`. PR #107 merged at
 `16cedd8` and PR #112 at `6e4e330`. The release lane now lives in
 `.github/workflows/publish.yml`; repoint all four Trusted Publishers from
 `release.yml` to `publish.yml` before the next tag.
@@ -456,6 +457,7 @@ future hypha work must not reuse the branch name.
 | T211 | True SIFT 10M probe | done | first 10M BigANN SIFT vectors (128D), 100 queries, exact L2 truth; 8 compact shards, e8ivf nlist 256. nprobe 32 0.988 @30.38 ms; 40 0.990 @35.33; 48 0.992 @42.36; flat 0.992 @260.94; 5.49 GB RSS under 6 GB. Report `labs/reports/T211_SIFT_10M.md`; PR #111, merged at `6aa8044` |
 | T209 | Real 10M corpus ANN probe | done | `deep-image-96-angular` (9.99M x 96, real, angular; L2 on normalized vectors), 8 compact shards, e8ivf nlist 256: nprobe 8/16/32/64/128 recall 0.944/0.976/0.992/0.994/0.994 at p50 10.97/16.61/27.12/47.50/86.91 ms; flat control 0.995 at 227.46 ms; nprobe 32 is 8.4x faster at p50 for 0.003 recall loss; build peak 4.23 GB under a 6 GB guard; report `labs/reports/T209_REAL_10M.md`; receipts `labs/data/stream_10m_deep_*.json`; PR #108, merged at `88372e3` |
 | T210 | D1/HTTP multi-table foreign keys | done | `Engine.fork()` copies connection-local `_synchronous` and `_foreign_keys`, so a D1 batch keeps `PRAGMA foreign_keys = ON`; D1/HTTP tests cover multi-table FK DDL, single-statement and batch enforcement, atomic batch rollback, cascade delete, and `PRAGMA foreign_key_check`; D1 receipt 16/16; tests `tests/test_sqlite_http.py` (13), `tests/test_sqlite_foreign_keys.py` (26); report `labs/reports/T210_D1_HTTP_FK.md`; merged at `6e4e330` (#112) |
+| T214 | Release-lane docs and site truth pass | done | `web/src/pages/Releases.jsx`, `experiments/web_marketing.py`, `DEPLOY.md`, `docs/PUBLISHING.md`, `README.md`, `labs/PRD_INDEX.md`, and `labs/PRD_REPO.md` now point at `.github/workflows/publish.yml`, describe the rendered `publish`/`publish-pypi`/`publish-pypi-native`/`publish-crates`/`release`/`verify` jobs and `mode: publish|verify-only` dispatch, and carry coreforge 1.8.0; release docs no longer claim `release.yml` publishes or attaches all four artifact sets |
 | T208 | 10M e8ivf Gaussian probe and probe forwarding | done | `search_shards()` now forwards `--nprobe`/`--candidates` to `ivf`/`e8ivf` stores instead of silently using index defaults; 10M synthetic 64D Gaussian, 8 shards, nlist 256, warm, 100 queries: nprobe 8/64/128/256 recall 0.353/0.880/0.975/0.993, p50 11.77/66.21/123.33/185.17 ms, QPS 25.10/10.55/6.60/4.67, RSS ~2.95 GB; nprobe 8 is not competitive; flat f32 remains 0.9930 at 192.77 ms; test `tests/test_stream_scale.py`; report `labs/reports/T208_10M_E8IVF_GAUSSIAN.md`; receipts `labs/data/stream_10m_e8ivf*.json` |
 | T207 | Exact flat index keeps float32 rows | done | `FlatIndex.add()` no longer casts float32 rows to float64; float32/float64 input keeps its dtype, other float kinds become float32, and non-float input stays float64; 2M x 64 synthetic, 50 queries, top-10, p50 100.360 ms -> 39.229 ms (2.558x), matrix 1,024,000,000 B -> 512,000,000 B, top-k ids agree; 10M synthetic rerun p50 506.03 -> 192.77 ms, p99 631.79 -> 304.52 ms, QPS 1.74 -> 3.94, RSS 2,305 -> 1,842 MB at the same 0.9930 recall; test `tests/test_auto_index.py`; harness `experiments/flat_dtype_bench.py`; report `labs/reports/T207_FLAT_F32.md`; receipts `labs/data/t207_flat_dtype.json`, `labs/data/stream_10m_flat_f32.json` |
 | SQ1 | SQLite L0 `SELECT` dialect and corpus pass | done | `SQLITE` dialect in `DIALECTS`; `?`/`?NNN` and named parameters, block comments, `LIMIT offset, count` and `LIMIT -1`, case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`, `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with `excluded.*`, and `RETURNING`; `python -m experiments.sql_corpus --dialect sqlite` passes 21/21; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`; report `labs/reports/SQ1_SQLITE_SELECT.md` |
@@ -3865,3 +3867,20 @@ SQ12 setters.
   `labs/PRD_SQLITE_PRAGMAS.md`; docs: `docs/SQL.md`.
 - Not done: no `ALTER TABLE ... RENAME`; `legacy_alter_table` stays a no-op
   until that exists. No SQLite file-format or rollback-journal work.
+
+## 2026-12-16 - T214: release-lane docs and site truth pass
+
+- The `publish.yml` migration in PR #107 left current docs and site copy
+  pointing at `release.yml` or naming the old `dry_run`/job layout.
+- `web/src/pages/Releases.jsx` and the legacy `experiments/web_marketing.py`
+  copy now name `.github/workflows/publish.yml` as the tag lane.
+- `DEPLOY.md` now lists the rendered jobs, the `mode: publish|verify-only`
+  dispatch input, the npm-tarball-only Release asset, and coreforge 1.8.0.
+- `docs/PUBLISHING.md` and `README.md` describe the same lane and avoid stale
+  hard-coded test counts. `labs/PRD_INDEX.md` and `labs/PRD_REPO.md` now state
+  coreforge 1.8.0, the merged T210/T211 status, and the 48-case SQLite corpus.
+- Checks: `scripts/check_docs.py`, `scripts/check_release.py`, focused release
+  and web tests, `npm run build`, and `npm run doctor` passed. `doctor` still
+  warns that `.coreforge/stamp.json` records 1.7.0 while 1.8.0 is installed;
+  `coreforge update --check` lists conflicts in publish.yml and docs shell
+  files, so the stamp update stays a separate task.

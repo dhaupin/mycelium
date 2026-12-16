@@ -1,10 +1,10 @@
 # PRD - repository layout and OSS readiness
 
 **Version:** 0.1 draft
-**Status:** active; R0/R1/R4/R5 done; R2 (Node workspace) and R3 (SQL corpus)
-remain open.
+**Status:** active; R0/R1/R4/R5 done and the R3 SQL corpora are done; R2 (Node
+workspace) and the `mycelium-sql` crate remain open.
 **Owner:** unassigned
-**Updated:** 2026-12-14
+**Updated:** 2026-12-16
 **Related:** [PRD_INDEX.md](PRD_INDEX.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
 [PRD_SQLITE.md](PRD_SQLITE.md), [../DEPLOY.md](../DEPLOY.md),
@@ -14,8 +14,8 @@ remain open.
 
 - **Build:** a monorepo with clear engine, binding, SQL, web, research, and
   docs boundaries, plus the minimum files an OSS project needs.
-- **Start here:** R2 (Node workspace) or R3 (SQL corpus/crate). R0, R1, R4,
-  and R5 are complete.
+- **Start here:** R2 (Node workspace) or the R3 `mycelium-sql` crate. R0, R1,
+  R4, R5, and the R3 SQL corpora are complete.
 - **Do not:** create a second storage engine; publish under bare `mycelium`;
   move the Python package just for symmetry; put `web/functions/` inside
   `web/dist/`; commit generated output by hand.
@@ -247,7 +247,7 @@ PyPI extension is `mycelium-db-native`.
 - Packages: `pip install`, `npm pack`, wheel/sdist smoke.
 - Release: the first PyPI, npm, and crates.io publish was a manual bootstrap.
   Later releases use the version-gated OIDC Trusted Publishing workflow in
-  `.github/workflows/release.yml`; no long-lived `NPM_TOKEN` or PyPI token. Use
+  `.github/workflows/publish.yml`; no long-lived `NPM_TOKEN` or PyPI token. Use
   signed tags and a changelog.
 - Security: fuzz snapshot parsing, SQL parser, and delta replay; run
   `cargo audit`, `npm audit`, and `pip-audit` on a schedule.
@@ -294,8 +294,9 @@ is a map, not a checklist for one commit.
   `--dialect mysql` passes the MySQL grammar corpus;
   `python -m experiments.mysql_wire_receipt` passes the MySQL text wire
   receipt; `python -m experiments.mysql_prepared_receipt` passes the prepared
-  and metadata receipt; `--dialect sqlite` passes the 21-case SQLite corpus;
-  and `python -m experiments.sqlite_corpus` validates the SQ0 plan.
+  and metadata receipt; `--dialect sqlite` passes the 48-case SQLite corpus;
+  `python -m experiments.sqlite_corpus` validates 48 cases and 129 steps; and
+  `python -m experiments.sqlite_http_receipt` passes 16/16.
 - Python and Node tests still pass from their new locations.
 - `pip install mycelium-db` and `npm pack mycelium-db` work without a Rust
   toolchain.
