@@ -303,6 +303,8 @@ class MyceliumKV:
         self._dirty = False
         self._payload_index: PayloadIndex | None = None
         self.wal_repair: dict | None = None
+        self._revision = 0
+        self._ordered_keys_cache: list[str] | None = None
 
     def _resolved_index_name(self) -> str:
         if self.index_mode != "auto":
@@ -832,9 +834,33 @@ class MyceliumKV:
                 self._payload_index.replace(key, old_payload, payload)
             else:
                 self._payload_index.add(key, payload)
+        self._bump_revision()
         if flush:
             self._maybe_flush()
         return self
+
+    def _bump_revision(self) -> None:
+        self._revision += 1
+        self._ordered_keys_cache = None
+
+    @property
+    def revision(self) -> int:
+        return self._revision
+
+    def ordered_keys(self, reverse: bool = False) -> list[str]:
+        """Return keys in lexical order, reusing a cache until the next write."""
+        if self._ordered_keys_cache is None:
+            self._ordered_keys_cache = sorted(self._keys)
+        if reverse:
+            return list(reversed(self._ordered_keys_cache))
+        return self._ordered_keys_cache
+
+    def payload_for_key(self, key: str):
+        return self._payloads[self._key_to_id[key]]
+
+    def vector_for_key(self, key: str, copy: bool = True):
+        vector = self._vectors[self._key_to_id[key]]
+        return vector.copy() if copy else vector
 
     def put_many(self, keys, vectors, payloads=None) -> "MyceliumKV":
         key_list = list(keys)
@@ -1062,6 +1088,7 @@ class MyceliumKV:
             del self._codes[index]
         self._key_to_id = {item: position for position, item in enumerate(self._keys)}
         self._dirty = True
+        self._bump_revision()
         if flush:
             self._maybe_flush()
         return self
@@ -1459,6 +1486,7 @@ class MyceliumKV:
         ):
             store.index_name = store._resolved_index_name()
         store._payloads = list(payloads_meta)
+        store._bump_revision()
         if payload_index_raw is not None:
             try:
                 payload_digest = _payload_digest(store._keys, store._payloads)

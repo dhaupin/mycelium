@@ -1,9 +1,9 @@
 {
   "schema": "mycelium-releases@1",
   "local_version": "0.3.0",
-  "generated_at": "2026-12-16T21:28:19Z",
-  "registry_status": "cached",
-  "registry_checked_at": "2026-12-16T19:38:52Z",
+  "generated_at": "2026-12-16T22:08:57Z",
+  "registry_status": "live",
+  "registry_checked_at": "2026-12-16T22:08:57Z",
   "registries": [
     {
       "id": "npm",
@@ -389,6 +389,7 @@
       {
         "name": "Changed",
         "notes": [
+          "Shared SQL executor performance and join resolution (T231). Key order is cached until the next write, scan rows are materialized from payloads, and join sides skip vector copies. Hash-bucket join counts, fast count/group/join aggregate paths, and simple equality pushdown avoid generic row evaluation. Qualified columns (t.id, d.tenant) resolve across joins, duplicate bare columns raise 42702, and CTE joins use the same resolution. Corpora: PostgreSQL 87/87, MySQL 85/85, SQLite 55/55. Shared cases: 13/13 on live PostgreSQL 17.12, MariaDB 11.8.9, and SQLite. On 50k rows at d8, a 25M-match join is ~182 ms and its count ~194 ms; aggregate is ~60 ms.",
           "T42/T52 maintainer decision (T225). T224 opened roster collection at issue #119; T225 superseded it because no four distinct real voters exist. labs/data/lane_vote_packet.json is status=decided, binding=true for decision.authority=maintainer, community_vote=false, quorum_met=false, and default_changed=false. The decision keeps e8.v1.d64.b8.q6.r5 (6+5). record_maintainer_decision() and lane_vote_collect maintainer-decide refuse to override recorded ballots; the community snapshot carries the decision record. Issue #119 remains the future four-seat path. Report: labs/reports/T225_MAINTAINER_DECISION.md.",
           "Exact flat search keeps float32 rows (T207). FlatIndex.add() no longer casts float32 rows to float64. A compact float32 store used to decode to float32 and then build a second float64 matrix for exact search, doubling the matrix and selecting the slower native f64 scan. Float32 and float64 input now keep their dtype; integer and other non-float input still becomes float64. On 2M x 64 synthetic rows, 50 queries, top-10, p50 falls from 100.360 ms to 39.229 ms (2.558x), the matrix halves from 1,024,000,000 B to 512,000,000 B, and the top-k ids agree. A 10M synthetic rerun of the T206 harness measured p50 192.77 ms (was 506.03 ms), p99 304.52 ms (was 631.79 ms), 3.94 QPS (was 1.74), and 1,842 MB search RSS (was 2,305 MB) at the same 0.9930 recall. Receipts: labs/data/t207_flat_dtype.json, labs/data/stream_10m_flat_f32.json; report: labs/reports/T207_FLAT_F32.md.",
           "Separate the core and extension packages (AC13). mycelium/ is now the core DB, store, codec, and engine package. mycelium_ext/ owns adapters/, connectors/, srv/, the shared validation helpers, the JSON HTTP server, and the read-only replica cluster. import mycelium never imports mycelium_ext, and mycelium.adapters, mycelium.connectors, and mycelium.srv no longer exist. HttpApiServer, HttpReplicaCluster, and ReplicaError move to mycelium_ext.connectors.http_api and mycelium_ext.connectors.http_replicas; mycelium serve-http stays and imports the extension lazily. SQL is still one adapter and connector family.",

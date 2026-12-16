@@ -127,25 +127,79 @@ def _compile_node(where: Mapping) -> Predicate:
                 raise ValueError(f"{key} needs a list of filter objects")
             children = [_compile_node(child) for child in value]
             if key == "$and":
-                checks.append(
-                    lambda payload, children=children: all(
-                        child(payload) for child in children
-                    )
-                )
+                def check_and(payload, children=children):
+                    for child in children:
+                        if not child(payload):
+                            return False
+                    return True
+
+                checks.append(check_and)
             else:
-                checks.append(
-                    lambda payload, children=children: any(
-                        child(payload) for child in children
-                    )
-                )
+                def check_or(payload, children=children):
+                    for child in children:
+                        if child(payload):
+                            return True
+                    return False
+
+                checks.append(check_or)
             continue
         if key.startswith("$"):
             raise ValueError(f"unknown top-level filter operator: {key}")
         _validate_field(value)
-        checks.append(
-            lambda payload, key=key, value=value: _field_matches(_field(payload, key), value)
-        )
-    return lambda payload: all(check(payload) for check in checks)
+        if not isinstance(value, Mapping):
+            def check_scalar(payload, key=key, value=value):
+                if not isinstance(payload, Mapping):
+                    return False
+                actual = payload.get(key, _MISSING)
+                if actual is _MISSING:
+                    return False
+                if type(actual) is type(value) and not isinstance(
+                    actual, (bool, list, tuple, Mapping)
+                ):
+                    return actual == value
+                return _json_equal(actual, value)
+
+            checks.append(check_scalar)
+        else:
+            operators = [
+                name
+                for name in value
+                if isinstance(name, str) and name.startswith("$")
+            ]
+            if len(operators) == 1 and operators[0] == "$eq":
+                expected = value["$eq"]
+
+                def check_eq(payload, key=key, expected=expected):
+                    if not isinstance(payload, Mapping):
+                        return False
+                    actual = payload.get(key, _MISSING)
+                    if actual is _MISSING:
+                        return False
+                    if type(actual) is type(expected) and not isinstance(
+                        actual, (bool, list, tuple, Mapping)
+                    ):
+                        return actual == expected
+                    return _json_equal(actual, expected)
+
+                checks.append(check_eq)
+            else:
+                checks.append(
+                    lambda payload, key=key, value=value: _field_matches(
+                        _field(payload, key), value
+                    )
+                )
+    if not checks:
+        return lambda payload: True
+    if len(checks) == 1:
+        return checks[0]
+
+    def check_all(payload):
+        for check in checks:
+            if not check(payload):
+                return False
+        return True
+
+    return check_all
 
 
 def compile_where(where: Mapping | None) -> Predicate | None:
