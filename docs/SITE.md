@@ -86,7 +86,7 @@ curl -fsS -H "Authorization: Bearer $MYCELIUM_SITE_TOKEN" \
 ```
 
 The exact collection name and route shape are in
-[HTTP_API.md](HTTP_API.md). Use `/v1/metrics` for Prometheus gauges.
+[HTTP_API.md](/mycelium/http-api). Use `/v1/metrics` for Prometheus gauges.
 
 ## Pilot checks
 
