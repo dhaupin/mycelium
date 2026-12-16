@@ -197,6 +197,67 @@ def run() -> dict:
             )
 
             status, body = _call(
+                api,
+                "/execute",
+                [
+                    {
+                        "sql": "INSERT INTO documents (id, embedding, title) "
+                        "VALUES ('f', '[0,0,0,1]', 'zeta')"
+                    },
+                    {
+                        "sql": "INSERT INTO documents (id, embedding, title) "
+                        "VALUES ('a', '[1,0,0,0]', 'duplicate')"
+                    },
+                ],
+            )
+            _record(
+                checks,
+                "batch-atomic-rollback",
+                status,
+                body,
+                lambda http, value: http == 400
+                and value["success"] is False
+                and value["result"] is None,
+                "D1 batch rolls back every statement on failure",
+            )
+            status, body = _call(
+                api,
+                "/query",
+                {"sql": "SELECT title FROM documents WHERE id = 'f'"},
+            )
+            _record(
+                checks,
+                "batch-rollback-readback",
+                status,
+                body,
+                lambda http, value: http == 200
+                and value["result"][0]["results"] == [],
+                "failed D1 batch leaves no partial row",
+            )
+
+            status, body = _call(
+                api,
+                "/execute",
+                [
+                    {
+                        "sql": "CREATE INDEX batch_idx ON documents (title)"
+                    },
+                    {"sql": "SELECT 1"},
+                ],
+            )
+            _record(
+                checks,
+                "batch-ddl-rejected",
+                status,
+                body,
+                lambda http, value: http == 400
+                and value["success"] is False
+                and value["errors"][0]["code"] == "22023"
+                and "DDL is not supported" in value["errors"][0]["message"],
+                "D1 batches reject DDL instead of claiming atomicity",
+            )
+
+            status, body = _call(
                 api, "/query", {"sql": "SELECT * FROM missing"}
             )
             _record(

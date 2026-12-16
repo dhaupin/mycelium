@@ -71,6 +71,9 @@ KEYWORDS = {
     "SET",
     "RETURNING",
     "CREATE",
+    "VIEW",
+    "TEMP",
+    "TEMPORARY",
     "DROP",
     "TABLE",
     "INDEX",
@@ -511,6 +514,21 @@ class CreateTableStatement:
 
 
 @dataclass(frozen=True)
+class CreateViewStatement:
+    name: str
+    query: SelectStatement
+    if_not_exists: bool = False
+    temporary: bool = False
+    sql: str = ""
+
+
+@dataclass(frozen=True)
+class DropViewStatement:
+    name: str
+    if_exists: bool = False
+
+
+@dataclass(frozen=True)
 class CreateIndexStatement:
     index: str
     table: str
@@ -587,10 +605,12 @@ class Parser:
         self,
         tokens: list[Token],
         dialect: str | Dialect | SqlAdapter | None = None,
+        source: str | None = None,
     ):
         self.tokens = tokens
         self.adapter = resolve_sql_adapter(dialect)
         self.dialect = self.adapter.dialect
+        self.source = source
         self.index = 0
 
     def peek(self, offset: int = 0) -> Token:
@@ -757,8 +777,15 @@ class Parser:
             return self.parse_create_index(unique)
         if unique:
             raise SQLSyntaxError("UNIQUE requires INDEX")
+        temporary = self.match_keyword("TEMP") or self.match_keyword("TEMPORARY")
+        if self.match_keyword("VIEW"):
+            return self.parse_create_view(temporary)
+        if temporary:
+            raise SQLSyntaxError("CREATE TEMPORARY requires VIEW")
         if not self.match_keyword("TABLE"):
-            raise SQLSyntaxError("only CREATE TABLE and CREATE INDEX are supported")
+            raise SQLSyntaxError(
+                "only CREATE TABLE, CREATE INDEX, and CREATE VIEW are supported"
+            )
         if not self.adapter.supports_create_table():
             raise SQLSyntaxError(
                 f"CREATE TABLE is not supported by the {self.dialect.name} dialect"
@@ -827,6 +854,53 @@ class Parser:
         self.match("PUNCT", ";")
         return CreateTableStatement(
             table, tuple(columns), if_not_exists, without_rowid
+        )
+
+    def parse_create_view(self, temporary: bool) -> CreateViewStatement:
+        if not self.adapter.supports_create_view():
+            raise SQLSyntaxError(
+                f"CREATE VIEW is not supported by the {self.dialect.name} dialect"
+            )
+        if_not_exists = False
+        if self.match_keyword("IF"):
+            self.expect_keyword("NOT")
+            self.expect_keyword("EXISTS")
+            if_not_exists = True
+        name = self.parse_identifier()
+        columns: tuple[str, ...] | None = None
+        if self.match("PUNCT", "("):
+            names = []
+            while True:
+                names.append(self.parse_identifier())
+                if not self.match("PUNCT", ","):
+                    break
+            self.expect("PUNCT", ")")
+            columns = tuple(names)
+        self.expect_keyword("AS")
+        if self.peek().kind == "KEYWORD" and self.peek().value == "WITH":
+            query = self.parse_with()
+        else:
+            query = self.parse_select()
+        if columns is not None:
+            if len(columns) != len(query.items) or any(
+                isinstance(item.expression, Star) for item in query.items
+            ):
+                raise SQLSyntaxError(
+                    "view column lists need one alias per non-star select item"
+                )
+            query = replace(
+                query,
+                items=tuple(
+                    replace(item, alias=column)
+                    for item, column in zip(query.items, columns)
+                ),
+            )
+        return CreateViewStatement(
+            name,
+            query,
+            if_not_exists,
+            temporary,
+            self.source or "",
         )
 
     def parse_create_index(self, unique: bool) -> CreateIndexStatement:
@@ -982,10 +1056,20 @@ class Parser:
             return token.value
         return self.parse_identifier()
 
-    def parse_drop(self) -> DropTableStatement:
+    def parse_drop(self):
         self.expect_keyword("DROP")
+        if self.match_keyword("VIEW"):
+            if not self.adapter.supports_create_view():
+                raise SQLSyntaxError(
+                    f"DROP VIEW is not supported by the {self.dialect.name} dialect"
+                )
+            if_exists = False
+            if self.match_keyword("IF"):
+                self.expect_keyword("EXISTS")
+                if_exists = True
+            return DropViewStatement(self.parse_identifier(), if_exists)
         if not self.match_keyword("TABLE"):
-            raise SQLSyntaxError("only DROP TABLE is supported")
+            raise SQLSyntaxError("only DROP TABLE and DROP VIEW are supported")
         if not self.adapter.supports_drop_table():
             raise SQLSyntaxError(
                 "DROP TABLE is only supported by the sqlite dialect"
@@ -1685,7 +1769,7 @@ class Parser:
 
 def parse(sql: str, dialect: str | Dialect | SqlAdapter | None = None):
     adapter = resolve_sql_adapter(dialect)
-    return Parser(tokenize(sql, adapter), adapter).parse()
+    return Parser(tokenize(sql, adapter), adapter, source=sql).parse()
 
 
 def split_statements(

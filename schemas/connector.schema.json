@@ -32,12 +32,18 @@
       "pattern": "^[a-z][a-z0-9_-]*$"
     },
     "default_port": {
-      "type": ["integer", "null"],
+      "type": [
+        "integer",
+        "null"
+      ],
       "minimum": 1,
       "maximum": 65535
     },
     "default_adapter": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)+$"
     },
     "description": {
@@ -55,6 +61,15 @@
       "default_port": 5432,
       "default_adapter": "sql.postgres",
       "description": "PostgreSQL frontend/backend protocol"
+    },
+    {
+      "id": "sql.d1_http",
+      "version": 1,
+      "family": "sql",
+      "transport": "http",
+      "default_port": null,
+      "default_adapter": "sql.sqlite",
+      "description": "Cloudflare D1-compatible JSON /query and /execute routes"
     }
   ]
 }

@@ -22,7 +22,7 @@ from .errors import SQLError
 from .planner import build_select_plan
 from mycelium.search_budget import SearchBudget
 from .sqlite.affinity import affinity_for
-from .catalog import Catalog, Column, Index, Table
+from .catalog import Catalog, Column, Index, Table, View
 from .types import (
     OID_BOOL,
     OID_FLOAT8,
@@ -41,8 +41,10 @@ from .parser import (
     ColumnRef,
     CreateIndexStatement,
     CreateTableStatement,
+    CreateViewStatement,
     DeleteStatement,
     DropTableStatement,
+    DropViewStatement,
     Exists,
     ExplainStatement,
     Function,
@@ -58,6 +60,7 @@ from .parser import (
     SQLSyntaxError,
     Star,
     SubqueryExpr,
+    parse,
     SubqueryRef,
     TableRef,
     TransactionStatement,
@@ -549,6 +552,7 @@ class Engine:
         self._outer_rows: list[dict] = []
         self._cte_scope: dict[str, Materialized] = {}
         self._affinity_cache: dict[str, str] | None = None
+        self._view_stack: set[str] = set()
 
     def fork(self) -> "Engine":
         """Return a connection-local engine; the base database stays shared."""
@@ -681,6 +685,10 @@ class Engine:
             return self._select(statement, params, max_rows)
         if isinstance(statement, CreateTableStatement):
             return self._create_table(statement)
+        if isinstance(statement, CreateViewStatement):
+            return self._create_view(statement)
+        if isinstance(statement, DropViewStatement):
+            return self._drop_view(statement)
         if isinstance(statement, CreateIndexStatement):
             return self._create_index(statement)
         if isinstance(statement, AlterTableStatement):
@@ -805,6 +813,8 @@ class Engine:
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
         name = statement.table.split(".")[-1]
+        if self.catalog.has_view(name):
+            raise SQLError(f"relation {name} already exists", "42P07")
         existing = self.catalog.tables.get(name.lower())
         primary = self._primary_table()
         if existing is not None and existing.db is not None:
@@ -898,6 +908,53 @@ class Engine:
         self.catalog.save_schema()
         self._affinity_cache = None
         return Result((), (), "CREATE TABLE")
+
+    def _view_query(self, view: View):
+        if view.query is None:
+            if not view.sql.strip():
+                raise SQLError(
+                    f"view definition is not available: {view.name}", "42P01"
+                )
+            parsed = parse(view.sql, self.adapter)
+            if not isinstance(parsed, CreateViewStatement):
+                raise SQLError(
+                    f"view definition is not a CREATE VIEW: {view.name}", "42P01"
+                )
+            view.query = parsed.query
+        return view.query
+
+    def _create_view(self, statement: CreateViewStatement) -> Result:
+        self._write_check("CREATE VIEW")
+        if self._transaction is not None:
+            raise SQLError("DDL is not supported inside a transaction", "0A000")
+        name = statement.name.split(".")[-1]
+        if self.catalog.tables.get(name.lower()) is not None:
+            raise SQLError(f"relation {name} already exists", "42P07")
+        if self.catalog.has_view(name):
+            if statement.if_not_exists:
+                return Result((), (), "CREATE VIEW")
+            raise SQLError(f"view {name} already exists", "42P07")
+        view = View(
+            name,
+            statement.sql,
+            statement.query,
+            temporary=statement.temporary,
+        )
+        self.catalog.add_view(view)
+        self.catalog.save_schema()
+        return Result((), (), "CREATE VIEW")
+
+    def _drop_view(self, statement: DropViewStatement) -> Result:
+        self._write_check("DROP VIEW")
+        if self._transaction is not None:
+            raise SQLError("DDL is not supported inside a transaction", "0A000")
+        name = statement.name.split(".")[-1]
+        if not self.catalog.has_view(name):
+            if statement.if_exists:
+                return Result((), (), "DROP VIEW")
+            raise SQLError(f"view does not exist: {statement.name}", "42P01")
+        self.catalog.remove_view(name)
+        return Result((), (), "DROP VIEW")
 
     def _create_index(self, statement: CreateIndexStatement) -> Result:
         self._write_check("CREATE INDEX")
@@ -1371,6 +1428,16 @@ class Engine:
                         f"({', '.join(index.columns)})",
                     )
                 )
+        for view in sorted(self.catalog.views.values(), key=lambda item: item.name):
+            rows.append(
+                (
+                    "view",
+                    view.name,
+                    view.name,
+                    0,
+                    view.sql or f"CREATE VIEW {view.name} AS ...",
+                )
+            )
         return names, rows
 
     def _select_columns(
@@ -1605,6 +1672,7 @@ class Engine:
             isinstance(from_item, TableRef)
             and from_item.name.lower() not in local_ctes
             and not self._is_virtual(from_item.name)
+            and not self.catalog.has_view(from_item.name)
         ):
             table = self._table(from_item.name)
             alias = from_item.alias or _bare_name(from_item.name)
@@ -1858,6 +1926,21 @@ class Engine:
                     SourceColumn(alias, name, self._virtual_oid(name))
                     for name in names
                 ]
+            if self.catalog.has_view(item.name):
+                view_key = item.name.lower().split(".")[-1]
+                if view_key in self._view_stack:
+                    raise SQLError(
+                        f"view {item.name} is circular", "42P01"
+                    )
+                self._view_stack.add(view_key)
+                try:
+                    view = self.catalog.view(item.name)
+                    result = self._select(
+                        self._view_query(view), params, None, ctes
+                    )
+                finally:
+                    self._view_stack.discard(view_key)
+                return self._rows_from_result(result, alias)
             table = self._table(item.name)
             db = table.db or self.db
             rows = [

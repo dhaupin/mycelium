@@ -4,7 +4,13 @@
   "title": "Mycelium adapter manifest",
   "description": "The JSON-safe description returned by Adapter.describe(). Family-specific fields such as dialect are allowed.",
   "type": "object",
-  "required": ["id", "version", "family", "capabilities", "metadata"],
+  "required": [
+    "id",
+    "version",
+    "family",
+    "capabilities",
+    "metadata"
+  ],
   "properties": {
     "id": {
       "type": "string",
@@ -21,7 +27,9 @@
     },
     "capabilities": {
       "type": "object",
-      "additionalProperties": {"type": "boolean"},
+      "additionalProperties": {
+        "type": "boolean"
+      },
       "description": "Stable capability flags. Omitted means false."
     },
     "metadata": {
@@ -47,6 +55,19 @@
       },
       "metadata": {},
       "dialect": "postgres"
+    },
+    {
+      "id": "sql.sqlite",
+      "version": 1,
+      "family": "sql",
+      "capabilities": {
+        "returning": true,
+        "transactions": true,
+        "vector_order": true,
+        "type_affinity": true
+      },
+      "metadata": {},
+      "dialect": "sqlite"
     }
   ]
 }

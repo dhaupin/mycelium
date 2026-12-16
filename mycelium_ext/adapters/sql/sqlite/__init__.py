@@ -36,6 +36,9 @@ class SQLiteAdapter(SqlAdapter):
     def supports_create_table(self) -> bool:
         return True
 
+    def supports_create_view(self) -> bool:
+        return True
+
     def supports_drop_table(self) -> bool:
         return True
 

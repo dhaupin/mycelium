@@ -1,5 +1,27 @@
 {
   "version": 1,
   "dialect": "sqlite",
-  "features": []
+  "features": [
+    {
+      "id": "triggers",
+      "status": "planned",
+      "gate": "SQ9",
+      "reason": "Add single-statement BEFORE/AFTER INSERT, UPDATE, and DELETE triggers with DROP TRIGGER. Recursive trigger execution and arbitrary trigger bodies are not planned.",
+      "sql": "CREATE TRIGGER documents_touch AFTER UPDATE ON documents BEGIN SELECT 1; END"
+    },
+    {
+      "id": "attach-database",
+      "status": "planned",
+      "gate": "SQ10",
+      "reason": "ATTACH DATABASE may attach another Mycelium snapshot for read-only schema-qualified access. It never opens a .sqlite/.sqlite3 file.",
+      "sql": "ATTACH DATABASE 'other.npz' AS other"
+    },
+    {
+      "id": "pragma-setters",
+      "status": "planned",
+      "gate": "SQ11",
+      "reason": "Add the documented write-side PRAGMAs (user_version, application_id, journal_mode, synchronous, foreign_keys) with durable metadata. Full PRAGMA parity is still not claimed.",
+      "sql": "PRAGMA user_version = 7"
+    }
+  ]
 }

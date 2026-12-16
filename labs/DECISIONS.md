@@ -870,3 +870,28 @@ engine cannot enforce an arbitrary SQLite unique index yet.
 Consequences: no `.sqlite` file compatibility claim. `rowid` will map to the
 primary key when SQ3 adds it, not to a hidden integer. `ON CONFLICT` on a
 non-key column fails clearly instead of silently ignoring the target.
+
+## ADR-60 - SQLite joins the active dialect pipeline
+
+Context: ADR-49 kept SQLite/D1 separate so the first PostgreSQL release would
+not stall on SQLite semantics. SQ0-SQ6 have since shipped, the SQLite corpus
+passes, and D1 `/query`/`/execute` are live. The remaining gaps are bounded:
+atomic D1 batches, views, triggers, `ATTACH DATABASE` over Mycelium snapshots,
+and the documented write-side `PRAGMA` set.
+
+Decision: supersede ADR-49's lane separation. SQLite is an active dialect lane
+alongside PostgreSQL and MySQL. The PostgreSQL, MySQL, and SQLite corpora run in
+the same CI pipeline. SQ7 and SQ8 shipped; SQ9-SQ11 are the active SQLite roadmap.
+ADR-59 still
+governs the boundary: SQLite is a dialect adapter over the shared engine, not a
+SQLite file-format implementation, second storage engine, or forked grammar.
+
+Why: users should not need to know that the three doors were once staged
+separately. One engine, one snapshot, and one corpus pipeline keep the
+compatibility claim honest and make regressions visible across all dialects.
+
+Consequences: SQLite feature work can no longer be deferred as "another lane";
+it competes for the same release gate. PostgreSQL and MySQL behavior must stay
+green when SQLite changes, and SQLite grammar stays behind its adapter. File
+format, FTS/R-Tree, loadable extensions, and virtual-table modules remain
+explicit non-goals.

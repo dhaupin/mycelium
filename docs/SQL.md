@@ -8,9 +8,9 @@ description: "The SQL surface: PostgreSQL wire, MySQL wire, the SQLite dialect, 
 # SQL surface (PostgreSQL, MySQL, and SQLite)
 
 Status: L2 read slice, L1 write slice, aggregates, planner v1, MySQL and SQLite
-grammar adapters, and a hardened MySQL wire slice with prepared statements. The
-server speaks PostgreSQL protocol v3 and MySQL protocol 4.1 and executes a
-deliberately small SELECT subset with
+grammar adapters, a hardened MySQL wire slice with prepared statements, and an
+active SQLite/D1 lane. The server speaks PostgreSQL protocol v3 and MySQL
+protocol 4.1 and executes a deliberately small SELECT subset with
 joins, derived tables, CTEs, and scalar/IN/EXISTS subqueries. Writes stay
 single-table over one Mycelium collection. It is not a general PostgreSQL or
 MySQL server and does not claim compatibility beyond the messages, grammar, and
@@ -18,7 +18,8 @@ queries listed here.
 
 The decision record is [labs/PRD_COMPATIBILITY.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_COMPATIBILITY.md):
 PostgreSQL plus `pgwire` is stage 1; a Supabase-style HTTP API is stage 2;
-SQLite/D1 is a separate lane with no file-format compatibility claim.
+SQLite/D1 is an active lane alongside PostgreSQL and MySQL, with no file-format
+compatibility claim. All three corpora run in the same CI pipeline.
 
 ## Run it
 
@@ -166,8 +167,9 @@ send the same JSON text through `$1`.
   latency, tag, and search-explain fields.
 
 Every other statement fails with a SQLSTATE error. Recursive CTEs, `LATERAL`,
-`NATURAL` joins, `UNION`/`INTERSECT`/`EXCEPT`, triggers, views, and full-text
-search are not supported. Writes autocommit outside a transaction block.
+`NATURAL` joins, `UNION`/`INTERSECT`/`EXCEPT`, triggers, and full-text search
+are not supported. The SQLite lane adds read-only views; PostgreSQL and MySQL
+reject `CREATE VIEW`. Writes autocommit outside a transaction block.
 
 Joins run as nested loops and materialize their result in memory. A join whose
 estimated pair count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a
@@ -462,14 +464,15 @@ tokenizer and parser; they do not fork the engine.
 
 ## SQLite/D1 lane
 
-SQLite and Cloudflare D1 are a separate lane, not part of the MySQL adapter.
-The SQLite dialect is implemented for the committed corpus:
+SQLite and Cloudflare D1 are an active lane alongside PostgreSQL and MySQL, not
+part of the MySQL adapter. The SQLite dialect is implemented for the committed
+corpus:
 
 - `sql/corpus/sqlite/corpus.json` - 46 executable cases, 115 steps;
-- `sql/corpus/sqlite/planned.json` - no remaining features;
-- `sql/corpus/sqlite/unsupported.json` - 14 features marked `later` or `never`;
+- `sql/corpus/sqlite/planned.json` - 3 planned features: SQ9-SQ11;
+- `sql/corpus/sqlite/unsupported.json` - 5 explicit non-goals;
 - `labs/data/sql_corpus_sqlite_receipt.json` - 46/46 corpus pass;
-- `labs/data/sqlite_corpus_plan.json` - plan receipt with `implemented: true`.
+- `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: SQ9`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs the corpus. The
 dialect enables `?`, `?NNN`, and `:name`/`@name`/`$name` parameters, `/* */`
@@ -511,13 +514,16 @@ SQ4 adds the D1-style HTTP surface in `mycelium_ext/connectors/http_api_server.p
 `rows_read`, `rows_written`, `size_after`, and timing. `/d1/query`,
 `/d1/execute`, `/v1/d1/query`, and `/v1/d1/execute` are aliases. The endpoints
 reuse the same `Engine` and `Catalog` as `/v1/query`; they do not add a second
-parser. Transactions are still rejected on the D1 endpoint. Mycelium keys are
-text, so `meta.last_row_id` is the written key string rather than SQLite's
-integer rowid. A JSON array body is a D1 batch of up to 100 statements. Batch
-execution is sequential and has no atomicity guarantee; the response has one
-result page per entry.
+parser. Transaction statements (`BEGIN`, `COMMIT`, `SAVEPOINT`) are still
+rejected on the D1 endpoint. Mycelium keys are text, so `meta.last_row_id` is
+the written key string rather than SQLite's integer rowid. A JSON array body is
+a D1 batch of up to 100 statements. SQ7 executes the whole batch in one
+transaction: every statement commits together or rolls back on the first
+failure, and later statements see earlier writes. DDL is accepted only as a
+single statement; a batch that contains DDL fails with `0A000` rather than
+claiming atomicity. The D1 receipt is 11/11.
 
-SQ5 adds SQLite dynamic type affinity and the remaining planned features.
+SQ5 adds SQLite dynamic type affinity.
 `mycelium_ext/adapters/sql/sqlite/affinity.py` applies the INTEGER, REAL, TEXT, BLOB, and NUMERIC
 affinity rules, including lossless integer conversion and text that stays text
 when it is not numeric. The declared type is preserved in
@@ -529,12 +535,20 @@ pushdown. `EXPLAIN QUERY PLAN` returns the SQLite `id`, `parent`, `notused`,
 and `detail` columns. `RETURNING` is covered for `INSERT`, `UPDATE`, and
 `DELETE`.
 
+SQ8 adds read-only views. `CREATE VIEW [IF NOT EXISTS] name [(column, ...)] AS
+SELECT ...` stores the query in the schema sidecar, returns a `type = 'view'`
+row from `sqlite_master`/`sqlite_schema`, and supports nested views. `DROP VIEW
+[IF EXISTS]` removes the definition. A circular view fails closed, a view
+cannot be a write target, and `CREATE TEMP VIEW` stays in memory. D1 accepts
+view DDL as a single statement and rejects it in a batch.
+
 PostgreSQL and MySQL keep their strict coercion; the SQLite-only forms are not
 accepted by those dialects. No `.sqlite` / `.sqlite3` file is read or written.
 See `labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
 `labs/reports/SQ2_SQLITE_DDL.md`, `labs/reports/SQ3_SQLITE_CATALOG.md`,
 `labs/reports/SQ4_SQLITE_HTTP.md`, `labs/reports/SQ5_SQLITE_AFFINITY.md`,
-and `labs/reports/C8_SQL_COMPLETION.md`.
+`labs/reports/SQ7_D1_TRANSACTIONS.md`, `labs/reports/SQ8_SQLITE_VIEWS.md`, and
+`labs/reports/C8_SQL_COMPLETION.md`.
 
 
 ## Connectors, adapters, and `/srv`

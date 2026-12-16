@@ -31,6 +31,22 @@ jobs:
       - if: matrix.python-version == '3.12'
         run: python scripts/generate_releases.py --check
 
+  sql-dialects:
+    # Keep PostgreSQL, MySQL, and SQLite visible as one compatibility pipeline.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev,experiments]"
+      - run: python -m experiments.sql_corpus --dialect postgres
+      - run: python -m experiments.sql_corpus --dialect mysql
+      - run: python -m experiments.sql_corpus --dialect sqlite
+      - run: python -m experiments.sqlite_corpus
+      - run: python -m experiments.sqlite_http_receipt
+      - run: python -m pytest -q tests/test_sql_corpus.py tests/test_sql_dialects.py tests/test_sqlite_corpus.py tests/test_sqlite_http.py tests/test_sqlite_views.py
+
   windows:
     # The pure-Python install is the Windows path. Run the full contract suite
     # there, not only the native-wheel build, and smoke the Node CLI.

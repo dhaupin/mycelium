@@ -6,10 +6,14 @@ import time
 
 from ...adapters.sql.executor import SQLError
 from ...adapters.sql.parser import (
+    AlterTableStatement,
+    CreateIndexStatement,
     CreateTableStatement,
+    CreateViewStatement,
     DeleteStatement,
     DiscardStatement,
     DropTableStatement,
+    DropViewStatement,
     ExplainStatement,
     InsertStatement,
     PragmaStatement,
@@ -18,6 +22,7 @@ from ...adapters.sql.parser import (
     SetStatement,
     ShowStatement,
     TransactionStatement,
+    TruncateStatement,
     UpdateStatement,
     parse,
 )
@@ -26,12 +31,17 @@ from ..values import database_bytes, jsonable
 
 MAX_LIMIT = 1000
 D1_MAX_BATCH = 100
-D1_WRITE_STATEMENTS = (
-    InsertStatement,
-    UpdateStatement,
-    DeleteStatement,
+D1_DDL_STATEMENTS = (
     CreateTableStatement,
     DropTableStatement,
+    CreateIndexStatement,
+    AlterTableStatement,
+    CreateViewStatement,
+    DropViewStatement,
+    TruncateStatement,
+)
+D1_WRITE_STATEMENTS = (InsertStatement, UpdateStatement, DeleteStatement) + (
+    D1_DDL_STATEMENTS
 )
 D1_READ_STATEMENTS = (SelectStatement, PragmaStatement)
 D1_UNSUPPORTED_STATEMENTS = (
@@ -58,35 +68,66 @@ class D1Mixin:
     def _d1_inner(self, endpoint: str):
         body = self._body(allow_list=True)
         if isinstance(body, list):
-            if not body:
-                raise ValueError("D1 batch must contain at least one statement")
-            if len(body) > D1_MAX_BATCH:
-                raise ValueError(
-                    f"D1 batch supports at most {D1_MAX_BATCH} statements"
-                )
-            pages = [self._d1_page(item) for item in body]
-            self._send(
-                200,
-                {
-                    "success": True,
-                    "errors": [],
-                    "messages": [],
-                    "result": pages,
-                },
-            )
-            return
+            return self._d1_batch(body)
+        prepared = self._d1_prepare(body)
+        api = self.server.api
+        writes = isinstance(prepared[0], D1_WRITE_STATEMENTS)
+        if writes:
+            self._writable()
+        lock = api.write_lock() if writes else api.read_lock()
+        with lock:
+            page = self._d1_execute(api.d1_engine, prepared)
         self._send(
             200,
             {
                 "success": True,
                 "errors": [],
                 "messages": [],
-                "result": [self._d1_page(body)],
+                "result": [page],
             },
         )
 
-    def _d1_page(self, body) -> dict:
+    def _d1_batch(self, body: list):
+        if not body:
+            raise ValueError("D1 batch must contain at least one statement")
+        if len(body) > D1_MAX_BATCH:
+            raise ValueError(
+                f"D1 batch supports at most {D1_MAX_BATCH} statements"
+            )
+        prepared = [self._d1_prepare(item) for item in body]
+        if any(
+            isinstance(item[0], D1_DDL_STATEMENTS) for item in prepared
+        ):
+            raise ValueError("DDL is not supported in a D1 batch")
         api = self.server.api
+        writes = any(
+            isinstance(item[0], D1_WRITE_STATEMENTS) for item in prepared
+        )
+        if writes:
+            self._writable()
+        engine = api.d1_engine.fork()
+        lock = api.write_lock() if writes else api.read_lock()
+        with lock:
+            engine.execute("BEGIN")
+            try:
+                pages = [
+                    self._d1_execute(engine, item) for item in prepared
+                ]
+                engine.execute("COMMIT")
+            except Exception:
+                engine.close_transaction()
+                raise
+        self._send(
+            200,
+            {
+                "success": True,
+                "errors": [],
+                "messages": [],
+                "result": pages,
+            },
+        )
+
+    def _d1_prepare(self, body):
         if not isinstance(body, dict):
             raise ValueError("D1 batch entries must be objects")
         sql = body.get("sql")
@@ -110,8 +151,7 @@ class D1Mixin:
             raise ValueError(
                 f"max_rows must be an integer between 0 and {MAX_LIMIT}"
             )
-        engine = api.d1_engine
-        statement = parse(sql, engine.adapter)
+        statement = parse(sql, self.server.api.d1_engine.adapter)
         if isinstance(statement, (TransactionStatement, SavepointStatement)):
             raise ValueError("transactions are not supported on the D1 endpoint")
         if isinstance(statement, D1_UNSUPPORTED_STATEMENTS):
@@ -122,22 +162,18 @@ class D1Mixin:
             raise ValueError(
                 f"{type(statement).__name__} is not supported on the D1 endpoint"
             )
+        return statement, params, max_rows, sql
+
+    def _d1_execute(self, engine, prepared) -> dict:
+        api = self.server.api
+        statement, params, max_rows, sql = prepared
         writes = isinstance(statement, D1_WRITE_STATEMENTS)
-        if writes:
-            self._writable()
         started = time.perf_counter()
-        if writes:
-            with api.write_lock():
-                result = engine.execute(sql, params, max_rows)
-                last_insert = engine.last_insert_rowid
-                changes = engine.changes
-        else:
-            with api.read_lock():
-                result = engine.execute(sql, params, max_rows)
-            last_insert = 0
-            changes = 0
+        result = engine.execute(sql, params, max_rows)
+        last_insert = engine.last_insert_rowid if writes else 0
+        changes = engine.changes if writes else 0
         elapsed = time.perf_counter() - started
-        ddl = isinstance(statement, (CreateTableStatement, DropTableStatement))
+        ddl = isinstance(statement, D1_DDL_STATEMENTS)
         changed_db = writes and (changes > 0 or ddl)
         last_row_id = (
             last_insert

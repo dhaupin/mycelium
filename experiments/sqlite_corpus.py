@@ -82,7 +82,10 @@ def plan() -> dict:
     gates = Counter(feature["gate"] for feature in planned)
     statuses = Counter(feature["status"] for feature in unsupported)
     implemented = "sqlite" in DIALECTS
-    next_gate = next((gate for gate in ("SQ4", "SQ5") if gate in gates), "done")
+    def gate_number(gate: str) -> int:
+        return int(gate[2:]) if gate.startswith("SQ") and gate[2:].isdigit() else 10**9
+
+    next_gate = min(gates, key=gate_number) if gates else "done"
     return {
         "format": FORMAT,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),

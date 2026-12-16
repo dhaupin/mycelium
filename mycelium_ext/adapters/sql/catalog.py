@@ -52,6 +52,14 @@ class Index:
 
 
 @dataclass
+class View:
+    name: str
+    sql: str
+    query: object | None = field(default=None, repr=False, compare=False)
+    temporary: bool = False
+
+
+@dataclass
 class Table:
     name: str
     key: str
@@ -128,6 +136,7 @@ def _infer_columns(rows: list[dict], key: str, vector: str) -> list[Column]:
 @dataclass
 class Catalog:
     tables: dict[str, Table] = field(default_factory=dict)
+    views: dict[str, View] = field(default_factory=dict)
     schema_path: Path | None = None
 
     @classmethod
@@ -160,6 +169,22 @@ class Catalog:
     def add(self, table: Table) -> None:
         self.tables[table.name.lower()] = table
 
+    def add_view(self, view: View) -> None:
+        self.views[view.name.lower()] = view
+
+    def view(self, name: str) -> View:
+        key = name.lower().split(".")[-1]
+        if key not in self.views:
+            raise KeyError(name)
+        return self.views[key]
+
+    def has_view(self, name: str) -> bool:
+        return name.lower().split(".")[-1] in self.views
+
+    def remove_view(self, name: str) -> None:
+        self.views.pop(name.lower().split(".")[-1], None)
+        self.save_schema()
+
     def remove(self, name: str) -> None:
         self.tables.pop(name.lower().split(".")[-1], None)
         self.save_schema()
@@ -167,10 +192,15 @@ class Catalog:
     def save_schema(self) -> None:
         if self.schema_path is None:
             return
+        views = [
+            {"name": view.name, "sql": view.sql}
+            for view in sorted(self.views.values(), key=lambda item: item.name)
+            if not view.temporary
+        ]
         primary = [table for table in self.tables.values() if table.db is None]
         if not primary:
             self._write_schema(
-                {"version": 1, "table": None, "dropped": True}
+                {"version": 1, "table": None, "dropped": True, "views": views}
             )
             return
         if len(primary) != 1:
@@ -203,6 +233,7 @@ class Catalog:
                 ],
                 "without_rowid": table.without_rowid,
                 "autoincrement": table.autoincrement,
+                "views": views,
             }
         )
 
@@ -228,6 +259,7 @@ class Catalog:
             raise ValueError(
                 f"cannot read SQL schema {self.schema_path}: bad version"
             )
+        self._load_views(data)
         if data.get("dropped") is True:
             self.tables.pop(table_name.lower(), None)
             return
@@ -339,6 +371,34 @@ class Catalog:
                 f"cannot read SQL schema {self.schema_path}: missing key or vector"
             ) from None
         self.add(table)
+
+    def _load_views(self, data: dict) -> None:
+        specs = data.get("views", [])
+        if not isinstance(specs, list):
+            raise ValueError(
+                f"cannot read SQL schema {self.schema_path}: bad views"
+            )
+        for spec in specs:
+            if not isinstance(spec, dict):
+                raise ValueError(
+                    f"cannot read SQL schema {self.schema_path}: bad view"
+                )
+            name = spec.get("name")
+            sql = spec.get("sql")
+            if (
+                not isinstance(name, str)
+                or not name
+                or not isinstance(sql, str)
+                or not sql.strip()
+            ):
+                raise ValueError(
+                    f"cannot read SQL schema {self.schema_path}: bad view"
+                )
+            if name.lower() in self.tables:
+                raise ValueError(
+                    f"cannot read SQL schema {self.schema_path}: view collides with a table"
+                )
+            self.add_view(View(name, sql))
 
     def table(self, name: str) -> Table:
         key = name.lower().split(".")[-1]

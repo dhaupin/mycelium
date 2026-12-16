@@ -261,6 +261,79 @@ def test_d1_errors_and_batch(server):
     assert body["success"] is False
 
 
+def test_d1_batch_is_atomic(server):
+    api, _ = server
+    status, body = call(
+        api,
+        "POST",
+        "/execute",
+        [
+            {
+                "sql": "INSERT INTO documents (id, embedding, title) "
+                "VALUES ('h', '[0,0,0,1]', 'eta')"
+            },
+            {
+                "sql": "INSERT INTO documents (id, embedding, title) "
+                "VALUES ('a', '[1,0,0,0]', 'duplicate')"
+            },
+        ],
+    )
+    assert status == 400
+    assert body["success"] is False
+    assert body["result"] is None
+
+    status, body = call(
+        api, "POST", "/query", {"sql": "SELECT title FROM documents WHERE id = 'h'"}
+    )
+    assert status == 200
+    assert body["result"][0]["results"] == []
+    status, body = call(
+        api, "POST", "/query", {"sql": "SELECT title FROM documents WHERE id = 'a'"}
+    )
+    assert body["result"][0]["results"] == [{"title": "alpha"}]
+
+
+def test_d1_batch_rejects_ddl_and_single_ddl_runs(server):
+    api, _ = server
+    status, body = call(
+        api,
+        "POST",
+        "/execute",
+        [
+            {
+                "sql": "CREATE TABLE extra (id TEXT PRIMARY KEY, embedding BLOB)"
+            },
+            {"sql": "SELECT 1"},
+        ],
+    )
+    assert status == 400
+    assert body["success"] is False
+    assert "DDL is not supported in a D1 batch" in body["errors"][0]["message"]
+    status, body = call(
+        api,
+        "POST",
+        "/query",
+        {"sql": "SELECT name FROM sqlite_master WHERE name = 'extra'"},
+    )
+    assert body["result"][0]["results"] == []
+
+    status, body = call(
+        api,
+        "POST",
+        "/execute",
+        {"sql": "CREATE INDEX extra_idx ON documents (title)"},
+    )
+    assert status == 200
+    assert body["result"][0]["meta"]["changed_db"] is True
+    status, body = call(
+        api,
+        "POST",
+        "/query",
+        {"sql": "SELECT name FROM sqlite_master WHERE name = 'extra_idx'"},
+    )
+    assert body["result"][0]["results"] == [{"name": "extra_idx"}]
+
+
 def test_d1_scoped_auth_and_readonly(tmp_path):
     db = make_db(tmp_path)
     api = HttpApiServer(db, api_keys={"reader": "read", "writer": "write"})
@@ -367,4 +440,4 @@ def test_d1_http_receipt():
     receipt = run()
     assert receipt["format"] == "mycelium-sqlite-http@1"
     assert receipt["failed"] == 0
-    assert receipt["passed"] == len(receipt["checks"]) == 8
+    assert receipt["passed"] == len(receipt["checks"]) == 11

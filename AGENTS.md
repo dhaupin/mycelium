@@ -548,8 +548,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   gates are in `labs/PRD_SCALE.md`; differentiated features are in
   `labs/PRD_FEATURES.md`; SQL compatibility is in
   `labs/PRD_COMPATIBILITY.md` (PostgreSQL + `pgwire` stage 1, Supabase-style
-  HTTP stage 2; ADR-48/49); SQLite/D1 is a separate lane in
-  `labs/PRD_SQLITE.md`; writable serverless decisions are in
+  HTTP stage 2; ADR-48/49/60); SQLite/D1 is an active lane in
+  `labs/PRD_SQLITE.md`, alongside PostgreSQL and MySQL; writable serverless
+  decisions are in
   `labs/PRD_SERVERLESS_WRITES.md`; repo layout and OSS readiness are in
   `labs/PRD_REPO.md`. The runtime family now includes a site/operations profile
   for on-prem, business-backend, factory-floor, and automation deployments. It
@@ -925,7 +926,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   SHOW surfaces, and version text. `parser.py`, `planner.py`, and `executor.py`
   call those methods; `dialect.name` remains only in error text. SQLite affinity
   comparison lives in `sqlite/affinity.py`; MySQL variables live in `mysql.py`.
-  Tests: `tests/test_sql_dialects.py`. SQL corpora: 83/83, 21/21, 46/46; D1 8/8.
+  Tests: `tests/test_sql_dialects.py`. SQL corpora: 83/83, 21/21, 46/46; D1 11/11.
 - T196: the adapter object must reach the parser, not only the executor.
   `Engine.execute`/`describe` and the pgwire, MySQL, D1, and HTTP query doors
   now pass `engine.adapter` to `parse`/`split_statements`. A custom
@@ -942,9 +943,16 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `WITHOUT ROWID`, `AUTOINCREMENT`, windows, savepoints, `CREATE INDEX`,
   `ALTER TABLE ADD COLUMN`, and the documented `PRAGMA` set. DDL is shared and
   write-gated; integer primary keys auto-generate when declared. Corpora pass
-  PostgreSQL 83/83, MySQL 21/21, SQLite 46/46; the SQLite plan is 0 planned /
-  6 implemented / 8 never-supported. Tests: `tests/test_sql_completion.py`;
+  PostgreSQL 83/83, MySQL 21/21, SQLite 46/46; the SQLite plan now carries
+  3 planned features, 8 implemented features, and 5 non-goals. Tests:
+  `tests/test_sql_completion.py`;
   docs: `docs/SQL.md`, `labs/PRD_COMPATIBILITY.md`, `labs/PRD_SQLITE.md`.
+- T199: SQ8 adds read-only SQLite views. `CREATE VIEW [IF NOT EXISTS] name
+  [(column, ...)] AS SELECT ...` and `DROP VIEW [IF EXISTS]` are SQLite-only,
+  persist in `<database>.schema.json`, appear in `sqlite_master` as `type =
+  view`, support nested views and column aliases, and fail closed on cycles.
+  D1 accepts view DDL as a single statement and rejects it in a batch. Tests:
+  `tests/test_sqlite_views.py`; report: `labs/reports/SQ8_SQLITE_VIEWS.md`.
 - T121: the 1M crash was two indexes in one process, not disk. `scale_run`
   deletes the build DB and runs `gc.collect()` before `--reopen`; the observed
   RSS drops from 10.4 GB to 2.68 GB. IVF decodes in bounded chunks, gathers
@@ -1334,8 +1342,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_dialects.py`; receipts: `labs/data/mysql_prepared_receipt.json`
   (6/6); docs: `docs/SQL.md`; report: `labs/reports/T187_MYSQL_HARDENING.md`;
   ADR-58.
-- SQ0-SQ6: the SQLite dialect is registered and the 46-case corpus
-  passes 46/46. `SQLITE` enables `?`/`?NNN` and named parameters, block
+- SQ0-SQ8: the SQLite dialect is registered, the 46-case corpus passes 46/46,
+  D1 batches are atomic, and read-only views are supported. `SQLITE` enables `?`/`?NNN` and named parameters, block
   comments, `LIMIT offset, count` and `LIMIT -1`, `RETURNING`, ASCII
   case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`,
   `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with
@@ -1362,21 +1370,22 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   (plus `/d1/...` and `/v1/d1/...` aliases). They always use the SQLite
   grammar, return the D1 envelope `{success, errors, messages, result}` with
   per-page `results` and `meta`, and require write scope for writes. A JSON
-  array body is a batch of up to 100 statements, executed sequentially with no
-  atomicity claim. Transactions, `SHOW`, `SET`, `DISCARD`, and `EXPLAIN` are
-  rejected. `meta.last_row_id` is the written text key. `python -m
-  experiments.sqlite_http_receipt` passes 8/8.
+  array body is a batch of up to 100 statements. SQ7 executes the batch in one
+  transaction with rollback on failure; DDL is single-statement only.
+  Transaction statements, `SHOW`, `SET`, `DISCARD`, and `EXPLAIN` are rejected.
+  `meta.last_row_id` is the written text key. `python -m
+  experiments.sqlite_http_receipt` passes 11/11.
 - SQ5: `mycelium_ext/adapters/sql/sqlite/affinity.py` applies INTEGER, REAL, TEXT, BLOB, and
   NUMERIC affinity; non-numeric text stays text, and declared types survive a
   reopen. SQLite comparisons apply column affinity and order storage classes.
   Ordered range predicates fall back to an exact scan instead of a numeric
   payload-index pushdown. `EXPLAIN QUERY PLAN` returns `id`, `parent`,
   `notused`, and `detail`; `RETURNING` is covered for INSERT, UPDATE, and
-  DELETE. PostgreSQL and MySQL keep strict coercion. The SQLite planned list is
-  empty; SQ6 implements 6 previously-later features and 8 remain explicitly
-  never-supported. SQ5 merged at `eec0610` (#100).
-- Sequence: MySQL first, SQLite second. C7b, C8, and SQ0-SQ6 are closed. The
-  next SQLite work is maintenance or a new corpus-backed subset decision.
+  DELETE. PostgreSQL and MySQL keep strict coercion. SQ7 is the active SQLite
+  gate: SQ9-SQ11 for triggers, `ATTACH DATABASE`, and documented `PRAGMA`
+  setters. SQ5 merged at `eec0610` (#100).
+- Sequence: PostgreSQL, MySQL, and SQLite are all active. C7b, C8, and SQ0-SQ8
+  are closed; SQ9-SQ11 are next.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
   390x844 in dark and light. `web/index.html` accepts `?theme=dark|light` (and

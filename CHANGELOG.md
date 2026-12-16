@@ -19,9 +19,20 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `CREATE INDEX`, `ALTER TABLE ADD COLUMN`, and the documented read-only
   `PRAGMA` set. DDL is shared, schema-persisted, and rejected inside a
   transaction. The committed corpora pass PostgreSQL 83/83, MySQL 21/21, and
-  SQLite 46/46; the SQLite plan reports 0 planned, 6 implemented, and 8
-  never-supported features. Tests: `tests/test_sql_completion.py`. Docs:
+  SQLite 46/46; the SQLite plan reports 3 planned, 8 implemented, and 5
+  non-goal features. Tests: `tests/test_sql_completion.py`. Docs:
   `docs/SQL.md`, `labs/PRD_COMPATIBILITY.md`, `labs/PRD_SQLITE.md`.
+- **SQLite joins the active dialect pipeline (SQ7).** PostgreSQL, MySQL, and
+  SQLite now run as one compatibility pipeline in CI. D1 batches execute in one
+  transaction and roll back every statement on failure; DDL remains
+  single-statement. The SQLite roadmap adds SQ8 views, SQ9 triggers, SQ10
+  `ATTACH DATABASE` over Mycelium snapshots, and SQ11 documented `PRAGMA`
+  setters. The D1 receipt is 11/11. ADR-60 records the plan change.
+- **SQLite views (SQ8).** `CREATE VIEW [IF NOT EXISTS]` and `DROP VIEW [IF
+  EXISTS]` are read-only SQLite DDL. Views support optional column aliases,
+  nested views, `sqlite_master` rows, durable storage in the schema sidecar,
+  and fail closed on cycles. D1 accepts view DDL as a single statement and
+  rejects it in a batch. Tests: `tests/test_sqlite_views.py`.
 - **Engine adapters, connectors, and `/srv` (AC1-AC11).** Adapters and
   connectors are engine-level peers of `/srv`, not SQL submodules.
   `mycelium_ext/adapters/` owns the generic `Adapter` registry and the SQL

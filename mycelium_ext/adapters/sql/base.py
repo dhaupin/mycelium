@@ -39,6 +39,9 @@ class SqlAdapter(Adapter):
     def supports_create_index(self) -> bool:
         return True
 
+    def supports_create_view(self) -> bool:
+        return False
+
     def supports_alter_table(self) -> bool:
         return True
 

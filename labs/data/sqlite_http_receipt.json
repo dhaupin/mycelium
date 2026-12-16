@@ -43,19 +43,37 @@
       "status": "pass"
     },
     {
+      "detail": "D1 batch rolls back every statement on failure",
+      "http": 400,
+      "name": "batch-atomic-rollback",
+      "status": "pass"
+    },
+    {
+      "detail": "failed D1 batch leaves no partial row",
+      "http": 200,
+      "name": "batch-rollback-readback",
+      "status": "pass"
+    },
+    {
+      "detail": "D1 batches reject DDL instead of claiming atomicity",
+      "http": 400,
+      "name": "batch-ddl-rejected",
+      "status": "pass"
+    },
+    {
       "detail": "D1 error shape",
       "http": 400,
       "name": "unknown-table",
       "status": "pass"
     }
   ],
-  "elapsed_ms": 520.369,
+  "elapsed_ms": 524.527,
   "endpoints": {
     "execute": "/execute",
     "query": "/query"
   },
   "failed": 0,
   "format": "mycelium-sqlite-http@1",
-  "generated_at": "2026-12-15T08:48:20+00:00",
-  "passed": 8
+  "generated_at": "2026-12-16T01:41:40+00:00",
+  "passed": 11
 }

@@ -8,11 +8,6 @@
       "reason": "No .sqlite/.sqlite3 file is read or written. Mycelium snapshots are the storage format."
     },
     {
-      "id": "attach-database",
-      "status": "never",
-      "reason": "No second database attachment in v1."
-    },
-    {
       "id": "fts3-fts4-fts5",
       "status": "never",
       "reason": "No full-text extension engine."
@@ -26,16 +21,6 @@
       "id": "load-extension",
       "status": "never",
       "reason": "No loadable extensions or arbitrary code."
-    },
-    {
-      "id": "triggers",
-      "status": "never",
-      "reason": "No trigger execution in v1."
-    },
-    {
-      "id": "views",
-      "status": "never",
-      "reason": "No view definitions in v1; CTEs cover the query shape."
     },
     {
       "id": "virtual-tables",

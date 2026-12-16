@@ -3,6 +3,18 @@
   "dialect": "sqlite",
   "features": [
     {
+      "id": "views",
+      "status": "done",
+      "reason": "Read-only CREATE VIEW / DROP VIEW, optional column aliases, nested views, sqlite_master rows, durable schema storage, and a circular-view guard.",
+      "sql": "CREATE VIEW t1 AS SELECT id, title FROM documents WHERE tenant = 't1'"
+    },
+    {
+      "id": "d1-transactions",
+      "status": "done",
+      "reason": "D1 JSON array batches execute in one transaction, roll back every statement on failure, and see earlier writes. DDL is single-statement only.",
+      "sql": "POST /execute [{\"sql\": \"INSERT ...\"}, {\"sql\": \"UPDATE ...\"}]"
+    },
+    {
       "id": "json1-path-operators",
       "status": "done",
       "reason": "JSON1 -> and ->> operators plus json_extract/json_type/json_valid/json_array_length/json_quote/json_object/json_array are implemented.",

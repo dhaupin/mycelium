@@ -55,10 +55,22 @@
   "corpus_sha256": "213b7f63240c38f7329070d57dd26eda82dbab56912b5aa58c55306e08f75cec",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-16T01:21:48+00:00",
+  "generated_at": "2026-12-16T01:40:35+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [
+      {
+        "id": "views",
+        "reason": "Read-only CREATE VIEW / DROP VIEW, optional column aliases, nested views, sqlite_master rows, durable schema storage, and a circular-view guard.",
+        "sql": "CREATE VIEW t1 AS SELECT id, title FROM documents WHERE tenant = 't1'",
+        "status": "done"
+      },
+      {
+        "id": "d1-transactions",
+        "reason": "D1 JSON array batches execute in one transaction, roll back every statement on failure, and see earlier writes. DDL is single-statement only.",
+        "sql": "POST /execute [{\"sql\": \"INSERT ...\"}, {\"sql\": \"UPDATE ...\"}]",
+        "status": "done"
+      },
       {
         "id": "json1-path-operators",
         "reason": "JSON1 -> and ->> operators plus json_extract/json_type/json_valid/json_array_length/json_quote/json_object/json_array are implemented.",
@@ -97,10 +109,10 @@
       }
     ],
     "path": "sql/corpus/sqlite/implemented.json",
-    "sha256": "988921ec7731a8d67eac02c45af82ee544ba5d9f48e21d563b68b5e581dc1a24",
-    "total": 6
+    "sha256": "a72c49f0bb0de59f7804685cc256849a18e7bbde56e8ce88ec88c38239489134",
+    "total": 8
   },
-  "next_gate": "done",
+  "next_gate": "SQ9",
   "notes": {
     "affinity": "SQ5 applies SQLite type affinity: INTEGER, REAL, TEXT, BLOB, and NUMERIC columns convert only lossless values; non-numeric text stays text.",
     "catalog": "sqlite_master/sqlite_schema list the catalog tables and the implicit primary-key index; PRAGMA table_info, index_list, and database_list are read-only.",
@@ -111,25 +123,46 @@
     "rowid": "SQ3 maps rowid to the primary key for SQLite SELECTs; SELECT * does not expose it."
   },
   "planned": {
-    "by_gate": {},
-    "features": [],
+    "by_gate": {
+      "SQ10": 1,
+      "SQ11": 1,
+      "SQ9": 1
+    },
+    "features": [
+      {
+        "gate": "SQ9",
+        "id": "triggers",
+        "reason": "Add single-statement BEFORE/AFTER INSERT, UPDATE, and DELETE triggers with DROP TRIGGER. Recursive trigger execution and arbitrary trigger bodies are not planned.",
+        "sql": "CREATE TRIGGER documents_touch AFTER UPDATE ON documents BEGIN SELECT 1; END",
+        "status": "planned"
+      },
+      {
+        "gate": "SQ10",
+        "id": "attach-database",
+        "reason": "ATTACH DATABASE may attach another Mycelium snapshot for read-only schema-qualified access. It never opens a .sqlite/.sqlite3 file.",
+        "sql": "ATTACH DATABASE 'other.npz' AS other",
+        "status": "planned"
+      },
+      {
+        "gate": "SQ11",
+        "id": "pragma-setters",
+        "reason": "Add the documented write-side PRAGMAs (user_version, application_id, journal_mode, synchronous, foreign_keys) with durable metadata. Full PRAGMA parity is still not claimed.",
+        "sql": "PRAGMA user_version = 7",
+        "status": "planned"
+      }
+    ],
     "path": "sql/corpus/sqlite/planned.json",
-    "sha256": "92662b5b25897c06a5411a3461e8a3f5d82115f86275bafdf4a134f01ac39607",
-    "total": 0
+    "sha256": "be6536d412a222540fe795584f15ea6fb2b384ceb36c103c968110baddbe82d5",
+    "total": 3
   },
   "unsupported": {
     "by_status": {
-      "never": 8
+      "never": 5
     },
     "features": [
       {
         "id": "sqlite-file-format",
         "reason": "No .sqlite/.sqlite3 file is read or written. Mycelium snapshots are the storage format.",
-        "status": "never"
-      },
-      {
-        "id": "attach-database",
-        "reason": "No second database attachment in v1.",
         "status": "never"
       },
       {
@@ -148,23 +181,13 @@
         "status": "never"
       },
       {
-        "id": "triggers",
-        "reason": "No trigger execution in v1.",
-        "status": "never"
-      },
-      {
-        "id": "views",
-        "reason": "No view definitions in v1; CTEs cover the query shape.",
-        "status": "never"
-      },
-      {
         "id": "virtual-tables",
         "reason": "No virtual table modules in v1.",
         "status": "never"
       }
     ],
     "path": "sql/corpus/sqlite/unsupported.json",
-    "sha256": "1ec87879264a179f6a3896796b5b57fb67f3188cbfe5f75f08912a08341d4b99",
-    "total": 8
+    "sha256": "1a3f507677f5426a220e7e6554f1262492bb70102b1425c3d66d9a4d6d39df7c",
+    "total": 5
   }
 }

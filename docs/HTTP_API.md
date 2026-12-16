@@ -169,11 +169,15 @@ seconds and `timings.sql_duration_ms` repeats it in milliseconds.
 
 The body may be one object or a JSON array of up to 100 objects. An array is a
 D1 batch: each entry accepts `sql`, `params`, and `max_rows`, and `result`
-contains one page per entry. Batch execution is sequential and is not atomic;
-a later failure can leave earlier writes in place. A transaction, `SHOW`,
-`SET`, `DISCARD`, or `EXPLAIN` statement is rejected with the D1 error shape.
-Writes need `write` or `admin` scope and a writable database; a read-only
-server answers `403` with `success: false`.
+contains one page per entry. SQ7 executes the whole batch in one transaction:
+every statement commits together or rolls back on the first failure, and later
+statements see earlier writes. DDL is accepted only as a single statement; a
+batch containing DDL fails with `0A000`. `CREATE VIEW` and `DROP VIEW` are DDL:
+they work as a single statement and are rejected in a batch. A transaction
+statement (`BEGIN`, `COMMIT`, `SAVEPOINT`), `SHOW`, `SET`, `DISCARD`, or
+`EXPLAIN` is rejected with
+the D1 error shape. Writes need `write` or `admin` scope and a writable
+database; a read-only server answers `403` with `success: false`.
 
 ### Search
 

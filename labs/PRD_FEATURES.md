@@ -400,8 +400,9 @@ familiar query is a hard sell outside a narrow SDK audience.
 **Proposal.** A SQL front-end that parses and plans into the same Mycelium
 operations. Start with a documented single-table subset, then add writes,
 aggregates, joins, and wire protocol. PostgreSQL + `pgwire` is stage 1;
-Supabase-style HTTP is stage 2. SQLite/D1 is a separate lane in
-`PRD_SQLITE.md`. Treat AWS as a dialect family: PostgreSQL first, then
+Supabase-style HTTP is stage 2. SQLite/D1 is an active lane in
+`PRD_SQLITE.md`, alongside PostgreSQL and MySQL. Treat AWS as a dialect family:
+PostgreSQL first, then
 MySQL/Redshift/Athena/Spark. PartiQL is not SQL.
 
 **Why it is different.** It combines a familiar interface with the geometry and
