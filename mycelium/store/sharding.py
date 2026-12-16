@@ -277,6 +277,8 @@ class ShardedDB:
         self = cls.__new__(cls)
         self.root = root
         self.readonly = True
+        self.search_workers = 1
+        self.load_vectors = True
         self.manifest_path = manifest_path
         self.spec = spec
         self.dim = dim
