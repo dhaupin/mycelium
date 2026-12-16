@@ -4118,11 +4118,48 @@ SQ12 setters.
   `coreforge: 1.8.1`, and 1.8.1 has no `tagTrigger`/`environments`, so a
   `coreforge publish declare` run from the pinned tool would strip both back
   out - the destructive path, one version removed. 1.8.4 is not on the registry
-  yet (checked: the highest published is 1.8.3, which has the knobs but not this
-  branch's fixes). Order: merge `coreforge#240`, cut coreforge 1.8.4, bump this
-  pin to it, re-render (byte-identical), then the dry-run dispatch and the first
-  real cut. The lane file itself does not need the bump to be correct - it is
-  already the rendered bytes - only `declare` does.
+  yet, and 1.8.3 does not have the knobs either (checked the published tarball:
+  zero matches for `tagTrigger`/`environments`). Order: merge `coreforge#240`,
+  fold coreforge's `Unreleased` section into its pending 1.8.4 and tag
+  `v1.8.4`, bump this pin to 1.8.4, re-render (byte-identical), then the
+  dry-run dispatch and the first real cut. The lane file itself does not need
+  the bump to be correct - it is already the rendered bytes - only `declare`
+  does.
+- The cross-repo audit (2026-12-16) found three things the lane could not say
+  for itself, all fixed in `coreforge#240` and re-rendered here:
+  - **The pypi and crates proofs had nothing to run.** `npx --no-install
+    coreforge verify-release` exits "canceled due to missing packages" when the
+    devDependency is not on disk - and both proofs run *after* their publish,
+    so the cut would have shipped and then red. Both jobs install the tool now,
+    and coreforge's `check-release-lane` refuses the shape.
+  - **The crates gate named an environment the registry does not know.**
+    crates.io's trusted publisher is registered for `crates-io`; the knob
+    emitted `crates`, which fails the OIDC exchange at the first cut. The
+    config declares `environments: { crates: 'crates-io' }` now.
+  - **The release page carried only the npm tarball.** The renderer's release
+    job attaches every artifact the publisher jobs uploaded (wheels, sdist,
+    crate), which is the shape the shell already had.
+  - Also: the native proof reads its own manifest
+    (`crates/mycelium-core/pyproject.toml`) instead of the root python
+    package's version; `docs/PUBLISHING.md` lost a bullet describing the
+    dropped manual publish gate and stopped claiming verify-only re-checks all
+    four registries; `tests/test_release.py` asserts the registered environment
+    names.
+  - Receipts: `publish declare` reproduces the lane byte for byte on a second
+    run, `coreforge check` 28 gates / 12 skipped, `check_docs.py` 246 files
+    clean, `generate_releases.py --check` matches, the release tests 28 pass.
+  - **`check` is not `sync --check`.** The first push of this branch red both
+    the `web` and `sync-check` jobs on one drifted file: a `site.config.js` edit
+    needs `coreforge sync` to regenerate `web/src/site.config.js`, and
+    `coreforge check` does not look at the derived surfaces. Run both after a
+    config edit.
+  - **Watch:** the npm verify leg compares the served tarball to `npm pack` of
+    the checkout, and that pack set is npm-version sensitive - npm 10 and 11
+    include `integrations/vant/README.md`, npm 12 omits it. The lane pins
+    `npm@^11` for the publish and uses setup-node's bundled npm for the
+    verify, so they agree today; a verify-only run under npm 12 against a
+    tarball packed by 11 would red on that one file.
+
 ## 2026-12-16 - Docs, fiction, and accuracy pass
 
 - Fixed the fiction-signature gate hits by replacing unsupported "fastest"
