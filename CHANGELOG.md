@@ -332,6 +332,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Streaming scale honors probe settings (T208).** `search_shards()` in
+  `experiments/stream_scale.py` ignored `--nprobe` and `--candidates` and used
+  the index defaults, so a resumed probe could report the wrong plan. It now
+  forwards both values for `ivf`/`e8ivf` stores, and a wiring test covers it.
+  The fixed harness measured 10M synthetic 64D Gaussian `e8ivf` at nprobe
+  8/64/128/256: recall 0.353/0.880/0.975/0.993 and p50 11.77/66.21/123.33/
+  185.17 ms. The nprobe 8 row is not a competitive result; Gaussian data has no
+  IVF cluster structure. Report: `labs/reports/T208_10M_E8IVF_GAUSSIAN.md`.
 - **WAL damage visibility and append rollback (T174).** A read-only open now
   reports a damaged WAL tail with `deferred: true` and leaves the file
   untouched, so `verify()` fails closed instead of accepting the clean prefix.

@@ -1534,6 +1534,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/reports/T206_NATIVE_10M_SANDBOX.md`; receipts:
   `labs/data/stream_10m_sandbox.json`,
   `labs/data/stream_10m_sandbox_resume.json`; merged at `1f2977f` (#106).
+- T208: `experiments/stream_scale.py` now forwards `--nprobe` and
+  `--candidates` to `ivf`/`e8ivf` stores; before the fix a resumed run used the
+  index defaults. A 10M synthetic 64D Gaussian `e8ivf` probe measured recall
+  0.353/0.880/0.975/0.993 and p50 11.77/66.21/123.33/185.17 ms at nprobe
+  8/64/128/256. The nprobe 8 row is not competitive; Gaussian data has no IVF
+  cluster structure. Report: `labs/reports/T208_10M_E8IVF_GAUSSIAN.md`.
 - T207: `FlatIndex` keeps float32 rows instead of casting them to float64. A
   compact float32 store no longer builds a second float64 matrix for exact
   search, and the native f32 kernel is used. 2M x 64 synthetic, 50 queries,
