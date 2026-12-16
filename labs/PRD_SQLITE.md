@@ -1,7 +1,7 @@
 # PRD - SQLite and D1 lane
 
-**Version:** 0.3
-**Status:** active; SQ0-SQ16 done; no active SQLite gate
+**Version:** 0.4
+**Status:** active; SQ0-SQ19 done; no active SQLite gate
 **Owner:** unassigned
 **Updated:** 2026-12-16
 **Related:** [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
@@ -14,11 +14,12 @@
 - **Build:** a first-class SQLite dialect adapter, an in-process
   `sql.embedded` connector, and a D1-style HTTP surface over the shared
   Mycelium SQL core, alongside PostgreSQL and MySQL.
-- **Start here:** SQ13-SQ16 are done. No SQLite gate is active; the remaining
+- **Start here:** SQ13-SQ19 are done. No SQLite gate is active; the remaining
   file-format and extension items are non-goals. Read
   [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) before changing PRAGMA or
   foreign-key behavior. Add a corpus case before extending the subset, and keep
-  the non-goal list honest.
+  the non-goal list honest. Composite primary/foreign keys are the next
+  semantic gap; a `.sqlite` file bridge is a separate connector decision.
 - **Do not:** implement the SQLite file format, a second storage engine,
   FTS/R-Tree, loadable extensions, or a virtual-table ABI. Do not claim full
   `PRAGMA` or file-format parity. Do not merge SQLite grammar into the MySQL or
@@ -164,8 +165,10 @@ D1 HTTP.
 
 ### Active build
 
-None. SQ0-SQ16 are complete; the remaining items are non-goals or explicit
-follow-ups in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md).
+None. SQ0-SQ19 are complete; the remaining items are non-goals or explicit
+follow-ups in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md). Composite keys
+are the next semantic slice. SQLite file-format and rollback-journal parity
+remain non-goals for this dialect lane.
 
 ### Never
 
@@ -219,6 +222,9 @@ KV, filters, vector search, snapshot
 | SQ14 | `journal_mode` storage policy | SQ13 | done: WAL append/replay versus snapshot-on-write; `delete`/`memory`/`off` remove the WAL, `truncate`/`persist` leave a zero-byte marker; persisted and reapplied; `tests/test_sqlite_pragmas.py` |
 | SQ15 | Foreign-key parsing and enforcement | SQ14 | done: `REFERENCES` and `FOREIGN KEY`, schema persistence, self/cross-table checks, actions, `foreign_key_list`, `foreign_key_check`; `tests/test_sqlite_foreign_keys.py` |
 | SQ16 | Multi-table relational storage | SQ15 | done: schema v2 table list, per-table key prefixes, vectorless tables, v1 compatibility; `tests/test_sqlite_ddl.py`, `tests/test_sqlite_foreign_keys.py` |
+| SQ17 | `ON UPDATE` actions and literal column defaults | SQ16 | done: parent primary-key updates, `CASCADE`/`SET NULL`/`SET DEFAULT`, literal defaults, duplicate-key rejection; `tests/test_sqlite_foreign_keys.py` |
+| SQ18 | Deferred foreign-key constraints | SQ17 | done: `DEFERRABLE INITIALLY DEFERRED/IMMEDIATE`, commit-time validation, rollback on violation; `tests/test_sqlite_foreign_keys.py` |
+| SQ19 | Writable attached databases | SQ18 | done: attached DML and DDL, schema persistence, transaction rejection, fail-closed views/triggers; `tests/test_sqlite_attach.py` |
 
 ## Acceptance evidence
 
@@ -230,14 +236,16 @@ KV, filters, vector search, snapshot
 - The D1 receipt reports 11/11 endpoint checks, including atomic rollback and
   batch DDL rejection.
 - Embedded and server results match the native API.
-- `ATTACH DATABASE` reads another Mycelium snapshot read-only and rejects
-  writes, DDL, `.sqlite` paths, and invalid snapshots.
+- `ATTACH DATABASE` reads and writes another Mycelium snapshot, rejects
+  `.sqlite` paths and invalid snapshots, and refuses attached writes inside a
+  transaction.
 - The documented `PRAGMA` setters persist across a reopen and reject invalid
   values, read-only stores, transactions, and attached schemas.
 - `synchronous` changes `store.fsync`; `journal_mode` changes the WAL/snapshot
   policy and the on-disk WAL marker.
-- Foreign keys are enforced on `INSERT`, `UPDATE`, and `DELETE`; supported
-  actions pass, and composite/deferred/non-primary-key targets fail closed.
+- Foreign keys are enforced on `INSERT`, `UPDATE`, and `DELETE`; `ON UPDATE`
+  actions, deferred commit checks, and literal defaults pass, and
+  composite/non-primary-key targets fail closed.
 - Multiple tables share one snapshot with isolated key prefixes; a schema v1
   file still loads as one unprefixed table.
 - PostgreSQL, MySQL, and SQLite corpora run together in CI.

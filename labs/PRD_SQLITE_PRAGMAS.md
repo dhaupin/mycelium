@@ -24,9 +24,11 @@ The lane is deliberately narrow:
 - No SQLite file-format compatibility. The store remains `MYCS` snapshots.
 - No byte-level rollback journal, WAL-index, shared-memory, or checkpoint
   protocol parity.
-- No composite foreign keys, deferred constraints, `MATCH` semantics, or
-  `ON UPDATE` actions in this slice.
-- No writable attached databases. `ATTACH` remains read-only.
+- No composite foreign keys in this slice; they need a composite storage key.
+- No `MATCH` semantics. `MATCH` is parsed and ignored, as before.
+- No byte-level SQLite rollback journal or SQLite file format.
+- Attached databases accept DML and DDL, but only one database at a time. They
+  are not transactional with the primary database; see below.
 - No change to the core/extension boundary: `mycelium` never imports
   `mycelium_ext`.
 
@@ -93,21 +95,32 @@ CREATE TABLE children (
     parent TEXT REFERENCES parents(id) ON DELETE CASCADE,
     name TEXT,
     CONSTRAINT child_parent_fk
-        FOREIGN KEY (parent) REFERENCES parents(id) ON DELETE RESTRICT
+        FOREIGN KEY (parent) REFERENCES parents(id)
+        ON DELETE RESTRICT ON UPDATE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
 );
 ```
 
 Supported actions: `NO ACTION`, `RESTRICT`, `CASCADE`, `SET NULL`, and
-`SET DEFAULT`. `SET DEFAULT` currently assigns `NULL`; column defaults are not
-part of the SQL catalog yet. `MATCH` is parsed and ignored. Deferred and
-composite foreign keys fail closed with SQLSTATE `0A000`.
+`SET DEFAULT`. `SET DEFAULT` assigns the declared column default when one
+exists, otherwise `NULL`. Column defaults are literal values (`NULL`, strings,
+numbers, and booleans); expression defaults fail closed. `MATCH` is parsed and
+ignored. Composite foreign keys still fail closed with SQLSTATE `0A000`.
+
+`DEFERRABLE INITIALLY DEFERRED` is checked at `COMMIT`. `DEFERRABLE INITIALLY
+IMMEDIATE` and `NOT DEFERRABLE` are checked at statement end. A deferred
+violation rolls the transaction back and returns `23503` from `COMMIT`.
 
 Enforcement points:
 
 - `INSERT`: a non-`NULL` child value must find the parent key. `NULL` is
-  allowed unless the child column is `NOT NULL`.
-- `UPDATE`: changing a child value to a missing parent fails. Primary-key
-  updates are already rejected, so `ON UPDATE` has no reachable parent side.
+  allowed unless the child column is `NOT NULL`. Omitted columns take their
+  declared default.
+- `UPDATE`: changing a child value to a missing parent fails. Changing a parent
+  primary key runs `ON UPDATE` actions: `CASCADE` rewrites child values,
+  `SET NULL`/`SET DEFAULT` rewrite or clear them, and `NO ACTION`/`RESTRICT`
+  fail before any write. A key update that collides with an existing key
+  returns `23505`.
 - `DELETE`: `NO ACTION` and `RESTRICT` fail before any write; `CASCADE`
   deletes descendants; `SET NULL`/`SET DEFAULT` update descendants. The plan is
   built before the first write and applied through one `write_batch` when the
@@ -119,11 +132,14 @@ Enforcement points:
 
 Limitations:
 
-- One column per foreign key.
+- One column per foreign key. Composite foreign keys need a composite storage
+  key and remain a separate slice.
 - The parent target must be the parent table's primary key.
-- Constraints are immediate; deferred constraints are rejected.
-- A parent delete is enforced only when the parent is in the writable primary
-  database. Attached databases are read-only.
+- Self-referential `ON UPDATE` actions fail closed; self-referential delete
+  actions work.
+- A parent delete or update is enforced only when the parent and child are in
+  the primary database. Attached databases can be written directly, but they
+  do not participate in primary-database FK action plans.
 - `INSERT OR REPLACE` checks the replacement row; it does not run parent-side
   delete actions for the row it replaces.
 - Foreign keys to a not-yet-created table are stored. They fail at the first
@@ -145,9 +161,24 @@ storage prefix.
   exposed by `SELECT *` and is not a declared column.
 - `CREATE TABLE` can add tables. `DROP TABLE` removes only that table's rows.
 - `sqlite_master`, `PRAGMA table_info`, joins, and `PRAGMA database_list` read
-  the catalog; attached tables remain read-only.
+  the catalog.
 
 Schema version 1 is still readable. A v1 file loads as one unprefixed table.
+
+## Attached databases
+
+`ATTACH DATABASE` opens another Mycelium snapshot read-write. `INSERT`,
+`UPDATE`, `DELETE`, `TRUNCATE`, `CREATE TABLE`, `ALTER TABLE`, `CREATE INDEX`,
+and `DROP TABLE` resolve through the schema prefix and write to that snapshot.
+
+The boundary is explicit: attached writes are rejected inside a transaction,
+and a statement may touch only one database. The primary and attached snapshots
+do not share an atomic commit. A multi-database transaction would need a
+two-phase commit or a single shared WAL; neither exists. Attached views and
+triggers remain unsupported and fail closed with `0A000`.
+
+Read-only attached snapshots still work when the primary database is opened
+read-only; the attached path is opened read-write independently.
 
 ## Test lane
 
@@ -165,17 +196,19 @@ and value validation.
 The foreign-key lane covers DDL parsing, schema persistence, self-references,
 cross-table references, attached parents, `foreign_key_list`,
 `foreign_key_check`, `NO ACTION`, `RESTRICT`, `CASCADE`, `SET NULL`,
-`SET DEFAULT`, `NOT NULL` conflicts, transaction visibility, rollback, and
-fail-closed composite/deferred/non-primary targets.
+`SET DEFAULT`, `ON UPDATE` actions, deferred commit checks, literal column
+defaults, `NOT NULL` conflicts, transaction visibility, rollback, and
+fail-closed composite/non-primary targets. The attach lane covers writable DML
+and DDL, transaction rejection, and fail-closed attached views/triggers.
 
 ## Evidence
 
 - `tests/test_sqlite_pragmas.py`: 11 passed.
-- `tests/test_sqlite_foreign_keys.py`: 15 passed.
-- Focused SQL suite (`test_sqlite_pragmas`, `test_sqlite_foreign_keys`,
-  `test_sqlite_ddl`, `test_sqlite_corpus`, `test_sql_completion`,
-  `test_sql_embedded`, `test_sql_c4`, `test_sql_planner`): 78 passed.
-- Full Python suite: 1253 passed.
+- `tests/test_sqlite_foreign_keys.py`: 22 passed.
+- `tests/test_sqlite_attach.py`: 14 passed.
+- `tests/test_sqlite_ddl.py`: 10 passed.
+- Focused SQL suite: 57 passed.
+- Full Python suite: 1262 passed.
 - SQLite corpus: 48/48 after changing the old "requires vector" case to
   "requires primary key".
 - SQLite plan: 48 cases, 129 steps, 0 planned, 16 implemented, 5 unsupported.
@@ -215,11 +248,13 @@ The session tracker held eight items. Logical mapping:
 
 ## Next session
 
-1. Add `ON UPDATE CASCADE|SET NULL` by allowing parent-key updates in a
-   controlled path, or document primary-key updates as permanently rejected.
-2. Add composite foreign keys if a real workload needs them.
-3. Implement column defaults so `SET DEFAULT` can assign a declared value.
-4. Decide whether `INSERT OR REPLACE` should run parent-side delete actions.
-5. Add a D1/HTTP test that opens a multi-table schema and exercises a FK.
-6. Consider a `PRAGMA legacy_alter_table` no-op or rejection; do not silently
+1. Add composite primary and foreign keys. This needs a composite storage key
+   and a migration for the single-key table layout; do not fake it with a
+   concatenated text key.
+2. Decide whether `INSERT OR REPLACE` should run parent-side delete actions.
+3. Add a D1/HTTP test that opens a multi-table schema and exercises a FK.
+4. Consider a `PRAGMA legacy_alter_table` no-op or rejection; do not silently
    accept it.
+5. Keep SQLite file-format and rollback-journal work out of this dialect lane.
+   A real `.sqlite` file bridge is a separate connector decision, not a PRAGMA
+   or FK feature.

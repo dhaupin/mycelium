@@ -646,6 +646,7 @@ class Engine:
             return Result((), (), "ROLLBACK")
         transaction = self._transaction
         try:
+            self._check_deferred_foreign_keys()
             transaction.commit()
         except Exception:
             transaction.rollback()
@@ -848,21 +849,68 @@ class Engine:
                 f"cannot execute {statement} in a read-only transaction", "25006"
             )
 
+    def _attached_table(self, table: Table) -> bool:
+        return any(
+            attached.db is table.db
+            for attached in self.catalog.attached.values()
+        )
+
     def _write_table(self, name: str) -> Table:
         table = self._table(name)
-        if table.db is not None and table.db is not self.db:
-            raise SQLError(
-                "writes are limited to tables in the primary database", "0A000"
-            )
+        if table.db is not None:
+            if not self._attached_table(table):
+                raise SQLError(
+                    f"table {table.name} is read-only in this catalog", "0A000"
+                )
+            if self._transaction is not None:
+                raise SQLError(
+                    "attached writes are not supported inside a transaction",
+                    "0A000",
+                )
+            if getattr(table.db, "readonly", False):
+                raise SQLError(
+                    f"table {table.name} is read-only in this catalog", "0A000"
+                )
         return table
+
+    def _write_catalog(self, name: str) -> Catalog:
+        if "." not in name:
+            return self.catalog
+        schema = name.rsplit(".", 1)[0].lower()
+        if schema in ("main", "public"):
+            return self.catalog
+        attached = self.catalog.attached.get(schema)
+        if attached is None:
+            raise SQLError(f"unknown database: {schema}", "1")
+        return attached.catalog
 
     def _write_schema(self, name: str) -> None:
         if "." in name:
             schema = name.rsplit(".", 1)[0].lower()
             if schema not in ("main", "public"):
                 raise SQLError(
-                    "writes are limited to tables in the primary database", "0A000"
+                    "attached views and triggers are not supported", "0A000"
                 )
+
+    def _catalog_for_table(self, table: Table) -> Catalog:
+        if table.db is None:
+            return self.catalog
+        for attached in self.catalog.attached.values():
+            if attached.catalog.tables.get(table.name.lower()) is table:
+                return attached.catalog
+        return self.catalog
+
+    def _db_for_catalog(self, catalog: Catalog):
+        if catalog is self.catalog:
+            return self._base_db
+        for attached in self.catalog.attached.values():
+            if attached.catalog is catalog:
+                return attached.db
+        return self._base_db
+
+    @staticmethod
+    def _target_db(table: Table, db):
+        return table.db or db
 
     def _attach(self, statement: AttachStatement, params) -> Result:
         if self._transaction is not None:
@@ -886,20 +934,37 @@ class Engine:
                 raise SQLError("cannot attach the primary database", "1")
         except OSError:
             pass
-        try:
-            db = MyceliumDB.open(path, readonly=True)
-        except Exception as error:
-            raise SQLError(f"cannot open database {path}: {error}", "58030") from None
+        resolved = Path(path).resolve()
+        shared = None
+        for table in self.catalog.tables.values():
+            if table.db is None:
+                continue
+            if Path(table.db.path).resolve() == resolved:
+                shared = table.db
+                break
+        if shared is None:
+            try:
+                db = MyceliumDB.open(path, readonly=False)
+            except Exception as error:
+                raise SQLError(
+                    f"cannot open database {path}: {error}", "58030"
+                ) from None
+        else:
+            db = shared
         try:
             catalog = Catalog.from_store(db)
             for table in catalog.tables.values():
                 table.db = db
-            self.catalog.add_attached(schema, Path(path), db, catalog)
+            self.catalog.add_attached(
+                schema, Path(path), db, catalog, owned=shared is None
+            )
         except ValueError as error:
-            db.close()
+            if shared is None:
+                db.close()
             raise SQLError(str(error), "1") from None
         except Exception:
-            db.close()
+            if shared is None:
+                db.close()
             raise
         return Result((), (), "ATTACH")
 
@@ -926,15 +991,12 @@ class Engine:
         self._write_check("CREATE TABLE")
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
-        self._write_schema(statement.table)
+        target_catalog = self._write_catalog(statement.table)
+        target_db = self._db_for_catalog(target_catalog)
         name = statement.table.split(".")[-1]
-        if self.catalog.has_view(name):
+        if target_catalog.has_view(name):
             raise SQLError(f"relation {name} already exists", "42P07")
-        existing = self.catalog.tables.get(name.lower())
-        if existing is not None and existing.db is not None:
-            raise SQLError(
-                f"table {existing.name} is read-only in this catalog", "0A000"
-            )
+        existing = target_catalog.tables.get(name.lower())
         if existing is not None and existing.declared:
             if statement.if_not_exists:
                 return Result((), (), "CREATE TABLE")
@@ -991,16 +1053,23 @@ class Engine:
                         "table has more than one vector column", "42601"
                     )
                 dimension = _declared_dimension(definition.data_type)
-                if dimension is not None and dimension != self._base_db.dim:
+                if dimension is not None and dimension != target_db.dim:
                     raise SQLError(
                         f"vector column {definition.name} declares {dimension} "
-                        f"dimensions but the collection has {self._base_db.dim}",
+                        f"dimensions but the collection has {target_db.dim}",
                         "22000",
                     )
                 vector = definition.name
                 nullable = False
             columns.append(
-                Column(definition.name, data_type, nullable, definition.data_type)
+                Column(
+                    definition.name,
+                    data_type,
+                    nullable,
+                    definition.data_type,
+                    definition.default,
+                    definition.has_default,
+                )
             )
         if key is None:
             raise SQLError("CREATE TABLE needs a primary key", "42601")
@@ -1012,7 +1081,7 @@ class Engine:
             statement.table.split(".")[-1],
             key,
             vector,
-            self._base_db.dim,
+            target_db.dim,
             columns,
             declared=True,
             without_rowid=statement.without_rowid,
@@ -1040,7 +1109,11 @@ class Engine:
                 parent_table = table
             else:
                 try:
-                    parent_table = self.catalog.table(definition.parent)
+                    parent_table = (
+                        self.catalog.table(definition.parent)
+                        if "." in definition.parent
+                        else target_catalog.table(definition.parent)
+                    )
                 except KeyError:
                     parent_table = None
             if parent_table is not None:
@@ -1060,10 +1133,13 @@ class Engine:
                     (parent_column,) if parent_column else (),
                     definition.on_delete,
                     definition.on_update,
+                    definition.deferrable,
+                    definition.initially,
                 )
             )
-        self.catalog.add(table)
-        self.catalog.save_schema()
+        table.db = target_db if target_catalog is not self.catalog else None
+        target_catalog.add(table)
+        target_catalog.save_schema()
         self._affinity_cache = None
         return Result((), (), "CREATE TABLE")
 
@@ -1218,9 +1294,8 @@ class Engine:
         self._write_check("CREATE INDEX")
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
-        self._write_schema(statement.index)
-        self._write_schema(statement.table)
         table = self._write_table(statement.table)
+        target_catalog = self._catalog_for_table(table)
         name = statement.index.split(".")[-1]
         if name.lower() == f"{table.name}_pkey".lower():
             raise SQLError(
@@ -1249,7 +1324,7 @@ class Engine:
         table.indexes.append(
             Index(name, tuple(columns), statement.unique, method)
         )
-        self.catalog.save_schema()
+        target_catalog.save_schema()
         return Result((), (), "CREATE INDEX")
 
     def _alter_table(self, statement: AlterTableStatement) -> Result:
@@ -1257,6 +1332,7 @@ class Engine:
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
         table = self._write_table(statement.table)
+        target_catalog = self._catalog_for_table(table)
         definition = statement.column
         if table.has_column(definition.name):
             if getattr(statement, "if_not_exists", False):
@@ -1281,10 +1357,12 @@ class Engine:
                 data_type,
                 True,
                 definition.data_type,
+                definition.default,
+                definition.has_default,
             )
         )
         table.declared = True
-        self.catalog.save_schema()
+        target_catalog.save_schema()
         self._affinity_cache = None
         return Result((), (), "ALTER TABLE")
 
@@ -1293,9 +1371,10 @@ class Engine:
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
         table = self._write_table(statement.table)
-        page = self._base_db.scan(
+        target = table.db or self._base_db
+        page = target.scan(
             prefix=table.prefix or None,
-            limit=max(1, len(self._base_db)),
+            limit=max(1, len(target)),
         )
         keys = [
             item.key
@@ -1303,7 +1382,7 @@ class Engine:
             if self._table_key_visible(table, item.key)
         ]
         if keys:
-            self._base_db.delete_many(keys)
+            target.delete_many(keys)
         self._last_changes = len(keys)
         return Result((), (), "TRUNCATE TABLE")
 
@@ -1313,20 +1392,17 @@ class Engine:
             raise SQLError(
                 "DDL is not supported inside a transaction", "0A000"
             )
-        self._write_schema(statement.table)
+        target_catalog = self._write_catalog(statement.table)
         name = statement.table.split(".")[-1]
-        table = self.catalog.tables.get(name.lower())
+        table = target_catalog.tables.get(name.lower())
         if table is None:
             if statement.if_exists:
                 return Result((), (), "DROP TABLE")
             raise SQLError(f"relation does not exist: {statement.table}", "42P01")
-        if table.db is not None:
-            raise SQLError(
-                f"table {table.name} is read-only in this catalog", "0A000"
-            )
-        page = self._base_db.scan(
+        target = table.db or self._base_db
+        page = target.scan(
             prefix=table.prefix or None,
-            limit=max(1, len(self._base_db)),
+            limit=max(1, len(target)),
         )
         keys = [
             item.key
@@ -1334,9 +1410,10 @@ class Engine:
             if self._table_key_visible(table, item.key)
         ]
         if keys:
-            self._base_db.delete_many(keys)
-        self.catalog.remove_triggers_for(table.name)
-        self.catalog.remove(table.name)
+            target.delete_many(keys)
+        target_catalog.remove_triggers_for(table.name)
+        target_catalog.remove(table.name)
+        target_catalog.save_schema()
         return Result((), (), "DROP TABLE")
 
     def _column(self, table: Table, name: str):
@@ -1347,7 +1424,9 @@ class Engine:
 
     def _existing_row(self, table: Table, key: str) -> dict | None:
         try:
-            vector, payload = self.db.get(self._storage_key(table, key))
+            vector, payload = (table.db or self.db).get(
+                self._storage_key(table, key)
+            )
         except KeyError:
             return None
         payload = payload if isinstance(payload, dict) else {}
@@ -1435,12 +1514,21 @@ class Engine:
             return False
         return True
 
+    def _foreign_key_deferred(self, foreign_key: ForeignKey) -> bool:
+        return (
+            foreign_key.deferrable
+            and foreign_key.initially == "DEFERRED"
+            and self._transaction is not None
+        )
+
     def _check_foreign_keys(
         self, table: Table, row: dict, pending: dict | None = None
     ) -> None:
         if not self._foreign_keys:
             return
         for foreign_key in table.foreign_keys:
+            if self._foreign_key_deferred(foreign_key):
+                continue
             if not self._foreign_key_parent_exists(table, foreign_key, row, pending):
                 column = foreign_key.columns[0]
                 raise SQLError(
@@ -1510,19 +1598,32 @@ class Engine:
             visit(table, key)
         return deletes, updates
 
-    def _apply_operations(self, operations) -> None:
-        if hasattr(self.db, "write_batch"):
-            self.db.write_batch(operations)
+    def _apply_operations(self, operations, db=None) -> None:
+        target = db or self.db
+        if hasattr(target, "write_batch"):
+            target.write_batch(operations)
             return
         for operation in operations:
             if operation["op"] == "put":
-                self.db.put(
+                target.put(
                     operation["key"],
                     operation["vector"],
                     operation.get("payload"),
                 )
             else:
-                self.db.delete(operation["key"])
+                target.delete(operation["key"])
+
+    def _check_deferred_foreign_keys(self) -> None:
+        if not self._foreign_keys:
+            return
+        violations = self._foreign_key_violations()
+        if violations:
+            child, key, parent, _ = violations[0]
+            raise SQLError(
+                "FOREIGN KEY constraint failed: "
+                f"{child}.{key} -> {parent}",
+                "23503",
+            )
 
     def _foreign_key_violations(self, table: Table | None = None):
         tables = [table] if table is not None else [
@@ -1547,10 +1648,11 @@ class Engine:
 
     def _next_key(self, table: Table, pending: dict) -> str:
         largest = 0
-        if hasattr(self.db, "keys"):
-            keys = self.db.keys()
+        source = table.db or self.db
+        if hasattr(source, "keys"):
+            keys = source.keys()
         else:
-            keys = [key for key, _, _ in self.db._records()]
+            keys = [key for key, _, _ in source._records()]
         for key in keys:
             if not self._table_key_visible(table, key):
                 continue
@@ -1576,6 +1678,7 @@ class Engine:
     def _insert(self, statement: InsertStatement, params) -> Result:
         self._write_check("INSERT")
         table = self._write_table(statement.table)
+        target = table.db or self.db
         if statement.replace_existing and statement.on_conflict is not None:
             raise SQLError(
                 "INSERT OR REPLACE cannot be combined with ON CONFLICT", "42601"
@@ -1624,6 +1727,13 @@ class Engine:
                         column.declared_type,
                     )
                 )
+            for column in table.columns:
+                if (
+                    column.name not in row
+                    and column.has_default
+                    and column.name not in (table.key, table.vector)
+                ):
+                    row[column.name] = column.default
             if table.key not in row or row[table.key] is None:
                 if table.autoincrement:
                     row[table.key] = self._next_key(table, pending)
@@ -1650,7 +1760,7 @@ class Engine:
             if existing is None:
                 if statement.on_conflict == "update":
                     existing = self._existing_row(table, key)
-                elif key in self.db:
+                elif key in target:
                     existing = True
             if existing is not None:
                 if statement.on_conflict == "nothing":
@@ -1728,7 +1838,7 @@ class Engine:
             self._fire_triggers(
                 table, "before", "insert", None, result_row, params
             )
-            self.db.put(storage_key, vector, payload)
+            target.put(storage_key, vector, payload)
             self._fire_triggers(
                 table, "after", "insert", None, result_row, params
             )
@@ -1740,26 +1850,81 @@ class Engine:
             return result
         return Result((), (), tag)
 
+    def _foreign_key_update_plan(self, table: Table, old_key, new_key):
+        updates = []
+        seen = set()
+        for child, foreign_key in self._foreign_key_child_tables(table):
+            column = foreign_key.columns[0]
+            column_def = child.column(column)
+            for row in self._collection_rows(child):
+                if str(row.get(column)) != str(old_key):
+                    continue
+                child_key = str(row[child.key])
+                if child is table and child_key == str(old_key):
+                    raise SQLError(
+                        "self-referential ON UPDATE actions are not supported",
+                        "0A000",
+                    )
+                identity = (child.name.lower(), child_key)
+                if identity in seen:
+                    continue
+                action = foreign_key.on_update
+                if action in ("NO ACTION", "RESTRICT"):
+                    raise SQLError(
+                        "FOREIGN KEY constraint failed: "
+                        f"{child.name}.{column} -> {table.name}",
+                        "23503",
+                    )
+                payload = {
+                    name: value
+                    for name, value in row.items()
+                    if name not in (child.key, child.vector)
+                }
+                if action == "CASCADE":
+                    payload[column] = new_key
+                else:
+                    value = (
+                        column_def.default
+                        if action == "SET DEFAULT" and column_def.has_default
+                        else None
+                    )
+                    if not column_def.nullable and value is None:
+                        raise SQLError(
+                            f"NOT NULL constraint failed: {child.name}.{column}",
+                            "23502",
+                        )
+                    payload[column] = value
+                seen.add(identity)
+                updates.append((child, child_key, row, payload))
+        return updates
+
     def _update(self, statement: UpdateStatement, params) -> Result:
         self._write_check("UPDATE")
         table = self._write_table(statement.table)
+        target = table.db or self.db
         assignments = []
+        key_assignment = None
         for name, expression in statement.assignments:
             column = self._column(table, name)
             if column.name == table.key:
-                raise SQLError("primary key updates are not supported", "0A000")
-            assignments.append((column, expression))
-        if not assignments:
+                key_assignment = expression
+            else:
+                assignments.append((column, expression))
+        if not assignments and key_assignment is None:
             raise SQLError("UPDATE needs at least one assignment", "42601")
         if len({column.name.lower() for column, _ in assignments}) != len(assignments):
             raise SQLError("UPDATE has duplicate columns", "42701")
+        key_column = table.column(table.key)
         prepared = []
+        child_updates = []
+        old_keys = set()
         for row in self._collection_rows(table):
             if statement.where is not None and not self._truth(
                 self._eval(statement.where, row, params)
             ):
                 continue
             key = row[table.key]
+            old_key = str(key)
             vector = (
                 np.asarray(row[table.vector], dtype=float)
                 if table.vector is not None
@@ -1781,6 +1946,31 @@ class Engine:
                         column.data_type,
                         column.declared_type,
                     )
+            new_key = key
+            if key_assignment is not None:
+                value = self._eval(key_assignment, row, params)
+                new_key = self.adapter.coerce_value(
+                    value, key_column.data_type, key_column.declared_type
+                )
+                if new_key is None:
+                    raise SQLError(
+                        f"NOT NULL constraint failed: {table.name}.{table.key}",
+                        "23502",
+                    )
+                if not isinstance(new_key, str):
+                    new_key = str(new_key)
+                if not table.prefix and TABLE_SEPARATOR in new_key:
+                    raise SQLError(
+                        "key contains the reserved table separator", "22023"
+                    )
+                if new_key != old_key:
+                    if new_key in old_keys or self._existing_row(table, new_key) is not None:
+                        raise SQLError(
+                            "duplicate key value violates unique constraint: "
+                            f"{new_key}",
+                            "23505",
+                        )
+            old_keys.add(old_key)
             if table.declared:
                 for column in table.columns:
                     if column.name == table.key:
@@ -1795,36 +1985,89 @@ class Engine:
                             f"NOT NULL constraint failed: {table.name}.{column.name}",
                             "23502",
                         )
-            new_row = {**payload, table.key: key}
+            new_row = {
+                **payload,
+                table.key: self._display_key(table, new_key),
+            }
             if table.vector is not None:
                 new_row[table.vector] = vector
             self._check_foreign_keys(table, new_row)
-            prepared.append(
-                (
-                    self._storage_key(table, key),
-                    vector,
-                    payload,
-                    row,
-                    new_row,
+            if str(new_key) != old_key and self._foreign_keys:
+                child_updates.extend(
+                    self._foreign_key_update_plan(table, old_key, new_key)
                 )
-            )
+            prepared.append((old_key, new_key, vector, payload, row, new_row))
         result = None
         if statement.returning is not None:
             result = self._returning_result(
                 table,
                 statement.returning,
-                [item[4] for item in prepared],
+                [item[5] for item in prepared],
                 params,
                 f"UPDATE {len(prepared)}",
             )
-        for storage_key, vector, payload, old_row, new_row in prepared:
-            self._fire_triggers(
-                table, "before", "update", old_row, new_row, params
-            )
-            self.db.put(storage_key, vector, payload)
-            self._fire_triggers(
-                table, "after", "update", old_row, new_row, params
-            )
+        changed_keys = any(old != str(new) for old, new, *_ in prepared)
+        if not changed_keys and not child_updates:
+            for old_key, new_key, vector, payload, old_row, new_row in prepared:
+                self._fire_triggers(
+                    table, "before", "update", old_row, new_row, params
+                )
+                target.put(
+                    self._storage_key(table, new_key), vector, payload
+                )
+                self._fire_triggers(
+                    table, "after", "update", old_row, new_row, params
+                )
+        else:
+            for old_key, new_key, vector, payload, old_row, new_row in prepared:
+                self._fire_triggers(
+                    table, "before", "update", old_row, new_row, params
+                )
+            for child, child_key, row, payload in child_updates:
+                new_row = {**payload, child.key: child_key}
+                if child.vector is not None:
+                    new_row[child.vector] = row[child.vector]
+                self._fire_triggers(
+                    child, "before", "update", row, new_row, params
+                )
+            operations = []
+            for old_key, new_key, vector, payload, old_row, new_row in prepared:
+                operations.append(
+                    {"op": "delete", "key": self._storage_key(table, old_key)}
+                )
+                operations.append(
+                    {
+                        "op": "put",
+                        "key": self._storage_key(table, new_key),
+                        "vector": vector,
+                        "payload": payload,
+                    }
+                )
+            for child, child_key, row, payload in child_updates:
+                operations.append(
+                    {
+                        "op": "put",
+                        "key": self._storage_key(child, child_key),
+                        "vector": (
+                            row[child.vector]
+                            if child.vector is not None
+                            else np.zeros(child.dim, dtype=float)
+                        ),
+                        "payload": payload,
+                    }
+                )
+            self._apply_operations(operations, target)
+            for old_key, new_key, vector, payload, old_row, new_row in prepared:
+                self._fire_triggers(
+                    table, "after", "update", old_row, new_row, params
+                )
+            for child, child_key, row, payload in child_updates:
+                new_row = {**payload, child.key: child_key}
+                if child.vector is not None:
+                    new_row[child.vector] = row[child.vector]
+                self._fire_triggers(
+                    child, "after", "update", row, new_row, params
+                )
         self._last_changes = len(prepared)
         if result is not None:
             return result
@@ -1833,6 +2076,7 @@ class Engine:
     def _delete(self, statement: DeleteStatement, params) -> Result:
         self._write_check("DELETE")
         table = self._write_table(statement.table)
+        target = table.db or self.db
         rows = []
         keys = []
         for row in self._collection_rows(table):
@@ -1865,11 +2109,11 @@ class Engine:
             )
         if not cascade_deletes and not cascade_updates:
             storage_keys = [self._storage_key(table, key) for key in keys]
-            delete_many = getattr(self.db, "delete_many_count", None)
+            delete_many = getattr(target, "delete_many_count", None)
             deleted = (
                 delete_many(storage_keys)
                 if delete_many is not None
-                else self.db.delete_many(storage_keys)
+                else target.delete_many(storage_keys)
             )
         else:
             operations = []
@@ -1899,7 +2143,7 @@ class Engine:
                         "payload": payload,
                     }
                 )
-            self._apply_operations(operations)
+            self._apply_operations(operations, target)
             deleted = len(keys)
         for row in rows:
             self._fire_triggers(table, "after", "delete", row, None, params)

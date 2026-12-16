@@ -77,6 +77,8 @@ class Column:
     data_type: str
     nullable: bool = True
     declared_type: str | None = None
+    default: object = None
+    has_default: bool = False
 
 
 @dataclass(frozen=True)
@@ -95,6 +97,8 @@ class ForeignKey:
     parent_columns: tuple[str, ...] = ()
     on_delete: str = "NO ACTION"
     on_update: str = "NO ACTION"
+    deferrable: bool = False
+    initially: str = "IMMEDIATE"
 
 
 @dataclass
@@ -198,9 +202,11 @@ class AttachedDatabase:
     path: Path
     db: MyceliumDB
     catalog: "Catalog"
+    owned: bool = True
 
     def close(self) -> None:
-        self.db.close()
+        if self.owned:
+            self.db.close()
 
 
 @dataclass
@@ -260,6 +266,8 @@ class Catalog:
         path: Path,
         db: MyceliumDB,
         catalog: "Catalog",
+        *,
+        owned: bool = True,
     ) -> AttachedDatabase:
         key = schema.lower()
         if key in ("main", "temp", "local", "public") or key.startswith(
@@ -270,7 +278,7 @@ class Catalog:
             raise ValueError(f"database {schema} is already in use")
         if len(self.attached) >= 10:
             raise ValueError("too many attached databases")
-        attached = AttachedDatabase(key, path, db, catalog)
+        attached = AttachedDatabase(key, path, db, catalog, owned)
         self.attached[key] = attached
         return attached
 
@@ -433,9 +441,7 @@ class Catalog:
             for trigger in sorted(self.triggers.values(), key=lambda item: item.name)
             if not trigger.temporary
         ]
-        tables = [
-            table for table in self.tables.values() if table.db is None
-        ]
+        tables = list(self.tables.values())
         if not tables:
             self._write_schema(
                 {
@@ -472,6 +478,8 @@ class Catalog:
                     "data_type": column.data_type,
                     "nullable": column.nullable,
                     "declared_type": column.declared_type,
+                    "default": column.default,
+                    "has_default": column.has_default,
                 }
                 for column in table.columns
             ],
@@ -492,6 +500,8 @@ class Catalog:
                     "parent_columns": list(foreign_key.parent_columns),
                     "on_delete": foreign_key.on_delete,
                     "on_update": foreign_key.on_update,
+                    "deferrable": foreign_key.deferrable,
+                    "initially": foreign_key.initially,
                 }
                 for foreign_key in table.foreign_keys
             ],
@@ -607,12 +617,15 @@ class Catalog:
             data_type = column_spec.get("data_type")
             nullable = column_spec.get("nullable", True)
             declared_type = column_spec.get("declared_type")
+            has_default = column_spec.get("has_default", False)
+            default = column_spec.get("default")
             if (
                 not isinstance(column_name, str)
                 or not column_name
                 or not isinstance(data_type, str)
                 or not data_type
                 or not isinstance(nullable, bool)
+                or not isinstance(has_default, bool)
                 or (
                     declared_type is not None
                     and (not isinstance(declared_type, str) or not declared_type)
@@ -622,7 +635,14 @@ class Catalog:
                     f"cannot read SQL schema {self.schema_path}: bad column"
                 )
             columns.append(
-                Column(column_name, data_type, nullable, declared_type)
+                Column(
+                    column_name,
+                    data_type,
+                    nullable,
+                    declared_type,
+                    default,
+                    has_default,
+                )
             )
         if not columns:
             raise ValueError(
@@ -668,6 +688,8 @@ class Catalog:
             parent_columns = fk_spec.get("parent_columns", [])
             on_delete = fk_spec.get("on_delete", "NO ACTION")
             on_update = fk_spec.get("on_update", "NO ACTION")
+            deferrable = fk_spec.get("deferrable", False)
+            initially = fk_spec.get("initially", "IMMEDIATE")
             actions = (
                 "NO ACTION",
                 "RESTRICT",
@@ -695,6 +717,8 @@ class Catalog:
                 )
                 or on_delete not in actions
                 or on_update not in actions
+                or not isinstance(deferrable, bool)
+                or initially not in ("IMMEDIATE", "DEFERRED")
             ):
                 raise ValueError(
                     f"cannot read SQL schema {self.schema_path}: bad foreign key"
@@ -707,6 +731,8 @@ class Catalog:
                     tuple(parent_columns),
                     on_delete,
                     on_update,
+                    deferrable,
+                    initially,
                 )
             )
         without_rowid = spec.get("without_rowid", False)

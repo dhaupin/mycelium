@@ -83,25 +83,44 @@ def test_attach_joins_with_main_and_detaches(attached):
     writable.close()
 
 
-def test_attach_is_read_only(attached):
+def test_attach_writes_dml_and_ddl(attached):
     engine, _, other = attached
     attach(engine, other)
-    statements = [
-        "INSERT INTO other.documents (id, embedding) VALUES ('c', '[0,0,1,0]')",
-        "UPDATE other.documents SET name = 'changed' WHERE id = 'a'",
-        "DELETE FROM other.documents WHERE id = 'a'",
-        "CREATE TABLE other.extra (id TEXT PRIMARY KEY, embedding BLOB)",
-        "DROP TABLE other.documents",
-        "ALTER TABLE other.documents ADD COLUMN extra TEXT",
-        "CREATE INDEX other.idx ON other.documents (name)",
+    engine.execute(
+        "INSERT INTO other.documents (id, embedding, name) "
+        "VALUES ('c', '[0,0,1,0]', 'attached-c')"
+    )
+    engine.execute("UPDATE other.documents SET name = 'changed' WHERE id = 'a'")
+    engine.execute("DELETE FROM other.documents WHERE id = 'b'")
+    engine.execute("CREATE TABLE other.extra (id TEXT PRIMARY KEY, embedding BLOB)")
+    engine.execute("ALTER TABLE other.documents ADD COLUMN extra TEXT")
+    engine.execute("CREATE INDEX other.idx ON other.documents (name)")
+    assert engine.execute(
+        "SELECT id, name, extra FROM other.documents ORDER BY id"
+    ).rows == (("a", "changed", None), ("c", "attached-c", None))
+    assert engine.execute("SELECT id FROM other.extra").rows == ()
+
+    for statement in (
         "CREATE VIEW other.view AS SELECT id FROM other.documents",
         "CREATE TRIGGER other.trig AFTER INSERT ON other.documents BEGIN "
         "SELECT 1; END",
-    ]
-    for statement in statements:
+    ):
         with pytest.raises(SQLError) as error:
             engine.execute(statement)
         assert error.value.code == "0A000", statement
+
+    engine.execute("DROP TABLE other.extra")
+    engine.execute("DETACH DATABASE other")
+
+    writable = MyceliumDB.open(other, dim=4)
+    try:
+        catalog = Catalog.from_store(writable)
+        assert catalog.table("documents").has_column("extra")
+        assert writable.get("a")[1]["name"] == "changed"
+        assert "b" not in writable
+        assert "c" in writable
+    finally:
+        writable.close()
 
 
 @pytest.mark.parametrize("schema", ["main", "temp", "local", "public", "sqlite_x"])
@@ -157,6 +176,16 @@ def test_attach_detach_errors_and_transaction(attached):
         attach(engine, other)
     assert error.value.code == "0A000"
     engine.execute("ROLLBACK")
+
+    attach(engine, other)
+    engine.execute("BEGIN")
+    with pytest.raises(SQLError) as error:
+        engine.execute(
+            "INSERT INTO other.documents (id, embedding) VALUES ('c', '[0,0,1,0]')"
+        )
+    assert error.value.code == "0A000"
+    engine.execute("ROLLBACK")
+    engine.execute("DETACH DATABASE other")
 
     with pytest.raises(SQLError) as error:
         engine.execute("ATTACH DATABASE ? AS other", [123])

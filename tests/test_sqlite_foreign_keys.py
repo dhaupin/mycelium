@@ -261,7 +261,7 @@ def test_unsupported_foreign_key_forms_fail_closed(tmp_path):
         cases = (
             "CREATE TABLE documents (id TEXT PRIMARY KEY, a TEXT, b TEXT, embedding BLOB, FOREIGN KEY (a, b) REFERENCES documents(id))",
             "CREATE TABLE documents (id TEXT PRIMARY KEY, parent TEXT REFERENCES documents(title), embedding BLOB, title TEXT)",
-            "CREATE TABLE documents (id TEXT PRIMARY KEY, parent TEXT REFERENCES documents(id) DEFERRABLE, embedding BLOB)",
+            "CREATE TABLE documents (id TEXT PRIMARY KEY, parent TEXT REFERENCES documents(id) INITIALLY DEFERRED, embedding BLOB)",
         )
         for sql in cases:
             with pytest.raises((SQLError, ValueError)):
@@ -280,6 +280,176 @@ def create_parent_child(engine, action="CASCADE"):
         "id TEXT PRIMARY KEY, parent TEXT REFERENCES parents(id) "
         f"ON DELETE {action}, name TEXT)"
     )
+
+
+def create_update_parent_child(engine, action="CASCADE", default=None):
+    engine.execute("CREATE TABLE parents (id TEXT PRIMARY KEY, name TEXT)")
+    default_sql = f" DEFAULT '{default}'" if default is not None else ""
+    engine.execute(
+        "CREATE TABLE children ("
+        "id TEXT PRIMARY KEY, "
+        f"parent TEXT{default_sql} REFERENCES parents(id) "
+        f"ON UPDATE {action}, name TEXT)"
+    )
+
+
+def test_on_update_cascade_updates_children(tmp_path):
+    db, engine = open_engine(tmp_path / "on-update-cascade.npz")
+    try:
+        create_update_parent_child(engine, action="CASCADE")
+        engine.execute("PRAGMA foreign_keys = ON")
+        engine.execute("INSERT INTO parents (id, name) VALUES ('p', 'P')")
+        engine.execute(
+            "INSERT INTO children (id, parent, name) VALUES ('c', 'p', 'C')"
+        )
+        assert engine.execute("UPDATE parents SET id = 'q' WHERE id = 'p'").tag == "UPDATE 1"
+        assert engine.execute("SELECT id FROM parents").rows == (("q",),)
+        assert engine.execute("SELECT parent FROM children").rows == (("q",),)
+        assert engine.execute("PRAGMA foreign_key_check").rows == ()
+    finally:
+        engine.close_transaction()
+        db.close()
+
+
+def test_on_update_set_null_and_set_default(tmp_path):
+    db, engine = open_engine(tmp_path / "on-update-set.npz")
+    try:
+        engine.execute("CREATE TABLE parents (id TEXT PRIMARY KEY, name TEXT)")
+        engine.execute(
+            "CREATE TABLE children ("
+            "id TEXT PRIMARY KEY, parent TEXT DEFAULT 'd' "
+            "REFERENCES parents(id) ON UPDATE SET DEFAULT, name TEXT)"
+        )
+        engine.execute("PRAGMA foreign_keys = ON")
+        engine.execute("INSERT INTO parents (id, name) VALUES ('p', 'P'), ('d', 'D')")
+        engine.execute(
+            "INSERT INTO children (id, parent, name) VALUES ('c', 'p', 'C')"
+        )
+        engine.execute("UPDATE parents SET id = 'q' WHERE id = 'p'")
+        assert engine.execute("SELECT parent FROM children").rows == (("d",),)
+
+        engine.execute(
+            "CREATE TABLE nullable_children ("
+            "id TEXT PRIMARY KEY, parent TEXT REFERENCES parents(id) "
+            "ON UPDATE SET NULL)"
+        )
+        engine.execute(
+            "INSERT INTO nullable_children (id, parent) VALUES ('n', 'd')"
+        )
+        engine.execute("UPDATE parents SET id = 'e' WHERE id = 'd'")
+        assert engine.execute("SELECT parent FROM nullable_children").rows == ((None,),)
+    finally:
+        engine.close_transaction()
+        db.close()
+
+
+def test_on_update_no_action_and_restrict_reject(tmp_path):
+    for action in ("NO ACTION", "RESTRICT"):
+        db, engine = open_engine(tmp_path / f"on-update-{action.replace(' ', '-')}.npz")
+        try:
+            create_update_parent_child(engine, action=action)
+            engine.execute("PRAGMA foreign_keys = ON")
+            engine.execute("INSERT INTO parents (id, name) VALUES ('p', 'P')")
+            engine.execute(
+                "INSERT INTO children (id, parent, name) VALUES ('c', 'p', 'C')"
+            )
+            with pytest.raises(SQLError) as error:
+                engine.execute("UPDATE parents SET id = 'q' WHERE id = 'p'")
+            assert error.value.code == "23503"
+            assert engine.execute("SELECT id FROM parents").rows == (("p",),)
+            assert engine.execute("SELECT parent FROM children").rows == (("p",),)
+        finally:
+            engine.close_transaction()
+            db.close()
+
+
+def test_primary_key_update_rejects_duplicate_and_works_without_children(tmp_path):
+    db, engine = open_engine(tmp_path / "on-update-key.npz")
+    try:
+        engine.execute("CREATE TABLE parents (id TEXT PRIMARY KEY, name TEXT)")
+        engine.execute("INSERT INTO parents (id, name) VALUES ('a', 'A'), ('b', 'B')")
+        with pytest.raises(SQLError) as error:
+            engine.execute("UPDATE parents SET id = 'b' WHERE id = 'a'")
+        assert error.value.code == "23505"
+        engine.execute("UPDATE parents SET id = 'c' WHERE id = 'a'")
+        assert engine.execute("SELECT id FROM parents ORDER BY id").rows == (
+            ("b",),
+            ("c",),
+        )
+    finally:
+        engine.close_transaction()
+        db.close()
+
+
+def test_deferred_foreign_key_checks_at_commit(tmp_path):
+    db, engine = open_engine(tmp_path / "deferred.npz")
+    try:
+        engine.execute("CREATE TABLE parents (id TEXT PRIMARY KEY, name TEXT)")
+        engine.execute(
+            "CREATE TABLE children ("
+            "id TEXT PRIMARY KEY, parent TEXT REFERENCES parents(id) "
+            "DEFERRABLE INITIALLY DEFERRED)"
+        )
+        engine.execute("PRAGMA foreign_keys = ON")
+        engine.execute("BEGIN")
+        engine.execute("INSERT INTO children (id, parent) VALUES ('c', 'p')")
+        engine.execute("INSERT INTO parents (id, name) VALUES ('p', 'P')")
+        assert engine.execute("COMMIT").tag == "COMMIT"
+        assert engine.execute("SELECT parent FROM children").rows == (("p",),)
+    finally:
+        engine.close_transaction()
+        db.close()
+
+
+def test_deferred_violation_rolls_back_and_immediate_rejects(tmp_path):
+    db, engine = open_engine(tmp_path / "deferred-fail.npz")
+    try:
+        engine.execute("CREATE TABLE parents (id TEXT PRIMARY KEY, name TEXT)")
+        engine.execute(
+            "CREATE TABLE children ("
+            "id TEXT PRIMARY KEY, parent TEXT REFERENCES parents(id) "
+            "DEFERRABLE INITIALLY DEFERRED)"
+        )
+        engine.execute("PRAGMA foreign_keys = ON")
+        engine.execute("BEGIN")
+        engine.execute("INSERT INTO children (id, parent) VALUES ('c', 'missing')")
+        with pytest.raises(SQLError) as error:
+            engine.execute("COMMIT")
+        assert error.value.code == "23503"
+        assert engine.execute("SELECT id FROM children").rows == ()
+
+        engine.execute(
+            "CREATE TABLE immediate_children ("
+            "id TEXT PRIMARY KEY, parent TEXT REFERENCES parents(id) "
+            "DEFERRABLE INITIALLY IMMEDIATE)"
+        )
+        engine.execute("BEGIN")
+        with pytest.raises(SQLError) as error:
+            engine.execute(
+                "INSERT INTO immediate_children (id, parent) VALUES ('c', 'missing')"
+            )
+        assert error.value.code == "23503"
+        engine.execute("ROLLBACK")
+    finally:
+        engine.close_transaction()
+        db.close()
+
+
+def test_literal_column_defaults_fill_omitted_columns(tmp_path):
+    db, engine = open_engine(tmp_path / "defaults.npz")
+    try:
+        engine.execute(
+            "CREATE TABLE defaults ("
+            "id TEXT PRIMARY KEY, status TEXT DEFAULT 'new', "
+            "score INTEGER DEFAULT 7, embedding BLOB)"
+        )
+        engine.execute("INSERT INTO defaults (id, embedding) VALUES ('a', '[1,0]')")
+        assert engine.execute("SELECT status, score FROM defaults").rows == (
+            ("new", 7),
+        )
+    finally:
+        engine.close_transaction()
+        db.close()
 
 
 def test_cross_table_foreign_key_insert_update_and_cascade(tmp_path):

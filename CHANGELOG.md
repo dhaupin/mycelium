@@ -9,6 +9,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **SQLite foreign-key and ATTACH semantics (SQ17-SQ19).** SQLite now applies
+  `ON UPDATE` actions when a parent primary key changes, stores literal column
+  defaults so `SET DEFAULT` assigns a real value, and honors `DEFERRABLE
+  INITIALLY DEFERRED` at `COMMIT` with rollback on violation. `ATTACH DATABASE`
+  now accepts DML and DDL through the schema prefix, persists attached schemas,
+  and rejects attached writes inside a transaction; attached views and triggers
+  still fail closed. Composite foreign keys remain a documented gap. Tests:
+  `tests/test_sqlite_foreign_keys.py`, `tests/test_sqlite_attach.py`. Docs:
+  `labs/PRD_SQLITE_PRAGMAS.md`, `docs/SQL.md`, ADR-61.
 - **Vectorized packed-codec batch paths (T204).** `PackedD4Codec`,
   `PackedE8Codec`, and `PackedResidualE8Codec` now encode and decode batches in
   chunks of 8192 instead of one vector at a time. The batch path is

@@ -1,9 +1,9 @@
 {
   "schema": "mycelium-releases@1",
   "local_version": "0.3.0",
-  "generated_at": "2026-12-16T06:10:49Z",
+  "generated_at": "2026-12-16T06:11:48Z",
   "registry_status": "live",
-  "registry_checked_at": "2026-12-16T06:10:49Z",
+  "registry_checked_at": "2026-12-16T06:11:48Z",
   "registries": [
     {
       "id": "npm",
@@ -334,6 +334,7 @@
       {
         "name": "Added",
         "notes": [
+          "SQLite foreign-key and ATTACH semantics (SQ17-SQ19). SQLite now applies ON UPDATE actions when a parent primary key changes, stores literal column defaults so SET DEFAULT assigns a real value, and honors DEFERRABLE INITIALLY DEFERRED at COMMIT with rollback on violation. ATTACH DATABASE now accepts DML and DDL through the schema prefix, persists attached schemas, and rejects attached writes inside a transaction; attached views and triggers still fail closed. Composite foreign keys remain a documented gap. Tests: tests/test_sqlite_foreign_keys.py, tests/test_sqlite_attach.py. Docs: labs/PRD_SQLITE_PRAGMAS.md, docs/SQL.md, ADR-61.",
           "Vectorized packed-codec batch paths (T204). PackedD4Codec, PackedE8Codec, and PackedResidualE8Codec now encode and decode batches in chunks of 8192 instead of one vector at a time. The batch path is byte-identical to the scalar path, including the E8 parity tie. Compact put_many of 5,000 64D vectors drops from 2.50 s to 0.105 s (23.8x), compact WAL replay from 0.306 s to 0.063 s (4.9x), D4-PQ index build from 0.897 s to 0.100 s, and E8-PQ index build from 1.408 s to 0.112 s. Receipt: labs/data/t204_codec_batch.json; report: labs/reports/T204_CODEC_BATCH.md.",
           "Batched WAL frame encoding (T205). put_many and put_many_code frames now build into one bytearray; None payloads use a shared prefix, and the internal record carries NumPy vectors and raw code bytes instead of Python float lists and base64 strings. The WAL format and bytes are unchanged. Encoding 5,000 x 64D put_many falls from 30.05 ms to 18.64 ms (1.61x), put_many_code from 15.00 ms to 3.47 ms (4.32x), and a plain put_many write from 92.0 ms to 40.8 ms (2.25x). Receipt: labs/data/t205_wal_batch.json; report: labs/reports/T205_WAL_BATCH.md.",
           "10M native-wheel sandbox probe (T206). A 4-core, 15.6 GB sandbox built 10M synthetic 64D vectors in eight compact key-hash shards with the published mycelium-db-native==0.3.0 wheel. Build wall was 420.6 s, the snapshot was 960.5 MB (96.05 B/vector), and search peaked at 2.3 GB RSS. Recall@10 was 0.9930 at p50 506.03 ms; --resume skipped all eight shards and preserved the build times. This is a synthetic sandbox probe, not the SIFT 10M gate. Receipts: labs/data/stream_10m_sandbox.json and labs/data/stream_10m_sandbox_resume.json; report: labs/reports/T206_NATIVE_10M_SANDBOX.md.",
