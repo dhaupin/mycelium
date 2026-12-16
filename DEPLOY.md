@@ -511,7 +511,9 @@ cargo publish -p mycelium-db
 ### Automated flow after the first publish
 
 Trigger the lane with a version tag (`v*`), or use `workflow_dispatch` with
-`mode: publish` (the default). `mode: verify-only` skips the publish jobs and
+`mode: publish` (the default), `mode: dry-run`, or `mode: verify-only`.
+`mode: dry-run` builds and checks every publish lane and uploads workflow
+artifacts without publishing. `mode: verify-only` skips the publish jobs and
 judges what is already served.
 
 | Job | What it does | Auth |
@@ -529,6 +531,11 @@ version would therefore be only a lane check, not a release. The bootstrap uploa
 untagged. The first tagged release established full npm/crates.io OIDC; the
 current release was the first to exercise the GitHub Release and post-publish
 verification jobs end to end.
+
+A `mode: dry-run` dispatch runs all four build lanes: the npm package gate and
+pack, the PyPI build and `twine check`, the four-OS native wheel build and
+install smoke, and `cargo package`. It uploads workflow artifacts only. Registry
+uploads, OIDC exchanges, the GitHub Release, and live verification are skipped.
 
 A non-tag `workflow_dispatch` in `mode: publish` is safe for an already-live
 version. It exercises the PyPI OIDC exchange and `skip-existing`; npm and

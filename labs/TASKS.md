@@ -9,6 +9,8 @@ conflicts, drops the `release.yml` tag trigger, ports the 1.8.1 release-job
 fixes, and fixes the PyPI/crates verifier setup. T216 extends `publish.yml`
 verify-only to recheck PyPI, native PyPI, and crates.io from the release
 artifacts and removes the dead tag-only `verify` job from `release.yml`.
+T217 adds `mode: dry-run` to `publish.yml` so all four lanes build and check
+without registry uploads, OIDC, `release`, or live verification.
 PR #107 merged at
 `16cedd8`, PR #112 at `6e4e330`, and PR #113 at `628de61`. The release lane
 lives in `.github/workflows/publish.yml`; repoint all four Trusted Publishers
@@ -472,6 +474,7 @@ future hypha work must not reuse the branch name.
 | T214 | Release-lane docs and site truth pass | done | `web/src/pages/Releases.jsx`, `experiments/web_marketing.py`, `DEPLOY.md`, `docs/PUBLISHING.md`, `README.md`, `labs/PRD_INDEX.md`, and `labs/PRD_REPO.md` now point at `.github/workflows/publish.yml`, describe the rendered `publish`/`publish-pypi`/`publish-pypi-native`/`publish-crates`/`release`/`verify` jobs and `mode: publish|verify-only` dispatch, and carry coreforge 1.8.0; release docs no longer claim `release.yml` publishes or attaches all four artifact sets |
 | T215 | Coreforge 1.8.1 and publish-lane readiness | done | `coreforge` moves to exact 1.8.1 in `package.json`, `package-lock.json`, and `.coreforge/stamp.json`; update conflicts resolved while keeping site docs shape and omitting colliding shell docs; `.github/workflows/release.yml` loses its `v*` tag trigger; `publish.yml` ports the 1.8.1 release-job fixes (find all artifacts, promote/assert a published release, wait for all publishers, upload native wheels); `publish-pypi`/`publish-crates` install Node + coreforge before the served-bytes proof; no tag or publish; report `labs/reports/T215_COREFORGE_181.md` |
 | T216 | Verify-only rechecks all registries | done | `.github/workflows/publish.yml` `verify` downloads the GitHub Release artifacts and runs `scripts/verify_release.py`, so `mode: verify-only` rechecks PyPI, native PyPI, crates.io, npm, and the GitHub Release; `.github/workflows/release.yml` drops the dead tag-only `verify` job; workflow tests added; no tag or publish; report `labs/reports/T216_VERIFY_ONLY_ALL_REGISTRIES.md` |
+| T217 | Dry-run mode for all publish lanes | done | `.github/workflows/publish.yml` adds `mode: dry-run`: npm package gate and pack, PyPI build and `twine check`, four-OS native build and install smoke, and `cargo package` run and upload workflow artifacts; registry uploads, OIDC, `release`, and `verify` are skipped; tests/docs updated; report `labs/reports/T217_DRY_RUN_LANE.md` |
 | T208 | 10M e8ivf Gaussian probe and probe forwarding | done | `search_shards()` now forwards `--nprobe`/`--candidates` to `ivf`/`e8ivf` stores instead of silently using index defaults; 10M synthetic 64D Gaussian, 8 shards, nlist 256, warm, 100 queries: nprobe 8/64/128/256 recall 0.353/0.880/0.975/0.993, p50 11.77/66.21/123.33/185.17 ms, QPS 25.10/10.55/6.60/4.67, RSS ~2.95 GB; nprobe 8 is not competitive; flat f32 remains 0.9930 at 192.77 ms; test `tests/test_stream_scale.py`; report `labs/reports/T208_10M_E8IVF_GAUSSIAN.md`; receipts `labs/data/stream_10m_e8ivf*.json` |
 | T207 | Exact flat index keeps float32 rows | done | `FlatIndex.add()` no longer casts float32 rows to float64; float32/float64 input keeps its dtype, other float kinds become float32, and non-float input stays float64; 2M x 64 synthetic, 50 queries, top-10, p50 100.360 ms -> 39.229 ms (2.558x), matrix 1,024,000,000 B -> 512,000,000 B, top-k ids agree; 10M synthetic rerun p50 506.03 -> 192.77 ms, p99 631.79 -> 304.52 ms, QPS 1.74 -> 3.94, RSS 2,305 -> 1,842 MB at the same 0.9930 recall; test `tests/test_auto_index.py`; harness `experiments/flat_dtype_bench.py`; report `labs/reports/T207_FLAT_F32.md`; receipts `labs/data/t207_flat_dtype.json`, `labs/data/stream_10m_flat_f32.json` |
 | SQ1 | SQLite L0 `SELECT` dialect and corpus pass | done | `SQLITE` dialect in `DIALECTS`; `?`/`?NNN` and named parameters, block comments, `LIMIT offset, count` and `LIMIT -1`, case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`, `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with `excluded.*`, and `RETURNING`; `python -m experiments.sql_corpus --dialect sqlite` passes 21/21; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`; report `labs/reports/SQ1_SQLITE_SELECT.md` |
@@ -3941,3 +3944,20 @@ SQ12 setters.
   `coreforge check --all` 38 gates (2 skipped), BIRTH-GATE 6 workflows parsed,
   `git diff --check` clean.
 - Report: `labs/reports/T216_VERIFY_ONLY_ALL_REGISTRIES.md`.
+
+## 2026-12-16 - T217: dry-run mode for all four publish lanes
+
+- `publish.yml` adds `mode: dry-run`. All four publisher jobs run their build
+  and validation steps: npm package gate and pack, PyPI build and `twine
+  check`, four-OS native wheel build and install smoke, and `cargo package`.
+  Workflow artifacts upload for inspection. Registry uploads, OIDC auth steps,
+  the `release` job, and the live `verify` job are skipped.
+- The npm lane also runs `npm run check:package` in every mode, and the PyPI
+  lane runs `twine check` after building.
+- Tests, `DEPLOY.md`, `docs/PUBLISHING.md`, and `AGENTS.md` describe the new
+  mode. No tag or publish was created.
+- Evidence: release-lane gate PASS, focused release tests 31 passed,
+  `check_docs.py` 231 files 0 missing/0 drift, `check_release.py` 0.3.0,
+  `coreforge check --all` 38 gates (2 skipped), BIRTH-GATE 6 workflows parsed,
+  local npm package gate and pack dry-run PASS, `git diff --check` clean.
+- Report: `labs/reports/T217_DRY_RUN_LANE.md`.

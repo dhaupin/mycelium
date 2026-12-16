@@ -197,6 +197,24 @@ def test_verify_only_rechecks_all_registries():
     assert "--crate-dist" in verify_job
 
 
+def test_publish_workflow_has_dry_run_mode():
+    workflow = (ROOT / ".github" / "workflows" / "publish.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "options: ['publish', 'dry-run', 'verify-only']" in workflow
+    assert "npm run check:package" in workflow
+    assert "if: inputs.mode != 'dry-run'" in workflow
+    assert "if: inputs.mode == 'dry-run' || steps.probe.outputs.skip != 'true'" in workflow
+    assert "python3 -m twine check dist/*" in workflow
+    assert "smoke install the wheel" in workflow
+
+    release_job = workflow.split("  release:\n", 1)[1].split("  verify:\n", 1)[0]
+    assert "if: inputs.mode != 'verify-only' && inputs.mode != 'dry-run'" in release_job
+
+    verify_job = workflow.split("  verify:\n", 1)[1]
+    assert "inputs.mode != 'dry-run'" in verify_job
+
+
 def test_manual_release_workflow_has_no_tag_only_verify_job():
     workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(
         encoding="utf-8"

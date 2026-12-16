@@ -1323,6 +1323,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   native PyPI, crates.io, npm, and the GitHub Release. The dead tag-only
   `verify` job is removed from `release.yml`. Report:
   `labs/reports/T216_VERIFY_ONLY_ALL_REGISTRIES.md`.
+- T217: `publish.yml` has a `mode: dry-run` dispatch that builds and checks
+  npm, PyPI, native PyPI, and crates.io without publishing. It uploads workflow
+  artifacts only and skips registry uploads, OIDC, the release job, and live
+  verification. Report: `labs/reports/T217_DRY_RUN_LANE.md`.
 - T178: SQL transactions are real on pgwire. Each `PgConnection` forks a
   connection-local `Engine`; `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`,
   `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes, and `COMMIT`

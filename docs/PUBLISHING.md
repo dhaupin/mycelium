@@ -308,6 +308,11 @@ python -m venv /tmp/native-clean
 - The current release is tagged and verified; the next product gate is the
   durable-host 24-hour soak. Do not tag the next version until
   `python scripts/check_published.py` is green.
+- A `mode: dry-run` dispatch builds and checks all four lanes without
+  publishing: npm package gate and pack, PyPI build and `twine check`, four-OS
+  native wheel build and install smoke, and `cargo package`. Workflow
+  artifacts upload for inspection; registry uploads, OIDC, the GitHub Release,
+  and live verification are skipped.
 - A non-tag `workflow_dispatch` in `mode: publish` is safe for an already-live
   version: PyPI uses `skip-existing`, and npm/crates.io skip at their version
   checks. It verifies the PyPI OIDC exchange but not npm/crates.io OIDC; those

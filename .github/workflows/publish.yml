@@ -53,17 +53,21 @@ name: publish
 # reviewers, a wait timer) attaches and every cut records a deployment. The
 # shell does not ship one: a stamped site has no environment configured, and
 # the default should stay light. Add it in your own tree if you want the gate.
+#
+# dry-run dispatch mode: no registry upload or OIDC exchange. Every publish
+# lane builds and checks its artifacts and uploads them only as workflow
+# artifacts. release and verify are skipped.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
     inputs:
       mode:
-        description: 'publish = registry cut | verify-only = re-run the trust ladder against what is already served'
+        description: 'publish = registry cut | dry-run = build and check every lane without publishing | verify-only = re-run the trust ladder against what is already served'
         required: false
         default: 'publish'
         type: choice
-        options: ['publish', 'verify-only']
+        options: ['publish', 'dry-run', 'verify-only']
 
 # One publish per ref, serialized and never cancelled: a release run that dies
 # halfway leaves a tag with no release object, and the verify leg would then
@@ -122,10 +126,14 @@ jobs:
           if [ -f package-lock.json ]; then npm ci --no-fund --no-audit
           else npm install --no-fund --no-audit; fi
 
+      - name: package gate
+        run: npm run check:package
+
       - name: what will ship (a files mistake is cheaper to catch here)
         run: npm pack --dry-run
 
-      - name: npm publish (OIDC - no token secret; skip if the registry already has this version)
+      - if: inputs.mode != 'dry-run'
+        name: npm publish (OIDC - no token secret; skip if the registry already has this version)
         run: |
           LOCAL=$(node -p "require('./package.json').version")
           NAME=$(node -p "require('./package.json').name")
@@ -141,7 +149,7 @@ jobs:
       # seven-minute CDN lag). Same job, same npm, same tree as the publish,
       # so these are the bytes npm received; the verify leg's --asset check
       # still proves them against the registry's integrity.
-      - name: pack the tarball the registry received
+      - name: pack the tarball for the Release
         run: mkdir -p "$RUNNER_TEMP/ship" && npm pack --pack-destination "$RUNNER_TEMP/ship"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -188,14 +196,15 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - if: steps.probe.outputs.skip != 'true'
+      - if: inputs.mode == 'dry-run' || steps.probe.outputs.skip != 'true'
         name: what will ship (a files mistake is cheaper to catch here)
         run: |
-          python3 -m pip install --upgrade build
+          python3 -m pip install --upgrade build twine
           python3 -m build
+          python3 -m twine check dist/*
           ls -l dist/
 
-      - if: steps.probe.outputs.skip != 'true'
+      - if: inputs.mode != 'dry-run' && steps.probe.outputs.skip != 'true'
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
           packages-dir: dist/
@@ -208,16 +217,16 @@ jobs:
           if-no-files-found: warn
           retention-days: 1
 
-      - if: steps.probe.outputs.skip != 'true'
+      - if: inputs.mode != 'dry-run' && steps.probe.outputs.skip != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
 
-      - if: steps.probe.outputs.skip != 'true'
+      - if: inputs.mode != 'dry-run' && steps.probe.outputs.skip != 'true'
         name: install the verifier
         run: npm ci --no-fund --no-audit --ignore-scripts
 
-      - if: steps.probe.outputs.skip != 'true'
+      - if: inputs.mode != 'dry-run' && steps.probe.outputs.skip != 'true'
         name: prove the served bytes are the bytes this build made
         env:
           VERIFY_RELEASE_ATTEMPTS: '40'
@@ -247,12 +256,16 @@ jobs:
             command: build
             args: --release --out dist --manifest-path crates/mycelium-core/Cargo.toml
             manylinux: auto
-        - name: publish the wheels (skip a version that is already served)
+        - name: smoke install the wheel
+          run: python -m pip install --find-links dist mycelium-db-native
+        - if: inputs.mode != 'dry-run'
+          name: publish the wheels (skip a version that is already served)
           uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
           with:
             packages-dir: dist
             skip-existing: true
-        - name: prove the version is served
+        - if: inputs.mode != 'dry-run'
+          name: prove the version is served
           run: |
             set -e
             V=$(python3 -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
@@ -304,15 +317,15 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - if: steps.probe.outputs.skip != 'true'
+      - if: inputs.mode == 'dry-run' || steps.probe.outputs.skip != 'true'
         name: package the crate this build produced
         run: cargo package -p mycelium-db
 
-      - if: steps.probe.outputs.skip != 'true'
+      - if: inputs.mode != 'dry-run' && steps.probe.outputs.skip != 'true'
         id: auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1
 
-      - if: steps.probe.outputs.skip != 'true'
+      - if: inputs.mode != 'dry-run' && steps.probe.outputs.skip != 'true'
         name: publish
         run: cargo publish -p mycelium-db
         env:
@@ -325,16 +338,16 @@ jobs:
           if-no-files-found: warn
           retention-days: 1
 
-      - if: steps.probe.outputs.skip != 'true'
+      - if: inputs.mode != 'dry-run' && steps.probe.outputs.skip != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
 
-      - if: steps.probe.outputs.skip != 'true'
+      - if: inputs.mode != 'dry-run' && steps.probe.outputs.skip != 'true'
         name: install the verifier
         run: npm ci --no-fund --no-audit --ignore-scripts
 
-      - if: steps.probe.outputs.skip != 'true'
+      - if: inputs.mode != 'dry-run' && steps.probe.outputs.skip != 'true'
         name: prove the served bytes are the bytes this build made
         env:
           VERIFY_RELEASE_ATTEMPTS: '40'
@@ -344,6 +357,7 @@ jobs:
             --name "${{ steps.probe.outputs.name }}" --version "${{ steps.probe.outputs.version }}"
   release:
     needs: [publish, publish-pypi, publish-pypi-native, publish-crates]
+    if: inputs.mode != 'verify-only' && inputs.mode != 'dry-run'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -411,6 +425,7 @@ jobs:
     needs: [publish, release]
     if: >-
       always() &&
+      inputs.mode != 'dry-run' &&
       (needs.publish.result == 'success' ||
        (needs.publish.result == 'skipped' && inputs.mode == 'verify-only'))
     runs-on: ubuntu-latest
