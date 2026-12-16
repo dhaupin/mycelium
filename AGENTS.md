@@ -1534,6 +1534,15 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/reports/T206_NATIVE_10M_SANDBOX.md`; receipts:
   `labs/data/stream_10m_sandbox.json`,
   `labs/data/stream_10m_sandbox_resume.json`; merged at `1f2977f` (#106).
+- T207: `FlatIndex` keeps float32 rows instead of casting them to float64. A
+  compact float32 store no longer builds a second float64 matrix for exact
+  search, and the native f32 kernel is used. 2M x 64 synthetic, 50 queries,
+  top-10: p50 100.360 -> 39.229 ms (2.558x), matrix 1,024,000,000 ->
+  512,000,000 B, identical top-k. The 10M T206 rerun measured p50 506.03 ->
+  192.77 ms, p99 631.79 -> 304.52 ms, 1.74 -> 3.94 QPS, and 2,305 -> 1,842 MB
+  search RSS at the same 0.9930 recall. Report:
+  `labs/reports/T207_FLAT_F32.md`; receipts: `labs/data/t207_flat_dtype.json`,
+  `labs/data/stream_10m_flat_f32.json`.
 - AC9: adapters and connectors are engine-level peers of `/srv`, not SQL
   submodules. `mycelium_ext/adapters/` owns the generic `Adapter` contract and
   registry; `adapters/sql/` owns PostgreSQL, MySQL, and SQLite dialect

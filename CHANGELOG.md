@@ -273,6 +273,19 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Exact flat search keeps float32 rows (T207).** `FlatIndex.add()` no longer
+  casts float32 rows to float64. A compact float32 store used to decode to
+  float32 and then build a second float64 matrix for exact search, doubling the
+  matrix and selecting the slower native f64 scan. Float32 and float64 input
+  now keep their dtype; integer and other non-float input still becomes
+  float64. On 2M x 64 synthetic rows, 50 queries, top-10, p50 falls from
+  100.360 ms to 39.229 ms (2.558x), the matrix halves from 1,024,000,000 B to
+  512,000,000 B, and the top-k ids agree. A 10M synthetic rerun of the T206
+  harness measured p50 192.77 ms (was 506.03 ms), p99 304.52 ms (was 631.79 ms),
+  3.94 QPS (was 1.74), and 1,842 MB search RSS (was 2,305 MB) at the same
+  0.9930 recall. Receipts: `labs/data/t207_flat_dtype.json`,
+  `labs/data/stream_10m_flat_f32.json`; report:
+  `labs/reports/T207_FLAT_F32.md`.
 - **Separate the core and extension packages (AC13).** `mycelium/` is now the
   core DB, store, codec, and engine package. `mycelium_ext/` owns `adapters/`,
   `connectors/`, `srv/`, the shared validation helpers, the JSON HTTP server,

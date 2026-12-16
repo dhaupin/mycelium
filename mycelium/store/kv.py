@@ -126,14 +126,18 @@ class FlatIndex:
         return len(self._vectors)
 
     def add(self, vectors, payloads=None) -> "FlatIndex":
-        array = np.asarray(vectors, dtype=float)
+        array = np.asarray(vectors)
         if array.ndim != 2 or array.shape[1] != self.dim:
             raise ValueError(f"FlatIndex expects an (N, {self.dim}) array")
+        if array.dtype.kind != "f":
+            array = array.astype(np.float64)
+        elif array.dtype not in (np.float32, np.float64):
+            array = array.astype(np.float32)
         if payloads is None:
             payloads = [None] * len(array)
         if len(payloads) != len(array):
             raise ValueError("payloads must match the number of vectors")
-        self._vectors.extend(np.asarray(vector, dtype=float) for vector in array)
+        self._vectors.extend(np.asarray(vector, dtype=array.dtype) for vector in array)
         self._payloads.extend(payloads)
         self._matrix = None
         return self
