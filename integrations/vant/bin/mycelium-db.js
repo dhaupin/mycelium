@@ -39,6 +39,7 @@
  *   mycelium-db verify FILE [--json]
  *   mycelium-db inspect-shards DIR [--json]
  *   mycelium-db doctor [--url URL] [--token TOKEN] [--json]
+ *   mycelium-db --version
  *
  * Exit codes: 0 ok, 2 usage/validation, 3 missing/not found,
  * 5 integrity/verification failure.
@@ -52,6 +53,7 @@ const { MyceliumSnapshot, writableCodec } = require('../lib/mycelium-snapshot');
 const { ShardedSnapshot } = require('../lib/sharded-snapshot');
 const { compileWhere, deepEqual } = require('../lib/payload-filter');
 const { PayloadIndex, candidateKeys } = require('../lib/payload-index');
+const { version: PACKAGE_VERSION } = require('../../../package.json');
 
 const EXIT_OK = 0;
 const EXIT_USAGE = 2;
@@ -92,7 +94,8 @@ const USAGE = `usage:
       [--expected-vector JSON] [--json]
   mycelium-db verify FILE [--json]
   mycelium-db inspect-shards DIR [--json]
-  mycelium-db doctor [--url URL] [--token TOKEN] [--collection NAME] [--json]`;
+  mycelium-db doctor [--url URL] [--token TOKEN] [--collection NAME] [--json]
+  mycelium-db --version`;
 
 class CliError extends Error {
     constructor(exitCode, message) {
@@ -109,6 +112,7 @@ function parseArgs(argv) {
     const options = {
         json: false,
         help: false,
+        version: false,
         vector: undefined,
         k: undefined,
         where: undefined,
@@ -140,6 +144,8 @@ function parseArgs(argv) {
             options.json = true;
         } else if (arg === '--help' || arg === '-h') {
             options.help = true;
+        } else if (arg === '--version') {
+            options.version = true;
         } else if (arg === '--reverse' || arg === '--vectors' || arg === '--create') {
             options[arg.slice(2)] = true;
         } else if (
@@ -1864,6 +1870,10 @@ async function run(argv, io = process) {
     }
     if (options.help) {
         io.stdout.write(`${USAGE}\n`);
+        return EXIT_OK;
+    }
+    if (options.version) {
+        io.stdout.write(`${PACKAGE_VERSION}\n`);
         return EXIT_OK;
     }
 

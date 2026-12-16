@@ -437,20 +437,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: '22' }
       - run: npm ci --no-fund --no-audit
-      - name: the post-publish trust ladder (npm + GH release)
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-        run: |
-          set -e
-          V="$(node -p "require('./package.json').version")"
-          NAME=$(node -p "require('./package.json').name")
-          # This is a SITE, not a library: the tarball legitimately carries the
-          # built site halves. An adopter narrows --allow to its own shape; the
-          # family defaults still refuse source maps, .env*, and node_modules.
-          ALLOW="web/,docs/,.github/"
-          npx --no-install coreforge verify-release --npm --version "$V" --allow "$ALLOW"
-          npx --no-install coreforge verify-release --gh --tag "v$V" --asset "$NAME-$V.tgz"
       - name: download the release artifacts for registry checks
         env:
           GH_TOKEN: ${{ github.token }}
@@ -468,7 +454,7 @@ jobs:
             --pattern "mycelium-db-$V.tgz" --clobber
           gh release download "v$V" --repo "$GITHUB_REPOSITORY" --dir "$ASSETS/crate" \
             --pattern "mycelium-db-$V.crate" --clobber
-      - name: recheck PyPI, native PyPI, and crates.io
+      - name: recheck PyPI, native PyPI, npm, and crates.io
         run: |
           set -e
           V="$(node -p "require('./package.json').version")"
@@ -478,3 +464,17 @@ jobs:
             --npm-dist "$RUNNER_TEMP/release-assets/npm" \
             --crate-dist "$RUNNER_TEMP/release-assets/crate" \
             --wait 300 --interval 10
+      - name: the post-publish trust ladder (npm + GH release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -e
+          V="$(node -p "require('./package.json').version")"
+          NAME=$(node -p "require('./package.json').name")
+          # This is a SITE, not a library: the tarball legitimately carries the
+          # built site halves. An adopter narrows --allow to its own shape; the
+          # family defaults still refuse source maps, .env*, and node_modules.
+          ALLOW="web/,docs/,.github/"
+          npx --no-install coreforge verify-release --npm --version "$V" --allow "$ALLOW"
+          npx --no-install coreforge verify-release --gh --tag "v$V" --asset "$NAME-$V.tgz"

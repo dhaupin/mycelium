@@ -321,6 +321,13 @@ test('--help exits 0 and prints usage', () => {
   assert.match(stdout, /inspect-shards DIR/);
 });
 
+test('--version exits 0 and prints the package version', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const { status, stdout } = runCli('--version');
+  assert.equal(status, 0);
+  assert.equal(stdout.trim(), pkg.version);
+});
+
 test('scan --json returns key-ordered pages for a single snapshot', () => {
   const expected = [...fixture.single.keys].sort();
   const { status, body } = runJson('scan', singlePath, '--limit', '3');

@@ -195,6 +195,9 @@ def test_verify_only_rechecks_all_registries():
     assert "--native-dist" in verify_job
     assert "--npm-dist" in verify_job
     assert "--crate-dist" in verify_job
+    assert verify_job.index("scripts/verify_release.py") < verify_job.index(
+        "coreforge verify-release --npm"
+    )
 
 
 def test_publish_workflow_has_dry_run_mode():
