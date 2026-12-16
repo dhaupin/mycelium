@@ -58,5 +58,19 @@ git diff --check
 clean
 ```
 
-The dry-run mode is wired into the workflow. The GitHub Actions dispatch and
-its result are recorded after the branch is pushed.
+## Workflow run
+
+Dispatched `publish.yml` with `mode: dry-run` on the branch:
+https://github.com/dhaupin/mycelium/actions/runs/49769830693
+
+- Run completed with conclusion `success`.
+- `publish`, `publish-pypi`, `publish-pypi-native` (all four OS targets), and
+  `publish-crates` completed `success`.
+- npm publish, PyPI publish, every native wheel publish, crate auth and
+  publish, and every served-bytes proof step were skipped.
+- `release` and `verify` were skipped.
+- Seven workflow artifacts uploaded: npm tarball, Python dist, four native
+  wheels, and crate.
+
+Coreforge issue #234 tracks adding the same mode to the shared publish lane:
+https://github.com/dhaupin/coreforge/issues/234

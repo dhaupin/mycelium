@@ -1326,7 +1326,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - T217: `publish.yml` has a `mode: dry-run` dispatch that builds and checks
   npm, PyPI, native PyPI, and crates.io without publishing. It uploads workflow
   artifacts only and skips registry uploads, OIDC, the release job, and live
-  verification. Report: `labs/reports/T217_DRY_RUN_LANE.md`.
+  verification. Coreforge issue #234 tracks upstream support. Report:
+  `labs/reports/T217_DRY_RUN_LANE.md`.
 - T178: SQL transactions are real on pgwire. Each `PgConnection` forks a
   connection-local `Engine`; `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`,
   `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes, and `COMMIT`
