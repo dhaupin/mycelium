@@ -272,9 +272,10 @@ At 256 x 64D: E8 uses 93 bytes/code (0.026 MB), D4 uses 48 bytes/code
 
 ### Append delta (T27)
 
-`MyceliumSnapshot.append(file, items)` writes a `MYCD1` journal beside the base
+`MyceliumSnapshot.append(file, items)` writes a `MYCD3` journal beside the base
 snapshot, fsyncs it, and updates memory. `load()` applies the delta automatically
-and `save()` compacts it back into a full `MYCS3`.
+and `save()` compacts it back into a full `MYCS3`. T27 first shipped the `MYCD1`
+journal; T28 added CRC32 and T29 added tombstones.
 
 ```bash
 node integrations/vant/demo/delta-write.js

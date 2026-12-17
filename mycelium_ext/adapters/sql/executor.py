@@ -1,14 +1,15 @@
-"""SQL execution over a Mycelium collection.
+"""SQL execution over a Mycelium database and catalog.
 
 The read path supports SELECT with payload predicates, vector ordering,
 LIMIT/OFFSET, aggregates, GROUP BY/HAVING, joins, derived tables, CTEs
 (including bounded WITH RECURSIVE), UNION/INTERSECT/EXCEPT set operations,
-window functions, and scalar/IN/EXISTS subqueries. The write path covers
-INSERT ... SELECT, INSERT/UPDATE/DELETE with RETURNING and dialect upserts, DDL
-for tables, indexes, read-only views, and triggers, ALTER/TRUNCATE,
-transactions and savepoints, SQLite PRAGMA settings, and SQLite
-ATTACH/DETACH of another Mycelium snapshot. LATERAL is rejected with a clear
-error rather than approximated.
+window functions, and scalar/IN/EXISTS subqueries. Single-column equality and
+USING joins use hash buckets; other joins use nested loops. The write path
+covers INSERT ... SELECT, INSERT/UPDATE/DELETE with RETURNING and dialect
+upserts, DDL for tables, indexes, read-only views, and triggers,
+ALTER/TRUNCATE, transactions and savepoints, SQLite PRAGMA settings, and
+SQLite ATTACH/DETACH of another Mycelium snapshot. LATERAL is rejected with a
+clear error rather than approximated.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ import os
 import re
 import time
 from dataclasses import dataclass, fields, replace
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP, localcontext
 from pathlib import Path
 
 import numpy as np
@@ -314,11 +315,32 @@ def _iter_windows(expression):
             yield from _iter_windows(expression.otherwise)
 
 
+def _mentions_column(node, name: str) -> bool:
+    if node is None or isinstance(node, (Literal, Param, VariableRef, Star)):
+        return False
+    if isinstance(node, ColumnRef):
+        return node.name.rsplit(".", 1)[-1].lower() == name
+    if isinstance(node, (list, tuple)):
+        return any(_mentions_column(item, name) for item in node)
+    if hasattr(node, "__dataclass_fields__"):
+        return any(
+            _mentions_column(getattr(node, field.name), name)
+            for field in fields(node)
+        )
+    return False
+
+
 def _value_key(value):
     if isinstance(value, np.ndarray):
         return ("ndarray", value.dtype.str, value.shape, value.tobytes())
     if isinstance(value, (dict, list)):
-        return json.dumps(value, sort_keys=True)
+        try:
+            return json.dumps(value, sort_keys=True)
+        except RecursionError:
+            try:
+                return (type(value).__name__, repr(value))
+            except RecursionError:
+                return ("recursive", type(value).__name__)
     if isinstance(value, (int, float)):
         return ("number", value)
     try:
@@ -699,27 +721,37 @@ def _coerce(
     )
 
 
-def _sql_round(value, digits: int = 0):
+def _sql_round(value, digits: int = 0, dialect: str = "postgres"):
+    if not math.isfinite(value):
+        return float(value)
+    if dialect == "sqlite" and digits < 0:
+        return float(value)
+    number = Decimal(str(value))
     quantum = Decimal(1).scaleb(-digits)
-    return float(Decimal(str(value)).quantize(quantum, rounding=ROUND_HALF_UP))
+    precision = max(28, number.adjusted() + abs(digits) + 2)
+    with localcontext() as context:
+        context.prec = precision
+        return float(number.quantize(quantum, rounding=ROUND_HALF_UP))
 
 
 def _sql_substr(value, start: int, length=None, dialect: str = "postgres"):
     text = str(value)
     if length is not None and length < 0:
-        raise SQLError("negative substring length not allowed", "22011")
-    if dialect == "mysql" and start <= 0:
+        if dialect == "postgres":
+            raise SQLError("negative substring length not allowed", "22011")
+        return ""
+    if dialect == "mysql" and start == 0:
         return ""
     if dialect == "postgres" and start < 0:
-        return ""
-    if start == 0:
-        if length is None:
-            return text
-        return text[: max(length - 1, 0)]
+        return text if length is None else ""
     if start < 0:
         start = len(text) + start + 1
         if start < 1:
             return ""
+    if start == 0:
+        if length is None:
+            return text
+        return text[: max(length - 1, 0)]
     begin = start - 1
     if length is None:
         return text[begin:]
@@ -749,7 +781,7 @@ def _json_load(value):
     if isinstance(value, str):
         try:
             return json.loads(value)
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, RecursionError):
             return None
     if isinstance(value, (dict, list)):
         return value
@@ -809,7 +841,10 @@ def _json_type(value) -> str:
 
 
 def _json_text(value) -> str:
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    try:
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    except RecursionError:
+        raise SQLError("JSON value is too deeply nested", "22023") from None
 
 
 def _distance(left, right, metric: str) -> float:
@@ -850,6 +885,28 @@ def _like(
         pattern = pattern.translate(_ASCII_LOWER)
         if escape is not None:
             escape = escape.translate(_ASCII_LOWER)
+    if escape is not None and escape not in pattern:
+        escape = None
+    if escape is None and "_" not in pattern:
+        if "%" not in pattern:
+            return value == pattern
+        parts = pattern.split("%")
+        position = 0
+        for index, part in enumerate(parts):
+            if not part:
+                continue
+            if index == 0:
+                if not value.startswith(part):
+                    return False
+                position = len(part)
+            elif index == len(parts) - 1:
+                return value.endswith(part) and len(value) - len(part) >= position
+            else:
+                found = value.find(part, position)
+                if found < 0:
+                    return False
+                position = found + len(part)
+        return True
     if escape is None:
         value_index = pattern_index = 0
         wildcard = -1
@@ -3609,6 +3666,7 @@ class Engine:
                     alias,
                     db,
                     qualify=self._needs_qualified(statement),
+                    include_vectors=self._select_needs_vector(statement, table),
                 )
         elif from_item is not None:
             fast_join_count = self._fast_join_count(
@@ -4595,8 +4653,8 @@ class Engine:
                 )
 
     def _value_key(self, value):
-        if self.dialect.name == "mysql" and isinstance(value, str):
-            return ("str", value.casefold())
+        if isinstance(value, str):
+            return ("str", self.adapter.collation_key(value))
         return _value_key(value)
 
     def _average_result(self, total, count, exact):
@@ -4690,10 +4748,7 @@ class Engine:
             return (null_rank, 0, 0)
         if isinstance(value, (int, float, bool)):
             return (0, 1, value)
-        text = str(value)
-        if self.dialect.name == "mysql":
-            text = text.casefold()
-        return (0, 2, text)
+        return (0, 2, self.adapter.collation_key(str(value)))
 
     def _ordered_groups(self, groups, order, params, statement, sources=None) -> list:
         for item in reversed(order):
@@ -5171,6 +5226,30 @@ class Engine:
                 return True
         return False
 
+    def _select_needs_vector(self, statement: SelectStatement, table: Table) -> bool:
+        if table.vector is None:
+            return False
+        name = table.vector.lower()
+        for item in statement.items:
+            if isinstance(item.expression, Star):
+                return True
+            if _mentions_column(item.expression, name):
+                return True
+        if _mentions_column(statement.where, name):
+            return True
+        if _mentions_column(statement.having, name):
+            return True
+        for expression in statement.group_by:
+            if _mentions_column(expression, name):
+                return True
+        for expression in statement.distinct_on:
+            if _mentions_column(expression, name):
+                return True
+        for item in statement.order:
+            if _mentions_column(item.expression, name):
+                return True
+        return False
+
     def _scan_rows(
         self,
         table: Table,
@@ -5179,6 +5258,7 @@ class Engine:
         alias: str,
         db,
         qualify: bool = True,
+        include_vectors: bool = True,
     ) -> list[dict]:
         if scan_all or plan.limit is None:
             wanted = None
@@ -5205,7 +5285,7 @@ class Engine:
                 where=plan.where,
                 limit=page_limit,
                 after=after,
-                include_vectors=True,
+                include_vectors=include_vectors,
             )
             for item in page.items:
                 if not self._table_key_visible(table, item.key):
@@ -6161,7 +6241,7 @@ class Engine:
                     left,
                     right,
                 )
-            if expression.op == "LIKE":
+            if expression.op in ("LIKE", "ILIKE"):
                 if left is None or right is None:
                     return None
                 escape = (
@@ -6169,25 +6249,14 @@ class Engine:
                     if expression.escape is not None
                     else self.dialect.like_default_escape
                 )
+                if self.dialect.name == "mysql":
+                    left = self.adapter.like_collation_key(str(left))
+                    right = self.adapter.like_collation_key(str(right))
                 return _like(
                     left,
                     right,
-                    self.dialect.like_case_insensitive,
-                    escape,
-                    self.dialect.like_trailing_escape_error,
-                )
-            if expression.op == "ILIKE":
-                if left is None or right is None:
-                    return None
-                escape = (
-                    self._eval(expression.escape, row, params, aliases, group_rows)
-                    if expression.escape is not None
-                    else self.dialect.like_default_escape
-                )
-                return _like(
-                    left,
-                    right,
-                    True,
+                    expression.op == "ILIKE"
+                    or self.dialect.like_case_insensitive,
                     escape,
                     self.dialect.like_trailing_escape_error,
                 )
@@ -6381,18 +6450,26 @@ class Engine:
         if name in ("ceil", "ceiling") and len(args) == 1:
             if args[0] is None:
                 return None
-            value = math.ceil(self.adapter.numeric_operand(args[0]))
+            number = self.adapter.numeric_operand(args[0])
+            if not math.isfinite(number):
+                return float(number)
+            value = math.ceil(number)
             return value if self.dialect.name == "mysql" else float(value)
         if name == "floor" and len(args) == 1:
             if args[0] is None:
                 return None
-            value = math.floor(self.adapter.numeric_operand(args[0]))
+            number = self.adapter.numeric_operand(args[0])
+            if not math.isfinite(number):
+                return float(number)
+            value = math.floor(number)
             return value if self.dialect.name == "mysql" else float(value)
         if name == "round" and len(args) in (1, 2):
             if args[0] is None:
                 return None
             digits = int(args[1]) if len(args) == 2 and args[1] is not None else 0
-            return _sql_round(self.adapter.numeric_operand(args[0]), digits)
+            return _sql_round(
+                self.adapter.numeric_operand(args[0]), digits, self.dialect.name
+            )
         if name == "sqrt" and len(args) == 1:
             if args[0] is None:
                 return None
@@ -6407,11 +6484,14 @@ class Engine:
         if name in ("power", "pow") and len(args) == 2:
             if args[0] is None or args[1] is None:
                 return None
+            left = self.adapter.numeric_operand(args[0])
+            right = self.adapter.numeric_operand(args[1])
             try:
-                return math.pow(
-                    self.adapter.numeric_operand(args[0]),
-                    self.adapter.numeric_operand(args[1]),
-                )
+                return math.pow(left, right)
+            except OverflowError:
+                if self.dialect.name == "mysql":
+                    raise SQLError("DOUBLE value is out of range", "22003") from None
+                return math.inf if left >= 0 else -math.inf
             except ValueError:
                 raise SQLError("invalid argument for power", "2201F") from None
         if name == "mod" and len(args) == 2:
@@ -6422,6 +6502,10 @@ class Engine:
             if right == 0:
                 if self.dialect.name == "postgres":
                     raise SQLError("division by zero", "22012")
+                return None
+            if not math.isfinite(left) or not math.isfinite(right):
+                if self.dialect.name == "postgres":
+                    return math.nan
                 return None
             value = math.fmod(left, right)
             if isinstance(left, int) and isinstance(right, int):

@@ -2,7 +2,7 @@
  * Portable Mycelium snapshot reader for Node.
  *
  * Reads `MYCS1`/`MYCS2`/`MYCS3`/`MYCS4` snapshots and writes checksummed
- * `MYCS3` snapshots. Node decodes the packed E8 base/residual, searches,
+ * `MYCS3` snapshots. Node decodes the packed D4/E8 codecs, searches,
  * appends vectors, and saves without a Python process or a sidecar.
  */
 

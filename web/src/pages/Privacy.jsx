@@ -39,7 +39,7 @@ export default function Privacy() {
           GA4 may collect the page URL or path, referrer, approximate location derived from IP
           address, browser and device type, operating system, language, interaction events, and a
           pseudonymous client identifier. Google may receive that data and may process IP addresses
-          for coarse location and security. Zaraz and GA4 may set first-party cookies such as
+          for coarse location and security. Zaraz and GA4 may set first-party cookies such as{' '}
           <code>_ga</code> and <code>_ga_&lt;container&gt;</code>; their lifetimes depend on the
           GA4 property and are typically up to two years. Cloudflare may also set security cookies
           such as <code>__cf_bm</code> when it applies bot protection.

@@ -1,5 +1,11 @@
 # T138: automatic index profile
 
+> **Update 2026-12-16:** T166 later changes the auto profile for new large
+> collections to about one list per 4,096 vectors, capped at 256, and probes
+> about 9% with a floor of four. At 1M that is `nlist=244, nprobe=23`. T141,
+> T144, and T189 later reduce storage and build peak. The 32-list profile and
+> memory target below are the T138 snapshot.
+
 ## Goal
 
 Make the good 1M path the default instead of an expert-only setting.

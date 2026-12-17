@@ -94,5 +94,20 @@
     "ratified": false,
     "id": "row-0004",
     "ts": 1797457178712
+  },
+  {
+    "type": "wave",
+    "agent": "local-agent",
+    "commit": "uncommitted",
+    "artifacts": [
+      "lanes-theme-dark/desktop-1280/current.png",
+      "lanes-theme-dark/mobile-390/current.png",
+      "lanes-theme-light/desktop-1280/current.png",
+      "lanes-theme-light/mobile-390/current.png"
+    ],
+    "note": "visual baseline refresh for Lanes copy change (recorded decision)",
+    "ratified": false,
+    "id": "row-0005",
+    "ts": 1797466017495
   }
 ]

@@ -25,7 +25,7 @@ goes into `DECISIONS.md`.
 | 0 | [PRD.md](PRD.md) | product contract and release bar | active | - | package quality bar |
 | 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active; R0/R1/R4/R5 done; R2/R3 are structural and deferred, not feature gaps | - | no active R2/R3 feature gap; revisit when a second JS or SQL host exists |
 | 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | active; Phases 0-3 done, Phase 4 deferred | PRD.md | Phase 5 only after a measured need |
-| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar and wire; SQLite/D1; PostgREST-style HTTP stage 2 | active; C0-C9 and T230 done; C6 PostgREST-style read slice shipped; MySQL grammar, wire, prepared statements, metadata surface, and SQLite SQ0-SQ22 shipped | engine contract | no active SQL compatibility gate; conformance receipt `labs/data/sql_conformance.json` |
+| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar and wire; SQLite/D1; PostgREST-style HTTP stage 2 | active; C0-C9, T230, T232, and T233 done; T231 tunes the shared executor; C6 PostgREST-style read slice shipped; MySQL grammar, wire, prepared statements, metadata surface, and SQLite SQ0-SQ22 shipped | engine contract | no active SQL compatibility gate; conformance receipt `labs/data/sql_conformance.json` |
 | 2b | [PRD_CONNECTORS.md](PRD_CONNECTORS.md) | engine-level adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges | AC1-AC13 implemented; SQL adapter behavior extraction done | PRD_COMPATIBILITY + PRD_SQLITE | no active connector gate; keep schemas and the matrix receipt green |
 | 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | active; packaging, local/server, shards, and remote reads shipped | engine Phase 3 | R6 writable serverless research or R7 site/operations pilot |
 | 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured, including true SIFT 10M | S0-S6 | 24 h soak on a durable host; S7 pilot |
@@ -75,7 +75,11 @@ T220-T223 are done: shared schema migration, MySQL corpus expansion, the
 PostgREST-style read slice, and unsupported manifests with cross-dialect
 conformance. T230 is done: `INSERT ... SELECT`, `UNION`/`INTERSECT`/`EXCEPT`,
 `WITH RECURSIVE`, and read-only views work across PostgreSQL, MySQL, and
-SQLite. C6 is decided; Supabase platform parity is deferred.
+SQLite. T231 tunes the shared SQL executor without adding dialect syntax:
+cached key order, payload-built scan rows, hash-bucket equi-joins and join
+counts, faster aggregate paths, equality pushdown, and qualified-column
+resolution across joins and CTEs; duplicate bare columns raise `42702`. C6 is
+decided; Supabase platform parity is deferred.
 
 C5 is done: pgwire connections now support `BEGIN`/`COMMIT`/`ROLLBACK`,
 savepoints, staged reads, abort status, and exact transaction-local vector

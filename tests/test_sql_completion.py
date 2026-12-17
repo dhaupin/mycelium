@@ -1,4 +1,4 @@
-"""Completion coverage for PostgreSQL, MySQL, and SQLite grammar slices."""
+"""Completion coverage for PostgreSQL, MySQL, and SQLite grammar surfaces."""
 
 from __future__ import annotations
 

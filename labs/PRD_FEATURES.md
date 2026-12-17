@@ -137,7 +137,8 @@ writer. ADR-55 records the format decisions:
 - 32-byte section-directory entries with per-section CRC-32;
 - `MYCS3` compatibility stays frozen; `MYCS4` is the range-readable export;
 - IVF list locality is not persisted in v1; lists rebuild from labels on load;
-- E8 IVF codes use `int32`; D4 IVF codes stay `int64`.
+- E8 IVF codes use the smallest safe integer dtype (`int8`, `int16`, `int32`, or
+  `int64`) and promote automatically; D4 IVF codes stay `int64`.
 
 The range readers and vector fanout are live. A future index revision may
 persist IVF list offsets without changing `MYCS3` or `MYCS4` bytes.
@@ -432,7 +433,8 @@ portable snapshot underneath. It is not a second storage engine.
 
 **Status.** PostgreSQL `pgwire`, MySQL wire, SQLite/D1, and the PostgREST-style
 read slice are shipped for documented subsets. T230 adds `INSERT ... SELECT`,
-set operations, recursive CTEs, and read-only views across all three dialects.
+set operations, recursive CTEs, and read-only views across all three dialects;
+T231 tunes the shared SQL executor without changing that dialect surface.
 Supabase platform parity and AWS warehouse dialects remain open.
 
 See [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) for levels, dialects, vector
@@ -554,10 +556,10 @@ S1/S2 in `PRD_SCALE.md`; field reports are labeled separately.
 - local-first sync;
 - encryption at rest.
 
-## Acceptance for the first three
+## Acceptance for range reads, budgets, and delta-backed branches
 
-The first two are met by shipped slices. The first three features are ready only
-when:
+The first two conditions below are met by shipped slices; the third remains
+open:
 
 1. a serverless read fetches less than the full snapshot and returns exact
    results;

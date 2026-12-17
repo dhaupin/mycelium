@@ -9,7 +9,7 @@ description: "Read-only GET /rest/v1/{table}: select, filters, order, limit, off
 
 Status: stage-2 first slice. Read-only.
 
-`HttpApiServer` exposes one table from the configured SQL `Engine`:
+`HttpApiServer` serves any table in the configured SQL `Engine` catalog:
 
 ```http
 GET /rest/v1/{table}?select=id,title&tenant=eq.t1&order=price.desc&limit=10

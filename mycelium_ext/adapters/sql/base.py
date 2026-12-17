@@ -243,6 +243,12 @@ class SqlAdapter(Adapter):
             return blob_value(value)
         return self.coerce_value(value, data_type, declared_type)
 
+    def collation_key(self, value: str, pad_space: bool = True) -> str:
+        return value
+
+    def like_collation_key(self, value: str) -> str:
+        return value
+
     def compare_values(
         self,
         left_expr: Any,

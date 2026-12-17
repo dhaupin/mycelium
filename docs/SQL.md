@@ -8,7 +8,7 @@ description: "The SQL surface: PostgreSQL wire, MySQL wire, the SQLite dialect, 
 # SQL surface (PostgreSQL, MySQL, and SQLite)
 
 Status: L2 read slice, L1 write slice, aggregates, planner v1, PostgreSQL,
-MySQL, and SQLite grammar adapters, a hardened MySQL wire slice with prepared
+MySQL, and SQLite grammar adapters, a hardened MySQL wire server with prepared
 statements, and SQLite/D1 support with an in-process `sql.embedded` connector
 and writable `ATTACH DATABASE`. The server
 speaks PostgreSQL protocol v3 and MySQL protocol 4.1 and executes a bounded
@@ -100,8 +100,9 @@ send the same JSON text through `$1`.
   parentheses, `IN`, `LIKE`, `BETWEEN`, `IS NULL`, and `IS NOT NULL`.
 - `CASE` expressions, both searched (`CASE WHEN ... THEN ... ELSE ... END`)
   and simple (`CASE value WHEN ... THEN ... END`).
-- `GROUP BY` one or more expressions and `HAVING` over grouped rows. `HAVING`
-  can refer to a select alias.
+- `GROUP BY` one or more expressions or select-list positions and `HAVING` over
+  grouped rows. `HAVING` can refer to a select alias; SQLite and MySQL also
+  accept select aliases in `GROUP BY`.
 - Aggregates `count`, `sum`, `avg`, `min`, and `max`; `count(*)` is supported.
   `DISTINCT` is accepted inside an aggregate argument, for example
   `count(DISTINCT tenant)` and `avg(DISTINCT price)`. Aggregate queries cannot
@@ -115,9 +116,16 @@ send the same JSON text through `$1`.
   and SQLite; `concat` ignores nulls except on MySQL, where a null argument
   yields null. `||` concatenates text on PostgreSQL and SQLite and is logical
   `OR` on MySQL. `IS [NOT] DISTINCT FROM` is available on PostgreSQL and
-  SQLite; MySQL uses `<=>`.
-- `ORDER BY` one or more expressions, `ASC`/`DESC`; select aliases are usable
-  in `ORDER BY`.
+  SQLite; MySQL uses `<=>`. `substr` follows each engine's zero/negative
+  offset and negative-length rules; `round` uses half-up rounding, ignores
+  negative precision on SQLite, and `power` overflow returns infinity on
+  PostgreSQL/SQLite but raises on MySQL. PostgreSQL rejects numeric truth
+  values and boolean/number comparisons; MySQL and SQLite coerce them.
+- `ORDER BY` one or more expressions or select-list positions, `ASC`/`DESC`,
+  and `NULLS FIRST`/`NULLS LAST` (PostgreSQL and SQLite; MySQL rejects them);
+  select aliases are usable in `ORDER BY`. Without an explicit `NULLS` clause,
+  PostgreSQL sorts `NULL` last ascending and first descending, while MySQL and
+  SQLite sort `NULL` first ascending and last descending.
 - Vector order: `ORDER BY embedding <-> $1` or
   `ORDER BY vector_distance(embedding, $1, 'l2'|'cosine')`.
 - `LIMIT` and `OFFSET`.
@@ -204,10 +212,14 @@ full-text search are not supported. Read-only views are available in all three
 dialects; single-statement triggers remain SQLite-only. Writes autocommit
 outside a transaction block.
 
-Joins run as nested loops and materialize their result in memory. A join whose
-estimated pair count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a
-selective `WHERE` or use a smaller relation. Tables in the primary database
-and attached SQLite schemas are writable. Attached writes are rejected inside a
+A single-column equality or `USING` join key uses hash buckets; other join
+conditions, cross joins, and multi-column `USING` fall back to nested loops.
+Materialized joins run in memory. A materializing join whose estimated pair
+count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a selective
+`WHERE` or use a smaller relation. A simple inner equi-join `COUNT(*)` is
+answered from hash buckets without materializing rows, and a limited query with
+pushable predicates can stop once it has enough rows. Tables in the primary
+database and attached SQLite schemas are writable. Attached writes are rejected inside a
 transaction and do not share an atomic commit with the primary database. A
 catalog may also expose additional tables backed by separate read-only stores,
 which is how the corpus exercises a cross-collection join.
@@ -245,10 +257,11 @@ WHERE d.price >= 10
 ORDER BY d.id;
 ```
 
-A derived table needs an alias. Unqualified duplicate names across joined
-relations are ambiguous (SQLSTATE `42702`); use the table alias. `USING` hides
-the duplicate right-hand column from an unqualified `SELECT *`, but
-`right_alias.column` remains available.
+A derived table needs an alias. Qualified columns (`d.id`, `t.name`) resolve
+across joins, and CTE joins use the same resolution. Unqualified duplicate
+names across joined relations are ambiguous (SQLSTATE `42702`); use the table
+alias. `USING` hides the duplicate right-hand column from an unqualified
+`SELECT *`, but `right_alias.column` remains available.
 
 ## Dialect adapters
 
@@ -259,7 +272,7 @@ A dialect changes grammar, not storage. `Engine(dialect=...)`, the
 | Dialect | Grammar |
 | --- | --- |
 | `postgres` | The grammar above. `$1` parameters, `"quoted"` identifiers, `--` and `/* */` comments, `LIMIT n OFFSET m`. |
-| `mysql` | Backtick or ANSI double-quoted identifiers, `?` parameters, `#` comments, backslash string escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`, `IFNULL`, `NULLIF`, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, and `INSERT IGNORE`. String comparison, grouping, `DISTINCT`, set operations, and ordering use a case-insensitive collation; ascending order puts NULL first and descending order puts NULL last; `NULLS FIRST`/`NULLS LAST` is rejected. |
+| `mysql` | Backtick or ANSI double-quoted identifiers, `?` parameters, `#` comments, backslash string escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`, `IFNULL`, `NULLIF`, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, and `CAST(... AS SIGNED|UNSIGNED)`. String comparison, grouping, `DISTINCT`, set operations, joins, `IN`, `BETWEEN`, `min`/`max`, and ordering use a case- and accent-insensitive PAD SPACE collation; `LIKE` folds case and accents but keeps trailing spaces significant. Ascending order puts NULL first and descending order puts NULL last; `NULLS FIRST`/`NULLS LAST` is rejected. |
 | `sqlite` | `?`, `?NNN`, `:name`, `@name`, and `$name` parameters; ANSI or backtick identifiers; `--` and `/* */` comments; `LIMIT offset, count`; ASCII case-insensitive `LIKE`; `CASE`; `typeof`; `INSERT OR REPLACE`/`IGNORE`; `ON CONFLICT`; JSON1 operators; `WITHOUT ROWID`; `AUTOINCREMENT`; savepoints; window functions; and the documented `PRAGMA` set. |
 
 ```bash
@@ -279,7 +292,8 @@ wire door, but only `--wire mysql` speaks the MySQL protocol. `ON DUPLICATE KEY
 UPDATE`, `REPLACE INTO`, and `INSERT IGNORE` are implemented. `INSERT ...
 SELECT`, recursive CTEs, and set operations are implemented through the shared
 engine. MySQL-specific vector functions remain unsupported; use the native API
-or the PostgreSQL vector ordering for vector search.
+or the shared `ORDER BY embedding <-> ...` / `vector_distance(...)` vector
+ordering.
 
 ## MySQL wire
 
@@ -401,6 +415,9 @@ python -m experiments.sql_conformance
 # sqlite: 15/15 shared cases passed
 ```
 
+The shared cases also ran live on PostgreSQL 17.12, MariaDB 11.8.9, and
+SQLite: 15/15 passed.
+
 The dev extra includes `pg8000` and `pymysql`, and
 `tests/test_pgwire_pg8000.py` certifies a real Python Postgres driver over
 pgwire: connection startup, column descriptions, `SHOW`, transactions,
@@ -455,9 +472,10 @@ different table.
   transactions.
 - `LIKE` uses a wildcard matcher, not a backtracking regular expression. `%` and
   `_` are the only wildcards. `ESCAPE` is supported; PostgreSQL and MySQL also
-  default to backslash. A PostgreSQL pattern that ends with the escape
-  character raises SQLSTATE `22025`; SQLite and MySQL return false for the same
-  pattern.
+  default to backslash. Literal patterns and patterns that only use `%` take a
+  string-search fast path; `_` and explicit escapes use the general matcher. A
+  PostgreSQL pattern that ends with the escape character raises SQLSTATE
+  `22025`; SQLite and MySQL return false for the same pattern.
 - `CAST(... AS BLOB)` and `CAST(... AS BYTEA)` return bytes. Text is encoded as
   UTF-8 and other values use their text representation.
 - Authentication is trust-only. Bind to `127.0.0.1` or a trusted network. Do
@@ -478,7 +496,9 @@ different table.
   search. A final SQL predicate pass guards the result.
 - **scan**: everything else uses `MyceliumDB.scan()`. A supported predicate is
   pushed into the payload index; otherwise the exact SQL predicate runs after
-  the scan. Payload ordering and multi-key ordering stay on this path.
+  the scan. Payload ordering and multi-key ordering stay on this path. The scan
+  reads vector payloads only when the select list, predicate, grouping, or
+  ordering references the vector column.
 
 Unsupported vector forms fail over to an exact scan and the plan records why:
 `metric_not_indexed`, `descending_vector_order`, `no_limit`, or
@@ -489,9 +509,11 @@ using the byte-ordered payload index. The planner never silently returns an
 approximate answer.
 
 `EXPLAIN` shows the chosen strategy, index, source, pushed filter, `k`, limit,
-offset, estimated candidates, budget, and fallback. `EXPLAIN ANALYZE` adds the
-actual rows, latency, command tag, and `SearchExplain` record from the budgeted
-search.
+offset, estimated candidates, budget, and fallback. For a join, the plan
+reports a `nested_loop` join node; the executor uses hash buckets for a
+single-column equality or `USING` join and nested loops for other join
+conditions. `EXPLAIN ANALYZE` adds the actual rows, latency, command tag, and
+`SearchExplain` record from the budgeted search.
 
 The `--budget` server flag accepts the same JSON as the Python
 `SearchBudget`. For example:
@@ -500,6 +522,14 @@ The `--budget` server flag accepts the same JSON as the Python
 python -m mycelium_ext.connectors.sql --db ./vectors.npz \
   --budget '{"max_candidates":256,"bytes_budget":4096,"recall_target":0.95}'
 ```
+
+The executor (T231) caches table key order until the next write, builds scan
+rows from payloads, skips vector copies on join sides, and uses hash-bucket
+join counts and fast count, group, and join aggregate paths. Qualified columns
+resolve across joins and CTE joins; duplicate bare columns raise `42702`. In
+the T231 probe on 50k rows at d8, a 25M-match join measured about 182 ms, its
+count about 194 ms, an aggregate about 60 ms, and an ordered top-10 about
+43 ms.
 
 Flat scans still materialize matching rows; ANN indexes avoid that for a
 bounded top-k vector query. Open planner work is multi-key pushdown, calibrated

@@ -233,14 +233,14 @@ def build_report() -> dict:
         "recommendation": f"promote-{CHALLENGER_LANE}" if result["weighted_result"] == "promote" else f"keep-{DEFAULT_LANE}",
         "authority": "advisory; not a default change",
         "objections": [
-            "Holdout is 300 queries from one text corpus; add a second real corpus before binding.",
+            "The T41 holdout was 300 queries from one text corpus; T42b later added a second real corpus and larger holdout, and T42a recorded Node conformance.",
             "The challenger adds 8 B/code (+8.6%) and changes the new-collection default.",
-            "This ballot is synthetic; real maintainer, release, and community sign-off are missing.",
+            "This ballot is synthetic; no real community roster or ballot exists, and T225 recorded a maintainer decision to keep 6+5.",
         ],
         "next_gates": [
-            "Add a second real corpus and a larger held-out query set.",
-            "Collect real role votes with conflict-of-interest disclosure.",
-            "Write the migration note and release decision; keep old lanes readable.",
+            "A future default change needs a new recorded decision and a release; the current maintainer decision keeps 6+5.",
+            "A future community vote needs four distinct real people and conflict-of-interest disclosure (issue #119).",
+            "Keep existing collections on 6+5; migration remains not authorized (docs/MIGRATION.md).",
         ],
     }
 

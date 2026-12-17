@@ -194,10 +194,12 @@ release: recall 0.9940, p50 1005.65 ms, p99 1098.04 ms, 3.97 GB peak RSS, and
 845.7 s (`labs/reports/T165_STREAM_030.md`). The 20k SIFT smoke is in
 `labs/reports/S3_STREAM.md`.
 
-The true SIFT 10M probe is measured (T211/T213/T216/T226), not open. T211
+The true SIFT 10M probe is measured (T211/T213/T216/T226/T229), not open. T211
 streamed the first 10M BigANN vectors, built eight `e8ivf` shards, and measured
-0.990 recall@10 at p50 35.33 ms and 5,485 MB RSS on a 4-core, 15.6 GB host. A
-durable-host repeat and the full 1B BigANN set remain out of scope.
+0.990 recall@10 at p50 35.33 ms and 5,485 MB RSS on a 4-core, 15.6 GB host. T229
+adds graph efficiency profiles on that corpus: M8 reaches 0.978 recall, M12
+0.996, and M16 0.998. A durable-host repeat and the full 1B BigANN set remain
+out of scope.
 
 Host budget for the gate: 4+ cores, 16-24 GB RAM, and about 50 GB free disk for
 the 1.32 GB `.bvecs` stream, 4.8 GB HDF5, 2.3 GB snapshot, and build temp. Use

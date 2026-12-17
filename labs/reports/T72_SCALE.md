@@ -48,12 +48,13 @@ Raw results: `labs/data/scale-run-100k.json`,
 - The 100k run took 6.6 s end to end, so the harness is cheap enough for CI
   smoke and nightly regression.
 
-## Next
+## Next at T72
 
 - S2 is done: FAISS, pgvector, and Qdrant baselines are in
   `labs/reports/S2_BASELINES.md`. Mycelium E8-IVF on the same split is measured,
   but its lazy first build and 156 ms p50 are the gap.
-- S3: GIST1M memory and build stress.
+- S3: 10M memory and build stress. Later runs used synthetic and true SIFT 10M
+  rather than GIST1M; see `docs/BENCHMARK.md`.
 - S4: concurrency and sustained QPS at a named window.
 
 A failed run is recorded in `failures`; it is not dropped. The harness exits

@@ -221,14 +221,17 @@ viewers are still public.
 
 ## Current state
 
-- **Done:** main-thread work through T230, plus C1 and B1. The package, portable
+- **Done:** main-thread work through T231, plus C1 and B1. The package, portable
   formats, lane leaderboard, community worker, community store, local shards,
   browser lab, browser benchmark arena, community audit ladder, PostgreSQL,
   MySQL, and SQLite/D1 dialects, release lane, and marketing site are wired end
   to end. T230 adds `INSERT ... SELECT`, set operations, recursive CTEs, and
-  read-only views across all three SQL dialects. Research fork T10 remains open;
-  T11 closed as a negative result. T228 (the 24-hour soak gate run) is in
-  progress.
+  read-only views across all three SQL dialects. T231 tunes the shared SQL
+  executor with cached key order, payload-built scan rows, hash-bucket join
+  counts, faster aggregates, and simple equality pushdown; qualified columns
+  resolve across joins and CTEs, and duplicate bare columns raise `42702`.
+  Research fork T10 remains open; T11 closed as a negative result. T228 (the
+  24-hour soak gate run) is in progress.
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. The
   coreforge 1.8.1 source builds 27 routes; the live site is
@@ -247,8 +250,9 @@ viewers are still public.
   attestations. The tag lane in `.github/workflows/publish.yml` is the release
   path; the public
   [release ledger](https://mycelium.creadev.org/releases) is generated from
-  `CHANGELOG.md` and the registry APIs, so it does not repeat versions by hand.
-  Next: finish the S5 24-hour soak gate run (`49800274737`). T42/T52 is decided
+  `CHANGELOG.md` and the registry APIs, so it does not repeat versions by hand;
+  its `registry_checked_at` stamp moves only when registry facts change. Next:
+  finish the S5 24-hour soak gate run (`49800274737`). T42/T52 is decided
   by the maintainer to keep 6+5; issue #119 remains the future four-seat path.
   Research fork T10 continues in parallel.
 
@@ -256,44 +260,44 @@ viewers are still public.
 
 | If you are… | Read this |
 | --- | --- |
-| A human trying it or contributing | [HUMANS.md](HUMANS.md) — architecture, quick start, operations, repo map |
-| An AI coding agent | [AGENTS.md](AGENTS.md) — conventions, commands, persistent memory |
-| Deploying or releasing | [DEPLOY.md](DEPLOY.md) — Pages, Functions, KV, Vant runtime, release flow |
-| Publishing packages | [docs/PUBLISHING.md](docs/PUBLISHING.md) — npm phone lane, PyPI, crates, OIDC, tag flow |
-| Choosing a host or fallback | [docs/HOSTS.md](docs/HOSTS.md) — canonical, direct Pages origin, shard CORS |
+| A human trying it or contributing | [HUMANS.md](HUMANS.md): architecture, quick start, operations, repo map |
+| An AI coding agent | [AGENTS.md](AGENTS.md): conventions, commands, persistent memory |
+| Deploying or releasing | [DEPLOY.md](DEPLOY.md): Pages, Functions, KV, Vant runtime, release flow |
+| Publishing packages | [docs/PUBLISHING.md](docs/PUBLISHING.md): npm phone lane, PyPI, crates, OIDC, tag flow |
+| Choosing a host or fallback | [docs/HOSTS.md](docs/HOSTS.md): canonical, direct Pages origin, shard CORS |
 | Looking for product intent | [labs/PRD.md](labs/PRD.md) |
-| Understanding the audience lanes | [labs/USER_FLOWS.md](labs/USER_FLOWS.md) — hobbyist, developer, and agent vocabulary and shared marketing starter |
-| Looking for runtime modes | [labs/PRD_RUNTIMES.md](labs/PRD_RUNTIMES.md) — local, server, serverless, browser, site/operations |
-| Looking for scale and benchmarks | [docs/BENCHMARK.md](docs/BENCHMARK.md) — corpus, schema, exact ground truth; [labs/PRD_SCALE.md](labs/PRD_SCALE.md) — tiers, p99/QPS, reliability; [S2 baselines](labs/reports/S2_BASELINES.md) — SIFT1M FAISS table and negative results |
-| Looking for a community audit | [docs/AUDIT.md](docs/AUDIT.md) — run a 60 s smoke, 24 h soak, or SIFT 100k/1M profile on your own hardware |
+| Understanding the audience lanes | [labs/USER_FLOWS.md](labs/USER_FLOWS.md): hobbyist, developer, and agent vocabulary and shared marketing starter |
+| Looking for runtime modes | [labs/PRD_RUNTIMES.md](labs/PRD_RUNTIMES.md): local, server, serverless, browser, site/operations |
+| Looking for scale and benchmarks | [docs/BENCHMARK.md](docs/BENCHMARK.md): corpus, schema, exact ground truth; [labs/PRD_SCALE.md](labs/PRD_SCALE.md): tiers, p99/QPS, reliability; [S2 baselines](labs/reports/S2_BASELINES.md): SIFT1M FAISS table and negative results |
+| Looking for a community audit | [docs/AUDIT.md](docs/AUDIT.md): run a 60 s smoke, 24 h soak, or SIFT 100k/1M profile on your own hardware |
 | Looking for the work queue | [labs/TASKS.md](labs/TASKS.md) |
 | Looking for evidence | [docs/FINDINGS.md](docs/FINDINGS.md), [labs/LAWS.md](labs/LAWS.md) |
 | Looking for codec lanes | [docs/LANES.md](docs/LANES.md), [docs/CODECS.md](docs/CODECS.md), [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |
-| Using the optional graph lane | [docs/GRAPH.md](docs/GRAPH.md) — faiss HNSW graph index, batch search, IVF list tuning |
-| Looking for byte formats | [docs/FORMAT.md](docs/FORMAT.md) — `MYCS3`, `MYCD3`, packed codes, checksums |
-| Merging delta journals in git | [docs/GIT_DELTA.md](docs/GIT_DELTA.md) — driver, replay order, duplicate counts |
-| Running SQL over Mycelium | [docs/SQL.md](docs/SQL.md) — PostgreSQL and MySQL wire, prepared statements, L1 writes, adapters/connectors, `INSERT ... SELECT`, set operations, recursive CTEs, read-only views, SQLite catalog/`PRAGMA`, D1 HTTP, planner, `EXPLAIN` |
-| Calling the PostgREST-style read API | [docs/POSTGREST.md](docs/POSTGREST.md) — `/rest/v1/{table}` read slice, filters, ordering, limits |
-| Designing a new SQL dialect or connector | [labs/PRD_CONNECTORS.md](labs/PRD_CONNECTORS.md) — engine adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges |
-| Running a sidecar or typed external function | [srv/CONTRACT.md](srv/CONTRACT.md) — `/health`, `/call`, `/stop`, tokens, bounds, EFI registry |
-| Calling Mycelium over HTTP | [docs/HTTP_API.md](docs/HTTP_API.md) — JSON query, search, records, auth, CORS |
-| Looking for the shard contract | [docs/SHARDING.md](docs/SHARDING.md) — key-hash shards; [docs/VECTOR_SHARDS.md](docs/VECTOR_SHARDS.md) — vector-aware shards |
-| Reading snapshots over HTTP | [docs/REMOTE.md](docs/REMOTE.md) — Python and browser/Node bounded range readers |
-| Branching or time travel | [docs/BRANCHES.md](docs/BRANCHES.md) — named snapshots, diff, three-way merge, checkout, GC |
-| Copying a database forward | [docs/REPLICATION.md](docs/REPLICATION.md) — compare and incremental one-way replication |
-| Writing several changes atomically | [docs/TRANSACTIONS.md](docs/TRANSACTIONS.md) — staged puts/deletes, commit, rollback |
-| Keeping backup snapshots | [docs/BACKUPS.md](docs/BACKUPS.md) — named, checksummed backups, verify, restore, prune |
-| Tailing local writes | [docs/CHANGEFEED.md](docs/CHANGEFEED.md) — opt-in JSONL change feed and cursors |
+| Using the optional graph lane | [docs/GRAPH.md](docs/GRAPH.md): faiss HNSW graph index, batch search, IVF list tuning |
+| Looking for byte formats | [docs/FORMAT.md](docs/FORMAT.md): `MYCS3`, `MYCD3`, packed codes, checksums |
+| Merging delta journals in git | [docs/GIT_DELTA.md](docs/GIT_DELTA.md): driver, replay order, duplicate counts |
+| Running SQL over Mycelium | [docs/SQL.md](docs/SQL.md): PostgreSQL and MySQL wire, prepared statements, L1 writes, adapters/connectors, `INSERT ... SELECT`, set operations, recursive CTEs, read-only views, SQLite catalog/`PRAGMA`, D1 HTTP, planner, `EXPLAIN` |
+| Calling the PostgREST-style read API | [docs/POSTGREST.md](docs/POSTGREST.md): `/rest/v1/{table}` read slice, filters, ordering, limits |
+| Designing a new SQL dialect or connector | [labs/PRD_CONNECTORS.md](labs/PRD_CONNECTORS.md): engine adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges |
+| Running a sidecar or typed external function | [srv/CONTRACT.md](srv/CONTRACT.md): `/health`, `/call`, `/stop`, tokens, bounds, EFI registry |
+| Calling Mycelium over HTTP | [docs/HTTP_API.md](docs/HTTP_API.md): JSON query, search, records, auth, CORS |
+| Looking for the shard contract | [docs/SHARDING.md](docs/SHARDING.md): key-hash shards; [docs/VECTOR_SHARDS.md](docs/VECTOR_SHARDS.md): vector-aware shards |
+| Reading snapshots over HTTP | [docs/REMOTE.md](docs/REMOTE.md): Python and browser/Node bounded range readers |
+| Branching or time travel | [docs/BRANCHES.md](docs/BRANCHES.md): named snapshots, diff, three-way merge, checkout, GC |
+| Copying a database forward | [docs/REPLICATION.md](docs/REPLICATION.md): compare and incremental one-way replication |
+| Writing several changes atomically | [docs/TRANSACTIONS.md](docs/TRANSACTIONS.md): staged puts/deletes, commit, rollback |
+| Keeping backup snapshots | [docs/BACKUPS.md](docs/BACKUPS.md): named, checksummed backups, verify, restore, prune |
+| Tailing local writes | [docs/CHANGEFEED.md](docs/CHANGEFEED.md): opt-in JSONL change feed and cursors |
 | Running the Vant sidecar | [integrations/vant/README.md](integrations/vant/README.md) |
-| Running the database from a shell | [docs/CLI.md](docs/CLI.md) — commands, JSON, exit codes |
+| Running the database from a shell | [docs/CLI.md](docs/CLI.md): commands, JSON, exit codes |
 | Looking for lane promotion | [docs/PROMOTION.md](docs/PROMOTION.md) |
-| Looking for the lane vote packet | [docs/VOTES.md](docs/VOTES.md) — roles, COI, ballot, quorum |
+| Looking for the lane vote packet | [docs/VOTES.md](docs/VOTES.md): roles, COI, ballot, quorum |
 | Looking for lane migration | [docs/MIGRATION.md](docs/MIGRATION.md) |
-| Looking for the community store | [docs/COMMUNITY.md](docs/COMMUNITY.md) — records, pointer, checksum, `/community` |
-| Looking for the browser benchmark arena | [docs/BENCHMARK.md](docs/BENCHMARK.md#browser-field-arena-b1) — fixed workloads, field reports, `/bench` |
+| Looking for the community store | [docs/COMMUNITY.md](docs/COMMUNITY.md): records, pointer, checksum, `/community` |
+| Looking for the browser benchmark arena | [docs/BENCHMARK.md](docs/BENCHMARK.md#browser-field-arena-b1): fixed workloads, field reports, `/bench` |
 | Looking for browser compute | [docs/BROWSER_COMPUTE.md](docs/BROWSER_COMPUTE.md) |
 | Looking for changes | [CHANGELOG.md](CHANGELOG.md) |
-| Checking releases or registry status | [docs/RELEASES.md](docs/RELEASES.md) — generated ledger, statuses, sync/check |
+| Checking releases or registry status | [docs/RELEASES.md](docs/RELEASES.md): generated ledger, statuses, sync/check |
 | Contributing or reporting a vulnerability | [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [GOVERNANCE.md](GOVERNANCE.md) |
 
 Site discovery: [sitemap.xml](https://mycelium.creadev.org/sitemap.xml) ·

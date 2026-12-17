@@ -1,4 +1,4 @@
-"""Exercise the SQ4/SQ5 D1-style SQLite HTTP endpoints and write a receipt.
+"""Exercise the D1-style SQLite HTTP endpoints and write a receipt.
 
     python -m experiments.sqlite_http_receipt
     python -m experiments.sqlite_http_receipt --json

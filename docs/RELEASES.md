@@ -27,13 +27,19 @@ changelog and the local version.
 
 ```bash
 npm run releases:sync     # fetch registries and rewrite the JSON
-npm run releases:check    # fail if the JSON is stale
+npm run releases:check    # fail if the changelog or local version drifted
 ```
 
 `npm run build` also runs the generator in offline mode first. That re-reads
 `CHANGELOG.md` and the local version, but keeps the last registry snapshot, so a
 normal build cannot leave the page behind a version bump. Run
 `releases:sync` when you want fresh registry versions.
+
+An offline build keeps the previous `registry_checked_at` stamp. A live sync
+keeps it when the registry facts are unchanged, so regenerating an unchanged
+tree produces no diff; there is no run-time `generated_at` field.
+`releases:check` compares the changelog and local-version fields offline and
+does not perform a live registry check.
 
 ## Status meanings
 

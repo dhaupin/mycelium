@@ -4,6 +4,11 @@ Local synthetic slice for `HttpReplicaCluster` and
 `mycelium serve-http --workers N`. It is evidence that read-only workers add
 query capacity; it is not a 1M or 10M production claim.
 
+> **Update 2026-12-16:** T142 later measured four forked workers over one warmed
+> 1M snapshot at 1.33 GB total PSS (`T141_COMPACT_STORAGE.md`). That is a memory
+> result; the 100k service and memory slices below remain the measured local
+> service evidence, and a durable-host 1M service run is still open.
+
 ## Setup
 
 - 100,000 synthetic Gaussian vectors, 64 dimensions, flat exact index.

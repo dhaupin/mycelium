@@ -1,4 +1,4 @@
-"""Read Node ``MYCD1``/``MYCD2``/``MYCD3`` delta journals.
+"""Read and append ``MYCD3`` delta journals; read legacy ``MYCD1``/``MYCD2``.
 
 The journal is append-only. ``MYCD3`` records carry an operation byte, a CRC32
 trailer, and either a float32 vector (put) or no body (tombstone).

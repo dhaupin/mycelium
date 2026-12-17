@@ -22,8 +22,8 @@ queries, 12 GB RSS abort threshold. This is a 1M result, not a 10M claim.
 | Snapshot | 241,774,222 B | 241,774,219 B |
 | Rerank bytes/query | 72,532 | 72,532 |
 
-The p50 target (20 ms) is met. The PRD local p99 target (20 ms) is still open
-by 3 ms. The prompt's p99 ceiling (50 ms) is met.
+At T123, the p50 target (20 ms) was met. The PRD local p99 target (20 ms) was
+still open by 3 ms. The prompt's p99 ceiling (50 ms) was met.
 
 Mean query breakdown over the measured queries:
 

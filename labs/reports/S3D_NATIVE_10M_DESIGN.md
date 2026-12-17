@@ -1,8 +1,9 @@
 # S3d: native-wheel 10M design
 
-Date: 2026-12-12. Status: proposed; Option A is implemented by
-`S3E_AARCH64_WHEEL.md`. A durable-host 10M execution remains pending; T211/
-T226/T229 later measured true SIFT 10M on a 4-core sandbox. Do not run the 10M
+Date: 2026-12-12. Status: design record. Option A is implemented by
+`S3E_AARCH64_WHEEL.md`, and S3F implements the explicit `sift10m` corpus label
+and HDF5 preflight. True SIFT 10M was later measured on a 4-core sandbox
+(T211/T226/T229); a durable-host execution remains pending. Do not run the 10M
 gate in the agent sandbox.
 
 Scope: the SIFT 10M gate on a durable host with `mycelium-db-native`, and the
@@ -112,9 +113,10 @@ temporary path, not the end state.
 
 ## Corpus and receipt correctness
 
-The SIFT 10M corpus is not in the repository. It must be a 10M-row HDF5 with a
-`train` dataset of shape `(10000000, 128)`, a `test` dataset, and optionally
-`neighbors` for the exact ground truth.
+The SIFT 10M corpus data is not in the repository. `experiments/corpora.json`
+records the `sift10m` source, license, SHA-256, and split. The runner expects a
+10M-row HDF5 with a `train` dataset of shape `(10000000, 128)`, a `test`
+dataset, and optionally `neighbors` for the exact ground truth.
 
 There was a labeling bug before the gate: `experiments/stream_scale.py`
 hardcoded the corpus name to `sift1m` whenever `count == len(train)`. A 10M
@@ -160,9 +162,8 @@ MYCELIUM_NATIVE=on python -m experiments.stream_scale \
   --root /data/stream-10m-sift --out labs/data/stream_10m_sift.json
 ```
 
-`--corpus sift10m` is the proposed fix from the previous section. Until it
-exists, do not run a 10M HDF5 through `--corpus sift1m` and accept the
-mislabeled receipt.
+`--corpus sift10m` ships from S3F. Do not run a 10M HDF5 through
+`--corpus sift1m` and accept the mislabeled receipt.
 
 Start with `flat` for an exact-recall baseline. The query path is the next
 bottleneck: once the build is measured, compare `e8ivf` with a recorded
@@ -186,13 +187,20 @@ bottleneck: once the build is measured, compare `e8ivf` with a recorded
 
 ## Work plan
 
-1. Add Linux aarch64 to `test.yml` and `release.yml`; publish the wheel.
-2. Add the explicit 10M corpus name to `stream_scale.py` and its test.
-3. Obtain the 10M SIFT HDF5; record its SHA-256 and license.
+1. Done (S3E): add Linux aarch64 to `test.yml` and `release.yml`; publish the
+   wheel.
+2. Done (S3F): add the explicit 10M corpus name to `stream_scale.py` and its
+   test.
+3. Record the 10M SIFT source, license, and SHA-256 in `experiments/corpora.json`
+   (done; T211 used the sandbox corpus).
 4. Run the 10M SIFT build/search on a 16-24 GB durable host with the native
-   wheel; validate the receipt.
+   wheel and validate the receipt. T211/T226/T229 ran on a 4-core sandbox; the
+   durable-host repeat remains open.
 5. Compare `flat` with one `e8ivf` configuration on the same host and corpus.
-6. Keep the 24-hour soak separate; it is S5 and it is low-memory.
+   Sandbox profiles exist (T211/T226/T229); the durable-host comparison remains
+   open.
+6. Keep the 24-hour soak separate; it is S5 and it is low-memory. T227 adds the
+   chained workflow and T228 is the in-progress run.
 
 ## Risks and open questions
 

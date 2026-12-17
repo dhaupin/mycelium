@@ -18,17 +18,17 @@ vant horcrux restore horcrux/hypha-p_mycelium-lattice-2026.svg mycelium-lattice-
 
 The committed stone is a point-in-time capture: it was refreshed for T216 at
 `staging` `05b602e`. The repository has moved on since then (for example T226,
-T229, and T230), so see `labs/TASKS.md` for current work; refresh the stone to
-carry newer brain changes. The stone carries only the Hypha brain
+T229, T230, and T231), so see `labs/TASKS.md` for current work; refresh the stone
+to carry newer brain changes. The stone carries only the Hypha brain
 (`Brains: 1`) and describes the current release at `a92c88e`, the
 T204-T211 engine batch, the 10M synthetic native-wheel probe and its float32
 rerun, the 10M Gaussian e8ivf Pareto, the real 9.99M deep-image probe and flat
 control, the true SIFT 10M nprobe curve, the D1/HTTP foreign-key fix, and the
 merged staging/main tree. See
-[`/releases`](https://mycelium.creadev.org/releases) for the live version. The
-measured wall in this workspace is 1274 Python passed, 249 Node passed, and
-29 sidecar passed; the release recorded 16 Rust tests, and
-conformance is 123/123.
+[`/releases`](https://mycelium.creadev.org/releases) for the live version. At
+that capture, the measured wall was 1274 Python passed, 249 Node passed, and
+29 sidecar passed; the release recorded 16 Rust tests, and conformance was
+123/123.
 
 SHA-256: `f5b6a244fcb5bb832450d679c140ffbdc35c419c4f6ab13a6b63a58284445af3`
 

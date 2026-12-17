@@ -259,6 +259,57 @@ def test_mysql_system_variables_and_metadata(engine):
         Engine(engine.db, engine.catalog).execute("SELECT @@version_comment")
 
 
+@pytest.fixture()
+def collation_engine(tmp_path):
+    db = MyceliumDB.open(
+        tmp_path / "collation.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    db.put("a", [1, 0, 0, 0], {"title": "Alpha"})
+    db.put("b", [0, 1, 0, 0], {"title": "alpha"})
+    db.put("c", [0, 0, 1, 0], {"title": "Beta "})
+    yield Engine(db, Catalog.from_store(db), dialect="mysql")
+    db.close()
+
+
+def test_mysql_collation_ignores_case_accents_and_trailing_spaces(collation_engine):
+    assert [row[0] for row in collation_engine.execute(
+        "SELECT id FROM documents WHERE title = 'alpha ' ORDER BY id"
+    ).rows] == ["a", "b"]
+    assert [row[0] for row in collation_engine.execute(
+        "SELECT id FROM documents WHERE title IN ('alpha') ORDER BY id"
+    ).rows] == ["a", "b"]
+    assert [tuple(row) for row in collation_engine.execute(
+        "SELECT title, count(*) FROM documents GROUP BY title ORDER BY title"
+    ).rows] == [("Alpha", 2), ("Beta ", 1)]
+    assert collation_engine.execute("SELECT 'a' = 'á'").rows[0][0] is True
+    assert collation_engine.execute("SELECT 'ß' = 'SS'").rows[0][0] is True
+
+
+def test_mysql_like_folds_accents_but_not_trailing_spaces(collation_engine):
+    assert [row[0] for row in collation_engine.execute(
+        "SELECT id FROM documents WHERE title LIKE 'älpha' ORDER BY id"
+    ).rows] == ["a", "b"]
+    assert collation_engine.execute("SELECT 'a ' LIKE 'a'").rows[0][0] is False
+    assert collation_engine.execute("SELECT 'ß' LIKE 'ss'").rows[0][0] is False
+
+
+def test_mysql_collation_applies_to_distinct_min_max_and_order(collation_engine):
+    assert [row[0] for row in collation_engine.execute(
+        "SELECT DISTINCT title FROM documents ORDER BY title"
+    ).rows] == ["Alpha", "Beta "]
+    assert collation_engine.execute(
+        "SELECT min(title), max(title) FROM documents"
+    ).rows[0] == ("Alpha", "Beta ")
+    assert [row[0] for row in collation_engine.execute(
+        "SELECT title FROM documents ORDER BY title, id"
+    ).rows] == ["Alpha", "alpha", "Beta "]
+
+
 def test_sql_adapters_expose_dialect_behavior_hooks():
     postgres = get_adapter("sql.postgres")
     mysql = get_adapter("sql.mysql")

@@ -77,8 +77,8 @@ experiments/              generators, benchmarks, legacy builder only
   `experiments/bench_example.mjs`.
 - [x] Keep the legacy Python builder working until cutover, or mark it legacy
   and remove it with the old output. `experiments/build_web.py` now copies
-  `web/public/js` into `web/dist/js`; `tests/test_public_js.py` guards the
-  transitional copy.
+  `web/public/js` into `web/dist/js`; the transitional `tests/test_public_js.py`
+  guard was removed when the coreforge cutover landed.
 - [x] Move site data to `web/public/data` (community snapshot, lane reports,
   bench example, s2 baselines).
 - [x] Add `web/public/host-policy.json`, `og-image.png`, and `_routes.json`.

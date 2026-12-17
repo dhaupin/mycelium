@@ -1,4 +1,4 @@
-"""Tests for the read-only SQL executor and catalog."""
+"""Tests for the SQL executor and catalog."""
 
 from __future__ import annotations
 

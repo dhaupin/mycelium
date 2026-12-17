@@ -1,7 +1,8 @@
 # SQ11 - SQLite `ATTACH DATABASE`
 
-Status: done. The SQLite dialect can attach another Mycelium snapshot read-only
-under a schema name and query it alongside the primary snapshot.
+Status: done at SQ11. The SQLite dialect could attach another Mycelium snapshot
+read-only under a schema name and query it alongside the primary snapshot;
+SQ17-SQ19 later make attached schemas writable.
 
 > **Update 2026-12-16:** SQ17-SQ19 later make attached SQLite schemas writable
 > (DML and DDL; writes inside a transaction still fail closed) and add deferred
@@ -41,9 +42,10 @@ SELECT type, name FROM other.sqlite_master;
 DETACH DATABASE other;
 ```
 
-Reads and joins are supported. Writes, DDL, and `PRAGMA` setters against an
-attached schema fail closed. The attached database is always opened read-only,
-so it can share the file with a read-only reader.
+At SQ11, reads and joins were supported, and writes, DDL, and `PRAGMA` setters
+against an attached schema failed closed. The attached database was opened
+read-only, so it could share the file with a read-only reader; SQ17-SQ19 later
+make attached schemas writable.
 
 ## Failure cases
 
@@ -73,12 +75,12 @@ Receipts: `labs/data/sql_corpus_sqlite_receipt.json`,
 
 ## Limits
 
-- Attached snapshots are read-only. There is no writable cross-database
-  transaction and no multi-database commit.
+- At SQ11, attached snapshots were read-only; SQ17-SQ19 later add writable
+  attached schemas. There is still no writable cross-database transaction and
+  no multi-database commit.
 - `ATTACH` is local to the connection; it is not a global catalog change.
 - The path is a Mycelium snapshot, not a SQLite file. File-format compatibility
   remains a non-goal.
-- Attached views are rejected with `0A000`; attached triggers are never fired
-  because writes to an attached schema are rejected.
+- Attached views and triggers remain unsupported and fail closed with `0A000`.
 - Attached tables use the schema inferred by `Catalog.from_store`; a snapshot
   without a schema sidecar exposes the default `documents` table.

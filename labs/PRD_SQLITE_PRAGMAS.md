@@ -197,7 +197,7 @@ do not share an atomic commit. A multi-database transaction would need a
 two-phase commit or a single shared WAL; neither exists. Attached views and
 triggers remain unsupported and fail closed with `0A000`.
 
-Read-only attached snapshots still work when the primary database is opened
+Attaching another snapshot still works when the primary database is opened
 read-only; the attached path is opened read-write independently.
 
 ## Test lane

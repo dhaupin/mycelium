@@ -152,7 +152,7 @@ branch-gc PATH [--keep N] [--root DIR]
 | `backup-restore` | Restore a backup into a new database; `--overwrite` replaces an existing target. |
 | `backup-delete` / `backup-prune` | Delete one backup or keep only recent backups. |
 | `replicate` | Incrementally copy one local database into a local database or an HTTP target. `--keep-extra` keeps target-only keys; `--dry-run` only compares. |
-| `serve-http` | Serve the JSON, D1-style SQLite, and read-only PostgREST-style HTTP API over one collection. `--read-only` rejects writes; `--token` enables bearer auth and repeatable `--api-key TOKEN:SCOPE` adds read, write, or admin scopes; `--native-threads`, `--nprobe`, and `--candidates` tune search at startup; `--calibration` loads a measured plan receipt for budgeted searches; `--sql-dialect` selects the SQL grammar dialect. |
+| `serve-http` | Serve the JSON, D1-style SQLite, and read-only PostgREST-style HTTP API over one Mycelium database. The `/v1/collections/{name}` routes check the name against the SQL catalog and use the served database; SQLite schemas can hold multiple tables for SQL queries. `--read-only` rejects writes; `--token` enables bearer auth and repeatable `--api-key TOKEN:SCOPE` adds read, write, or admin scopes; `--native-threads`, `--nprobe`, and `--candidates` tune search at startup; `--calibration` loads a measured plan receipt for budgeted searches; `--sql-dialect` selects the SQL grammar dialect. |
 | `serve-snapshots` | Serve `MYCS4` snapshots over HTTP Range requests with optional bearer tokens and per-token snapshot access. |
 | `lane-list` | List catalog entries in read order, private first then public. `--visibility` filters one root. |
 | `lane-show` | Show one catalog entry by lane id. |

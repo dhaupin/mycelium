@@ -1,5 +1,8 @@
 # T132: int8 candidate scan and GIL-free concurrent search
 
+> **Update 2026-12-16:** T216 later persists the int8 scan matrix in compact
+> snapshots. The non-persisted q8 limit below is the T132 snapshot.
+
 Date: 2026-12-12. Scope: one 4-core x86_64 sandbox, one 1M SIFT1M collection,
 `e8ivf`, k=10. This is a local result, not a production SLO claim.
 
@@ -111,8 +114,9 @@ python experiments/query_slo.py --path /tmp/t132_q8.db \
 - The int8 view is a candidate filter. It is only safe because the exact
   float32 vectors rerank the selected candidates; do not expose int8 distances
   as final distances.
-- The q8 view is not persisted. A cold reopen pays a one-time quantization
-  cost unless the caller warms the index.
+- At T132, the q8 view was not persisted; T216 later persists the int8 scan
+  matrix in compact snapshots. A legacy snapshot still pays a one-time
+  quantization cost unless the caller warms the index.
 - The aarch64 int8 path is scalar. The existing aarch64 f32 NEON kernel is
   unchanged; a NEON int8 kernel is future work.
 - The concurrency-8 tail is sensitive to host scheduling. The 1,000-request

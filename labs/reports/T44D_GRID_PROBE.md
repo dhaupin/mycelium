@@ -49,7 +49,7 @@ Build a receipt that is internally consistent but uses a different corpus:
 
 ```bash
 cat > /tmp/mk_receipt.mjs <<'EOF'
-import { buildCorpus, exactTopK, evaluateLane, laneSpecs, pareto } from '/workspace/project/mycelium/web/js/lane-codec.mjs';
+import { buildCorpus, exactTopK, evaluateLane, laneSpecs, pareto } from '/workspace/project/mycelium/web/public/js/lane-codec.mjs';
 const corpus = { dim: 64, train: 1, queries: 1, seed: 0 };
 const data = buildCorpus(corpus);
 const truth = exactTopK(data.train, data.queries, 10);

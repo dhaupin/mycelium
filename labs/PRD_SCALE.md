@@ -251,7 +251,7 @@ errors, and bounded recovery. A failed gate is published, not hidden.
 
 | ID | Task | Status | Evidence |
 | --- | --- | --- | --- |
-| S0 | Benchmark contract, corpus manifest, result schema | done | `labs/reports/scale-contract.md` |
+| S0 | Benchmark contract, corpus manifest, result schema | done | `docs/BENCHMARK.md`; `experiments/corpora.json`; `experiments/scale-run.schema.json`; validator `experiments/scale_contract.py`; tests `tests/test_scale_contract.py` |
 | S1 | 1M-vector harness on SIFT1M | done | JSONL + report + reproduce command |
 | S2 | External baselines with fair tuning | done | FAISS/pgvector/Qdrant table |
 | S3 | 10M-vector and 4-shard fanout | done for true SIFT 10M; durable-host repeat open | report + bytes/query |

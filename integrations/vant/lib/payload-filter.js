@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * T56: small JSON payload predicates for the read-only Node CLI.
+ * T56: small JSON payload predicates for the Node CLI.
  *
  * This mirrors `mycelium/filters.py`: scalar equality, `$eq`, `$ne`, `$in`,
  * `$nin`, `$gt`, `$gte`, `$lt`, `$lte`, `$exists`, and top-level
