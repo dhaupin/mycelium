@@ -143,6 +143,7 @@ KEYWORDS = {
     "LATERAL",
     "NATURAL",
     "COLLATE",
+    "EXTRACT",
     "CASE",
     "WHEN",
     "THEN",
@@ -2363,6 +2364,14 @@ class Parser:
         if token.kind == "KEYWORD" and token.value == "DEFAULT":
             self.advance()
             return DefaultValue()
+        if token.kind == "KEYWORD" and token.value == "EXTRACT":
+            self.advance()
+            self.expect("PUNCT", "(")
+            field = self.parse_identifier()
+            self.expect_keyword("FROM")
+            value = self.parse_expression()
+            self.expect("PUNCT", ")")
+            return Function("extract", (Literal(field.lower()), value))
         if token.kind in ("IDENT", "KEYWORD") and token.value.upper() == "CAST":
             self.advance()
             self.expect("PUNCT", "(")

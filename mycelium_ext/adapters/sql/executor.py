@@ -1023,6 +1023,78 @@ def _sqlite_strftime(fmt, args) -> str | None:
     return output
 
 
+def _extract_field(field, value):
+    if value is None:
+        return None
+    if not isinstance(value, (_date, _datetime)):
+        value = _parse_temporal(value)
+        if value is None:
+            return None
+    if isinstance(value, _datetime):
+        moment = value.replace(tzinfo=None)
+    else:
+        moment = _datetime(value.year, value.month, value.day)
+    name = str(field).lower()
+    if name == "year":
+        return moment.year
+    if name == "month":
+        return moment.month
+    if name == "day":
+        return moment.day
+    if name == "hour":
+        return moment.hour
+    if name == "minute":
+        return moment.minute
+    if name == "second":
+        return moment.second + moment.microsecond / 1_000_000
+    if name == "milliseconds":
+        return moment.second * 1000 + moment.microsecond / 1000
+    if name == "microseconds":
+        return moment.second * 1_000_000 + moment.microsecond
+    if name == "dow":
+        return (moment.weekday() + 1) % 7
+    if name == "isodow":
+        return moment.weekday() + 1
+    if name == "doy":
+        return moment.timetuple().tm_yday
+    if name == "week":
+        return moment.isocalendar().week
+    if name == "isoyear":
+        return moment.isocalendar().year
+    if name == "quarter":
+        return (moment.month - 1) // 3 + 1
+    if name == "decade":
+        return moment.year // 10
+    if name == "century":
+        return (moment.year - 1) // 100 + 1
+    if name == "millennium":
+        return (moment.year - 1) // 1000 + 1
+    if name == "epoch":
+        return (moment - _datetime(1970, 1, 1)).total_seconds()
+    if name in ("timezone", "timezone_hour", "timezone_minute"):
+        return 0
+    if name == "year_month":
+        return moment.year * 100 + moment.month
+    if name == "day_hour":
+        return moment.day * 100 + moment.hour
+    if name == "day_minute":
+        return moment.day * 10000 + moment.hour * 100 + moment.minute
+    if name == "day_second":
+        return (
+            moment.day * 1_000_000
+            + moment.hour * 10000
+            + moment.minute * 100
+            + moment.second
+        )
+    if name == "hour_minute":
+        return moment.hour * 100 + moment.minute
+    if name == "hour_second":
+        return moment.hour * 10000 + moment.minute * 100 + moment.second
+    if name == "minute_second":
+        return moment.minute * 100 + moment.second
+    raise SQLError(f"unsupported EXTRACT field: {field}", "22023")
+
+
 def _current_temporal(name: str) -> str:
     value = _now_utc()
     if name in ("current_date", "curdate"):
@@ -7026,6 +7098,8 @@ class Engine:
             return _current_temporal("current_date")
         if name in ("current_time", "curtime", "localtime"):
             return _current_temporal("current_time")
+        if name in ("extract", "date_part") and len(args) == 2:
+            return _extract_field(args[0], args[1])
         if name == "date_trunc" and len(args) == 2:
             if args[0] is None or args[1] is None:
                 return None
