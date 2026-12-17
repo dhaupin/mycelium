@@ -13,7 +13,7 @@ skip vector copies, hash-bucket join counts replace per-pair counting, and
 count/group/join aggregates plus simple equality pushdown avoid generic row
 evaluation. Qualified columns resolve across joins,
 duplicate bare columns raise `42702`, and CTE joins share the same resolution.
-All three corpora stay green (PostgreSQL 87/87, MySQL 85/85, SQLite 55/55),
+All three corpora stay green (PostgreSQL 87/87, MySQL 87/87, SQLite 55/55),
 and 15/15 shared cases pass on live PostgreSQL 17.12, MariaDB 11.8.9, and
 SQLite. On 50k rows at d8, a 25M-match join is ~182 ms and its count ~194 ms;
 aggregate is ~60 ms and ordered top-10 ~43 ms. T233 aligns MySQL PAD SPACE and
@@ -71,7 +71,7 @@ batches WAL `put_many`/`put_many_code` frame encoding (merged at `c01a060`,
 2M flat scan p50 from 100.36 ms to 39.23 ms and the 10M flat p50 from 506.03 ms
 to 192.77 ms; T208 fixes the streaming harness probe forwarding and records a
 10M Gaussian e8ivf Pareto; none touches SQL or dialect files.
-PostgreSQL 87/87, MySQL 85/85, and SQLite 55/55 corpus cases pass; the SQLite
+PostgreSQL 87/87, MySQL 87/87, and SQLite 55/55 corpus cases pass; the SQLite
 plan carries 0 planned features, 21 implemented, and 5 non-goals. D1 batches
 are atomic, views and triggers are supported, `sql.embedded` is the in-process
 connector, `ATTACH DATABASE` reads and writes another snapshot, durable
@@ -4438,3 +4438,115 @@ Receipts: `publish declare --check` PASS (the lane is exactly what the renderer 
   (441 files, 4 signatures); focused pytest 53 passed, 7 skipped; `npm run build`
   27/27 pages with SEO audit 0 failures and poststruct clean; `npm run doctor`
   0 failures; `npm run eyes:check` PASS 24 slots; `git diff --check` clean.
+
+## 2026-12-17 - T237 R5-R10: SQL dialect compatibility hardening
+
+Recovered the interrupted T237 session and completed six rounds on `staging`.
+The package split is unchanged: SQL stays in `mycelium_ext/adapters/sql/` and
+`mycelium` core is untouched.
+
+- R5 `288c811`: `UPDATE ... FROM` and `DELETE ... USING`, including qualified
+  source rows and alias-aware collection reads. Tests:
+  `tests/test_sql_update_from.py`.
+- R6 `1de0bd0`: `EXTRACT(field FROM value)` and `DATE_PART('field', value)` on
+  PostgreSQL and MySQL, with literal `DEFAULT` handling. Tests:
+  `tests/test_sql_extract.py`.
+- R7 `a6f3b65`: PostgreSQL/MySQL JSON operators `->`, `->>`, `@>`, `<@`, `#>`,
+  `#>>`, `?`, `?&`, and `?|`; plain-key arrows and JSON-path arrays; bounded
+  containment recursion. Tests: `tests/test_sql_json_operators.py`.
+- R8 `16aca8a`: cross-dialect string and encoding functions. PostgreSQL:
+  `format`, `split_part`, `regexp_replace`, `translate`, `initcap`, `md5`,
+  `to_hex`, `encode`, `decode`, `quote_ident`, `quote_literal`. MySQL:
+  `format`, `printf`, `regexp_replace`, `md5`, `sha1`, `sha2`, `hex`,
+  `unhex`, `to_base64`, `from_base64`, `quote`, `locate`, `field`, `elt`.
+  SQLite: `printf`, `format`, `unicode`, `char`, `hex`, `unhex`, `quote`,
+  `zeroblob`, `iif`, `likely`, `unlikely`. Tests:
+  `tests/test_sql_string_functions.py`.
+- R9 `32576d0`: `CROSS|INNER|LEFT JOIN LATERAL (SELECT ...) alias` on
+  PostgreSQL and MySQL, evaluated once per left row with outer-row column
+  resolution; SQLite rejects it. Tests: `tests/test_sql_lateral.py`.
+- R10 `3ac1a74`: bounded hostile input. SQL text 4,000,000 characters; string
+  and blob results 1,000,000; regex pattern 4,096 and input 1,000,000; JSON
+  containment depth 100; JSON path 256 components and 4,096 characters.
+  Tests: `tests/test_sql_limits.py`.
+
+Evidence: focused SQL suite 444 passed, 1 skipped; full Python suite 1525
+passed, 1 skipped; SQL corpora PostgreSQL 87/87, MySQL 85/85, SQLite 55/55,
+all with no failures. `docs/SQL.md` lists the new operators, LATERAL support,
+functions, and limits. No PRs were open; the six commits are local on `staging`
+and were not pushed from this recovered workspace.
+
+Next: run the PostgreSQL/MySQL wire receipts on the final commit, then decide
+whether LATERAL should be extended to table functions. Issue #119 (T42/T52)
+remains open; do not invent voters.
+
+## 2026-12-17 - T238: PostgreSQL LATERAL table functions
+
+Checked open PRs first: none. Ran the wire receipts on the T237 commit:
+MySQL wire 9/9, MySQL prepared 6/6, and the pgwire/pg8000 plus raw wire tests
+9 passed. The receipt files changed only their `generated_at` stamps, so they
+were not committed.
+
+Decision: LATERAL should extend to table functions, but only for PostgreSQL.
+MySQL uses `JSON_TABLE`, not LATERAL table functions, and SQLite has no LATERAL
+support. The implementation therefore adds a PostgreSQL-only
+`TableFunctionRef`; it does not claim cross-dialect parity.
+
+- Parser: `TableFunctionRef(name, args, alias, columns, ordinality, lateral)`
+  in `mycelium_ext/adapters/sql/parser.py`. `FROM generate_series(...)`,
+  `FROM unnest(...)`, and the JSON functions parse as table functions, with
+  `WITH ORDINALITY` and `AS alias(column, ...)`. MySQL and SQLite reject them
+  with a syntax error.
+- Executor: `_table_function_rows` in
+  `mycelium_ext/adapters/sql/executor.py`. Supports `generate_series`,
+  `unnest`, `json[b]_array_elements[_text]`, `jsonb_each[_text]`,
+  `jsonb_object_keys`, and `regexp_split_to_table`. Arguments are evaluated
+  with the left row in scope when the function is `LATERAL`; `CROSS`, `INNER`,
+  and `LEFT` lateral joins share the derived-table path. Results are capped at
+  1,000,000 rows and regex inputs reuse the T237 bounds.
+- Tests: `tests/test_sql_table_functions.py` covers series direction and
+  ordinality, unnest, JSON arrays/objects, correlated LATERAL expansion, LEFT
+  LATERAL null extension, error paths, and the PostgreSQL-only gate.
+
+Evidence: `tests/test_sql_table_functions.py` 6 passed; focused SQL suite 294
+passed, 1 skipped; full Python suite 1531 passed, 1 skipped. Docs:
+`docs/SQL.md`. Changelog and generated `web/src/data/releases.json`: T238
+entry.
+
+Next: consider `JSON_TABLE` as a separate MySQL task rather than bending
+LATERAL. Issue #119 (T42/T52) remains open; do not invent voters.
+
+## 2026-12-17 - T239: MySQL JSON_TABLE
+
+Checked PRs first: none open. Pushed the T237/T238 work to `origin/staging`
+(`1e6a6d9..43bea6e`) before starting.
+
+Decision: implement `JSON_TABLE` as a MySQL-specific table function, not as a
+LATERAL extension. MySQL uses `JSON_TABLE` where PostgreSQL uses set-returning
+functions; SQLite has neither. The parser therefore accepts it only in the
+MySQL dialect and reports a syntax error elsewhere.
+
+- Parser: `JsonTableRef`, `JsonTableColumn`, and `JsonTableNested` in
+  `mycelium_ext/adapters/sql/parser.py`. Supports `COLUMNS (...)`, typed
+  `PATH` columns, `FOR ORDINALITY`, `EXISTS PATH`, recursive
+  `NESTED [PATH] ... COLUMNS`, and `NULL`/`ERROR`/`DEFAULT` actions for
+  `ON EMPTY` and `ON ERROR`.
+- Executor: `_json_table_rows` and `_expand_json_table` in
+  `mycelium_ext/adapters/sql/executor.py`. JSON paths support `$`, `$.key`,
+  `$[n]`, `$[*]`, and combinations such as `$.items[*]`. A `JSON_TABLE` on the
+  right side of a join is treated as implicitly lateral, so it can read
+  left-row columns; `LEFT JOIN` null-extends an empty result. Results are
+  capped at 1,000,000 rows.
+- Tests: `tests/test_mysql_json_table.py` covers root arrays, wildcard paths,
+  `EXISTS`, nested paths and nested ordinality, empty/error actions, JSON
+  columns, star projection, correlated joins, dialect rejection, and invalid
+  paths.
+
+Evidence: focused SQL suite 302 passed, 1 skipped; full Python suite 1539
+passed, 1 skipped; MySQL corpus 87/87 after adding `json-table-basic` and
+`json-table-nested`. Docs: `docs/SQL.md`. Changelog and generated
+`web/src/data/releases.json`: T239 entry.
+
+Next: run the PostgreSQL/MySQL wire receipts on the combined T238/T239 commit,
+then keep `JSON_TABLE` limited to the documented path and action subset.
+Issue #119 (T42/T52) remains open; do not invent voters.

@@ -52,7 +52,7 @@ deferred.
   writes, use prepared statements and metadata probes, receive MySQL error
   numbers, and pass both wire receipts; the MySQL grammar corpus, the
   PostgreSQL client lane, and the SQLite corpus still pass. C8 evidence:
-  PostgreSQL 87/87, MySQL 85/85, SQLite 55/55; the SQLite plan now carries 0
+  PostgreSQL 87/87, MySQL 87/87, SQLite 55/55; the SQLite plan now carries 0
   planned features, 21 implemented features, and 5 non-goals.
 - **Blocked by:** nothing. SQLite is an active lane: SQ7 (atomic D1 batches),
   SQ8 (views), SQ9 (triggers), SQ10 (`sql.embedded`), SQ11 (`ATTACH
