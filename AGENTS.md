@@ -546,8 +546,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `docs/SQL.md`.
 - Current suite: CI runs the Python suite with and without the native wheel,
   Node tests, sidecar tests, native-wheel builds, and clean installs of the npm
-  tarball and Python wheel. SQL corpora: PostgreSQL 87/87, MySQL 87/87, SQLite
-  55/55; shared conformance 15/15.
+  tarball and Python wheel. SQL corpora: PostgreSQL 88/88, MySQL 88/88, SQLite
+  56/56; shared conformance 15/15.
 - C1: `experiments/community_store.py` writes 26 records to MyceliumDB and
   exports `labs/data/community/community.mycs` with a pointer and receipt.
   `web/src/pages/Community.jsx` reads it through
@@ -1763,6 +1763,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/reports/T242_BATCHED_PRODUCT.md`; receipts:
   `labs/data/product_fanout_sift1m_bounded_batch.json`,
   `labs/data/product_fanout_sift10m_bounded_vectors_r4_batch.json`.
+- T241: dialect string aggregates. MySQL and SQLite `group_concat`, MySQL
+  `SEPARATOR`, SQLite two-argument form, and PostgreSQL `string_agg`; nulls
+  skip, `DISTINCT` and window aggregates work, and the result is capped at
+  1,000,000 characters. `ORDER BY` inside the aggregate is still rejected.
+  Corpora: PostgreSQL 88/88, MySQL 88/88, SQLite 56/56. Tests:
+  `tests/test_sql_string_aggregates.py`; report:
+  `labs/reports/T241_STRING_AGGREGATES.md`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,

@@ -107,6 +107,12 @@ send the same JSON text through `$1`.
   `DISTINCT` is accepted inside an aggregate argument, for example
   `count(DISTINCT tenant)` and `avg(DISTINCT price)`. Aggregate queries cannot
   use vector ordering.
+- MySQL and SQLite `group_concat(expr)`; MySQL also accepts
+  `group_concat(expr SEPARATOR 'text')`, and SQLite accepts
+  `group_concat(expr, 'text')`. PostgreSQL adds
+  `string_agg(expr, 'text')`. All three skip null values, return null when no
+  value remains, and accept `DISTINCT`. The result is capped at 1,000,000
+  characters. `ORDER BY` inside a string aggregate is not parsed yet.
 - Scalar functions `abs`, `ceil`/`ceiling`, `floor`, `round`, `sqrt`,
   `power`/`pow`, `mod`, `sign`, `substr`/`substring`, `trim`, `ltrim`,
   `rtrim`, `replace`, `concat`, `concat_ws`, `length`, `octet_length`,
@@ -309,7 +315,7 @@ A dialect changes grammar, not storage. `Engine(dialect=...)`, the
 | Dialect | Grammar |
 | --- | --- |
 | `postgres` | The grammar above. `$1` parameters, `"quoted"` identifiers, `--` and `/* */` comments, `LIMIT n OFFSET m`. |
-| `mysql` | Backtick or ANSI double-quoted identifiers, `?` parameters, `#` comments, backslash string escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`, `IFNULL`, `NULLIF`, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, and `CAST(... AS SIGNED|UNSIGNED)`. String comparison, grouping, `DISTINCT`, set operations, joins, `IN`, `BETWEEN`, `min`/`max`, and ordering use a case- and accent-insensitive PAD SPACE collation; `LIKE` folds case and accents but keeps trailing spaces significant. Ascending order puts NULL first and descending order puts NULL last; `NULLS FIRST`/`NULLS LAST` is rejected. |
+| `mysql` | Backtick or ANSI double-quoted identifiers, `?` parameters, `#` comments, backslash string escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`, `IFNULL`, `NULLIF`, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, `GROUP_CONCAT`, and `CAST(... AS SIGNED|UNSIGNED)`. String comparison, grouping, `DISTINCT`, set operations, joins, `IN`, `BETWEEN`, `min`/`max`, and ordering use a case- and accent-insensitive PAD SPACE collation; `LIKE` folds case and accents but keeps trailing spaces significant. Ascending order puts NULL first and descending order puts NULL last; `NULLS FIRST`/`NULLS LAST` is rejected. |
 | `sqlite` | `?`, `?NNN`, `:name`, `@name`, and `$name` parameters; ANSI or backtick identifiers; `--` and `/* */` comments; `LIMIT offset, count`; ASCII case-insensitive `LIKE`; `CASE`; `typeof`; `INSERT OR REPLACE`/`IGNORE`; `ON CONFLICT`; JSON1 operators; `WITHOUT ROWID`; `AUTOINCREMENT`; savepoints; window functions; and the documented `PRAGMA` set. |
 
 ```bash
@@ -408,7 +414,7 @@ or connect over pgwire for a multi-statement transaction.
 ## Compatibility corpus
 
 The committed PostgreSQL corpus is
-`sql/corpus/postgres/corpus.json`. It has 87 cases over one deterministic
+`sql/corpus/postgres/corpus.json`. It has 88 cases over one deterministic
 fixture plus a second `tenants` table: projection, constants, `SHOW`, filters,
 `IN`, `LIKE`, `BETWEEN`, `IS NULL`, boolean logic, ordering, `LIMIT`/`OFFSET`,
 `DISTINCT`, vector L2 and cosine order, aggregates, `GROUP BY`/`HAVING`,
@@ -420,7 +426,7 @@ correlated subqueries, `IN`/`EXISTS` subqueries, CTEs, `RETURNING`,
 views, set operations, recursive CTEs, DDL, index and column metadata, window
 functions, aggregate `FILTER`, and expected SQLSTATE failures.
 
-The MySQL corpus is `sql/corpus/mysql/corpus.json`. It has 85 cases and 134
+The MySQL corpus is `sql/corpus/mysql/corpus.json`. It has 88 cases and 138
 steps over the same fixture: backtick identifiers, `LIMIT offset, count`, `?`
 parameters in reads and writes, `#` comments, backslash strings,
 `CONCAT`/`IFNULL`, `SHOW TABLES`/`COLUMNS`/`VARIABLES`, `@@version_comment`,
@@ -432,9 +438,9 @@ recursive CTEs, and explicit rejections for `RETURNING`, `ILIKE`, and
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 87/87 passed, 0 failed
+# postgres corpus: 88/88 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 85/85 passed, 0 failed
+# mysql corpus: 88/88 passed, 0 failed
 ```
 
 The runner writes `labs/data/sql_corpus_receipt.json`,
@@ -606,10 +612,10 @@ part of the MySQL adapter. `sql.embedded` is the in-process SQLite surface;
 `sql.d1_http` is the remote D1 surface. The SQLite dialect is implemented for
 the committed corpus:
 
-- `sql/corpus/sqlite/corpus.json` - 55 executable cases, 161 steps;
+- `sql/corpus/sqlite/corpus.json` - 56 executable cases, 163 steps;
 - `sql/corpus/sqlite/planned.json` - no planned features;
 - `sql/corpus/sqlite/unsupported.json` - 5 explicit non-goals;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 55/55 corpus pass;
+- `labs/data/sql_corpus_sqlite_receipt.json` - 56/56 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: done`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs the corpus. A step may

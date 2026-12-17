@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 87,
-    "total": 87
+    "passed": 88,
+    "total": 88
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "ff70e78c30589f8d06e9599517b53a7f35586308990967b0e0a0a10d0ae344a0",
+  "corpus_sha256": "b15bec69bfec88fa739332c431ae72270e94d9a0d937d8ff48c84844529a3327",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-16T20:55:07+00:00",
+  "generated_at": "2026-12-17T06:34:50+00:00",
   "results": [
     {
       "id": "select-projection",
@@ -1328,6 +1328,24 @@
           "rows": 5,
           "sql": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM t WHERE n < 5) SELECT n FROM t ORDER BY n",
           "tag": "SELECT 5"
+        }
+      ]
+    },
+    {
+      "id": "string-agg",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT string_agg(tag, ',') AS tags FROM documents",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT tenant, string_agg(title, '|') AS titles FROM documents GROUP BY tenant ORDER BY tenant",
+          "tag": "SELECT 2"
         }
       ]
     }

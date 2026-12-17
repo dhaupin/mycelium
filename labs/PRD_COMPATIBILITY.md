@@ -35,8 +35,8 @@ deferred.
   scalar functions and MySQL collation/null ordering; T233 closes SQL edge and
   scan-cost gaps.
   The committed corpora are `sql/corpus/postgres/corpus.json`
-  (87 cases), `sql/corpus/mysql/corpus.json` (85 cases), and
-  `sql/corpus/sqlite/corpus.json` (55 cases); the MySQL wire receipts are
+  (88 cases), `sql/corpus/mysql/corpus.json` (88 cases), and
+  `sql/corpus/sqlite/corpus.json` (56 cases); the MySQL wire receipts are
   `labs/data/mysql_wire_receipt.json` and
   `labs/data/mysql_prepared_receipt.json`. C4 joins, subqueries, CTEs, and the
   `pg_catalog` compatibility views are gated by the PostgreSQL corpus.
@@ -52,7 +52,7 @@ deferred.
   writes, use prepared statements and metadata probes, receive MySQL error
   numbers, and pass both wire receipts; the MySQL grammar corpus, the
   PostgreSQL client lane, and the SQLite corpus still pass. C8 evidence:
-  PostgreSQL 87/87, MySQL 87/87, SQLite 55/55; the SQLite plan now carries 0
+  PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; the SQLite plan now carries 0
   planned features, 21 implemented features, and 5 non-goals.
 - **Blocked by:** nothing. SQLite is an active lane: SQ7 (atomic D1 batches),
   SQ8 (views), SQ9 (triggers), SQ10 (`sql.embedded`), SQ11 (`ATTACH
@@ -479,8 +479,8 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C6 | Supabase-style HTTP stage 2 | done for the read slice: `GET /rest/v1/{table}` with `select`, filters, `order`, `limit`, and `offset` over the shared `Engine`; Supabase Auth/RLS/Realtime/Storage stay deferred |
 | C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`, `INSERT ... SELECT`, recursive CTEs, set operations, views; 85-case corpus |
 | C7b | MySQL wire hardening | done: prepared statements with binary rows, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`/`WARNINGS`, `@@variables`, `information_schema.schemata`; TLS terminates at a proxy; PyMySQL receipt 9/9 and MySQL Connector/Python prepared receipt 6/6 |
-| C7c | SQLite/D1 lane | done: 55/55 corpus, D1 HTTP 16/16, SQ0-SQ22 complete in `PRD_SQLITE.md` |
-| C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 87/87, MySQL 85/85, SQLite 55/55; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; T230 adds `INSERT ... SELECT`, set operations, recursive CTEs, and read-only views in all three dialects; tests `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py`, `tests/test_sql_insert_select.py`, `tests/test_sql_set_ops.py`, `tests/test_sql_recursive_cte.py` |
+| C7c | SQLite/D1 lane | done: 56/56 corpus, D1 HTTP 16/16, SQ0-SQ22 complete in `PRD_SQLITE.md` |
+| C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; T230 adds `INSERT ... SELECT`, set operations, recursive CTEs, and read-only views in all three dialects; tests `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py`, `tests/test_sql_insert_select.py`, `tests/test_sql_set_ops.py`, `tests/test_sql_recursive_cte.py` |
 | C9 | cross-dialect conformance and explicit non-goals | done: `sql/corpus/{postgres,mysql,sqlite}/unsupported.json`; `experiments/sql_conformance.py` runs 15 shared cases on all three dialects and records `EXPLAIN` snapshots; tests `tests/test_sql_conformance.py` |
 
 ## Stage 2 decision
@@ -544,17 +544,17 @@ corpus proves the compatibility claim:
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 87/87 passed, 0 failed
+# postgres corpus: 88/88 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 85/85 passed, 0 failed
+# mysql corpus: 88/88 passed, 0 failed
 python -m experiments.mysql_wire_receipt
 # mysql wire: 9/9 passed, 0 failed
 python -m experiments.mysql_prepared_receipt
 # mysql prepared: 6/6 passed, 0 failed
 python -m experiments.sql_corpus --dialect sqlite
-# sqlite corpus: 55/55 passed, 0 failed
+# sqlite corpus: 56/56 passed, 0 failed
 python -m experiments.sqlite_corpus
-# sqlite plan: 55 cases, 161 steps, 0 planned, 21 implemented, 5 unsupported
+# sqlite plan: 56 cases, 163 steps, 0 planned, 21 implemented, 5 unsupported
 python -m experiments.sqlite_http_receipt
 # sqlite D1 HTTP: 16/16 passed, 0 failed
 ```

@@ -246,7 +246,7 @@ overrides at recall 0.9695, p99 13.42 ms, and 504 QPS on 1M SIFT at concurrency
 PostgREST-style read slice, and cross-dialect conformance. T230 completes the
 shared SQL surface with `INSERT ... SELECT`, `UNION`/`INTERSECT`/`EXCEPT`,
 `WITH RECURSIVE`, and read-only views in PostgreSQL, MySQL, and SQLite; the
-corpora pass 87/87, 85/85, and 55/55. T231 tunes the shared SQL executor
+corpora pass 88/88, 88/88, and 56/56. T231 tunes the shared SQL executor
 without changing the dialect surface: cached key order, payload-built scan
 rows, hash-bucket join counts, faster aggregates, simple equality pushdown,
 and qualified-column resolution across joins and CTEs. Duplicate bare columns

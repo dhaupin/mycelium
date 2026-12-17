@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 87,
-    "total": 87
+    "passed": 88,
+    "total": 88
   },
   "corpus": "sql/corpus/mysql/corpus.json",
-  "corpus_sha256": "5d9a487f743940aeeaf7cf8ab4494ca93fdee6afb06c37dfb928c71174be979a",
+  "corpus_sha256": "ffd7a4b48e601aeac2c6e22979e2ab81a6daf51b744e92c43cf6911aaec2aae9",
   "dialect": "mysql",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-17T02:08:56+00:00",
+  "generated_at": "2026-12-17T06:34:50+00:00",
   "results": [
     {
       "id": "select-backticks",
@@ -1372,6 +1372,24 @@
           "rows": 3,
           "sql": "SELECT jt.title, jt.tag FROM JSON_TABLE('[{\"title\":\"alpha\",\"tags\":[\"x\",\"y\"]},{\"title\":\"beta\",\"tags\":[]}]', '$[*]' COLUMNS (title VARCHAR(20) PATH '$.title', NESTED PATH '$.tags[*]' COLUMNS (tag VARCHAR(10) PATH '$'))) AS jt ORDER BY jt.title, jt.tag",
           "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "group-concat",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT group_concat(tag) AS tags FROM documents",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT tenant, group_concat(title SEPARATOR '|') AS titles FROM documents GROUP BY tenant ORDER BY tenant",
+          "tag": "SELECT 2"
         }
       ]
     }

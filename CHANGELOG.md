@@ -47,6 +47,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Dialect string aggregates (T241).** MySQL and SQLite gain
+  `group_concat(expr)`. MySQL accepts `GROUP_CONCAT(expr SEPARATOR 'text')`
+  and SQLite accepts `group_concat(expr, 'text')`; PostgreSQL gains
+  `string_agg(expr, 'text')`. All three skip null values, return null when no
+  value remains, accept `DISTINCT`, and work as window aggregates. The result
+  is capped at 1,000,000 characters. `ORDER BY` inside a string aggregate is
+  still rejected. Corpora: PostgreSQL 88/88, MySQL 88/88, SQLite 56/56. Tests:
+  `tests/test_sql_string_aggregates.py`.
 - **MySQL `JSON_TABLE` (T239).** `JSON_TABLE(expr, path COLUMNS (...))` is
   available in the MySQL dialect with typed `PATH` columns, `FOR ORDINALITY`,
   `EXISTS PATH`, recursive `NESTED [PATH] ... COLUMNS`, and `NULL`/`ERROR`/

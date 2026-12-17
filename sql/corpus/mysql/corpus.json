@@ -2383,6 +2383,45 @@
           }
         }
       ]
+    },
+    {
+      "id": "group-concat",
+      "steps": [
+        {
+          "sql": "SELECT group_concat(tag) AS tags FROM documents",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "tags"
+            ],
+            "rows": [
+              [
+                "x,y"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT tenant, group_concat(title SEPARATOR '|') AS titles FROM documents GROUP BY tenant ORDER BY tenant",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "tenant",
+              "titles"
+            ],
+            "rows": [
+              [
+                "t1",
+                "alpha|beta"
+              ],
+              [
+                "t2",
+                "gamma"
+              ]
+            ]
+          }
+        }
+      ]
     }
   ]
 }

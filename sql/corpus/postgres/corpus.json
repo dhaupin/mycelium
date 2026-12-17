@@ -2361,6 +2361,45 @@
           }
         }
       ]
+    },
+    {
+      "id": "string-agg",
+      "steps": [
+        {
+          "sql": "SELECT string_agg(tag, ',') AS tags FROM documents",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "tags"
+            ],
+            "rows": [
+              [
+                "x,y"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT tenant, string_agg(title, '|') AS titles FROM documents GROUP BY tenant ORDER BY tenant",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "tenant",
+              "titles"
+            ],
+            "rows": [
+              [
+                "t1",
+                "alpha|beta"
+              ],
+              [
+                "t2",
+                "gamma"
+              ]
+            ]
+          }
+        }
+      ]
     }
   ],
   "extra_tables": [

@@ -4,7 +4,8 @@ Last updated: 2026-12-17
 Task labels use `T<id> - <lane>` when an ID is contended; the lane suffix is not
 part of the ID.
 Engine focus: T242 - Performance adds batched bounded product search for throughput.
-Current SQL focus: T233 closes the PostgreSQL/MySQL/SQLite edge, stability, and
+Current SQL focus: T241 adds MySQL/SQLite `group_concat` and PostgreSQL
+`string_agg`. T233 closes the PostgreSQL/MySQL/SQLite edge, stability, and
 scan-cost gaps found by the live differential probe. T232 closes the shared
 scalar-function gaps and the MySQL collation/null-ordering differences; T231
 tunes the shared SQL executor without changing the dialect surface. Key order
@@ -526,6 +527,7 @@ future hypha work must not reuse the branch name.
 | T236 - Performance | Product `ShardedDB` fanout on true SIFT | done | `experiments/product_fanout.py` opens an existing shard directory through `ShardedDB` and measures `search_workers` directly. True SIFT 1M, 8 compact graph shards, M12: 1.000 recall, 3.70 ms p50 / 279 QPS at 1.87 GB RSS with one worker; 2.13 ms p50 / 477 QPS with four workers; index-only 2.14 ms p50 / 474 QPS at 0.95 GB RSS; true SIFT 10M index-only 0.996 recall, 4.99 ms p50 / 205 QPS with one worker and 2.68 ms p50 / 375 QPS with four workers at 8.76 GB RSS. Receipts `labs/data/product_fanout_sift1m_{vectors,index_only}.json` and `labs/data/product_fanout_sift10m_index_only.json`; report `labs/reports/T236_PRODUCT_FANOUT.md` |
 | T240 - Performance | Bounded product shard search | done | `ShardedSearch` keeps `resident_shards` shards decoded and fans a query batch to each group. True SIFT 10M, 8 compact graph shards, 0.996 recall: `resident_shards=4`, 4 workers, 2.17 ms p50 / 2.92 ms p95 / 446 QPS at 9.79 GB RSS; `resident_shards=3` 2.60 ms p50 / 385 QPS at 7.85 GB; `resident_shards=2` 2.87 ms p50 / 352 QPS at 5.93 GB. Index-only r4 5.20 GB / 448 QPS. Checksums and metadata are checked on every group load. Receipts `labs/data/product_fanout_sift10m_bounded_*.json` and `labs/data/product_fanout_sift10m_build.json`; report `labs/reports/T240_BOUNDED_PRODUCT.md` |
 | T242 - Performance | Batched bounded product search | done | `ShardedSearch.search_batch(..., batch_queries=True)` sends the whole query list to each resident shard's `nearest_batch()`. True SIFT 1M, 8 compact graph shards, `resident_shards=4`, 4 workers: 1.000 recall, 760 QPS / 131.5 ms batch wall at 1.08 GB RSS, 1.53x the per-query 496 QPS. True SIFT 10M same root: 0.996 recall, 552 QPS / 181.0 ms batch wall at 9.81 GB RSS, 1.56x the per-query 355 QPS; T240 per-query reference was 446 QPS. Reports `labs/reports/T242_BATCHED_PRODUCT.md`; receipts `labs/data/product_fanout_sift1m_bounded_batch.json`, `labs/data/product_fanout_sift10m_bounded_vectors_r4_batch.json` |
+| T241 - SQL | Dialect string aggregates | done | MySQL/SQLite `group_concat`, MySQL `SEPARATOR`, SQLite two-argument form, and PostgreSQL `string_agg`; nulls skip, `DISTINCT` and window aggregates work, results cap at 1,000,000 characters, and `ORDER BY` inside the aggregate is rejected. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; tests `tests/test_sql_string_aggregates.py`; report `labs/reports/T241_STRING_AGGREGATES.md` |
 | T235 | Product shard fanout and index-only handles | done | `ShardedDB` and `VectorShardedDB` accept `search_workers` and read-only `load_vectors=False` for graph shards. Parallel and sequential search match on keys, distances, and shard ids; invalid worker counts fail closed. Docs `docs/SHARDING.md`, `docs/VECTOR_SHARDS.md`; tests `tests/test_sharding.py`, `tests/test_vector_shard.py` |
 | T234 | Bounded parallel shard fanout for graph search | done | `experiments/stream_scale.py --search-workers N` loads one group of N shards, warms, searches, releases, then loads the next group. True SIFT 1M, 8 compact graph shards, M12 efC160 efS256, 100 queries: sequential 3.67 ms p50 / 280.73 QPS; 2 workers 2.53 ms / 395.91 QPS; 4 workers 1.80 ms / 557.57 QPS at 1.03 GB RSS. True SIFT 10M: sequential 0.996 / 4.56 ms / 220.2 QPS / 3.79 GB; 2 workers 3.14 ms / 319.9 QPS / 5.75 GB; 4 workers 2.86 ms / 345.1 QPS / 9.66 GB. GC is paused during timed search and the RSS guard fails closed with `memory_budget`. `--graph-index-only` skips decoded vectors and fits all eight 10M shards: 2.48 ms / 388.43 QPS / 8.76 GB, or 1.69 ms / 593.03 QPS batch. Batch stays sequential at 1M: 1.24 ms / 809.66 QPS. Report `labs/reports/T234_PARALLEL_FANOUT.md`; receipts `labs/data/stream_sift1m_graph_m12_*.json`, `labs/data/stream_sift10m_graph_m12_search{1,2,4}.json` |
 | T233 - Routing | 32-shard vector routing on SIFT 1M | done | True SIFT 1M, 32 vector shards, `e8ivf`, 100 queries, exact subset truth. `nlist=256` per 31k-vector shard caps recall at 0.830 even at route 32; `nlist=32` route 8/16 reaches 0.961/0.967 at 10.49/20.28 ms; `index_nprobe=16` route 16 reaches 0.993 at 19.73 ms. The 1M graph control is 1.000 at 3.67 ms sequential / 1.80 ms bounded parallel. Rejected as the next 10M build; routing and per-shard IVF probes are now separate via `index_nprobe`. Report `labs/reports/T233_VECTOR_SHARD_ROUTING.md`; receipts `labs/data/vector_shard_sift1m_32*.json` |
@@ -4556,3 +4558,29 @@ the Windows job that failed once on a connection-reset flake.
 Next: run the PostgreSQL/MySQL wire receipts on the combined T238/T239 commit,
 then keep `JSON_TABLE` limited to the documented path and action subset.
 Issue #119 (T42/T52) remains open; do not invent voters.
+
+## 2026-12-17 - T241: dialect string aggregates
+
+PR #138 (T240 bounded `ShardedSearch`) was merged into `staging` at `90f09ab`
+before this task. Local `staging` was fast-forwarded and verified.
+
+Added the missing string aggregate for each dialect: MySQL/SQLite
+`group_concat`, MySQL `SEPARATOR`, SQLite's two-argument form, and PostgreSQL
+`string_agg`. Nulls are skipped, `DISTINCT` and window aggregates work, results
+are capped at 1,000,000 characters, and dialect misuse fails closed.
+
+- Parser: `Function.separator`; `SEPARATOR` is MySQL-only, so PostgreSQL and
+  SQLite reject it instead of silently ignoring it.
+- Executor: `group_concat` and `string_agg` in `AGGREGATES`; one
+  `_string_aggregate()` path serves grouped and window execution. Nested
+  aggregates are rejected.
+- Tests: `tests/test_sql_string_aggregates.py`; corpus IDs `string-agg`
+  (PostgreSQL) and `group-concat` (MySQL, SQLite).
+
+Evidence: PostgreSQL corpus 88/88, MySQL 88/88, SQLite 56/56; shared
+conformance 15/15; MySQL wire 9/9 and prepared 6/6; full Python suite 1551
+passed, 1 skipped. Report: `labs/reports/T241_STRING_AGGREGATES.md`.
+
+Next: keep `ORDER BY`/`LIMIT` inside string aggregates as an explicit parser
+rejection until the argument-list grammar is extended. Issue #119 (T42/T52)
+remains open; do not invent voters.
