@@ -1,0 +1,71 @@
+{
+  "schema": "mycelium-product-fanout@1",
+  "code_version": "0.3.0+1e6a6d9",
+  "corpus": {
+    "name": "sift10m",
+    "dim": 128,
+    "count": 10000000,
+    "synthetic": false,
+    "sha256": "29f3d56b1f1377742b7cf5ed624e545302302853a8ccb2df03176ef21e8326ad"
+  },
+  "root": "/tmp/product-sift10m",
+  "mode": "bounded-index-only",
+  "bounded": true,
+  "resident_shards": 4,
+  "index": "graph",
+  "dim": 128,
+  "shards": 8,
+  "count": 10000000,
+  "k": 10,
+  "queries": 100,
+  "load_vectors": false,
+  "load_s": null,
+  "rss_mb": 57.1,
+  "search_kwargs": {
+    "ef_search": 256
+  },
+  "hardware": {
+    "cpu": "AMD EPYC 9B14",
+    "cores": 4,
+    "ram_gb": 15.6
+  },
+  "runtime": {
+    "python": "3.13.15",
+    "native": "auto"
+  },
+  "results": [
+    {
+      "workers": 1,
+      "recall_at_k": 0.996,
+      "qps": 213.34,
+      "p50_ms": 4.7434,
+      "p95_ms": 5.6649,
+      "p99_ms": 6.039,
+      "max_ms": 6.2389,
+      "load_s": 43.581,
+      "rss_mb": 5188.6
+    },
+    {
+      "workers": 2,
+      "recall_at_k": 0.996,
+      "qps": 349.49,
+      "p50_ms": 2.9022,
+      "p95_ms": 3.363,
+      "p99_ms": 3.888,
+      "max_ms": 4.2378,
+      "load_s": 43.489,
+      "rss_mb": 5193.2
+    },
+    {
+      "workers": 4,
+      "recall_at_k": 0.996,
+      "qps": 448.32,
+      "p50_ms": 2.1832,
+      "p95_ms": 2.7909,
+      "p99_ms": 3.0335,
+      "max_ms": 4.3409,
+      "load_s": 43.502,
+      "rss_mb": 5199.1
+    }
+  ]
+}

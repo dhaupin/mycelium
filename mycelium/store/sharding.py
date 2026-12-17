@@ -11,9 +11,11 @@ transactions, online rebalancing, and consistency protocols.
 
 from __future__ import annotations
 
+import gc
 import hashlib
 import json
 import os
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -47,6 +49,92 @@ def _sha256_file(path: Path) -> str:
         for block in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def _read_shard_manifest(
+    root: Path, dim: int | None = None, shards: int | None = None
+) -> tuple[dict, ShardSpec, dict, str, list[dict]]:
+    """Read and structurally validate a standard shard manifest.
+
+    Checksums are deliberately not read here: a bounded search handle verifies
+    each shard when it loads it, so opening a 10M shard set does not touch
+    every shard file.
+    """
+    manifest_path = root / "manifest.json"
+    if not manifest_path.exists():
+        raise FileNotFoundError(f"sharded database does not exist: {root}")
+    try:
+        manifest = json.loads(
+            manifest_path.read_text(encoding="utf-8"),
+            parse_constant=_reject_constant,
+        )
+    except json.JSONDecodeError as error:
+        raise ValueError("corrupt shard manifest") from error
+    if not isinstance(manifest, dict) or not isinstance(
+        manifest.get("shards"), list
+    ):
+        raise ValueError("corrupt shard manifest")
+    if manifest.get("schema") != MANIFEST_SCHEMA:
+        raise ValueError("unsupported shard manifest schema")
+    try:
+        spec = ShardSpec.from_dict(manifest["spec"])
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError("corrupt shard manifest") from error
+    if manifest.get("spec_hash") != spec.spec_hash():
+        raise ValueError("shard spec hash mismatch")
+    if dim is not None and dim != spec.dim:
+        raise ValueError(f"shard dimension is {spec.dim}, not {dim}")
+    if shards is not None and shards != spec.shards:
+        raise ValueError(f"shard count is {spec.shards}, not {shards}")
+    storage = manifest.get("storage")
+    if not isinstance(storage, dict):
+        raise ValueError("corrupt shard manifest storage")
+    visibility = normalize_visibility(storage.get("lane_visibility", "public"))
+    entries: list[dict] = []
+    seen_files: set[str] = set()
+    for number, entry in enumerate(manifest["shards"]):
+        if not isinstance(entry, dict) or not {"id", "file", "sha256"} <= set(entry):
+            raise ValueError("corrupt shard manifest entry")
+        if int(entry["id"]) != number:
+            raise ValueError("shard ids must be contiguous and ordered")
+        name = entry["file"]
+        if not _safe_file_name(name):
+            raise ValueError(f"unsafe shard file: {name!r}")
+        if name in seen_files:
+            raise ValueError(f"duplicate shard file: {name}")
+        seen_files.add(name)
+        path = root / name
+        if not path.is_file():
+            raise ValueError(f"missing shard file: {path}")
+        entries.append(dict(entry))
+    if len(entries) != spec.shards:
+        raise ValueError("manifest shard count mismatch")
+    return manifest, spec, dict(storage), visibility, entries
+
+
+def _check_loaded_shard(
+    store: MyceliumKV, storage: dict, visibility: str, path: Path
+) -> None:
+    """The manifest must describe the codec each shard actually stores."""
+    if store.compact != bool(storage.get("compact", False)):
+        raise ValueError(f"shard storage does not match manifest: {path}")
+    if store.index_name != storage.get("index", store.index_name):
+        raise ValueError(f"shard index does not match manifest: {path}")
+    if store.lane_visibility != visibility:
+        raise ValueError(f"shard lane visibility does not match manifest: {path}")
+    if store.compact:
+        if store.compact_codec != storage.get(
+            "compact_codec", store.compact_codec
+        ):
+            raise ValueError(f"shard codec does not match manifest: {path}")
+        if store.compact_bits != int(
+            storage.get("compact_bits", store.compact_bits)
+        ):
+            raise ValueError(f"shard base bits do not match manifest: {path}")
+        if store.residual_bits != int(
+            storage.get("residual_bits", store.residual_bits)
+        ):
+            raise ValueError(f"shard residual bits do not match manifest: {path}")
 
 
 @dataclass(frozen=True)
@@ -367,25 +455,7 @@ class ShardedDB:
         The shard snapshot records its own codec; trusting manifest overrides
         would let a stale or edited manifest decode codes with the wrong codec.
         """
-        if store.compact != bool(self._storage.get("compact", False)):
-            raise ValueError(f"shard storage does not match manifest: {path}")
-        if store.index_name != self._storage.get("index", store.index_name):
-            raise ValueError(f"shard index does not match manifest: {path}")
-        if store.lane_visibility != self.lane_visibility:
-            raise ValueError(f"shard lane visibility does not match manifest: {path}")
-        if store.compact:
-            if store.compact_codec != self._storage.get(
-                "compact_codec", store.compact_codec
-            ):
-                raise ValueError(f"shard codec does not match manifest: {path}")
-            if store.compact_bits != int(
-                self._storage.get("compact_bits", store.compact_bits)
-            ):
-                raise ValueError(f"shard base bits do not match manifest: {path}")
-            if store.residual_bits != int(
-                self._storage.get("residual_bits", store.residual_bits)
-            ):
-                raise ValueError(f"shard residual bits do not match manifest: {path}")
+        _check_loaded_shard(store, self._storage, self.lane_visibility, path)
 
     def _check_writable(self) -> None:
         if self.readonly:
@@ -637,3 +707,217 @@ class ShardedDB:
         if self.readonly:
             return self.manifest_path
         return self.flush()
+
+
+class ShardedSearch:
+    """Read-only bounded search over an existing shard directory.
+
+    ``ShardedDB`` opens every shard at construction. That is convenient for a
+    local database, but a 10M full-vector shard set can exceed a laptop's
+    memory before the first query. ``ShardedSearch`` keeps only
+    ``resident_shards`` shards decoded at once and fans a batch of queries out
+    to each resident group. Checksums, counts, dimensions, codecs, and key
+    routing are checked when a group loads.
+    """
+
+    def __init__(
+        self,
+        root,
+        dim: int | None = None,
+        shards: int | None = None,
+        load_vectors: bool = True,
+        resident_shards: int | None = None,
+        search_workers: int = 1,
+        verify_checksums: bool = True,
+    ):
+        if (
+            isinstance(search_workers, bool)
+            or not isinstance(search_workers, int)
+            or search_workers < 1
+        ):
+            raise ValueError("search_workers must be a positive integer")
+        if (
+            resident_shards is not None
+            and (
+                isinstance(resident_shards, bool)
+                or not isinstance(resident_shards, int)
+                or resident_shards < 1
+            )
+        ):
+            raise ValueError("resident_shards must be a positive integer")
+        self.root = Path(root)
+        (
+            self._manifest,
+            self.spec,
+            self._storage,
+            self.lane_visibility,
+            self._entries,
+        ) = _read_shard_manifest(self.root, dim=dim, shards=shards)
+        self.manifest_path = self.root / "manifest.json"
+        self.dim = self.spec.dim
+        self.load_vectors = bool(load_vectors)
+        self.resident_shards = min(
+            self.spec.shards,
+            self.spec.shards if resident_shards is None else resident_shards,
+        )
+        self.search_workers = search_workers
+        self.verify_checksums = bool(verify_checksums)
+        self.count = sum(int(entry.get("count", 0)) for entry in self._entries)
+        self.last_timing: dict = {}
+        self.last_query_ms: list[float] = []
+        self.last_total_query_ms: list[float] = []
+
+    def __len__(self) -> int:
+        return self.count
+
+    @property
+    def storage(self) -> dict:
+        return dict(self._storage)
+
+    def stats(self) -> dict:
+        return {
+            "dim": self.dim,
+            "shards": self.spec.shards,
+            "count": self.count,
+            "spec_hash": self.spec.spec_hash(),
+            "resident_shards": self.resident_shards,
+            "search_workers": self.search_workers,
+            "load_vectors": self.load_vectors,
+            "lane_visibility": self.lane_visibility,
+            "manifest": str(self.manifest_path),
+        }
+
+    def _load(self, number: int) -> MyceliumKV:
+        entry = self._entries[number]
+        path = self.root / entry["file"]
+        if self.verify_checksums and _sha256_file(path) != entry["sha256"]:
+            raise ValueError(f"shard checksum mismatch: {path}")
+        store = MyceliumKV.load(path, load_vectors=self.load_vectors)
+        store.auto_flush = False
+        if store.dim != self.dim:
+            raise ValueError(f"shard dimension mismatch: {path}")
+        _check_loaded_shard(store, self._storage, self.lane_visibility, path)
+        if "count" in entry and int(entry["count"]) != len(store):
+            raise ValueError(f"shard count mismatch: {path}")
+        misplaced = [
+            key for key in store.keys() if self.spec.shard_for(key) != number
+        ]
+        if misplaced:
+            raise ValueError(
+                f"shard {number} holds keys routed elsewhere: {misplaced[:3]}"
+            )
+        return store
+
+    def get(self, key: str):
+        number = self.spec.shard_for(key)
+        return self._load(number).get(key)
+
+    def _search_group(
+        self,
+        stores: list[MyceliumKV],
+        numbers: list[int],
+        queries: list,
+        k: int,
+        search_kwargs: dict,
+    ) -> tuple[list[list[ShardedMatch]], list[float]]:
+        results: list[list[ShardedMatch]] = [[] for _ in queries]
+        query_ms: list[float] = []
+        workers = min(self.search_workers, len(stores))
+        if workers <= 1 or len(stores) <= 1:
+            for query_index, query in enumerate(queries):
+                started = time.perf_counter()
+                for number, store in zip(numbers, stores):
+                    for match in store.nearest(query, k=k, **search_kwargs):
+                        results[query_index].append(
+                            ShardedMatch(
+                                match.key, match.distance, match.payload, number
+                            )
+                        )
+                query_ms.append((time.perf_counter() - started) * 1000.0)
+            return results, query_ms
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for query_index, query in enumerate(queries):
+                started = time.perf_counter()
+                futures = [
+                    pool.submit(store.nearest, query, k=k, **search_kwargs)
+                    for store in stores
+                ]
+                for number, future in zip(numbers, futures):
+                    for match in future.result():
+                        results[query_index].append(
+                            ShardedMatch(
+                                match.key, match.distance, match.payload, number
+                            )
+                        )
+                query_ms.append((time.perf_counter() - started) * 1000.0)
+        return results, query_ms
+
+    def search_batch(
+        self, queries, k: int = 10, **search_kwargs
+    ) -> list[list[ShardedMatch]]:
+        """Search a batch while keeping one resident shard group at a time."""
+        query_list = list(queries)
+        if not query_list:
+            return []
+        results: list[list[ShardedMatch]] = [[] for _ in query_list]
+        load_s = 0.0
+        search_s = 0.0
+        query_ms: list[float] = []
+        total_query_ms = [0.0] * len(query_list)
+        groups = 0
+        for start in range(0, self.spec.shards, self.resident_shards):
+            numbers = list(
+                range(start, min(start + self.resident_shards, self.spec.shards))
+            )
+            stores: list[MyceliumKV] = []
+            started = time.perf_counter()
+            try:
+                for number in numbers:
+                    stores.append(self._load(number))
+                load_s += time.perf_counter() - started
+                started = time.perf_counter()
+                group_results, group_ms = self._search_group(
+                    stores, numbers, query_list, k, search_kwargs
+                )
+                search_s += time.perf_counter() - started
+                groups += 1
+                for query_index, matches in enumerate(group_results):
+                    results[query_index].extend(matches)
+                    total_query_ms[query_index] += group_ms[query_index]
+                query_ms.extend(group_ms)
+            finally:
+                stores.clear()
+                gc.collect()
+        for matches in results:
+            matches.sort(key=lambda match: (match.distance, match.key))
+            del matches[k:]
+        self.last_timing = {
+            "load_s": load_s,
+            "search_s": search_s,
+            "groups": groups,
+        }
+        self.last_query_ms = query_ms
+        self.last_total_query_ms = total_query_ms
+        return results
+
+    def search(self, vector, k: int = 10, **search_kwargs) -> list[ShardedMatch]:
+        return self.search_batch([vector], k=k, **search_kwargs)[0]
+
+    def verify(self) -> dict:
+        """Load every shard once and validate its checksum and metadata."""
+        counts: list[int] = []
+        for number in range(self.spec.shards):
+            store = self._load(number)
+            counts.append(len(store))
+            del store
+            gc.collect()
+        return {
+            "ok": True,
+            "shards": self.spec.shards,
+            "count": sum(counts),
+            "distribution": counts,
+        }
+
+    def close(self) -> Path:
+        return self.manifest_path
