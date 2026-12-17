@@ -77,6 +77,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `load_vectors=False` for graph shards, so the product path can use the
   index-only load from T234. Parallel and sequential searches return the same
   keys, distances, and shard ids in tests.
+- **Product shard fanout benchmark (T236 - Performance).**
+  `experiments/product_fanout.py` measures `ShardedDB.search(search_workers=N)`
+  directly on a shard directory, so the fanout win is exercised outside the
+  benchmark-owned loop. True SIFT 1M, 8 compact graph shards, `M=12`: 1.000
+  recall, 3.70 ms p50 / 279 QPS at 1.87 GB RSS with one worker; 2.13 ms p50 /
+  477 QPS with four workers. The index-only handle gives 2.14 ms p50 / 474 QPS
+  at 0.95 GB RSS. True SIFT 10M, 8 compact graph shards, index-only: 0.996
+  recall, 4.99 ms p50 / 205 QPS with one worker and 2.68 ms p50 / 375 QPS with
+  four workers at 8.76 GB RSS. Receipts:
+  `labs/data/product_fanout_sift1m_{vectors,index_only}.json` and
+  `labs/data/product_fanout_sift10m_index_only.json`.
 - **Chained 24-hour soak workflow (T227).** `.github/workflows/soak.yml`
   chains five explicit `soak-segment.yml` jobs for the S5 24-hour soak. Each
   segment runs `--segment-seconds 19800`, uploads `soak-state-N`, and the next

@@ -76,6 +76,26 @@ the persisted graph blobs and skips decoded vectors, so search works but `get`
 fails closed. This is the product counterpart to
 `stream_scale --graph-index-only`.
 
+The product-level fanout benchmark opens an existing shard directory through
+`ShardedDB`:
+
+```bash
+python -m experiments.product_fanout --root /tmp/product-sift1m \
+  --corpus sift10m --data-dir /workspace/data/sift10m-bigann.hdf5 \
+  --count 1000000 --queries 100 --k 10 --workers 1,2,4,8 \
+  --ef-search 256 --warmup \
+  --out labs/data/product_fanout_sift1m_vectors.json
+```
+
+Add `--index-only` for the graph-index-only load. On true SIFT 1M, 8 compact
+graph shards, `M=12`, the product handle gives 1.000 recall and 3.70 ms p50 /
+279 QPS with one worker; four workers give 2.13 ms p50 / 477 QPS at 1.87 GB
+RSS. The index-only handle uses 0.95 GB RSS and gives 2.14 ms p50 / 474 QPS.
+On true SIFT 10M, 8 compact graph shards, the index-only handle gives 0.996
+recall, 4.99 ms p50 / 205 QPS with one worker and 2.68 ms p50 / 375 QPS with
+four workers at 8.76 GB RSS. A full-vector 10M product handle does not fit the
+15 GB test host because it decodes every shard.
+
 ## Guarantees
 
 - stable key-to-shard routing for a fixed `ShardSpec`

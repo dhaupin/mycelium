@@ -1,0 +1,77 @@
+{
+  "schema": "mycelium-product-fanout@1",
+  "code_version": "0.3.0+c001fe0",
+  "corpus": {
+    "name": "sift10m-subset",
+    "dim": 128,
+    "count": 1000000,
+    "synthetic": false,
+    "sha256": "29f3d56b1f1377742b7cf5ed624e545302302853a8ccb2df03176ef21e8326ad",
+    "subset": true
+  },
+  "root": "/tmp/product-sift1m",
+  "mode": "index_only",
+  "index": "graph",
+  "dim": 128,
+  "shards": 8,
+  "count": 1000000,
+  "k": 10,
+  "queries": 100,
+  "load_vectors": false,
+  "load_s": 4.257,
+  "rss_mb": 950.5,
+  "search_kwargs": {
+    "ef_search": 256
+  },
+  "hardware": {
+    "cpu": "AMD EPYC 9B14",
+    "cores": 4,
+    "ram_gb": 15.6
+  },
+  "runtime": {
+    "python": "3.13.15",
+    "native": "auto"
+  },
+  "results": [
+    {
+      "workers": 1,
+      "recall_at_k": 1.0,
+      "qps": 279.45,
+      "p50_ms": 3.7025,
+      "p95_ms": 4.2829,
+      "p99_ms": 4.4973,
+      "max_ms": 4.5064,
+      "rss_mb": 950.5
+    },
+    {
+      "workers": 2,
+      "recall_at_k": 1.0,
+      "qps": 405.27,
+      "p50_ms": 2.5161,
+      "p95_ms": 2.8325,
+      "p99_ms": 3.4684,
+      "max_ms": 3.5902,
+      "rss_mb": 950.5
+    },
+    {
+      "workers": 4,
+      "recall_at_k": 1.0,
+      "qps": 474.44,
+      "p50_ms": 2.1378,
+      "p95_ms": 2.4016,
+      "p99_ms": 2.5994,
+      "max_ms": 2.8104,
+      "rss_mb": 950.5
+    },
+    {
+      "workers": 8,
+      "recall_at_k": 1.0,
+      "qps": 447.19,
+      "p50_ms": 2.1936,
+      "p95_ms": 2.8105,
+      "p99_ms": 3.3236,
+      "max_ms": 3.4721,
+      "rss_mb": 950.5
+    }
+  ]
+}
