@@ -110,7 +110,7 @@ produces the same id, so the canonical form is stable across Python and Node.
    bounds retention, and the dashboard rule remains the outer guard. The
    validator's `EdgeLimiter` is not reused here, so a client can fill KV with
    256 KiB values for 30 days. The route is data-only; the production
-   deployment is tracked in T36/T44g.
+   deployment is live (T36/T44g).
 2. **No verification link** (gap, low). `GET` returns the claim, not a verdict.
    A stored receipt is not evidence; `experiments/browser_verify.mjs` must still
    recompute it.

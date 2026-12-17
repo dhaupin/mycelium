@@ -19,6 +19,11 @@ soak errors, `verify()["ok"]` true**. The run took 63.0 s.
 opens plus append rollback on write/fsync failure. The WAL paragraphs below
 describe the earlier `MYCW1` state and are kept as history.
 
+**Update 2026-12-16:** T227 adds the chained GitHub-hosted 24-hour soak
+workflow; T228 is the in-progress gate run (`49800274737`). T211/T226/T229
+later measured true SIFT 10M on a 4-core sandbox, and a durable-host repeat
+remains open. The 60 s slice and Next list below remain the 2026-12-12 record.
+
 ## Fault injection
 
 | Scenario | Result | Detail |

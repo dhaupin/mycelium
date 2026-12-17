@@ -1,5 +1,5 @@
 /**
- * Read-only fanout over a top-level shard manifest and per-shard `MYCS3` files.
+ * Read-only fanout over a top-level shard manifest and per-shard portable snapshot files.
  * Shards are key-hash storage partitions; this reader only merges top-k.
  */
 'use strict';

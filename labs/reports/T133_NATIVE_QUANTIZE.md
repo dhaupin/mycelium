@@ -1,5 +1,9 @@
 # T133: native int8 quantizer for the IVF candidate view
 
+> **Update 2026-12-16:** T216 later persists the int8 scan matrix in compact
+> snapshots (snapshot bytes rise 25.8%). The non-persisted limit below is the
+> T133 snapshot.
+
 Date: 2026-12-12. Scope: the int8 candidate view introduced by T132. The
 quantizer is a derived index structure; it does not change snapshot bytes or
 query results.
@@ -68,8 +72,8 @@ python experiments/q8_quantize.py --path /tmp/t133_q8.db \
 
 ## Limits
 
-- The view is not persisted; a cold reopen still pays the build. Persisting it
-  would add 128 MB to the snapshot and needs a format decision.
+- At T133, the view was not persisted; T216 later persists the int8 scan
+  matrix in compact snapshots (snapshot bytes rise 25.8%).
 - The native quantizer is only selected when the native int8 subset kernel is
   available. `MYCELIUM_NATIVE=off` uses NumPy and does not build q8.
 - The quantizer is not a final distance function. It only reduces candidate

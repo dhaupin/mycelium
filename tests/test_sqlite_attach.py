@@ -1,4 +1,4 @@
-"""SQ11: ATTACH DATABASE over read-only Mycelium snapshots."""
+"""SQ11/SQ19: ATTACH DATABASE over Mycelium snapshots."""
 
 from __future__ import annotations
 

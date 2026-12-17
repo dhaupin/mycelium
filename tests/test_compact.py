@@ -1,4 +1,4 @@
-"""Tests for code-only compact snapshots."""
+"""Tests for compact-code snapshots."""
 
 import numpy as np
 import pytest

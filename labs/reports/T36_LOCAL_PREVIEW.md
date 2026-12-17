@@ -6,6 +6,10 @@ Base: `staging` (`1140562`)
 Status: **local preview proven; production live since 2026-12-10; staging
 preview degraded because the Pages UI exposes no Preview binding**
 
+> **Update 2026-12-16:** the site later moved to coreforge. `npm run preview`
+> now serves `web/dist`, and static headers live at `web/public/_headers`. The
+> transcript and commands below describe the T36 tree.
+
 ## Hypothesis
 
 A pinned `wrangler` dev dependency plus a minimal Pages config can boot the real
@@ -28,7 +32,7 @@ Result: **supported**. All documented edge paths answered as specified.
   network, no secrets, local only.
 - `package-lock.json` - committed for reproducible `npm ci`.
 - `.gitignore` - ignores `node_modules/` and `.wrangler/`.
-- Docs: `functions/README.md`, `DEPLOY.md`, `labs/TASKS.md`.
+- Docs: `web/functions/README.md`, `DEPLOY.md`, `labs/TASKS.md`.
 
 `web/functions/api/lanes/validate.js` is unchanged. No edge-contract change was
 needed; no bug blocked the preview.
@@ -159,7 +163,7 @@ GET /lanes -> 200
    `functions/` tree at `/api/...`. The Wrangler file is local-only so Pages
    dashboard bindings remain editable.
 2. The committed static site is served by the same local runtime
-   (`/` and `/lanes` both `200`), and `web/_headers` is parsed
+   (`/` and `/lanes` both `200`), and `web/public/_headers` is parsed
    (`Parsed 5 valid header rules.`). The preview therefore exercises the real
    Pages routing, not just the handler in isolation.
 3. The edge contract behaves as documented locally: readiness, a `measured`

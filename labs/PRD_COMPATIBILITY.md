@@ -3,9 +3,10 @@
 **Version:** 0.1 draft
 **Status:** active; C0-C9 are done for the documented subset. PostgreSQL
 `pgwire`, the MySQL grammar adapter and wire door, prepared statements, the
-field-list/metadata surface, the SQLite/D1 lane, and the T230 shared grammar/DDL
-surface are shipped. The PostgREST-style HTTP read slice is shipped as stage 2;
-Supabase platform parity remains deferred.
+field-list/metadata surface, the SQLite/D1 lane, the T230 shared grammar/DDL
+surface, and the T231 executor tuning pass are shipped. The PostgREST-style
+HTTP read slice is shipped as stage 2; Supabase platform parity remains
+deferred.
 **Updated:** 2026-12-16
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
@@ -26,6 +27,10 @@ Supabase platform parity remains deferred.
   `AUTOINCREMENT`, window functions, savepoints, and the documented extra
   `PRAGMA` set. T230 adds `INSERT ... SELECT`, `UNION`/`INTERSECT`/`EXCEPT`,
   `WITH RECURSIVE`, and read-only views across PostgreSQL, MySQL, and SQLite.
+  T231 keeps that surface and tunes the shared executor with cached key order,
+  payload-built scan rows, hash-bucket equi-joins and join counts, faster
+  aggregate paths, equality pushdown, and qualified-column resolution across
+  joins and CTEs; duplicate bare columns raise `42702`.
   The committed corpora are `sql/corpus/postgres/corpus.json`
   (87 cases), `sql/corpus/mysql/corpus.json` (85 cases), and
   `sql/corpus/sqlite/corpus.json` (55 cases); the MySQL wire receipts are
@@ -113,7 +118,7 @@ SQL is the first door.
 | --- | --- | --- |
 | L0 | single-table `SELECT`, `WHERE`, `ORDER BY`, `LIMIT`, parameters | done |
 | L1 | `INSERT`, `UPDATE`, `DELETE`, schema/catalog, aggregates, group by, `SELECT DISTINCT` | done for the single-table SQL slice; online schema migration remains |
-| L2 | joins, subqueries, CTEs, set operations, `EXPLAIN` | done for nested-loop joins, derived tables, recursive CTEs, `UNION`/`INTERSECT`/`EXCEPT`, `INSERT ... SELECT`, and scalar/`IN`/`EXISTS` subqueries; index-aware joins remain |
+| L2 | joins, subqueries, CTEs, set operations, `EXPLAIN` | done for hash-bucket equi-joins with nested-loop fallback, derived tables, recursive CTEs, `UNION`/`INTERSECT`/`EXCEPT`, `INSERT ... SELECT`, and scalar/`IN`/`EXISTS` subqueries; index-aware joins remain |
 | L3 | transactions and savepoints within one shard | done for PostgreSQL and MySQL wire connections and the SQLite executor; HTTP stays stateless |
 | L4 | PostgreSQL `pgwire` (stage 1 gate); MySQL wire; SQLite D1 HTTP | PostgreSQL done; MySQL handshake, text/binary results, prepared statements, `COM_FIELD_LIST`, and small metadata surface done; SQLite D1 `/query`/`/execute` done with atomic batches; TLS at the proxy |
 | L5 | full SQL standard, stored procedures, foreign keys | not planned for PostgreSQL/MySQL; SQLite triggers are SQ9 and single-column/composite foreign keys are SQ15/SQ20 |
@@ -184,13 +189,13 @@ and `pgwire` unlocks existing clients and tools.
 
 Recommended order:
 
-1. PostgreSQL (Aurora/RDS) — SQL text and, later, `pgwire`.
-2. MySQL/MariaDB (Aurora/RDS) — grammar adapter, wire door, and prepared
+1. PostgreSQL (Aurora/RDS): SQL text and, later, `pgwire`.
+2. MySQL/MariaDB (Aurora/RDS): grammar adapter, wire door, and prepared
    statements done; TLS terminates at a proxy.
-3. Redshift — warehouse SQL; PostgreSQL-derived but not identical.
-4. Athena/Trino — read-only federated SQL over S3; separate connector.
-5. Spark SQL (Glue/EMR) — batch/analytics; later.
-6. PartiQL (DynamoDB) — not SQL; a separate door, not part of this PRD.
+3. Redshift: warehouse SQL; PostgreSQL-derived but not identical.
+4. Athena/Trino: read-only federated SQL over S3; separate connector.
+5. Spark SQL (Glue/EMR): batch/analytics; later.
+6. PartiQL (DynamoDB): not SQL; a separate door, not part of this PRD.
 
 Product sequence now: **PostgreSQL, MySQL, and SQLite are all active**. The
 MySQL grammar adapter is done (T184), the first wire slice is done (T186), and
@@ -369,7 +374,7 @@ The planner must answer:
 | Time | no dedicated timestamp type yet; timestamps use text |
 | Vector | `VECTOR(dim)` in the catalog; `<->` and `vector_distance` are supported; exact rerank |
 | Transactions | autocommit plus transactions and savepoints on pgwire, MySQL wire, and SQLite; HTTP query stays stateless |
-| Joins | nested loop with a 1,000,000-pair guard; hash and index-aware joins later |
+| Joins | hash-bucket equi-joins with nested-loop fallback; materialized joins have a 1,000,000-pair guard; simple inner equi-join `COUNT(*)` avoids materialization; index-aware joins remain |
 | Aggregates | exact aggregate subset; approximate aggregates remain open |
 | Errors | SQLSTATE-like codes |
 | Limits | bounded query, result, and vector k limits; see `docs/SQL.md` |
@@ -442,7 +447,7 @@ OpenAPI, and Supabase client compatibility remain separate follow-up decisions.
   `python -m experiments.sql_corpus --dialect mysql`; the SQLite corpus is at
   `sql/corpus/sqlite/corpus.json` and runs with
   `python -m experiments.sql_corpus --dialect sqlite`.
-- `python -m experiments.sql_conformance` runs the shared 14-case
+- `python -m experiments.sql_conformance` runs the shared 15-case
   cross-dialect set on all three dialects.
 - A wire receipt per protocol door. `python -m experiments.mysql_wire_receipt`
   runs the real PyMySQL client against a temporary database and writes
@@ -511,8 +516,9 @@ storage path for HTTP.
    `vector_distance` function; do not add more spellings without a compatibility
    reason.
 8. ~~Are joins required for the first release?~~ Resolved: the documented
-   nested-loop join, derived-table, CTE, and subquery subset is in the C4
-   corpus. Index-aware joins remain a later optimization.
+   hash-bucket equi-join with nested-loop fallback, derived-table, CTE, and
+   subquery subset is in the C4 corpus. Index-aware joins remain a later
+   optimization.
 9. ~~Are transactions required, or is autocommit enough?~~ Resolved: pgwire
    sessions support transactions and savepoints; the HTTP query endpoint stays
    stateless and uses the transaction write endpoint instead.

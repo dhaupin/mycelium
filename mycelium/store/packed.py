@@ -1,8 +1,8 @@
-"""Fixed-width packed D4 codes.
+"""Fixed-width packed D4 and E8 codes.
 
-Each 4D block is centered and scaled, quantized to D4, and packed at ``bits``
-bits per coordinate (two's complement). Codes have a fixed byte length, so
-random access is O(1) and memory is predictable.
+Each 4D or 8D block is centered and scaled, quantized to its lattice, and
+packed at ``bits`` per coordinate (two's complement). Codes have a fixed byte
+length, so random access is O(1) and memory is predictable.
 """
 
 from __future__ import annotations

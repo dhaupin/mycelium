@@ -40,8 +40,9 @@ node --test tests/community_reader.test.mjs
 - Python: 6 community-store tests and 3 community-web tests.
 - Node: 5 community-reader tests, including stale pointer byte size and a
   missing pointer size.
-- Full suite after merging the T80 visibility fixes: 578 Python passed, 9
-  skipped; 216 Node passed.
+- Original 2026-12-12 suite run after merging the T80 visibility fixes: 578
+  Python passed, 9 skipped; 216 Node passed. The count is historical; the
+  snapshot-specific tests above are the current pins.
 
 ## Boundary
 

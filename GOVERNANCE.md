@@ -22,8 +22,9 @@ access.
 ## Releases
 
 - `main` is the release mirror; `staging` is integration.
-- The first PyPI, npm, and crates.io publish was a manual bootstrap. Later
-  releases use OIDC trusted publishing, not long-lived registry tokens.
+- The first npm, crates.io, and native PyPI uploads were a manual bootstrap;
+  the pure-Python PyPI project used OIDC. Later releases use OIDC trusted
+  publishing, not long-lived registry tokens.
 - A release needs a green test matrix, a clean site build and site doctor
   (`npm run build`, `npm run doctor`), a changelog entry, and matching version
   surfaces.

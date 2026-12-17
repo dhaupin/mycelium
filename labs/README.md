@@ -68,10 +68,10 @@ Start here:
   than a full save; 0.165 MB code WAL, 99.4% recall after replay.
 - Vant sidecar: 918 Vant doc chunks at 384D, 287 ms batch index, 0.746 MB
   compact snapshot, 26.6 ms average search.
-- Portable snapshot: `MYCS3` is 0.747 MB with SHA-256, loads in Node in 21.5 ms,
-  and searches in 0.8 ms without the sidecar.
-- Writable snapshot: Node adds a vector (58 ms) and saves `MYCS3` (30.5 ms);
-  reload self-hit true.
+- Compressed portable snapshot (MYCS2 at the time): 0.747 MB, 21.5 ms Node load,
+  and 0.8 ms search without the sidecar; `MYCS3` adds the trailing SHA-256.
+- Writable snapshot (MYCS2 at the time): Node adds a vector (58 ms) and saves
+  (30.5 ms); reload self-hit true. `MYCS3` later adds checksums.
 - Batch write: 100 vectors, 75 ms batch, 32.4 ms save, 100/100 self-hits.
 - Delete: 918 -> 917; deleted ID absent; 50/50 remaining self-hits.
 - Batch delete: 100 IDs, 30 ms batch, 27.5 ms save, zero ghost hits.
@@ -103,8 +103,11 @@ Start here:
   M12 0.996 at 4.53 ms / 223 QPS; M16 remains 0.998 at 5.37 ms / 187 QPS (T229).
 - SQL surface: T230 adds `INSERT ... SELECT`, `UNION`/`INTERSECT`/`EXCEPT`,
   `WITH RECURSIVE`, and read-only views across PostgreSQL, MySQL, and SQLite;
-  the corpora pass 87/87, 85/85, and 55/55.
-- Main-thread tasks through T230 are recorded; T228 is the in-progress
+  the corpora pass 87/87, 85/85, and 55/55. T231 tunes the shared executor with
+  cached key order, payload-built scan rows, hash-bucket equi-joins and join
+  counts, faster aggregates, equality pushdown, and qualified-column resolution
+  across joins and CTEs; duplicate bare columns raise `42702`.
+- Main-thread tasks through T231 are recorded; T228 is the in-progress
   24-hour soak gate run. T10 remains an open research fork; T11 closed
   negative. C1 shipped the community store and `/community`; B1 shipped
   `/bench`. T42/T52 recorded a maintainer decision to keep 6+5; issue #119

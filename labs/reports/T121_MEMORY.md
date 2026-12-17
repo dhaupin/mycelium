@@ -1,5 +1,10 @@
 # T121: 1M query-path memory and reopen
 
+> **Update 2026-12-16:** T141 later changes E8 IVF codes to the smallest safe
+> dtype (`int8` on 1M SIFT), and T211/T226/T229 later measure true SIFT 10M on
+> a 15.6 GB, 4-core host with streaming. The `int32` code statement and the
+> headroom statement below are the T121 snapshot.
+
 Date: 2026-12-12. Scope: SIFT1M, 1M x 128D, `e8ivf`, `nprobe=8`,
 `compact=True`, `--warm-index --reopen`, 200 evaluation queries, 11 GB RSS
 abort threshold. This is a 1M result, not a 10M claim.
@@ -58,7 +63,7 @@ installed in this sandbox.
 (72.5 KB here). It is not the ADC code-scan cost. At `nprobe=8` of `nlist=32`,
 an IVF scan reads about 25% of the codes, or roughly 60 MB for this 241.8 MB
 snapshot. A range-readable design needs persisted IVF list locality (CSR
-offsets and ids), which is the next format/index slice; see ADR-55.
+offsets and ids), which is not part of MYCS4 v1 (T140); see ADR-55.
 
 ## Reproduce
 

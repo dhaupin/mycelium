@@ -427,7 +427,7 @@ def read_manifest(path) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Export a compact Mycelium snapshot for Node readers"
+        description="Export a compact Mycelium snapshot for Node and Python readers"
     )
     parser.add_argument("snapshot", help="input .npz compact snapshot")
     parser.add_argument("output", help="output .mycs portable snapshot")

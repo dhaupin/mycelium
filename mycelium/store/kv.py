@@ -1,7 +1,8 @@
 """A small persistent key-value store with nearest-neighbor lookup.
 
 Keys are strings. Each entry holds a vector and an optional JSON-serializable
-payload. The store keeps exact vectors for reranking and builds the configured
+payload. The store keeps vectors for reranking when available; compact
+snapshots store packed codes and decode them on load. It builds the configured
 search index on demand. Deletes and updates mark the index stale; the next
 search rebuilds it.
 
@@ -170,7 +171,7 @@ class MyceliumKV:
     """Persistent key-value store with vector search.
 
     ``index`` is one of ``auto``, ``flat``, ``d4``, ``d4pq``, ``e8pq``,
-    ``ivf``, or ``e8ivf``. ``auto`` stays exact below 50,000 vectors, then
+    ``ivf``, ``e8ivf``, or ``graph``. ``auto`` stays exact below 50,000 vectors, then
     picks ``e8ivf`` for 8-aligned dimensions or ``ivf`` for 4-aligned
     dimensions. Extra keyword arguments go to the index constructor.
     """

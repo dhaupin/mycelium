@@ -67,12 +67,13 @@ A benchmark winner that degrades the installed path does not become the default.
 - `MyceliumKV`: persistent put/get/delete/nearest with WAL, compact snapshots,
   flat and PQ/IVF indexes, and an optional graph (HNSW) lane.
 - `MyceliumDB`: open, put, get, delete, search, batch writes, filtered counts,
-  deletion, payload updates, key ranges, bounded and sharded counts, flush,
-  portable export.
+  deletion, payload updates, key ranges, bounded counts, flush, portable
+  export.
 - SQL: PostgreSQL `pgwire`, MySQL wire, SQLite/D1 HTTP, an embedded SQLite
-  connector, a shared planner, `EXPLAIN`, `INSERT ... SELECT`, set operations,
-  bounded recursive CTEs, read-only views across all three dialects, a
-  PostgREST-style read slice, and a JSON HTTP API with scoped bearer keys.
+  connector, a shared parser, planner, and executor, `EXPLAIN`,
+  `INSERT ... SELECT`, set operations, bounded recursive CTEs, read-only views
+  across all three dialects, a PostgREST-style read slice, and a JSON HTTP API
+  with scoped bearer keys.
 - `MYCS3` and `MYCS4`: checksummed portable snapshots; `MYCS4` adds a section
   directory, per-section CRC-32, range reads, and an optional codec descriptor.
 - Branches, managed backups, explicit transactions, local and HTTP
@@ -335,7 +336,10 @@ four-seat vote. See ADR-53 and ADR-63 in [DECISIONS.md](DECISIONS.md).
 2. Rebuild committed reports and run `npm run build`; `web/dist` is generated
    and ignored, and committed release data is `web/src/data/releases.json`.
 3. Update `CHANGELOG.md` under `Unreleased`.
-4. Bump `pyproject.toml` and `mycelium.__version__` when releasing.
+4. Bump every version surface checked by `scripts/check_release.py`
+   (`pyproject.toml`, `mycelium/__init__.py`, `Cargo.toml`,
+   `crates/mycelium-core/pyproject.toml`, `package.json`, `package-lock.json`,
+   `Cargo.lock`) when releasing.
 5. Commit `staging`, fast-forward `main`, push both; main deploys.
 
 ## Open forks

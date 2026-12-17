@@ -2,7 +2,7 @@
 
 The graph lane is an optional accelerator. Importing :mod:`mycelium` never
 imports faiss; constructing a graph index raises a clear error when the extra
-is missing. The base IVF lanes stay the default.
+is missing. The default lane remains packed-residual-e8.
 """
 
 from __future__ import annotations

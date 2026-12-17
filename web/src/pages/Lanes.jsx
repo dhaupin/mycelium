@@ -34,7 +34,7 @@ export default function Lanes() {
           <p className="lede">
             The fixed synthetic corpus used by the community worker, and a real 20 Newsgroups LSA
             holdout. A lane enters only after conformance passes; promotion to the default
-            requires review, a holdout check, and a release.
+            requires review, a holdout check, a recorded decision, and a release.
           </p>
           <p className="sub">
             For the 1M-vector SIFT1M result and the fair-tuned FAISS, pgvector, and Qdrant baselines, see{' '}

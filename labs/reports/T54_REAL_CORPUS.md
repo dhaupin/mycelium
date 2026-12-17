@@ -103,7 +103,8 @@ hashes explicitly:
   are added, and 8 records are deleted. Both corpora reopen with 1508 records,
   exact keys and payloads, and recall 0.987 (digits) / 0.9983 (news).
 - **Truncation:** a snapshot with its last 100 bytes removed fails to load
-  (`BadZipFile`).
+  (`BadZipFile` at the time; the T60 contract later normalizes unreadable
+  snapshots to `ValueError`).
 - **Tamper:** a portable `MYCS3` file with one flipped checksum byte is
   rejected (`portable snapshot checksum mismatch`).
 - **Sharded portable:** four `MYCS3` shard files plus a manifest are written and

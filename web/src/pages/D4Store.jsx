@@ -196,8 +196,8 @@ store.save("data/mycelium.npz")`}</pre>
             IVF and E8-IVF are the latency choice: 0.27-0.28 ms per query at 99.7% recall. E8-PQ is
             the accuracy choice on a flat index: 99.1% versus 96.8% for D4-PQ. Snapshots carry the index state:
             the first query after load is 4-6 ms instead of 1.3-1.8 s, for a 10-20% size increase.
-            A snapshot saved before the index is built still rebuilds lazily. Set compact=True for
-            a code-only snapshot.
+            A snapshot saved before the index is built still rebuilds lazily. Set compact=True to
+            store compact codes instead of float32 vectors.
           </p>
           <p className="sub">
             Writes append to a binary WAL before mutating memory: 114 us per 32D put without fsync,
@@ -218,9 +218,11 @@ store.save("data/mycelium.npz")`}</pre>
           <DataTable table={tables[14]} />
           <p className="sub">
             Compact flat is the sweet spot: 0.953 MB, 99.0% recall versus 100% for exact flat, and
-            the same 6.2 ms first query. Exact E8-PQ is 2.76 MB at 99.1% and warm (4.1 ms);
-            compact E8-PQ is 0.953 MB at 98.0% but cold (1.3 s) because compact snapshots skip
-            index state. A 4-bit residual reaches 98.8% at 0.863 MB, only 0.2 points below 5-bit.
+            a 6.2 ms first query. Exact E8-PQ is 2.76 MB at 99.1% and warm (4.1 ms); compact
+            E8-PQ is 0.953 MB at 98.0% but cold (1.3 s) in that early receipt, when compact
+            snapshots skipped index state. Current compact snapshots persist a built index by
+            default unless <code>persist_index=False</code>. A 4-bit residual reaches 98.8% at
+            0.863 MB, only 0.2 points below 5-bit.
           </p>
           <p className="sub">
             After the first compact save, new vectors encode once against the fitted base and

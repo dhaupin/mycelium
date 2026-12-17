@@ -64,12 +64,13 @@ path: the cap that the receipt advertises is not the cap that is enforced.
 
 ## Fix
 
-`web/functions/api/lanes/validate.js` now reads `request.body` through a
-`readBoundedBody` helper that counts `byteLength` per chunk, cancels the stream
-as soon as the total crosses `MAX_BODY_BYTES`, and decodes with
-`TextDecoder("utf-8", { fatal: true })` so invalid UTF-8 is a `400` rather than
-a lossy replacement decode. The declared `content-length` check is kept as a
-cheap fast path but is no longer the only bound.
+`web/functions/api/lanes/validate.js` now imports a `readBoundedBody` helper
+from `web/functions/api/lanes/_body.js`. The helper reads `request.body` and
+counts `byteLength` per chunk, cancels the stream as soon as the total crosses
+`MAX_BODY_BYTES`, and decodes with `TextDecoder("utf-8", { fatal: true })` so
+invalid UTF-8 is a `400` rather than a lossy replacement decode. The declared
+`content-length` check is kept as a cheap fast path but is no longer the only
+bound.
 
 Regression tests in `tests/lane_edge.test.mjs`:
 

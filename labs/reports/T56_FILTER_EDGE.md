@@ -32,11 +32,12 @@ the Python CLI, and the Node read-only CLI.
    comparison for booleans, numbers, and strings, matching Node.
    Regression: `test_json_scalar_equality_does_not_confuse_bool_and_int`.
 
-## Remaining risks
+## Remaining risks at T56
 
 - Filtered search is a post-filter over the index candidate set. Flat search is
-  exact; approximate indexes are only as exact as their candidate budget. No
-  filter pushdown or secondary payload index exists.
+  exact; approximate indexes are only as exact as their candidate budget. At
+  T56, no filter pushdown or secondary payload index existed; T57/T59 add an
+  in-memory payload index.
 - The scan asks for `len(self)` candidates. That is correct for flat search but
   can be expensive on large collections; a future task should add an explicit
   candidate budget or filter-aware index.

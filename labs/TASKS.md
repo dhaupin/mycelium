@@ -4348,3 +4348,51 @@ Re-rendered against coreforge `2d58aa6` (branch `lane/release-lane-knobs`). The 
 - **A re-run rewrites the notes.** `gh release edit` in the else branch, so a changelog fix can be landed without hand-editing the release.
 
 Receipts: `publish declare --check` PASS (the lane is exactly what the renderer produces), `coreforge check` 29 gates 0 fails with the new renderer, `RELEASE LANE` PASS (6 jobs), `sync --check` PASS, lane YAML parses.
+
+## 2026-12-16 - Sixth docs, release, and content refresh
+
+- Merged current `staging` (T232/T233 SQL parity, pass7 native README, pass8 CSS
+  ownership) before the final checks. Resolved the `docs/SQL.md` `ORDER BY`
+  conflict so the MySQL `NULL` ordering and `NULLS FIRST`/`NULLS LAST` rejection
+  sit beside the shared scalar-function list, and updated remaining 14-case
+  conformance counts in current guidance to 15/15.
+- Ran two parallel review waves across root/release/governance docs, all 56
+  docs pages, PRDs and guidance, React pages, labs reports, other Markdown,
+  source docstrings/CLI help, and test docstrings.
+- Updated `README.md`, `HUMANS.md`, `DEPLOY.md`, `docs/PUBLISHING.md`,
+  `docs/RELEASES.md`, `labs/PRD_INDEX.md`, `labs/PRD_COMPATIBILITY.md`,
+  `labs/README.md`, `AGENTS.md`, and `labs/reports/T180_SQL_JOINS.md` for
+  T231, the deterministic `registry_checked_at` stamp, PyPI/crates HTTP status
+  probes, the four-wheel native state, and release-note reruns.
+- Corrected `docs/SQL.md` join behavior: single-column equi-joins use hash
+  buckets, other joins use nested loops, simple inner `COUNT(*)` avoids
+  materialization, qualified columns resolve across joins and CTEs, and
+  duplicate bare columns raise `42702`. Documented that `EXPLAIN` still labels
+  a join node `nested_loop`, that PostgreSQL sorts `NULL` last ascending and
+  first descending, that MySQL and SQLite sort `NULL` first ascending and last
+  descending, and that MySQL rejects `NULLS FIRST`/`NULLS LAST`. Removed the
+  stale `generated_at` fallback from `Releases.jsx`, fixed the
+  `tests/test_sql_engine.py` docstring, and normalized the remaining non-report
+  em dashes in the labs PRDs.
+- Closed remaining content gaps: the HTTP API docs now say the
+  `/v1/collections/{name}` routes check the SQL catalog and use the served
+  database rather than claiming one route per SQLite table; B1 reports only
+  bucketed device-class fields and the committed example matches; lane
+  promotion objections/next gates reflect T42a, T42b, and T225 and the public
+  JSON copies match; the PR template includes `npm run eyes:check`.
+- Updated stale report claims across `labs/reports/` (B1 medians, T36 paths,
+  T44D/T44F paths, T56/T57/T72 era notes, T121/T123/T132/T133/T138/T178/
+  T179/T184/T186/T187/T191, S3/S3D/S4/S5, SQ5/SQ7/SQ11/SQ21, C1, and E1) and
+  refreshed stale docstrings in core/extension/test code without behavior
+  changes.
+- Checks: `scripts/check_docs.py` 250 files, 0 missing links, 0 drift;
+  `scripts/check_release.py` 0.3.0; `scripts/check_extensions.py` 3/5/1;
+  `scripts/generate_releases.py --check` matches; focused pytest 137 passed;
+  Node bench/community/package tests 13 passed; `npm run build` 27/27 pages
+  with SEO audit 0 failures and poststruct clean; `npm run content` passed 32
+  gates with 8 tier-3 gates skipped; `npm run doctor` 0 failures; web tests 16
+  passed; `npm run sync:check` PASS; `git diff --check` clean. Local
+  `npm run eyes:check` is blocked because Chrome lacks `libglib-2.0.so.0`, so
+  the four Lanes baselines were refreshed from the CI `eyes-candidates` capture
+  and recorded as ledger `row-0005`; `npm run eyes:gate` passes with 24
+  artifacts explained by 5 rows.

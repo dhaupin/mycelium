@@ -8,7 +8,7 @@ description: "The SQL surface: PostgreSQL wire, MySQL wire, the SQLite dialect, 
 # SQL surface (PostgreSQL, MySQL, and SQLite)
 
 Status: L2 read slice, L1 write slice, aggregates, planner v1, PostgreSQL,
-MySQL, and SQLite grammar adapters, a hardened MySQL wire slice with prepared
+MySQL, and SQLite grammar adapters, a hardened MySQL wire server with prepared
 statements, and SQLite/D1 support with an in-process `sql.embedded` connector
 and writable `ATTACH DATABASE`. The server
 speaks PostgreSQL protocol v3 and MySQL protocol 4.1 and executes a bounded
@@ -100,8 +100,9 @@ send the same JSON text through `$1`.
   parentheses, `IN`, `LIKE`, `BETWEEN`, `IS NULL`, and `IS NOT NULL`.
 - `CASE` expressions, both searched (`CASE WHEN ... THEN ... ELSE ... END`)
   and simple (`CASE value WHEN ... THEN ... END`).
-- `GROUP BY` one or more expressions and `HAVING` over grouped rows. `HAVING`
-  can refer to a select alias.
+- `GROUP BY` one or more expressions or select-list positions and `HAVING` over
+  grouped rows. `HAVING` can refer to a select alias; SQLite and MySQL also
+  accept select aliases in `GROUP BY`.
 - Aggregates `count`, `sum`, `avg`, `min`, and `max`; `count(*)` is supported.
   `DISTINCT` is accepted inside an aggregate argument, for example
   `count(DISTINCT tenant)` and `avg(DISTINCT price)`. Aggregate queries cannot
@@ -120,8 +121,11 @@ send the same JSON text through `$1`.
   negative precision on SQLite, and `power` overflow returns infinity on
   PostgreSQL/SQLite but raises on MySQL. PostgreSQL rejects numeric truth
   values and boolean/number comparisons; MySQL and SQLite coerce them.
-- `ORDER BY` one or more expressions, `ASC`/`DESC`; select aliases are usable
-  in `ORDER BY`.
+- `ORDER BY` one or more expressions or select-list positions, `ASC`/`DESC`,
+  and `NULLS FIRST`/`NULLS LAST` (PostgreSQL and SQLite; MySQL rejects them);
+  select aliases are usable in `ORDER BY`. Without an explicit `NULLS` clause,
+  PostgreSQL sorts `NULL` last ascending and first descending, while MySQL and
+  SQLite sort `NULL` first ascending and last descending.
 - Vector order: `ORDER BY embedding <-> $1` or
   `ORDER BY vector_distance(embedding, $1, 'l2'|'cosine')`.
 - `LIMIT` and `OFFSET`.
@@ -208,10 +212,14 @@ full-text search are not supported. Read-only views are available in all three
 dialects; single-statement triggers remain SQLite-only. Writes autocommit
 outside a transaction block.
 
-Joins run as nested loops and materialize their result in memory. A join whose
-estimated pair count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a
-selective `WHERE` or use a smaller relation. Tables in the primary database
-and attached SQLite schemas are writable. Attached writes are rejected inside a
+A single-column equality or `USING` join key uses hash buckets; other join
+conditions, cross joins, and multi-column `USING` fall back to nested loops.
+Materialized joins run in memory. A materializing join whose estimated pair
+count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a selective
+`WHERE` or use a smaller relation. A simple inner equi-join `COUNT(*)` is
+answered from hash buckets without materializing rows, and a limited query with
+pushable predicates can stop once it has enough rows. Tables in the primary
+database and attached SQLite schemas are writable. Attached writes are rejected inside a
 transaction and do not share an atomic commit with the primary database. A
 catalog may also expose additional tables backed by separate read-only stores,
 which is how the corpus exercises a cross-collection join.
@@ -249,10 +257,11 @@ WHERE d.price >= 10
 ORDER BY d.id;
 ```
 
-A derived table needs an alias. Unqualified duplicate names across joined
-relations are ambiguous (SQLSTATE `42702`); use the table alias. `USING` hides
-the duplicate right-hand column from an unqualified `SELECT *`, but
-`right_alias.column` remains available.
+A derived table needs an alias. Qualified columns (`d.id`, `t.name`) resolve
+across joins, and CTE joins use the same resolution. Unqualified duplicate
+names across joined relations are ambiguous (SQLSTATE `42702`); use the table
+alias. `USING` hides the duplicate right-hand column from an unqualified
+`SELECT *`, but `right_alias.column` remains available.
 
 ## Dialect adapters
 
@@ -283,7 +292,8 @@ wire door, but only `--wire mysql` speaks the MySQL protocol. `ON DUPLICATE KEY
 UPDATE`, `REPLACE INTO`, and `INSERT IGNORE` are implemented. `INSERT ...
 SELECT`, recursive CTEs, and set operations are implemented through the shared
 engine. MySQL-specific vector functions remain unsupported; use the native API
-or the PostgreSQL vector ordering for vector search.
+or the shared `ORDER BY embedding <-> ...` / `vector_distance(...)` vector
+ordering.
 
 ## MySQL wire
 
@@ -405,6 +415,9 @@ python -m experiments.sql_conformance
 # sqlite: 15/15 shared cases passed
 ```
 
+The shared cases also ran live on PostgreSQL 17.12, MariaDB 11.8.9, and
+SQLite: 15/15 passed.
+
 The dev extra includes `pg8000` and `pymysql`, and
 `tests/test_pgwire_pg8000.py` certifies a real Python Postgres driver over
 pgwire: connection startup, column descriptions, `SHOW`, transactions,
@@ -496,9 +509,11 @@ using the byte-ordered payload index. The planner never silently returns an
 approximate answer.
 
 `EXPLAIN` shows the chosen strategy, index, source, pushed filter, `k`, limit,
-offset, estimated candidates, budget, and fallback. `EXPLAIN ANALYZE` adds the
-actual rows, latency, command tag, and `SearchExplain` record from the budgeted
-search.
+offset, estimated candidates, budget, and fallback. For a join, the plan
+reports a `nested_loop` join node; the executor uses hash buckets for a
+single-column equality or `USING` join and nested loops for other join
+conditions. `EXPLAIN ANALYZE` adds the actual rows, latency, command tag, and
+`SearchExplain` record from the budgeted search.
 
 The `--budget` server flag accepts the same JSON as the Python
 `SearchBudget`. For example:
@@ -507,6 +522,14 @@ The `--budget` server flag accepts the same JSON as the Python
 python -m mycelium_ext.connectors.sql --db ./vectors.npz \
   --budget '{"max_candidates":256,"bytes_budget":4096,"recall_target":0.95}'
 ```
+
+The executor (T231) caches table key order until the next write, builds scan
+rows from payloads, skips vector copies on join sides, and uses hash-bucket
+join counts and fast count, group, and join aggregate paths. Qualified columns
+resolve across joins and CTE joins; duplicate bare columns raise `42702`. In
+the T231 probe on 50k rows at d8, a 25M-match join measured about 182 ms, its
+count about 194 ms, an aggregate about 60 ms, and an ordered top-10 about
+43 ms.
 
 Flat scans still materialize matching rows; ANN indexes avoid that for a
 bounded top-k vector query. Open planner work is multi-key pushdown, calibrated

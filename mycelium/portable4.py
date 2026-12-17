@@ -7,8 +7,9 @@ a fixed header, a directory of independently checksummed sections, and an
 offset index for keys and payloads.
 
 The layout is specified in ``docs/FORMAT_PLAN.md``. This module is the Python
-writer and reader; the Node reader lives in
-``integrations/vant/lib/mycelium-snapshot.js``.
+writer and reader; Node readers live in
+``integrations/vant/lib/mycelium-snapshot.js`` and
+``integrations/vant/lib/mycelium-range.js``.
 """
 
 from __future__ import annotations

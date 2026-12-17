@@ -3,6 +3,12 @@
 Date: 2026-12-12. Scope: a bounded slice of the 10M shard/fanout gate. It is
 not a 10M claim.
 
+> **Update 2026-12-16:** S3_STREAM.md records the later streaming loader and the
+> MYCS4 vector-routed fanout. True SIFT 10M was later measured on a 4-core
+> sandbox (T211/T226/T229); a durable-host repeat remains open, and the T228
+> 24-hour run is in progress. The 200k key-hash numbers and limits below are the
+> 2026-12-12 slice.
+
 ## Setup
 
 - Corpus: SIFT1M, first 200,000 base vectors, 128 dimensions, 100 queries,
@@ -42,18 +48,20 @@ A lower bytes-per-query needs both:
 1. vector-aware routing so a query probes fewer shards, and
 2. `MYCS4` shard export so a shard read can skip unrelated sections.
 
-`mycelium/vector_shard.py` already routes by vector. The missing piece is a
-`MYCS4` shard exporter and a fanout reader that uses its section directory.
-That is the next S3 slice.
+At this slice, `mycelium/vector_shard.py` already routed by vector. The missing
+pieces were a `MYCS4` shard exporter and a fanout reader that used its section
+directory; `S3_STREAM.md` records the later implementation.
 
 ## 10M readiness
 
 The same command accepts `--count 10000000` with a synthetic corpus, but the
-current loader materializes the corpus and the key-hash builder holds every
-vector. That needs roughly 20 GB before index arrays on this host. The 10M run
-must use a streaming corpus loader and a durable host; do not run it in this
-sandbox. The measured 200k slice is the evidence that the harness, receipt, and
-fanout path work.
+loader materializes the corpus and the key-hash builder holds every vector. That
+needs roughly 20 GB before index arrays on this host. At this slice, the 10M run
+needed a streaming corpus loader and a durable host; do not run it in this
+sandbox. `S3_STREAM.md` adds the streaming loader, T211/T226/T229 later measured
+true SIFT 10M on a 4-core sandbox, and a durable-host repeat remains open. The
+measured 200k slice is the evidence that the harness, receipt, and fanout path
+work.
 
 ## Reproduce
 

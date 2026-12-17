@@ -2,8 +2,10 @@
 
 > **Update 2026-12-16:** T230 later adds `WITH RECURSIVE`,
 > `UNION`/`INTERSECT`/`EXCEPT`, `INSERT ... SELECT`, and read-only views in all
-> three dialects; T197 adds window functions, DDL, and `RETURNING`. Source
-> paths moved to `mycelium_ext/adapters/sql/`. The limits below are the T180
+> three dialects; T197 adds window functions, DDL, and `RETURNING`; T231 adds
+> a hash-bucket path for equi-joins and simple join counts plus
+> qualified-column resolution across joins and CTEs. Source paths moved to
+> `mycelium_ext/adapters/sql/`. The no-hash-join limits below are the T180
 > snapshot; see `docs/SQL.md`.
 
 
@@ -63,8 +65,9 @@ missing `ON`/`USING`, and secondary-collection writes.
 
 ## Limits
 
-- Joins are nested loops and materialize in memory. There is no hash join and
-  no index-aware join planning yet.
+- At T180, joins were nested loops and materialized in memory. There was no
+  hash join and no index-aware join planning yet; T231 adds the hash-bucket
+  equi-join path.
 - At T180, `LATERAL`, `NATURAL`, `UNION`, recursive CTEs, window functions,
   DDL, and `RETURNING` were unsupported; T197 adds DDL, window functions,
   JSON1, and `RETURNING`, and T230 adds set operations and recursive CTEs.

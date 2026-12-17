@@ -1,6 +1,6 @@
 """Streaming scale runner for the 10M shard/fanout gate.
 
-``scale_run.py`` materializes the whole corpus and builds one ``ShardedDB`` in
+``scale_run.py`` materializes the whole corpus and builds one ``MyceliumDB`` in
 one process. That is fine at 1M and wrong at 10M. This runner reads or generates
 the corpus in fixed blocks, builds one shard at a time, and computes exact
 ground truth in chunks. Its working set is one shard plus one query batch.

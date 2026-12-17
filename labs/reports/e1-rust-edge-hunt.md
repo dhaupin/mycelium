@@ -11,8 +11,8 @@ Environment: rustc/cargo 1.85.0, Python 3.13.15, numpy 2.5.5, Linux x86_64.
 ## Verdict
 
 The Rust core matches the Python oracle on every well-formed input in the
-matrix and is deliberately stricter on malformed input. Two real failures and
-two low-severity gaps remain:
+matrix and is deliberately stricter on malformed input. Two real failures were
+found and fixed; two low-severity gaps remain:
 
 | # | Finding | Class | Severity |
 | --- | --- | --- | --- |

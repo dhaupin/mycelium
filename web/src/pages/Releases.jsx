@@ -26,7 +26,7 @@ export default function Releases() {
   const meta = routeMeta('/releases')
   usePageMeta({ siteUrl: site.url, path: '/releases', title: meta.title, description: meta.description })
   const latest = releases.releases[0] || {}
-  const generated = dateLabel(releases.registry_checked_at || releases.generated_at)
+  const checked = dateLabel(releases.registry_checked_at)
   return (
     <>
       <section className="hero">
@@ -67,7 +67,7 @@ export default function Releases() {
             ))}
           </div>
           <p className="sub">
-            Registry snapshot: <strong>{releases.registry_status}</strong> · checked {generated}.
+            Registry snapshot: <strong>{releases.registry_status}</strong> · checked {checked}.
             {releases.registry_status === 'live'
               ? ' Every public project answered.'
               : <> Run <code>npm run releases:sync</code> to refresh the cached versions.</>}
@@ -115,9 +115,9 @@ python scripts/check_published.py`}</pre>
             and crate to the GitHub Release.
           </p>
           <p className="sub">
-            To update the release notes on this page, edit <code>CHANGELOG.md</code> and run
-            <code>npm run releases:sync</code>. The build only re-reads the changelog; it does not
-            invent a release note.
+            To update the release notes on this page, edit <code>CHANGELOG.md</code> and run{' '}
+            <code>npm run releases:sync</code>. The build runs the generator offline: it re-reads
+            the changelog, keeps the last registry snapshot, and does not invent a release note.
           </p>
         </div>
       </section>

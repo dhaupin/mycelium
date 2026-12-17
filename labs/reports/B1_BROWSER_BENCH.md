@@ -38,12 +38,12 @@ Example medians from the committed run:
 
 | Workload | p50 | p95 | errors |
 | --- | ---: | ---: | ---: |
-| build | 0.13 ms | 0.493 ms | 0 |
-| batch put | 0.061 ms | 0.132 ms | 0 |
-| search | 0.06 ms | 0.193 ms | 0 |
-| mixed | 0.006 ms | 0.039 ms | 0 |
-| delete/compact | 0.059 ms | 0.078 ms | 0 |
-| reload | 0.065 ms | 0.104 ms | 0 |
+| build | 0.121 ms | 0.468 ms | 0 |
+| batch put | 0.049 ms | 0.126 ms | 0 |
+| search | 0.060 ms | 0.245 ms | 0 |
+| mixed | 0.006 ms | 0.037 ms | 0 |
+| delete/compact | 0.058 ms | 0.086 ms | 0 |
+| reload | 0.074 ms | 0.116 ms | 0 |
 
 The example is labeled `field`, not controlled scale evidence.
 
