@@ -8,8 +8,8 @@ USING joins use hash buckets; other joins use nested loops. The write path
 covers INSERT ... SELECT, INSERT/UPDATE/DELETE with RETURNING and dialect
 upserts, DDL for tables, indexes, read-only views, and triggers,
 ALTER/TRUNCATE, transactions and savepoints, SQLite PRAGMA settings, and
-SQLite ATTACH/DETACH of another Mycelium snapshot. LATERAL is rejected with a
-clear error rather than approximated.
+SQLite ATTACH/DETACH of another Mycelium snapshot. LATERAL derived tables are
+evaluated once per left row; SQLite rejects them.
 """
 
 from __future__ import annotations
@@ -4733,6 +4733,7 @@ class Engine:
         where=None,
         stop_after=None,
         include_vectors: bool = True,
+        outer_row: dict | None = None,
     ) -> tuple[list[dict], list[SourceColumn]]:
         if isinstance(item, TableRef):
             alias = item.alias or _bare_name(item.name)
@@ -4801,16 +4802,84 @@ class Engine:
         if isinstance(item, SubqueryRef):
             previous_scope = self._cte_scope
             try:
-                result = self._select(item.select, params, None, ctes)
+                result = self._select(
+                    item.select, params, None, ctes, outer_row=outer_row
+                )
             finally:
                 self._cte_scope = previous_scope
             return self._rows_from_result(result, item.alias)
         if isinstance(item, Join):
             left_rows, left_columns = self._relation_rows(
-                item.left, ctes, params, where=where, include_vectors=False
+                item.left,
+                ctes,
+                params,
+                where=where,
+                include_vectors=False,
+                outer_row=outer_row,
             )
+            if (
+                isinstance(item.right, SubqueryRef)
+                and item.right.lateral
+            ):
+                if item.kind not in ("cross", "inner", "left"):
+                    raise SQLError(
+                        f"LATERAL does not support {item.kind} joins", "0A000"
+                    )
+                probe = left_rows[0] if left_rows else {
+                    column.name: None for column in left_columns
+                }
+                _, right_columns = self._relation_rows(
+                    item.right, ctes, params, include_vectors=False, outer_row=probe
+                )
+                if item.using:
+                    names = {name.lower() for name in item.using}
+                    for name in names:
+                        if not any(
+                            column.name.lower() == name
+                            for column in left_columns
+                        ):
+                            raise SQLError(f"column does not exist: {name}", "42703")
+                        if not any(
+                            column.name.lower() == name
+                            for column in right_columns
+                        ):
+                            raise SQLError(f"column does not exist: {name}", "42703")
+                    right_columns = [
+                        replace(column, visible=False)
+                        if column.name.lower() in names
+                        else column
+                        for column in right_columns
+                    ]
+                rows = []
+                for left in left_rows:
+                    right_rows, _ = self._relation_rows(
+                        item.right,
+                        ctes,
+                        params,
+                        include_vectors=False,
+                        outer_row=left,
+                    )
+                    rows.extend(
+                        self._join_rows(
+                            [left],
+                            right_rows,
+                            left_columns,
+                            right_columns,
+                            item,
+                            params,
+                            stop_after=stop_after,
+                        )
+                    )
+                    if stop_after is not None and len(rows) >= stop_after:
+                        break
+                return rows, left_columns + right_columns
             right_rows, right_columns = self._relation_rows(
-                item.right, ctes, params, where=where, include_vectors=False
+                item.right,
+                ctes,
+                params,
+                where=where,
+                include_vectors=False,
+                outer_row=outer_row,
             )
             if item.using:
                 names = {name.lower() for name in item.using}

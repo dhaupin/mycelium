@@ -496,6 +496,7 @@ class TableRef:
 class SubqueryRef:
     select: object
     alias: str
+    lateral: bool = False
 
 
 @dataclass(frozen=True)
@@ -2047,13 +2048,20 @@ class Parser:
         return left
 
     def parse_relation_factor(self):
+        lateral = self.match_keyword("LATERAL")
+        if lateral and self.dialect.name not in ("postgres", "mysql"):
+            raise SQLSyntaxError(
+                f"LATERAL is not supported by the {self.dialect.name} dialect"
+            )
         if self.match("PUNCT", "("):
             select = self._parse_statement()
             if not isinstance(select, SelectStatement):
                 raise SQLSyntaxError("subquery in FROM must be a SELECT")
             self.expect("PUNCT", ")")
             alias = self.parse_relation_alias(required=True)
-            return SubqueryRef(select, alias)
+            return SubqueryRef(select, alias, lateral)
+        if lateral:
+            raise SQLSyntaxError("LATERAL must be followed by a parenthesized subquery")
         name = self.parse_identifier()
         alias = self.parse_relation_alias()
         return TableRef(name, alias or name.split(".")[-1])
