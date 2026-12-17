@@ -547,7 +547,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - Current suite: CI runs the Python suite with and without the native wheel,
   Node tests, sidecar tests, native-wheel builds, and clean installs of the npm
   tarball and Python wheel. SQL corpora: PostgreSQL 87/87, MySQL 85/85, SQLite
-  55/55; shared conformance 14/14.
+  55/55; shared conformance 15/15.
 - C1: `experiments/community_store.py` writes 26 records to MyceliumDB and
   exports `labs/data/community/community.mycs` with a pointer and receipt.
   `web/src/pages/Community.jsx` reads it through
@@ -1405,8 +1405,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `docs/POSTGREST.md`; report: `labs/reports/T222_POSTGREST_READ.md`.
 - T223: each implemented SQL dialect has an explicit
   `sql/corpus/<dialect>/unsupported.json` manifest. `experiments/sql_conformance.py`
-  validates the manifests, runs 14 shared cases on PostgreSQL, MySQL, and
-  SQLite, and records scan/vector `EXPLAIN` snapshots. All three pass 14/14;
+  validates the manifests, runs 15 shared cases on PostgreSQL, MySQL, and
+  SQLite, and records scan/vector `EXPLAIN` snapshots. All three pass 15/15;
   the receipt is `labs/data/sql_conformance.json`. Tests:
   `tests/test_sql_conformance.py`; report: `labs/reports/T223_SQL_CONFORMANCE.md`.
 - T178: SQL transactions are real on pgwire. Each `PgConnection` forks a

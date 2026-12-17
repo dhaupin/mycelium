@@ -107,10 +107,25 @@ send the same JSON text through `$1`.
   `DISTINCT` is accepted inside an aggregate argument, for example
   `count(DISTINCT tenant)` and `avg(DISTINCT price)`. Aggregate queries cannot
   use vector ordering.
+- Scalar functions `abs`, `ceil`/`ceiling`, `floor`, `round`, `sqrt`,
+  `power`/`pow`, `mod`, `sign`, `substr`/`substring`, `trim`, `ltrim`,
+  `rtrim`, `replace`, `concat`, `concat_ws`, `length`, `octet_length`,
+  `lower`, and `upper`. PostgreSQL and MySQL add `char_length`,
+  `greatest`/`least`, and `strpos` (PostgreSQL) or `instr` (MySQL); MySQL
+  also adds `if`. `length` counts bytes on MySQL and characters on PostgreSQL
+  and SQLite; `concat` ignores nulls except on MySQL, where a null argument
+  yields null. `||` concatenates text on PostgreSQL and SQLite and is logical
+  `OR` on MySQL. `IS [NOT] DISTINCT FROM` is available on PostgreSQL and
+  SQLite; MySQL uses `<=>`. `substr` follows each engine's zero/negative
+  offset and negative-length rules; `round` uses half-up rounding, ignores
+  negative precision on SQLite, and `power` overflow returns infinity on
+  PostgreSQL/SQLite but raises on MySQL. PostgreSQL rejects numeric truth
+  values and boolean/number comparisons; MySQL and SQLite coerce them.
 - `ORDER BY` one or more expressions or select-list positions, `ASC`/`DESC`,
-  and `NULLS FIRST`/`NULLS LAST`; select aliases are usable in `ORDER BY`.
-  Without an explicit `NULLS` clause, this implementation sorts `NULL` last in
-  ascending order for PostgreSQL and MySQL; SQLite sorts `NULL` first.
+  and `NULLS FIRST`/`NULLS LAST` (PostgreSQL and SQLite; MySQL rejects them);
+  select aliases are usable in `ORDER BY`. Without an explicit `NULLS` clause,
+  PostgreSQL sorts `NULL` last ascending and first descending, while MySQL and
+  SQLite sort `NULL` first ascending and last descending.
 - Vector order: `ORDER BY embedding <-> $1` or
   `ORDER BY vector_distance(embedding, $1, 'l2'|'cosine')`.
 - `LIMIT` and `OFFSET`.
@@ -257,7 +272,7 @@ A dialect changes grammar, not storage. `Engine(dialect=...)`, the
 | Dialect | Grammar |
 | --- | --- |
 | `postgres` | The grammar above. `$1` parameters, `"quoted"` identifiers, `--` and `/* */` comments, `LIMIT n OFFSET m`. |
-| `mysql` | Backtick or ANSI double-quoted identifiers, `?` parameters, `#` comments, backslash string escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`, `IFNULL`, `NULLIF`, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, and `INSERT IGNORE`. |
+| `mysql` | Backtick or ANSI double-quoted identifiers, `?` parameters, `#` comments, backslash string escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`, `IFNULL`, `NULLIF`, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, and `CAST(... AS SIGNED|UNSIGNED)`. String comparison, grouping, `DISTINCT`, set operations, joins, `IN`, `BETWEEN`, `min`/`max`, and ordering use a case- and accent-insensitive PAD SPACE collation; `LIKE` folds case and accents but keeps trailing spaces significant. Ascending order puts NULL first and descending order puts NULL last; `NULLS FIRST`/`NULLS LAST` is rejected. |
 | `sqlite` | `?`, `?NNN`, `:name`, `@name`, and `$name` parameters; ANSI or backtick identifiers; `--` and `/* */` comments; `LIMIT offset, count`; ASCII case-insensitive `LIKE`; `CASE`; `typeof`; `INSERT OR REPLACE`/`IGNORE`; `ON CONFLICT`; JSON1 operators; `WITHOUT ROWID`; `AUTOINCREMENT`; savepoints; window functions; and the documented `PRAGMA` set. |
 
 ```bash
@@ -390,18 +405,18 @@ The runner writes `labs/data/sql_corpus_receipt.json`,
 `labs/data/sql_corpus_sqlite_receipt.json` with the corpus SHA-256, per-case
 results, and failures. `sql/corpus/{postgres,mysql,sqlite}/unsupported.json`
 records explicit non-goals and later features; `experiments/sql_conformance.py`
-validates those manifests, runs 14 shared cases on all three dialects, and
+validates those manifests, runs 15 shared cases on all three dialects, and
 captures scan/vector `EXPLAIN` snapshots:
 
 ```bash
 python -m experiments.sql_conformance
-# postgres: 14/14 shared cases passed
-# mysql: 14/14 shared cases passed
-# sqlite: 14/14 shared cases passed
+# postgres: 15/15 shared cases passed
+# mysql: 15/15 shared cases passed
+# sqlite: 15/15 shared cases passed
 ```
 
-T231 also ran 13 shared cases on live PostgreSQL 17.12, MariaDB 11.8.9, and
-SQLite: 13/13 passed.
+The shared cases also ran live on PostgreSQL 17.12, MariaDB 11.8.9, and
+SQLite: 15/15 passed.
 
 The dev extra includes `pg8000` and `pymysql`, and
 `tests/test_pgwire_pg8000.py` certifies a real Python Postgres driver over
@@ -457,9 +472,10 @@ different table.
   transactions.
 - `LIKE` uses a wildcard matcher, not a backtracking regular expression. `%` and
   `_` are the only wildcards. `ESCAPE` is supported; PostgreSQL and MySQL also
-  default to backslash. A PostgreSQL pattern that ends with the escape
-  character raises SQLSTATE `22025`; SQLite and MySQL return false for the same
-  pattern.
+  default to backslash. Literal patterns and patterns that only use `%` take a
+  string-search fast path; `_` and explicit escapes use the general matcher. A
+  PostgreSQL pattern that ends with the escape character raises SQLSTATE
+  `22025`; SQLite and MySQL return false for the same pattern.
 - `CAST(... AS BLOB)` and `CAST(... AS BYTEA)` return bytes. Text is encoded as
   UTF-8 and other values use their text representation.
 - Authentication is trust-only. Bind to `127.0.0.1` or a trusted network. Do
@@ -480,12 +496,17 @@ different table.
   search. A final SQL predicate pass guards the result.
 - **scan**: everything else uses `MyceliumDB.scan()`. A supported predicate is
   pushed into the payload index; otherwise the exact SQL predicate runs after
-  the scan. Payload ordering and multi-key ordering stay on this path.
+  the scan. Payload ordering and multi-key ordering stay on this path. The scan
+  reads vector payloads only when the select list, predicate, grouping, or
+  ordering references the vector column.
 
 Unsupported vector forms fail over to an exact scan and the plan records why:
 `metric_not_indexed`, `descending_vector_order`, `no_limit`, or
 `zero_limit`. A predicate that cannot be translated records
-`where_not_pushable`. The planner never silently returns an approximate answer.
+`where_not_pushable`. MySQL text comparisons use a case-insensitive collation,
+so string predicates are evaluated by the adapter after the scan instead of
+using the byte-ordered payload index. The planner never silently returns an
+approximate answer.
 
 `EXPLAIN` shows the chosen strategy, index, source, pushed filter, `k`, limit,
 offset, estimated candidates, budget, and fallback. For a join, the plan

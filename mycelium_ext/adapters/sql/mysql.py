@@ -3,9 +3,34 @@
 from __future__ import annotations
 
 import math
+import re
+import unicodedata
 
 from .dialect import MYSQL
 from .base import SqlAdapter, numeric_value
+
+_INTEGER_PREFIX = re.compile(r"\s*([+-]?\d+)")
+
+
+def _fold_mysql_text(value: str) -> str:
+    decomposed = unicodedata.normalize("NFD", value)
+    return "".join(
+        char for char in decomposed if not unicodedata.combining(char)
+    ).casefold()
+
+
+def mysql_collation_key(value: str, pad_space: bool = True) -> str:
+    text = _fold_mysql_text(value)
+    return text.rstrip(" ") if pad_space else text
+
+
+def mysql_like_key(value: str) -> str:
+    decomposed = unicodedata.normalize("NFD", value)
+    # MySQL LIKE is case- and accent-insensitive, but it does not expand
+    # characters such as ß to "ss" the way a comparison collation can.
+    return "".join(
+        char for char in decomposed if not unicodedata.combining(char)
+    ).lower()
 
 MYSQL_VARIABLES = {
     "autocommit": "ON",
@@ -36,6 +61,12 @@ MYSQL_VARIABLES = {
 
 
 class MySQLAdapter(SqlAdapter):
+    def column_type(self, declared_type: str) -> str:
+        name = declared_type.lower().split("(", 1)[0].strip()
+        if name in ("signed", "unsigned"):
+            return "bigint"
+        return super().column_type(declared_type)
+
     def supports_replace_into(self) -> bool:
         return True
 
@@ -46,18 +77,24 @@ class MySQLAdapter(SqlAdapter):
         if value is None:
             return None
         if data_type.lower() in ("bigint", "integer", "smallint"):
-            number = numeric_value(value)
-            if isinstance(number, float):
-                if not math.isfinite(number):
+            if isinstance(value, str):
+                match = _INTEGER_PREFIX.match(value)
+                number = int(match.group(1)) if match else 0
+            elif isinstance(value, bool):
+                number = int(value)
+            elif isinstance(value, float):
+                if not math.isfinite(value):
                     return 0
                 number = (
-                    math.floor(number + 0.5)
-                    if number >= 0
-                    else math.ceil(number - 0.5)
+                    math.floor(value + 0.5)
+                    if value >= 0
+                    else math.ceil(value - 0.5)
                 )
-            if isinstance(number, int):
-                return max(-(2**63), min(2**63 - 1, number))
-            return 0
+            elif isinstance(value, int):
+                number = value
+            else:
+                number = 0
+            return max(-(2**63), min(2**63 - 1, number))
         return super().cast_value(value, data_type, declared_type)
 
     def supports_insert_ignore(self) -> bool:
@@ -77,6 +114,12 @@ class MySQLAdapter(SqlAdapter):
     def numeric_operand(self, value):
         return numeric_value(value)
 
+    def collation_key(self, value: str, pad_space: bool = True) -> str:
+        return mysql_collation_key(value, pad_space)
+
+    def like_collation_key(self, value: str) -> str:
+        return mysql_like_key(value)
+
     def compare_values(
         self,
         left_expr,
@@ -89,7 +132,12 @@ class MySQLAdapter(SqlAdapter):
             right = numeric_value(right)
         elif isinstance(right, (int, float)) and isinstance(left, str):
             left = numeric_value(left)
+        if isinstance(left, str) and isinstance(right, str):
+            return self.collation_key(left), self.collation_key(right)
         return left, right
+
+    def supports_text_pushdown(self) -> bool:
+        return False
 
     def integer_division(self) -> bool:
         return False

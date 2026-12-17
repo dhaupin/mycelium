@@ -5,11 +5,11 @@
     "total": 85
   },
   "corpus": "sql/corpus/mysql/corpus.json",
-  "corpus_sha256": "335bf9f1c27779def88a9e830ade65316f0926e44cfe0cbcdd7c3ce3359e7aaa",
+  "corpus_sha256": "a3e878b79066e9e6caa39a70cb2d65bf2a2b138c923e32c2a600e51d3a8a51b7",
   "dialect": "mysql",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-16T20:55:08+00:00",
+  "generated_at": "2026-12-16T22:40:00+00:00",
   "results": [
     {
       "id": "select-backticks",

@@ -143,6 +143,9 @@ class SqlAdapter(Adapter):
     def supports_payload_range_pushdown(self) -> bool:
         return True
 
+    def supports_text_pushdown(self) -> bool:
+        return True
+
     def version_string(self) -> str:
         return f"MyceliumDB {__version__} on PostgreSQL-compatible wire 3.0"
 
@@ -239,6 +242,12 @@ class SqlAdapter(Adapter):
         if declared in {"blob", "bytea", "binary", "varbinary"}:
             return blob_value(value)
         return self.coerce_value(value, data_type, declared_type)
+
+    def collation_key(self, value: str, pad_space: bool = True) -> str:
+        return value
+
+    def like_collation_key(self, value: str) -> str:
+        return value
 
     def compare_values(
         self,

@@ -1,14 +1,14 @@
 {
-  "cases": 14,
+  "cases": 15,
   "dialects": {
     "mysql": {
-      "cases": 14,
+      "cases": 15,
       "explain": {
         "scan": {
           "budget": null,
-          "estimated_candidates": 2,
+          "estimated_candidates": 3,
           "execution": null,
-          "fallback": null,
+          "fallback": "where_not_pushable",
           "index": "flat",
           "k": null,
           "limit": null,
@@ -18,10 +18,8 @@
           "table": "documents",
           "vector_order": null,
           "version": 1,
-          "where": {
-            "tenant": "t1"
-          },
-          "where_pushdown": true
+          "where": null,
+          "where_pushdown": false
         },
         "vector": {
           "budget": null,
@@ -46,10 +44,10 @@
       },
       "failed": 0,
       "failures": [],
-      "passed": 14
+      "passed": 15
     },
     "postgres": {
-      "cases": 14,
+      "cases": 15,
       "explain": {
         "scan": {
           "budget": null,
@@ -93,10 +91,10 @@
       },
       "failed": 0,
       "failures": [],
-      "passed": 14
+      "passed": 15
     },
     "sqlite": {
-      "cases": 14,
+      "cases": 15,
       "explain": {
         "scan": {
           "budget": null,
@@ -140,25 +138,25 @@
       },
       "failed": 0,
       "failures": [],
-      "passed": 14
+      "passed": 15
     }
   },
   "format": "mycelium-sql-conformance@1",
-  "generated_at": "2026-12-16T09:52:36+00:00",
+  "generated_at": "2026-12-16T22:40:00+00:00",
   "unsupported": {
     "mysql": {
       "by_status": {
-        "later": 2,
+        "later": 1,
         "never": 14
       },
-      "total": 16
+      "total": 15
     },
     "postgres": {
       "by_status": {
-        "later": 6,
+        "later": 5,
         "never": 10
       },
-      "total": 16
+      "total": 15
     },
     "sqlite": {
       "by_status": {

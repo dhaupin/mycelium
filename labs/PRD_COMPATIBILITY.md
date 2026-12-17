@@ -447,7 +447,7 @@ OpenAPI, and Supabase client compatibility remain separate follow-up decisions.
   `python -m experiments.sql_corpus --dialect mysql`; the SQLite corpus is at
   `sql/corpus/sqlite/corpus.json` and runs with
   `python -m experiments.sql_corpus --dialect sqlite`.
-- `python -m experiments.sql_conformance` runs the shared 14-case
+- `python -m experiments.sql_conformance` runs the shared 15-case
   cross-dialect set on all three dialects.
 - A wire receipt per protocol door. `python -m experiments.mysql_wire_receipt`
   runs the real PyMySQL client against a temporary database and writes
@@ -478,7 +478,7 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C7b | MySQL wire hardening | done: prepared statements with binary rows, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`/`WARNINGS`, `@@variables`, `information_schema.schemata`; TLS terminates at a proxy; PyMySQL receipt 9/9 and MySQL Connector/Python prepared receipt 6/6 |
 | C7c | SQLite/D1 lane | done: 55/55 corpus, D1 HTTP 16/16, SQ0-SQ22 complete in `PRD_SQLITE.md` |
 | C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 87/87, MySQL 85/85, SQLite 55/55; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; T230 adds `INSERT ... SELECT`, set operations, recursive CTEs, and read-only views in all three dialects; tests `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py`, `tests/test_sql_insert_select.py`, `tests/test_sql_set_ops.py`, `tests/test_sql_recursive_cte.py` |
-| C9 | cross-dialect conformance and explicit non-goals | done: `sql/corpus/{postgres,mysql,sqlite}/unsupported.json`; `experiments/sql_conformance.py` runs 14 shared cases on all three dialects and records `EXPLAIN` snapshots; tests `tests/test_sql_conformance.py` |
+| C9 | cross-dialect conformance and explicit non-goals | done: `sql/corpus/{postgres,mysql,sqlite}/unsupported.json`; `experiments/sql_conformance.py` runs 15 shared cases on all three dialects and records `EXPLAIN` snapshots; tests `tests/test_sql_conformance.py` |
 
 ## Stage 2 decision
 
