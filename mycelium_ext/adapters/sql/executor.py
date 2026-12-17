@@ -15,6 +15,7 @@ clear error rather than approximated.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import math
 import numbers
@@ -1119,6 +1120,165 @@ def _sqlite_strftime(fmt, args) -> str | None:
     for key, replacement in replacements.items():
         output = output.replace(key, replacement)
     return output
+
+
+def _sql_quote(value) -> str:
+    if value is None:
+        return "NULL"
+    if isinstance(value, bytes):
+        return "X'" + value.hex() + "'"
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    if isinstance(value, (int, float)):
+        return str(value)
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def _sql_quote_ident(value) -> str:
+    if value is None:
+        return "NULL"
+    return '"' + str(value).replace('"', '""') + '"'
+
+
+def _printf_format(fmt, values) -> str | None:
+    if fmt is None:
+        return None
+    text = str(fmt)
+    output = []
+    index = 0
+    position = 0
+    while index < len(text):
+        if text[index] != "%":
+            output.append(text[index])
+            index += 1
+            continue
+        if index + 1 < len(text) and text[index + 1] == "%":
+            output.append("%")
+            index += 2
+            continue
+        match = re.match(r"%(-?\d+)?(?:\.(\d+))?([sdifxoXIL])", text[index:])
+        if match is None:
+            raise SQLError(f"invalid format string: {text!r}", "22023")
+        if position >= len(values):
+            raise SQLError("not enough arguments for format string", "22023")
+        value = values[position]
+        position += 1
+        width, precision, conversion = match.groups()
+        if conversion == "I":
+            output.append(_sql_quote_ident(value))
+        elif conversion == "L":
+            output.append(_sql_quote(value))
+        elif conversion in ("s",):
+            if value is None:
+                output.append("")
+            else:
+                formatted = str(value)
+                if precision is not None:
+                    formatted = formatted[: int(precision)]
+                if width is not None:
+                    formatted = formatted.rjust(int(width))
+                output.append(formatted)
+        else:
+            spec = "%" + (width or "") + ("." + precision if precision else "") + conversion
+            try:
+                output.append(spec % (0 if value is None else value))
+            except (TypeError, ValueError):
+                raise SQLError(f"invalid format value for {conversion}", "22023") from None
+        index += match.end()
+    return "".join(output)
+
+
+def _mysql_number_format(value, decimals) -> str | None:
+    if value is None:
+        return None
+    digits = max(0, int(decimals or 0))
+    return f"{float(value):,.{digits}f}"
+
+
+def _split_part(text, delimiter, index):
+    if text is None or delimiter is None or index is None:
+        return None
+    position = int(index)
+    if position == 0:
+        raise SQLError("field position must not be zero", "22023")
+    parts = str(text).split(str(delimiter))
+    if position < 0:
+        return parts[position] if -position <= len(parts) else ""
+    return parts[position - 1] if position <= len(parts) else ""
+
+
+def _regexp_replace(value, pattern, replacement, flags=None):
+    if value is None or pattern is None or replacement is None:
+        return None
+    count = 0 if "g" in str(flags or "") else 1
+    re_flags = 0
+    for flag in str(flags or ""):
+        if flag == "i":
+            re_flags |= re.IGNORECASE
+        elif flag == "m":
+            re_flags |= re.MULTILINE
+        elif flag == "s":
+            re_flags |= re.DOTALL
+    try:
+        return re.sub(
+            str(pattern),
+            str(replacement),
+            str(value),
+            count=count,
+            flags=re_flags,
+        )
+    except re.error as error:
+        raise SQLError(f"invalid regular expression: {error}", "22023") from None
+
+
+def _translate(value, source, target):
+    if value is None or source is None or target is None:
+        return None
+    mapping = {}
+    for index, character in enumerate(str(source)):
+        mapping[ord(character)] = (
+            str(target)[index] if index < len(str(target)) else None
+        )
+    return str(value).translate(mapping)
+
+
+def _initcap(value):
+    if value is None:
+        return None
+    return re.sub(
+        r"[A-Za-z0-9]+", lambda match: match.group(0).capitalize(), str(value)
+    )
+
+
+def _hash_hex(value, algorithm: str) -> str | None:
+    if value is None:
+        return None
+    data = value if isinstance(value, bytes) else str(value).encode("utf-8")
+    return hashlib.new(algorithm, data).hexdigest()
+
+
+def _hex_value(value, upper: bool) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, bytes):
+        data = value
+    elif isinstance(value, int):
+        data = format(value, "x").encode("ascii")
+        text = data.decode("ascii")
+        return text.upper() if upper else text
+    else:
+        data = str(value).encode("utf-8")
+    text = data.hex()
+    return text.upper() if upper else text
+
+
+def _unhex_value(value) -> bytes | None:
+    if value is None:
+        return None
+    try:
+        return bytes.fromhex(str(value))
+    except ValueError:
+        return None
 
 
 def _extract_field(field, value):
@@ -7216,6 +7376,106 @@ class Engine:
             if not args:
                 raise SQLError("concat_ws takes at least one argument", "42883")
             return _sql_concat_ws(args[0], args[1:])
+        if name in ("printf", "format") and args:
+            if self.dialect.name == "mysql" and name == "format" and len(args) in (2, 3):
+                return _mysql_number_format(args[0], args[1])
+            return _printf_format(args[0], args[1:])
+        if name == "split_part" and len(args) == 3:
+            return _split_part(args[0], args[1], args[2])
+        if name == "regexp_replace" and len(args) in (3, 4):
+            replacement = args[2]
+            if self.dialect.name == "mysql" and isinstance(replacement, str):
+                replacement = re.sub(r"\$(\d+)", r"\\\1", replacement)
+            return _regexp_replace(args[0], args[1], replacement, args[3] if len(args) == 4 else None)
+        if name == "translate" and len(args) == 3:
+            return _translate(args[0], args[1], args[2])
+        if name == "initcap" and len(args) == 1:
+            return _initcap(args[0])
+        if name == "md5" and len(args) == 1:
+            return _hash_hex(args[0], "md5")
+        if name == "sha1" and len(args) == 1:
+            return _hash_hex(args[0], "sha1")
+        if name == "sha2" and len(args) == 2:
+            bits = int(args[1] or 256)
+            if bits not in (224, 256, 384, 512):
+                raise SQLError(f"unsupported SHA-2 length: {bits}", "22023")
+            return _hash_hex(args[0], f"sha{bits}")
+        if name == "to_hex" and len(args) == 1:
+            return None if args[0] is None else format(int(args[0]), "x")
+        if name == "hex" and len(args) == 1:
+            return _hex_value(args[0], self.dialect.name == "mysql")
+        if name == "unhex" and len(args) == 1:
+            return _unhex_value(args[0])
+        if name == "to_base64" and len(args) == 1:
+            if args[0] is None:
+                return None
+            data = args[0] if isinstance(args[0], bytes) else str(args[0]).encode("utf-8")
+            return base64.b64encode(data).decode("ascii")
+        if name == "from_base64" and len(args) == 1:
+            if args[0] is None:
+                return None
+            try:
+                return base64.b64decode(str(args[0]))
+            except (ValueError, TypeError):
+                return None
+        if name == "encode" and len(args) == 2:
+            if args[0] is None or args[1] is None:
+                return None
+            data = args[0] if isinstance(args[0], bytes) else str(args[0]).encode("utf-8")
+            kind = str(args[1]).lower()
+            if kind == "hex":
+                return data.hex()
+            if kind == "base64":
+                return base64.b64encode(data).decode("ascii")
+            raise SQLError(f"unsupported encode format: {args[1]}", "22023")
+        if name == "decode" and len(args) == 2:
+            if args[0] is None or args[1] is None:
+                return None
+            kind = str(args[1]).lower()
+            try:
+                if kind == "hex":
+                    return bytes.fromhex(str(args[0]))
+                if kind == "base64":
+                    return base64.b64decode(str(args[0]))
+            except (ValueError, TypeError):
+                return None
+            raise SQLError(f"unsupported decode format: {args[1]}", "22023")
+        if name == "quote" and len(args) == 1:
+            return _sql_quote(args[0])
+        if name == "quote_ident" and len(args) == 1:
+            return _sql_quote_ident(args[0])
+        if name == "quote_literal" and len(args) == 1:
+            return _sql_quote(args[0])
+        if name == "locate" and len(args) in (2, 3):
+            if args[0] is None or args[1] is None:
+                return None
+            start = max(0, int(args[2]) - 1) if len(args) == 3 and args[2] is not None else 0
+            position = str(args[1]).find(str(args[0]), start)
+            return position + 1 if position >= 0 else 0
+        if name == "field" and len(args) >= 2:
+            if args[0] is None:
+                return 0
+            for index, value in enumerate(args[1:], start=1):
+                if value is not None and value == args[0]:
+                    return index
+            return 0
+        if name == "elt" and len(args) >= 1:
+            if args[0] is None:
+                return None
+            index = int(args[0])
+            return args[index] if 1 <= index < len(args) else None
+        if name == "unicode" and len(args) == 1:
+            if not args[0]:
+                return None
+            return ord(str(args[0])[0])
+        if name == "iif" and len(args) == 3:
+            return args[1] if self._truth(args[0]) else args[2]
+        if name in ("likely", "unlikely") and len(args) == 1:
+            return args[0]
+        if name == "zeroblob" and len(args) == 1:
+            if args[0] is None:
+                return None
+            return bytes(max(0, int(args[0])))
         if name == "if" and len(args) == 3:
             return args[1] if self._truth(args[0]) else args[2]
         if name in ("now", "current_timestamp", "localtimestamp", "sysdate"):
