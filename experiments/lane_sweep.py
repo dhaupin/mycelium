@@ -178,14 +178,17 @@ def pareto_frontier(rows: list[dict]) -> list[dict]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--dim", type=int, default=64)
-    parser.add_argument("--samples", type=int, default=128)
-    parser.add_argument("--transform", default="identity")
-    parser.add_argument("--transform-seed", type=int, default=0)
-    parser.add_argument("--outlier-dims", type=int, default=0)
-    parser.add_argument("--outlier-scale", type=float, default=1.0)
-    parser.add_argument("--force", action="store_true")
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--dim", type=int, default=64, help="vector dimension")
+    parser.add_argument("--samples", type=int, default=128, help="corpus samples")
+    parser.add_argument("--transform", default="identity", help="lane transform name")
+    parser.add_argument("--transform-seed", type=int, default=0, help="transform seed")
+    parser.add_argument("--outlier-dims", type=int, default=0, help="leading outlier dimensions")
+    parser.add_argument("--outlier-scale", type=float, default=1.0, help="outlier scale")
+    parser.add_argument("--force", action="store_true", help="ignore cached scores")
     args = parser.parse_args()
 
     corpus = build_corpus(

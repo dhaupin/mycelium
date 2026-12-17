@@ -23,16 +23,13 @@ A lane should be data, not arbitrary code:
 ```json
 {
   "spec": 1,
-  "id": "e8.block8.base6.res5.le",
   "kernel": "e8",
   "dim": 384,
   "block": 8,
   "base_bits": 6,
   "residual_bits": 5,
-  "residual_group": 8,
   "fit": "per-block-center-scale",
   "packing": "little-endian-contiguous",
-  "parity": "explicit",
   "search": {
     "spec": 1,
     "policy": "ivf",
@@ -44,8 +41,10 @@ A lane should be data, not arbitrary code:
 }
 ```
 
-`search` and `visibility` are optional. Omitting `search` means the flat
-default; omitting `visibility` means public. Both are part of the lane identity:
+The canonical lane id and spec hash are derived from this object; an explicit
+`id` is not part of the spec. `search` and `visibility` are optional. Omitting
+`search` means the flat default; omitting `visibility` means public. Both are
+part of the lane identity:
 `LaneSpec.spec_hash()` and `LaneSpec.lane_id()` cover them, and the Python and
 edge canonicalizers must agree. A private lane keeps its codec recipe local
 until the owner releases one portable export. `SearchSpec` is identity metadata
@@ -118,13 +117,29 @@ Submission payload:
 
 ```json
 {
+  "schema": "mycelium-lane-submission@1",
   "spec": {"...": "..."},
-  "corpus_hash": "sha256:...",
-  "metrics": {"bytes_per_code": 0, "mse": 0, "top1": 1.0},
-  "command": "python -m experiments.lane_sweep --spec ...",
-  "version": "<package-version>"
+  "spec_hash": "<64 lowercase hex>",
+  "corpus_hash": "<64 lowercase hex>",
+  "code_version": "<package-version>",
+  "harness_version": "1",
+  "metrics": {
+    "bytes_per_code": 0,
+    "compression_ratio": 0.0,
+    "mse": 0.0,
+    "self_hit": 0.0,
+    "fit_ms": 0.0,
+    "encode_ms": 0.0,
+    "decode_ms": 0.0,
+    "search_ms": 0.0
+  },
+  "command": "python -m experiments.lane_sweep --force",
+  "notes": "optional"
 }
 ```
+
+The full reference payload is `labs/data/lane_submission_example.json`; the
+schema is `labs/data/lane_submission.schema.json`.
 
 ## Component map: beyond codec and search
 

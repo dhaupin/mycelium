@@ -36,8 +36,9 @@ experiments/              generators, benchmarks, legacy builder only
 - One canonical host: `https://mycelium.creadev.org`; direct Pages origin
   `https://mycelium-pub.pages.dev` stays a fallback with no host redirect.
 - `web/dist/` is never hand-edited and is not committed after cutover.
-- Cloudflare Pages builds with Node and a Python 3 interpreter for the offline
-  release-ledger prebuild. No numpy or Rust is required at deploy time.
+- Cloudflare Pages builds with Node only from `web`. The local and CI root
+  `npm run build` also runs a Python 3 release-ledger prebuild. No numpy or Rust
+  is required at deploy time.
 - Docs live at `https://docs.creadev.org/mycelium`.
 - Every route keeps a 70-165 character description, one h1, canonical, OG,
   Twitter, and JSON-LD.
@@ -119,8 +120,10 @@ experiments/              generators, benchmarks, legacy builder only
   d4-store, lanes, succession, community, lab, bench, scale, releases,
   research, penrose, duoprism, three duoprism variants, 600cell, 24cell, d4,
   compare120, terms, privacy, kit, plus 404.
-- [x] Move global page CSS into tokenized `pages.css`/`content.css`; no raw
-  spacing, font-size, radius, line-height, or transition values in those files.
+- [x] Keep base content styles in `web/src/content.css` and site page rules in
+  the site-owned `web/src/pages.css`; `web/src/styles.css` is shell-owned.
+  PR #134 moved the geometry viewer and field-row rules out of the shell
+  stylesheet into `pages.css`, which loads after the shell.
 - [x] Use shell form classes, icons, and tooltip rules. Remove native `title=`
   from interactive elements.
 - [x] Keep one h1 per page and preserve the current descriptions where possible.

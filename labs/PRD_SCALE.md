@@ -3,9 +3,10 @@
 **Version:** 0.1 draft
 **Status:** active; S0-S6 first slices are measured, S4 is complete, and the
 true SIFT 10M probe has graph profiles (T229). Bounded parallel shard fanout is
-measured on true SIFT 1M/10M (T234-T236), and 32-shard vector routing is
-rejected as the next 10M build (T233). The 24-hour soak is running and the S7
-site/operations pilot remains open.
+measured on true SIFT 1M/10M (T234-T236), T240 adds bounded product
+`ShardedSearch`, and 32-shard vector routing is rejected as the next 10M build
+(T233 - Routing). The 24-hour soak is running and the S7 site/operations pilot
+remains open.
 **Owner:** unassigned
 **Updated:** 2026-12-17
 **Related:** [PRD.md](PRD.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
@@ -434,9 +435,9 @@ corpus and receipts are in `../experiments/corpora.json`; reports are
 `../labs/reports/T211_SIFT_10M.md` and
 `../labs/reports/T229_GRAPH_PROFILES.md`; the durable-host repeat remains open.
 
-### S3e shard routing and product fanout (T233/T234/T235/T236)
+### S3e shard routing and product fanout (T233/T234/T235/T236/T240)
 
-T233 measured 32-shard vector routing on true SIFT 1M. `nlist=256` per
+T233 - Routing measured 32-shard vector routing on true SIFT 1M. `nlist=256` per
 31k-vector shard caps recall at 0.830 even with every shard probed; `nlist=32`
 with route 16 and `index_nprobe=16` reaches 0.993 at 19.73 ms p50, versus 1.000
 at 3.67 ms sequential for the graph control. It is rejected as the next 10M
@@ -459,12 +460,15 @@ true SIFT 1M at 1.000 recall goes from 3.70 ms p50 / 279 QPS with one worker
 to 2.13 ms p50 / 477 QPS with four workers at 1.87 GB RSS, or 0.95 GB and
 2.14 ms / 474 QPS with the index-only handle. True SIFT 10M index-only gives
 0.996 recall at 4.99 ms / 205 QPS with one worker and 2.68 ms / 375 QPS with
-four workers at 8.76 GB RSS. `ShardedDB` loads every shard at open and does
-not yet implement the bounded resident-group loader; the full-vector 10M
-product handle did not fit the 15 GB test host. Reports:
-`../labs/reports/T233_VECTOR_SHARD_ROUTING.md`,
+four workers at 8.76 GB RSS. `ShardedDB` still loads every shard at open, and
+the full-vector 10M product handle did not fit the 15 GB test host. T240 adds
+the read-only `ShardedSearch` handle for that case: on true SIFT 10M it keeps
+`resident_shards` decoded at once, reaches 2.17 ms p50 / 446 QPS at 9.79 GB
+with four resident shards, and fits index-only at 5.20 GB with 448 QPS.
+Reports: `../labs/reports/T233_VECTOR_SHARD_ROUTING.md`,
 `../labs/reports/T234_PARALLEL_FANOUT.md`,
-`../labs/reports/T236_PRODUCT_FANOUT.md`.
+`../labs/reports/T236_PRODUCT_FANOUT.md`,
+`../labs/reports/T240_BOUNDED_PRODUCT.md`.
 
 ### S5 first slice (2026-12-12)
 

@@ -75,8 +75,9 @@ assert db.delete_where({"kind": "drop"}) == 2
 
 `delete_where(where)` removes every matching key in key order through one
 `delete_many` WAL frame. A missing filter is rejected; use `clear()` to delete
-everything. No matches writes no frame. The Node CLI mirrors both operations
-for single `MYCS3` snapshots.
+everything. No matches writes no frame. The Node CLI supports `count` for single
+snapshots and portable shard directories; `delete_where` writes one `MYCS3`
+snapshot.
 
 `update_where(where, payload=...)` or `update_where(where,
 merge_payload=...)` changes payloads on matching records while preserving their
@@ -127,10 +128,11 @@ python -m mycelium search demo.npz --vector '[0.1, 0.2, ...]' \
   --where '{"bucket": 2}' --explain --json
 ```
 
-The candidate set is always ranked in full before the predicate is applied, so
-a conservative plan cannot lose a matching record outside the first `k`. For a
-supported predicate the index path uses exact decoded vectors and is exact even
-when the database's normal search index is approximate. Ordered candidates use
+For the Python `MyceliumDB` index path, the candidate set is ranked in full
+before the predicate is applied, so a conservative plan cannot lose a matching
+record outside the first `k`. For a supported predicate the index path uses
+exact decoded vectors and is exact even when the database's normal search index
+is approximate. Ordered candidates use
 the same JSON ordering as the predicate: numbers compare with numbers and
 strings with strings. Python updates a loaded index in place on writes; the
 Node CLI builds an equivalent in-memory index for `search`, `scan`, `count`,

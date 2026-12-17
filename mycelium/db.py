@@ -262,7 +262,10 @@ class MyceliumDB:
 
     @classmethod
     def open_portable(cls, path, **options) -> "MyceliumDB":
-        """Open a portable snapshot plus delta read-only; use ``store.save`` to write."""
+        """Open a portable MYCS1-MYCS4 snapshot plus any delta sidecar read-only.
+
+        Use ``store.save`` to write a local snapshot from the opened handle.
+        """
         store = MyceliumKV.from_portable(path, **options)
         database = cls.__new__(cls)
         database.path = Path(path)

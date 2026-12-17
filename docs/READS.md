@@ -60,6 +60,6 @@ node integrations/vant/bin/mycelium-db.js get-many demo.mycs \
   --keys '["doc-1","missing"]' --json
 ```
 
-Node `get` exits `3` for a missing key. Node `get-many` follows the same order
-and miss rules as Python and reads a single `MYCS3` file; shard directories are
-rejected for these point reads.
+Node `get` exits `3` for a missing key. Node `get` and `get-many` read a single
+snapshot file; shard directories are rejected for these point reads. Node
+`get-many` follows the same order and miss rules as Python.

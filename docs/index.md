@@ -32,6 +32,15 @@ with MyceliumDB.open("notes.npz", dim=8, compact=True) as db:
 The exported `MYCS3` file is checksummed and readable from Node. See
 [Install and quickstart](/mycelium/install) for the Node and CLI paths.
 
+## Choose a path
+
+- **Hobbyist:** run the quickstart above, then read
+  [Install and quickstart](/mycelium/install) for the Node and CLI paths.
+- **Developer:** start with the [Python and Node quickstarts](/mycelium/install),
+  then use the [command-line interface](/mycelium/cli) and [lanes](/mycelium/lanes).
+- **Agent:** use the stable JSON output and exit codes in
+  [Command-line interface](/mycelium/cli#node-cli) for the Python and Node CLIs.
+
 ## Start here
 
 - [Install and quickstart](/mycelium/install) for the npm, PyPI, and crates.io

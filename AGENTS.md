@@ -202,7 +202,7 @@ scripts/ops/              community audit runner + local soak/scale wrappers
 integrations/vant/        Node/Vant connector and demos
 sql/corpus/              committed PostgreSQL, MySQL, and SQLite corpora
 site.config.js            site identity, routes, theme, docs URL
-web/src/                  React pages and shell components
+web/src/                  React pages and shell components; pages.css is site-owned
 web/public/               static inputs, data, headers, redirects
 web/functions/           Pages Function edge validator
 packs/public/            site-owned extension packs; packstruct lints, poststruct can arm
@@ -315,8 +315,19 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     picked up without asking a design question, fix the PRD first. Use
     `labs/PRD_TEMPLATE.md` for new PRDs.
 
-## Current notes (2026-12-16)
+## Current notes (2026-12-17)
 
+- Post-pass7 merges (2026-12-17): PR #131 merges T231 SQL executor tuning;
+  PR #133 merges T232 scalar and MySQL collation parity; PR #135 merges T233
+  SQL edge and scan-cost gaps; T237-T239 add SQL compatibility rounds, table
+  functions, and MySQL `JSON_TABLE`; T241 adds dialect string aggregates. The
+  SQL corpora are 88/88, 88/88, and 56/56, and shared conformance is 15/15.
+  PR #134 moves site page CSS from shell-owned `web/src/styles.css` to
+  site-owned `web/src/pages.css`. PR #132 restores
+  `integrations/vant/README.md` to the npm `files` allowlist (16 files in the
+  tarball). PR #138 adds bounded `ShardedSearch` (T240). PR #137 is the seventh
+  docs/content pass. `T233 - SQL` and `T233 - Routing` disambiguate the two
+  T233 tasks.
 - Pre-release hardening: `pyo3` 0.29.3 and the Rust `numpy` crate 0.29.0 clear
   RUSTSEC-2026-0176; PyO3 calls use `py.detach`. SQL `LIKE` uses a wildcard
   matcher, not a backtracking regex. `MYCS4` canonical JSON rejects integers
@@ -464,7 +475,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   confirm before the next tag.
   `python scripts/check_published.py` compares all four public projects with
   the local version. First-upload checklist: `labs/reports/first-publish.md`.
-- `npm pack` ships 16 files (library + CLI + shared codec + README/LICENSE);
+- `npm pack` ships 16 files (library + CLI + shared codec + Vant README + README/LICENSE);
   CI installs the tarball in a clean directory and runs the CLI help. Checkout
   bootstrap is `scripts/npm-bootstrap.cjs`; the phone lane is
   `scripts/ship-from-download.cjs`; `prepublishOnly` runs

@@ -140,11 +140,18 @@ def validate_submission(submission: dict, report: dict, scores: dict) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--result", required=True)
-    parser.add_argument("--report", default=str(REPORT))
-    parser.add_argument("--scores", default=str(SCORES))
-    parser.add_argument("--record", action="store_true")
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--result", required=True, help="submission JSON file")
+    parser.add_argument("--report", default=str(REPORT), help="fixed-corpus report JSON")
+    parser.add_argument("--scores", default=str(SCORES), help="cached score JSONL")
+    parser.add_argument(
+        "--record",
+        action="store_true",
+        help="append a valid receipt to labs/data/lane_receipts.jsonl",
+    )
     args = parser.parse_args()
 
     submission = json.loads(Path(args.result).read_text(encoding="utf-8"))

@@ -177,7 +177,7 @@ large to verify in one pass. It is covered by `content_hash`.
 ### One-record read
 
 1. Read header and directory.
-2. Fetch 16 bytes from `record_index` at `offset + 16 * index`.
+2. Fetch the two 16-byte `record_index` entries at `index` and `index + 1`.
 3. Fetch the key range from `key_blob`.
 4. Fetch the payload range from `payload_blob`.
 5. Fetch `code_nbytes` from `codes`.

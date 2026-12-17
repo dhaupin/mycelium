@@ -277,10 +277,12 @@ with the number of probed regions, not the total shard count.
 with `VectorShardSpec`, `MYCS4` portable export, Python and Node fanout readers,
 and receipts in `PRD_SCALE.md`. T235 adds `search_workers` for concurrent routed
 shards and read-only `load_vectors=False` for graph shards; `get` fails closed
-in index-only mode, and `ShardedDB` still loads every shard at open. T233 adds
-`index_nprobe` to separate routing probes from per-shard IVF probes and rejects
-32-shard vector routing as the next 10M build. Key-hash remains for exact KV;
-vector routing is for ANN.
+in index-only mode, and `ShardedDB` still loads every shard at open. T240 adds
+`ShardedSearch`, a read-only handle that keeps `resident_shards` decoded at
+once for 10M full-vector shard sets. T233 - Routing adds `index_nprobe` to
+separate routing probes from per-shard IVF probes and rejects 32-shard vector
+routing as the next 10M build. Key-hash remains for exact KV; vector routing is
+for ANN.
 
 ## 6. Query explain and observability
 
@@ -438,8 +440,11 @@ portable snapshot underneath. It is not a second storage engine.
 **Status.** PostgreSQL `pgwire`, MySQL wire, SQLite/D1, and the PostgREST-style
 read slice are shipped for documented subsets. T230 adds `INSERT ... SELECT`,
 set operations, recursive CTEs, and read-only views across all three dialects;
-T231 tunes the shared SQL executor without changing that dialect surface.
-Supabase platform parity and AWS warehouse dialects remain open.
+T231 tunes the shared SQL executor, T232 adds scalar and MySQL collation parity,
+and T233 closes SQL edge and scan-cost gaps. T237-T239 add SQL compatibility
+rounds, PostgreSQL table functions and LATERAL joins, and MySQL `JSON_TABLE`;
+T241 adds dialect string aggregates. Supabase platform parity and AWS warehouse
+dialects remain open.
 
 See [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) for levels, dialects, vector
 syntax, semantics decisions, and testing.

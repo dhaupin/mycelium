@@ -24,6 +24,11 @@ const STALE = [
   'nothing hidden',
   'no tracking',
   'ten minutes',
+  'search that reranks a short candidate list',
+  'each one is stored in 93 bytes',
+  'SHA-256 checksum over the compressed body',
+  'Errors are structured JSON with a code and a message',
+  'Every local CLI command has a stable JSON form',
 ]
 
 const htmlDocs = (ctx) => (ctx.docs || []).filter((doc) => doc.kind === 'html' && doc.path !== '404.html')
@@ -80,6 +85,7 @@ export function installSurfaces(ctx) {
     'npm install mycelium-db',
     'cargo add mycelium-db',
     'pip install mycelium-db-native',
+    'npx mycelium-db',
     'git clone https://github.com/dhaupin/mycelium.git',
   ]
   const missing = commands.filter((command) => !html.includes(command))

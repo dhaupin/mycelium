@@ -435,6 +435,8 @@ What we use:
 What stays ours:
 
 - `web/functions/` Pages Functions and the `/api/lanes/*` contract
+- `web/src/pages.css`, the site-owned page styles imported after the shell;
+  `web/src/styles.css` belongs to the coreforge shell and must not carry site rules
 - the Python package, benchmarks, and release lane
 - the canonical/direct-origin policy and the edge KV binding
 
@@ -472,7 +474,9 @@ above and, on a tag run, the tag name. It also rejects a product version in
 `web/package.json` or `web/package-lock.json`. The rendered release lane's own
 five-surface census checks `pyproject.toml`, `package.json`, workspace
 `Cargo.toml`, the inheriting `crates/mycelium-core/Cargo.toml`, and
-`crates/mycelium-core/pyproject.toml`.
+`crates/mycelium-core/pyproject.toml`. The npm tarball ships 16 files,
+including `integrations/vant/README.md`; keep that README in the `files`
+allowlist so `coreforge verify-release` sees the same served and packed set.
 
 ### First-publish status
 

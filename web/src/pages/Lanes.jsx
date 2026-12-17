@@ -92,9 +92,10 @@ export default function Lanes() {
           </div>
           <p className="sub">
             The split is the useful part: hobbyist, edge, and release roles kept 6+5; accuracy
-            and agent roles promoted 7+5; community reviewers split 3 promote / 1 keep. The first holdout
-            gain is +0.6 recall points for +8 B/code; the second holdout gain is
-            preprocessing-sensitive. The default remains packed-residual-e8 6+5.
+            and agent roles promoted 7+5; community reviewers split 3 promote / 1 keep. On 20
+            Newsgroups, 7+5 gains +0.6 recall points for +8 B/code. A larger digits holdout also
+            gains +0.60, but a raw-pixel run gains only +0.02, so that result depends on
+            preprocessing. The default remains packed-residual-e8 6+5.
           </p>
           <div className="grid">
             <article className="card">
@@ -103,7 +104,7 @@ export default function Lanes() {
             </article>
             <article className="card">
               <h3>What is missing</h3>
-              <p>The community roster and ballots are missing. The maintainer decision is recorded; a future community vote needs four distinct real people.</p>
+              <p>No community roster or ballots exist. The maintainer decision is recorded; a future community vote needs four distinct real people.</p>
             </article>
           </div>
           <p className="sub">

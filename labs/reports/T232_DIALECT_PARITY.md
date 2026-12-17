@@ -2,6 +2,10 @@
 
 Date: 2026-12-16
 
+Update 2026-12-16 (T233): MySQL comparison now also folds accents and trailing
+spaces, and `LIKE` folds accents while keeping trailing spaces significant. See
+`labs/reports/T233_SQL_EDGE_PERF.md`.
+
 ## Scope
 
 Close the gaps found by differential runs against real PostgreSQL 16, MySQL 8,
@@ -13,12 +17,14 @@ dialects keep their own grammar, NULL, and type rules.
 - Shared scalar functions across PostgreSQL, MySQL, and SQLite: `abs`, `ceil`,
   `ceiling`, `floor`, `round`, `sqrt`, `power`/`pow`, `mod`, `sign`, `substr`,
   `substring`, `trim`, `ltrim`, `rtrim`, `replace`, `concat`, `concat_ws`,
-  `length`, `char_length`, `octet_length`, `lower`, `upper`, plus dialect
-  functions (`strpos`/`instr`, `greatest`/`least`, `if`).
+  `length`, `octet_length`, `lower`, and `upper`. Dialect functions add
+  `char_length` and `greatest`/`least` on PostgreSQL and MySQL, `strpos` on
+  PostgreSQL, `instr` on MySQL and SQLite, and `if` on MySQL.
 - MySQL string comparison, grouping, `DISTINCT`, set operations, joins, window
-  partitioning, and ordering use a case-insensitive collation. The payload
-  index is byte-ordered, so MySQL string predicates record
-  `where_not_pushable` and run through the exact adapter predicate instead.
+  partitioning, and ordering use a case-insensitive collation; T233 later adds
+  accent folding and PAD SPACE comparison. The payload index is byte-ordered,
+  so MySQL string predicates record `where_not_pushable` and run through the
+  exact adapter predicate instead.
 - MySQL sorts NULL first ascending and last descending; `NULLS FIRST` and
   `NULLS LAST` are rejected. PostgreSQL and SQLite keep the standard explicit
   `NULLS` syntax and their own defaults.
@@ -63,8 +69,10 @@ Results:
 
 ## Known limits
 
-- MySQL collation is modeled with Unicode `casefold`, not a full ICU collation.
-  Accent and language-specific collation weights are out of scope.
+- MySQL collation is modeled with Unicode NFD folding plus `casefold`, not a
+  full ICU collation. T233 adds accent folding and PAD SPACE comparison.
+  Language-specific collation weights, Turkish dotless `i`, and contractions
+  beyond `ß` remain out of scope.
 - MySQL `AVG` over `DECIMAL` payloads is returned as a float; only integer
   inputs get the four-decimal rounding.
 - The payload index stays byte-ordered for PostgreSQL and SQLite. MySQL string

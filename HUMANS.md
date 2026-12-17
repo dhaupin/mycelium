@@ -47,7 +47,7 @@ primitive? It is a research preview, not a drop-in vector database.
   per-shard `index_nprobe`, per-shard snapshots, checksummed manifest, exact
   global top-k fanout with optional `search_workers`, index-only graph handles
   via `load_vectors=False`, portable `MYCS3` export, and a Node fanout reader.
-- **Browser lab:** local opt-in D4/E8 sweep in a Web Worker; 56 lanes, 1–1000
+- **Browser lab:** local opt-in D4/E8 sweep in a Web Worker; 56 lanes, 1-1000
   runs, no upload path. Synthetic 100% is not a real-corpus result.
 - **Package:** `MyceliumDB`, `MyceliumKV`, `LaneSpec`, and `SearchSpec` import
   without research code. On the T45 512x64D slice: 0.35 ms open, 12.0 ms batch
@@ -255,7 +255,10 @@ dialect edge hardening; the 32-shard vector routing probe is a measured
 negative for the next 10M build. T234 and T235 add bounded parallel shard
 fanout and read-only index-only graph handles. T236 measures the product
 `ShardedDB` fanout path at 2.13 ms p50 / 477 QPS on true SIFT 1M with four
-workers, and 2.68 ms p50 / 375 QPS on 10M index-only in 8.76 GB RSS.
+workers, and 2.68 ms p50 / 375 QPS on 10M index-only in 8.76 GB RSS. T237-T239
+add SQL compatibility rounds, PostgreSQL table functions and LATERAL joins, and
+MySQL `JSON_TABLE`. T240 adds bounded `ShardedSearch`. T241 adds dialect string
+aggregates.
 
 T225 records a single-maintainer decision to keep the 6+5 default
 (`e8.v1.d64.b8.q6.r5`) because no four distinct real voters exist;

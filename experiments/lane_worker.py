@@ -54,12 +54,19 @@ def build_submission(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--lane", default=DEFAULT_LANE)
-    parser.add_argument("--submitter", default="community-worker")
-    parser.add_argument("--notes", default="")
-    parser.add_argument("--output", default=str(ROOT / "labs/data/lane_worker_submission.json"))
-    parser.add_argument("--json", action="store_true")
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--lane", default=DEFAULT_LANE, help="lane id to run")
+    parser.add_argument("--submitter", default="community-worker", help="submitter label")
+    parser.add_argument("--notes", default="", help="submission notes")
+    parser.add_argument(
+        "--output",
+        default=str(ROOT / "labs/data/lane_worker_submission.json"),
+        help="output submission JSON",
+    )
+    parser.add_argument("--json", action="store_true", help="print the receipt as JSON")
     args = parser.parse_args()
 
     report = json.loads(REPORT.read_text(encoding="utf-8"))

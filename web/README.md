@@ -19,6 +19,14 @@ npm run doctor
 committed. Cloudflare Pages runs `npm run build` from `web`, which runs
 `prestruct build`.
 
+## Styles
+
+`src/styles.css` is owned by the coreforge shell. Do not put site rules there;
+`coreforge update` replaces it. Site page rules live in `src/pages.css`, which
+is site-owned and imported after the shell in `src/main.jsx`. The temporary
+`.btn { font-family: inherit; }` bridge stays in `src/pages.css` until the
+coreforge pin reaches 1.8.4.
+
 ## Routes
 
 - `/` is the product home: promises, how it works, audience lanes, proof, and

@@ -14,7 +14,7 @@ skip vector copies, hash-bucket join counts replace per-pair counting, and
 count/group/join aggregates plus simple equality pushdown avoid generic row
 evaluation. Qualified columns resolve across joins,
 duplicate bare columns raise `42702`, and CTE joins share the same resolution.
-All three corpora stay green (PostgreSQL 87/87, MySQL 87/87, SQLite 55/55),
+All three corpora stay green (PostgreSQL 88/88, MySQL 88/88, SQLite 56/56),
 and 15/15 shared cases pass on live PostgreSQL 17.12, MariaDB 11.8.9, and
 SQLite. On 50k rows at d8, a 25M-match join is ~182 ms and its count ~194 ms;
 aggregate is ~60 ms and ordered top-10 ~43 ms. T233 aligns MySQL PAD SPACE and
@@ -27,7 +27,10 @@ falls to ~255 ms and ordered top-10 to ~181 ms. PR #135 is merged into
 `staging` at 088e913; the full suite is 1453 passed, 1 skipped, and all three
 corpora stay green.
 Receipt: `labs/data/sql_bench_t233.json`; report:
-`labs/reports/T233_SQL_EDGE_PERF.md`.
+`labs/reports/T233_SQL_EDGE_PERF.md`. T237 extends the SQL compatibility rounds
+R5-R10 and bounds hostile input; T238 adds PostgreSQL table functions and
+LATERAL joins; T239 adds MySQL `JSON_TABLE`; T241 adds dialect string
+aggregates. T240 adds bounded `ShardedSearch` for 10M full-vector shard sets.
 T230 closes the shared SQL
 dialect gaps: `INSERT ... SELECT`,
 `UNION`/`INTERSECT`/`EXCEPT`, `WITH RECURSIVE`, and read-only views in all
@@ -72,7 +75,7 @@ batches WAL `put_many`/`put_many_code` frame encoding (merged at `c01a060`,
 2M flat scan p50 from 100.36 ms to 39.23 ms and the 10M flat p50 from 506.03 ms
 to 192.77 ms; T208 fixes the streaming harness probe forwarding and records a
 10M Gaussian e8ivf Pareto; none touches SQL or dialect files.
-PostgreSQL 87/87, MySQL 87/87, and SQLite 55/55 corpus cases pass; the SQLite
+PostgreSQL 88/88, MySQL 88/88, and SQLite 56/56 corpus cases pass; the SQLite
 plan carries 0 planned features, 21 implemented, and 5 non-goals. D1 batches
 are atomic, views and triggers are supported, `sql.embedded` is the in-process
 connector, `ATTACH DATABASE` reads and writes another snapshot, durable
@@ -1670,8 +1673,8 @@ consent checkbox.
 | badges | session-only: first sweep, pareto hunter, byte forager, full grid |
 
 A 100% recall here is possible on the easy synthetic corpus; it is not a
-real-corpus claim. The worker pauses when hidden and terminates when stopped or
-closed. This is a lab, not a grid yet.
+real-corpus claim. The worker terminates when stopped, when you leave the page,
+or when the tab closes. This is a lab, not a grid yet.
 
 ## T44a - Browser receipt contract
 
@@ -4583,3 +4586,32 @@ passed, 1 skipped. Report: `labs/reports/T241_STRING_AGGREGATES.md`.
 Next: keep `ORDER BY`/`LIMIT` inside string aggregates as an explicit parser
 rejection until the argument-list grammar is extended. Issue #119 (T42/T52)
 remains open; do not invent voters.
+
+## 2026-12-17 - Eighth docs, content, and usability pass
+
+Aligned docs, marketing copy, CLI help, and lab notes with current staging
+through T241, then refreshed the visual matrix for the changed pages.
+
+- Updated SQL and lab references to the current corpora: PostgreSQL 88/88,
+  MySQL 88/88, SQLite 56/56, shared conformance 15/15, and the SQLite plan at
+  56 cases and 163 steps. Added T237-T241 coverage for JSON operators, `LATERAL`
+  and table functions, `JSON_TABLE`, bounded inputs, and string aggregates, and
+  removed the stale claim that `LATERAL` remains out of scope.
+- Corrected browser-lab wording in docs and lab notes: the worker stops on
+  Stop, page leave, or tab close and does not pause while the tab is hidden.
+- Simplified hobbyist, developer, and agent copy on Home, Install, Lanes,
+  Agent, NotFound, and the content pack. Added an Agent call to action on Home
+  and clarified lane and scale labels where `T233 - Routing` and `T233 - SQL`
+  can be confused.
+- Clarified CLI, install, budget, shard, graph, and vector help and docs using
+  the existing receipts. Refreshed visual baselines for Home, Install, Lanes,
+  and Lab, including the older inline-code layout change on Lab.
+
+Evidence: `scripts/check_docs.py` 253 files, 0 missing links, 0 drift;
+`scripts/check_release.py` 0.3.0; `scripts/check_extensions.py` 3 adapters,
+5 connectors, 1 srv manifest; `scripts/generate_releases.py --check` matches;
+`npm run sync:check` PASS; `npm run build` 27/27 pages with SEO 0 failures and
+poststruct clean; `npm run content` 32 gates, 8 skipped, `FICTION SIGNATURES:`
+PASS (451 files, 4 signatures); `npm run doctor` 0 failures; focused pytest
+48 passed; `npm run eyes:check` PASS 24 slots; `npm run eyes:gate` 24 artifacts
+explained by 6 ledger rows; `git diff --check` clean.

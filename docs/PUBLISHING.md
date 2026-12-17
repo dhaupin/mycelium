@@ -349,6 +349,10 @@ python -m venv /tmp/native-clean
   remains untagged.
 - Trusted Publishers are configured for npm, both PyPI projects, and crates.io.
 - The GitHub environments `npm`, `pypi`, and `crates-io` exist.
+- The npm tarball carries 16 files, including `integrations/vant/README.md`.
+  Keep that entry in the `files` allowlist in `package.json`;
+  `coreforge verify-release` compares the served and packed sets and fails if a
+  file drops or appears as extra.
 - The current release is tagged and verified; the next product gate is the
   durable-host 24-hour soak. Do not tag the next version until
   `python scripts/check_published.py` is green.

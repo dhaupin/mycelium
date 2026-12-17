@@ -12,7 +12,7 @@
  *   mycelium-db inspect FILE [--json]
  *   mycelium-db get FILE --key KEY [--json]
  *   mycelium-db get-many FILE --keys JSON [--json]
- *   mycelium-db search FILE|DIR --vector JSON --k N [--where JSON] [--json]
+ *   mycelium-db search FILE|DIR --vector JSON [--k N] [--where JSON] [--json]
  *   mycelium-db scan FILE|DIR [--prefix P] [--where JSON] [--limit N]
  *       [--start KEY] [--end KEY] [--after KEY] [--before KEY]
  *       [--reverse] [--vectors] [--json]
@@ -40,10 +40,11 @@
  *   mycelium-db verify FILE [--json]
  *   mycelium-db inspect-shards DIR [--json]
  *   mycelium-db doctor [--url URL] [--token TOKEN] [--collection NAME] [--json]
+ *   mycelium-db --help
  *   mycelium-db --version
  *
- * Exit codes: 0 ok, 2 usage/validation, 3 missing/not found,
- * 5 integrity/verification failure.
+ * `search --k` defaults to 5. Exit codes: 0 ok, 2 usage/validation,
+ * 3 missing/not found, 5 integrity or unexpected failure.
  */
 'use strict';
 
@@ -68,7 +69,7 @@ const USAGE = `usage:
   mycelium-db inspect FILE [--json]
   mycelium-db get FILE --key KEY [--json]
   mycelium-db get-many FILE --keys JSON [--json]
-  mycelium-db search FILE|DIR --vector JSON --k N [--where JSON] [--json]
+  mycelium-db search FILE|DIR --vector JSON [--k N] [--where JSON] [--json]
   mycelium-db scan FILE|DIR [--prefix P] [--where JSON] [--limit N]
       [--start KEY] [--end KEY] [--after KEY] [--before KEY]
       [--reverse] [--vectors] [--json]
@@ -96,7 +97,11 @@ const USAGE = `usage:
   mycelium-db verify FILE [--json]
   mycelium-db inspect-shards DIR [--json]
   mycelium-db doctor [--url URL] [--token TOKEN] [--collection NAME] [--json]
-  mycelium-db --version`;
+  mycelium-db --help
+  mycelium-db --version
+
+search --k defaults to 5. Exit codes: 0 ok, 2 usage/validation,
+3 missing/not found, 5 integrity or unexpected failure.`;
 
 class CliError extends Error {
     constructor(exitCode, message) {

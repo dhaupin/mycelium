@@ -20,8 +20,8 @@ export default function Agent() {
           <p className="eyebrow">Agent lane</p>
           <h1>Machine-readable by default.</h1>
           <p className="lede">
-            Every local CLI command has a stable JSON form and an explicit exit code. No prompts,
-            no scraping, and no hidden network calls.
+            Local database commands accept <code>--json</code> and return an explicit exit code.
+            No prompts, no scraping, and no hidden network calls.
           </p>
           <div className="cta-row">
             <Link className="btn btn-primary" to="/install">Install</Link>
@@ -29,7 +29,8 @@ export default function Agent() {
           </div>
           <p className="sub">
             Install with <code>pip install mycelium-db</code> or{' '}
-            <code>npm install mycelium-db</code>. Registry links are on the install page.
+            <code>npm install mycelium-db</code>; use <code>npx mycelium-db</code> for a local
+            Node install. Registry links are on the install page.
           </p>
         </div>
       </section>
@@ -42,7 +43,7 @@ mycelium put-many demo.npz --file batch.jsonl --json
 mycelium search demo.npz --vector "$QUERY" -k 5 --where '{"bucket": 2}' --json
 mycelium verify demo.npz --json
 mycelium export demo.npz demo.mycs --json
-mycelium-db inspect demo.mycs --json
+npx mycelium-db inspect demo.mycs --json
 python scripts/ops/audit.py soak --level smoke --solve-jobs 5`}</pre>
           <p className="sub">
             Write commands are explicit, reads do not mutate state, and <code>verify</code> checks
@@ -66,10 +67,10 @@ python scripts/ops/audit.py soak --level smoke --solve-jobs 5`}</pre>
           </div>
           <p className="sub">
             With <code>--json</code>, both CLIs report errors as structured JSON. The Python CLI
-            nests <code>code</code> and <code>message</code> under <code>error</code>; the Node CLI
-            returns numeric <code>code</code> and string <code>error</code>. Some messages include
-            a remediation hint. A missing key returns an error, not a traceback. The Python CLI
-            uses these codes; the Node CLI uses 0, 2, 3, and 5.
+            puts <code>code</code> and <code>message</code> inside <code>error</code>; the Node CLI
+            returns a numeric <code>code</code> and string <code>error</code>. Some messages include
+            a next step. A missing key returns an error, not a traceback. The Python CLI uses all
+            five codes; the Node CLI uses 0, 2, 3, and 5.
           </p>
         </div>
       </section>
@@ -79,7 +80,7 @@ python scripts/ops/audit.py soak --level smoke --solve-jobs 5`}</pre>
           <div className="grid">
             <article className="card">
               <h3>Stable identifiers</h3>
-              <p>String keys are preserved exactly; duplicate keys in one batch are rejected. LaneSpec has a canonical hash used by reports and receipts.</p>
+              <p>String keys are preserved exactly; duplicate keys in one batch are rejected. LaneSpec has a canonical hash used by reports and receipts. Python JSON responses carry <code>schema: "mycelium-cli@1"</code>.</p>
             </article>
             <article className="card">
               <h3>No hidden side effects</h3>
@@ -103,8 +104,8 @@ python scripts/ops/audit.py soak --level smoke --solve-jobs 5`}</pre>
           </p>
           <pre className="code">{`mycelium stats demo.npz --json
 mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 --json
-mycelium-db inspect demo.mycs --json
-mycelium-db scan demo.mycs --prefix note- --limit 20 --json`}</pre>
+npx mycelium-db inspect demo.mycs --json
+npx mycelium-db scan demo.mycs --prefix note- --limit 20 --json`}</pre>
         </div>
       </section>
     </>

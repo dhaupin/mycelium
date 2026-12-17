@@ -44,8 +44,8 @@ than the equivalent IVF snapshot; choose the graph lane when the latency gain
 is worth the bytes.
 
 `persist_q8` is an IVF-only option. Set `persist_q8=False` on an IVF database
-to omit `q8` and `q8_scale`; the next open decodes the compact codes on first
-search. The default is `True`.
+to omit `q8` and `q8_scale`. The next open rebuilds the scan state from decoded
+vectors, so the first search is slower. The default is `True`.
 
 ## Batch queries
 
@@ -91,7 +91,10 @@ resident, the 10M set fits in 8.76 GB and gives 2.48 ms p50 and 388.43 QPS;
 `nearest(keys=...)` raise in this mode, and a non-empty WAL is refused. The
 product shard handles expose the same graph-only load:
 `ShardedDB(..., readonly=True, load_vectors=False, search_workers=8)` and
-`VectorShardedDB.open(..., readonly=True, load_vectors=False)`.
+`VectorShardedDB.open(..., readonly=True, load_vectors=False)`. For a large
+full-vector shard set, `ShardedSearch` keeps only `resident_shards` shards
+decoded at once; see [SHARDING.md](/mycelium/sharding) and
+`labs/reports/T240_BOUNDED_PRODUCT.md`.
 
 Keep `--batch-queries` sequential: FAISS already parallelizes a query matrix.
 On true SIFT 1M, sequential batch search measured 1.24 ms and 809.66 QPS;

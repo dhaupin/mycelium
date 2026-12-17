@@ -139,7 +139,7 @@ branch-gc PATH [--keep N] [--root DIR]
 | `update-range` | Replace or shallow-merge payloads for keys in `[start, end)`; vectors are preserved and the batch is one WAL frame. |
 | `delete-range` | Delete keys in `[start, end)`; either bound may be omitted. |
 | `delete-where` | Delete every record matching a payload filter through one batch-delete frame. A missing filter is an error; use `clear` to delete all. |
-| `stats` | Show path, dimension, count, index, compact codec, lane visibility, WAL path, and snapshot size. |
+| `stats` | Show path, dimension, count, index, compact codec, lane, lane visibility, fit state, WAL state, payload-index state, and snapshot size. |
 | `export` | Write a checksummed `MYCS3` or `MYCS4` portable snapshot from a local database. A private lane requires `--release-lane`; the flag publishes the codec recipe and `lane_visibility` in the exported manifest without changing the local database. `--sort-keys` writes records in key order and `--no-timestamps` omits `created` for a reproducible export. |
 | `lane-add` | Add a `LaneSpec` JSON object to a local catalog under `private/` or `public/` according to its visibility. `--metadata` stores an arbitrary JSON object. |
 | `lane-recommend` | Pick a measured Pareto lane for a dimension, bytes/recall/MSE constraints, and preference. The index is a heuristic unless `--index` overrides it. |
@@ -284,7 +284,8 @@ Failure:
 
 `command` is `null` when argument parsing fails before a command is selected.
 Error codes match the exit-code names: `validation`, `not_found`, `conflict`,
-`locked`, `integrity`, plus `internal` for an unexpected failure.
+`locked`, `integrity`, plus `internal` for an unexpected failure. Unexpected
+internal errors also exit `5`.
 
 Core command fields:
 
@@ -313,12 +314,12 @@ Core command fields:
 | `update-range` | `path`, `start`, `end`, `updated`, `count` |
 | `delete-range` | `path`, `start`, `end`, `deleted`, `count` |
 | `delete-where` | `path`, `where`, `deleted`, `count` |
-| `stats` | `path`, `dim`, `count`, `index`, `compact`, `codec`, `lane_visibility`, `wal`, `snapshot_bytes` |
+| `stats` | `path`, `dim`, `count`, `index`, `index_ready`, `compact`, `codec`, `lane`, `space`, `scanned`, `lane_visibility`, `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`, `reconstruction`, `wal`, `payload_index`, `snapshot_bytes` |
 | `export` | `path`, `output`, `format`, `count`, `dim`, `lane_visibility`, `checksum`, `compressed`, `file_mb` |
 | `import` | `source`, `path`, `count`, `dim` |
 | `backup` | `path`, `output`, `count`, `bytes` |
 | `restore` | `backup`, `path`, `count`, `dim` |
-| `verify` | `path`, `kind` (`local` or `portable`), `count`, `dim`, `checks` |
+| `verify` | `path`, `kind` (`local` or `portable`), `count`, `dim`, `checks`; portable verification also reports `format` |
 | `serve-snapshots` | `host`, `port`, `snapshots` |
 
 Branch, backup, change-feed, lane, remote, and server commands return the
@@ -333,6 +334,23 @@ flag `plan` is `null`. `--budget` accepts the JSON budget documented in
 is `null`. `--source codes` ranks decoded codes instead of stored vectors. `scan --after` is an exclusive key cursor, not an
 offset; `next_after` is `null` when `has_more` is false. `stats.snapshot_bytes`
 is the on-disk snapshot size, not the WAL size.
+
+## Node CLI
+
+`mycelium-db` (or `npx mycelium-db`) is the Node CLI. `search`, `scan`,
+`count`, and `inspect-shards` read portable shard directories. Writes use one
+snapshot file and a full save: `packed-residual-e8` and `packed-e8` are
+writable; `packed-d4` is read-only.
+
+All commands accept `--json`. JSON results go to stdout; JSON errors go to
+stderr as `{"ok": false, "code": <exit code>, "error": "..."}`. The Python CLI
+uses `mycelium-cli@1` errors on stdout instead. Node exit codes are `0` ok,
+`2` usage or validation, `3` missing or not found, and `5` integrity failure.
+
+Run `npx mycelium-db --help` for the command list. The Node library's `search()`
+returns hits with `id`; the Node CLI returns `key`. See
+[the Node README](https://github.com/dhaupin/mycelium/blob/main/integrations/vant/README.md)
+for examples.
 
 ## Examples
 
@@ -359,9 +377,6 @@ python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \
   --where '{"bucket": 2}' --explain
 python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \
   --budget '{"bytes_budget": 250000, "recall_target": 0.95}' --json
-python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \
-  --budget '{"recall_target": 0.95}' \
-  --calibration labs/data/search_perf_sift1m.json --json
 python -m mycelium get-many demo.npz --keys '["doc-1","missing"]' --json
 python -m mycelium delete-prefix demo.npz --prefix scratch- --limit 100 --json
 python -m mycelium update demo.npz --key doc-1 \
@@ -372,6 +387,18 @@ python -m mycelium compare-and-set demo.npz --key doc-1 \
   --expected-payload '{"state":"draft"}' --json
 python -m mycelium delete-many demo.npz --keys '["doc-1","doc-2"]' --json
 python -m mycelium stats demo.npz
+```
+
+Calibrated search needs a receipt that matches the database index and
+dimension. The committed `labs/data/search_perf_1m.json` is a 64D `e8ivf`
+receipt:
+
+```bash
+python -m mycelium init calibrated.npz --dim 64 --index e8ivf
+# Write 64D vectors, then choose a measured plan for the recall target.
+python -m mycelium search calibrated.npz --vector "[0.1, 0.2, ...]" -k 5 \
+  --budget '{"recall_target": 0.95}' \
+  --calibration labs/data/search_perf_1m.json --json
 ```
 
 Move a collection to another machine or language:
@@ -411,6 +438,8 @@ lifecycle restore refuses to.
 
 ## Limits
 
-The CLI exposes one local writer plus shared local readers. It does not claim
-SQL, cross-process transactions, distributed writes, online rebalancing, or
-remote access. See [DB.md](/mycelium/db) for the database contract.
+The local database commands expose one writer per path and shared local
+readers. SQL, HTTP, replication, and remote snapshots use the opt-in commands
+listed above; `serve-http` imports `mycelium_ext` only when it runs. The local
+contract does not include multi-writer consensus, cross-shard transactions, or
+online rebalancing. See [DB.md](/mycelium/db) for the database contract.

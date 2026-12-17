@@ -561,8 +561,8 @@ the +0.6 recall-point gain and lower MSE. Objections are recorded in
 `/lab` runs 56 E8/D4 lanes on a deterministic 192-vector local corpus in
 394 ms and finds 20 Pareto lanes. A five-run job takes 1.85 s and yields 29
 aggregate Pareto appearances. Browser D4/E8 encoders match Python golden bytes.
-The worker starts only after consent, pauses when the tab is hidden, and has no
-upload path. A 100% synthetic recall is possible and is not a real-corpus
+The worker starts only after consent, stops when you leave the page or close
+the tab, and has no upload path. A 100% synthetic recall is possible and is not a real-corpus
 claim. This is a local lab, not a grid; T44 adds receipts only after the
 production KV binding and trusted recomputation. Production receipts are live;
 the staging preview is degraded and optional.

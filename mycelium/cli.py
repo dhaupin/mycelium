@@ -3,6 +3,9 @@
 The CLI is a thin shell over the public ``MyceliumDB`` surface. It never
 imports ``experiments``, ``web``, or ``functions``. Every command emits either
 concise human text or one JSON object with the ``mycelium-cli@1`` schema.
+Pass ``--json`` before or after the command name. Exit codes are 0 for success,
+2 for usage or validation errors, 3 for missing paths or keys, 4 for locks or
+conflicts, and 5 for integrity failures.
 """
 
 from __future__ import annotations
@@ -1708,6 +1711,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser = _ArgumentParser(
         prog="mycelium",
         description="Local Mycelium vector database commands",
+        epilog=(
+            "Exit codes: 0 success, 2 usage or validation error, 3 missing path "
+            "or key, 4 locked or conflict, 5 integrity failure. "
+            "Pass --json before or after the command for one JSON object."
+        ),
     )
     parser.add_argument(
         "--version", action="version", version=f"mycelium {__version__}"
@@ -1718,17 +1726,32 @@ def build_parser() -> argparse.ArgumentParser:
     init = _command(subparsers, "init", "create a new local database")
     init.add_argument("path")
     init.add_argument("--dim", type=int, required=True)
-    init.add_argument("--index", choices=INDEX_CHOICES, default="auto")
-    init.add_argument("--nlist", type=int)
-    init.add_argument("--nprobe", type=int)
-    init.add_argument("--codec", choices=CODEC_CHOICES, default=None)
+    init.add_argument(
+        "--index",
+        choices=INDEX_CHOICES,
+        default="auto",
+        help="vector index; graph needs mycelium-db[graph]",
+    )
+    init.add_argument("--nlist", type=int, help="IVF list count")
+    init.add_argument("--nprobe", type=int, help="IVF probes per query")
+    init.add_argument(
+        "--codec",
+        choices=CODEC_CHOICES,
+        default=None,
+        help="compact codec (packed-d4, packed-e8, packed-residual-e8, or scalar-int8)",
+    )
     init.add_argument(
         "--lane-visibility",
         choices=LANE_VISIBILITY_CHOICES,
         default="public",
         help="private lanes stay local until an export explicitly releases them",
     )
-    init.add_argument("--compact", action=argparse.BooleanOptionalAction, default=None)
+    init.add_argument(
+        "--compact",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="store compact codes (default: on when --dim is a multiple of 8)",
+    )
     init.set_defaults(handler=cmd_init)
 
     put = _command(subparsers, "put", "write one vector")
@@ -1813,7 +1836,7 @@ def build_parser() -> argparse.ArgumentParser:
     search = _command(subparsers, "search", "nearest-neighbour search")
     search.add_argument("path")
     search.add_argument("--vector", required=True, help="JSON array")
-    search.add_argument("-k", "--k", type=int, default=10)
+    search.add_argument("-k", "--k", type=int, default=10, help="number of matches (default: 10)")
     search.add_argument("--where", help="JSON payload predicate")
     search.add_argument(
         "--budget",
@@ -1822,7 +1845,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     search.add_argument(
         "--calibration",
-        help="mycelium-search-perf@1 receipt; choose a measured plan for --budget",
+        help="mycelium-search-perf@1 receipt for measured plan selection",
     )
     search.add_argument(
         "--source",
@@ -1832,7 +1855,7 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument(
         "--explain",
         action="store_true",
-        help="report whether --where used the payload index",
+        help="include the filter plan in the result",
     )
     search.set_defaults(handler=cmd_search)
 
@@ -2070,35 +2093,40 @@ def build_parser() -> argparse.ArgumentParser:
     vector_train = _command(
         subparsers, "vector-shard-train", "train vector-aware shard centroids"
     )
-    vector_train.add_argument("--input", required=True)
-    vector_train.add_argument("--shards", type=int, required=True)
-    vector_train.add_argument("--dim", type=int)
-    vector_train.add_argument("--metric", choices=("l2", "cosine"), default="l2")
-    vector_train.add_argument("--seed", type=int, default=0)
-    vector_train.add_argument("--iterations", type=int, default=25)
-    vector_train.add_argument("--output")
+    vector_train.add_argument("--input", required=True, help="JSON or JSONL vectors")
+    vector_train.add_argument("--shards", type=int, required=True, help="number of shards")
+    vector_train.add_argument("--dim", type=int, help="vector dimension (inferred by default)")
+    vector_train.add_argument(
+        "--metric", choices=("l2", "cosine"), default="l2", help="centroid distance metric"
+    )
+    vector_train.add_argument("--seed", type=int, default=0, help="k-means seed")
+    vector_train.add_argument("--iterations", type=int, default=25, help="k-means iterations")
+    vector_train.add_argument("--output", help="write the shard spec JSON here")
     vector_train.set_defaults(handler=cmd_vector_shard_train)
 
     vector_route = _command(
         subparsers, "vector-shard-route", "route one vector to shard ids"
     )
-    vector_route.add_argument("--spec", required=True)
-    vector_route.add_argument("--vector", required=True)
-    vector_route.add_argument("--nprobe", type=int)
+    vector_route.add_argument("--spec", required=True, help="vector shard spec JSON file")
+    vector_route.add_argument("--vector", required=True, help="JSON array")
+    vector_route.add_argument(
+        "--nprobe", type=int, help="number of shards to probe (default: all)"
+    )
     vector_route.set_defaults(handler=cmd_vector_shard_route)
 
     lane_recommend = _command(
         subparsers, "lane-recommend", "pick a lane from measured Pareto data"
     )
-    lane_recommend.add_argument("--dim", type=int, required=True)
-    lane_recommend.add_argument("--report")
-    lane_recommend.add_argument("--max-bytes", type=int)
-    lane_recommend.add_argument("--min-recall", type=float)
-    lane_recommend.add_argument("--max-mse", type=float)
-    lane_recommend.add_argument("--kernel", choices=("d4", "e8"))
+    lane_recommend.add_argument("--dim", type=int, required=True, help="vector dimension")
+    lane_recommend.add_argument("--report", help="measured lane report JSON")
+    lane_recommend.add_argument("--max-bytes", type=int, help="maximum bytes per code")
+    lane_recommend.add_argument("--min-recall", type=float, help="minimum recall@10")
+    lane_recommend.add_argument("--max-mse", type=float, help="maximum reconstruction MSE")
+    lane_recommend.add_argument("--kernel", choices=("d4", "e8"), help="codec kernel")
     lane_recommend.add_argument(
         "--prefer", choices=("bytes", "recall", "mse", "balanced", "latency"),
         default="balanced",
+        help="ranking preference (default: balanced)",
     )
     lane_recommend.add_argument("--index", choices=INDEX_CHOICES[1:])
     lane_recommend.set_defaults(handler=cmd_lane_recommend)

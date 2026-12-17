@@ -1,9 +1,9 @@
 # PRD - SQLite and D1 lane
 
 **Version:** 0.5
-**Status:** active; SQ0-SQ22 done; no active SQLite gate
+**Status:** active; SQ0-SQ22 done; 56/56 corpus passes; no active SQLite gate
 **Owner:** unassigned
-**Updated:** 2026-12-16
+**Updated:** 2026-12-17
 **Related:** [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
 [PRD_ENGINE.md](PRD_ENGINE.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
 [PRD_INDEX.md](PRD_INDEX.md), [TASKS.md](TASKS.md),
@@ -15,7 +15,9 @@
   `sql.embedded` connector, and a D1-style HTTP surface over the shared
   Mycelium SQL core, alongside PostgreSQL and MySQL.
 - **Start here:** SQ13-SQ22 are done. No SQLite gate is active; the remaining
-  file-format and extension items are non-goals. Read
+  file-format and extension items are non-goals. T232/T233 add shared scalar
+  and edge parity that also covers the SQLite dialect, and T241 adds
+  `group_concat`; see [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md). Read
   [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) before changing PRAGMA or
   foreign-key behavior. Add a corpus case before extending the subset, and keep
   the non-goal list honest. Composite primary/foreign keys use a structured
@@ -209,7 +211,7 @@ KV, filters, vector search, snapshot
 
 | ID | Task | Depends on | Evidence |
 | --- | --- | --- | --- |
-| SQ0 | Collect SQLite/D1 corpus and unsupported list | shared SQL core | done: corpus grew through SQ22 to 55 cases and 161 steps (T230 adds set operations, recursive CTEs, and `INSERT ... SELECT`); plan now carries 0 planned features, 21 implemented features, and 5 non-goals; plan receipt |
+| SQ0 | Collect SQLite/D1 corpus and unsupported list | shared SQL core | done: corpus grew through SQ22 to 55 cases and 161 steps; T230 adds set operations, recursive CTEs, and `INSERT ... SELECT`, and T241 adds `group_concat` for 56 cases and 163 steps; plan now carries 0 planned features, 21 implemented features, and 5 non-goals; plan receipt |
 | SQ1 | Dialect adapter for L0 `SELECT` | SQ0, C1 | done: 21/21 corpus pass, SQLite upserts, `CASE`, `typeof`; receipt `labs/data/sql_corpus_sqlite_receipt.json` |
 | SQ2 | DDL and remaining writes | SQ1, C2 | done: `CREATE TABLE [IF NOT EXISTS]`, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, durable `<database>.schema.json`; 26/26 corpus pass; `tests/test_sqlite_ddl.py` |
 | SQ3 | `sqlite_master`, `rowid`, small `PRAGMA` set | SQ2 | done: `sqlite_master`/`sqlite_schema`, `rowid`, `last_insert_rowid()`, `changes()`, `PRAGMA table_info|index_list|database_list`; 33/33 corpus pass; `tests/test_sqlite_sq3.py` |
