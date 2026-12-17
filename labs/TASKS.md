@@ -4391,6 +4391,8 @@ Receipts: `publish declare --check` PASS (the lane is exactly what the renderer 
   Node bench/community/package tests 13 passed; `npm run build` 27/27 pages
   with SEO audit 0 failures and poststruct clean; `npm run content` passed 32
   gates with 8 tier-3 gates skipped; `npm run doctor` 0 failures; web tests 16
-  passed; `npm run sync:check` PASS; `npm run eyes:gate` PASS; `git diff --check`
-  clean. Local `npm run eyes:check` is blocked because Chrome lacks
-  `libglib-2.0.so.0`; the Lanes baseline refresh needs the CI capture.
+  passed; `npm run sync:check` PASS; `git diff --check` clean. Local
+  `npm run eyes:check` is blocked because Chrome lacks `libglib-2.0.so.0`, so
+  the four Lanes baselines were refreshed from the CI `eyes-candidates` capture
+  and recorded as ledger `row-0005`; `npm run eyes:gate` passes with 24
+  artifacts explained by 5 rows.
