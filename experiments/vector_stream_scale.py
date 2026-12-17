@@ -5,8 +5,8 @@ routing spec on a bounded sample, writes the corpus in blocks, and builds one
 ``VectorShardedDB``. Queries probe only the routed shards.
 
 The receipt uses ``mycelium-scale-run@1`` so the existing scale contract, cost
-model, and gate can read it. It is a local synthetic receipt unless a caller
-adds a real corpus loader.
+model, and gate can read it. It builds synthetic/clustered corpora or an HDF5
+corpus named by ``--corpus`` and ``--data-dir``.
 """
 
 from __future__ import annotations
@@ -25,11 +25,15 @@ import numpy as np
 from experiments.scale_run import (
     _code_version,
     _cpu_name,
+    _file_sha256,
     _ram_gb,
     _rss_mb,
 )
 from experiments.scale_contract import validate_result
 from experiments.stream_scale import (
+    _hdf5_chunks,
+    _hdf5_query,
+    _preflight_hdf5,
     _synthetic_block,
     _synthetic_chunks,
     exact_top_k_stream,
@@ -91,6 +95,7 @@ def _build(
     index: str,
     compact: bool,
     nprobe: int | None,
+    index_nprobe: int | None,
     nlist: int | None,
     candidates: int | None,
     batch: int,
@@ -101,7 +106,9 @@ def _build(
     if root.exists():
         shutil.rmtree(root)
     options = {"compact": compact, "fsync": False, "auto_flush": False}
-    if nprobe is not None:
+    if index_nprobe is not None:
+        options["nprobe"] = index_nprobe
+    elif nprobe is not None:
         options["nprobe"] = nprobe
     if nlist is not None:
         options["nlist"] = nlist
@@ -136,12 +143,25 @@ def _build(
         raise
 
 
-def _search(db, query, truth, *, k: int, nprobe: int | None):
+def _search(
+    db,
+    query,
+    truth,
+    *,
+    k: int,
+    nprobe: int | None,
+    index_nprobe: int | None,
+):
     latencies = []
     recalls = []
     for position, vector in enumerate(query):
         started = time.perf_counter()
-        hits = db.search(vector, k=k, nprobe=nprobe)
+        hits = db.search(
+            vector,
+            k=k,
+            nprobe=nprobe,
+            index_nprobe=index_nprobe,
+        )
         latencies.append((time.perf_counter() - started) * 1000.0)
         expected = {str(int(value)) for value in truth[position][:k]}
         actual = {hit.key for hit in hits[:k]}
@@ -183,7 +203,30 @@ def run(args) -> dict:
     portable = Path(args.portable) if args.portable else root.with_name(root.name + "-portable")
     if portable.exists():
         shutil.rmtree(portable)
-    if args.corpus == "clustered":
+    corpus_sha = None
+    subset = False
+    index_nprobe = getattr(args, "index_nprobe", None)
+    if args.corpus in {"sift1m", "sift10m", "deep10m"}:
+        if not args.data_dir:
+            raise SystemExit("--data-dir is required for an HDF5 corpus")
+        data_path = Path(args.data_dir)
+        full, hdf5_dim, count = _preflight_hdf5(
+            data_path, args.count, args.queries, args.k
+        )
+        dim = hdf5_dim
+        factory = lambda: _hdf5_chunks(data_path, count, args.batch)
+        query, neighbors = _hdf5_query(data_path, args.queries, args.k, count)
+        truth_started = time.perf_counter()
+        truth = (
+            exact_top_k_stream(factory, query, args.k, args.exact_chunk)
+            if neighbors is None
+            else neighbors
+        )
+        truth_s = round(time.perf_counter() - truth_started, 3)
+        corpus_name = args.corpus if count == full else f"{args.corpus}-subset"
+        corpus_sha = getattr(args, "corpus_sha256", None) or _file_sha256(data_path)
+        subset = count != full
+    elif args.corpus == "clustered":
         factory = lambda: _clustered_chunks(count, dim, args.batch, args.seed)
         query = _clustered_block(
             args.seed,
@@ -192,13 +235,16 @@ def run(args) -> dict:
             dim,
         )
         corpus_name = "synthetic-clustered"
+        truth_started = time.perf_counter()
+        truth = exact_top_k_stream(factory, query, args.k, args.exact_chunk)
+        truth_s = round(time.perf_counter() - truth_started, 3)
     else:
         factory = lambda: _synthetic_chunks(count, dim, args.batch, args.seed)
         query = _synthetic_block(args.seed + 1, 0, args.queries, dim)
         corpus_name = "synthetic-gaussian"
-    truth_started = time.perf_counter()
-    truth = exact_top_k_stream(factory, query, args.k, args.exact_chunk)
-    truth_s = round(time.perf_counter() - truth_started, 3)
+        truth_started = time.perf_counter()
+        truth = exact_top_k_stream(factory, query, args.k, args.exact_chunk)
+        truth_s = round(time.perf_counter() - truth_started, 3)
 
     sample = _sample(factory, args.train_sample)
     spec = train_vector_shards(
@@ -215,6 +261,7 @@ def run(args) -> dict:
         index=args.index,
         compact=bool(args.compact),
         nprobe=args.nprobe,
+        index_nprobe=index_nprobe,
         nlist=args.nlist,
         candidates=args.candidates,
         batch=args.batch,
@@ -222,7 +269,26 @@ def run(args) -> dict:
         warm=bool(args.warm_index),
     )
     try:
-        metrics = _search(db, query, truth, k=args.k, nprobe=args.nprobe)
+        sweep = getattr(args, "nprobe_sweep", None)
+        route_probes = (
+            [int(value) for value in sweep.split(",") if value.strip()]
+            if sweep
+            else [args.nprobe]
+        )
+        sweeps = []
+        for route_probe in route_probes:
+            item = _search(
+                db,
+                query,
+                truth,
+                k=args.k,
+                nprobe=route_probe,
+                index_nprobe=index_nprobe,
+            )
+            item["nprobe"] = route_probe
+            item["index_nprobe"] = index_nprobe
+            sweeps.append(item)
+        metrics = sweeps[0]
         portable_manifest = None
         portable_bytes = 0
         if args.compact:
@@ -237,7 +303,7 @@ def run(args) -> dict:
                 portable,
                 query,
                 k=args.k,
-                nprobe=args.nprobe,
+                nprobe=route_probes[0],
             )
         distribution = [len(shard) for shard in db.shards]
         rss_mb = _rss_mb()
@@ -257,20 +323,27 @@ def run(args) -> dict:
             "index_warm_s": warm_s,
             "count": count,
             "shards": int(args.shards),
-            "nprobe": args.nprobe,
+            "nprobe": route_probes[0],
+            "index_nprobe": index_nprobe,
             "distribution": distribution,
         }
     )
+    corpus = {
+        "name": corpus_name,
+        "dim": dim,
+        "count": count,
+        "synthetic": corpus_sha is None,
+    }
+    if corpus_sha is None:
+        corpus["seed"] = int(args.seed)
+    else:
+        corpus["sha256"] = corpus_sha
+    if subset:
+        corpus["subset"] = True
     result = {
         "schema": SCHEMA,
         "code_version": _code_version(),
-        "corpus": {
-            "name": corpus_name,
-            "dim": dim,
-            "count": count,
-            "synthetic": True,
-            "seed": int(args.seed),
-        },
+        "corpus": corpus,
         "lane": f"{args.index}.vector-shard.{args.shards}",
         "index": args.index,
         "hardware": {
@@ -283,6 +356,7 @@ def run(args) -> dict:
             "platform": platform.platform(),
         },
         "metrics": metrics,
+        "sweeps": sweeps,
         "config": {
             "stream": True,
             "shard_by": "vector",
@@ -292,7 +366,9 @@ def run(args) -> dict:
             "batch": int(args.batch),
             "k": int(args.k),
             "queries": int(args.queries),
-            "nprobe": args.nprobe,
+            "nprobe": route_probes[0],
+            "nprobe_sweep": route_probes,
+            "index_nprobe": index_nprobe,
             "nlist": args.nlist,
             "candidates": args.candidates,
             "compact": bool(args.compact),
@@ -315,8 +391,10 @@ def main(argv=None) -> int:
     parser.add_argument(
         "--corpus",
         default="clustered",
-        choices=("synthetic", "clustered"),
+        choices=("synthetic", "clustered", "sift1m", "sift10m", "deep10m"),
     )
+    parser.add_argument("--data-dir", type=Path, help="HDF5 corpus path")
+    parser.add_argument("--corpus-sha256")
     parser.add_argument("--count", type=int, default=1_000_000)
     parser.add_argument("--dim", type=int, default=64)
     parser.add_argument("--queries", type=int, default=100)
@@ -328,6 +406,8 @@ def main(argv=None) -> int:
     parser.add_argument("--batch", type=int, default=10_000)
     parser.add_argument("--index", default="e8ivf", choices=("flat", "ivf", "e8ivf", "auto"))
     parser.add_argument("--nprobe", type=int)
+    parser.add_argument("--nprobe-sweep", help="comma-separated routing probe counts")
+    parser.add_argument("--index-nprobe", type=int)
     parser.add_argument("--nlist", type=int)
     parser.add_argument("--candidates", type=int)
     parser.add_argument("--compact", action=argparse.BooleanOptionalAction, default=True)

@@ -64,6 +64,39 @@ The streaming harness exposes the same path:
 python -m experiments.stream_scale ... --batch-queries
 ```
 
+## Bounded parallel shard fanout
+
+A single query still walks every shard. `--search-workers N` loads a group of
+`N` shards, warms their indexes, searches them concurrently, releases the group,
+then loads the next group:
+
+```bash
+python -m experiments.stream_scale ... --search-workers 4
+```
+
+On true SIFT 1M, 8 compact graph shards, `M=12`, 100 queries, four workers cut
+p50 from 3.67 ms to 1.80 ms, p99 from 4.55 ms to 2.43 ms, and raised QPS from
+280.73 to 557.57. RSS is 1.03 GB instead of the earlier all-resident 1.82 GB.
+
+On true SIFT 10M, the same four workers give 0.996 recall, 2.86 ms p50, 4.98 ms
+p99, and 345.1 QPS at 9.66 GB RSS. Two workers give 3.14 ms p50 and 319.9 QPS
+at 5.75 GB, which is the safer choice on a 16 GB host. Sequential is 4.56 ms
+p50 and 220.2 QPS at 3.79 GB.
+
+For search-only fanout, `--graph-index-only` uses
+`MyceliumKV.load(path, load_vectors=False)`. It keeps the persisted graph blob,
+keys, and payloads and skips the decoded vector list. All eight 10M shards then
+fit in 8.76 GB and give 2.48 ms p50 and 388.43 QPS; batch gives 1.69 ms and
+593.03 QPS. `get()` and `nearest(keys=...)` raise in this mode, and a non-empty
+WAL is refused. The product shard handles expose the same load:
+`ShardedDB(..., readonly=True, load_vectors=False, search_workers=8)` and
+`VectorShardedDB.open(..., load_vectors=False)`.
+
+Keep `--batch-queries` sequential: FAISS already parallelizes a query matrix.
+Sequential batch search measured 1.24 ms and 809.66 QPS; eight parallel batch
+workers measured 1.52 ms and 658.03 QPS. See
+`labs/reports/T234_PARALLEL_FANOUT.md`.
+
 ## Measured 10M lane
 
 True SIFT 10M, 8 compact shards, 100 queries, `M=16`, `efConstruction=200`,

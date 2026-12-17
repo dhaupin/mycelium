@@ -60,14 +60,41 @@ Each shard is a normal `MyceliumKV` snapshot with its own WAL.
 - `put` / `get` / `delete` route to one shard by key.
 - `put_many` groups by shard and writes each group once.
 - `search` asks every shard for `k`, merges by distance, returns top-k with the
-  shard id.
+  shard id. `search_workers=N` fans out to N shards at once; the default is 1.
+  Results are still sorted by `(distance, key)`, so the merge is deterministic.
 - `count(where=None, *, prefix=None, after=None, before=None)` counts across
   shards, applying the same key bounds and payload filter as `MyceliumDB`.
 - `flush` saves every shard and then writes the manifest.
 
 Exact sharded search currently costs one fanout plus merge. On 512 x 64D,
 4 shards: recall@10 **1.0**, 4.12 ms vs 2.30 ms flat. The first win is the
-boundary and durability, not latency.
+boundary and durability, not latency. Parallel fanout changes the constant, not
+the contract: use `search_workers` for multi-core hosts.
+
+A read-only handle can use `load_vectors=False` with a graph shard set. It keeps
+the persisted graph blobs and skips decoded vectors, so search works but `get`
+fails closed. This is the product counterpart to
+`stream_scale --graph-index-only`.
+
+The product-level fanout benchmark opens an existing shard directory through
+`ShardedDB`:
+
+```bash
+python -m experiments.product_fanout --root /tmp/product-sift1m \
+  --corpus sift10m --data-dir /workspace/data/sift10m-bigann.hdf5 \
+  --count 1000000 --queries 100 --k 10 --workers 1,2,4,8 \
+  --ef-search 256 --warmup \
+  --out labs/data/product_fanout_sift1m_vectors.json
+```
+
+Add `--index-only` for the graph-index-only load. On true SIFT 1M, 8 compact
+graph shards, `M=12`, the product handle gives 1.000 recall and 3.70 ms p50 /
+279 QPS with one worker; four workers give 2.13 ms p50 / 477 QPS at 1.87 GB
+RSS. The index-only handle uses 0.95 GB RSS and gives 2.14 ms p50 / 474 QPS.
+On true SIFT 10M, 8 compact graph shards, the index-only handle gives 0.996
+recall, 4.99 ms p50 / 205 QPS with one worker and 2.68 ms p50 / 375 QPS with
+four workers at 8.76 GB RSS. A full-vector 10M product handle does not fit the
+15 GB test host because it decodes every shard.
 
 ## Guarantees
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -111,10 +112,22 @@ class ShardedDB:
         shards: int | None = None,
         index: str = "flat",
         readonly: bool = False,
+        search_workers: int = 1,
+        load_vectors: bool = True,
         **options,
     ):
+        if (
+            isinstance(search_workers, bool)
+            or not isinstance(search_workers, int)
+            or search_workers < 1
+        ):
+            raise ValueError("search_workers must be a positive integer")
+        if not load_vectors and not readonly:
+            raise ValueError("load_vectors=False requires readonly=True")
         self.root = Path(root)
         self.readonly = readonly
+        self.search_workers = search_workers
+        self.load_vectors = load_vectors
         self.manifest_path = self.root / "manifest.json"
         if readonly and not self.manifest_path.exists():
             raise FileNotFoundError(f"sharded database does not exist: {self.root}")
@@ -174,7 +187,7 @@ class ShardedDB:
                     raise ValueError(f"missing shard file: {path}")
                 if _sha256_file(path) != entry["sha256"]:
                     raise ValueError(f"shard checksum mismatch: {path}")
-                store = MyceliumKV.load(path)
+                store = MyceliumKV.load(path, load_vectors=load_vectors)
                 store.auto_flush = False
                 if store.dim != self.dim:
                     raise ValueError(f"shard dimension mismatch: {path}")
@@ -192,6 +205,10 @@ class ShardedDB:
             if len(self.shards) != self.spec.shards:
                 raise ValueError("manifest shard count mismatch")
         else:
+            if not load_vectors:
+                raise ValueError(
+                    "load_vectors=False requires an existing sharded database"
+                )
             if dim is None:
                 raise ValueError("dim is required when creating a sharded database")
             self.spec = ShardSpec(dim, 4 if shards is None else shards)
@@ -260,6 +277,8 @@ class ShardedDB:
         self = cls.__new__(cls)
         self.root = root
         self.readonly = True
+        self.search_workers = 1
+        self.load_vectors = True
         self.manifest_path = manifest_path
         self.spec = spec
         self.dim = dim
@@ -444,13 +463,42 @@ class ShardedDB:
         self.shards[self.shard_for(key)].delete(key)
         return self
 
-    def search(self, vector, k: int = 10, **search_kwargs) -> list[ShardedMatch]:
+    def search(
+        self,
+        vector,
+        k: int = 10,
+        search_workers: int | None = None,
+        **search_kwargs,
+    ) -> list[ShardedMatch]:
+        workers = self.search_workers if search_workers is None else search_workers
+        if (
+            isinstance(workers, bool)
+            or not isinstance(workers, int)
+            or workers < 1
+        ):
+            raise ValueError("search_workers must be a positive integer")
         matches = []
-        for number, shard in enumerate(self.shards):
-            for match in shard.nearest(vector, k=k, **search_kwargs):
-                matches.append(
-                    ShardedMatch(match.key, match.distance, match.payload, number)
-                )
+        if workers <= 1 or len(self.shards) <= 1:
+            for number, shard in enumerate(self.shards):
+                for match in shard.nearest(vector, k=k, **search_kwargs):
+                    matches.append(
+                        ShardedMatch(match.key, match.distance, match.payload, number)
+                    )
+        else:
+            with ThreadPoolExecutor(
+                max_workers=min(workers, len(self.shards))
+            ) as pool:
+                futures = [
+                    pool.submit(shard.nearest, vector, k=k, **search_kwargs)
+                    for shard in self.shards
+                ]
+                for number, future in enumerate(futures):
+                    for match in future.result():
+                        matches.append(
+                            ShardedMatch(
+                                match.key, match.distance, match.payload, number
+                            )
+                        )
         matches.sort(key=lambda match: (match.distance, match.key))
         return matches[:k]
 

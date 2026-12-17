@@ -1,13 +1,17 @@
 # TASKS
 
 Last updated: 2026-12-16
-Current focus: T233 closes the PostgreSQL/MySQL/SQLite edge, stability, and
+Task labels use `T<id> - <lane>` when an ID is contended; the lane suffix is not
+part of the ID.
+Engine focus: T236 - Performance measures the product `ShardedDB` fanout path.
+Current SQL focus: T233 closes the PostgreSQL/MySQL/SQLite edge, stability, and
 scan-cost gaps found by the live differential probe. T232 closes the shared
 scalar-function gaps and the MySQL collation/null-ordering differences; T231
-tunes the shared SQL executor without changing the dialect surface. Key order is cached until the next write, scan rows are built from
-payloads, join sides skip vector copies, hash-bucket join counts replace
-per-pair counting, and count/group/join aggregates plus simple equality
-pushdown avoid generic row evaluation. Qualified columns resolve across joins,
+tunes the shared SQL executor without changing the dialect surface. Key order
+is cached until the next write, scan rows are built from payloads, join sides
+skip vector copies, hash-bucket join counts replace per-pair counting, and
+count/group/join aggregates plus simple equality pushdown avoid generic row
+evaluation. Qualified columns resolve across joins,
 duplicate bare columns raise `42702`, and CTE joins share the same resolution.
 All three corpora stay green (PostgreSQL 87/87, MySQL 85/85, SQLite 55/55),
 and 15/15 shared cases pass on live PostgreSQL 17.12, MariaDB 11.8.9, and
@@ -40,7 +44,12 @@ profile. T227 adds the chained GitHub-hosted 24-hour soak workflow; T228 is the
 real 24-hour gate run (`49800274737`). S3 now includes the true SIFT 10M probe
 (T211/T213/T216/T226); only a durable-host repeat is open. T229 measures
 M8/M12/M16 graph profiles on true SIFT 10M and documents the
-throughput/balanced/quality tradeoffs. T215 lands coreforge 1.8.1, resolves the update
+throughput/balanced/quality tradeoffs. T233 rejects 32-shard vector routing on
+true SIFT 1M and separates routing probes from per-shard IVF probes. T234 adds
+bounded parallel shard fanout and cuts true SIFT 1M graph p50 from 3.67 ms to
+1.80 ms with four workers; true SIFT 10M runs at 0.996 recall, 2.86 ms p50, and
+345.1 QPS with four resident shards; graph-index-only load fits all eight at
+8.76 GB and reaches 388.4 QPS. T215 lands coreforge 1.8.1, resolves the update
 conflicts, drops the `release.yml` tag trigger, ports the 1.8.1 release-job
 fixes, and fixes the PyPI/crates verifier setup; PR #116 merges T215 and fixes
 the Windows parallel-shard metadata race. PR #107 merged at `16cedd8`, PR #112
@@ -514,6 +523,10 @@ future hypha work must not reuse the branch name.
 | T227 | Chained 24-hour soak workflow | done | `.github/workflows/soak.yml` chains five explicit `soak-segment.yml` jobs with `needs`, artifact handoff, `--segment-seconds 19800`, and a final `complete`/zero-error check. Manual dispatch only; runbook `docs/SOAK.md`. Smoke run `49799017784`: all 5 jobs green, 60.098 s cumulative, 2,580 cycles, 246,970 ops, zero errors; receipt `labs/data/t227_soak_smoke.json`; report `labs/reports/T227_SOAK_WORKFLOW.md`. Real 24-hour dispatch remains the open S5 gate |
 | T228 | S5 24-hour soak gate run | in_progress | Run `49800274737` on `main`, dispatched 2026-12-16: five chained segments, `soak_seconds=86400`, `segment_seconds=19800`, `retain_cycles=100`, `max_rss_mb=12000` (loose guard; measured ~61 MB; the workflow default is now 512 MB). The final `soak-24h-receipt` artifact and `complete=true` are the gate evidence. Do not call S5 done before that receipt lands |
 | T229 | Graph efficiency profiles on SIFT 10M | done | True SIFT 10M, 8 compact shards, 100 queries. M8 efC128 efS256: recall 0.978, p50 3.63 ms, p99 5.01 ms, 276 QPS, batch 1.25 ms / 803 QPS, RSS 3.69 GB, index 3.76 GB, build 1,534 s. M12 efC160 efS256: recall 0.996, p50 4.53 ms, p99 6.24 ms, 223 QPS, batch 1.77 ms / 564 QPS, RSS 3.89 GB, index 3.95 GB, build 1,969 s. M16 remains 0.998 at 5.37 ms / 187 QPS. Report `labs/reports/T229_GRAPH_PROFILES.md`; receipts `labs/data/stream_sift10m_graph_m8*.json`, `..._m12*.json` |
+| T236 - Performance | Product `ShardedDB` fanout on true SIFT | done | `experiments/product_fanout.py` opens an existing shard directory through `ShardedDB` and measures `search_workers` directly. True SIFT 1M, 8 compact graph shards, M12: 1.000 recall, 3.70 ms p50 / 279 QPS at 1.87 GB RSS with one worker; 2.13 ms p50 / 477 QPS with four workers; index-only 2.14 ms p50 / 474 QPS at 0.95 GB RSS; true SIFT 10M index-only 0.996 recall, 4.99 ms p50 / 205 QPS with one worker and 2.68 ms p50 / 375 QPS with four workers at 8.76 GB RSS. Receipts `labs/data/product_fanout_sift1m_{vectors,index_only}.json` and `labs/data/product_fanout_sift10m_index_only.json`; report `labs/reports/T236_PRODUCT_FANOUT.md` |
+| T235 | Product shard fanout and index-only handles | done | `ShardedDB` and `VectorShardedDB` accept `search_workers` and read-only `load_vectors=False` for graph shards. Parallel and sequential search match on keys, distances, and shard ids; invalid worker counts fail closed. Docs `docs/SHARDING.md`, `docs/VECTOR_SHARDS.md`; tests `tests/test_sharding.py`, `tests/test_vector_shard.py` |
+| T234 | Bounded parallel shard fanout for graph search | done | `experiments/stream_scale.py --search-workers N` loads one group of N shards, warms, searches, releases, then loads the next group. True SIFT 1M, 8 compact graph shards, M12 efC160 efS256, 100 queries: sequential 3.67 ms p50 / 280.73 QPS; 2 workers 2.53 ms / 395.91 QPS; 4 workers 1.80 ms / 557.57 QPS at 1.03 GB RSS. True SIFT 10M: sequential 0.996 / 4.56 ms / 220.2 QPS / 3.79 GB; 2 workers 3.14 ms / 319.9 QPS / 5.75 GB; 4 workers 2.86 ms / 345.1 QPS / 9.66 GB. GC is paused during timed search and the RSS guard fails closed with `memory_budget`. `--graph-index-only` skips decoded vectors and fits all eight 10M shards: 2.48 ms / 388.43 QPS / 8.76 GB, or 1.69 ms / 593.03 QPS batch. Batch stays sequential at 1M: 1.24 ms / 809.66 QPS. Report `labs/reports/T234_PARALLEL_FANOUT.md`; receipts `labs/data/stream_sift1m_graph_m12_*.json`, `labs/data/stream_sift10m_graph_m12_search{1,2,4}.json` |
+| T233 | 32-shard vector routing on SIFT 1M | done | True SIFT 1M, 32 vector shards, `e8ivf`, 100 queries, exact subset truth. `nlist=256` per 31k-vector shard caps recall at 0.830 even at route 32; `nlist=32` route 8/16 reaches 0.961/0.967 at 10.49/20.28 ms; `index_nprobe=16` route 16 reaches 0.993 at 19.73 ms. The 1M graph control is 1.000 at 3.67 ms sequential / 1.80 ms bounded parallel. Rejected as the next 10M build; routing and per-shard IVF probes are now separate via `index_nprobe`. Report `labs/reports/T233_VECTOR_SHARD_ROUTING.md`; receipts `labs/data/vector_shard_sift1m_32*.json` |
 | T232 | SQL scalar and MySQL collation parity | done | Shared scalar set across PostgreSQL, MySQL, and SQLite (math, string, `concat`/`concat_ws`, `greatest`/`least`, `strpos`/`instr`, `if`, `octet_length`, `substr` edge starts); MySQL case-insensitive string comparison, grouping, `DISTINCT`, set operations, joins, and ordering; MySQL NULL-first ascending / NULL-last descending and `NULLS FIRST`/`LAST` rejection; MySQL `AVG` over exact integers rounds to four decimals while approximate inputs stay float; MySQL text predicates fall back to adapter evaluation instead of the byte-ordered payload index. Shared conformance 15/15 each; corpora PostgreSQL 87/87, MySQL 85/85, SQLite 55/55. Tests `tests/test_sql_scalar_functions.py` (10), `tests/test_sql_dialects.py`, `tests/test_sql_conformance.py`; report `labs/reports/T232_DIALECT_PARITY.md` |
 | T230 | SQL dialect completion | done | `INSERT ... SELECT` (including CTE, set-op, conflict, and `RETURNING` paths), `UNION`/`UNION ALL`/`INTERSECT`/`EXCEPT` with final ordering, `WITH RECURSIVE` with a 1,000-iteration/100,000-row guard, and read-only views shared by PostgreSQL, MySQL, and SQLite. `information_schema.tables` reports views as `VIEW`. Corpora: PostgreSQL 87/87 (128 steps), MySQL 85/85 (134), SQLite 55/55 (161). Tests `tests/test_sql_insert_select.py` (20 passed, 1 skipped), `tests/test_sql_set_ops.py` (25), `tests/test_sql_recursive_cte.py` (21) |
 | T211 | True SIFT 10M probe | done | first 10M BigANN SIFT vectors (128D), 100 queries, exact L2 truth; 8 compact shards, e8ivf nlist 256. nprobe 32 0.988 @30.38 ms; 40 0.990 @35.33; 48 0.992 @42.36; flat 0.992 @260.94; 5.49 GB RSS under 6 GB. Report `labs/reports/T211_SIFT_10M.md`; PR #111, merged at `6aa8044` |

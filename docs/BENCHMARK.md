@@ -174,12 +174,25 @@ and license in `experiments/corpora.json` when the corpus is fetched.
 
 `--isolate-shards` builds one shard per subprocess so RSS does not accumulate;
 `--resume` skips completed shards after a restart. `--max-rss-mb` writes a
-failure receipt instead of letting the OOM killer end the run. The 10M synthetic
-result is 0.994 recall@10, p50 1005 ms, 4.6 GB peak RSS, 1.85 GB snapshot, and
-832.7 s of shard build time (`labs/reports/S3_10M_NATIVE.md`). T165 later
-repeated the build on the current release: recall 0.9940, p50 1005.65 ms, p99
-1098.04 ms, 3.97 GB peak RSS, and 845.7 s (`labs/reports/T165_STREAM_030.md`).
-The 20k SIFT smoke is in `labs/reports/S3_STREAM.md`.
+failure receipt instead of letting the OOM killer end the run.
+`--search-workers N` searches one group of N shards at a time; only that group
+is resident. On true SIFT 1M graph M12, four workers cut p50 from 3.67 ms to
+1.80 ms and raised QPS from 280.73 to 557.57 at 1.03 GB RSS. On true SIFT 10M
+M12, four workers give 0.996 recall, 2.86 ms p50, 4.98 ms p99, and 345.1 QPS at
+9.66 GB RSS; two workers give 3.14 ms p50 and 319.9 QPS at 5.75 GB. Sequential
+10M is 4.56 ms p50 and 220.2 QPS at 3.79 GB. For search-only fanout,
+`--graph-index-only` skips decoded vectors and fits all eight 10M shards in
+8.76 GB: 2.48 ms p50 and 388.43 QPS, or 1.69 ms and 593.03 QPS for batch.
+`get()` and `nearest(keys=...)` are unavailable in that mode. Keep
+`--batch-queries` sequential; FAISS already parallelizes a query matrix. See
+`labs/reports/T234_PARALLEL_FANOUT.md`.
+
+The 10M synthetic result is 0.994 recall@10, p50 1005 ms, 4.6 GB peak RSS,
+1.85 GB snapshot, and 832.7 s of shard build time
+(`labs/reports/S3_10M_NATIVE.md`). T165 later repeated the build on the current
+release: recall 0.9940, p50 1005.65 ms, p99 1098.04 ms, 3.97 GB peak RSS, and
+845.7 s (`labs/reports/T165_STREAM_030.md`). The 20k SIFT smoke is in
+`labs/reports/S3_STREAM.md`.
 
 The true SIFT 10M probe is measured (T211/T213/T216/T226/T229), not open. T211
 streamed the first 10M BigANN vectors, built eight `e8ivf` shards, and measured

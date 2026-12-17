@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
@@ -206,21 +207,63 @@ def search_vector_shards(
     k: int = 10,
     *,
     nprobe: int | None = None,
+    index_nprobe: int | None = None,
+    search_workers: int = 1,
     **search_kwargs,
 ) -> list[VectorShardMatch]:
-    """Search only routed shards and merge their top-k results."""
+    """Search only routed shards and merge their top-k results.
+
+    ``nprobe`` controls routing between shards. ``index_nprobe`` controls the
+    IVF probe count inside each routed shard; without it, the shard keeps the
+    probe count it was built with.
+    """
     if len(shards) != spec.shards:
         raise ValueError("shard count does not match the spec")
     if isinstance(k, bool) or not isinstance(k, int) or k < 0:
         raise ValueError("k must be a non-negative integer")
     if k == 0:
         return []
+    if (
+        isinstance(search_workers, bool)
+        or not isinstance(search_workers, int)
+        or search_workers < 1
+    ):
+        raise ValueError("search_workers must be a positive integer")
+    if index_nprobe is not None:
+        if (
+            isinstance(index_nprobe, bool)
+            or not isinstance(index_nprobe, int)
+            or index_nprobe < 1
+        ):
+            raise ValueError("index_nprobe must be a positive integer")
+        if "nprobe" in search_kwargs:
+            raise ValueError("pass nprobe as index_nprobe, not search_kwargs")
+        search_kwargs["nprobe"] = index_nprobe
+    routed = spec.route(vector, nprobe)
     matches = []
-    for number in spec.route(vector, nprobe):
-        for match in shards[number].nearest(vector, k=k, **search_kwargs):
-            matches.append(
-                VectorShardMatch(match.key, match.distance, match.payload, number)
-            )
+    if search_workers <= 1 or len(routed) <= 1:
+        for number in routed:
+            for match in shards[number].nearest(vector, k=k, **search_kwargs):
+                matches.append(
+                    VectorShardMatch(match.key, match.distance, match.payload, number)
+                )
+    else:
+        with ThreadPoolExecutor(
+            max_workers=min(search_workers, len(routed))
+        ) as pool:
+            futures = {
+                number: pool.submit(
+                    shards[number].nearest, vector, k=k, **search_kwargs
+                )
+                for number in routed
+            }
+            for number, future in futures.items():
+                for match in future.result():
+                    matches.append(
+                        VectorShardMatch(
+                            match.key, match.distance, match.payload, number
+                        )
+                    )
     matches.sort(key=lambda match: (match.distance, match.key))
     return matches[:k]
 
@@ -263,12 +306,24 @@ class VectorShardedDB:
         dim: int | None = None,
         readonly: bool = False,
         index: str = "flat",
+        search_workers: int = 1,
+        load_vectors: bool = True,
         **options,
     ):
         from .store.kv import MyceliumKV
 
+        if (
+            isinstance(search_workers, bool)
+            or not isinstance(search_workers, int)
+            or search_workers < 1
+        ):
+            raise ValueError("search_workers must be a positive integer")
+        if not load_vectors and not readonly:
+            raise ValueError("load_vectors=False requires readonly=True")
         self.root = Path(root)
         self.readonly = readonly
+        self.search_workers = search_workers
+        self.load_vectors = load_vectors
         self.manifest_path = self.root / "manifest.json"
         if readonly and not self.manifest_path.exists():
             raise FileNotFoundError(f"vector-sharded database does not exist: {self.root}")
@@ -318,7 +373,7 @@ class VectorShardedDB:
                     raise ValueError(f"missing vector shard file: {path}")
                 if _sha256_file(path) != entry.get("sha256"):
                     raise ValueError(f"vector shard checksum mismatch: {path}")
-                shard = MyceliumKV.load(path)
+                shard = MyceliumKV.load(path, load_vectors=load_vectors)
                 shard.auto_flush = False
                 if shard.dim != self.spec.dim:
                     raise ValueError(f"vector shard dimension mismatch: {path}")
@@ -334,6 +389,10 @@ class VectorShardedDB:
                     # can cross a routing boundary, so the recorded shard wins.
                     self._keys[key] = number
         else:
+            if not load_vectors:
+                raise ValueError(
+                    "load_vectors=False requires an existing vector-sharded database"
+                )
             if spec is None:
                 raise ValueError("spec is required when creating a vector-sharded database")
             self.spec = spec if isinstance(spec, VectorShardSpec) else VectorShardSpec.from_dict(spec)
@@ -475,9 +534,27 @@ class VectorShardedDB:
     def route(self, vector, nprobe: int | None = None) -> list[int]:
         return self.spec.route(vector, nprobe)
 
-    def search(self, vector, k: int = 10, *, nprobe: int | None = None, **kwargs):
+    def search(
+        self,
+        vector,
+        k: int = 10,
+        *,
+        nprobe: int | None = None,
+        index_nprobe: int | None = None,
+        search_workers: int | None = None,
+        **kwargs,
+    ):
         return search_vector_shards(
-            self.spec, self.shards, vector, k=k, nprobe=nprobe, **kwargs
+            self.spec,
+            self.shards,
+            vector,
+            k=k,
+            nprobe=nprobe,
+            index_nprobe=index_nprobe,
+            search_workers=(
+                self.search_workers if search_workers is None else search_workers
+            ),
+            **kwargs,
         )
 
     def export_portable(

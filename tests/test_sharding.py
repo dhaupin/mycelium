@@ -44,6 +44,27 @@ def test_local_shard_search_matches_flat(tmp_path):
     assert all(0 <= match.shard < 4 for match in sharded)
 
 
+def test_sharded_parallel_search_matches_sequential(tmp_path):
+    keys, vectors = _dataset()
+    db = ShardedDB(tmp_path, dim=16, shards=4, search_workers=4)
+    db.put_many(keys, vectors)
+    query = vectors[0]
+    parallel = db.search(query, k=10)
+    sequential = db.search(query, k=10, search_workers=1)
+    assert [match.key for match in parallel] == [
+        match.key for match in sequential
+    ]
+    assert [match.shard for match in parallel] == [
+        match.shard for match in sequential
+    ]
+    assert all(
+        abs(a.distance - b.distance) < 1e-9
+        for a, b in zip(parallel, sequential)
+    )
+    with pytest.raises(ValueError, match="search_workers"):
+        ShardedDB(tmp_path / "bad", dim=16, shards=2, search_workers=0)
+
+
 def test_sharded_flush_reload_and_delete(tmp_path):
     keys, vectors = _dataset()
     db = ShardedDB(tmp_path, dim=16, shards=4)

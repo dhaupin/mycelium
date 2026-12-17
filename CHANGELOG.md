@@ -87,6 +87,45 @@ and the project uses [Semantic Versioning](https://semver.org/).
   564 QPS, 3.89 GB RSS, 3.95 GB index, and a 1,969 s build. The M=16 quality
   profile remains recall 0.998 at 5.37 ms / 187 QPS. Report:
   `labs/reports/T229_GRAPH_PROFILES.md`.
+- **Independent vector-shard index probes (T233).** `search_vector_shards()`
+  and `VectorShardedDB.search()` accept `index_nprobe`; routing `nprobe` and
+  per-shard IVF probes are separate. A 32-shard true SIFT 1M receipt rejects
+  vector routing as the next 10M build: `nlist=256` per 31k-vector shard caps
+  recall at 0.83, and `nlist=32` with `index_nprobe=16` reaches 0.993 at
+  19.73 ms p50 versus 1.000 at 3.67 ms for the graph lane.
+  `experiments/vector_stream_scale.py` now loads a real HDF5 corpus, computes
+  exact subset truth, and supports `--index-nprobe` and `--nprobe-sweep`.
+  Report: `labs/reports/T233_VECTOR_SHARD_ROUTING.md`.
+- **Bounded parallel shard fanout (T234).** `experiments/stream_scale.py` adds
+  `--search-workers N`; only one group of N shards is resident at a time. On
+  true SIFT 1M, 8 compact graph shards, `M=12`, four workers cut p50 from
+  3.67 ms to 1.80 ms, p99 from 4.55 ms to 2.43 ms, and raise QPS from 280.73
+  to 557.57 at 1.03 GB RSS. On true SIFT 10M, four workers give 0.996 recall,
+  2.86 ms p50, 4.98 ms p99, and 345.1 QPS at 9.66 GB RSS; two workers give
+  3.14 ms and 319.9 QPS at 5.75 GB. GC is paused during timed search, and the
+  loader fails with `memory_budget` after each shard load. Batch search stays
+  sequential because FAISS already parallelizes a query matrix. For search-only
+  fanout, `--graph-index-only` uses `MyceliumKV.load(..., load_vectors=False)`
+  and fits all eight 10M shards in 8.76 GB: 2.48 ms p50 and 388.43 QPS, or
+  1.69 ms and 593.03 QPS batch. `get()` and `nearest(keys=...)` are unavailable
+  in that mode. Report: `labs/reports/T234_PARALLEL_FANOUT.md`.
+- **Product shard fanout (T235).** `ShardedDB` and `VectorShardedDB` accept
+  `search_workers`; routed shards are searched concurrently and results keep
+  the `(distance, key)` merge order. Read-only handles accept
+  `load_vectors=False` for graph shards, so the product path can use the
+  index-only load from T234. Parallel and sequential searches return the same
+  keys, distances, and shard ids in tests.
+- **Product shard fanout benchmark (T236 - Performance).**
+  `experiments/product_fanout.py` measures `ShardedDB.search(search_workers=N)`
+  directly on a shard directory, so the fanout win is exercised outside the
+  benchmark-owned loop. True SIFT 1M, 8 compact graph shards, `M=12`: 1.000
+  recall, 3.70 ms p50 / 279 QPS at 1.87 GB RSS with one worker; 2.13 ms p50 /
+  477 QPS with four workers. The index-only handle gives 2.14 ms p50 / 474 QPS
+  at 0.95 GB RSS. True SIFT 10M, 8 compact graph shards, index-only: 0.996
+  recall, 4.99 ms p50 / 205 QPS with one worker and 2.68 ms p50 / 375 QPS with
+  four workers at 8.76 GB RSS. Receipts:
+  `labs/data/product_fanout_sift1m_{vectors,index_only}.json` and
+  `labs/data/product_fanout_sift10m_index_only.json`.
 - **Chained 24-hour soak workflow (T227).** `.github/workflows/soak.yml`
   chains five explicit `soak-segment.yml` jobs for the S5 24-hour soak. Each
   segment runs `--segment-seconds 19800`, uploads `soak-state-N`, and the next

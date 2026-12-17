@@ -1,0 +1,145 @@
+{
+  "schema": "mycelium-scale-run@1",
+  "code_version": "0.3.0+79a4408",
+  "corpus": {
+    "name": "sift10m",
+    "dim": 128,
+    "count": 10000000,
+    "synthetic": false,
+    "sha256": "29f3d56b1f1377742b7cf5ed624e545302302853a8ccb2df03176ef21e8326ad"
+  },
+  "lane": "graph.compact",
+  "index": "graph",
+  "hardware": {
+    "cpu": "AMD EPYC 9B14",
+    "cores": 4,
+    "ram_gb": 15.6,
+    "disk": "unknown"
+  },
+  "runtime": {
+    "python": "3.13.15",
+    "native": "auto",
+    "node": null
+  },
+  "metrics": {
+    "recall_at_10": 0.996,
+    "qps": 575.88,
+    "p50_ms": 1.7365,
+    "p95_ms": 1.7365,
+    "p99_ms": 1.7365,
+    "max_ms": 1.7365,
+    "cold_start_ms": 6.2767,
+    "rss_mb": 8771.8,
+    "build_s": 4205.774,
+    "index_bytes": 3953534791,
+    "bytes_per_query": 3953534791.0,
+    "bytes_basis": "full_snapshot_key_hash",
+    "latency_basis": "parallel_sum_shard_batch_ms",
+    "build_wall_s": 0.005,
+    "index_warm_s": 3404.167,
+    "count": 10000000
+  },
+  "config": {
+    "stream": true,
+    "shards": 8,
+    "index": "graph",
+    "nprobe": null,
+    "nlist": null,
+    "candidates": null,
+    "k": 10,
+    "queries": 100,
+    "count": 10000000,
+    "batch": 10000,
+    "compact": true,
+    "warm_index": true,
+    "resume": true,
+    "isolate_shards": true,
+    "workers": 2,
+    "search_workers": 8,
+    "warmup": true,
+    "batch_queries": true,
+    "graph_index_only": true,
+    "exact_chunk": 50000,
+    "graph": {
+      "m": 12,
+      "ef_construction": 160,
+      "ef_search": 256
+    }
+  },
+  "shards": [
+    {
+      "id": 0,
+      "file": "shard-000.myc",
+      "count": 1250573,
+      "bytes": 494531470,
+      "build_s": 528.31,
+      "index_warm_s": 434.402,
+      "sha256": "62e1ed19734a46e81deb5227c427509809799c163f58f8e6d579fd6459c16569"
+    },
+    {
+      "id": 1,
+      "file": "shard-001.myc",
+      "count": 1250176,
+      "bytes": 494306625,
+      "build_s": 526.903,
+      "index_warm_s": 433.641,
+      "sha256": "866f712da3e7ecb4683fc0116f7de847dbddaf08395bdab641a9fa1aabbb65a2"
+    },
+    {
+      "id": 2,
+      "file": "shard-002.myc",
+      "count": 1249568,
+      "bytes": 493924052,
+      "build_s": 511.565,
+      "index_warm_s": 419.26,
+      "sha256": "2d31b41f3417da71fe33115c80e4a6fd51bebed858e03e9d65e6adf1105c98fb"
+    },
+    {
+      "id": 3,
+      "file": "shard-003.myc",
+      "count": 1249394,
+      "bytes": 494050523,
+      "build_s": 511.08,
+      "index_warm_s": 420.031,
+      "sha256": "94ad4023c9965f9b92988e68e96466b9047c2e6acb9d775f4c522bfaaae36cd8"
+    },
+    {
+      "id": 4,
+      "file": "shard-004.myc",
+      "count": 1250088,
+      "bytes": 494063458,
+      "build_s": 534.4,
+      "index_warm_s": 428.584,
+      "sha256": "cdf0e7226a63e614a31e8ef5a378431deb42d18dad4a03659a59224473541b41"
+    },
+    {
+      "id": 5,
+      "file": "shard-005.myc",
+      "count": 1250555,
+      "bytes": 494224867,
+      "build_s": 536.378,
+      "index_warm_s": 429.999,
+      "sha256": "bbb325fea0201d268114a2eef98bf5a8e3bea8bcde7e07fdf4e61b86f973a8d1"
+    },
+    {
+      "id": 6,
+      "file": "shard-006.myc",
+      "count": 1249754,
+      "bytes": 494190017,
+      "build_s": 528.569,
+      "index_warm_s": 419.151,
+      "sha256": "92c600c29449d761a34cb25e7a81a2cdc3a3928ef24f62afc62ca8d27292df32"
+    },
+    {
+      "id": 7,
+      "file": "shard-007.myc",
+      "count": 1249892,
+      "bytes": 494243779,
+      "build_s": 528.569,
+      "index_warm_s": 419.099,
+      "sha256": "f7b9b6e530773396fd649a05788933101db40028376edee52b9f6c7c1d87d4dd"
+    }
+  ],
+  "truth_s": 0.0,
+  "failures": []
+}
