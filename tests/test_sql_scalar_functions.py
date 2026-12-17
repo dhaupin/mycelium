@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from mycelium import MyceliumDB
@@ -175,6 +177,42 @@ def test_like_wildcard_paths_match_the_general_matcher(engines):
         assert _value(engine, "'abc' LIKE 'a_c'") is True
         assert _value(engine, "'a%c' LIKE 'a!%c' ESCAPE '!'") is True
         assert _value(engine, "'abc' LIKE 'a!%c' ESCAPE '!'") is False
+
+
+def test_current_temporal_functions(engines):
+    for engine in engines.values():
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", _value(engine, "CURRENT_DATE"))
+        assert re.fullmatch(r"\d{2}:\d{2}:\d{2}", _value(engine, "CURRENT_TIME"))
+        assert re.fullmatch(
+            r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}",
+            _value(engine, "CURRENT_TIMESTAMP"),
+        )
+    for name in ("postgres", "mysql"):
+        assert re.fullmatch(
+            r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}",
+            _value(engines[name], "now()"),
+        )
+    assert _value(engines["postgres"], "date_trunc('day', '2026-01-02 03:04:05')") == (
+        "2026-01-02 00:00:00"
+    )
+    assert _value(engines["postgres"], "date_trunc('month', '2026-01-02 03:04:05')") == (
+        "2026-01-01 00:00:00"
+    )
+
+
+def test_sqlite_temporal_functions(engines):
+    sqlite = engines["sqlite"]
+    assert _value(sqlite, "date('2026-01-02')") == "2026-01-02"
+    assert _value(sqlite, "date('2026-01-31', '+1 month')") == "2026-02-28"
+    assert _value(sqlite, "datetime('2026-01-02 03:04:05', '+1 hour')") == (
+        "2026-01-02 04:04:05"
+    )
+    assert _value(sqlite, "time('2026-01-02 03:04:05')") == "03:04:05"
+    assert _value(sqlite, "julianday('2026-01-02')") == 2461042.5
+    assert _value(sqlite, "unixepoch('2026-01-02')") == 1767312000
+    assert _value(sqlite, "strftime('%Y-%m-%d', '2026-01-02 03:04:05')") == "2026-01-02"
+    assert _value(sqlite, "strftime('%w %j', '2026-01-02')") == "5 002"
+    assert _value(sqlite, "date('not-a-date')") is None
 
 
 def test_left_right_padding_and_repeat(engines):

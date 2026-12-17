@@ -22,6 +22,7 @@ import os
 import re
 import time
 from dataclasses import dataclass, fields, replace
+from datetime import date as _date, datetime as _datetime, timedelta as _timedelta, timezone as _timezone
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 from pathlib import Path
 
@@ -846,6 +847,166 @@ def _json_text(value) -> str:
         return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     except RecursionError:
         raise SQLError("JSON value is too deeply nested", "22023") from None
+
+
+_SQLITE_DATE_FORMATS = (
+    "%Y-%m-%d %H:%M:%S.%f",
+    "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%d %H:%M",
+    "%Y-%m-%dT%H:%M:%S.%f",
+    "%Y-%m-%dT%H:%M:%S",
+    "%Y-%m-%d",
+    "%H:%M:%S",
+    "%H:%M",
+)
+
+
+def _now_utc() -> _datetime:
+    return _datetime.now(_timezone.utc).replace(tzinfo=None)
+
+
+def _parse_temporal(value) -> _datetime | None:
+    if isinstance(value, _datetime):
+        return value.replace(tzinfo=None)
+    if isinstance(value, _date):
+        return _datetime(value.year, value.month, value.day)
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if text.lower() == "now":
+        return _now_utc()
+    if text.endswith("Z"):
+        text = text[:-1]
+    for pattern in _SQLITE_DATE_FORMATS:
+        try:
+            return _datetime.strptime(text, pattern)
+        except ValueError:
+            continue
+    return None
+
+
+def _apply_temporal_modifier(value: _datetime, modifier: str) -> _datetime | None:
+    text = str(modifier).strip().lower()
+    if text in ("utc", "localtime"):
+        return value
+    if text in ("start of day", "start of month", "start of year"):
+        if text == "start of day":
+            return value.replace(hour=0, minute=0, second=0, microsecond=0)
+        if text == "start of month":
+            return value.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        return value.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+    if text.startswith("weekday "):
+        try:
+            target = int(text.split()[1])
+        except (IndexError, ValueError):
+            return None
+        if not 0 <= target <= 6:
+            return None
+        delta = (target - value.weekday()) % 7
+        return value + _timedelta(days=delta)
+    match = re.fullmatch(
+        r"([+-]?\d+)\s+(second|minute|hour|day|month|year)s?", text
+    )
+    if match is None:
+        return None
+    amount = int(match.group(1))
+    unit = match.group(2)
+    if unit == "second":
+        return value + _timedelta(seconds=amount)
+    if unit == "minute":
+        return value + _timedelta(minutes=amount)
+    if unit == "hour":
+        return value + _timedelta(hours=amount)
+    if unit == "day":
+        return value + _timedelta(days=amount)
+    months = value.month - 1 + amount
+    year = value.year + months // 12
+    month = months % 12 + 1
+    day = min(value.day, _days_in_month(year, month))
+    return value.replace(year=year, month=month, day=day)
+
+
+def _days_in_month(year: int, month: int) -> int:
+    if month == 12:
+        return 31
+    return (_date(year, month + 1, 1) - _timedelta(days=1)).day
+
+
+def _format_temporal(value: _datetime, kind: str) -> str:
+    if kind == "date":
+        return value.strftime("%Y-%m-%d")
+    if kind == "time":
+        return value.strftime("%H:%M:%S")
+    return value.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _sqlite_temporal(name: str, args) -> object:
+    if not args:
+        return None
+    if args[0] is None:
+        return None
+    value = _parse_temporal(args[0])
+    if value is None:
+        return None
+    for modifier in args[1:]:
+        if modifier is None:
+            return None
+        value = _apply_temporal_modifier(value, modifier)
+        if value is None:
+            return None
+    if name == "date":
+        return _format_temporal(value, "date")
+    if name == "time":
+        return _format_temporal(value, "time")
+    if name == "datetime":
+        return _format_temporal(value, "datetime")
+    if name == "julianday":
+        return value.toordinal() + 1721424.5 + (
+            value.hour * 3600 + value.minute * 60 + value.second
+        ) / 86400.0
+    if name == "unixepoch":
+        epoch = _datetime(1970, 1, 1)
+        return int((value - epoch).total_seconds())
+    return None
+
+
+def _sqlite_strftime(fmt, args) -> str | None:
+    if fmt is None or not args or args[0] is None:
+        return None
+    value = _parse_temporal(args[0])
+    if value is None:
+        return None
+    for modifier in args[1:]:
+        if modifier is None:
+            return None
+        value = _apply_temporal_modifier(value, modifier)
+        if value is None:
+            return None
+    replacements = {
+        "%Y": f"{value.year:04d}",
+        "%m": f"{value.month:02d}",
+        "%d": f"{value.day:02d}",
+        "%H": f"{value.hour:02d}",
+        "%M": f"{value.minute:02d}",
+        "%S": f"{value.second:02d}",
+        "%j": f"{value.timetuple().tm_yday:03d}",
+        "%w": str((value.weekday() + 1) % 7),
+        "%s": str(int((value - _datetime(1970, 1, 1)).total_seconds())),
+        "%%": "%",
+    }
+    output = str(fmt)
+    for key, replacement in replacements.items():
+        output = output.replace(key, replacement)
+    return output
+
+
+def _current_temporal(name: str) -> str:
+    value = _now_utc()
+    if name in ("current_date", "curdate"):
+        return _format_temporal(value, "date")
+    if name in ("current_time", "curtime", "localtime"):
+        return _format_temporal(value, "time")
+    return _format_temporal(value, "datetime")
 
 
 def _distance(left, right, metric: str) -> float:
@@ -6041,6 +6202,16 @@ class Engine:
             found, value = self._lookup_row(outer, name)
             if found:
                 return value
+        if name in (
+            "current_date",
+            "current_time",
+            "current_timestamp",
+            "localtime",
+            "localtimestamp",
+            "curdate",
+            "curtime",
+        ):
+            return _current_temporal(name)
         if name in ("current_user", "session_user"):
             return "test"
         if name == "current_database":
@@ -6641,6 +6812,53 @@ class Engine:
             return _sql_concat_ws(args[0], args[1:])
         if name == "if" and len(args) == 3:
             return args[1] if self._truth(args[0]) else args[2]
+        if name in ("now", "current_timestamp", "localtimestamp", "sysdate"):
+            return _current_temporal("current_timestamp")
+        if name in ("current_date", "curdate"):
+            return _current_temporal("current_date")
+        if name in ("current_time", "curtime", "localtime"):
+            return _current_temporal("current_time")
+        if name == "date_trunc" and len(args) == 2:
+            if args[0] is None or args[1] is None:
+                return None
+            field = str(args[0]).strip().lower()
+            value = _parse_temporal(args[1])
+            if value is None:
+                raise SQLError("invalid timestamp value", "22007")
+            if field == "microseconds":
+                value = value.replace(microsecond=0)
+            elif field == "milliseconds":
+                value = value.replace(microsecond=(value.microsecond // 1000) * 1000)
+            elif field == "second":
+                value = value.replace(microsecond=0)
+            elif field == "minute":
+                value = value.replace(second=0, microsecond=0)
+            elif field == "hour":
+                value = value.replace(minute=0, second=0, microsecond=0)
+            elif field == "day":
+                value = value.replace(hour=0, minute=0, second=0, microsecond=0)
+            elif field == "week":
+                value = (value - _timedelta(days=value.weekday())).replace(
+                    hour=0, minute=0, second=0, microsecond=0
+                )
+            elif field == "month":
+                value = value.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            elif field == "quarter":
+                month = ((value.month - 1) // 3) * 3 + 1
+                value = value.replace(
+                    month=month, day=1, hour=0, minute=0, second=0, microsecond=0
+                )
+            elif field == "year":
+                value = value.replace(
+                    month=1, day=1, hour=0, minute=0, second=0, microsecond=0
+                )
+            else:
+                raise SQLError(f"unit not recognized: {field}", "22023")
+            return _format_temporal(value, "datetime")
+        if name in ("date", "time", "datetime", "julianday", "unixepoch"):
+            return _sqlite_temporal(name, args)
+        if name == "strftime" and len(args) >= 1:
+            return _sqlite_strftime(args[0], args[1:])
         if name in ("version", "pg_version"):
             return self.adapter.version_string()
         if name == "sqlite_version":
