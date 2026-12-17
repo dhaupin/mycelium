@@ -551,6 +551,7 @@ class UpdateStatement:
     assignments: tuple[tuple[str, object], ...]
     where: object | None = None
     returning: tuple[SelectItem, ...] | None = None
+    from_item: object | None = None
 
 
 @dataclass(frozen=True)
@@ -558,6 +559,7 @@ class DeleteStatement:
     table: str
     where: object | None = None
     returning: tuple[SelectItem, ...] | None = None
+    using: tuple[object, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1778,23 +1780,38 @@ class Parser:
             assignments.append((name, self.parse_expression()))
             if not self.match("PUNCT", ","):
                 break
+        from_item = None
+        if self.match_keyword("FROM"):
+            if self.dialect.name == "mysql":
+                raise SQLSyntaxError("UPDATE ... FROM is not supported by the mysql dialect")
+            from_item = self.parse_from_item()
         where = None
         if self.match_keyword("WHERE"):
             where = self.parse_expression()
         returning = self.parse_returning()
         self.match("PUNCT", ";")
-        return UpdateStatement(table, tuple(assignments), where, returning)
+        return UpdateStatement(
+            table, tuple(assignments), where, returning, from_item
+        )
 
     def parse_delete(self) -> DeleteStatement:
         self.expect_keyword("DELETE")
         self.expect_keyword("FROM")
         table = self.parse_identifier()
+        using = ()
+        if self.match_keyword("USING"):
+            if self.dialect.name != "postgres":
+                raise SQLSyntaxError("DELETE ... USING is not supported by this dialect")
+            items = [self.parse_from_item()]
+            while self.match("PUNCT", ","):
+                items.append(self.parse_from_item())
+            using = tuple(items)
         where = None
         if self.match_keyword("WHERE"):
             where = self.parse_expression()
         returning = self.parse_returning()
         self.match("PUNCT", ";")
-        return DeleteStatement(table, where, returning)
+        return DeleteStatement(table, where, returning, using)
 
     def parse_returning(self):
         if not self.match_keyword("RETURNING"):

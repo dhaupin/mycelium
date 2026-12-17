@@ -3159,8 +3159,27 @@ class Engine:
         child_updates = []
         old_keys = set()
         new_keys = set()
-        for row in self._collection_rows(table):
-            if statement.where is not None and not self._truth(
+        source_rows = None
+        if statement.from_item is not None:
+            source_rows, _ = self._relation_rows(
+                statement.from_item, self._cte_scope, params
+            )
+        for row in self._collection_rows(
+            table, alias=_bare_name(table.name) if source_rows is not None else None
+        ):
+            context = row
+            if source_rows is not None:
+                context = None
+                for source in source_rows:
+                    merged = self._merge_rows(row, source, ())
+                    if statement.where is None or self._truth(
+                        self._eval(statement.where, merged, params)
+                    ):
+                        context = merged
+                        break
+                if context is None:
+                    continue
+            elif statement.where is not None and not self._truth(
                 self._eval(statement.where, row, params)
             ):
                 continue
@@ -3182,7 +3201,7 @@ class Engine:
                     if isinstance(expression, DefaultValue) and column.has_default
                     else None
                     if isinstance(expression, DefaultValue)
-                    else self._eval(expression, row, params)
+                    else self._eval(expression, context, params)
                 )
                 if column.name == table.vector:
                     vector = _as_vector(value, table.dim)
@@ -3194,7 +3213,7 @@ class Engine:
                     )
             key_values = {name: row.get(name) for name in primary_key}
             for column, expression in key_assignments:
-                value = self._eval(expression, row, params)
+                value = self._eval(expression, context, params)
                 value = self.adapter.coerce_value(
                     value, column.data_type, column.declared_type
                 )
@@ -3332,8 +3351,37 @@ class Engine:
         target = table.db or self.db
         rows = []
         keys = []
-        for row in self._collection_rows(table):
-            if statement.where is not None and not self._truth(
+        source_rows = None
+        if statement.using:
+            source_rows = [{}]
+            for item in statement.using:
+                item_rows, _ = self._relation_rows(item, self._cte_scope, params)
+                if len(source_rows) * len(item_rows) > MAX_JOIN_ROWS:
+                    raise SQLError(
+                        "DELETE ... USING would exceed 1000000 rows; add a WHERE",
+                        "54000",
+                    )
+                source_rows = [
+                    self._merge_rows(left, right, ())
+                    for left in source_rows
+                    for right in item_rows
+                ]
+        for row in self._collection_rows(
+            table, alias=_bare_name(table.name) if source_rows is not None else None
+        ):
+            context = row
+            if source_rows is not None:
+                context = None
+                for source in source_rows:
+                    merged = self._merge_rows(row, source, ())
+                    if statement.where is None or self._truth(
+                        self._eval(statement.where, merged, params)
+                    ):
+                        context = merged
+                        break
+                if context is None:
+                    continue
+            elif statement.where is not None and not self._truth(
                 self._eval(statement.where, row, params)
             ):
                 continue
