@@ -373,6 +373,11 @@ class Literal:
 
 
 @dataclass(frozen=True)
+class DefaultValue:
+    pass
+
+
+@dataclass(frozen=True)
 class Param:
     name: int | str
 
@@ -537,6 +542,7 @@ class InsertStatement:
     conflict_columns: tuple[str, ...] | None = None
     conflict_assignments: tuple[tuple[str, object], ...] = ()
     select: object | None = None
+    default_values: bool = False
 
 
 @dataclass(frozen=True)
@@ -1669,7 +1675,11 @@ class Parser:
             columns = tuple(names)
         rows = []
         select = None
-        if self.match_keyword("VALUES"):
+        default_values = False
+        if self.match_keyword("DEFAULT"):
+            self.expect_keyword("VALUES")
+            default_values = True
+        elif self.match_keyword("VALUES"):
             while True:
                 self.expect("PUNCT", "(")
                 values = []
@@ -1754,6 +1764,7 @@ class Parser:
             conflict_columns,
             conflict_assignments,
             select,
+            default_values,
         )
 
     def parse_update(self) -> UpdateStatement:
@@ -2332,6 +2343,9 @@ class Parser:
         if token.kind == "KEYWORD" and token.value in ("TRUE", "FALSE", "NULL"):
             self.advance()
             return Literal({"TRUE": True, "FALSE": False, "NULL": None}[token.value])
+        if token.kind == "KEYWORD" and token.value == "DEFAULT":
+            self.advance()
+            return DefaultValue()
         if token.kind in ("IDENT", "KEYWORD") and token.value.upper() == "CAST":
             self.advance()
             self.expect("PUNCT", "(")

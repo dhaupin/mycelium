@@ -70,6 +70,7 @@ from .parser import (
     CreateTableStatement,
     CreateTriggerStatement,
     CreateViewStatement,
+    DefaultValue,
     DeleteStatement,
     DetachStatement,
     DropIndexStatement,
@@ -2825,12 +2826,15 @@ class Engine:
             raise SQLError(
                 "INSERT OR REPLACE cannot be combined with ON CONFLICT", "42601"
             )
-        columns = (
-            [self._column(table, name) for name in statement.columns]
-            if statement.columns is not None
-            else list(table.columns)
-        )
-        if not columns:
+        if statement.default_values:
+            columns = []
+        else:
+            columns = (
+                [self._column(table, name) for name in statement.columns]
+                if statement.columns is not None
+                else list(table.columns)
+            )
+        if not columns and not statement.default_values:
             raise SQLError("INSERT needs at least one column", "42601")
         if len({column.name.lower() for column in columns}) != len(columns):
             raise SQLError("INSERT has duplicate columns", "42701")
@@ -2852,7 +2856,7 @@ class Engine:
             raise SQLError(
                 f"unsupported ON CONFLICT action: {statement.on_conflict}", "42601"
             )
-        source_rows = statement.rows
+        source_rows = ((),) if statement.default_values else statement.rows
         if statement.select is not None:
             source_rows = self._select(statement.select, params, None).rows
         prepared = []
@@ -2864,11 +2868,14 @@ class Engine:
                 raise SQLError("INSERT has the wrong number of values", "42601")
             row = {}
             for column, expression in zip(columns, values):
-                value = (
-                    expression
-                    if statement.select is not None
-                    else self._eval(expression, {}, params)
-                )
+                if isinstance(expression, DefaultValue):
+                    value = column.default if column.has_default else None
+                else:
+                    value = (
+                        expression
+                        if statement.select is not None
+                        else self._eval(expression, {}, params)
+                    )
                 row[column.name] = (
                     value
                     if column.data_type.lower() == "vector"
@@ -2882,7 +2889,7 @@ class Engine:
                 if (
                     column.name not in row
                     and column.has_default
-                    and column.name not in (*primary_key, table.vector)
+                    and column.name != table.vector
                 ):
                     row[column.name] = column.default
             missing = [name for name in primary_key if row.get(name) is None]
@@ -2948,9 +2955,12 @@ class Engine:
                     if name not in (*primary_key, table.vector)
                 }
                 for column, expression in conflict_assignments:
-                    value = self._eval(
-                        expression, existing, params, aliases=aliases
-                    )
+                    if isinstance(expression, DefaultValue):
+                        value = column.default if column.has_default else None
+                    else:
+                        value = self._eval(
+                            expression, existing, params, aliases=aliases
+                        )
                     if column.name == table.vector:
                         vector = _as_vector(value, table.dim)
                     else:
@@ -3167,7 +3177,13 @@ class Engine:
                 and not (self.adapter.has_rowid() and name == "rowid")
             }
             for column, expression in assignments:
-                value = self._eval(expression, row, params)
+                value = (
+                    column.default
+                    if isinstance(expression, DefaultValue) and column.has_default
+                    else None
+                    if isinstance(expression, DefaultValue)
+                    else self._eval(expression, row, params)
+                )
                 if column.name == table.vector:
                     vector = _as_vector(value, table.dim)
                 else:
@@ -6337,6 +6353,8 @@ class Engine:
         aliases = aliases or {}
         if isinstance(expression, Literal):
             return expression.value
+        if isinstance(expression, DefaultValue):
+            raise SQLError("DEFAULT is not allowed in this context", "42601")
         if isinstance(expression, Cast):
             value = self._eval(
                 expression.expression, row, params, aliases, group_rows
