@@ -2,7 +2,9 @@
 
 This is the 10M-shaped companion to ``stream_scale.py``. It trains a vector
 routing spec on a bounded sample, writes the corpus in blocks, and builds one
-``VectorShardedDB``. Queries probe only the routed shards.
+``VectorShardedDB``. Queries probe only the routed shards. ``--nprobe`` and
+``--nprobe-sweep`` control routing between shards; ``--index-nprobe`` sets the
+IVF probe count inside each routed shard.
 
 The receipt uses ``mycelium-scale-run@1`` so the existing scale contract, cost
 model, and gate can read it. It builds synthetic/clustered corpora or an HDF5
@@ -405,9 +407,15 @@ def main(argv=None) -> int:
     parser.add_argument("--train-iterations", type=int, default=10)
     parser.add_argument("--batch", type=int, default=10_000)
     parser.add_argument("--index", default="e8ivf", choices=("flat", "ivf", "e8ivf", "auto"))
-    parser.add_argument("--nprobe", type=int)
+    parser.add_argument(
+        "--nprobe", type=int, help="routing probe count (default: all shards)"
+    )
     parser.add_argument("--nprobe-sweep", help="comma-separated routing probe counts")
-    parser.add_argument("--index-nprobe", type=int)
+    parser.add_argument(
+        "--index-nprobe",
+        type=int,
+        help="per-shard IVF probe count (default: reuse the build probe count)",
+    )
     parser.add_argument("--nlist", type=int)
     parser.add_argument("--candidates", type=int)
     parser.add_argument("--compact", action=argparse.BooleanOptionalAction, default=True)

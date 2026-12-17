@@ -51,8 +51,10 @@ with MyceliumDB.open("notes.npz", dim=64, compact=True) as db:
         print(hit.key, hit.distance, hit.payload)
     db.export_portable("notes.mycs")`}</pre>
           <p className="sub">
-            With vectors like these, each one takes 93 bytes of snapshot data. Search stays
-            close to an exact scan without carrying full vectors.
+            With vectors like these, each code takes 93 bytes; the snapshot adds a small
+            manifest and payload overhead. Search uses the compact codes and stays close to an
+            exact scan without carrying full vectors. The codes are lossy, so results can differ
+            from exact flat search.
           </p>
         </div>
       </section>

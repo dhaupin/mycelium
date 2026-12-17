@@ -118,7 +118,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   564 QPS, 3.89 GB RSS, 3.95 GB index, and a 1,969 s build. The M=16 quality
   profile remains recall 0.998 at 5.37 ms / 187 QPS. Report:
   `labs/reports/T229_GRAPH_PROFILES.md`.
-- **Independent vector-shard index probes (T233).** `search_vector_shards()`
+- **Independent vector-shard index probes (T233 - Routing).** `search_vector_shards()`
   and `VectorShardedDB.search()` accept `index_nprobe`; routing `nprobe` and
   per-shard IVF probes are separate. A 32-shard true SIFT 1M receipt rejects
   vector routing as the next 10M build: `nlist=256` per 31k-vector shard caps

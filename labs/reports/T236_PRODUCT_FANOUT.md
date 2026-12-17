@@ -10,11 +10,12 @@ the same latency win when it opens the shard directory directly?
 
 ## Method
 
-`experiments/product_fanout.py` opens the `mycelium-shard-manifest@1` directory
-with `ShardedDB(..., readonly=True)`. It computes exact top-k truth once, warms
-the handle, then times one query at a time for each worker count. GC is paused
-during timed search. `--index-only` uses `load_vectors=False`, which keeps the
-persisted graph blobs and skips decoded vectors.
+`experiments/product_fanout.py` opens the `mycelium-shard-manifest@1`
+directory with `ShardedDB(..., readonly=True)`. It computes exact top-k truth
+once, then for each worker count warms the first query and times the queries
+one at a time. GC is paused during timed search. `--index-only` uses
+`load_vectors=False`, which keeps the persisted graph blobs and skips decoded
+vectors.
 
 Build command:
 
@@ -60,9 +61,9 @@ path keeps the same recall as the benchmark path.
 
 ## True SIFT 10M
 
-8 compact graph shards, `M=12`, `efConstruction=160`, `efSearch=256`, two
-isolated build workers. Each shard holds 1,249,394-1,250,573 records and about
-494 MB; the build batches took 498-518 s each, about 34 min wall time.
+8 compact graph shards, `M=12`, `efConstruction=160`, `efSearch=256`, built
+with two isolated workers. Each shard holds 1,249,394-1,250,573 records and
+about 494 MB (the T234 layout); the T234 two-worker build wall was 2,153 s.
 
 | Load | Workers | Recall@10 | p50 ms | p95 ms | p99 ms | QPS | RSS |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -76,10 +77,10 @@ Index-only load took 62.9 s. Four workers cut p50 from 4.99 ms to 2.68 ms
 Eight workers are slower than four on this four-core host.
 
 The full-vector 10M product handle was not measured. `ShardedDB` opens every
-shard and decodes every vector, so the attempt exceeded the 15 GB host and the
-sandbox restarted. The index-only handle is the memory-safe product path at
-10M. The 1M run shows the vector handle and the index-only handle have the same
-latency and recall.
+shard and decodes every vector, so the attempt exceeded the 15 GB host before
+measurement could finish. The index-only handle is the memory-safe product path
+at 10M. The 1M run shows the vector and index-only handles have the same recall
+and close latency.
 
 ## Limits
 

@@ -83,18 +83,19 @@ p99, and 345.1 QPS at 9.66 GB RSS. Two workers give 3.14 ms p50 and 319.9 QPS
 at 5.75 GB, which is the safer choice on a 16 GB host. Sequential is 4.56 ms
 p50 and 220.2 QPS at 3.79 GB.
 
-For search-only fanout, `--graph-index-only` uses
+For search-only fanout, `--graph-index-only --search-workers 8` uses
 `MyceliumKV.load(path, load_vectors=False)`. It keeps the persisted graph blob,
-keys, and payloads and skips the decoded vector list. All eight 10M shards then
-fit in 8.76 GB and give 2.48 ms p50 and 388.43 QPS; batch gives 1.69 ms and
-593.03 QPS. `get()` and `nearest(keys=...)` raise in this mode, and a non-empty
-WAL is refused. The product shard handles expose the same load:
+keys, and payloads and skips the decoded vector list. With all eight shards
+resident, the 10M set fits in 8.76 GB and gives 2.48 ms p50 and 388.43 QPS;
+`--batch-queries` gives 1.69 ms and 593.03 QPS. `get()` and
+`nearest(keys=...)` raise in this mode, and a non-empty WAL is refused. The
+product shard handles expose the same graph-only load:
 `ShardedDB(..., readonly=True, load_vectors=False, search_workers=8)` and
-`VectorShardedDB.open(..., load_vectors=False)`.
+`VectorShardedDB.open(..., readonly=True, load_vectors=False)`.
 
 Keep `--batch-queries` sequential: FAISS already parallelizes a query matrix.
-Sequential batch search measured 1.24 ms and 809.66 QPS; eight parallel batch
-workers measured 1.52 ms and 658.03 QPS. See
+On true SIFT 1M, sequential batch search measured 1.24 ms and 809.66 QPS;
+eight parallel batch workers measured 1.52 ms and 658.03 QPS. See
 `labs/reports/T234_PARALLEL_FANOUT.md`.
 
 ## Measured 10M lane
@@ -127,7 +128,7 @@ The graph lane has three measured profiles on true SIFT 10M, 8 compact shards,
 | quality | 16 | 200 | 0.998 | 5.37 ms | 7.74 ms | 187.17 | 2.01 ms | 498.52 | 4.01 GB | 4.11 GB | 2,446 s |
 
 The throughput profile is **1.48x faster at p50**, **1.48x higher QPS**, and
-**1.59x faster to build** than quality. Its index is only 8.7% smaller because
+**1.59x faster to build** than quality. Its index is only 8.6% smaller because
 the exact vectors dominate the snapshot. It gives up 0.020 recall.
 
 The balanced profile gives up only 0.002 recall for **1.18x lower p50**,

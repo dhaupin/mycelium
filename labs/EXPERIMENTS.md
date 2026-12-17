@@ -64,11 +64,16 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | S3a | Streaming loader | `python -m experiments.stream_scale ...` | 20k SIFT subset | 0.997 recall, 127.1 MB RSS; 10M synthetic build recorded in S3c/T206 |
 | S3b | MYCS4 vector fanout | `python -m experiments.vector_fanout_receipt` | 2k x 64D, 4 shards | 18.1/36.1/71.9% bytes at nprobe 1/2/4 |
 | S3c | 10M native streaming build | `MYCELIUM_NATIVE=on python -m experiments.stream_scale ... --isolate-shards` | 10M x 128D, 8 shards | 0.994 recall, p50 1005 ms, 4.6 GB RSS, 832.7 s build |
+| T233 - Routing | 32-shard vector routing | `python -m experiments.vector_stream_scale --corpus sift10m ... --index e8ivf --nlist 32 --index-nprobe 8 --nprobe-sweep 1,2,4,8,16,32` | true SIFT 1M, 32 shards | nlist 256 caps 0.830; nlist 32 route 16 / index 16 reaches 0.993 at 19.73 ms; rejected for 10M |
+| T234 | Bounded parallel shard fanout | `python -m experiments.stream_scale ... --search-workers 4` | true SIFT 1M/10M, 8 compact graph shards | 1M p50 3.67 -> 1.80 ms; 10M 4.56 -> 2.86 ms; index-only 8.76 GB |
+| T236 | Product shard fanout | `python -m experiments.product_fanout --root ... --workers 1,2,4,8` | true SIFT 1M/10M via `ShardedDB` | 1M p50 3.70 -> 2.13 ms; 10M index-only 4.99 -> 2.68 ms |
 | S5 | Reliability slice | `python -m experiments.reliability ...` | fault/fuzz/soak | 17/17 faults, 200/200 MYCS4 fuzz, 60 s soak |
 | T121 | 1M warm/reopen | `python -m experiments.scale_run ... --warm-index --reopen` | 1M x 128D | 0.99799 recall, p50 87.87 ms, 10.4 GB peak |
 
 Reports: `labs/reports/T72_SCALE.md`, `S2_BASELINES.md`, `S3_SHARDS.md`,
-`S3_STREAM.md`, `S3_10M_NATIVE.md`, `S5_RELIABILITY.md`, `T121_MEMORY.md`.
+`S3_STREAM.md`, `S3_10M_NATIVE.md`, `T233_VECTOR_SHARD_ROUTING.md`,
+`T234_PARALLEL_FANOUT.md`, `T236_PRODUCT_FANOUT.md`, `S5_RELIABILITY.md`,
+`T121_MEMORY.md`.
 
 ## Reproduce
 

@@ -581,8 +581,8 @@ dialect adapters. PostgreSQL SQL text over HTTP/SDK comes first; `pgwire`,
 `pg_catalog`, and `information_schema` are required before claiming native
 Supabase/RDS compatibility. MySQL grammar and wire come next, and SQLite/D1
 compatibility follows after the MySQL wire gate (ADR-57).
-Why: PostgreSQL unlocks the server and managed-database ecosystem, and `pgwire`
-is the highest-leverage protocol for existing clients and BI tools. SQLite is
+Why: PostgreSQL covers server and managed-database deployments, and `pgwire`
+is the protocol existing clients and BI tools use. SQLite is
 still important for embedded/local and Cloudflare D1, but it is a later door,
 not a competing engine.
 Consequences: do not claim "native Supabase/RDS" until `pgwire` and the catalog
@@ -822,9 +822,9 @@ a prepared-statement decision, a TLS policy, `COM_FIELD_LIST`, and a small
 under `PRD_SQLITE.md`.
 
 Why: MySQL clients fail early when the protocol is missing, so the wire door is
-the smaller, higher-leverage slice. It also reuses the dialect capability
-contract and error mapping from T185. Starting SQLite first would leave two
-half-finished doors and blur the compatibility claim.
+the smaller slice and reuses the dialect capability contract and error mapping
+from T185. Starting SQLite first would leave two half-finished doors and blur
+the compatibility claim.
 
 Consequences: do not start SQ1 before C7b is reviewed. Do not add SQLite grammar
 to the MySQL adapter. The MySQL wire receipt and the named client tests are the

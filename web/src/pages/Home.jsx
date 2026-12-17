@@ -4,9 +4,9 @@ import site, { routeMeta } from '../site.js'
 import releases from '../data/releases.json'
 
 const lanes = [
-  ['packed-d4 6-bit', '48 B', '92.9%', 'smallest code'],
+  ['packed-d4 6-bit', '48 B', '92.9%', 'compact'],
   ['packed-residual-e8 6+5', '93 B', '96.8%', 'default'],
-  ['packed-e8 7+5', '101 B', '97.4%', 'accuracy lane'],
+  ['packed-e8 7+5', '101 B', '97.4%', 'higher recall'],
 ]
 
 export default function Home() {
@@ -115,9 +115,9 @@ export default function Home() {
         <div className="wrap">
           <h2 className="section-title">Run it on your hardware</h2>
           <p className="sub">
-            A 60-second smoke, a 24-hour soak, or a SIFT 100k/1M profile each uses one command
-            and writes a durable receipt. Opt in to data-only lane solves while you test if you
-            want to contribute to the frontier.
+            A 60-second smoke, a 24-hour soak, or a SIFT 100k/1M profile with a local HDF5
+            dataset each uses one command and writes a durable receipt. Opt in to data-only lane
+            solves while you test if you want to contribute to the frontier.
           </p>
           <div className="cta-row">
             <a className="btn btn-primary" href={`${site.docs.url}/audit`}>Open the community audit ladder</a>
@@ -135,7 +135,7 @@ export default function Home() {
             </article>
             <article className="card">
               <h3>Not yet</h3>
-              <p>Multi-writer consensus, cross-shard transactions, and online shard rebalancing. The frontier is corpus-specific, so the project claims no universal ranking.</p>
+              <p>Network key-hash shards, multi-writer consensus, cross-shard transactions, and online shard rebalancing. The frontier is corpus-specific, so the project claims no universal ranking.</p>
             </article>
           </div>
         </div>

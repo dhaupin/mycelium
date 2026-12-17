@@ -57,6 +57,12 @@ For Pages Functions changes, also run:
 npm run smoke:edge
 ```
 
+For site content changes, also run:
+
+```bash
+npm run eyes:check
+```
+
 ## Design constraints
 
 - **Data, not code.** Never execute a submitted command, query, or lane.

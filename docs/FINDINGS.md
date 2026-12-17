@@ -20,7 +20,7 @@ two orthogonal planes. `{5}x{12}` has:
   5 dodecagonal prisms)
 - volume = area(p-gon) * area(q-gon) = 7.1329 (unit circumradii)
 
-We intersect it with a rotated copy and analyze the convex intersection
+Intersect it with a rotated copy and analyze the convex intersection
 polytope (vertices, facets, 4-volume, and whether all vertices share a radius).
 
 ## Result 1: self-alignments are the product symmetry group
@@ -225,8 +225,8 @@ Real LSA (8k, nlist=64), brute 0.92 ms:
 | 8 | 94.1% | 14.9% | 0.34 |
 | 16 | 96.9% | 28.0% | 0.55 |
 
-Flat ADC at 300 candidates gets 97.1% at 1.18 ms; IVF matches it at nprobe=16
-in 0.55 ms (2.1x), and nprobe=4 is 4.8x faster at 90.6% recall.
+Flat ADC at 300 candidates gets 97.1% at 1.13 ms; IVF matches it at nprobe=16
+in 0.55 ms (2.1x), and nprobe=4 is 4.6x faster at 90.6% recall.
 
 **Design lesson.** Residual encoding is required. Encoding raw vectors with a
 global PQ made every point inside a coarse cell share a code; recall was ~20%
@@ -520,8 +520,9 @@ Six Node tests cover the guard paths.
 and keeps a checksummed manifest. On 512 x 64D with 4 shards, distribution is
 [137, 117, 136, 122], global recall@10 is 1.0, reload is 3.89 ms, and the shard
 set is 0.116 MB. Twenty deletes disappear after reload; 492 keys remain. The
-first fanout costs 4.12 ms versus 2.30 ms flat, so this is a boundary/durability
-win, not a latency win.
+first fanout with one worker costs 4.12 ms versus 2.30 ms flat, so this is a
+boundary and durability win, not a latency win. T234 and T235 add bounded
+parallel fanout for multi-core hosts; see `docs/SHARDING.md`.
 
 ## Result 40: Portable shards, Node fanout
 
@@ -583,7 +584,7 @@ recorded a single-maintainer decision to keep 6+5; no community vote was claimed
 
 `from mycelium import MyceliumDB, MyceliumKV, LaneSpec` is now the public path.
 A fresh process imports without `experiments` or `scipy`. On 512 x 64D: batch put
-11.8 ms, search 0.086 ms, first compact flush 261.5 ms, export 40.1 ms, portable
+12.0 ms, search 0.092 ms, first compact flush 265.9 ms, export 37.3 ms, portable
 0.051 MB, top-3 self-hit. The first flush is fitting + encoding; it is reported
 separately from export. See `docs/PACKAGE.md`.
 

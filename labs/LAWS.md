@@ -70,7 +70,7 @@ Command: `python -m experiments.d4_real`.
 | mode | recall@10 | candidates | fraction | ms/query |
 | --- | --- | --- | --- | --- |
 | ADC, 100 | 96.0% | 100 | 1.25% | 1.02 |
-| ADC, 300 | 97.1% | 300 | 3.75% | 1.18 |
+| ADC, 300 | 97.1% | 300 | 3.75% | 1.13 |
 
 Real data is less clustered than the synthetic set: the 4D index needs ~21%
 candidates for 96% recall, versus ~9% on synthetic clusters.
@@ -112,8 +112,8 @@ Real LSA, 8k vectors, 64 coarse cells, 300 queries, brute 0.92 ms:
 | 8 | 94.1% | 1,194 | 14.9% | 0.34 |
 | 16 | 96.9% | 2,243 | 28.0% | 0.55 |
 
-Flat ADC at 300 candidates scans every code (1.18 ms) for 97.1%. IVF at
-nprobe=16 matches it at 2.1x the speed; nprobe=4 is 4.8x faster at 90.6%.
+Flat ADC at 300 candidates scans every code (1.13 ms) for 97.1%. IVF at
+nprobe=16 matches it at 2.1x the speed; nprobe=4 is 4.6x faster at 90.6%.
 
 ## L9 - Encode residuals, not raw vectors
 

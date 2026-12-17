@@ -90,9 +90,11 @@ and a coarse device class, and labels every result `field`.
 
 The first slice covers build, batch put, search, mixed read/write,
 delete/compact, and reload at 1k, 10k, 100k, and 1M rows. The default seed is
-`20261212`. A 512 MiB estimate gate makes the 1M tier fail closed with
-`memory_budget_exceeded`, or `allocation_failed` if the browser refuses the
-allocation, instead of freezing the tab.
+`20261212` and the default layout is 32D. Every tier is checked against a
+512 MiB memory estimate; the default 1M tier estimates 355 MiB, so it runs
+unless the browser refuses the allocation (`allocation_failed`). A higher
+dimension or a lower budget fails closed with `memory_budget_exceeded`
+instead of freezing the tab.
 
 Results stay local. Export JSON always works. Submit is explicit: the page copies
 an aggregate report and opens a normal GitHub issue form; it does not upload in
@@ -181,8 +183,9 @@ is resident. On true SIFT 1M graph M12, four workers cut p50 from 3.67 ms to
 M12, four workers give 0.996 recall, 2.86 ms p50, 4.98 ms p99, and 345.1 QPS at
 9.66 GB RSS; two workers give 3.14 ms p50 and 319.9 QPS at 5.75 GB. Sequential
 10M is 4.56 ms p50 and 220.2 QPS at 3.79 GB. For search-only fanout,
-`--graph-index-only` skips decoded vectors and fits all eight 10M shards in
-8.76 GB: 2.48 ms p50 and 388.43 QPS, or 1.69 ms and 593.03 QPS for batch.
+`--graph-index-only --search-workers 8` skips decoded vectors and fits all
+eight 10M shards in 8.76 GB: 2.48 ms p50 and 388.43 QPS, or 1.69 ms and
+593.03 QPS for batch.
 `get()` and `nearest(keys=...)` are unavailable in that mode. Keep
 `--batch-queries` sequential; FAISS already parallelizes a query matrix. See
 `labs/reports/T234_PARALLEL_FANOUT.md`.

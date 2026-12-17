@@ -2,10 +2,12 @@
 
 **Version:** 0.1 draft
 **Status:** active; S0-S6 first slices are measured, S4 is complete, and the
-true SIFT 10M probe has graph profiles (T229). The 24-hour soak is running and
-the S7 site/operations pilot remains open.
+true SIFT 10M probe has graph profiles (T229). Bounded parallel shard fanout is
+measured on true SIFT 1M/10M (T234-T236), and 32-shard vector routing is
+rejected as the next 10M build (T233). The 24-hour soak is running and the S7
+site/operations pilot remains open.
 **Owner:** unassigned
-**Updated:** 2026-12-16
+**Updated:** 2026-12-17
 **Related:** [PRD.md](PRD.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
 [PRD_FEATURES.md](PRD_FEATURES.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [TASKS.md](TASKS.md), [../docs/FINDINGS.md](../docs/FINDINGS.md),
@@ -221,10 +223,11 @@ plan with its actual recall and latency. Do not invent a guarantee.
 
 Shipped scale features: range-readable `MYCS4` snapshots, vector-aware sharding,
 read replicas over immutable snapshots, query budgets/explain, admission control
-with a fail-closed `503` path, the persisted int8 scan cache, batch search, the
-optional HNSW graph lane behind `mycelium-db[graph]`, and larger IVF profiles.
-Open scale features: mmap/zero-copy reads, persisted IVF list locality, and
-broader backpressure hardening.
+with a fail-closed `503` path, the persisted int8 scan cache, batch search,
+bounded parallel shard search (`search_workers`), read-only graph index-only
+handles (`load_vectors=False`), the optional HNSW graph lane behind
+`mycelium-db[graph]`, and larger IVF profiles. Open scale features: mmap/zero-copy
+reads, persisted IVF list locality, and broader backpressure hardening.
 
 The graph lane is an optional extra for latency; keep IVF/flat as the base path
 and add graph only behind the measured gap and optional dependency. Do not add
@@ -431,6 +434,38 @@ corpus and receipts are in `../experiments/corpora.json`; reports are
 `../labs/reports/T211_SIFT_10M.md` and
 `../labs/reports/T229_GRAPH_PROFILES.md`; the durable-host repeat remains open.
 
+### S3e shard routing and product fanout (T233/T234/T235/T236)
+
+T233 measured 32-shard vector routing on true SIFT 1M. `nlist=256` per
+31k-vector shard caps recall at 0.830 even with every shard probed; `nlist=32`
+with route 16 and `index_nprobe=16` reaches 0.993 at 19.73 ms p50, versus 1.000
+at 3.67 ms sequential for the graph control. It is rejected as the next 10M
+build; `search_vector_shards()` and `VectorShardedDB.search()` keep routing
+`nprobe` and per-shard `index_nprobe` separate.
+
+T234 added `experiments.stream_scale --search-workers N`, which keeps one
+group of N shards resident at a time. On true SIFT 1M with 8 compact graph
+shards (`M=12`, `efC160`, `efS256`), four workers cut p50 from 3.67 ms to
+1.80 ms and raise throughput from 280.73 to 557.57 QPS at 1.03 GB RSS. On true
+SIFT 10M, four workers give 0.996 recall at 2.86 ms p50 and 345.1 QPS at
+9.66 GB RSS. `--graph-index-only` uses `MyceliumKV.load(..., load_vectors=False)`
+so all eight 10M shards fit in 8.76 GB: 2.48 ms p50 and 388.43 QPS for single
+queries, or 1.69 ms and 593.03 QPS batch. That load is search-only; `get()` and
+`nearest(keys=...)` raise, and a non-empty WAL is refused.
+
+T235 ships `search_workers` and read-only `load_vectors=False` on
+`ShardedDB` and `VectorShardedDB`. T236 measures the product `ShardedDB` path:
+true SIFT 1M at 1.000 recall goes from 3.70 ms p50 / 279 QPS with one worker
+to 2.13 ms p50 / 477 QPS with four workers at 1.87 GB RSS, or 0.95 GB and
+2.14 ms / 474 QPS with the index-only handle. True SIFT 10M index-only gives
+0.996 recall at 4.99 ms / 205 QPS with one worker and 2.68 ms / 375 QPS with
+four workers at 8.76 GB RSS. `ShardedDB` loads every shard at open and does
+not yet implement the bounded resident-group loader; the full-vector 10M
+product handle did not fit the 15 GB test host. Reports:
+`../labs/reports/T233_VECTOR_SHARD_ROUTING.md`,
+`../labs/reports/T234_PARALLEL_FANOUT.md`,
+`../labs/reports/T236_PRODUCT_FANOUT.md`.
+
 ### S5 first slice (2026-12-12)
 
 The soak runner now samples RSS, emits per-window latency summaries, and stops
@@ -487,7 +522,7 @@ benchmark.
 | Hardware variance hides regressions | record hardware; use a fixed CI runner for gates |
 | Build time is hidden by query benchmarks | report build, ingest, compaction separately |
 | Memory blows up at 10M | RSS budget, mmap, sectioned reads, shard sizing |
-| Shard fanout erases gains | vector-aware routing, bytes/query accounting |
+| Shard fanout erases gains | bounded parallel fanout, index-only handles, bytes/query accounting |
 | Reliability work is postponed | S5 gates block the scale claim |
 | "Millions of queries" is ambiguous | always name the window and QPS |
 | Site runtime scope swallows the roadmap | keep it a runtime profile in PRD_RUNTIMES |
@@ -502,7 +537,11 @@ benchmark.
 4. Is the first SLO 1M/day or 1M/hour?
 5. Do we target one core, or publish both one-core and multi-core results?
 6. What is the maximum acceptable RSS per 1M 64D vectors?
-7. Does 10M require vector-aware sharding, or is key-hash enough for reads?
+7. ~~Does 10M require vector-aware sharding, or is key-hash enough for reads?~~
+   Resolved for the current build: key-hash sharding with the optional graph
+   lane and bounded parallel fanout (T234/T236) is the measured 10M path; T233
+   rejected 32-shard vector routing as the next 10M build. Vector routing
+   remains an explicit layout for byte-bounded or partition-local workloads.
 8. Which failure-injection cases are release-blocking?
 9. When does a site/operations pilot start relative to S3/S4?
 10. What regression budget is tight enough to catch drift but loose enough for
