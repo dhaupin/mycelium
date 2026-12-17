@@ -58,6 +58,44 @@ def test_sharded_search_matches_sharded_db(tmp_path):
     assert bounded.last_query_ms == []
 
 
+def test_sharded_search_parallel_group_matches_sequential(tmp_path):
+    root = tmp_path / "db"
+    _, _, vectors = _build(root)
+    sequential = ShardedSearch(root, resident_shards=2, search_workers=1)
+    parallel = ShardedSearch(root, resident_shards=2, search_workers=2)
+    queries = [vectors[0], vectors[7], vectors[19]]
+
+    expected = sequential.search_batch(queries, k=5)
+    actual = parallel.search_batch(queries, k=5)
+
+    assert sequential.last_timing["groups"] == 2
+    assert parallel.last_timing["groups"] == 2
+    for expected_matches, actual_matches in zip(expected, actual):
+        assert [(match.key, match.shard) for match in expected_matches] == [
+            (match.key, match.shard) for match in actual_matches
+        ]
+        assert [match.distance for match in expected_matches] == pytest.approx(
+            [match.distance for match in actual_matches]
+        )
+
+
+def test_sharded_search_can_skip_checksum_verification(tmp_path):
+    root = tmp_path / "db"
+    _build(root)
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["shards"][0]["sha256"] = "0" * 64
+    manifest_path.write_text(json.dumps(manifest))
+
+    with pytest.raises(ValueError, match="checksum"):
+        ShardedSearch(root, resident_shards=1).search(np.zeros(8, dtype=np.float32))
+
+    unchecked = ShardedSearch(
+        root, resident_shards=1, verify_checksums=False
+    )
+    assert unchecked.search(np.zeros(8, dtype=np.float32))
+
+
 def test_sharded_search_rejects_tampered_shard(tmp_path):
     root = tmp_path / "db"
     _build(root)
