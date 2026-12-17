@@ -34,9 +34,9 @@ Role split:
 | agent-developer | 0 | 4 |
 | community-reviewer | 1 | 3 |
 
-The split is the useful output: byte/migration roles say 8 B and a default change
-are not worth 0.6 points; accuracy roles say the MSE and recall gain are cheap.
-That is a real tradeoff, not a mystery score.
+The split shows the tradeoff: byte and migration roles say 8 B and a default
+change are not worth 0.6 points; accuracy roles say the MSE and recall gain are
+cheap. The result records that tradeoff directly.
 
 ## T42 evidence update
 
@@ -148,7 +148,7 @@ an existing collection.
 
 ## What the dry run shows
 
-The dry run gives us more than a tally:
+The dry run records five things:
 
 1. **A tested objection list.** The byte and migration roles are the swing
    votes, not the accuracy roles.
@@ -156,8 +156,8 @@ The dry run gives us more than a tally:
    the two hard blockers; T42a and T42b cleared them.
 3. **A calibration target.** Real voters can be compared with the simulated
    role split rather than replacing it with an unexplained number.
-4. **A safe boundary.** The T41 simulation page and JSON say `binding: false`;
-   nobody can mistake the simulation for a default change.
+4. **A clear boundary.** The T41 simulation page and JSON say `binding: false`,
+   so the simulation cannot be read as a default change.
 5. **A reusable artifact.** The proposal, votes, tally, objections, and next
    gates are one JSON file plus one generated page.
 

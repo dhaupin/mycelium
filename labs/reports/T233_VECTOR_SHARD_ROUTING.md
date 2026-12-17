@@ -1,4 +1,4 @@
-# T233: 32-shard vector routing on true SIFT 1M
+# T233 - Routing: 32-shard vector routing on true SIFT 1M
 
 Status: measured and rejected as the next 10M build.
 
@@ -33,6 +33,7 @@ missing candidates.
 | 4 | 0.794 | 2.53 ms | 3.48 ms | 387.64 |
 | 8 | 0.825 | 4.92 ms | 6.47 ms | 200.02 |
 | 16 | 0.830 | 9.61 ms | 11.55 ms | 102.48 |
+| 24 | 0.830 | 14.13 ms | 17.89 ms | 70.08 |
 | 32 | 0.830 | 18.46 ms | 22.32 ms | 53.59 |
 
 The ceiling is the per-shard index, not the routing. This run is a negative
@@ -57,22 +58,26 @@ candidate lists in every routed shard:
 
 | route | index nprobe | recall@10 | p50 | p99 | QPS |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 4 | 16 | 0.952 | 5.64 ms | 6.84 ms | 179.10 |
+| 4 | 16 | 0.952 | 5.64 ms | 6.84 ms | 179.09 |
 | 8 | 16 | 0.987 | 10.82 ms | 15.05 ms | 91.50 |
 | 16 | 16 | 0.993 | 19.73 ms | 28.23 ms | 50.06 |
+| 32 | 16 | 0.994 | 35.60 ms | 44.43 ms | 26.73 |
 | 4 | 32 | 0.954 | 9.21 ms | 11.77 ms | 108.87 |
 | 8 | 32 | 0.988 | 17.92 ms | 28.21 ms | 53.94 |
 | 16 | 32 | 0.994 | 34.51 ms | 45.33 ms | 28.97 |
+| 32 | 32 | 0.995 | 69.73 ms | 94.79 ms | 14.08 |
 
 The 1M graph control is 1.000 recall at 3.67 ms sequentially and 1.80 ms with
-four parallel shard workers (T234). At 0.99 recall the 32-shard vector layout
-is about 6-12x slower on the same 1M rows.
+four parallel shard workers (T234). At 0.993 recall, route 16 with
+`index_nprobe=16` costs 19.73 ms p50: 5.4x the sequential graph control and
+10.9x the four-worker control. The 0.994-0.995 rows cost 34.51-69.73 ms p50.
 
 ## Bytes per query
 
-At route `nprobe=1` the MYCS4 reader reads 7.48 MB, about 3.6% of the 208 MB
-snapshot. The byte win is real, but the latency cost is not. A remote reader
-that must read 7.5 MB to answer one query is not a low-latency serving path.
+In the `nlist=32` receipt, the first range query at route `nprobe=1` reads
+7.48 MB, about 3.6% of the 208 MB snapshot. The byte win is real, but the
+latency cost is not. A remote reader that must read 7.5 MB to answer one query
+is not a low-latency serving path.
 
 ## Decision
 
@@ -102,6 +107,8 @@ inside each shard. Neither is justified by this receipt.
 - `labs/data/vector_shard_sift1m_32_nprobe_sweep.json` (route x index probe)
 
 ## Commands
+
+Command for the `nlist=32` receipt:
 
 ```bash
 python -m experiments.vector_stream_scale \

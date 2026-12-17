@@ -215,7 +215,8 @@ def search_vector_shards(
 
     ``nprobe`` controls routing between shards. ``index_nprobe`` controls the
     IVF probe count inside each routed shard; without it, the shard keeps the
-    probe count it was built with.
+    probe count it was built with. ``search_workers`` searches up to that many
+    routed shards concurrently. Results keep the ``(distance, key)`` order.
     """
     if len(shards) != spec.shards:
         raise ValueError("shard count does not match the spec")
@@ -295,7 +296,11 @@ class VectorShardedDB:
     A key is placed in the shard of its nearest centroid. The key directory is
     rebuilt from shard contents on open and checked against the spec, so a
     misplaced key fails closed. Search routes a query to ``nprobe`` shards; the
-    default probes every shard for an exact fanout.
+    default probes every shard. ``index_nprobe`` sets the per-shard IVF probe
+    count without changing routing. ``search_workers`` searches routed shards
+    concurrently and keeps the ``(distance, key)`` merge order. A read-only
+    handle can pass ``load_vectors=False`` for graph shards; search uses the
+    persisted graph index and ``get`` fails until reopened with vectors.
     """
 
     def __init__(
@@ -544,6 +549,11 @@ class VectorShardedDB:
         search_workers: int | None = None,
         **kwargs,
     ):
+        """Search routed shards and merge their top-k results.
+
+        ``nprobe`` and ``index_nprobe`` select routing and per-shard IVF probes.
+        ``search_workers`` overrides the handle default for this call.
+        """
         return search_vector_shards(
             self.spec,
             self.shards,

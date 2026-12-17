@@ -43,9 +43,10 @@ primitive? It is a research preview, not a drop-in vector database.
   public/private publication scope, fixed-corpus sweep, real-corpus holdout
   sweep, Pareto leaderboard, validator, community worker.
 - **Edge:** a bounded Pages Function validator with cooldown and denylist.
-- **Shards:** deterministic SHA-256 key routing, per-shard snapshots,
-  checksummed manifest, exact global top-k fanout, portable `MYCS3` export, and
-  a Node fanout reader.
+- **Shards:** deterministic SHA-256 key routing, vector routing with separate
+  per-shard `index_nprobe`, per-shard snapshots, checksummed manifest, exact
+  global top-k fanout with optional `search_workers`, index-only graph handles
+  via `load_vectors=False`, portable `MYCS3` export, and a Node fanout reader.
 - **Browser lab:** local opt-in D4/E8 sweep in a Web Worker; 56 lanes, 1–1000
   runs, no upload path. Synthetic 100% is not a real-corpus result.
 - **Package:** `MyceliumDB`, `MyceliumKV`, `LaneSpec`, and `SearchSpec` import
@@ -249,7 +250,12 @@ corpora pass 87/87, 85/85, and 55/55. T231 tunes the shared SQL executor
 without changing the dialect surface: cached key order, payload-built scan
 rows, hash-bucket join counts, faster aggregates, simple equality pushdown,
 and qualified-column resolution across joins and CTEs. Duplicate bare columns
-raise `42702`.
+raise `42702`. T232 and T233 add shared SQL scalar/collation parity and
+dialect edge hardening; the 32-shard vector routing probe is a measured
+negative for the next 10M build. T234 and T235 add bounded parallel shard
+fanout and read-only index-only graph handles. T236 measures the product
+`ShardedDB` fanout path at 2.13 ms p50 / 477 QPS on true SIFT 1M with four
+workers, and 2.68 ms p50 / 375 QPS on 10M index-only in 8.76 GB RSS.
 
 T225 records a single-maintainer decision to keep the 6+5 default
 (`e8.v1.d64.b8.q6.r5`) because no four distinct real voters exist;

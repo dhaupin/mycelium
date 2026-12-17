@@ -132,7 +132,7 @@ S3c already built 10M synthetic vectors with the then-published native wheel:
 4.6 GB peak RSS, 1.85 GB snapshot, 832.7 s of shard build time. T211 recorded
 the first true SIFT 10M probe, and T226 added the graph lane and larger IVF
 lists; the 24-hour soak gate run is in progress as T228 (`49800274737`) on the
-chained GitHub-hosted workflow. The runner flags are
+chained GitHub-hosted workflow. The runner supports
 `--isolate-shards` (one subprocess per shard) and `--resume` (skip completed
 shards and rebuild a partial one); see `docs/BENCHMARK.md` and
 `labs/reports/S3_10M_NATIVE.md`. T165 repeated the 10M synthetic build on the

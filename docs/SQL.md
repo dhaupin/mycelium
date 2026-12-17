@@ -550,7 +550,7 @@ test lane.
 
 ## Stage 2
 
-Stage 2 starts with a **PostgREST-style HTTP read slice**. `GET
+The stage-2 surface is a **PostgREST-style HTTP read slice**. `GET
 /rest/v1/{table}` runs over the same `Engine`, `Catalog`, and result types as
 the SQL lane, with `select`, `eq`/`neq`/`gt`/`gte`/`lt`/`lte`/`like`/`ilike`
 filters, `in.(...)`, `is.null|true|false`, `not.`, `order`, `limit` (at most

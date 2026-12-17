@@ -41,9 +41,10 @@ The exported `MYCS3` file is checksummed and readable from Node. See
 - [Database contract](/mycelium/db) for the one-writer lifecycle, WAL replay,
   and closed-state rules.
 - [Package vertical slice](/mycelium/package) for the clean public surface.
-- [Byte formats](/mycelium/format) for MYCS3, MYCD3, and the packed codes.
+- [Byte formats](/mycelium/format) for MYCS3, MYCS4, MYCD3, and the packed
+  codes.
 - [Optional native codec](/mycelium/native) and the
-  [MYCS4 section-directory plan](/mycelium/format-plan) for acceleration and
+  [MYCS4 section-directory layout](/mycelium/format-plan) for acceleration and
   ranged reads.
 - [Releases and registry status](/mycelium/releases) for the generated release
   ledger and the registry checks behind it.

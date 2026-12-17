@@ -15,7 +15,7 @@ are live: npm, PyPI `mycelium-db`, PyPI `mycelium-db-native`, and crates.io
 The canonical release runbook, including the full first-publish and automated
 flow tables, is [DEPLOY.md section 5](https://github.com/dhaupin/mycelium/blob/main/DEPLOY.md#5-release).
 
-## What we need from you
+## Prerequisites
 
 - A verified PyPI account with 2FA enabled.
 - A verified crates.io account with 2FA enabled.

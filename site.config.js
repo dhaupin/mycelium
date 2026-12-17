@@ -286,7 +286,7 @@ export default {
       meta: {
         title: 'Browser benchmark arena | mycelium',
         description:
-          'Fixed browser workloads at 1k to 1M rows: p50/p95/p99, QPS, memory gates, and opt-in aggregate field reports with no raw vectors.',
+          'Fixed browser workloads at 1k to 1M rows: p50/p95/p99, QPS, a 512 MiB memory estimate, and opt-in aggregate field reports with no raw vectors.',
       },
     },
     {
@@ -296,7 +296,7 @@ export default {
       meta: {
         title: 'Research | mycelium',
         description:
-          'The geometry behind mycelium: Penrose tilings, duoprisms, the 600-cell, D4/E8 lattices, and the findings that survived.',
+          'The geometry behind Mycelium: Penrose tilings, duoprisms, the 600-cell, D4/E8 lattices, and the findings that survived.',
       },
     },
     {

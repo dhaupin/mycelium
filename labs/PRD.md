@@ -2,7 +2,7 @@
 
 **Version:** current release; canonical in `pyproject.toml`
 **Status:** active research, working end to end  
-**Updated:** 2026-12-16
+**Updated:** 2026-12-17
 
 ## Agent brief
 
@@ -350,6 +350,8 @@ four-seat vote. See ADR-53 and ADR-63 in [DECISIONS.md](DECISIONS.md).
 - Is site/operations the first enterprise runtime after server, or does the
   server earn that slot first?
 - Which scale tier is the first public claim: 1M vectors or 1M queries/hour?
-- Does 10M require vector-aware sharding, or is key-hash fanout enough?
+- Does 10M require further vector-aware sharding? T233 rejected 32-shard
+  vector routing as the next 10M build; the current path is key-hash sharding
+  with the graph lane and bounded parallel fanout.
 - How much of the Vant mesh vocabulary should mycelium adopt without coupling
   the storage runtime to Vant?

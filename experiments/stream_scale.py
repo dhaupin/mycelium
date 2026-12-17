@@ -3,7 +3,8 @@
 ``scale_run.py`` materializes the whole corpus and builds one ``MyceliumDB`` in
 one process. That is fine at 1M and wrong at 10M. This runner reads or generates
 the corpus in fixed blocks, builds one shard at a time, and computes exact
-ground truth in chunks. Its working set is one shard plus one query batch.
+ground truth in chunks. By default, its working set is one shard plus one query
+batch; ``--search-workers N`` holds one group of up to N search shards at a time.
 
 The receipt uses the ``mycelium-scale-run@1`` schema, so
 ``experiments/scale_contract.py validate`` checks it like any other result.
@@ -549,8 +550,8 @@ def _load_store(args, path):
 def _parallel_search_shards(args, entries, query, truth, k: int):
     """Search shards in bounded-residency groups.
 
-    ``search_workers`` is both the group size and the thread count. Only one
-    group is resident, so a 10M graph build can fan out without loading every
+    ``search_workers`` is both the group size and the thread cap. Only one
+    group is resident, so a 10M graph search can fan out without loading every
     shard at once. GC is paused during timed search to avoid multi-shard
     collection pauses.
     """
@@ -890,7 +891,7 @@ def main(argv=None) -> int:
     parser.add_argument(
         "--graph-index-only",
         action="store_true",
-        help="load graph index blobs without materializing vectors; search only",
+        help="load graph index blobs without vectors (requires --index graph; search only)",
     )
     parser.add_argument("--max-rss-mb", type=float, default=0.0)
     parser.add_argument("--resume", action="store_true")
@@ -905,7 +906,7 @@ def main(argv=None) -> int:
         "--search-workers",
         type=int,
         default=1,
-        help="parallel fanout workers; also the resident shard group size",
+        help="parallel fanout workers and resident shard group size (default 1)",
     )
     parser.add_argument("--shard-worker", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--root", default="labs/data/stream-shards")

@@ -103,7 +103,13 @@ class ShardedMatch(NamedTuple):
 
 
 class ShardedDB:
-    """Local multi-shard database with deterministic key routing."""
+    """Local multi-shard database with deterministic key routing.
+
+    With ``search_workers`` above 1, search fans out to all shards concurrently
+    and keeps the global top-k order. A read-only handle can pass
+    ``load_vectors=False`` for graph shards; search uses the persisted graph
+    index and ``get`` fails until the handle is reopened with vectors.
+    """
 
     def __init__(
         self,
@@ -470,6 +476,11 @@ class ShardedDB:
         search_workers: int | None = None,
         **search_kwargs,
     ) -> list[ShardedMatch]:
+        """Return the global top-k across shards.
+
+        ``search_workers`` overrides the handle default for this call. Parallel
+        and sequential searches keep the same ``(distance, key)`` merge order.
+        """
         workers = self.search_workers if search_workers is None else search_workers
         if (
             isinstance(workers, bool)

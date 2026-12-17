@@ -1344,6 +1344,13 @@ class MyceliumKV:
         load_vectors: bool = True,
         **overrides,
     ) -> "MyceliumKV":
+        """Load a snapshot from ``path``.
+
+        ``load_vectors=False`` is a search-oriented load for graph snapshots.
+        It requires a persisted graph index blob and an empty WAL. It skips
+        vector materialization, so ``get()`` and ``nearest(keys=...)`` fail
+        until the snapshot is reopened with ``load_vectors=True``.
+        """
         source = Path(path)
         with _open_snapshot(source) as data:
             meta = json.loads(str(data["meta"]))

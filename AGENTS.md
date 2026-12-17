@@ -1688,7 +1688,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   1,969 s build. M16 efC200 efS256 remains 0.998 at 5.37 ms / 187 QPS.
   M8 trades 0.020 recall for 1.48x p50 and 1.59x build; M12 trades 0.002 for
   1.18x p50 and 1.24x build. Report: `labs/reports/T229_GRAPH_PROFILES.md`.
-- T233: 32-shard vector routing is rejected as the next 10M build. True SIFT
+- T232/T233 SQL: shared scalar functions, MySQL collation and `LIKE` folding,
+  `CAST(... AS SIGNED|UNSIGNED)`, `substr`/`round`/`power` edge behavior,
+  PostgreSQL boolean/numeric rejection, a `LIKE` string-search fast path, and
+  skipping vector payload reads when no expression references the vector.
+  Shared conformance stays 15/15, corpora 87/87, 85/85, 55/55. Report:
+  `labs/reports/T233_SQL_EDGE_PERF.md`.
+- T233 - Routing: 32-shard vector routing is rejected as the next 10M build. True SIFT
   1M, 32 vector shards, `e8ivf`: `nlist=256` per 31k-vector shard caps recall
   at 0.830 even at route 32; `nlist=32` route 8/16 gives 0.961/0.967 at
   10.49/20.28 ms; `index_nprobe=16` route 16 gives 0.993 at 19.73 ms. The
