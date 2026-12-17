@@ -99,10 +99,11 @@ def test_empty_and_error_actions(engine):
 
 def test_json_column_and_star_projection(engine):
     result = engine.execute(
-        "SELECT * FROM JSON_TABLE('{\"obj\":{\"x\":1},\"n\":2}', '$' COLUMNS ("
-        "obj JSON PATH '$.obj', n INT PATH '$.n')) AS jt"
+        "SELECT * FROM JSON_TABLE("
+        "'{\"obj\":{\"x\":1},\"n\":2,\"flag\":true}', '$' COLUMNS ("
+        "obj JSON PATH '$.obj', n INT PATH '$.n', flag BOOLEAN PATH '$.flag')) AS jt"
     )
-    assert result.rows == (({"x": 1}, 2),)
+    assert result.rows == (({"x": 1}, 2, True),)
 
 
 def test_correlated_join_is_implicitly_lateral(engine):
@@ -143,4 +144,12 @@ def test_invalid_json_path_is_rejected(engine):
     with pytest.raises(SQLError, match="invalid JSON path"):
         engine.execute(
             "SELECT * FROM JSON_TABLE('{}', '$.a[' COLUMNS (n INT PATH '$')) jt"
+        )
+
+
+def test_json_table_path_is_bounded(engine):
+    path = "$" + ".a" * 257
+    with pytest.raises(SQLError, match="too many components"):
+        engine.execute(
+            f"SELECT * FROM JSON_TABLE('{{}}', '{path}' COLUMNS (n INT PATH '$')) jt"
         )

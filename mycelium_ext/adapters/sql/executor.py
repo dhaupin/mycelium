@@ -973,6 +973,8 @@ def _json_table_path(value, path: str) -> list:
         raise SQLError(f"invalid JSON path: {path!r}", "22023")
     if len(path) > _MAX_JSON_PATH_CHARS:
         raise SQLError("JSON path is too long", "54000")
+    if path.count(".") + path.count("[") > _MAX_JSON_PATH_COMPONENTS:
+        raise SQLError("JSON path has too many components", "54000")
     if path == "$":
         return [value]
     matches = [_json_load(value)]
@@ -1075,6 +1077,8 @@ def _json_table_oid(column: JsonTableColumn) -> int:
         return OID_INT8
     if base in {"decimal", "numeric", "float", "double", "real"}:
         return OID_FLOAT8
+    if base in {"bool", "boolean"}:
+        return OID_BOOL
     if base == "json":
         return OID_JSON
     return OID_TEXT

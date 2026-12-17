@@ -2105,7 +2105,7 @@ class Parser:
                     raise SQLSyntaxError(
                         "JSON_TABLE is only supported by the mysql dialect"
                     )
-                return self.parse_json_table(name, lateral)
+                return self.parse_json_table(lateral)
             if self.dialect.name != "postgres":
                 raise SQLSyntaxError(
                     "table functions are not supported by the "
@@ -2174,7 +2174,7 @@ class Parser:
                 f"expected {value}, found {found.value or found.kind}"
             )
 
-    def parse_json_table(self, name: str, lateral: bool) -> JsonTableRef:
+    def parse_json_table(self, lateral: bool) -> JsonTableRef:
         self.expect("PUNCT", "(")
         source = self.parse_expression()
         self.expect("PUNCT", ",")

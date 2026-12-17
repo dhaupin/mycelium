@@ -4542,10 +4542,14 @@ MySQL dialect and reports a syntax error elsewhere.
   columns, star projection, correlated joins, dialect rejection, and invalid
   paths.
 
-Evidence: focused SQL suite 302 passed, 1 skipped; full Python suite 1539
+Evidence: focused SQL suite 302 passed, 1 skipped; full Python suite 1540
 passed, 1 skipped; MySQL corpus 87/87 after adding `json-table-basic` and
 `json-table-nested`. Docs: `docs/SQL.md`. Changelog and generated
 `web/src/data/releases.json`: T239 entry.
+
+PR #137 (docs refresh pass 7) was merged at `c49dccc` after merging `staging`
+into its branch, resolving the `labs/TASKS.md` append conflict, and rerunning
+the Windows job that failed once on a connection-reset flake.
 
 Next: run the PostgreSQL/MySQL wire receipts on the combined T238/T239 commit,
 then keep `JSON_TABLE` limited to the documented path and action subset.
