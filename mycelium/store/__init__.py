@@ -7,7 +7,7 @@ from .ivf import D4IVFPQIndex, kmeans
 from .kv import FlatIndex, Match, MyceliumKV
 from .lane_scope import PRIVATE, PUBLIC
 from .lane_spec import LaneSpec, SearchSpec
-from .sharding import ShardedDB, ShardedMatch, ShardSpec
+from .sharding import ShardedDB, ShardedMatch, ShardedSearch, ShardSpec
 from .packed import (
     PackedD4Codec,
     PackedD4PQIndex,
@@ -32,6 +32,7 @@ __all__ = [
     "PRIVATE",
     "ShardedDB",
     "ShardedMatch",
+    "ShardedSearch",
     "ShardSpec",
     "Match",
     "MyceliumKV",

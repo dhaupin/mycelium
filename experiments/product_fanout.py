@@ -2,7 +2,9 @@
 
 ``stream_scale.py`` measures a benchmark-owned bounded fanout. This runner opens
 the same shards through the product handle, so ``search_workers`` is exercised
-by ``ShardedDB.search`` rather than by the experiment loop.
+by ``ShardedDB.search`` rather than by the experiment loop. Pass
+``--resident-shards N`` to measure ``ShardedSearch`` instead; that keeps only
+N shards decoded at a time and is the path for full-vector 10M sets.
 
 The shard directory is the ``mycelium-shard-manifest@1`` output from
 ``experiments.stream_scale``. Queries and exact truth come from the same corpus
@@ -36,7 +38,7 @@ from experiments.stream_scale import (
     _synthetic_chunks,
     exact_top_k_stream,
 )
-from mycelium.store.sharding import ShardedDB
+from mycelium.store.sharding import ShardedDB, ShardedSearch
 
 
 def _queries_and_truth(args):
@@ -74,8 +76,7 @@ def _queries_and_truth(args):
     return np.asarray(query, dtype=np.float32), np.asarray(truth), corpus
 
 
-def _search_kwargs(db: ShardedDB, args) -> dict:
-    index = db.shards[0].index_name
+def _search_kwargs(index: str, args) -> dict:
     if index == "graph":
         return {"ef_search": int(args.ef_search)}
     if index in ("ivf", "e8ivf") and args.nprobe is not None:
@@ -83,7 +84,9 @@ def _search_kwargs(db: ShardedDB, args) -> dict:
     return {}
 
 
-def _summary(query, truth, hits, latencies, k: int, workers: int) -> dict:
+def _summary(
+    query, truth, hits, latencies, k: int, workers: int, load_s: float | None = None
+) -> dict:
     recalls = []
     for position, matches in enumerate(hits):
         expected = {str(int(value)) for value in truth[position][:k]}
@@ -98,7 +101,7 @@ def _summary(query, truth, hits, latencies, k: int, workers: int) -> dict:
         maximum = round(float(ordered[-1]), 4)
     else:
         p50 = p95 = p99 = maximum = 0.0
-    return {
+    result = {
         "workers": workers,
         "recall_at_k": round(float(np.mean(recalls)), 6) if recalls else 0.0,
         "qps": round(len(query) / max(elapsed, 1e-9), 2),
@@ -107,6 +110,9 @@ def _summary(query, truth, hits, latencies, k: int, workers: int) -> dict:
         "p99_ms": p99,
         "max_ms": maximum,
     }
+    if load_s is not None:
+        result["load_s"] = round(float(load_s), 3)
+    return result
 
 
 def _measure(db: ShardedDB, query, truth, args, workers: int, search_kwargs: dict):
@@ -129,29 +135,72 @@ def _measure(db: ShardedDB, query, truth, args, workers: int, search_kwargs: dic
     return _summary(query, truth, hits, latencies, args.k, workers)
 
 
+def _measure_bounded(
+    search: ShardedSearch, query, truth, args, workers: int, search_kwargs: dict
+):
+    search.search_workers = workers
+    if args.warmup and len(query):
+        search.search(query[0], k=args.k, **search_kwargs)
+    gc_was_enabled = gc.isenabled()
+    gc.disable()
+    try:
+        hits = search.search_batch(query, k=args.k, **search_kwargs)
+    finally:
+        if gc_was_enabled:
+            gc.enable()
+    return _summary(
+        query,
+        truth,
+        hits,
+        search.last_total_query_ms,
+        args.k,
+        workers,
+        load_s=search.last_timing.get("load_s", 0.0),
+    )
+
+
 def run(args) -> dict:
     query, truth, corpus = _queries_and_truth(args)
     if not Path(args.root).is_dir():
         raise SystemExit(f"shard root does not exist: {args.root}")
     started = time.perf_counter()
-    db = ShardedDB(
-        args.root,
-        readonly=True,
-        load_vectors=not args.index_only,
-        search_workers=1,
-    )
-    load_s = round(time.perf_counter() - started, 3)
-    index = db.shards[0].index_name
+    resident_shards = getattr(args, "resident_shards", None)
+    if resident_shards is not None:
+        search = ShardedSearch(
+            args.root,
+            load_vectors=not args.index_only,
+            resident_shards=resident_shards,
+            search_workers=1,
+            verify_checksums=not getattr(args, "no_verify_checksums", False),
+        )
+        db = None
+        load_s = round(time.perf_counter() - started, 3)
+        index = search.storage.get("index", "flat")
+    else:
+        db = ShardedDB(
+            args.root,
+            readonly=True,
+            load_vectors=not args.index_only,
+            search_workers=1,
+        )
+        search = None
+        load_s = round(time.perf_counter() - started, 3)
+        index = db.shards[0].index_name
     if args.index_only and index != "graph":
         raise SystemExit("--index-only is only available for graph shards")
     max_rss = float(args.max_rss_mb or 0)
     rss = _rss_mb()
     if max_rss and rss > max_rss:
         raise SystemExit(f"memory budget exceeded after load: {rss:.0f} MB")
-    search_kwargs = _search_kwargs(db, args)
+    search_kwargs = _search_kwargs(index, args)
     results = []
     for workers in args.workers:
-        result = _measure(db, query, truth, args, workers, search_kwargs)
+        if search is not None:
+            result = _measure_bounded(
+                search, query, truth, args, workers, search_kwargs
+            )
+        else:
+            result = _measure(db, query, truth, args, workers, search_kwargs)
         result["rss_mb"] = _rss_mb()
         results.append(result)
     receipt = {
@@ -159,15 +208,25 @@ def run(args) -> dict:
         "code_version": _code_version(),
         "corpus": corpus,
         "root": str(Path(args.root)),
-        "mode": "index_only" if args.index_only else "vectors",
+        "mode": (
+            "bounded-index-only"
+            if resident_shards is not None and args.index_only
+            else "bounded-vectors"
+            if resident_shards is not None
+            else "index_only"
+            if args.index_only
+            else "vectors"
+        ),
+        "bounded": resident_shards is not None,
+        "resident_shards": resident_shards,
         "index": index,
-        "dim": int(db.dim),
-        "shards": int(db.spec.shards),
-        "count": int(len(db)),
+        "dim": int(db.dim if db is not None else search.dim),
+        "shards": int(db.spec.shards if db is not None else search.spec.shards),
+        "count": int(len(db) if db is not None else len(search)),
         "k": int(args.k),
         "queries": int(len(query)),
         "load_vectors": not args.index_only,
-        "load_s": load_s,
+        "load_s": None if resident_shards is not None else load_s,
         "rss_mb": rss,
         "search_kwargs": search_kwargs,
         "hardware": {
@@ -181,7 +240,7 @@ def run(args) -> dict:
         },
         "results": results,
     }
-    del db
+    del db, search
     gc.collect()
     return receipt
 
@@ -214,6 +273,8 @@ def main(argv=None) -> int:
     parser.add_argument("--ef-search", type=int, default=128)
     parser.add_argument("--nprobe", type=int)
     parser.add_argument("--index-only", action="store_true")
+    parser.add_argument("--resident-shards", type=int)
+    parser.add_argument("--no-verify-checksums", action="store_true")
     parser.add_argument("--warmup", action="store_true")
     parser.add_argument("--max-rss-mb", type=float, default=0)
     parser.add_argument("--out", default="")

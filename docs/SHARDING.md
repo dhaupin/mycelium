@@ -96,6 +96,31 @@ recall, 4.99 ms p50 / 205 QPS with one worker and 2.68 ms p50 / 375 QPS with
 four workers at 8.76 GB RSS. A full-vector 10M product handle does not fit the
 15 GB test host because it decodes every shard.
 
+## Bounded product search (T237)
+
+`ShardedDB` opens every shard at construction. For a large full-vector set,
+use `ShardedSearch` instead. It keeps only `resident_shards` decoded at once,
+fans a batch out to each resident group, merges by `(distance, key)`, and
+unloads the group before loading the next one:
+
+```python
+from mycelium import ShardedSearch
+
+search = ShardedSearch(
+    "/data/sift10m",
+    resident_shards=2,
+    search_workers=4,
+)
+hits = search.search_batch(queries, k=10, ef_search=256)
+```
+
+Every loaded shard is checked against its manifest SHA-256, count, dimension,
+codec, and key routing. `verify_checksums=False` skips the SHA-256 pass when
+the caller already verified the directory. `search()` is a one-query batch;
+`get()` loads one shard. The class is read-only; it never rewrites a shard or
+manifest. `search.last_timing` separates group load time from search time, and
+`search.last_total_query_ms` holds per-query search latency.
+
 ## Guarantees
 
 - stable key-to-shard routing for a fixed `ShardSpec`

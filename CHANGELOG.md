@@ -126,6 +126,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
   four workers at 8.76 GB RSS. Receipts:
   `labs/data/product_fanout_sift1m_{vectors,index_only}.json` and
   `labs/data/product_fanout_sift10m_index_only.json`.
+- **Bounded product shard search (T237 - Performance).** `ShardedSearch`
+  keeps `resident_shards` decoded shards at a time and fans a query batch to
+  each group, so a 10M full-vector set no longer needs every shard resident.
+  On true SIFT 10M, 8 compact graph shards, 0.996 recall: `resident_shards=4`
+  gives 2.17 ms p50 / 2.92 ms p95 / 446 QPS at 9.79 GB RSS; `resident_shards=3`
+  gives 2.60 ms p50 / 385 QPS at 7.85 GB; `resident_shards=2` gives 2.87 ms p50 /
+  352 QPS at 5.93 GB. Index-only `resident_shards=4` uses 5.20 GB and reaches
+  448 QPS. Checksums, counts, dimensions, codecs, lane
+  visibility, and key routing are checked on every group load. Receipts:
+  `labs/data/product_fanout_sift10m_bounded_*.json` and
+  `labs/data/product_fanout_sift10m_build.json`. Report:
+  `labs/reports/T237_BOUNDED_PRODUCT.md`.
 - **Chained 24-hour soak workflow (T227).** `.github/workflows/soak.yml`
   chains five explicit `soak-segment.yml` jobs for the S5 24-hour soak. Each
   segment runs `--segment-seconds 19800`, uploads `soak-state-N`, and the next

@@ -1727,6 +1727,19 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   Receipts: `labs/data/product_fanout_sift1m_{vectors,index_only}.json` and
   `labs/data/product_fanout_sift10m_index_only.json`. Report:
   `labs/reports/T236_PRODUCT_FANOUT.md`.
+- T237 - Performance: `ShardedSearch` is the read-only bounded product handle.
+  It keeps `resident_shards` shards decoded, fans a query batch to each group,
+  merges by `(distance, key)`, and verifies checksum, count, dimension, codec,
+  lane visibility, and key routing on load. True SIFT 10M, 8 compact graph
+  shards, 0.996 recall: `resident_shards=4`, 4 workers, 2.17 ms p50 / 2.92 ms
+  p95 / 446 QPS at 9.79 GB RSS; `resident_shards=3` gives 2.60 ms p50 / 385 QPS
+  at 7.85 GB; `resident_shards=2` gives 2.87 ms p50 / 352 QPS at 5.93 GB.
+  Index-only `resident_shards=4` uses 5.20 GB and reaches 448 QPS.
+  The all-loaded full-vector handle still does not fit 15 GB. Receipts:
+  `labs/data/product_fanout_sift10m_bounded_*.json` and
+  `labs/data/product_fanout_sift10m_build.json`. Report:
+  `labs/reports/T237_BOUNDED_PRODUCT.md`. Tests:
+  `tests/test_sharded_search.py`, `tests/test_product_fanout.py`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,
