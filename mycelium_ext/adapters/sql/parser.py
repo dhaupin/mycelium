@@ -30,6 +30,7 @@ class Token:
 
 
 MAX_EXPRESSION_DEPTH = 200
+MAX_SQL_BYTES = 4_000_000
 
 
 KEYWORDS = {
@@ -2462,6 +2463,8 @@ class Parser:
 
 
 def parse(sql: str, dialect: str | Dialect | SqlAdapter | None = None):
+    if len(sql) > MAX_SQL_BYTES:
+        raise SQLSyntaxError("SQL statement is too large")
     adapter = resolve_sql_adapter(dialect)
     return Parser(tokenize(sql, adapter), adapter, source=sql).parse()
 

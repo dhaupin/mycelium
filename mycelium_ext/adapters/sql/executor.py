@@ -112,6 +112,12 @@ _WINDOW_PREFIX = "\x00window:"
 TABLE_SEPARATOR = "\x1f"
 COMPOSITE_KEY_PREFIX = "\x1e"
 _MAX_TEXT_RESULT = 1_000_000
+_MAX_BLOB_RESULT = 1_000_000
+_MAX_REGEX_INPUT = 1_000_000
+_MAX_REGEX_PATTERN = 4_096
+_MAX_JSON_DEPTH = 100
+_MAX_JSON_PATH_COMPONENTS = 256
+_MAX_JSON_PATH_CHARS = 4_096
 
 
 @dataclass(frozen=True)
@@ -819,6 +825,8 @@ def _json_extract(value, path):
         return value
     if not isinstance(path, str):
         raise SQLError(f"invalid JSON path: {path!r}", "22023")
+    if len(path) > _MAX_JSON_PATH_CHARS:
+        raise SQLError("JSON path is too long", "54000")
     if not path.startswith("$"):
         key = int(path) if re.fullmatch(r"-?\d+", path) else path
         return _json_path_lookup(value, [key])
@@ -888,9 +896,14 @@ def _json_scalar_text(value):
 
 def _json_path_keys(path):
     if isinstance(path, (list, tuple)):
-        return list(path)
+        keys = list(path)
+        if len(keys) > _MAX_JSON_PATH_COMPONENTS:
+            raise SQLError("JSON path has too many components", "54000")
+        return keys
     if not isinstance(path, str):
         raise SQLError(f"invalid JSON path: {path!r}", "22023")
+    if len(path) > _MAX_JSON_PATH_CHARS:
+        raise SQLError("JSON path is too long", "54000")
     if path.startswith("{"):
         if not path.endswith("}"):
             raise SQLError(f"invalid JSON path: {path!r}", "22023")
@@ -903,6 +916,8 @@ def _json_path_keys(path):
             if len(item) >= 2 and item[0] == item[-1] == '"':
                 item = item[1:-1].replace('""', '"')
             keys.append(int(item) if re.fullmatch(r"-?\d+", item) else item)
+        if len(keys) > _MAX_JSON_PATH_COMPONENTS:
+            raise SQLError("JSON path has too many components", "54000")
         return keys
     if path.startswith("["):
         try:
@@ -911,11 +926,15 @@ def _json_path_keys(path):
             raise SQLError(f"invalid JSON path: {path!r}", "22023") from None
         if not isinstance(value, list):
             raise SQLError(f"invalid JSON path: {path!r}", "22023")
+        if len(value) > _MAX_JSON_PATH_COMPONENTS:
+            raise SQLError("JSON path has too many components", "54000")
         return value
     raise SQLError(f"invalid JSON path: {path!r}", "22023")
 
 
 def _json_path_lookup(value, keys):
+    if len(keys) > _MAX_JSON_PATH_COMPONENTS:
+        raise SQLError("JSON path has too many components", "54000")
     current = _json_load(value)
     for key in keys:
         if isinstance(current, dict):
@@ -944,17 +963,19 @@ def _json_value(value):
     return value
 
 
-def _json_contains(left, right) -> bool:
+def _json_contains(left, right, depth: int = 0) -> bool:
+    if depth > _MAX_JSON_DEPTH:
+        raise SQLError("JSON value is too deeply nested", "22023")
     left = _json_value(left)
     right = _json_value(right)
     if isinstance(left, dict) and isinstance(right, dict):
         return all(
-            key in left and _json_contains(left[key], value)
+            key in left and _json_contains(left[key], value, depth + 1)
             for key, value in right.items()
         )
     if isinstance(left, list) and isinstance(right, list):
         return all(
-            any(_json_contains(item, candidate) for item in left)
+            any(_json_contains(item, candidate, depth + 1) for item in left)
             for candidate in right
         )
     if isinstance(left, (dict, list)) or isinstance(right, (dict, list)):
@@ -1175,17 +1196,24 @@ def _printf_format(fmt, values) -> str | None:
                 formatted = str(value)
                 if precision is not None:
                     formatted = formatted[: int(precision)]
+                if width is not None and abs(int(width)) > _MAX_TEXT_RESULT:
+                    raise SQLError("requested string is too large", "54000")
                 if width is not None:
                     formatted = formatted.rjust(int(width))
                 output.append(formatted)
         else:
             spec = "%" + (width or "") + ("." + precision if precision else "") + conversion
+            if width is not None and abs(int(width)) > _MAX_TEXT_RESULT:
+                raise SQLError("requested string is too large", "54000")
             try:
                 output.append(spec % (0 if value is None else value))
             except (TypeError, ValueError):
                 raise SQLError(f"invalid format value for {conversion}", "22023") from None
         index += match.end()
-    return "".join(output)
+    result = "".join(output)
+    if len(result) > _MAX_TEXT_RESULT:
+        raise SQLError("requested string is too large", "54000")
+    return result
 
 
 def _mysql_number_format(value, decimals) -> str | None:
@@ -1210,6 +1238,10 @@ def _split_part(text, delimiter, index):
 def _regexp_replace(value, pattern, replacement, flags=None):
     if value is None or pattern is None or replacement is None:
         return None
+    if len(str(value)) > _MAX_REGEX_INPUT:
+        raise SQLError("regular expression input is too large", "54000")
+    if len(str(pattern)) > _MAX_REGEX_PATTERN:
+        raise SQLError("regular expression pattern is too large", "54000")
     count = 0 if "g" in str(flags or "") else 1
     re_flags = 0
     for flag in str(flags or ""):
@@ -7544,7 +7576,10 @@ class Engine:
         if name == "zeroblob" and len(args) == 1:
             if args[0] is None:
                 return None
-            return bytes(max(0, int(args[0])))
+            length = max(0, int(args[0]))
+            if length > _MAX_BLOB_RESULT:
+                raise SQLError("requested blob is too large", "54000")
+            return bytes(length)
         if name == "if" and len(args) == 3:
             return args[1] if self._truth(args[0]) else args[2]
         if name in ("now", "current_timestamp", "localtimestamp", "sysdate"):
