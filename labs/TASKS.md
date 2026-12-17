@@ -4442,10 +4442,11 @@ The package split is unchanged: SQL stays in `mycelium_ext/adapters/sql/` and
   Tests: `tests/test_sql_limits.py`.
 
 Evidence: focused SQL suite 444 passed, 1 skipped; full Python suite 1525
-passed, 1 skipped. `docs/SQL.md` lists the new operators, LATERAL support,
+passed, 1 skipped; SQL corpora PostgreSQL 87/87, MySQL 85/85, SQLite 55/55,
+all with no failures. `docs/SQL.md` lists the new operators, LATERAL support,
 functions, and limits. No PRs were open; the six commits are local on `staging`
 and were not pushed from this recovered workspace.
 
-Next: run the PostgreSQL/MySQL wire receipts and the three SQL corpora on the
-final commit, then decide whether LATERAL should be extended to table
-functions. Issue #119 (T42/T52) remains open; do not invent voters.
+Next: run the PostgreSQL/MySQL wire receipts on the final commit, then decide
+whether LATERAL should be extended to table functions. Issue #119 (T42/T52)
+remains open; do not invent voters.
