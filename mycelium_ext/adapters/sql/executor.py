@@ -816,8 +816,11 @@ def _json_load(value):
 def _json_extract(value, path):
     if path is None:
         return value
-    if not isinstance(path, str) or not path.startswith("$"):
+    if not isinstance(path, str):
         raise SQLError(f"invalid JSON path: {path!r}", "22023")
+    if not path.startswith("$"):
+        key = int(path) if re.fullmatch(r"-?\d+", path) else path
+        return _json_path_lookup(value, [key])
     current = _json_load(value)
     if current is None:
         return None
@@ -870,6 +873,101 @@ def _json_text(value) -> str:
         return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     except RecursionError:
         raise SQLError("JSON value is too deeply nested", "22023") from None
+
+
+def _json_scalar_text(value):
+    if value is None:
+        return None
+    if isinstance(value, (dict, list)):
+        return _json_text(value)
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+def _json_path_keys(path):
+    if isinstance(path, (list, tuple)):
+        return list(path)
+    if not isinstance(path, str):
+        raise SQLError(f"invalid JSON path: {path!r}", "22023")
+    if path.startswith("{"):
+        if not path.endswith("}"):
+            raise SQLError(f"invalid JSON path: {path!r}", "22023")
+        body = path[1:-1].strip()
+        if not body:
+            return []
+        keys = []
+        for item in body.split(","):
+            item = item.strip()
+            if len(item) >= 2 and item[0] == item[-1] == '"':
+                item = item[1:-1].replace('""', '"')
+            keys.append(int(item) if re.fullmatch(r"-?\d+", item) else item)
+        return keys
+    if path.startswith("["):
+        try:
+            value = json.loads(path)
+        except json.JSONDecodeError:
+            raise SQLError(f"invalid JSON path: {path!r}", "22023") from None
+        if not isinstance(value, list):
+            raise SQLError(f"invalid JSON path: {path!r}", "22023")
+        return value
+    raise SQLError(f"invalid JSON path: {path!r}", "22023")
+
+
+def _json_path_lookup(value, keys):
+    current = _json_load(value)
+    for key in keys:
+        if isinstance(current, dict):
+            if str(key) not in current:
+                return None
+            current = current[str(key)]
+        elif isinstance(current, list):
+            try:
+                position = int(key)
+            except (TypeError, ValueError):
+                return None
+            if not -len(current) <= position < len(current):
+                return None
+            current = current[position]
+        else:
+            return None
+    return current
+
+
+def _json_value(value):
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except (json.JSONDecodeError, RecursionError):
+            return value
+    return value
+
+
+def _json_contains(left, right) -> bool:
+    left = _json_value(left)
+    right = _json_value(right)
+    if isinstance(left, dict) and isinstance(right, dict):
+        return all(
+            key in left and _json_contains(left[key], value)
+            for key, value in right.items()
+        )
+    if isinstance(left, list) and isinstance(right, list):
+        return all(
+            any(_json_contains(item, candidate) for item in left)
+            for candidate in right
+        )
+    if isinstance(left, (dict, list)) or isinstance(right, (dict, list)):
+        return False
+    return left == right
+
+
+def _json_exists(value, keys) -> bool:
+    value = _json_value(value)
+    if isinstance(value, dict):
+        return any(str(key) in value for key in keys)
+    if isinstance(value, list):
+        return any(item in value for item in keys if isinstance(item, str))
+    return False
 
 
 _SQLITE_DATE_FORMATS = (
@@ -6716,6 +6814,34 @@ class Engine:
                 if expression.op == "->" and isinstance(extracted, (dict, list)):
                     return _json_text(extracted)
                 return extracted
+            if expression.op in ("#>", "#>>"):
+                if left is None or right is None:
+                    return None
+                extracted = _json_path_lookup(left, _json_path_keys(right))
+                return (
+                    _json_scalar_text(extracted)
+                    if expression.op == "#>>"
+                    else extracted
+                )
+            if expression.op in ("@>", "<@"):
+                if left is None or right is None:
+                    return None
+                return (
+                    _json_contains(left, right)
+                    if expression.op == "@>"
+                    else _json_contains(right, left)
+                )
+            if expression.op in ("?", "?|", "?&"):
+                if left is None or right is None:
+                    return None
+                keys = (
+                    [right]
+                    if expression.op == "?"
+                    else _json_path_keys(right)
+                )
+                if expression.op == "?&":
+                    return all(_json_exists(left, [key]) for key in keys)
+                return _json_exists(left, keys)
             if expression.op == "IN":
                 candidates = [
                     self._eval(value, row, params, aliases, group_rows)

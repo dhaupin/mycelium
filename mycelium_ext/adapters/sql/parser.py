@@ -273,6 +273,11 @@ def tokenize(
                 raise SQLSyntaxError("unterminated quoted identifier")
             tokens.append(Token("IDENT", "".join(value), quoted=True))
             continue
+        if char == "?" and not dialect.question_params:
+            operator = "?&" if sql.startswith("?&", index) else "?|" if sql.startswith("?|", index) else "?"
+            tokens.append(Token("OP", operator))
+            index += len(operator)
+            continue
         if char == "?" and dialect.question_params:
             start = index + 1
             index = start
@@ -346,7 +351,21 @@ def tokenize(
             tokens.append(Token("KEYWORD" if upper in KEYWORDS else "IDENT", upper if upper in KEYWORDS else value))
             continue
         matched = False
-        for operator in ("<->", "->>", "<=>", "<=", ">=", "<>", "!=", "->", "||"):
+        for operator in (
+            "#>>",
+            "#>",
+            "<->",
+            "->>",
+            "<=>",
+            "<=",
+            ">=",
+            "<>",
+            "!=",
+            "@>",
+            "<@",
+            "->",
+            "||",
+        ):
             if sql.startswith(operator, index):
                 tokens.append(Token("OP", operator))
                 index += len(operator)
@@ -2163,6 +2182,13 @@ class Parser:
             "<=>": 3,
             "->": 6,
             "->>": 6,
+            "#>": 6,
+            "#>>": 6,
+            "@>": 3,
+            "<@": 3,
+            "?": 3,
+            "?|": 3,
+            "?&": 3,
             "||": 1 if self.dialect.name == "mysql" else 4,
             "+": 4,
             "-": 4,
@@ -2233,6 +2259,10 @@ class Parser:
             if op in ("->", "->>") and not self.adapter.supports_json_arrow():
                 raise SQLSyntaxError(
                     f"JSON operators are not supported by the {self.dialect.name} dialect"
+                )
+            if op in ("#>", "#>>", "@>", "<@", "?", "?|", "?&") and self.dialect.name != "postgres":
+                raise SQLSyntaxError(
+                    f"JSON operator {op} is not supported by the {self.dialect.name} dialect"
                 )
             if op == "IN":
                 self.expect("PUNCT", "(")
