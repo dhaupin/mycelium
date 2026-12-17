@@ -107,6 +107,7 @@ AGGREGATES = {"count", "sum", "avg", "min", "max"}
 _WINDOW_PREFIX = "\x00window:"
 TABLE_SEPARATOR = "\x1f"
 COMPOSITE_KEY_PREFIX = "\x1e"
+_MAX_TEXT_RESULT = 1_000_000
 
 
 @dataclass(frozen=True)
@@ -6537,6 +6538,69 @@ class Engine:
                 else None
             )
             return _sql_substr(args[0], start, length, self.dialect.name)
+        if name in ("left", "right") and len(args) == 2:
+            if args[0] is None or args[1] is None:
+                return None
+            text = str(args[0])
+            count = int(self.adapter.numeric_operand(args[1]))
+            if count < 0:
+                if self.dialect.name == "mysql":
+                    return ""
+                count = -count
+                return text[:-count] if name == "left" else text[count:]
+            return text[:count] if name == "left" else text[-count:] if count else ""
+        if name in ("lpad", "rpad") and len(args) == 3:
+            if any(value is None for value in args):
+                return None
+            text, length_value, pad = str(args[0]), int(
+                self.adapter.numeric_operand(args[1])
+            ), str(args[2])
+            if length_value <= 0:
+                return ""
+            if len(text) >= length_value:
+                return text[:length_value]
+            if not pad:
+                return text
+            needed = length_value - len(text)
+            if needed > _MAX_TEXT_RESULT:
+                raise SQLError("requested string is too large", "54000")
+            fill = (pad * (needed // len(pad) + 1))[:needed]
+            return fill + text if name == "lpad" else text + fill
+        if name == "repeat" and len(args) == 2:
+            if args[0] is None or args[1] is None:
+                return None
+            text = str(args[0])
+            count = int(self.adapter.numeric_operand(args[1]))
+            if count <= 0 or not text:
+                return ""
+            if len(text) * count > _MAX_TEXT_RESULT:
+                raise SQLError("requested string is too large", "54000")
+            return text * count
+        if name == "reverse" and len(args) == 1:
+            return None if args[0] is None else str(args[0])[::-1]
+        if name == "space" and len(args) == 1:
+            if args[0] is None:
+                return None
+            count = int(self.adapter.numeric_operand(args[0]))
+            if count <= 0:
+                return ""
+            if count > _MAX_TEXT_RESULT:
+                raise SQLError("requested string is too large", "54000")
+            return " " * count
+        if name == "ascii" and len(args) == 1:
+            if args[0] is None:
+                return None
+            text = str(args[0])
+            return ord(text[0]) if text else 0
+        if name == "char" and args:
+            if any(value is None for value in args):
+                return None
+            try:
+                return "".join(
+                    chr(int(self.adapter.numeric_operand(value))) for value in args
+                )
+            except (ValueError, OverflowError):
+                raise SQLError("invalid character code", "22023") from None
         if name in ("char_length", "character_length") and len(args) == 1:
             return None if args[0] is None else len(str(args[0]))
         if name == "octet_length" and len(args) == 1:

@@ -177,6 +177,29 @@ def test_like_wildcard_paths_match_the_general_matcher(engines):
         assert _value(engine, "'abc' LIKE 'a!%c' ESCAPE '!'") is False
 
 
+def test_left_right_padding_and_repeat(engines):
+    assert _value(engines["postgres"], "left('abcdef', 3)") == "abc"
+    assert _value(engines["postgres"], "right('abcdef', 3)") == "def"
+    assert _value(engines["postgres"], "left('abcdef', -2)") == "abcd"
+    assert _value(engines["postgres"], "right('abcdef', -2)") == "cdef"
+    assert _value(engines["mysql"], "left('abcdef', -2)") == ""
+    assert _value(engines["mysql"], "right('abcdef', -2)") == ""
+    assert _value(engines["postgres"], "lpad('7', 3, '0')") == "007"
+    assert _value(engines["postgres"], "rpad('7', 3, '0')") == "700"
+    assert _value(engines["mysql"], "lpad('abcdef', 3, '0')") == "abc"
+    assert _value(engines["mysql"], "rpad('7', 3, '0')") == "700"
+    assert _value(engines["postgres"], "repeat('ab', 3)") == "ababab"
+    assert _value(engines["mysql"], "repeat('ab', 0)") == ""
+    assert _value(engines["postgres"], "reverse('abc')") == "cba"
+    assert _value(engines["mysql"], "space(3)") == "   "
+    assert _value(engines["mysql"], "ascii('A')") == 65
+    assert _value(engines["mysql"], "char(65, 66)") == "AB"
+    with pytest.raises(SQLError, match="does not exist"):
+        _value(engines["sqlite"], "left('abcdef', 3)")
+    with pytest.raises(SQLError, match="too large"):
+        _value(engines["postgres"], "repeat('x', 1000001)")
+
+
 def test_position_functions_follow_the_dialect(engines):
     assert _value(engines["postgres"], "strpos('abc', 'b')") == 2
     assert _value(engines["mysql"], "instr('abc', 'b')") == 2
