@@ -501,6 +501,16 @@ class SubqueryRef:
 
 
 @dataclass(frozen=True)
+class TableFunctionRef:
+    name: str
+    args: tuple
+    alias: str
+    columns: tuple[str, ...] = ()
+    ordinality: bool = False
+    lateral: bool = False
+
+
+@dataclass(frozen=True)
 class Join:
     left: object
     right: object
@@ -2061,11 +2071,62 @@ class Parser:
             self.expect("PUNCT", ")")
             alias = self.parse_relation_alias(required=True)
             return SubqueryRef(select, alias, lateral)
+        if self.peek().kind in ("IDENT", "KEYWORD") and self.peek(1).value == "(":
+            if self.dialect.name != "postgres":
+                raise SQLSyntaxError(
+                    "table functions are not supported by the "
+                    f"{self.dialect.name} dialect"
+                )
+            name = self.parse_identifier()
+            self.expect("PUNCT", "(")
+            args = []
+            if not self.match("PUNCT", ")"):
+                while True:
+                    args.append(self.parse_expression())
+                    if not self.match("PUNCT", ","):
+                        break
+                self.expect("PUNCT", ")")
+            ordinality = False
+            if self.match_keyword("WITH"):
+                if not (
+                    self.match("KEYWORD", "ORDINALITY")
+                    or self.match("IDENT", "ORDINALITY")
+                ):
+                    raise SQLSyntaxError("expected ORDINALITY after WITH")
+                ordinality = True
+            alias, columns = self.parse_table_function_alias(name.split(".")[-1])
+            return TableFunctionRef(
+                name, tuple(args), alias, columns, ordinality, lateral
+            )
         if lateral:
-            raise SQLSyntaxError("LATERAL must be followed by a parenthesized subquery")
+            raise SQLSyntaxError(
+                "LATERAL must be followed by a parenthesized subquery or table function"
+            )
         name = self.parse_identifier()
         alias = self.parse_relation_alias()
         return TableRef(name, alias or name.split(".")[-1])
+
+    def parse_table_function_alias(self, default: str) -> tuple[str, tuple[str, ...]]:
+        alias = None
+        if self.match_keyword("AS"):
+            alias = self.parse_identifier()
+        else:
+            token = self.peek()
+            if (
+                token.kind == "IDENT"
+                and token.value.upper() not in CLAUSE_KEYWORDS
+            ):
+                alias = self.parse_identifier()
+        columns: tuple[str, ...] = ()
+        if alias is not None and self.match("PUNCT", "("):
+            names = []
+            while True:
+                names.append(self.parse_identifier())
+                if not self.match("PUNCT", ","):
+                    break
+            self.expect("PUNCT", ")")
+            columns = tuple(names)
+        return alias or default, columns
 
     def parse_relation_alias(self, required: bool = False) -> str | None:
         if self.match_keyword("AS"):

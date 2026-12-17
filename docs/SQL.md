@@ -214,6 +214,14 @@ send the same JSON text through `$1`.
 - PostgreSQL and MySQL `CROSS|INNER|LEFT JOIN LATERAL (SELECT ...) alias`.
   The derived table is evaluated once per left row and can reference left-row
   columns; SQLite rejects `LATERAL`.
+- PostgreSQL table functions `generate_series`, `unnest`,
+  `json[b]_array_elements[_text]`, `jsonb_each[_text]`, `jsonb_object_keys`,
+  and `regexp_split_to_table`, with optional `WITH ORDINALITY` and column
+  aliases such as `AS g(n)`. A table function can follow `LATERAL` and read
+  left-row columns, for example
+  `CROSS JOIN LATERAL jsonb_array_elements_text(a.tags) AS x(value)`.
+  `unnest` accepts a JSON array text; SQL array literals are not parsed yet.
+  Table functions are PostgreSQL-only and return at most 1,000,000 rows.
 - PostgreSQL `ILIKE` and `SELECT DISTINCT ON (...)`.
 - `RETURNING` on `INSERT`, `UPDATE`, and `DELETE`, including `*`,
   `table.*`, expressions, and aliases. The returned rows are the inserted,

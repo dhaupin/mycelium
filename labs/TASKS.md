@@ -4450,3 +4450,39 @@ and were not pushed from this recovered workspace.
 Next: run the PostgreSQL/MySQL wire receipts on the final commit, then decide
 whether LATERAL should be extended to table functions. Issue #119 (T42/T52)
 remains open; do not invent voters.
+
+## 2026-12-17 - T238: PostgreSQL LATERAL table functions
+
+Checked open PRs first: none. Ran the wire receipts on the T237 commit:
+MySQL wire 9/9, MySQL prepared 6/6, and the pgwire/pg8000 plus raw wire tests
+9 passed. The receipt files changed only their `generated_at` stamps, so they
+were not committed.
+
+Decision: LATERAL should extend to table functions, but only for PostgreSQL.
+MySQL uses `JSON_TABLE`, not LATERAL table functions, and SQLite has no LATERAL
+support. The implementation therefore adds a PostgreSQL-only
+`TableFunctionRef`; it does not claim cross-dialect parity.
+
+- Parser: `TableFunctionRef(name, args, alias, columns, ordinality, lateral)`
+  in `mycelium_ext/adapters/sql/parser.py`. `FROM generate_series(...)`,
+  `FROM unnest(...)`, and the JSON functions parse as table functions, with
+  `WITH ORDINALITY` and `AS alias(column, ...)`. MySQL and SQLite reject them
+  with a syntax error.
+- Executor: `_table_function_rows` in
+  `mycelium_ext/adapters/sql/executor.py`. Supports `generate_series`,
+  `unnest`, `json[b]_array_elements[_text]`, `jsonb_each[_text]`,
+  `jsonb_object_keys`, and `regexp_split_to_table`. Arguments are evaluated
+  with the left row in scope when the function is `LATERAL`; `CROSS`, `INNER`,
+  and `LEFT` lateral joins share the derived-table path. Results are capped at
+  1,000,000 rows and regex inputs reuse the T237 bounds.
+- Tests: `tests/test_sql_table_functions.py` covers series direction and
+  ordinality, unnest, JSON arrays/objects, correlated LATERAL expansion, LEFT
+  LATERAL null extension, error paths, and the PostgreSQL-only gate.
+
+Evidence: `tests/test_sql_table_functions.py` 6 passed; focused SQL suite 294
+passed, 1 skipped; full Python suite 1531 passed, 1 skipped. Docs:
+`docs/SQL.md`. Changelog and generated `web/src/data/releases.json`: T238
+entry.
+
+Next: consider `JSON_TABLE` as a separate MySQL task rather than bending
+LATERAL. Issue #119 (T42/T52) remains open; do not invent voters.

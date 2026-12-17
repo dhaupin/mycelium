@@ -47,6 +47,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **PostgreSQL table functions and LATERAL table-function joins (T238).**
+  `generate_series`, `unnest`, `json[b]_array_elements[_text]`,
+  `jsonb_each[_text]`, `jsonb_object_keys`, and `regexp_split_to_table` now
+  work in `FROM`, including `WITH ORDINALITY` and column aliases. A table
+  function can follow `LATERAL` and read left-row columns, so
+  `CROSS JOIN LATERAL jsonb_array_elements_text(a.tags) AS x(value)` returns
+  one row per array element. Table functions are PostgreSQL-only and are
+  capped at 1,000,000 rows. Tests: `tests/test_sql_table_functions.py`.
 - **SQL dialect compatibility rounds R5-R10 (T237).** `UPDATE ... FROM` and
   `DELETE ... USING`; PostgreSQL/MySQL `EXTRACT` and `DATE_PART`; JSON
   operators `->`, `->>`, `@>`, `<@`, `#>`, `#>>`, `?`, `?&`, and `?|`;

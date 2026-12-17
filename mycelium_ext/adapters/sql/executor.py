@@ -95,6 +95,7 @@ from .parser import (
     SubqueryExpr,
     parse,
     SubqueryRef,
+    TableFunctionRef,
     TableRef,
     TransactionStatement,
     TruncateStatement,
@@ -118,6 +119,7 @@ _MAX_REGEX_PATTERN = 4_096
 _MAX_JSON_DEPTH = 100
 _MAX_JSON_PATH_COMPONENTS = 256
 _MAX_JSON_PATH_CHARS = 4_096
+MAX_TABLE_FUNCTION_ROWS = 1_000_000
 
 
 @dataclass(frozen=True)
@@ -4840,6 +4842,8 @@ class Engine:
             finally:
                 self._cte_scope = previous_scope
             return self._rows_from_result(result, item.alias)
+        if isinstance(item, TableFunctionRef):
+            return self._table_function_rows(item, params, outer_row)
         if isinstance(item, Join):
             left_rows, left_columns = self._relation_rows(
                 item.left,
@@ -4850,7 +4854,7 @@ class Engine:
                 outer_row=outer_row,
             )
             if (
-                isinstance(item.right, SubqueryRef)
+                isinstance(item.right, (SubqueryRef, TableFunctionRef))
                 and item.right.lateral
             ):
                 if item.kind not in ("cross", "inner", "left"):
@@ -4937,6 +4941,186 @@ class Engine:
             )
             return rows, left_columns + right_columns
         raise SQLError(f"unsupported FROM item: {type(item).__name__}", "42601")
+
+    def _table_function_rows(
+        self, item: TableFunctionRef, params, outer_row: dict | None = None
+    ) -> tuple[list[dict], list[SourceColumn]]:
+        if outer_row is not None:
+            self._outer_rows.append(outer_row)
+        try:
+            args = [
+                self._eval(argument, {}, params, {}) for argument in item.args
+            ]
+        finally:
+            if outer_row is not None:
+                self._outer_rows.pop()
+        name = item.name.lower().split(".")[-1]
+        columns: list[str]
+        oids: list[int]
+        rows: list[tuple]
+        if name == "generate_series":
+            series_oid = OID_INT8
+            if len(args) not in (2, 3):
+                raise SQLError("generate_series takes two or three arguments", "42883")
+            if any(value is None for value in args):
+                values = []
+            else:
+                start, stop = args[0], args[1]
+                step = args[2] if len(args) == 3 else 1
+                if not all(
+                    isinstance(value, numbers.Real)
+                    for value in (start, stop, step)
+                ):
+                    raise SQLError(
+                        "generate_series arguments must be numeric", "22023"
+                    )
+                if step == 0:
+                    raise SQLError("generate_series step must not be zero", "22023")
+                if all(
+                    isinstance(value, int) and not isinstance(value, bool)
+                    for value in (start, stop, step)
+                ):
+                    if step > 0:
+                        count = 0 if start > stop else (stop - start) // step + 1
+                    else:
+                        count = 0 if start < stop else (start - stop) // (-step) + 1
+                    if count > MAX_TABLE_FUNCTION_ROWS:
+                        raise SQLError("generate_series is too large", "54000")
+                    values = [start + index * step for index in range(count)]
+                else:
+                    start, stop, step = float(start), float(stop), float(step)
+                    series_oid = OID_FLOAT8
+                    if step > 0:
+                        count = (
+                            0
+                            if start > stop
+                            else int(math.floor((stop - start) / step)) + 1
+                        )
+                    else:
+                        count = (
+                            0
+                            if start < stop
+                            else int(math.floor((start - stop) / (-step))) + 1
+                        )
+                    if count > MAX_TABLE_FUNCTION_ROWS:
+                        raise SQLError("generate_series is too large", "54000")
+                    values = [start + index * step for index in range(count)]
+            columns, oids = ["generate_series"], [series_oid]
+            rows = [(value,) for value in values]
+        elif name == "unnest":
+            if len(args) != 1:
+                raise SQLError("unnest takes one argument", "42883")
+            value = args[0]
+            if value is None:
+                values = []
+            elif isinstance(value, (list, tuple)):
+                values = list(value)
+            elif isinstance(value, str):
+                parsed = _json_value(value)
+                if not isinstance(parsed, list):
+                    raise SQLError("unnest requires an array", "22023")
+                values = parsed
+            else:
+                raise SQLError("unnest requires an array", "22023")
+            columns, oids = ["unnest"], [OID_TEXT]
+            rows = [(value,) for value in values]
+        elif name in ("jsonb_array_elements", "json_array_elements"):
+            if len(args) != 1:
+                raise SQLError(f"{name} takes one argument", "42883")
+            value = _json_value(args[0])
+            if not isinstance(value, list):
+                raise SQLError(f"{name} requires a JSON array", "22023")
+            columns, oids = ["value"], [OID_JSON]
+            rows = [(element,) for element in value]
+        elif name in ("jsonb_array_elements_text", "json_array_elements_text"):
+            if len(args) != 1:
+                raise SQLError(f"{name} takes one argument", "42883")
+            value = _json_value(args[0])
+            if not isinstance(value, list):
+                raise SQLError(f"{name} requires a JSON array", "22023")
+            columns, oids = ["value"], [OID_TEXT]
+            rows = [
+                (element if isinstance(element, str) else _json_text(element),)
+                for element in value
+            ]
+        elif name in ("jsonb_each", "jsonb_each_text"):
+            if len(args) != 1:
+                raise SQLError(f"{name} takes one argument", "42883")
+            value = _json_value(args[0])
+            if not isinstance(value, dict):
+                raise SQLError(f"{name} requires a JSON object", "22023")
+            text = name.endswith("_text")
+            columns = ["key", "value"]
+            oids = [OID_TEXT, OID_TEXT if text else OID_JSON]
+            rows = []
+            for key, value in value.items():
+                if text and not isinstance(value, str):
+                    value = _json_text(value)
+                rows.append((key, value))
+        elif name == "jsonb_object_keys":
+            if len(args) != 1:
+                raise SQLError("jsonb_object_keys takes one argument", "42883")
+            value = _json_value(args[0])
+            if not isinstance(value, dict):
+                raise SQLError("jsonb_object_keys requires a JSON object", "22023")
+            columns, oids = ["jsonb_object_keys"], [OID_TEXT]
+            rows = [(key,) for key in value]
+        elif name == "regexp_split_to_table":
+            if len(args) not in (2, 3):
+                raise SQLError(
+                    "regexp_split_to_table takes two or three arguments", "42883"
+                )
+            if args[0] is None or args[1] is None:
+                rows = []
+            else:
+                if len(str(args[0])) > _MAX_REGEX_INPUT:
+                    raise SQLError("regular expression input is too large", "54000")
+                if len(str(args[1])) > _MAX_REGEX_PATTERN:
+                    raise SQLError("regular expression pattern is too large", "54000")
+                flags = 0
+                for flag in str(args[2] if len(args) == 3 else ""):
+                    if flag == "i":
+                        flags |= re.IGNORECASE
+                    elif flag == "m":
+                        flags |= re.MULTILINE
+                    elif flag == "s":
+                        flags |= re.DOTALL
+                try:
+                    values = re.split(str(args[1]), str(args[0]), flags=flags)
+                except re.error as error:
+                    raise SQLError(
+                        f"invalid regular expression: {error}", "22023"
+                    ) from None
+                rows = [(value,) for value in values]
+            columns, oids = ["regexp_split_to_table"], [OID_TEXT]
+        else:
+            raise SQLError(f"table function does not exist: {item.name}", "42883")
+        if len(rows) > MAX_TABLE_FUNCTION_ROWS:
+            raise SQLError("table function returned too many rows", "54000")
+        if item.ordinality:
+            columns.append("ordinality")
+            oids.append(OID_INT8)
+        if item.columns:
+            if len(item.columns) != len(columns):
+                raise SQLError(
+                    f"table function {name} has {len(columns)} columns but "
+                    f"{len(item.columns)} aliases were specified",
+                    "42601",
+                )
+            columns = list(item.columns)
+        result_rows = []
+        for index, values in enumerate(rows, start=1):
+            if item.ordinality:
+                values = tuple(values) + (index,)
+            row = {}
+            for column, value in zip(columns, values):
+                row[column] = value
+                row[_qualify(item.alias, column)] = value
+            result_rows.append(row)
+        return result_rows, [
+            SourceColumn(item.alias, column, oid)
+            for column, oid in zip(columns, oids)
+        ]
 
     def _rows_from_result(
         self, result: Result, alias: str
