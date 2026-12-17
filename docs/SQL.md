@@ -112,7 +112,13 @@ send the same JSON text through `$1`.
   `rtrim`, `replace`, `concat`, `concat_ws`, `length`, `octet_length`,
   `lower`, and `upper`. PostgreSQL and MySQL add `char_length`,
   `greatest`/`least`, and `strpos` (PostgreSQL) or `instr` (MySQL); MySQL
-  also adds `if`. `length` counts bytes on MySQL and characters on PostgreSQL
+  also adds `if`. PostgreSQL adds `format`, `split_part`, `regexp_replace`,
+  `translate`, `initcap`, `md5`, `to_hex`, `encode`, `decode`,
+  `quote_ident`, and `quote_literal`; MySQL adds `format`, `printf`,
+  `regexp_replace`, `md5`, `sha1`, `sha2`, `hex`, `unhex`, `to_base64`,
+  `from_base64`, `quote`, `locate`, `field`, and `elt`; SQLite adds `printf`,
+  `format`, `unicode`, `char`, `hex`, `unhex`, `quote`, `zeroblob`, `iif`,
+  `likely`, and `unlikely`. `length` counts bytes on MySQL and characters on PostgreSQL
   and SQLite; `concat` ignores nulls except on MySQL, where a null argument
   yields null. `||` concatenates text on PostgreSQL and SQLite and is logical
   `OR` on MySQL. `IS [NOT] DISTINCT FROM` is available on PostgreSQL and
@@ -168,9 +174,11 @@ send the same JSON text through `$1`.
 - MySQL `INSERT ... ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, and
   `INSERT IGNORE`; SQLite also accepts `INSERT OR REPLACE` and
   `INSERT OR IGNORE`.
-- `UPDATE table SET column = expression [, ...] [WHERE ...]`; primary-key
-  updates are rejected, vector and payload columns are allowed.
-- `DELETE FROM table [WHERE ...]`; no `WHERE` deletes every row.
+- `UPDATE table SET column = expression [, ...] [FROM source [, ...]] [WHERE ...]`
+  and `DELETE FROM table [USING source [, ...]] [WHERE ...]`; primary-key
+  updates are rejected, vector and payload columns are allowed. A source row
+  can supply assignment values or filter the target. No `WHERE` on `DELETE`
+  deletes every row.
 - `CREATE TABLE [IF NOT EXISTS]`, `DROP TABLE [IF EXISTS]`,
   `CREATE INDEX [IF NOT EXISTS]`, `DROP INDEX [IF EXISTS] [ON table]`,
   `ALTER TABLE ... ADD COLUMN`, `ALTER TABLE ... DROP [COLUMN] [IF EXISTS]`,
@@ -198,6 +206,14 @@ send the same JSON text through `$1`.
 - Window functions (`row_number`, `rank`, `dense_rank`, `first_value`,
   `last_value`, `nth_value`, `lag`, `lead`, and aggregate windows) and
   aggregate `FILTER (WHERE ...)` for all three dialects.
+- PostgreSQL `EXTRACT(field FROM value)` and `DATE_PART('field', value)`.
+- PostgreSQL and MySQL JSON operators `->`, `->>`, `@>`, `<@`, `#>`, `#>>`,
+  `?`, `?&`, and `?|` over JSON text values. `@>` and `<@` test containment;
+  `?` tests a top-level key or array string; `?&` and `?|` test all or any of
+  an array of keys. `#>` and `#>>` take a JSON path array.
+- PostgreSQL and MySQL `CROSS|INNER|LEFT JOIN LATERAL (SELECT ...) alias`.
+  The derived table is evaluated once per left row and can reference left-row
+  columns; SQLite rejects `LATERAL`.
 - PostgreSQL `ILIKE` and `SELECT DISTINCT ON (...)`.
 - `RETURNING` on `INSERT`, `UPDATE`, and `DELETE`, including `*`,
   `table.*`, expressions, and aliases. The returned rows are the inserted,
@@ -206,7 +222,7 @@ send the same JSON text through `$1`.
   one `QUERY PLAN` JSON column. `ANALYZE` executes the query and adds row,
   latency, tag, and search-explain fields.
 
-Every other statement fails with a SQLSTATE error. `LATERAL`, `NATURAL` joins,
+Every other statement fails with a SQLSTATE error. `NATURAL` joins,
 multi-statement triggers, `INSTEAD OF` triggers, `UPDATE OF` triggers, and
 full-text search are not supported. Read-only views are available in all three
 dialects; single-statement triggers remain SQLite-only. Writes autocommit
@@ -216,7 +232,12 @@ A single-column equality or `USING` join key uses hash buckets; other join
 conditions, cross joins, and multi-column `USING` fall back to nested loops.
 Materialized joins run in memory. A materializing join whose estimated pair
 count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a selective
-`WHERE` or use a smaller relation. A simple inner equi-join `COUNT(*)` is
+`WHERE` or a smaller relation. Statement text is capped at 4,000,000
+characters; string and blob results at 1,000,000 units; regex patterns at
+4,096 characters and regex inputs at 1,000,000 characters; JSON containment
+depth at 100; and JSON paths at 256 components or 4,096 characters. These
+limits fail with SQLSTATE `54000` or `22023` instead of allocating without
+bound. A simple inner equi-join `COUNT(*)` is
 answered from hash buckets without materializing rows, and a limited query with
 pushable predicates can stop once it has enough rows. Tables in the primary
 database and attached SQLite schemas are writable. Attached writes are rejected inside a

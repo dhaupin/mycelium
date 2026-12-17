@@ -4409,3 +4409,43 @@ Receipts: `publish declare --check` PASS (the lane is exactly what the renderer 
   the four Lanes baselines were refreshed from the CI `eyes-candidates` capture
   and recorded as ledger `row-0005`; `npm run eyes:gate` passes with 24
   artifacts explained by 5 rows.
+
+## 2026-12-17 - T237 R5-R10: SQL dialect compatibility hardening
+
+Recovered the interrupted T237 session and completed six rounds on `staging`.
+The package split is unchanged: SQL stays in `mycelium_ext/adapters/sql/` and
+`mycelium` core is untouched.
+
+- R5 `288c811`: `UPDATE ... FROM` and `DELETE ... USING`, including qualified
+  source rows and alias-aware collection reads. Tests:
+  `tests/test_sql_update_from.py`.
+- R6 `1de0bd0`: `EXTRACT(field FROM value)` and `DATE_PART('field', value)` on
+  PostgreSQL and MySQL, with literal `DEFAULT` handling. Tests:
+  `tests/test_sql_extract.py`.
+- R7 `a6f3b65`: PostgreSQL/MySQL JSON operators `->`, `->>`, `@>`, `<@`, `#>`,
+  `#>>`, `?`, `?&`, and `?|`; plain-key arrows and JSON-path arrays; bounded
+  containment recursion. Tests: `tests/test_sql_json_operators.py`.
+- R8 `16aca8a`: cross-dialect string and encoding functions. PostgreSQL:
+  `format`, `split_part`, `regexp_replace`, `translate`, `initcap`, `md5`,
+  `to_hex`, `encode`, `decode`, `quote_ident`, `quote_literal`. MySQL:
+  `format`, `printf`, `regexp_replace`, `md5`, `sha1`, `sha2`, `hex`,
+  `unhex`, `to_base64`, `from_base64`, `quote`, `locate`, `field`, `elt`.
+  SQLite: `printf`, `format`, `unicode`, `char`, `hex`, `unhex`, `quote`,
+  `zeroblob`, `iif`, `likely`, `unlikely`. Tests:
+  `tests/test_sql_string_functions.py`.
+- R9 `32576d0`: `CROSS|INNER|LEFT JOIN LATERAL (SELECT ...) alias` on
+  PostgreSQL and MySQL, evaluated once per left row with outer-row column
+  resolution; SQLite rejects it. Tests: `tests/test_sql_lateral.py`.
+- R10 `3ac1a74`: bounded hostile input. SQL text 4,000,000 characters; string
+  and blob results 1,000,000; regex pattern 4,096 and input 1,000,000; JSON
+  containment depth 100; JSON path 256 components and 4,096 characters.
+  Tests: `tests/test_sql_limits.py`.
+
+Evidence: focused SQL suite 444 passed, 1 skipped; full Python suite 1525
+passed, 1 skipped. `docs/SQL.md` lists the new operators, LATERAL support,
+functions, and limits. No PRs were open; the six commits are local on `staging`
+and were not pushed from this recovered workspace.
+
+Next: run the PostgreSQL/MySQL wire receipts and the three SQL corpora on the
+final commit, then decide whether LATERAL should be extended to table
+functions. Issue #119 (T42/T52) remains open; do not invent voters.
