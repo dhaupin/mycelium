@@ -47,6 +47,19 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **SQL dialect compatibility rounds R5-R10 (T237).** `UPDATE ... FROM` and
+  `DELETE ... USING`; PostgreSQL/MySQL `EXTRACT` and `DATE_PART`; JSON
+  operators `->`, `->>`, `@>`, `<@`, `#>`, `#>>`, `?`, `?&`, and `?|`;
+  cross-dialect string and encoding functions (`split_part`,
+  `regexp_replace`, `initcap`, `translate`, `md5`, `sha1`, `sha2`, `hex`,
+  `unhex`, base64 helpers, `quote`, `locate`, `field`, `elt`, `printf`,
+  `format`, `unicode`, `char`, `zeroblob`, `iif`); and PostgreSQL/MySQL
+  `LATERAL` derived tables evaluated per left row. Hostile input is bounded:
+  4,000,000-character SQL, 1,000,000-unit string/blob results, 4,096-character
+  regex patterns, 100-level JSON containment, and 256-component JSON paths.
+  Tests: `tests/test_sql_update_from.py`, `tests/test_sql_extract.py`,
+  `tests/test_sql_json_operators.py`, `tests/test_sql_string_functions.py`,
+  `tests/test_sql_lateral.py`, `tests/test_sql_limits.py`.
 - **SQL scalar and MySQL collation parity (T232).** PostgreSQL, MySQL, and
   SQLite now share the common scalar set (`abs`, `ceil`, `floor`, `round`,
   `sqrt`, `power`, `mod`, `sign`, `substr`, `trim`, `replace`, `concat`,
