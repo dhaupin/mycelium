@@ -81,6 +81,7 @@ def test_mysql_corpus_is_valid_and_covers_the_gate():
         "error-unknown-column",
         "json-table-basic",
         "json-table-nested",
+        "group-concat",
     } <= ids
 
 
@@ -88,7 +89,7 @@ def test_mysql_corpus_passes_against_the_engine():
     receipt = run_corpus(CORPUS_PATHS["mysql"], write=False)
     assert receipt["dialect"] == "mysql"
     assert receipt["cases"]["failed"] == 0
-    assert receipt["cases"]["passed"] == receipt["cases"]["total"] == 87
+    assert receipt["cases"]["passed"] == receipt["cases"]["total"] == 88
     assert len(receipt["corpus_sha256"]) == 64
 
 

@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 55,
-    "total": 55
+    "passed": 56,
+    "total": 56
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "f23d4b759b945099f490622aed754df436035dd9bc4a1d7f3430a70fb04ded8f",
+  "corpus_sha256": "535c885abf1c49b7b5d775c8ca1e60f4e86babcafa3f722197ae453a38393255",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-16T20:55:08+00:00",
+  "generated_at": "2026-12-17T06:34:51+00:00",
   "results": [
     {
       "id": "select-basic",
@@ -1094,7 +1094,7 @@
         {
           "ok": true,
           "rows": 0,
-          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-dot94i9v/attach-database.tenants.npz' AS tenants",
+          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-scdlf5yd/attach-database.tenants.npz' AS tenants",
           "tag": "ATTACH"
         },
         {
@@ -1318,6 +1318,24 @@
           "rows": 5,
           "sql": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM t WHERE n < 5) SELECT n FROM t ORDER BY n",
           "tag": "SELECT 5"
+        }
+      ]
+    },
+    {
+      "id": "group-concat",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT group_concat(tag) AS tags FROM documents",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT tenant, group_concat(title, '|') AS titles FROM documents GROUP BY tenant ORDER BY tenant",
+          "tag": "SELECT 2"
         }
       ]
     }

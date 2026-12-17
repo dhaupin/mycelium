@@ -54,17 +54,18 @@
     "completion-insert-select",
     "completion-view",
     "completion-set-ops",
-    "completion-recursive-cte"
+    "completion-recursive-cte",
+    "group-concat"
   ],
   "cases": {
-    "steps": 161,
-    "total": 55
+    "steps": 163,
+    "total": 56
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "f23d4b759b945099f490622aed754df436035dd9bc4a1d7f3430a70fb04ded8f",
+  "corpus_sha256": "535c885abf1c49b7b5d775c8ca1e60f4e86babcafa3f722197ae453a38393255",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-16T21:05:14+00:00",
+  "generated_at": "2026-12-17T06:36:24+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [

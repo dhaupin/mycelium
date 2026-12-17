@@ -111,7 +111,7 @@ from .parser import (
     parse,
 )
 
-AGGREGATES = {"count", "sum", "avg", "min", "max"}
+AGGREGATES = {"count", "sum", "avg", "min", "max", "group_concat", "string_agg"}
 _WINDOW_PREFIX = "\x00window:"
 TABLE_SEPARATOR = "\x1f"
 COMPOSITE_KEY_PREFIX = "\x1e"
@@ -6937,7 +6937,11 @@ class Engine:
                                 self._eval(function.filter, candidate, params)
                             )
                         ]
-                    if function.args and isinstance(function.args[0], Star):
+                    if name in ("group_concat", "string_agg"):
+                        value = self._string_aggregate(
+                            function, name, params, {}, frame
+                        )
+                    elif function.args and isinstance(function.args[0], Star):
                         if name != "count":
                             raise SQLError(f"{name}(*) is not valid", "42883")
                         value = len(frame)
@@ -7626,12 +7630,65 @@ class Engine:
         except TypeError:
             raise SQLError(f"cannot compare values for {name}", "42883") from None
 
+    def _string_aggregate(self, expression, name, params, aliases, group_rows):
+        if name == "group_concat":
+            if self.dialect.name not in ("mysql", "sqlite"):
+                raise SQLError("function does not exist: group_concat", "42883")
+            if len(expression.args) not in (1, 2):
+                raise SQLError("group_concat takes one or two arguments", "42883")
+            if len(expression.args) == 2 and self.dialect.name != "sqlite":
+                raise SQLError("group_concat takes one argument", "42883")
+            argument = expression.args[0]
+            separator_expression = expression.separator
+            if len(expression.args) == 2:
+                separator_expression = expression.args[1]
+        else:
+            if self.dialect.name != "postgres":
+                raise SQLError("function does not exist: string_agg", "42883")
+            if len(expression.args) != 2:
+                raise SQLError("string_agg takes two arguments", "42883")
+            argument, separator_expression = expression.args
+
+        if _is_aggregate(argument):
+            raise SQLError("aggregate functions cannot be nested", "42803")
+        values = []
+        separator = None
+        for row in group_rows:
+            value = self._eval(argument, row, params, aliases, group_rows)
+            if value is None:
+                continue
+            values.append(_unwrap_value(value))
+            if separator_expression is not None and separator is None:
+                separator = self._eval(
+                    separator_expression, row, params, aliases, group_rows
+                )
+        if expression.distinct:
+            values = self._unique_values(values)
+        if not values:
+            return None
+        if separator_expression is None:
+            separator = ","
+        elif separator is None:
+            separator = self._eval(
+                separator_expression, group_rows[0], params, aliases, group_rows
+            )
+        separator = _unwrap_value(separator)
+        if separator is None:
+            return None
+        text = str(separator).join(str(value) for value in values)
+        if len(text) > _MAX_TEXT_RESULT:
+            raise SQLError("string aggregate result is too large", "54000")
+        return text
+
     def _aggregate(self, expression: Function, name: str, params, aliases, group_rows):
         if group_rows is None:
             raise SQLError(
                 f"aggregate function {name} used outside an aggregate query", "42803"
             )
-        if len(expression.args) != 1:
+        if len(expression.args) != 1 and name not in (
+            "group_concat",
+            "string_agg",
+        ):
             raise SQLError(f"{name} takes exactly one argument", "42883")
         if expression.filter is not None:
             group_rows = [
@@ -7641,6 +7698,10 @@ class Engine:
                     self._eval(expression.filter, row, params, aliases)
                 )
             ]
+        if name in ("group_concat", "string_agg"):
+            return self._string_aggregate(
+                expression, name, params, aliases, group_rows
+            )
         argument = expression.args[0]
         if isinstance(argument, Star):
             if name != "count" or expression.distinct:

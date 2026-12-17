@@ -433,6 +433,7 @@ class Function:
     args: tuple
     distinct: bool = False
     filter: object | None = None
+    separator: object | None = None
 
 
 @dataclass(frozen=True)
@@ -2666,7 +2667,21 @@ class Parser:
                         args.append(self.parse_expression())
                         if not self.match("PUNCT", ","):
                             break
+                    separator = None
+                    if (
+                        name.lower() == "group_concat"
+                        and self.peek().kind == "IDENT"
+                        and self.peek().value.upper() == "SEPARATOR"
+                    ):
+                        self.advance()
+                        if self.dialect.name != "mysql":
+                            raise SQLSyntaxError(
+                                "SEPARATOR is only supported by the mysql dialect"
+                            )
+                        separator = self.parse_expression()
                     self.expect("PUNCT", ")")
+                else:
+                    separator = None
                 filter_expression = None
                 if self.match_keyword("FILTER"):
                     if not self.adapter.supports_aggregate_filter():
@@ -2677,7 +2692,9 @@ class Parser:
                     self.expect_keyword("WHERE")
                     filter_expression = self.parse_expression()
                     self.expect("PUNCT", ")")
-                function = Function(name, tuple(args), distinct, filter_expression)
+                function = Function(
+                    name, tuple(args), distinct, filter_expression, separator
+                )
                 if self.match_keyword("OVER"):
                     if not self.adapter.supports_window():
                         raise SQLSyntaxError(
