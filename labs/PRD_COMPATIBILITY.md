@@ -4,10 +4,11 @@
 **Status:** active; C0-C9 are done for the documented subset. PostgreSQL
 `pgwire`, the MySQL grammar adapter and wire door, prepared statements, the
 field-list/metadata surface, the SQLite/D1 lane, the T230 shared grammar/DDL
-surface, and the T231 executor tuning pass are shipped. The PostgREST-style
+surface, the T231 executor tuning pass, T232 scalar/collation parity, and the
+T233 SQL edge pass are shipped. The PostgREST-style
 HTTP read slice is shipped as stage 2; Supabase platform parity remains
 deferred.
-**Updated:** 2026-12-16
+**Updated:** 2026-12-17
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
 [PRD_SQLITE.md](PRD_SQLITE.md), [PRD_INDEX.md](PRD_INDEX.md),
@@ -30,7 +31,9 @@ deferred.
   T231 keeps that surface and tunes the shared executor with cached key order,
   payload-built scan rows, hash-bucket equi-joins and join counts, faster
   aggregate paths, equality pushdown, and qualified-column resolution across
-  joins and CTEs; duplicate bare columns raise `42702`.
+  joins and CTEs; duplicate bare columns raise `42702`. T232 aligns shared
+  scalar functions and MySQL collation/null ordering; T233 closes SQL edge and
+  scan-cost gaps.
   The committed corpora are `sql/corpus/postgres/corpus.json`
   (87 cases), `sql/corpus/mysql/corpus.json` (85 cases), and
   `sql/corpus/sqlite/corpus.json` (55 cases); the MySQL wire receipts are
@@ -49,7 +52,7 @@ deferred.
   writes, use prepared statements and metadata probes, receive MySQL error
   numbers, and pass both wire receipts; the MySQL grammar corpus, the
   PostgreSQL client lane, and the SQLite corpus still pass. C8 evidence:
-  PostgreSQL 87/87, MySQL 85/85, SQLite 55/55; the SQLite plan now carries 0
+  PostgreSQL 87/87, MySQL 87/87, SQLite 55/55; the SQLite plan now carries 0
   planned features, 21 implemented features, and 5 non-goals.
 - **Blocked by:** nothing. SQLite is an active lane: SQ7 (atomic D1 batches),
   SQ8 (views), SQ9 (triggers), SQ10 (`sql.embedded`), SQ11 (`ATTACH
@@ -185,7 +188,7 @@ SQLSTATE parity; those are separate gates.
 
 AWS is a family of SQL surfaces, not one dialect. The first AWS door should be
 **PostgreSQL**, because RDS/Aurora PostgreSQL is the default managed SQL target
-and `pgwire` unlocks existing clients and tools.
+and `pgwire` lets existing clients and tools connect.
 
 Recommended order:
 
@@ -393,7 +396,7 @@ compatibility. Wire protocol is a separate project:
   mapping;
 - both create a large compatibility surface.
 
-For AWS, PostgreSQL `pgwire` is the highest-leverage first wire target. Redshift,
+For AWS, PostgreSQL `pgwire` is the first wire target. Redshift,
 Athena, and Spark SQL need separate adapters; do not pretend one wire protocol
 covers them.
 

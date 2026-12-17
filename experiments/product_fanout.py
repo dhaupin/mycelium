@@ -8,7 +8,8 @@ N shards decoded at a time and is the path for full-vector 10M sets.
 
 The shard directory is the ``mycelium-shard-manifest@1`` output from
 ``experiments.stream_scale``. Queries and exact truth come from the same corpus
-arguments as the builder.
+arguments as the builder. With ``--index-only`` the runner opens graph shards
+with ``load_vectors=False`` for search-only fanout.
 """
 
 from __future__ import annotations
@@ -260,8 +261,12 @@ def _workers(value: str) -> list[int]:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", required=True, help="shard directory")
-    parser.add_argument("--corpus", default="synthetic")
-    parser.add_argument("--data-dir", default="")
+    parser.add_argument(
+        "--corpus",
+        default="synthetic",
+        help="synthetic (default) or an HDF5 corpus name with --data-dir",
+    )
+    parser.add_argument("--data-dir", default="", help="HDF5 corpus path")
     parser.add_argument("--count", type=int, default=20000)
     parser.add_argument("--dim", type=int, default=64)
     parser.add_argument("--queries", type=int, default=100)
@@ -269,15 +274,46 @@ def main(argv=None) -> int:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--batch", type=int, default=5000)
     parser.add_argument("--exact-chunk", type=int, default=50000)
-    parser.add_argument("--workers", type=_workers, default=[1, 2, 4, 8])
-    parser.add_argument("--ef-search", type=int, default=128)
-    parser.add_argument("--nprobe", type=int)
-    parser.add_argument("--index-only", action="store_true")
-    parser.add_argument("--resident-shards", type=int)
-    parser.add_argument("--no-verify-checksums", action="store_true")
-    parser.add_argument("--warmup", action="store_true")
-    parser.add_argument("--max-rss-mb", type=float, default=0)
-    parser.add_argument("--out", default="")
+    parser.add_argument(
+        "--workers",
+        type=_workers,
+        default=[1, 2, 4, 8],
+        help="comma-separated search_workers values (default: 1,2,4,8)",
+    )
+    parser.add_argument(
+        "--ef-search",
+        type=int,
+        default=128,
+        help="graph ef_search value (default: 128)",
+    )
+    parser.add_argument(
+        "--nprobe", type=int, help="IVF probe count for ivf and e8ivf shards"
+    )
+    parser.add_argument(
+        "--index-only",
+        action="store_true",
+        help="load graph shards with load_vectors=False; search only",
+    )
+    parser.add_argument(
+        "--resident-shards",
+        type=int,
+        help="use ShardedSearch and keep this many shards decoded",
+    )
+    parser.add_argument(
+        "--no-verify-checksums",
+        action="store_true",
+        help="skip per-shard SHA-256 checks in bounded search",
+    )
+    parser.add_argument(
+        "--warmup", action="store_true", help="run one warmup query per worker count"
+    )
+    parser.add_argument(
+        "--max-rss-mb",
+        type=float,
+        default=0,
+        help="abort if RSS after load exceeds this MB budget",
+    )
+    parser.add_argument("--out", default="", help="write the receipt JSON to this path")
     args = parser.parse_args(argv)
     receipt = run(args)
     text = json.dumps(receipt, indent=2) + "\n"

@@ -53,7 +53,8 @@ hits = search_vector_shards(spec, shards, query, k=10, nprobe=2)
 `search_vector_shards()` asks each routed shard for its top `k`, merges by
 `(distance, key)`, and returns `VectorShardMatch(key, distance, payload, shard)`.
 `search_workers=N` searches up to N routed shards at once; the merge and tie
-order are unchanged.
+order are unchanged. The default is 1.
+
 `nprobe=None` probes every shard for an exact fanout. A smaller `nprobe` reduces
 work and can reduce recall; the caller chooses the trade-off. The function does
 not claim recall it did not measure.

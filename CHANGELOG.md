@@ -47,6 +47,37 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **MySQL `JSON_TABLE` (T239).** `JSON_TABLE(expr, path COLUMNS (...))` is
+  available in the MySQL dialect with typed `PATH` columns, `FOR ORDINALITY`,
+  `EXISTS PATH`, recursive `NESTED [PATH] ... COLUMNS`, and `NULL`/`ERROR`/
+  `DEFAULT` actions for `ON EMPTY` and `ON ERROR`. JSON paths support `$`,
+  `$.key`, `$[n]`, `$[*]`, and combinations such as `$.items[*]`. A
+  `JSON_TABLE` joined to a table is implicitly lateral and can read left-row
+  columns, including with `LEFT JOIN` null extension. PostgreSQL and SQLite
+  reject `JSON_TABLE`; results are capped at 1,000,000 rows. Tests:
+  `tests/test_mysql_json_table.py`; MySQL corpus 87/87, including
+  `json-table-basic` and `json-table-nested`.
+- **PostgreSQL table functions and LATERAL table-function joins (T238).**
+  `generate_series`, `unnest`, `json[b]_array_elements[_text]`,
+  `jsonb_each[_text]`, `jsonb_object_keys`, and `regexp_split_to_table` now
+  work in `FROM`, including `WITH ORDINALITY` and column aliases. A table
+  function can follow `LATERAL` and read left-row columns, so
+  `CROSS JOIN LATERAL jsonb_array_elements_text(a.tags) AS x(value)` returns
+  one row per array element. Table functions are PostgreSQL-only and are
+  capped at 1,000,000 rows. Tests: `tests/test_sql_table_functions.py`.
+- **SQL dialect compatibility rounds R5-R10 (T237).** `UPDATE ... FROM` and
+  `DELETE ... USING`; PostgreSQL/MySQL `EXTRACT` and `DATE_PART`; JSON
+  operators `->`, `->>`, `@>`, `<@`, `#>`, `#>>`, `?`, `?&`, and `?|`;
+  cross-dialect string and encoding functions (`split_part`,
+  `regexp_replace`, `initcap`, `translate`, `md5`, `sha1`, `sha2`, `hex`,
+  `unhex`, base64 helpers, `quote`, `locate`, `field`, `elt`, `printf`,
+  `format`, `unicode`, `char`, `zeroblob`, `iif`); and PostgreSQL/MySQL
+  `LATERAL` derived tables evaluated per left row. Hostile input is bounded:
+  4,000,000-character SQL, 1,000,000-unit string/blob results, 4,096-character
+  regex patterns, 100-level JSON containment, and 256-component JSON paths.
+  Tests: `tests/test_sql_update_from.py`, `tests/test_sql_extract.py`,
+  `tests/test_sql_json_operators.py`, `tests/test_sql_string_functions.py`,
+  `tests/test_sql_lateral.py`, `tests/test_sql_limits.py`.
 - **SQL scalar and MySQL collation parity (T232).** PostgreSQL, MySQL, and
   SQLite now share the common scalar set (`abs`, `ceil`, `floor`, `round`,
   `sqrt`, `power`, `mod`, `sign`, `substr`, `trim`, `replace`, `concat`,
@@ -87,7 +118,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   564 QPS, 3.89 GB RSS, 3.95 GB index, and a 1,969 s build. The M=16 quality
   profile remains recall 0.998 at 5.37 ms / 187 QPS. Report:
   `labs/reports/T229_GRAPH_PROFILES.md`.
-- **Independent vector-shard index probes (T233).** `search_vector_shards()`
+- **Independent vector-shard index probes (T233 - Routing).** `search_vector_shards()`
   and `VectorShardedDB.search()` accept `index_nprobe`; routing `nprobe` and
   per-shard IVF probes are separate. A 32-shard true SIFT 1M receipt rejects
   vector routing as the next 10M build: `nlist=256` per 31k-vector shard caps
@@ -126,7 +157,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   four workers at 8.76 GB RSS. Receipts:
   `labs/data/product_fanout_sift1m_{vectors,index_only}.json` and
   `labs/data/product_fanout_sift10m_index_only.json`.
-- **Bounded product shard search (T237 - Performance).** `ShardedSearch`
+- **Bounded product shard search (T240 - Performance).** `ShardedSearch`
   keeps `resident_shards` decoded shards at a time and fans a query batch to
   each group, so a 10M full-vector set no longer needs every shard resident.
   On true SIFT 10M, 8 compact graph shards, 0.996 recall: `resident_shards=4`
@@ -137,7 +168,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   visibility, and key routing are checked on every group load. Receipts:
   `labs/data/product_fanout_sift10m_bounded_*.json` and
   `labs/data/product_fanout_sift10m_build.json`. Report:
-  `labs/reports/T237_BOUNDED_PRODUCT.md`.
+  `labs/reports/T240_BOUNDED_PRODUCT.md`.
 - **Chained 24-hour soak workflow (T227).** `.github/workflows/soak.yml`
   chains five explicit `soak-segment.yml` jobs for the S5 24-hour soak. Each
   segment runs `--segment-seconds 19800`, uploads `soak-state-N`, and the next

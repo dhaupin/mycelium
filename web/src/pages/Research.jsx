@@ -25,7 +25,7 @@ export default function Research() {
           <p className="eyebrow">Research</p>
           <h1>The geometry behind the store.</h1>
           <p className="lede">
-            mycelium started as a question about 4D geometry. Some of those experiments became a
+            Mycelium started as a question about 4D geometry. Some of those experiments became a
             codec; some stayed negative results. Both are part of the record.
           </p>
         </div>

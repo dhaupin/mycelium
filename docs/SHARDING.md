@@ -90,13 +90,17 @@ python -m experiments.product_fanout --root /tmp/product-sift1m \
 Add `--index-only` for the graph-index-only load. On true SIFT 1M, 8 compact
 graph shards, `M=12`, the product handle gives 1.000 recall and 3.70 ms p50 /
 279 QPS with one worker; four workers give 2.13 ms p50 / 477 QPS at 1.87 GB
-RSS. The index-only handle uses 0.95 GB RSS and gives 2.14 ms p50 / 474 QPS.
-On true SIFT 10M, 8 compact graph shards, the index-only handle gives 0.996
-recall, 4.99 ms p50 / 205 QPS with one worker and 2.68 ms p50 / 375 QPS with
-four workers at 8.76 GB RSS. A full-vector 10M product handle does not fit the
-15 GB test host because it decodes every shard.
+RSS. With four workers, the index-only handle uses 0.95 GB RSS and gives
+2.14 ms p50 / 474 QPS. On true SIFT 10M, 8 compact graph shards, the index-only
+handle gives 0.996 recall, 4.99 ms p50 / 205 QPS with one worker and 2.68 ms
+p50 / 375 QPS with four workers at 8.76 GB RSS. A full-vector 10M product
+handle does not fit the 15 GB test host because it decodes every shard.
 
-## Bounded product search (T237)
+`ShardedDB` loads every shard at open; `search_workers` parallelizes queries
+across the loaded shards. The bounded group residency in
+`experiments.stream_scale` is a separate harness path.
+
+## Bounded product search (T240)
 
 `ShardedDB` opens every shard at construction. For a large full-vector set,
 use `ShardedSearch` instead. It keeps only `resident_shards` decoded at once,

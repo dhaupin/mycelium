@@ -246,9 +246,10 @@ export default function Bench() {
           </div>
           <p className="sub">
             <strong>What this is.</strong> The browser codec/index path, not a full MyceliumDB
-            browser write mode. The 1M tier is gated by a 512 MiB estimate and fails closed with a
-            typed message instead of freezing the tab. Results are field observations, never
-            controlled scale evidence.
+            browser write mode. Every tier is checked against a 512 MiB memory estimate; an
+            over-budget estimate fails closed with <code>memory_budget_exceeded</code>, and a
+            browser allocation failure returns <code>allocation_failed</code> instead of freezing
+            the tab. Results are field observations, never controlled scale evidence.
           </p>
         </div>
       </section>

@@ -546,7 +546,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `docs/SQL.md`.
 - Current suite: CI runs the Python suite with and without the native wheel,
   Node tests, sidecar tests, native-wheel builds, and clean installs of the npm
-  tarball and Python wheel. SQL corpora: PostgreSQL 87/87, MySQL 85/85, SQLite
+  tarball and Python wheel. SQL corpora: PostgreSQL 87/87, MySQL 87/87, SQLite
   55/55; shared conformance 15/15.
 - C1: `experiments/community_store.py` writes 26 records to MyceliumDB and
   exports `labs/data/community/community.mycs` with a pointer and receipt.
@@ -927,12 +927,19 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   are normalized. HTTP rejects bad `Content-Length`, oversized bodies, limits
   above 1000, and unknown boolean query values. Negative corpus and seeded fuzz:
   `tests/test_format_hardening.py`; report: `labs/reports/T118_HARDENING.md`.
+- T239: MySQL `JSON_TABLE(expr, path COLUMNS (...))` with typed `PATH`
+  columns, `FOR ORDINALITY`, `EXISTS PATH`, recursive `NESTED [PATH] ...
+  COLUMNS`, and `NULL`/`ERROR`/`DEFAULT` actions for `ON EMPTY` and
+  `ON ERROR`. JSON paths support `$`, `$.key`, `$[n]`, `$[*]`, and
+  combinations such as `$.items[*]`. A joined `JSON_TABLE` is implicitly
+  lateral; PostgreSQL and SQLite reject it. Results cap at 1,000,000 rows.
+  MySQL corpus is 87/87. Tests: `tests/test_mysql_json_table.py`.
 - T230: SQL dialect completion. `INSERT ... SELECT` (CTEs, set ops, conflict
   clauses, `RETURNING`), `UNION`/`UNION ALL`/`INTERSECT`/`EXCEPT` with a final
   `ORDER BY`/`LIMIT`/`OFFSET`, `WITH RECURSIVE` (1,000 iterations / 100,000
   rows), and read-only views work in PostgreSQL, MySQL, and SQLite.
   `information_schema.tables` reports views as `VIEW`. Corpora: PostgreSQL
-  87/87, MySQL 85/85, SQLite 55/55. Tests: `tests/test_sql_insert_select.py`,
+  87/87, MySQL 87/87, SQLite 55/55. Tests: `tests/test_sql_insert_select.py`,
   `tests/test_sql_set_ops.py`, `tests/test_sql_recursive_cte.py`.
 - CI: `test.yml` groups push runs by commit and cancels superseded PR runs.
   A promotion pushes the same commit to `staging` and `main`; without the
@@ -1688,7 +1695,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   1,969 s build. M16 efC200 efS256 remains 0.998 at 5.37 ms / 187 QPS.
   M8 trades 0.020 recall for 1.48x p50 and 1.59x build; M12 trades 0.002 for
   1.18x p50 and 1.24x build. Report: `labs/reports/T229_GRAPH_PROFILES.md`.
-- T233: 32-shard vector routing is rejected as the next 10M build. True SIFT
+- T232/T233 SQL: shared scalar functions, MySQL collation and `LIKE` folding,
+  `CAST(... AS SIGNED|UNSIGNED)`, `substr`/`round`/`power` edge behavior,
+  PostgreSQL boolean/numeric rejection, a `LIKE` string-search fast path, and
+  skipping vector payload reads when no expression references the vector.
+  Shared conformance stays 15/15, corpora 87/87, 85/85, 55/55. Report:
+  `labs/reports/T233_SQL_EDGE_PERF.md`.
+- T233 - Routing: 32-shard vector routing is rejected as the next 10M build. True SIFT
   1M, 32 vector shards, `e8ivf`: `nlist=256` per 31k-vector shard caps recall
   at 0.830 even at route 32; `nlist=32` route 8/16 gives 0.961/0.967 at
   10.49/20.28 ms; `index_nprobe=16` route 16 gives 0.993 at 19.73 ms. The
@@ -1727,7 +1740,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   Receipts: `labs/data/product_fanout_sift1m_{vectors,index_only}.json` and
   `labs/data/product_fanout_sift10m_index_only.json`. Report:
   `labs/reports/T236_PRODUCT_FANOUT.md`.
-- T237 - Performance: `ShardedSearch` is the read-only bounded product handle.
+- T240 - Performance: `ShardedSearch` is the read-only bounded product handle.
   It keeps `resident_shards` shards decoded, fans a query batch to each group,
   merges by `(distance, key)`, and verifies checksum, count, dimension, codec,
   lane visibility, and key routing on load. True SIFT 10M, 8 compact graph
@@ -1738,7 +1751,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   The all-loaded full-vector handle still does not fit 15 GB. Receipts:
   `labs/data/product_fanout_sift10m_bounded_*.json` and
   `labs/data/product_fanout_sift10m_build.json`. Report:
-  `labs/reports/T237_BOUNDED_PRODUCT.md`. Tests:
+  `labs/reports/T240_BOUNDED_PRODUCT.md`. Tests:
   `tests/test_sharded_search.py`, `tests/test_product_fanout.py`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /

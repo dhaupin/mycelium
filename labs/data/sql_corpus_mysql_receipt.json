@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 85,
-    "total": 85
+    "passed": 87,
+    "total": 87
   },
   "corpus": "sql/corpus/mysql/corpus.json",
-  "corpus_sha256": "a3e878b79066e9e6caa39a70cb2d65bf2a2b138c923e32c2a600e51d3a8a51b7",
+  "corpus_sha256": "5d9a487f743940aeeaf7cf8ab4494ca93fdee6afb06c37dfb928c71174be979a",
   "dialect": "mysql",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-16T22:40:00+00:00",
+  "generated_at": "2026-12-17T02:08:56+00:00",
   "results": [
     {
       "id": "select-backticks",
@@ -1348,6 +1348,30 @@
           "rows": 5,
           "sql": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM t WHERE n < 5) SELECT n FROM t ORDER BY n",
           "tag": "SELECT 5"
+        }
+      ]
+    },
+    {
+      "id": "json-table-basic",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT jt.ord, jt.title FROM JSON_TABLE('[{\"title\":\"alpha\"},{\"title\":\"beta\"}]', '$[*]' COLUMNS (ord FOR ORDINALITY, title VARCHAR(20) PATH '$.title')) AS jt ORDER BY jt.ord",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "json-table-nested",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT jt.title, jt.tag FROM JSON_TABLE('[{\"title\":\"alpha\",\"tags\":[\"x\",\"y\"]},{\"title\":\"beta\",\"tags\":[]}]', '$[*]' COLUMNS (title VARCHAR(20) PATH '$.title', NESTED PATH '$.tags[*]' COLUMNS (tag VARCHAR(10) PATH '$'))) AS jt ORDER BY jt.title, jt.tag",
+          "tag": "SELECT 3"
         }
       ]
     }

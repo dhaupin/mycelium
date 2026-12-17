@@ -112,7 +112,13 @@ send the same JSON text through `$1`.
   `rtrim`, `replace`, `concat`, `concat_ws`, `length`, `octet_length`,
   `lower`, and `upper`. PostgreSQL and MySQL add `char_length`,
   `greatest`/`least`, and `strpos` (PostgreSQL) or `instr` (MySQL); MySQL
-  also adds `if`. `length` counts bytes on MySQL and characters on PostgreSQL
+  also adds `if`. PostgreSQL adds `format`, `split_part`, `regexp_replace`,
+  `translate`, `initcap`, `md5`, `to_hex`, `encode`, `decode`,
+  `quote_ident`, and `quote_literal`; MySQL adds `format`, `printf`,
+  `regexp_replace`, `md5`, `sha1`, `sha2`, `hex`, `unhex`, `to_base64`,
+  `from_base64`, `quote`, `locate`, `field`, and `elt`; SQLite adds `printf`,
+  `format`, `unicode`, `char`, `hex`, `unhex`, `quote`, `zeroblob`, `iif`,
+  `likely`, and `unlikely`. `length` counts bytes on MySQL and characters on PostgreSQL
   and SQLite; `concat` ignores nulls except on MySQL, where a null argument
   yields null. `||` concatenates text on PostgreSQL and SQLite and is logical
   `OR` on MySQL. `IS [NOT] DISTINCT FROM` is available on PostgreSQL and
@@ -168,9 +174,11 @@ send the same JSON text through `$1`.
 - MySQL `INSERT ... ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, and
   `INSERT IGNORE`; SQLite also accepts `INSERT OR REPLACE` and
   `INSERT OR IGNORE`.
-- `UPDATE table SET column = expression [, ...] [WHERE ...]`; primary-key
-  updates are rejected, vector and payload columns are allowed.
-- `DELETE FROM table [WHERE ...]`; no `WHERE` deletes every row.
+- `UPDATE table SET column = expression [, ...] [FROM source [, ...]] [WHERE ...]`
+  and `DELETE FROM table [USING source [, ...]] [WHERE ...]`; primary-key
+  updates are rejected, vector and payload columns are allowed. A source row
+  can supply assignment values or filter the target. No `WHERE` on `DELETE`
+  deletes every row.
 - `CREATE TABLE [IF NOT EXISTS]`, `DROP TABLE [IF EXISTS]`,
   `CREATE INDEX [IF NOT EXISTS]`, `DROP INDEX [IF EXISTS] [ON table]`,
   `ALTER TABLE ... ADD COLUMN`, `ALTER TABLE ... DROP [COLUMN] [IF EXISTS]`,
@@ -198,6 +206,30 @@ send the same JSON text through `$1`.
 - Window functions (`row_number`, `rank`, `dense_rank`, `first_value`,
   `last_value`, `nth_value`, `lag`, `lead`, and aggregate windows) and
   aggregate `FILTER (WHERE ...)` for all three dialects.
+- PostgreSQL `EXTRACT(field FROM value)` and `DATE_PART('field', value)`.
+- PostgreSQL and MySQL JSON operators `->`, `->>`, `@>`, `<@`, `#>`, `#>>`,
+  `?`, `?&`, and `?|` over JSON text values. `@>` and `<@` test containment;
+  `?` tests a top-level key or array string; `?&` and `?|` test all or any of
+  an array of keys. `#>` and `#>>` take a JSON path array.
+- PostgreSQL and MySQL `CROSS|INNER|LEFT JOIN LATERAL (SELECT ...) alias`.
+  The derived table is evaluated once per left row and can reference left-row
+  columns; SQLite rejects `LATERAL`.
+- PostgreSQL table functions `generate_series`, `unnest`,
+  `json[b]_array_elements[_text]`, `jsonb_each[_text]`, `jsonb_object_keys`,
+  and `regexp_split_to_table`, with optional `WITH ORDINALITY` and column
+  aliases such as `AS g(n)`. A table function can follow `LATERAL` and read
+  left-row columns, for example
+  `CROSS JOIN LATERAL jsonb_array_elements_text(a.tags) AS x(value)`.
+  `unnest` accepts a JSON array text; SQL array literals are not parsed yet.
+  Table functions are PostgreSQL-only and return at most 1,000,000 rows.
+- MySQL `JSON_TABLE(expr, path COLUMNS (...))` with typed `PATH` columns,
+  `FOR ORDINALITY`, `EXISTS PATH`, and recursive `NESTED [PATH] ... COLUMNS`.
+  Paths support `$`, `$.key`, `$[n]`, `$[*]`, and combinations such as
+  `$.items[*]`. `NULL`, `ERROR`, and `DEFAULT` actions are accepted for
+  `ON EMPTY` and `ON ERROR`. A `JSON_TABLE` joined to a table is implicitly
+  lateral, so `JOIN JSON_TABLE(t.doc, '$.tags[*]' COLUMNS (...))` can read
+  `t.doc`. MySQL only; PostgreSQL and SQLite reject it. Results are capped at
+  1,000,000 rows.
 - PostgreSQL `ILIKE` and `SELECT DISTINCT ON (...)`.
 - `RETURNING` on `INSERT`, `UPDATE`, and `DELETE`, including `*`,
   `table.*`, expressions, and aliases. The returned rows are the inserted,
@@ -206,7 +238,7 @@ send the same JSON text through `$1`.
   one `QUERY PLAN` JSON column. `ANALYZE` executes the query and adds row,
   latency, tag, and search-explain fields.
 
-Every other statement fails with a SQLSTATE error. `LATERAL`, `NATURAL` joins,
+Every other statement fails with a SQLSTATE error. `NATURAL` joins,
 multi-statement triggers, `INSTEAD OF` triggers, `UPDATE OF` triggers, and
 full-text search are not supported. Read-only views are available in all three
 dialects; single-statement triggers remain SQLite-only. Writes autocommit
@@ -216,7 +248,12 @@ A single-column equality or `USING` join key uses hash buckets; other join
 conditions, cross joins, and multi-column `USING` fall back to nested loops.
 Materialized joins run in memory. A materializing join whose estimated pair
 count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a selective
-`WHERE` or use a smaller relation. A simple inner equi-join `COUNT(*)` is
+`WHERE` or a smaller relation. Statement text is capped at 4,000,000
+characters; string and blob results at 1,000,000 units; regex patterns at
+4,096 characters and regex inputs at 1,000,000 characters; JSON containment
+depth at 100; and JSON paths at 256 components or 4,096 characters. These
+limits fail with SQLSTATE `54000` or `22023` instead of allocating without
+bound. A simple inner equi-join `COUNT(*)` is
 answered from hash buckets without materializing rows, and a limited query with
 pushable predicates can stop once it has enough rows. Tables in the primary
 database and attached SQLite schemas are writable. Attached writes are rejected inside a
@@ -550,7 +587,7 @@ test lane.
 
 ## Stage 2
 
-Stage 2 starts with a **PostgREST-style HTTP read slice**. `GET
+The stage-2 surface is a **PostgREST-style HTTP read slice**. `GET
 /rest/v1/{table}` runs over the same `Engine`, `Catalog`, and result types as
 the SQL lane, with `select`, `eq`/`neq`/`gt`/`gte`/`lt`/`lte`/`like`/`ilike`
 filters, `in.(...)`, `is.null|true|false`, `not.`, `order`, `limit` (at most

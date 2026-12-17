@@ -3,7 +3,7 @@
 Last updated: 2026-12-17
 Task labels use `T<id> - <lane>` when an ID is contended; the lane suffix is not
 part of the ID.
-Engine focus: T237 - Performance adds bounded product shard search for 10M full vectors.
+Engine focus: T240 - Performance adds bounded product shard search for 10M full vectors.
 Current SQL focus: T233 closes the PostgreSQL/MySQL/SQLite edge, stability, and
 scan-cost gaps found by the live differential probe. T232 closes the shared
 scalar-function gaps and the MySQL collation/null-ordering differences; T231
@@ -13,7 +13,7 @@ skip vector copies, hash-bucket join counts replace per-pair counting, and
 count/group/join aggregates plus simple equality pushdown avoid generic row
 evaluation. Qualified columns resolve across joins,
 duplicate bare columns raise `42702`, and CTE joins share the same resolution.
-All three corpora stay green (PostgreSQL 87/87, MySQL 85/85, SQLite 55/55),
+All three corpora stay green (PostgreSQL 87/87, MySQL 87/87, SQLite 55/55),
 and 15/15 shared cases pass on live PostgreSQL 17.12, MariaDB 11.8.9, and
 SQLite. On 50k rows at d8, a 25M-match join is ~182 ms and its count ~194 ms;
 aggregate is ~60 ms and ordered top-10 ~43 ms. T233 aligns MySQL PAD SPACE and
@@ -44,7 +44,7 @@ profile. T227 adds the chained GitHub-hosted 24-hour soak workflow; T228 is the
 real 24-hour gate run (`49800274737`). S3 now includes the true SIFT 10M probe
 (T211/T213/T216/T226); only a durable-host repeat is open. T229 measures
 M8/M12/M16 graph profiles on true SIFT 10M and documents the
-throughput/balanced/quality tradeoffs. T233 rejects 32-shard vector routing on
+throughput/balanced/quality tradeoffs. T233 - Routing rejects 32-shard vector routing on
 true SIFT 1M and separates routing probes from per-shard IVF probes. T234 adds
 bounded parallel shard fanout and cuts true SIFT 1M graph p50 from 3.67 ms to
 1.80 ms with four workers; true SIFT 10M runs at 0.996 recall, 2.86 ms p50, and
@@ -71,7 +71,7 @@ batches WAL `put_many`/`put_many_code` frame encoding (merged at `c01a060`,
 2M flat scan p50 from 100.36 ms to 39.23 ms and the 10M flat p50 from 506.03 ms
 to 192.77 ms; T208 fixes the streaming harness probe forwarding and records a
 10M Gaussian e8ivf Pareto; none touches SQL or dialect files.
-PostgreSQL 87/87, MySQL 85/85, and SQLite 55/55 corpus cases pass; the SQLite
+PostgreSQL 87/87, MySQL 87/87, and SQLite 55/55 corpus cases pass; the SQLite
 plan carries 0 planned features, 21 implemented, and 5 non-goals. D1 batches
 are atomic, views and triggers are supported, `sql.embedded` is the in-process
 connector, `ATTACH DATABASE` reads and writes another snapshot, durable
@@ -524,10 +524,10 @@ future hypha work must not reuse the branch name.
 | T228 | S5 24-hour soak gate run | in_progress | Run `49800274737` on `main`, dispatched 2026-12-16: five chained segments, `soak_seconds=86400`, `segment_seconds=19800`, `retain_cycles=100`, `max_rss_mb=12000` (loose guard; measured ~61 MB; the workflow default is now 512 MB). The final `soak-24h-receipt` artifact and `complete=true` are the gate evidence. Do not call S5 done before that receipt lands |
 | T229 | Graph efficiency profiles on SIFT 10M | done | True SIFT 10M, 8 compact shards, 100 queries. M8 efC128 efS256: recall 0.978, p50 3.63 ms, p99 5.01 ms, 276 QPS, batch 1.25 ms / 803 QPS, RSS 3.69 GB, index 3.76 GB, build 1,534 s. M12 efC160 efS256: recall 0.996, p50 4.53 ms, p99 6.24 ms, 223 QPS, batch 1.77 ms / 564 QPS, RSS 3.89 GB, index 3.95 GB, build 1,969 s. M16 remains 0.998 at 5.37 ms / 187 QPS. Report `labs/reports/T229_GRAPH_PROFILES.md`; receipts `labs/data/stream_sift10m_graph_m8*.json`, `..._m12*.json` |
 | T236 - Performance | Product `ShardedDB` fanout on true SIFT | done | `experiments/product_fanout.py` opens an existing shard directory through `ShardedDB` and measures `search_workers` directly. True SIFT 1M, 8 compact graph shards, M12: 1.000 recall, 3.70 ms p50 / 279 QPS at 1.87 GB RSS with one worker; 2.13 ms p50 / 477 QPS with four workers; index-only 2.14 ms p50 / 474 QPS at 0.95 GB RSS; true SIFT 10M index-only 0.996 recall, 4.99 ms p50 / 205 QPS with one worker and 2.68 ms p50 / 375 QPS with four workers at 8.76 GB RSS. Receipts `labs/data/product_fanout_sift1m_{vectors,index_only}.json` and `labs/data/product_fanout_sift10m_index_only.json`; report `labs/reports/T236_PRODUCT_FANOUT.md` |
-| T237 - Performance | Bounded product shard search | done | `ShardedSearch` keeps `resident_shards` shards decoded and fans a query batch to each group. True SIFT 10M, 8 compact graph shards, 0.996 recall: `resident_shards=4`, 4 workers, 2.17 ms p50 / 2.92 ms p95 / 446 QPS at 9.79 GB RSS; `resident_shards=3` 2.60 ms p50 / 385 QPS at 7.85 GB; `resident_shards=2` 2.87 ms p50 / 352 QPS at 5.93 GB. Index-only r4 5.20 GB / 448 QPS. Checksums and metadata are checked on every group load. Receipts `labs/data/product_fanout_sift10m_bounded_*.json` and `labs/data/product_fanout_sift10m_build.json`; report `labs/reports/T237_BOUNDED_PRODUCT.md` |
+| T240 - Performance | Bounded product shard search | done | `ShardedSearch` keeps `resident_shards` shards decoded and fans a query batch to each group. True SIFT 10M, 8 compact graph shards, 0.996 recall: `resident_shards=4`, 4 workers, 2.17 ms p50 / 2.92 ms p95 / 446 QPS at 9.79 GB RSS; `resident_shards=3` 2.60 ms p50 / 385 QPS at 7.85 GB; `resident_shards=2` 2.87 ms p50 / 352 QPS at 5.93 GB. Index-only r4 5.20 GB / 448 QPS. Checksums and metadata are checked on every group load. Receipts `labs/data/product_fanout_sift10m_bounded_*.json` and `labs/data/product_fanout_sift10m_build.json`; report `labs/reports/T240_BOUNDED_PRODUCT.md` |
 | T235 | Product shard fanout and index-only handles | done | `ShardedDB` and `VectorShardedDB` accept `search_workers` and read-only `load_vectors=False` for graph shards. Parallel and sequential search match on keys, distances, and shard ids; invalid worker counts fail closed. Docs `docs/SHARDING.md`, `docs/VECTOR_SHARDS.md`; tests `tests/test_sharding.py`, `tests/test_vector_shard.py` |
 | T234 | Bounded parallel shard fanout for graph search | done | `experiments/stream_scale.py --search-workers N` loads one group of N shards, warms, searches, releases, then loads the next group. True SIFT 1M, 8 compact graph shards, M12 efC160 efS256, 100 queries: sequential 3.67 ms p50 / 280.73 QPS; 2 workers 2.53 ms / 395.91 QPS; 4 workers 1.80 ms / 557.57 QPS at 1.03 GB RSS. True SIFT 10M: sequential 0.996 / 4.56 ms / 220.2 QPS / 3.79 GB; 2 workers 3.14 ms / 319.9 QPS / 5.75 GB; 4 workers 2.86 ms / 345.1 QPS / 9.66 GB. GC is paused during timed search and the RSS guard fails closed with `memory_budget`. `--graph-index-only` skips decoded vectors and fits all eight 10M shards: 2.48 ms / 388.43 QPS / 8.76 GB, or 1.69 ms / 593.03 QPS batch. Batch stays sequential at 1M: 1.24 ms / 809.66 QPS. Report `labs/reports/T234_PARALLEL_FANOUT.md`; receipts `labs/data/stream_sift1m_graph_m12_*.json`, `labs/data/stream_sift10m_graph_m12_search{1,2,4}.json` |
-| T233 | 32-shard vector routing on SIFT 1M | done | True SIFT 1M, 32 vector shards, `e8ivf`, 100 queries, exact subset truth. `nlist=256` per 31k-vector shard caps recall at 0.830 even at route 32; `nlist=32` route 8/16 reaches 0.961/0.967 at 10.49/20.28 ms; `index_nprobe=16` route 16 reaches 0.993 at 19.73 ms. The 1M graph control is 1.000 at 3.67 ms sequential / 1.80 ms bounded parallel. Rejected as the next 10M build; routing and per-shard IVF probes are now separate via `index_nprobe`. Report `labs/reports/T233_VECTOR_SHARD_ROUTING.md`; receipts `labs/data/vector_shard_sift1m_32*.json` |
+| T233 - Routing | 32-shard vector routing on SIFT 1M | done | True SIFT 1M, 32 vector shards, `e8ivf`, 100 queries, exact subset truth. `nlist=256` per 31k-vector shard caps recall at 0.830 even at route 32; `nlist=32` route 8/16 reaches 0.961/0.967 at 10.49/20.28 ms; `index_nprobe=16` route 16 reaches 0.993 at 19.73 ms. The 1M graph control is 1.000 at 3.67 ms sequential / 1.80 ms bounded parallel. Rejected as the next 10M build; routing and per-shard IVF probes are now separate via `index_nprobe`. Report `labs/reports/T233_VECTOR_SHARD_ROUTING.md`; receipts `labs/data/vector_shard_sift1m_32*.json` |
 | T232 | SQL scalar and MySQL collation parity | done | Shared scalar set across PostgreSQL, MySQL, and SQLite (math, string, `concat`/`concat_ws`, `greatest`/`least`, `strpos`/`instr`, `if`, `octet_length`, `substr` edge starts); MySQL case-insensitive string comparison, grouping, `DISTINCT`, set operations, joins, and ordering; MySQL NULL-first ascending / NULL-last descending and `NULLS FIRST`/`LAST` rejection; MySQL `AVG` over exact integers rounds to four decimals while approximate inputs stay float; MySQL text predicates fall back to adapter evaluation instead of the byte-ordered payload index. Shared conformance 15/15 each; corpora PostgreSQL 87/87, MySQL 85/85, SQLite 55/55. Tests `tests/test_sql_scalar_functions.py` (10), `tests/test_sql_dialects.py`, `tests/test_sql_conformance.py`; report `labs/reports/T232_DIALECT_PARITY.md` |
 | T230 | SQL dialect completion | done | `INSERT ... SELECT` (including CTE, set-op, conflict, and `RETURNING` paths), `UNION`/`UNION ALL`/`INTERSECT`/`EXCEPT` with final ordering, `WITH RECURSIVE` with a 1,000-iteration/100,000-row guard, and read-only views shared by PostgreSQL, MySQL, and SQLite. `information_schema.tables` reports views as `VIEW`. Corpora: PostgreSQL 87/87 (128 steps), MySQL 85/85 (134), SQLite 55/55 (161). Tests `tests/test_sql_insert_select.py` (20 passed, 1 skipped), `tests/test_sql_set_ops.py` (25), `tests/test_sql_recursive_cte.py` (21) |
 | T211 | True SIFT 10M probe | done | first 10M BigANN SIFT vectors (128D), 100 queries, exact L2 truth; 8 compact shards, e8ivf nlist 256. nprobe 32 0.988 @30.38 ms; 40 0.990 @35.33; 48 0.992 @42.36; flat 0.992 @260.94; 5.49 GB RSS under 6 GB. Report `labs/reports/T211_SIFT_10M.md`; PR #111, merged at `6aa8044` |
@@ -4410,3 +4410,148 @@ Receipts: `publish declare --check` PASS (the lane is exactly what the renderer 
   the four Lanes baselines were refreshed from the CI `eyes-candidates` capture
   and recorded as ledger `row-0005`; `npm run eyes:gate` passes with 24
   artifacts explained by 5 rows.
+
+## 2026-12-17 - Seventh docs, content, and fiction pass
+
+- Ran six parallel review lanes over the docs pages, React site copy and
+  metadata, labs PRDs and reports, root and governance docs, source docstrings
+  and CLI help, and the merged T233-T236 shard fanout work. Checked claims
+  against code, tests, workflows, and committed receipts.
+- Fixed T233-T236 accuracy in `docs/BENCHMARK.md`, `docs/GRAPH.md`,
+  `docs/SHARDING.md`, `docs/VECTOR_SHARDS.md`, and the T233/T234/T236 reports:
+  graph-only and read-only handle signatures, worker defaults, QPS and range
+  byte wording, route 24/32 rows, per-worker warmup, and receipt-backed build
+  times. Labeled the vector routing task `T233 - Routing` where IDs contend.
+- Aligned remaining numbers and gates: T229 index reduction is 8.6%; the T45
+  IVF comparison is 1.13 ms flat ADC and 4.6x at nprobe=4 in `docs/FINDINGS.md`
+  and `labs/LAWS.md`; browser copy and docs now say every tier uses the 512 MiB
+  estimate and the default 32D 1M tier estimates 355 MiB.
+- Refreshed web marketing and hobbyist/developer copy in Home, Hobbyist,
+  Developer, Bench, D4Store, and Research, plus the legacy `web_marketing.py`
+  body and site metadata. Updated PRDs, labs index, experiments, decisions, and
+  the B1 report for T233-T236; added missing docstrings and help for
+  `load_vectors=False`, `search_workers`, `index_nprobe`, and the experiment
+  flags. Updated root/human docs for T232-T236.
+- Checks: `scripts/check_docs.py` 251 files, 0 missing links, 0 drift;
+  `scripts/check_release.py` 0.3.0; `scripts/check_extensions.py` 3/5/1;
+  `scripts/generate_releases.py --check` matches; `npm run sync:check` PASS;
+  `npm run content` 32 gates ran, 8 skipped, with `FICTION SIGNATURES: PASS`
+  (441 files, 4 signatures); focused pytest 53 passed, 7 skipped; `npm run build`
+  27/27 pages with SEO audit 0 failures and poststruct clean; `npm run doctor`
+  0 failures; `npm run eyes:check` PASS 24 slots; `git diff --check` clean.
+
+## 2026-12-17 - T237 R5-R10: SQL dialect compatibility hardening
+
+Recovered the interrupted T237 session and completed six rounds on `staging`.
+The package split is unchanged: SQL stays in `mycelium_ext/adapters/sql/` and
+`mycelium` core is untouched.
+
+- R5 `288c811`: `UPDATE ... FROM` and `DELETE ... USING`, including qualified
+  source rows and alias-aware collection reads. Tests:
+  `tests/test_sql_update_from.py`.
+- R6 `1de0bd0`: `EXTRACT(field FROM value)` and `DATE_PART('field', value)` on
+  PostgreSQL and MySQL, with literal `DEFAULT` handling. Tests:
+  `tests/test_sql_extract.py`.
+- R7 `a6f3b65`: PostgreSQL/MySQL JSON operators `->`, `->>`, `@>`, `<@`, `#>`,
+  `#>>`, `?`, `?&`, and `?|`; plain-key arrows and JSON-path arrays; bounded
+  containment recursion. Tests: `tests/test_sql_json_operators.py`.
+- R8 `16aca8a`: cross-dialect string and encoding functions. PostgreSQL:
+  `format`, `split_part`, `regexp_replace`, `translate`, `initcap`, `md5`,
+  `to_hex`, `encode`, `decode`, `quote_ident`, `quote_literal`. MySQL:
+  `format`, `printf`, `regexp_replace`, `md5`, `sha1`, `sha2`, `hex`,
+  `unhex`, `to_base64`, `from_base64`, `quote`, `locate`, `field`, `elt`.
+  SQLite: `printf`, `format`, `unicode`, `char`, `hex`, `unhex`, `quote`,
+  `zeroblob`, `iif`, `likely`, `unlikely`. Tests:
+  `tests/test_sql_string_functions.py`.
+- R9 `32576d0`: `CROSS|INNER|LEFT JOIN LATERAL (SELECT ...) alias` on
+  PostgreSQL and MySQL, evaluated once per left row with outer-row column
+  resolution; SQLite rejects it. Tests: `tests/test_sql_lateral.py`.
+- R10 `3ac1a74`: bounded hostile input. SQL text 4,000,000 characters; string
+  and blob results 1,000,000; regex pattern 4,096 and input 1,000,000; JSON
+  containment depth 100; JSON path 256 components and 4,096 characters.
+  Tests: `tests/test_sql_limits.py`.
+
+Evidence: focused SQL suite 444 passed, 1 skipped; full Python suite 1525
+passed, 1 skipped; SQL corpora PostgreSQL 87/87, MySQL 85/85, SQLite 55/55,
+all with no failures. `docs/SQL.md` lists the new operators, LATERAL support,
+functions, and limits. No PRs were open; the six commits are local on `staging`
+and were not pushed from this recovered workspace.
+
+Next: run the PostgreSQL/MySQL wire receipts on the final commit, then decide
+whether LATERAL should be extended to table functions. Issue #119 (T42/T52)
+remains open; do not invent voters.
+
+## 2026-12-17 - T238: PostgreSQL LATERAL table functions
+
+Checked open PRs first: none. Ran the wire receipts on the T237 commit:
+MySQL wire 9/9, MySQL prepared 6/6, and the pgwire/pg8000 plus raw wire tests
+9 passed. The receipt files changed only their `generated_at` stamps, so they
+were not committed.
+
+Decision: LATERAL should extend to table functions, but only for PostgreSQL.
+MySQL uses `JSON_TABLE`, not LATERAL table functions, and SQLite has no LATERAL
+support. The implementation therefore adds a PostgreSQL-only
+`TableFunctionRef`; it does not claim cross-dialect parity.
+
+- Parser: `TableFunctionRef(name, args, alias, columns, ordinality, lateral)`
+  in `mycelium_ext/adapters/sql/parser.py`. `FROM generate_series(...)`,
+  `FROM unnest(...)`, and the JSON functions parse as table functions, with
+  `WITH ORDINALITY` and `AS alias(column, ...)`. MySQL and SQLite reject them
+  with a syntax error.
+- Executor: `_table_function_rows` in
+  `mycelium_ext/adapters/sql/executor.py`. Supports `generate_series`,
+  `unnest`, `json[b]_array_elements[_text]`, `jsonb_each[_text]`,
+  `jsonb_object_keys`, and `regexp_split_to_table`. Arguments are evaluated
+  with the left row in scope when the function is `LATERAL`; `CROSS`, `INNER`,
+  and `LEFT` lateral joins share the derived-table path. Results are capped at
+  1,000,000 rows and regex inputs reuse the T237 bounds.
+- Tests: `tests/test_sql_table_functions.py` covers series direction and
+  ordinality, unnest, JSON arrays/objects, correlated LATERAL expansion, LEFT
+  LATERAL null extension, error paths, and the PostgreSQL-only gate.
+
+Evidence: `tests/test_sql_table_functions.py` 6 passed; focused SQL suite 294
+passed, 1 skipped; full Python suite 1531 passed, 1 skipped. Docs:
+`docs/SQL.md`. Changelog and generated `web/src/data/releases.json`: T238
+entry.
+
+Next: consider `JSON_TABLE` as a separate MySQL task rather than bending
+LATERAL. Issue #119 (T42/T52) remains open; do not invent voters.
+
+## 2026-12-17 - T239: MySQL JSON_TABLE
+
+Checked PRs first: none open. Pushed the T237/T238 work to `origin/staging`
+(`1e6a6d9..43bea6e`) before starting.
+
+Decision: implement `JSON_TABLE` as a MySQL-specific table function, not as a
+LATERAL extension. MySQL uses `JSON_TABLE` where PostgreSQL uses set-returning
+functions; SQLite has neither. The parser therefore accepts it only in the
+MySQL dialect and reports a syntax error elsewhere.
+
+- Parser: `JsonTableRef`, `JsonTableColumn`, and `JsonTableNested` in
+  `mycelium_ext/adapters/sql/parser.py`. Supports `COLUMNS (...)`, typed
+  `PATH` columns, `FOR ORDINALITY`, `EXISTS PATH`, recursive
+  `NESTED [PATH] ... COLUMNS`, and `NULL`/`ERROR`/`DEFAULT` actions for
+  `ON EMPTY` and `ON ERROR`.
+- Executor: `_json_table_rows` and `_expand_json_table` in
+  `mycelium_ext/adapters/sql/executor.py`. JSON paths support `$`, `$.key`,
+  `$[n]`, `$[*]`, and combinations such as `$.items[*]`. A `JSON_TABLE` on the
+  right side of a join is treated as implicitly lateral, so it can read
+  left-row columns; `LEFT JOIN` null-extends an empty result. Results are
+  capped at 1,000,000 rows.
+- Tests: `tests/test_mysql_json_table.py` covers root arrays, wildcard paths,
+  `EXISTS`, nested paths and nested ordinality, empty/error actions, JSON
+  columns, star projection, correlated joins, dialect rejection, and invalid
+  paths.
+
+Evidence: focused SQL suite 302 passed, 1 skipped; full Python suite 1540
+passed, 1 skipped; MySQL corpus 87/87 after adding `json-table-basic` and
+`json-table-nested`. Docs: `docs/SQL.md`. Changelog and generated
+`web/src/data/releases.json`: T239 entry.
+
+PR #137 (docs refresh pass 7) was merged at `c49dccc` after merging `staging`
+into its branch, resolving the `labs/TASKS.md` append conflict, and rerunning
+the Windows job that failed once on a connection-reset flake.
+
+Next: run the PostgreSQL/MySQL wire receipts on the combined T238/T239 commit,
+then keep `JSON_TABLE` limited to the documented path and action subset.
+Issue #119 (T42/T52) remains open; do not invent voters.

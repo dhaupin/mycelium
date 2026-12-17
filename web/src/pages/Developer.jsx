@@ -118,8 +118,8 @@ python scripts/ops/audit.py solve --jobs 20`}</pre>
           <h2 className="section-title">What can change without rewriting bytes</h2>
           <div className="grid">
             <article className="card"><h3>Search policy</h3><p>Flat, adc, ivf, graph, or exact, with an optional reranked candidate budget. The search half is lane metadata today, not a runtime query plan; <code>MYCS3</code> stores the codec half.</p></article>
-            <article className="card"><h3>Filters and ranges</h3><p>Payload predicates and key ranges, with a payload index or scan plan that <code>--explain</code> shows.</p></article>
-            <article className="card"><h3>Shard fanout</h3><p>As long as the per-shard snapshots and manifest stay valid.</p></article>
+            <article className="card"><h3>Filters and ranges</h3><p>Payload predicates with a payload index or scan plan that <code>--explain</code> shows; key ranges and cursors in scan, count, and delete.</p></article>
+            <article className="card"><h3>Shard fanout</h3><p>Routed shards search in parallel with <code>search_workers</code>; the <code>(distance, key)</code> merge order stays deterministic.</p></article>
             <article className="card"><h3>Runtime</h3><p>Python and Node read the same portable file.</p></article>
           </div>
         </div>

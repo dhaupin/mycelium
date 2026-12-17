@@ -8,13 +8,14 @@ USING joins use hash buckets; other joins use nested loops. The write path
 covers INSERT ... SELECT, INSERT/UPDATE/DELETE with RETURNING and dialect
 upserts, DDL for tables, indexes, read-only views, and triggers,
 ALTER/TRUNCATE, transactions and savepoints, SQLite PRAGMA settings, and
-SQLite ATTACH/DETACH of another Mycelium snapshot. LATERAL is rejected with a
-clear error rather than approximated.
+SQLite ATTACH/DETACH of another Mycelium snapshot. LATERAL derived tables are
+evaluated once per left row; SQLite rejects them.
 """
 
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import math
 import numbers
@@ -22,6 +23,7 @@ import os
 import re
 import time
 from dataclasses import dataclass, fields, replace
+from datetime import date as _date, datetime as _datetime, timedelta as _timedelta, timezone as _timezone
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 from pathlib import Path
 
@@ -62,12 +64,14 @@ from .parser import (
     Binary,
     CaseExpr,
     Cast,
+    Collate,
     CTE,
     ColumnRef,
     CreateIndexStatement,
     CreateTableStatement,
     CreateTriggerStatement,
     CreateViewStatement,
+    DefaultValue,
     DeleteStatement,
     DetachStatement,
     DropIndexStatement,
@@ -79,6 +83,9 @@ from .parser import (
     Function,
     InsertStatement,
     Join,
+    JsonTableColumn,
+    JsonTableNested,
+    JsonTableRef,
     ListExpr,
     Literal,
     Param,
@@ -91,6 +98,7 @@ from .parser import (
     SubqueryExpr,
     parse,
     SubqueryRef,
+    TableFunctionRef,
     TableRef,
     TransactionStatement,
     TruncateStatement,
@@ -107,6 +115,27 @@ AGGREGATES = {"count", "sum", "avg", "min", "max"}
 _WINDOW_PREFIX = "\x00window:"
 TABLE_SEPARATOR = "\x1f"
 COMPOSITE_KEY_PREFIX = "\x1e"
+_MAX_TEXT_RESULT = 1_000_000
+_MAX_BLOB_RESULT = 1_000_000
+_MAX_REGEX_INPUT = 1_000_000
+_MAX_REGEX_PATTERN = 4_096
+_MAX_JSON_DEPTH = 100
+_MAX_JSON_PATH_COMPONENTS = 256
+_MAX_JSON_PATH_CHARS = 4_096
+MAX_TABLE_FUNCTION_ROWS = 1_000_000
+
+
+@dataclass(frozen=True)
+class _Collated:
+    value: object
+    key: object
+    like_key: object
+    case_insensitive: bool
+    collation: str
+
+
+def _unwrap_value(value):
+    return value.value if isinstance(value, _Collated) else value
 
 
 @dataclass(frozen=True)
@@ -254,6 +283,8 @@ def _oid_for_value(value) -> int:
 def _name_of(expression) -> str:
     if isinstance(expression, ColumnRef):
         return expression.name.split(".")[-1]
+    if isinstance(expression, Collate):
+        return _name_of(expression.expression)
     if isinstance(expression, Function):
         return expression.name.split(".")[-1]
     if isinstance(expression, Window):
@@ -271,6 +302,8 @@ def _is_aggregate(expression) -> bool:
             return True
         return any(_is_aggregate(argument) for argument in expression.args)
     if isinstance(expression, Cast):
+        return _is_aggregate(expression.expression)
+    if isinstance(expression, Collate):
         return _is_aggregate(expression.expression)
     if isinstance(expression, Binary):
         return _is_aggregate(expression.left) or _is_aggregate(expression.right)
@@ -301,6 +334,8 @@ def _iter_windows(expression):
     elif isinstance(expression, Unary):
         yield from _iter_windows(expression.operand)
     elif isinstance(expression, Cast):
+        yield from _iter_windows(expression.expression)
+    elif isinstance(expression, Collate):
         yield from _iter_windows(expression.expression)
     elif isinstance(expression, (ListExpr, TupleExpr)):
         for value in expression.values:
@@ -427,6 +462,8 @@ def _columns_outside_aggregate(expression) -> list[str]:
     if isinstance(expression, ColumnRef):
         return [expression.name]
     if isinstance(expression, Cast):
+        return _columns_outside_aggregate(expression.expression)
+    if isinstance(expression, Collate):
         return _columns_outside_aggregate(expression.expression)
     if isinstance(expression, Binary):
         return _columns_outside_aggregate(expression.left) + _columns_outside_aggregate(
@@ -791,8 +828,13 @@ def _json_load(value):
 def _json_extract(value, path):
     if path is None:
         return value
-    if not isinstance(path, str) or not path.startswith("$"):
+    if not isinstance(path, str):
         raise SQLError(f"invalid JSON path: {path!r}", "22023")
+    if len(path) > _MAX_JSON_PATH_CHARS:
+        raise SQLError("JSON path is too long", "54000")
+    if not path.startswith("$"):
+        key = int(path) if re.fullmatch(r"-?\d+", path) else path
+        return _json_path_lookup(value, [key])
     current = _json_load(value)
     if current is None:
         return None
@@ -845,6 +887,632 @@ def _json_text(value) -> str:
         return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     except RecursionError:
         raise SQLError("JSON value is too deeply nested", "22023") from None
+
+
+def _json_scalar_text(value):
+    if value is None:
+        return None
+    if isinstance(value, (dict, list)):
+        return _json_text(value)
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+def _json_path_keys(path):
+    if isinstance(path, (list, tuple)):
+        keys = list(path)
+        if len(keys) > _MAX_JSON_PATH_COMPONENTS:
+            raise SQLError("JSON path has too many components", "54000")
+        return keys
+    if not isinstance(path, str):
+        raise SQLError(f"invalid JSON path: {path!r}", "22023")
+    if len(path) > _MAX_JSON_PATH_CHARS:
+        raise SQLError("JSON path is too long", "54000")
+    if path.startswith("{"):
+        if not path.endswith("}"):
+            raise SQLError(f"invalid JSON path: {path!r}", "22023")
+        body = path[1:-1].strip()
+        if not body:
+            return []
+        keys = []
+        for item in body.split(","):
+            item = item.strip()
+            if len(item) >= 2 and item[0] == item[-1] == '"':
+                item = item[1:-1].replace('""', '"')
+            keys.append(int(item) if re.fullmatch(r"-?\d+", item) else item)
+        if len(keys) > _MAX_JSON_PATH_COMPONENTS:
+            raise SQLError("JSON path has too many components", "54000")
+        return keys
+    if path.startswith("["):
+        try:
+            value = json.loads(path)
+        except json.JSONDecodeError:
+            raise SQLError(f"invalid JSON path: {path!r}", "22023") from None
+        if not isinstance(value, list):
+            raise SQLError(f"invalid JSON path: {path!r}", "22023")
+        if len(value) > _MAX_JSON_PATH_COMPONENTS:
+            raise SQLError("JSON path has too many components", "54000")
+        return value
+    raise SQLError(f"invalid JSON path: {path!r}", "22023")
+
+
+def _json_path_lookup(value, keys):
+    if len(keys) > _MAX_JSON_PATH_COMPONENTS:
+        raise SQLError("JSON path has too many components", "54000")
+    current = _json_load(value)
+    for key in keys:
+        if isinstance(current, dict):
+            if str(key) not in current:
+                return None
+            current = current[str(key)]
+        elif isinstance(current, list):
+            try:
+                position = int(key)
+            except (TypeError, ValueError):
+                return None
+            if not -len(current) <= position < len(current):
+                return None
+            current = current[position]
+        else:
+            return None
+    return current
+
+
+def _json_value(value):
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except (json.JSONDecodeError, RecursionError):
+            return value
+    return value
+
+
+def _json_table_path(value, path: str) -> list:
+    if not isinstance(path, str) or not path.startswith("$"):
+        raise SQLError(f"invalid JSON path: {path!r}", "22023")
+    if len(path) > _MAX_JSON_PATH_CHARS:
+        raise SQLError("JSON path is too long", "54000")
+    if path.count(".") + path.count("[") > _MAX_JSON_PATH_COMPONENTS:
+        raise SQLError("JSON path has too many components", "54000")
+    if path == "$":
+        return [value]
+    matches = [_json_load(value)]
+    index = 1
+    while index < len(path):
+        marker = path[index]
+        if marker == ".":
+            index += 1
+            start = index
+            while index < len(path) and path[index] not in ".[":
+                index += 1
+            key = path[start:index]
+            if not key:
+                raise SQLError(f"invalid JSON path: {path!r}", "22023")
+            next_matches = []
+            for current in matches:
+                current = _json_load(current)
+                if isinstance(current, dict):
+                    if key == "*":
+                        next_matches.extend(current.values())
+                    elif key in current:
+                        next_matches.append(current[key])
+            matches = next_matches
+        elif marker == "[":
+            close = path.find("]", index + 1)
+            if close < 0:
+                raise SQLError(f"invalid JSON path: {path!r}", "22023")
+            token = path[index + 1 : close].strip()
+            if token == "*":
+                next_matches = []
+                for current in matches:
+                    current = _json_load(current)
+                    if isinstance(current, list):
+                        next_matches.extend(current)
+                    elif isinstance(current, dict):
+                        next_matches.extend(current.values())
+                matches = next_matches
+            else:
+                try:
+                    position = int(token)
+                except ValueError:
+                    raise SQLError(
+                        f"invalid JSON path: {path!r}", "22023"
+                    ) from None
+                next_matches = []
+                for current in matches:
+                    current = _json_load(current)
+                    if (
+                        isinstance(current, list)
+                        and -len(current) <= position < len(current)
+                    ):
+                        next_matches.append(current[position])
+                matches = next_matches
+            index = close + 1
+        else:
+            raise SQLError(f"invalid JSON path: {path!r}", "22023")
+    return matches
+
+
+def _json_table_base_type(data_type: str) -> str:
+    return data_type.lower().split("(", 1)[0].strip()
+
+
+def _json_table_coerce_type(data_type: str) -> str:
+    base = _json_table_base_type(data_type)
+    if base in {
+        "int",
+        "integer",
+        "bigint",
+        "smallint",
+        "tinyint",
+        "mediumint",
+        "year",
+    }:
+        return "bigint"
+    if base in {"decimal", "numeric"}:
+        return "numeric"
+    if base in {"float", "double", "real"}:
+        return "float"
+    if base in {"bool", "boolean"}:
+        return "boolean"
+    if base == "json":
+        return "json"
+    return "text"
+
+
+def _json_table_oid(column: JsonTableColumn) -> int:
+    if column.kind in ("ordinality", "exists"):
+        return OID_INT8
+    base = _json_table_base_type(column.data_type)
+    if base in {
+        "int",
+        "integer",
+        "bigint",
+        "smallint",
+        "tinyint",
+        "mediumint",
+        "year",
+    }:
+        return OID_INT8
+    if base in {"decimal", "numeric", "float", "double", "real"}:
+        return OID_FLOAT8
+    if base in {"bool", "boolean"}:
+        return OID_BOOL
+    if base == "json":
+        return OID_JSON
+    return OID_TEXT
+
+
+def _json_contains(left, right, depth: int = 0) -> bool:
+    if depth > _MAX_JSON_DEPTH:
+        raise SQLError("JSON value is too deeply nested", "22023")
+    left = _json_value(left)
+    right = _json_value(right)
+    if isinstance(left, dict) and isinstance(right, dict):
+        return all(
+            key in left and _json_contains(left[key], value, depth + 1)
+            for key, value in right.items()
+        )
+    if isinstance(left, list) and isinstance(right, list):
+        return all(
+            any(_json_contains(item, candidate, depth + 1) for item in left)
+            for candidate in right
+        )
+    if isinstance(left, (dict, list)) or isinstance(right, (dict, list)):
+        return False
+    return left == right
+
+
+def _json_exists(value, keys) -> bool:
+    value = _json_value(value)
+    if isinstance(value, dict):
+        return any(str(key) in value for key in keys)
+    if isinstance(value, list):
+        return any(item in value for item in keys if isinstance(item, str))
+    return False
+
+
+_SQLITE_DATE_FORMATS = (
+    "%Y-%m-%d %H:%M:%S.%f",
+    "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%d %H:%M",
+    "%Y-%m-%dT%H:%M:%S.%f",
+    "%Y-%m-%dT%H:%M:%S",
+    "%Y-%m-%d",
+    "%H:%M:%S",
+    "%H:%M",
+)
+
+
+def _now_utc() -> _datetime:
+    return _datetime.now(_timezone.utc).replace(tzinfo=None)
+
+
+def _parse_temporal(value) -> _datetime | None:
+    if isinstance(value, _datetime):
+        return value.replace(tzinfo=None)
+    if isinstance(value, _date):
+        return _datetime(value.year, value.month, value.day)
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if text.lower() == "now":
+        return _now_utc()
+    if text.endswith("Z"):
+        text = text[:-1]
+    for pattern in _SQLITE_DATE_FORMATS:
+        try:
+            return _datetime.strptime(text, pattern)
+        except ValueError:
+            continue
+    return None
+
+
+def _apply_temporal_modifier(value: _datetime, modifier: str) -> _datetime | None:
+    text = str(modifier).strip().lower()
+    if text in ("utc", "localtime"):
+        return value
+    if text in ("start of day", "start of month", "start of year"):
+        if text == "start of day":
+            return value.replace(hour=0, minute=0, second=0, microsecond=0)
+        if text == "start of month":
+            return value.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        return value.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+    if text.startswith("weekday "):
+        try:
+            target = int(text.split()[1])
+        except (IndexError, ValueError):
+            return None
+        if not 0 <= target <= 6:
+            return None
+        delta = (target - value.weekday()) % 7
+        return value + _timedelta(days=delta)
+    match = re.fullmatch(
+        r"([+-]?\d+)\s+(second|minute|hour|day|month|year)s?", text
+    )
+    if match is None:
+        return None
+    amount = int(match.group(1))
+    unit = match.group(2)
+    if unit == "second":
+        return value + _timedelta(seconds=amount)
+    if unit == "minute":
+        return value + _timedelta(minutes=amount)
+    if unit == "hour":
+        return value + _timedelta(hours=amount)
+    if unit == "day":
+        return value + _timedelta(days=amount)
+    months = value.month - 1 + amount
+    year = value.year + months // 12
+    month = months % 12 + 1
+    day = min(value.day, _days_in_month(year, month))
+    return value.replace(year=year, month=month, day=day)
+
+
+def _days_in_month(year: int, month: int) -> int:
+    if month == 12:
+        return 31
+    return (_date(year, month + 1, 1) - _timedelta(days=1)).day
+
+
+def _format_temporal(value: _datetime, kind: str) -> str:
+    if kind == "date":
+        return value.strftime("%Y-%m-%d")
+    if kind == "time":
+        return value.strftime("%H:%M:%S")
+    return value.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _sqlite_temporal(name: str, args) -> object:
+    if not args:
+        return None
+    if args[0] is None:
+        return None
+    value = _parse_temporal(args[0])
+    if value is None:
+        return None
+    for modifier in args[1:]:
+        if modifier is None:
+            return None
+        value = _apply_temporal_modifier(value, modifier)
+        if value is None:
+            return None
+    if name == "date":
+        return _format_temporal(value, "date")
+    if name == "time":
+        return _format_temporal(value, "time")
+    if name == "datetime":
+        return _format_temporal(value, "datetime")
+    if name == "julianday":
+        return value.toordinal() + 1721424.5 + (
+            value.hour * 3600 + value.minute * 60 + value.second
+        ) / 86400.0
+    if name == "unixepoch":
+        epoch = _datetime(1970, 1, 1)
+        return int((value - epoch).total_seconds())
+    return None
+
+
+def _sqlite_strftime(fmt, args) -> str | None:
+    if fmt is None or not args or args[0] is None:
+        return None
+    value = _parse_temporal(args[0])
+    if value is None:
+        return None
+    for modifier in args[1:]:
+        if modifier is None:
+            return None
+        value = _apply_temporal_modifier(value, modifier)
+        if value is None:
+            return None
+    replacements = {
+        "%Y": f"{value.year:04d}",
+        "%m": f"{value.month:02d}",
+        "%d": f"{value.day:02d}",
+        "%H": f"{value.hour:02d}",
+        "%M": f"{value.minute:02d}",
+        "%S": f"{value.second:02d}",
+        "%j": f"{value.timetuple().tm_yday:03d}",
+        "%w": str((value.weekday() + 1) % 7),
+        "%s": str(int((value - _datetime(1970, 1, 1)).total_seconds())),
+        "%%": "%",
+    }
+    output = str(fmt)
+    for key, replacement in replacements.items():
+        output = output.replace(key, replacement)
+    return output
+
+
+def _sql_quote(value) -> str:
+    if value is None:
+        return "NULL"
+    if isinstance(value, bytes):
+        return "X'" + value.hex() + "'"
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    if isinstance(value, (int, float)):
+        return str(value)
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def _sql_quote_ident(value) -> str:
+    if value is None:
+        return "NULL"
+    return '"' + str(value).replace('"', '""') + '"'
+
+
+def _printf_format(fmt, values) -> str | None:
+    if fmt is None:
+        return None
+    text = str(fmt)
+    output = []
+    index = 0
+    position = 0
+    while index < len(text):
+        if text[index] != "%":
+            output.append(text[index])
+            index += 1
+            continue
+        if index + 1 < len(text) and text[index + 1] == "%":
+            output.append("%")
+            index += 2
+            continue
+        match = re.match(r"%(-?\d+)?(?:\.(\d+))?([sdifxoXIL])", text[index:])
+        if match is None:
+            raise SQLError(f"invalid format string: {text!r}", "22023")
+        if position >= len(values):
+            raise SQLError("not enough arguments for format string", "22023")
+        value = values[position]
+        position += 1
+        width, precision, conversion = match.groups()
+        if conversion == "I":
+            output.append(_sql_quote_ident(value))
+        elif conversion == "L":
+            output.append(_sql_quote(value))
+        elif conversion in ("s",):
+            if value is None:
+                output.append("")
+            else:
+                formatted = str(value)
+                if precision is not None:
+                    formatted = formatted[: int(precision)]
+                if width is not None and abs(int(width)) > _MAX_TEXT_RESULT:
+                    raise SQLError("requested string is too large", "54000")
+                if width is not None:
+                    formatted = formatted.rjust(int(width))
+                output.append(formatted)
+        else:
+            spec = "%" + (width or "") + ("." + precision if precision else "") + conversion
+            if width is not None and abs(int(width)) > _MAX_TEXT_RESULT:
+                raise SQLError("requested string is too large", "54000")
+            try:
+                output.append(spec % (0 if value is None else value))
+            except (TypeError, ValueError):
+                raise SQLError(f"invalid format value for {conversion}", "22023") from None
+        index += match.end()
+    result = "".join(output)
+    if len(result) > _MAX_TEXT_RESULT:
+        raise SQLError("requested string is too large", "54000")
+    return result
+
+
+def _mysql_number_format(value, decimals) -> str | None:
+    if value is None:
+        return None
+    digits = max(0, int(decimals or 0))
+    return f"{float(value):,.{digits}f}"
+
+
+def _split_part(text, delimiter, index):
+    if text is None or delimiter is None or index is None:
+        return None
+    position = int(index)
+    if position == 0:
+        raise SQLError("field position must not be zero", "22023")
+    parts = str(text).split(str(delimiter))
+    if position < 0:
+        return parts[position] if -position <= len(parts) else ""
+    return parts[position - 1] if position <= len(parts) else ""
+
+
+def _regexp_replace(value, pattern, replacement, flags=None):
+    if value is None or pattern is None or replacement is None:
+        return None
+    if len(str(value)) > _MAX_REGEX_INPUT:
+        raise SQLError("regular expression input is too large", "54000")
+    if len(str(pattern)) > _MAX_REGEX_PATTERN:
+        raise SQLError("regular expression pattern is too large", "54000")
+    count = 0 if "g" in str(flags or "") else 1
+    re_flags = 0
+    for flag in str(flags or ""):
+        if flag == "i":
+            re_flags |= re.IGNORECASE
+        elif flag == "m":
+            re_flags |= re.MULTILINE
+        elif flag == "s":
+            re_flags |= re.DOTALL
+    try:
+        return re.sub(
+            str(pattern),
+            str(replacement),
+            str(value),
+            count=count,
+            flags=re_flags,
+        )
+    except re.error as error:
+        raise SQLError(f"invalid regular expression: {error}", "22023") from None
+
+
+def _translate(value, source, target):
+    if value is None or source is None or target is None:
+        return None
+    mapping = {}
+    for index, character in enumerate(str(source)):
+        mapping[ord(character)] = (
+            str(target)[index] if index < len(str(target)) else None
+        )
+    return str(value).translate(mapping)
+
+
+def _initcap(value):
+    if value is None:
+        return None
+    return re.sub(
+        r"[A-Za-z0-9]+", lambda match: match.group(0).capitalize(), str(value)
+    )
+
+
+def _hash_hex(value, algorithm: str) -> str | None:
+    if value is None:
+        return None
+    data = value if isinstance(value, bytes) else str(value).encode("utf-8")
+    return hashlib.new(algorithm, data).hexdigest()
+
+
+def _hex_value(value, upper: bool) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, bytes):
+        data = value
+    elif isinstance(value, int):
+        data = format(value, "x").encode("ascii")
+        text = data.decode("ascii")
+        return text.upper() if upper else text
+    else:
+        data = str(value).encode("utf-8")
+    text = data.hex()
+    return text.upper() if upper else text
+
+
+def _unhex_value(value) -> bytes | None:
+    if value is None:
+        return None
+    try:
+        return bytes.fromhex(str(value))
+    except ValueError:
+        return None
+
+
+def _extract_field(field, value):
+    if value is None:
+        return None
+    if not isinstance(value, (_date, _datetime)):
+        value = _parse_temporal(value)
+        if value is None:
+            return None
+    if isinstance(value, _datetime):
+        moment = value.replace(tzinfo=None)
+    else:
+        moment = _datetime(value.year, value.month, value.day)
+    name = str(field).lower()
+    if name == "year":
+        return moment.year
+    if name == "month":
+        return moment.month
+    if name == "day":
+        return moment.day
+    if name == "hour":
+        return moment.hour
+    if name == "minute":
+        return moment.minute
+    if name == "second":
+        return moment.second + moment.microsecond / 1_000_000
+    if name == "milliseconds":
+        return moment.second * 1000 + moment.microsecond / 1000
+    if name == "microseconds":
+        return moment.second * 1_000_000 + moment.microsecond
+    if name == "dow":
+        return (moment.weekday() + 1) % 7
+    if name == "isodow":
+        return moment.weekday() + 1
+    if name == "doy":
+        return moment.timetuple().tm_yday
+    if name == "week":
+        return moment.isocalendar().week
+    if name == "isoyear":
+        return moment.isocalendar().year
+    if name == "quarter":
+        return (moment.month - 1) // 3 + 1
+    if name == "decade":
+        return moment.year // 10
+    if name == "century":
+        return (moment.year - 1) // 100 + 1
+    if name == "millennium":
+        return (moment.year - 1) // 1000 + 1
+    if name == "epoch":
+        return (moment - _datetime(1970, 1, 1)).total_seconds()
+    if name in ("timezone", "timezone_hour", "timezone_minute"):
+        return 0
+    if name == "year_month":
+        return moment.year * 100 + moment.month
+    if name == "day_hour":
+        return moment.day * 100 + moment.hour
+    if name == "day_minute":
+        return moment.day * 10000 + moment.hour * 100 + moment.minute
+    if name == "day_second":
+        return (
+            moment.day * 1_000_000
+            + moment.hour * 10000
+            + moment.minute * 100
+            + moment.second
+        )
+    if name == "hour_minute":
+        return moment.hour * 100 + moment.minute
+    if name == "hour_second":
+        return moment.hour * 10000 + moment.minute * 100 + moment.second
+    if name == "minute_second":
+        return moment.minute * 100 + moment.second
+    raise SQLError(f"unsupported EXTRACT field: {field}", "22023")
+
+
+def _current_temporal(name: str) -> str:
+    value = _now_utc()
+    if name in ("current_date", "curdate"):
+        return _format_temporal(value, "date")
+    if name in ("current_time", "curtime", "localtime"):
+        return _format_temporal(value, "time")
+    return _format_temporal(value, "datetime")
 
 
 def _distance(left, right, metric: str) -> float:
@@ -2641,12 +3309,15 @@ class Engine:
             raise SQLError(
                 "INSERT OR REPLACE cannot be combined with ON CONFLICT", "42601"
             )
-        columns = (
-            [self._column(table, name) for name in statement.columns]
-            if statement.columns is not None
-            else list(table.columns)
-        )
-        if not columns:
+        if statement.default_values:
+            columns = []
+        else:
+            columns = (
+                [self._column(table, name) for name in statement.columns]
+                if statement.columns is not None
+                else list(table.columns)
+            )
+        if not columns and not statement.default_values:
             raise SQLError("INSERT needs at least one column", "42601")
         if len({column.name.lower() for column in columns}) != len(columns):
             raise SQLError("INSERT has duplicate columns", "42701")
@@ -2668,7 +3339,7 @@ class Engine:
             raise SQLError(
                 f"unsupported ON CONFLICT action: {statement.on_conflict}", "42601"
             )
-        source_rows = statement.rows
+        source_rows = ((),) if statement.default_values else statement.rows
         if statement.select is not None:
             source_rows = self._select(statement.select, params, None).rows
         prepared = []
@@ -2680,11 +3351,14 @@ class Engine:
                 raise SQLError("INSERT has the wrong number of values", "42601")
             row = {}
             for column, expression in zip(columns, values):
-                value = (
-                    expression
-                    if statement.select is not None
-                    else self._eval(expression, {}, params)
-                )
+                if isinstance(expression, DefaultValue):
+                    value = column.default if column.has_default else None
+                else:
+                    value = (
+                        expression
+                        if statement.select is not None
+                        else self._eval(expression, {}, params)
+                    )
                 row[column.name] = (
                     value
                     if column.data_type.lower() == "vector"
@@ -2698,7 +3372,7 @@ class Engine:
                 if (
                     column.name not in row
                     and column.has_default
-                    and column.name not in (*primary_key, table.vector)
+                    and column.name != table.vector
                 ):
                     row[column.name] = column.default
             missing = [name for name in primary_key if row.get(name) is None]
@@ -2764,9 +3438,12 @@ class Engine:
                     if name not in (*primary_key, table.vector)
                 }
                 for column, expression in conflict_assignments:
-                    value = self._eval(
-                        expression, existing, params, aliases=aliases
-                    )
+                    if isinstance(expression, DefaultValue):
+                        value = column.default if column.has_default else None
+                    else:
+                        value = self._eval(
+                            expression, existing, params, aliases=aliases
+                        )
                     if column.name == table.vector:
                         vector = _as_vector(value, table.dim)
                     else:
@@ -2965,8 +3642,27 @@ class Engine:
         child_updates = []
         old_keys = set()
         new_keys = set()
-        for row in self._collection_rows(table):
-            if statement.where is not None and not self._truth(
+        source_rows = None
+        if statement.from_item is not None:
+            source_rows, _ = self._relation_rows(
+                statement.from_item, self._cte_scope, params
+            )
+        for row in self._collection_rows(
+            table, alias=_bare_name(table.name) if source_rows is not None else None
+        ):
+            context = row
+            if source_rows is not None:
+                context = None
+                for source in source_rows:
+                    merged = self._merge_rows(row, source, ())
+                    if statement.where is None or self._truth(
+                        self._eval(statement.where, merged, params)
+                    ):
+                        context = merged
+                        break
+                if context is None:
+                    continue
+            elif statement.where is not None and not self._truth(
                 self._eval(statement.where, row, params)
             ):
                 continue
@@ -2983,7 +3679,13 @@ class Engine:
                 and not (self.adapter.has_rowid() and name == "rowid")
             }
             for column, expression in assignments:
-                value = self._eval(expression, row, params)
+                value = (
+                    column.default
+                    if isinstance(expression, DefaultValue) and column.has_default
+                    else None
+                    if isinstance(expression, DefaultValue)
+                    else self._eval(expression, context, params)
+                )
                 if column.name == table.vector:
                     vector = _as_vector(value, table.dim)
                 else:
@@ -2994,7 +3696,7 @@ class Engine:
                     )
             key_values = {name: row.get(name) for name in primary_key}
             for column, expression in key_assignments:
-                value = self._eval(expression, row, params)
+                value = self._eval(expression, context, params)
                 value = self.adapter.coerce_value(
                     value, column.data_type, column.declared_type
                 )
@@ -3132,8 +3834,37 @@ class Engine:
         target = table.db or self.db
         rows = []
         keys = []
-        for row in self._collection_rows(table):
-            if statement.where is not None and not self._truth(
+        source_rows = None
+        if statement.using:
+            source_rows = [{}]
+            for item in statement.using:
+                item_rows, _ = self._relation_rows(item, self._cte_scope, params)
+                if len(source_rows) * len(item_rows) > MAX_JOIN_ROWS:
+                    raise SQLError(
+                        "DELETE ... USING would exceed 1000000 rows; add a WHERE",
+                        "54000",
+                    )
+                source_rows = [
+                    self._merge_rows(left, right, ())
+                    for left in source_rows
+                    for right in item_rows
+                ]
+        for row in self._collection_rows(
+            table, alias=_bare_name(table.name) if source_rows is not None else None
+        ):
+            context = row
+            if source_rows is not None:
+                context = None
+                for source in source_rows:
+                    merged = self._merge_rows(row, source, ())
+                    if statement.where is None or self._truth(
+                        self._eval(statement.where, merged, params)
+                    ):
+                        context = merged
+                        break
+                if context is None:
+                    continue
+            elif statement.where is not None and not self._truth(
                 self._eval(statement.where, row, params)
             ):
                 continue
@@ -3509,6 +4240,8 @@ class Engine:
             return _oid_for_type(
                 self.adapter.column_type(expression.data_type)
             )
+        if isinstance(expression, Collate):
+            return self._expression_oid(expression.expression, sources, ctes)
         if isinstance(expression, Literal):
             return _oid_for_value(expression.value)
         if isinstance(expression, VariableRef):
@@ -3796,11 +4529,13 @@ class Engine:
                             "* is not valid in an aggregate select list", "42601"
                         )
                     values.append(
-                        self._eval(
-                            item.expression,
-                            first,
-                            params,
-                            group_rows=group,
+                        _unwrap_value(
+                            self._eval(
+                                item.expression,
+                                first,
+                                params,
+                                group_rows=group,
+                            )
                         )
                     )
                 projected.append(tuple(values))
@@ -3822,7 +4557,12 @@ class Engine:
             seen = set()
             for row in rows:
                 values = self._project_row(statement, row, sources, params)
-                key = tuple(self._value_key(value) for value in values)
+                key = tuple(
+                    self._value_key(value)
+                    for value in self._project_key_row(
+                        statement, row, sources, params
+                    )
+                )
                 if key in seen:
                     continue
                 seen.add(key)
@@ -4146,6 +4886,7 @@ class Engine:
         where=None,
         stop_after=None,
         include_vectors: bool = True,
+        outer_row: dict | None = None,
     ) -> tuple[list[dict], list[SourceColumn]]:
         if isinstance(item, TableRef):
             alias = item.alias or _bare_name(item.name)
@@ -4214,16 +4955,88 @@ class Engine:
         if isinstance(item, SubqueryRef):
             previous_scope = self._cte_scope
             try:
-                result = self._select(item.select, params, None, ctes)
+                result = self._select(
+                    item.select, params, None, ctes, outer_row=outer_row
+                )
             finally:
                 self._cte_scope = previous_scope
             return self._rows_from_result(result, item.alias)
+        if isinstance(item, TableFunctionRef):
+            return self._table_function_rows(item, params, outer_row)
+        if isinstance(item, JsonTableRef):
+            return self._json_table_rows(item, params, outer_row)
         if isinstance(item, Join):
             left_rows, left_columns = self._relation_rows(
-                item.left, ctes, params, where=where, include_vectors=False
+                item.left,
+                ctes,
+                params,
+                where=where,
+                include_vectors=False,
+                outer_row=outer_row,
             )
+            if isinstance(item.right, JsonTableRef) or (
+                isinstance(item.right, (SubqueryRef, TableFunctionRef))
+                and item.right.lateral
+            ):
+                if item.kind not in ("cross", "inner", "left"):
+                    raise SQLError(
+                        f"LATERAL does not support {item.kind} joins", "0A000"
+                    )
+                probe = left_rows[0] if left_rows else {
+                    column.name: None for column in left_columns
+                }
+                _, right_columns = self._relation_rows(
+                    item.right, ctes, params, include_vectors=False, outer_row=probe
+                )
+                if item.using:
+                    names = {name.lower() for name in item.using}
+                    for name in names:
+                        if not any(
+                            column.name.lower() == name
+                            for column in left_columns
+                        ):
+                            raise SQLError(f"column does not exist: {name}", "42703")
+                        if not any(
+                            column.name.lower() == name
+                            for column in right_columns
+                        ):
+                            raise SQLError(f"column does not exist: {name}", "42703")
+                    right_columns = [
+                        replace(column, visible=False)
+                        if column.name.lower() in names
+                        else column
+                        for column in right_columns
+                    ]
+                rows = []
+                for left in left_rows:
+                    right_rows, _ = self._relation_rows(
+                        item.right,
+                        ctes,
+                        params,
+                        include_vectors=False,
+                        outer_row=left,
+                    )
+                    rows.extend(
+                        self._join_rows(
+                            [left],
+                            right_rows,
+                            left_columns,
+                            right_columns,
+                            item,
+                            params,
+                            stop_after=stop_after,
+                        )
+                    )
+                    if stop_after is not None and len(rows) >= stop_after:
+                        break
+                return rows, left_columns + right_columns
             right_rows, right_columns = self._relation_rows(
-                item.right, ctes, params, where=where, include_vectors=False
+                item.right,
+                ctes,
+                params,
+                where=where,
+                include_vectors=False,
+                outer_row=outer_row,
             )
             if item.using:
                 names = {name.lower() for name in item.using}
@@ -4249,6 +5062,300 @@ class Engine:
             )
             return rows, left_columns + right_columns
         raise SQLError(f"unsupported FROM item: {type(item).__name__}", "42601")
+
+    def _table_function_rows(
+        self, item: TableFunctionRef, params, outer_row: dict | None = None
+    ) -> tuple[list[dict], list[SourceColumn]]:
+        if outer_row is not None:
+            self._outer_rows.append(outer_row)
+        try:
+            args = [
+                self._eval(argument, {}, params, {}) for argument in item.args
+            ]
+        finally:
+            if outer_row is not None:
+                self._outer_rows.pop()
+        name = item.name.lower().split(".")[-1]
+        columns: list[str]
+        oids: list[int]
+        rows: list[tuple]
+        if name == "generate_series":
+            series_oid = OID_INT8
+            if len(args) not in (2, 3):
+                raise SQLError("generate_series takes two or three arguments", "42883")
+            if any(value is None for value in args):
+                values = []
+            else:
+                start, stop = args[0], args[1]
+                step = args[2] if len(args) == 3 else 1
+                if not all(
+                    isinstance(value, numbers.Real)
+                    for value in (start, stop, step)
+                ):
+                    raise SQLError(
+                        "generate_series arguments must be numeric", "22023"
+                    )
+                if step == 0:
+                    raise SQLError("generate_series step must not be zero", "22023")
+                if all(
+                    isinstance(value, int) and not isinstance(value, bool)
+                    for value in (start, stop, step)
+                ):
+                    if step > 0:
+                        count = 0 if start > stop else (stop - start) // step + 1
+                    else:
+                        count = 0 if start < stop else (start - stop) // (-step) + 1
+                    if count > MAX_TABLE_FUNCTION_ROWS:
+                        raise SQLError("generate_series is too large", "54000")
+                    values = [start + index * step for index in range(count)]
+                else:
+                    start, stop, step = float(start), float(stop), float(step)
+                    series_oid = OID_FLOAT8
+                    if step > 0:
+                        count = (
+                            0
+                            if start > stop
+                            else int(math.floor((stop - start) / step)) + 1
+                        )
+                    else:
+                        count = (
+                            0
+                            if start < stop
+                            else int(math.floor((start - stop) / (-step))) + 1
+                        )
+                    if count > MAX_TABLE_FUNCTION_ROWS:
+                        raise SQLError("generate_series is too large", "54000")
+                    values = [start + index * step for index in range(count)]
+            columns, oids = ["generate_series"], [series_oid]
+            rows = [(value,) for value in values]
+        elif name == "unnest":
+            if len(args) != 1:
+                raise SQLError("unnest takes one argument", "42883")
+            value = args[0]
+            if value is None:
+                values = []
+            elif isinstance(value, (list, tuple)):
+                values = list(value)
+            elif isinstance(value, str):
+                parsed = _json_value(value)
+                if not isinstance(parsed, list):
+                    raise SQLError("unnest requires an array", "22023")
+                values = parsed
+            else:
+                raise SQLError("unnest requires an array", "22023")
+            columns, oids = ["unnest"], [OID_TEXT]
+            rows = [(value,) for value in values]
+        elif name in ("jsonb_array_elements", "json_array_elements"):
+            if len(args) != 1:
+                raise SQLError(f"{name} takes one argument", "42883")
+            value = _json_value(args[0])
+            if not isinstance(value, list):
+                raise SQLError(f"{name} requires a JSON array", "22023")
+            columns, oids = ["value"], [OID_JSON]
+            rows = [(element,) for element in value]
+        elif name in ("jsonb_array_elements_text", "json_array_elements_text"):
+            if len(args) != 1:
+                raise SQLError(f"{name} takes one argument", "42883")
+            value = _json_value(args[0])
+            if not isinstance(value, list):
+                raise SQLError(f"{name} requires a JSON array", "22023")
+            columns, oids = ["value"], [OID_TEXT]
+            rows = [
+                (element if isinstance(element, str) else _json_text(element),)
+                for element in value
+            ]
+        elif name in ("jsonb_each", "jsonb_each_text"):
+            if len(args) != 1:
+                raise SQLError(f"{name} takes one argument", "42883")
+            value = _json_value(args[0])
+            if not isinstance(value, dict):
+                raise SQLError(f"{name} requires a JSON object", "22023")
+            text = name.endswith("_text")
+            columns = ["key", "value"]
+            oids = [OID_TEXT, OID_TEXT if text else OID_JSON]
+            rows = []
+            for key, value in value.items():
+                if text and not isinstance(value, str):
+                    value = _json_text(value)
+                rows.append((key, value))
+        elif name == "jsonb_object_keys":
+            if len(args) != 1:
+                raise SQLError("jsonb_object_keys takes one argument", "42883")
+            value = _json_value(args[0])
+            if not isinstance(value, dict):
+                raise SQLError("jsonb_object_keys requires a JSON object", "22023")
+            columns, oids = ["jsonb_object_keys"], [OID_TEXT]
+            rows = [(key,) for key in value]
+        elif name == "regexp_split_to_table":
+            if len(args) not in (2, 3):
+                raise SQLError(
+                    "regexp_split_to_table takes two or three arguments", "42883"
+                )
+            if args[0] is None or args[1] is None:
+                rows = []
+            else:
+                if len(str(args[0])) > _MAX_REGEX_INPUT:
+                    raise SQLError("regular expression input is too large", "54000")
+                if len(str(args[1])) > _MAX_REGEX_PATTERN:
+                    raise SQLError("regular expression pattern is too large", "54000")
+                flags = 0
+                for flag in str(args[2] if len(args) == 3 else ""):
+                    if flag == "i":
+                        flags |= re.IGNORECASE
+                    elif flag == "m":
+                        flags |= re.MULTILINE
+                    elif flag == "s":
+                        flags |= re.DOTALL
+                try:
+                    values = re.split(str(args[1]), str(args[0]), flags=flags)
+                except re.error as error:
+                    raise SQLError(
+                        f"invalid regular expression: {error}", "22023"
+                    ) from None
+                rows = [(value,) for value in values]
+            columns, oids = ["regexp_split_to_table"], [OID_TEXT]
+        else:
+            raise SQLError(f"table function does not exist: {item.name}", "42883")
+        if len(rows) > MAX_TABLE_FUNCTION_ROWS:
+            raise SQLError("table function returned too many rows", "54000")
+        if item.ordinality:
+            columns.append("ordinality")
+            oids.append(OID_INT8)
+        if item.columns:
+            if len(item.columns) != len(columns):
+                raise SQLError(
+                    f"table function {name} has {len(columns)} columns but "
+                    f"{len(item.columns)} aliases were specified",
+                    "42601",
+                )
+            columns = list(item.columns)
+        result_rows = []
+        for index, values in enumerate(rows, start=1):
+            if item.ordinality:
+                values = tuple(values) + (index,)
+            row = {}
+            for column, value in zip(columns, values):
+                row[column] = value
+                row[_qualify(item.alias, column)] = value
+            result_rows.append(row)
+        return result_rows, [
+            SourceColumn(item.alias, column, oid)
+            for column, oid in zip(columns, oids)
+        ]
+
+    def _json_table_rows(
+        self, item: JsonTableRef, params, outer_row: dict | None = None
+    ) -> tuple[list[dict], list[SourceColumn]]:
+        if outer_row is not None:
+            self._outer_rows.append(outer_row)
+        try:
+            source = self._eval(item.source, {}, params, {})
+        finally:
+            if outer_row is not None:
+                self._outer_rows.pop()
+        matches = _json_table_path(source, item.path)
+        rows: list[dict] = []
+        for index, match in enumerate(matches, start=1):
+            rows.extend(self._expand_json_table(item.columns, match, {}, index, params))
+            if len(rows) > MAX_TABLE_FUNCTION_ROWS:
+                raise SQLError("JSON_TABLE returned too many rows", "54000")
+        rows = [self._qualify_row(row, item.alias) for row in rows]
+        return rows, self._json_table_source_columns(item.columns, item.alias)
+
+    def _expand_json_table(
+        self, columns: tuple, source, row: dict, ordinal: int, params
+    ) -> list[dict]:
+        rows = [dict(row)]
+        for column in columns:
+            if isinstance(column, JsonTableNested):
+                matches = _json_table_path(source, column.path)
+                if not matches:
+                    nulls = self._json_table_null_values(column.columns)
+                    rows = [{**current, **nulls} for current in rows]
+                    continue
+                expanded = []
+                for current in rows:
+                    for index, match in enumerate(matches, start=1):
+                        expanded.extend(
+                            self._expand_json_table(
+                                column.columns, match, current, index, params
+                            )
+                        )
+                        if len(expanded) > MAX_TABLE_FUNCTION_ROWS:
+                            raise SQLError(
+                                "JSON_TABLE returned too many rows", "54000"
+                            )
+                rows = expanded
+                continue
+            for current in rows:
+                if column.kind == "ordinality":
+                    current[column.name] = ordinal
+                else:
+                    current[column.name] = self._json_table_value(
+                        column, source, current, params
+                    )
+        return rows
+
+    def _json_table_value(
+        self, column: JsonTableColumn, source, row: dict, params
+    ):
+        if column.kind == "exists":
+            return 1 if _json_table_path(source, column.path) else 0
+        matches = _json_table_path(source, column.path)
+        if not matches or matches[0] is None:
+            return self._json_table_fallback(
+                column.on_empty, column, row, params, "empty"
+            )
+        value = matches[0]
+        try:
+            data_type = _json_table_coerce_type(column.data_type)
+            if data_type == "json":
+                return _json_value(value)
+            if isinstance(value, (dict, list)):
+                value = _json_text(value)
+            return _coerce(value, data_type, "mysql", column.declared_type)
+        except (SQLError, TypeError, ValueError):
+            return self._json_table_fallback(
+                column.on_error, column, row, params, "error"
+            )
+
+    def _json_table_fallback(
+        self,
+        mode: str,
+        column: JsonTableColumn,
+        row: dict,
+        params,
+        reason: str,
+    ):
+        if mode == "error":
+            raise SQLError(
+                f"JSON_TABLE column {column.name!r} failed on {reason}", "22023"
+            )
+        if mode == "default" and column.default is not None:
+            return self._eval(column.default, row, params, {})
+        return None
+
+    def _json_table_source_columns(
+        self, columns: tuple, alias: str
+    ) -> list[SourceColumn]:
+        result = []
+        for column in columns:
+            if isinstance(column, JsonTableNested):
+                result.extend(self._json_table_source_columns(column.columns, alias))
+            else:
+                result.append(
+                    SourceColumn(alias, column.name, _json_table_oid(column))
+                )
+        return result
+
+    def _json_table_null_values(self, columns: tuple) -> dict:
+        result = {}
+        for column in columns:
+            if isinstance(column, JsonTableNested):
+                result.update(self._json_table_null_values(column.columns))
+            else:
+                result[column.name] = None
+        return result
 
     def _rows_from_result(
         self, result: Result, alias: str
@@ -4546,6 +5653,16 @@ class Engine:
                 for source in self._star_sources(sources, item.expression):
                     values.append(row.get(_qualify(source.alias, source.name)))
             else:
+                values.append(_unwrap_value(self._eval(item.expression, row, params)))
+        return tuple(values)
+
+    def _project_key_row(self, statement, row, sources, params):
+        values = []
+        for item in statement.items:
+            if isinstance(item.expression, Star):
+                for source in self._star_sources(sources, item.expression):
+                    values.append(row.get(_qualify(source.alias, source.name)))
+            else:
                 values.append(self._eval(item.expression, row, params))
         return tuple(values)
 
@@ -4653,6 +5770,8 @@ class Engine:
                 )
 
     def _value_key(self, value):
+        if isinstance(value, _Collated):
+            return ("collated", _value_key(value.key))
         if isinstance(value, str):
             return ("str", self.adapter.collation_key(value))
         return _value_key(value)
@@ -4746,6 +5865,11 @@ class Engine:
             null_rank = 1 - null_rank
         if value is None:
             return (null_rank, 0, 0)
+        if isinstance(value, _Collated):
+            value = value.key
+            if isinstance(value, (int, float, bool)):
+                return (0, 1, value)
+            return (0, 2, value)
         if isinstance(value, (int, float, bool)):
             return (0, 1, value)
         return (0, 2, self.adapter.collation_key(str(value)))
@@ -5924,13 +7048,27 @@ class Engine:
     def _compare3(self, op, left_expr, right_expr, left, right):
         if left is None or right is None:
             return None
-        left, right = self.adapter.compare_values(
-            left_expr,
-            right_expr,
-            left,
-            right,
-            self._expression_affinity,
-        )
+        if isinstance(left, _Collated) or isinstance(right, _Collated):
+            collated = left if isinstance(left, _Collated) else right
+            left_key = (
+                left.key
+                if isinstance(left, _Collated)
+                else self._collation_key(collated.collation, left)
+            )
+            right_key = (
+                right.key
+                if isinstance(right, _Collated)
+                else self._collation_key(collated.collation, right)
+            )
+            left, right = left_key, right_key
+        else:
+            left, right = self.adapter.compare_values(
+                left_expr,
+                right_expr,
+                left,
+                right,
+                self._expression_affinity,
+            )
         if op == "=":
             return left == right
         if op in ("!=", "<>"):
@@ -5954,7 +7092,11 @@ class Engine:
             if value is not None
         ]
         present = [value for value in candidates if value is not None]
-        if self.adapter.contains(
+        if isinstance(left, _Collated):
+            for expr, value in zip(present_exprs, present):
+                if self._compare3("=", left_expr, expr, left, value) is True:
+                    return True
+        elif self.adapter.contains(
             left_expr,
             present_exprs,
             left,
@@ -6000,6 +7142,48 @@ class Engine:
             return None
         return self._column_affinity(expression.name)
 
+    def _collation_kind(self, name: str) -> str:
+        key = name.lower()
+        if self.dialect.name == "sqlite":
+            if key in ("nocase", "rtrim", "binary"):
+                return key
+        elif self.dialect.name == "postgres":
+            if key in ("c", "posix", "default", "ucs_basic"):
+                return "identity"
+        elif self.dialect.name == "mysql":
+            if key in ("binary",) or key.endswith("_bin"):
+                return "identity"
+            if key.endswith("_ci"):
+                return "mysql_ci"
+        raise SQLError(f"collation {name!r} does not exist", "42704")
+
+    def _collation_key(self, name: str, value):
+        if not isinstance(value, str):
+            return value
+        kind = self._collation_kind(name)
+        if kind == "nocase":
+            return value.casefold()
+        if kind == "rtrim":
+            return value.rstrip(" ")
+        if kind == "mysql_ci":
+            return self.adapter.collation_key(value)
+        return value
+
+    def _collation_like_key(self, name: str, value):
+        if not isinstance(value, str):
+            return value
+        kind = self._collation_kind(name)
+        if kind == "nocase":
+            return value.lower()
+        if kind == "rtrim":
+            return value.rstrip(" ")
+        if kind == "mysql_ci":
+            return self.adapter.like_collation_key(value)
+        return value
+
+    def _collation_case_insensitive(self, name: str) -> bool:
+        return self._collation_kind(name) in ("nocase", "mysql_ci")
+
     def _lookup_row(self, row: dict, name: str):
         if "." in name:
             key = _QUALIFIED_PREFIX + name
@@ -6040,6 +7224,16 @@ class Engine:
             found, value = self._lookup_row(outer, name)
             if found:
                 return value
+        if name in (
+            "current_date",
+            "current_time",
+            "current_timestamp",
+            "localtime",
+            "localtimestamp",
+            "curdate",
+            "curtime",
+        ):
+            return _current_temporal(name)
         if name in ("current_user", "session_user"):
             return "test"
         if name == "current_database":
@@ -6057,6 +7251,8 @@ class Engine:
         aliases = aliases or {}
         if isinstance(expression, Literal):
             return expression.value
+        if isinstance(expression, DefaultValue):
+            raise SQLError("DEFAULT is not allowed in this context", "42601")
         if isinstance(expression, Cast):
             value = self._eval(
                 expression.expression, row, params, aliases, group_rows
@@ -6066,6 +7262,22 @@ class Engine:
             data_type = self.adapter.column_type(expression.data_type)
             return self.adapter.cast_value(
                 value, data_type, expression.data_type
+            )
+        if isinstance(expression, Collate):
+            value = _unwrap_value(
+                self._eval(
+                    expression.expression, row, params, aliases, group_rows
+                )
+            )
+            if value is None:
+                return None
+            self._collation_kind(expression.name)
+            return _Collated(
+                value,
+                self._collation_key(expression.name, value),
+                self._collation_like_key(expression.name, value),
+                self._collation_case_insensitive(expression.name),
+                expression.name,
             )
         if isinstance(expression, Param):
             return self._param(params, expression.name)
@@ -6249,14 +7461,31 @@ class Engine:
                     if expression.escape is not None
                     else self.dialect.like_default_escape
                 )
-                if self.dialect.name == "mysql":
+                collated = None
+                if isinstance(left, _Collated):
+                    collated = left
+                    left = left.like_key
+                    right = (
+                        right.like_key
+                        if isinstance(right, _Collated)
+                        else self._collation_like_key(collated.collation, right)
+                    )
+                elif isinstance(right, _Collated):
+                    collated = right
+                    right = right.like_key
+                    left = self._collation_like_key(collated.collation, left)
+                elif self.dialect.name == "mysql":
                     left = self.adapter.like_collation_key(str(left))
                     right = self.adapter.like_collation_key(str(right))
                 return _like(
                     left,
                     right,
-                    expression.op == "ILIKE"
-                    or self.dialect.like_case_insensitive,
+                    collated.case_insensitive
+                    if collated is not None
+                    else (
+                        expression.op == "ILIKE"
+                        or self.dialect.like_case_insensitive
+                    ),
                     escape,
                     self.dialect.like_trailing_escape_error,
                 )
@@ -6265,6 +7494,34 @@ class Engine:
                 if expression.op == "->" and isinstance(extracted, (dict, list)):
                     return _json_text(extracted)
                 return extracted
+            if expression.op in ("#>", "#>>"):
+                if left is None or right is None:
+                    return None
+                extracted = _json_path_lookup(left, _json_path_keys(right))
+                return (
+                    _json_scalar_text(extracted)
+                    if expression.op == "#>>"
+                    else extracted
+                )
+            if expression.op in ("@>", "<@"):
+                if left is None or right is None:
+                    return None
+                return (
+                    _json_contains(left, right)
+                    if expression.op == "@>"
+                    else _json_contains(right, left)
+                )
+            if expression.op in ("?", "?|", "?&"):
+                if left is None or right is None:
+                    return None
+                keys = (
+                    [right]
+                    if expression.op == "?"
+                    else _json_path_keys(right)
+                )
+                if expression.op == "?&":
+                    return all(_json_exists(left, [key]) for key in keys)
+                return _json_exists(left, keys)
             if expression.op == "IN":
                 candidates = [
                     self._eval(value, row, params, aliases, group_rows)
@@ -6398,6 +7655,7 @@ class Engine:
         present = [value for value in values if value is not None]
         if expression.distinct:
             present = self._unique_values(present)
+        present = [_unwrap_value(value) for value in present]
         if name == "count":
             return len(present)
         if not present:
@@ -6537,6 +7795,69 @@ class Engine:
                 else None
             )
             return _sql_substr(args[0], start, length, self.dialect.name)
+        if name in ("left", "right") and len(args) == 2:
+            if args[0] is None or args[1] is None:
+                return None
+            text = str(args[0])
+            count = int(self.adapter.numeric_operand(args[1]))
+            if count < 0:
+                if self.dialect.name == "mysql":
+                    return ""
+                count = -count
+                return text[:-count] if name == "left" else text[count:]
+            return text[:count] if name == "left" else text[-count:] if count else ""
+        if name in ("lpad", "rpad") and len(args) == 3:
+            if any(value is None for value in args):
+                return None
+            text, length_value, pad = str(args[0]), int(
+                self.adapter.numeric_operand(args[1])
+            ), str(args[2])
+            if length_value <= 0:
+                return ""
+            if len(text) >= length_value:
+                return text[:length_value]
+            if not pad:
+                return text
+            needed = length_value - len(text)
+            if needed > _MAX_TEXT_RESULT:
+                raise SQLError("requested string is too large", "54000")
+            fill = (pad * (needed // len(pad) + 1))[:needed]
+            return fill + text if name == "lpad" else text + fill
+        if name == "repeat" and len(args) == 2:
+            if args[0] is None or args[1] is None:
+                return None
+            text = str(args[0])
+            count = int(self.adapter.numeric_operand(args[1]))
+            if count <= 0 or not text:
+                return ""
+            if len(text) * count > _MAX_TEXT_RESULT:
+                raise SQLError("requested string is too large", "54000")
+            return text * count
+        if name == "reverse" and len(args) == 1:
+            return None if args[0] is None else str(args[0])[::-1]
+        if name == "space" and len(args) == 1:
+            if args[0] is None:
+                return None
+            count = int(self.adapter.numeric_operand(args[0]))
+            if count <= 0:
+                return ""
+            if count > _MAX_TEXT_RESULT:
+                raise SQLError("requested string is too large", "54000")
+            return " " * count
+        if name == "ascii" and len(args) == 1:
+            if args[0] is None:
+                return None
+            text = str(args[0])
+            return ord(text[0]) if text else 0
+        if name == "char" and args:
+            if any(value is None for value in args):
+                return None
+            try:
+                return "".join(
+                    chr(int(self.adapter.numeric_operand(value))) for value in args
+                )
+            except (ValueError, OverflowError):
+                raise SQLError("invalid character code", "22023") from None
         if name in ("char_length", "character_length") and len(args) == 1:
             return None if args[0] is None else len(str(args[0]))
         if name == "octet_length" and len(args) == 1:
@@ -6575,8 +7896,160 @@ class Engine:
             if not args:
                 raise SQLError("concat_ws takes at least one argument", "42883")
             return _sql_concat_ws(args[0], args[1:])
+        if name in ("printf", "format") and args:
+            if self.dialect.name == "mysql" and name == "format" and len(args) in (2, 3):
+                return _mysql_number_format(args[0], args[1])
+            return _printf_format(args[0], args[1:])
+        if name == "split_part" and len(args) == 3:
+            return _split_part(args[0], args[1], args[2])
+        if name == "regexp_replace" and len(args) in (3, 4):
+            replacement = args[2]
+            if self.dialect.name == "mysql" and isinstance(replacement, str):
+                replacement = re.sub(r"\$(\d+)", r"\\\1", replacement)
+            return _regexp_replace(args[0], args[1], replacement, args[3] if len(args) == 4 else None)
+        if name == "translate" and len(args) == 3:
+            return _translate(args[0], args[1], args[2])
+        if name == "initcap" and len(args) == 1:
+            return _initcap(args[0])
+        if name == "md5" and len(args) == 1:
+            return _hash_hex(args[0], "md5")
+        if name == "sha1" and len(args) == 1:
+            return _hash_hex(args[0], "sha1")
+        if name == "sha2" and len(args) == 2:
+            bits = int(args[1] or 256)
+            if bits not in (224, 256, 384, 512):
+                raise SQLError(f"unsupported SHA-2 length: {bits}", "22023")
+            return _hash_hex(args[0], f"sha{bits}")
+        if name == "to_hex" and len(args) == 1:
+            return None if args[0] is None else format(int(args[0]), "x")
+        if name == "hex" and len(args) == 1:
+            return _hex_value(args[0], self.dialect.name == "mysql")
+        if name == "unhex" and len(args) == 1:
+            return _unhex_value(args[0])
+        if name == "to_base64" and len(args) == 1:
+            if args[0] is None:
+                return None
+            data = args[0] if isinstance(args[0], bytes) else str(args[0]).encode("utf-8")
+            return base64.b64encode(data).decode("ascii")
+        if name == "from_base64" and len(args) == 1:
+            if args[0] is None:
+                return None
+            try:
+                return base64.b64decode(str(args[0]))
+            except (ValueError, TypeError):
+                return None
+        if name == "encode" and len(args) == 2:
+            if args[0] is None or args[1] is None:
+                return None
+            data = args[0] if isinstance(args[0], bytes) else str(args[0]).encode("utf-8")
+            kind = str(args[1]).lower()
+            if kind == "hex":
+                return data.hex()
+            if kind == "base64":
+                return base64.b64encode(data).decode("ascii")
+            raise SQLError(f"unsupported encode format: {args[1]}", "22023")
+        if name == "decode" and len(args) == 2:
+            if args[0] is None or args[1] is None:
+                return None
+            kind = str(args[1]).lower()
+            try:
+                if kind == "hex":
+                    return bytes.fromhex(str(args[0]))
+                if kind == "base64":
+                    return base64.b64decode(str(args[0]))
+            except (ValueError, TypeError):
+                return None
+            raise SQLError(f"unsupported decode format: {args[1]}", "22023")
+        if name == "quote" and len(args) == 1:
+            return _sql_quote(args[0])
+        if name == "quote_ident" and len(args) == 1:
+            return _sql_quote_ident(args[0])
+        if name == "quote_literal" and len(args) == 1:
+            return _sql_quote(args[0])
+        if name == "locate" and len(args) in (2, 3):
+            if args[0] is None or args[1] is None:
+                return None
+            start = max(0, int(args[2]) - 1) if len(args) == 3 and args[2] is not None else 0
+            position = str(args[1]).find(str(args[0]), start)
+            return position + 1 if position >= 0 else 0
+        if name == "field" and len(args) >= 2:
+            if args[0] is None:
+                return 0
+            for index, value in enumerate(args[1:], start=1):
+                if value is not None and value == args[0]:
+                    return index
+            return 0
+        if name == "elt" and len(args) >= 1:
+            if args[0] is None:
+                return None
+            index = int(args[0])
+            return args[index] if 1 <= index < len(args) else None
+        if name == "unicode" and len(args) == 1:
+            if not args[0]:
+                return None
+            return ord(str(args[0])[0])
+        if name == "iif" and len(args) == 3:
+            return args[1] if self._truth(args[0]) else args[2]
+        if name in ("likely", "unlikely") and len(args) == 1:
+            return args[0]
+        if name == "zeroblob" and len(args) == 1:
+            if args[0] is None:
+                return None
+            length = max(0, int(args[0]))
+            if length > _MAX_BLOB_RESULT:
+                raise SQLError("requested blob is too large", "54000")
+            return bytes(length)
         if name == "if" and len(args) == 3:
             return args[1] if self._truth(args[0]) else args[2]
+        if name in ("now", "current_timestamp", "localtimestamp", "sysdate"):
+            return _current_temporal("current_timestamp")
+        if name in ("current_date", "curdate"):
+            return _current_temporal("current_date")
+        if name in ("current_time", "curtime", "localtime"):
+            return _current_temporal("current_time")
+        if name in ("extract", "date_part") and len(args) == 2:
+            return _extract_field(args[0], args[1])
+        if name == "date_trunc" and len(args) == 2:
+            if args[0] is None or args[1] is None:
+                return None
+            field = str(args[0]).strip().lower()
+            value = _parse_temporal(args[1])
+            if value is None:
+                raise SQLError("invalid timestamp value", "22007")
+            if field == "microseconds":
+                value = value.replace(microsecond=0)
+            elif field == "milliseconds":
+                value = value.replace(microsecond=(value.microsecond // 1000) * 1000)
+            elif field == "second":
+                value = value.replace(microsecond=0)
+            elif field == "minute":
+                value = value.replace(second=0, microsecond=0)
+            elif field == "hour":
+                value = value.replace(minute=0, second=0, microsecond=0)
+            elif field == "day":
+                value = value.replace(hour=0, minute=0, second=0, microsecond=0)
+            elif field == "week":
+                value = (value - _timedelta(days=value.weekday())).replace(
+                    hour=0, minute=0, second=0, microsecond=0
+                )
+            elif field == "month":
+                value = value.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            elif field == "quarter":
+                month = ((value.month - 1) // 3) * 3 + 1
+                value = value.replace(
+                    month=month, day=1, hour=0, minute=0, second=0, microsecond=0
+                )
+            elif field == "year":
+                value = value.replace(
+                    month=1, day=1, hour=0, minute=0, second=0, microsecond=0
+                )
+            else:
+                raise SQLError(f"unit not recognized: {field}", "22023")
+            return _format_temporal(value, "datetime")
+        if name in ("date", "time", "datetime", "julianday", "unixepoch"):
+            return _sqlite_temporal(name, args)
+        if name == "strftime" and len(args) >= 1:
+            return _sqlite_strftime(args[0], args[1:])
         if name in ("version", "pg_version"):
             return self.adapter.version_string()
         if name == "sqlite_version":

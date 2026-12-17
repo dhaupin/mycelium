@@ -41,7 +41,7 @@ Start here:
 6. `labs/data/` holds small committed reports the site can read without
    rerunning a download.
 
-## Current state (2026-12-16)
+## Current state (2026-12-17)
 
 - D4 quantizer: exact decoder, integer keys, 24-cell Voronoi cell.
 - D4 4D index: 99.7% recall@10 at 8.8% candidates on synthetic data, about 3.5x
@@ -101,13 +101,19 @@ Start here:
   gate, committed 1k field example.
 - Graph profiles: true SIFT 10M M8 0.978 recall at 3.63 ms p50 / 276 QPS;
   M12 0.996 at 4.53 ms / 223 QPS; M16 remains 0.998 at 5.37 ms / 187 QPS (T229).
+- Shard fanout: T235 adds `search_workers` and read-only index-only handles to
+  `ShardedDB`/`VectorShardedDB`; T236 measures the product path. True SIFT 1M
+  graph search goes from 3.70 ms / 279 QPS (one worker) to 2.13 ms / 477 QPS
+  (four workers) at 1.000 recall; 10M index-only gives 0.996 recall at
+  2.68 ms / 375 QPS and 8.76 GB. T233 rejects 32-shard vector routing as the
+  next 10M build.
 - SQL surface: T230 adds `INSERT ... SELECT`, `UNION`/`INTERSECT`/`EXCEPT`,
   `WITH RECURSIVE`, and read-only views across PostgreSQL, MySQL, and SQLite;
   the corpora pass 87/87, 85/85, and 55/55. T231 tunes the shared executor with
   cached key order, payload-built scan rows, hash-bucket equi-joins and join
   counts, faster aggregates, equality pushdown, and qualified-column resolution
   across joins and CTEs; duplicate bare columns raise `42702`.
-- Main-thread tasks through T231 are recorded; T228 is the in-progress
+- Main-thread tasks through T236 are recorded; T228 is the in-progress
   24-hour soak gate run. T10 remains an open research fork; T11 closed
   negative. C1 shipped the community store and `/community`; B1 shipped
   `/bench`. T42/T52 recorded a maintainer decision to keep 6+5; issue #119

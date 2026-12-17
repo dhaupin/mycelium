@@ -31,8 +31,11 @@ or loading every shard at once?
 - Batch search stays available, but parallel batch fanout is not the default:
   FAISS already parallelizes a batch call, and the extra pool contends with it.
 
-The library `ShardedDB` API is unchanged; this is a harness-level experiment
-until a product default is justified.
+This report measures the harness path. T235 later added `search_workers` and
+read-only `load_vectors=False` for graph shards to `ShardedDB` and
+`VectorShardedDB`, and T236 measured that product path directly. `stream_scale`
+still keeps only one group of N shards resident; `ShardedDB` loads every shard
+at open.
 
 ## Setup
 
@@ -91,12 +94,15 @@ With all eight 10M shards resident:
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 8 workers, single query | 0.996 | **2.48 ms** | 3.54 ms | 4.67 ms | **388.43** | 8.76 GB | 17.09 s |
 | 8 workers, batch 100 | 0.996 | **1.69 ms** | 1.69 ms | 1.69 ms | **593.03** | 8.76 GB | 13.92 s |
-| 1 worker, batch 100 | 0.996 | 1.77 ms | 1.77 ms | 1.77 ms | 564.36 | 3.87 GB | 0.29 s |
+
+For comparison, the sequential full-vector batch receipt
+(`labs/data/stream_sift10m_graph_m12_batch.json`, one shard loaded at a time)
+gives 0.996 recall, 1.77 ms p50, and 564.36 QPS at 3.87 GB RSS.
 
 The index-only path beats the four-worker full-load path on both speed and
 memory: 2.48 ms versus 2.86 ms p50 and 8.76 GB versus 9.66 GB. Batch fanout is
-only a 1.05x QPS gain over sequential batch, because FAISS already parallelizes
-the query matrix; the single-query path is the larger win.
+only a 1.05x QPS gain over the sequential full-vector batch, because FAISS
+already parallelizes the query matrix; the single-query path is the larger win.
 
 ## Batch results
 
@@ -107,8 +113,9 @@ the query matrix; the single-query path is the larger win.
 
 The 1M batch result still favors sequential batch search. FAISS already uses
 its own threads for a query matrix; adding one Python task per shard adds
-contention. The 10M index-only batch result is 593.03 QPS versus 564.36
-sequential, a small gain that does not justify the extra resident memory.
+contention. The 10M index-only batch result is 593.03 QPS versus 564.36 QPS
+for the sequential full-vector batch at 3.87 GB RSS, a small gain that does not
+justify the extra resident memory.
 Forcing one FAISS thread per batch call (`OMP_NUM_THREADS=1`) gave 575.88 QPS,
 slightly worse than the default 593.03, so the harness leaves FAISS threading
 alone. Use `--batch-queries --search-workers 1` for the simple path, and
@@ -116,11 +123,13 @@ alone. Use `--batch-queries --search-workers 1` for the simple path, and
 
 ## Caveat
 
-The 10M result is measured, not projected. It is still a harness result: a
-product default needs a lane-level decision and a real deployment memory budget.
-On a 16 GB host, use 2 full-load workers for the safest path, 4 full-load
-workers for more speed, or 8 index-only workers when search-only semantics are
-acceptable. Index-only load is not a drop-in for reads that need vectors.
+The 10M result is measured, not projected. The harness path keeps one group
+resident; the product `ShardedDB` path from T235/T236 loads every shard at
+open. A product default still needs a lane-level decision and a real deployment
+memory budget. On a 16 GB host, use 2 full-load workers for the safest path, 4
+full-load workers for more speed, or 8 index-only workers when search-only
+semantics are acceptable. Index-only load is not a drop-in for reads that need
+vectors.
 
 ## Tests
 
@@ -137,11 +146,13 @@ acceptable. Index-only load is not a drop-in for reads that need vectors.
 - `labs/data/stream_sift1m_graph_m12_search1.json`
 - `labs/data/stream_sift1m_graph_m12_search2.json`
 - `labs/data/stream_sift1m_graph_m12_search4.json`
+- `labs/data/stream_sift1m_graph_m12_search8.json`
 - `labs/data/stream_sift1m_graph_m12_batch1.json`
 - `labs/data/stream_sift1m_graph_m12_batch8.json`
 - `labs/data/stream_sift10m_graph_m12_search1.json`
 - `labs/data/stream_sift10m_graph_m12_search2.json`
 - `labs/data/stream_sift10m_graph_m12_search4.json`
+- `labs/data/stream_sift10m_graph_m12_batch.json`
 - `labs/data/stream_sift10m_graph_m12_indexonly_search8.json`
 - `labs/data/stream_sift10m_graph_m12_indexonly_batch8.json`
 - `labs/data/stream_sift10m_graph_m12_indexonly_batch8_omp1.json`

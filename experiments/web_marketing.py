@@ -135,9 +135,9 @@ brute force, not a synthetic self-hit. These are lane receipts on one corpus,
 not universal ranking claims.</p>
 <table class="proof-table">
 <tr><th>lane</th><th>bytes / 64D vector</th><th>real holdout recall@10</th><th>role</th></tr>
-<tr><td><code>packed-d4</code> 6-bit</td><td>48 B</td><td>92.9%</td><td>smallest code</td></tr>
+<tr><td><code>packed-d4</code> 6-bit</td><td>48 B</td><td>92.9%</td><td>compact</td></tr>
 <tr><td><code>packed-residual-e8</code> 6+5</td><td>93 B</td><td>96.8%</td><td>default</td></tr>
-<tr><td><code>packed-e8</code> 7+5</td><td>101 B</td><td>97.4%</td><td>accuracy lane</td></tr>
+<tr><td><code>packed-e8</code> 7+5</td><td>101 B</td><td>97.4%</td><td>higher recall</td></tr>
 </table>
 <p><a href="/lanes">Open the full lane leaderboard</a> &middot;
 <a href="/d4-store">Read the benchmark receipts</a>.</p>
@@ -150,7 +150,7 @@ not universal ranking claims.</p>
       <li>Python and Node read and write <code>MYCS3</code> snapshots.</li>
       <li><code>MYCD3</code> deltas replay puts and tombstones with CRC32.</li>
       <li>One-writer local DB with WAL, close-on-context, and checksums.</li>
-      <li>Local 4-shard fanout and a bounded browser lab.</li>
+      <li>Sharded search with parallel fanout and a bounded browser lab.</li>
       <li>Registry installs on npm, PyPI, and crates.io.</li>
       <li>HTTP JSON API, SQL surfaces, branches, backups, transactions,
       replication, and vector shards.</li>
@@ -171,7 +171,7 @@ not universal ranking claims.</p>
 </div>
 
 <h2>From the geometry lab</h2>
-<p>mycelium started as a question about 4D geometry: can a lattice, a
+<p>Mycelium started as a question about 4D geometry: can a lattice, a
 quasicrystal, or the 600-cell become a useful storage primitive? The store is
 the part that survived contact with benchmarks. The geometry notes, negative
 results, and viewers are still public.</p>
@@ -482,7 +482,7 @@ mycelium-db --json scan demo.mycs --prefix note- --limit 20</code></pre>
 def research_body() -> str:
     return """
 <h1>The geometry behind the store.</h1>
-<p class="lead">mycelium started as a question about 4D geometry. Some of those
+<p class="lead">Mycelium started as a question about 4D geometry. Some of those
 experiments became a codec; some stayed negative results. Both are part of the
 record.</p>
 

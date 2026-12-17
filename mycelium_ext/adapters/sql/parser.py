@@ -30,6 +30,7 @@ class Token:
 
 
 MAX_EXPRESSION_DEPTH = 200
+MAX_SQL_BYTES = 4_000_000
 
 
 KEYWORDS = {
@@ -143,6 +144,7 @@ KEYWORDS = {
     "LATERAL",
     "NATURAL",
     "COLLATE",
+    "EXTRACT",
     "CASE",
     "WHEN",
     "THEN",
@@ -272,6 +274,11 @@ def tokenize(
                 raise SQLSyntaxError("unterminated quoted identifier")
             tokens.append(Token("IDENT", "".join(value), quoted=True))
             continue
+        if char == "?" and not dialect.question_params:
+            operator = "?&" if sql.startswith("?&", index) else "?|" if sql.startswith("?|", index) else "?"
+            tokens.append(Token("OP", operator))
+            index += len(operator)
+            continue
         if char == "?" and dialect.question_params:
             start = index + 1
             index = start
@@ -345,7 +352,21 @@ def tokenize(
             tokens.append(Token("KEYWORD" if upper in KEYWORDS else "IDENT", upper if upper in KEYWORDS else value))
             continue
         matched = False
-        for operator in ("<->", "->>", "<=>", "<=", ">=", "<>", "!=", "->", "||"):
+        for operator in (
+            "#>>",
+            "#>",
+            "<->",
+            "->>",
+            "<=>",
+            "<=",
+            ">=",
+            "<>",
+            "!=",
+            "@>",
+            "<@",
+            "->",
+            "||",
+        ):
             if sql.startswith(operator, index):
                 tokens.append(Token("OP", operator))
                 index += len(operator)
@@ -370,6 +391,11 @@ class Star:
 @dataclass(frozen=True)
 class Literal:
     value: object
+
+
+@dataclass(frozen=True)
+class DefaultValue:
+    pass
 
 
 @dataclass(frozen=True)
@@ -413,6 +439,12 @@ class Function:
 class Cast:
     expression: object
     data_type: str
+
+
+@dataclass(frozen=True)
+class Collate:
+    expression: object
+    name: str
 
 
 @dataclass(frozen=True)
@@ -465,6 +497,44 @@ class TableRef:
 class SubqueryRef:
     select: object
     alias: str
+    lateral: bool = False
+
+
+@dataclass(frozen=True)
+class TableFunctionRef:
+    name: str
+    args: tuple
+    alias: str
+    columns: tuple[str, ...] = ()
+    ordinality: bool = False
+    lateral: bool = False
+
+
+@dataclass(frozen=True)
+class JsonTableColumn:
+    name: str
+    data_type: str = "text"
+    declared_type: str | None = None
+    path: str | None = None
+    kind: str = "value"
+    on_empty: str = "null"
+    on_error: str = "null"
+    default: object = None
+
+
+@dataclass(frozen=True)
+class JsonTableNested:
+    path: str
+    columns: tuple
+
+
+@dataclass(frozen=True)
+class JsonTableRef:
+    source: object
+    path: str
+    columns: tuple
+    alias: str
+    lateral: bool = False
 
 
 @dataclass(frozen=True)
@@ -531,6 +601,7 @@ class InsertStatement:
     conflict_columns: tuple[str, ...] | None = None
     conflict_assignments: tuple[tuple[str, object], ...] = ()
     select: object | None = None
+    default_values: bool = False
 
 
 @dataclass(frozen=True)
@@ -539,6 +610,7 @@ class UpdateStatement:
     assignments: tuple[tuple[str, object], ...]
     where: object | None = None
     returning: tuple[SelectItem, ...] | None = None
+    from_item: object | None = None
 
 
 @dataclass(frozen=True)
@@ -546,6 +618,7 @@ class DeleteStatement:
     table: str
     where: object | None = None
     returning: tuple[SelectItem, ...] | None = None
+    using: tuple[object, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1663,7 +1736,11 @@ class Parser:
             columns = tuple(names)
         rows = []
         select = None
-        if self.match_keyword("VALUES"):
+        default_values = False
+        if self.match_keyword("DEFAULT"):
+            self.expect_keyword("VALUES")
+            default_values = True
+        elif self.match_keyword("VALUES"):
             while True:
                 self.expect("PUNCT", "(")
                 values = []
@@ -1748,6 +1825,7 @@ class Parser:
             conflict_columns,
             conflict_assignments,
             select,
+            default_values,
         )
 
     def parse_update(self) -> UpdateStatement:
@@ -1761,23 +1839,38 @@ class Parser:
             assignments.append((name, self.parse_expression()))
             if not self.match("PUNCT", ","):
                 break
+        from_item = None
+        if self.match_keyword("FROM"):
+            if self.dialect.name == "mysql":
+                raise SQLSyntaxError("UPDATE ... FROM is not supported by the mysql dialect")
+            from_item = self.parse_from_item()
         where = None
         if self.match_keyword("WHERE"):
             where = self.parse_expression()
         returning = self.parse_returning()
         self.match("PUNCT", ";")
-        return UpdateStatement(table, tuple(assignments), where, returning)
+        return UpdateStatement(
+            table, tuple(assignments), where, returning, from_item
+        )
 
     def parse_delete(self) -> DeleteStatement:
         self.expect_keyword("DELETE")
         self.expect_keyword("FROM")
         table = self.parse_identifier()
+        using = ()
+        if self.match_keyword("USING"):
+            if self.dialect.name != "postgres":
+                raise SQLSyntaxError("DELETE ... USING is not supported by this dialect")
+            items = [self.parse_from_item()]
+            while self.match("PUNCT", ","):
+                items.append(self.parse_from_item())
+            using = tuple(items)
         where = None
         if self.match_keyword("WHERE"):
             where = self.parse_expression()
         returning = self.parse_returning()
         self.match("PUNCT", ";")
-        return DeleteStatement(table, where, returning)
+        return DeleteStatement(table, where, returning, using)
 
     def parse_returning(self):
         if not self.match_keyword("RETURNING"):
@@ -1993,16 +2086,223 @@ class Parser:
         return left
 
     def parse_relation_factor(self):
+        lateral = self.match_keyword("LATERAL")
+        if lateral and self.dialect.name not in ("postgres", "mysql"):
+            raise SQLSyntaxError(
+                f"LATERAL is not supported by the {self.dialect.name} dialect"
+            )
         if self.match("PUNCT", "("):
             select = self._parse_statement()
             if not isinstance(select, SelectStatement):
                 raise SQLSyntaxError("subquery in FROM must be a SELECT")
             self.expect("PUNCT", ")")
             alias = self.parse_relation_alias(required=True)
-            return SubqueryRef(select, alias)
+            return SubqueryRef(select, alias, lateral)
+        if self.peek().kind in ("IDENT", "KEYWORD") and self.peek(1).value == "(":
+            name = self.parse_identifier()
+            if name.lower().split(".")[-1] == "json_table":
+                if self.dialect.name != "mysql":
+                    raise SQLSyntaxError(
+                        "JSON_TABLE is only supported by the mysql dialect"
+                    )
+                return self.parse_json_table(lateral)
+            if self.dialect.name != "postgres":
+                raise SQLSyntaxError(
+                    "table functions are not supported by the "
+                    f"{self.dialect.name} dialect"
+                )
+            self.expect("PUNCT", "(")
+            args = []
+            if not self.match("PUNCT", ")"):
+                while True:
+                    args.append(self.parse_expression())
+                    if not self.match("PUNCT", ","):
+                        break
+                self.expect("PUNCT", ")")
+            ordinality = False
+            if self.match_keyword("WITH"):
+                if not (
+                    self.match("KEYWORD", "ORDINALITY")
+                    or self.match("IDENT", "ORDINALITY")
+                ):
+                    raise SQLSyntaxError("expected ORDINALITY after WITH")
+                ordinality = True
+            alias, columns = self.parse_table_function_alias(name.split(".")[-1])
+            return TableFunctionRef(
+                name, tuple(args), alias, columns, ordinality, lateral
+            )
+        if lateral:
+            raise SQLSyntaxError(
+                "LATERAL must be followed by a parenthesized subquery or table function"
+            )
         name = self.parse_identifier()
         alias = self.parse_relation_alias()
         return TableRef(name, alias or name.split(".")[-1])
+
+    def parse_table_function_alias(self, default: str) -> tuple[str, tuple[str, ...]]:
+        alias = None
+        if self.match_keyword("AS"):
+            alias = self.parse_identifier()
+        else:
+            token = self.peek()
+            if (
+                token.kind == "IDENT"
+                and token.value.upper() not in CLAUSE_KEYWORDS
+            ):
+                alias = self.parse_identifier()
+        columns: tuple[str, ...] = ()
+        if alias is not None and self.match("PUNCT", "("):
+            names = []
+            while True:
+                names.append(self.parse_identifier())
+                if not self.match("PUNCT", ","):
+                    break
+            self.expect("PUNCT", ")")
+            columns = tuple(names)
+        return alias or default, columns
+
+    def match_word(self, value: str) -> bool:
+        return (
+            self.match("KEYWORD", value) is not None
+            or self.match("IDENT", value) is not None
+        )
+
+    def expect_word(self, value: str) -> None:
+        if not self.match_word(value):
+            found = self.peek()
+            raise SQLSyntaxError(
+                f"expected {value}, found {found.value or found.kind}"
+            )
+
+    def parse_json_table(self, lateral: bool) -> JsonTableRef:
+        self.expect("PUNCT", "(")
+        source = self.parse_expression()
+        self.expect("PUNCT", ",")
+        path = self.parse_json_table_path()
+        self.expect_word("COLUMNS")
+        self.expect("PUNCT", "(")
+        columns = self.parse_json_table_columns()
+        self.expect("PUNCT", ")")
+        self.expect("PUNCT", ")")
+        alias = self.parse_relation_alias() or "json_table"
+        return JsonTableRef(source, path, columns, alias, lateral)
+
+    def parse_json_table_columns(self) -> tuple:
+        columns = []
+        if self.match("PUNCT", ")"):
+            return ()
+        while True:
+            if self.match_word("NESTED"):
+                self.match_word("PATH")
+                path = self.parse_json_table_path()
+                self.expect_word("COLUMNS")
+                self.expect("PUNCT", "(")
+                children = self.parse_json_table_columns()
+                self.expect("PUNCT", ")")
+                columns.append(JsonTableNested(path, children))
+            else:
+                column_name = self.parse_identifier()
+                if self.match_word("FOR"):
+                    self.expect_word("ORDINALITY")
+                    columns.append(
+                        JsonTableColumn(column_name, kind="ordinality")
+                    )
+                else:
+                    data_type, declared = self.parse_json_table_type()
+                    if self.match_word("EXISTS"):
+                        self.expect_word("PATH")
+                        path = self.parse_json_table_path()
+                        kind = "exists"
+                    else:
+                        self.expect_word("PATH")
+                        path = self.parse_json_table_path()
+                        kind = "value"
+                    on_empty, on_error, default = self.parse_json_table_on()
+                    columns.append(
+                        JsonTableColumn(
+                            column_name,
+                            data_type,
+                            declared,
+                            path,
+                            kind,
+                            on_empty,
+                            on_error,
+                            default,
+                        )
+                    )
+            if not self.match("PUNCT", ","):
+                break
+        return tuple(columns)
+
+    def parse_json_table_type(self) -> tuple[str, str]:
+        token = self.peek()
+        if token.kind not in ("IDENT", "KEYWORD"):
+            raise SQLSyntaxError(
+                f"expected a column type, found {token.value or token.kind}"
+            )
+        self.advance()
+        base = token.value.lower()
+        declared = base
+        if self.match("PUNCT", "("):
+            parts = []
+            depth = 1
+            while depth:
+                current = self.advance()
+                if current.kind == "EOF":
+                    raise SQLSyntaxError("unterminated type precision")
+                if current.kind == "PUNCT" and current.value == "(":
+                    depth += 1
+                elif current.kind == "PUNCT" and current.value == ")":
+                    depth -= 1
+                    if not depth:
+                        break
+                parts.append(current.value)
+            declared += "(" + "".join(parts) + ")"
+        if self.match_word("UNSIGNED"):
+            declared += " unsigned"
+        if base == "double" and self.match_word("PRECISION"):
+            base = "double"
+            declared += " precision"
+        return base, declared
+
+    def parse_json_table_path(self) -> str:
+        expression = self.parse_expression()
+        if not isinstance(expression, Literal) or not isinstance(
+            expression.value, str
+        ):
+            raise SQLSyntaxError("JSON_TABLE path must be a string literal")
+        return expression.value
+
+    def parse_json_table_on(self) -> tuple[str, str, object]:
+        on_empty = "null"
+        on_error = "null"
+        default = None
+        seen = set()
+        while True:
+            if self.match_word("NULL"):
+                mode = "null"
+            elif self.match_word("ERROR"):
+                mode = "error"
+            elif self.match_word("DEFAULT"):
+                mode = "default"
+                default = self.parse_expression()
+            else:
+                break
+            self.expect_word("ON")
+            if self.match_word("EMPTY"):
+                key = "empty"
+            elif self.match_word("ERROR"):
+                key = "error"
+            else:
+                raise SQLSyntaxError("expected EMPTY or ERROR after ON")
+            if key in seen:
+                raise SQLSyntaxError(f"duplicate ON {key.upper()} clause")
+            seen.add(key)
+            if key == "empty":
+                on_empty = mode
+            else:
+                on_error = mode
+        return on_empty, on_error, default
 
     def parse_relation_alias(self, required: bool = False) -> str | None:
         if self.match_keyword("AS"):
@@ -2103,6 +2403,13 @@ class Parser:
             left = Unary("NOT", self.parse_expression(3))
         else:
             left = self.parse_unary()
+        while (
+            self.peek().kind == "KEYWORD"
+            and self.peek().value == "COLLATE"
+            and self.peek(1).kind in ("IDENT", "KEYWORD")
+        ):
+            self.advance()
+            left = Collate(left, self.parse_identifier())
         precedence = {
             "OR": 1,
             "AND": 2,
@@ -2121,6 +2428,13 @@ class Parser:
             "<=>": 3,
             "->": 6,
             "->>": 6,
+            "#>": 6,
+            "#>>": 6,
+            "@>": 3,
+            "<@": 3,
+            "?": 3,
+            "?|": 3,
+            "?&": 3,
             "||": 1 if self.dialect.name == "mysql" else 4,
             "+": 4,
             "-": 4,
@@ -2191,6 +2505,10 @@ class Parser:
             if op in ("->", "->>") and not self.adapter.supports_json_arrow():
                 raise SQLSyntaxError(
                     f"JSON operators are not supported by the {self.dialect.name} dialect"
+                )
+            if op in ("#>", "#>>", "@>", "<@", "?", "?|", "?&") and self.dialect.name != "postgres":
+                raise SQLSyntaxError(
+                    f"JSON operator {op} is not supported by the {self.dialect.name} dialect"
                 )
             if op == "IN":
                 self.expect("PUNCT", "(")
@@ -2319,6 +2637,17 @@ class Parser:
         if token.kind == "KEYWORD" and token.value in ("TRUE", "FALSE", "NULL"):
             self.advance()
             return Literal({"TRUE": True, "FALSE": False, "NULL": None}[token.value])
+        if token.kind == "KEYWORD" and token.value == "DEFAULT":
+            self.advance()
+            return DefaultValue()
+        if token.kind == "KEYWORD" and token.value == "EXTRACT":
+            self.advance()
+            self.expect("PUNCT", "(")
+            field = self.parse_identifier()
+            self.expect_keyword("FROM")
+            value = self.parse_expression()
+            self.expect("PUNCT", ")")
+            return Function("extract", (Literal(field.lower()), value))
         if token.kind in ("IDENT", "KEYWORD") and token.value.upper() == "CAST":
             self.advance()
             self.expect("PUNCT", "(")
@@ -2371,6 +2700,8 @@ class Parser:
 
 
 def parse(sql: str, dialect: str | Dialect | SqlAdapter | None = None):
+    if len(sql) > MAX_SQL_BYTES:
+        raise SQLSyntaxError("SQL statement is too large")
     adapter = resolve_sql_adapter(dialect)
     return Parser(tokenize(sql, adapter), adapter, source=sql).parse()
 

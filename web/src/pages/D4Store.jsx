@@ -130,7 +130,8 @@ export default function D4Store() {
           <DataTable table={tables[8]} />
           <p className="sub">
             nprobe=16 matches flat ADC recall (96.9% versus 97.1%) while scanning 28% of the data,
-            2.1x faster. nprobe=4 is 4.8x faster at 90.6% recall.
+            about 2.1x faster than flat ADC. nprobe=4 is about 4.6x faster than flat ADC at 90.6%
+            recall.
           </p>
         </div>
       </section>

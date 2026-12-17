@@ -51,7 +51,7 @@ The example is labeled `field`, not controlled scale evidence.
 
 - No network call after load.
 - Results stay local by default.
-- Export JSON always works.
+- Export JSON works from every completed report with no network call.
 - The aggregate report contains no vectors, keys, payloads, identifiers, IP
   addresses, or full user agent. Device class is bucketed cores, device memory,
   and heap limit only.

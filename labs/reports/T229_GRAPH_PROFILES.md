@@ -20,7 +20,7 @@ True SIFT 10M, 8 compact shards, 100 queries, exact L2 truth, `efSearch=256`:
 | quality | 16 | 200 | 0.998 | 5.37 ms | 6.63 ms | 7.74 ms | 187.17 | 2.01 ms | 498.52 | 4.01 GB | 4.11 GB | 2,446 s |
 
 The M=8 profile is **1.48x faster at p50**, **1.48x higher QPS**, and
-**1.59x faster to build**. The index is only 8.7% smaller because the exact
+**1.59x faster to build**. The index is only 8.6% smaller because the exact
 vectors dominate the snapshot. It gives up 0.020 recall.
 
 The M=12 profile gives up 0.002 recall for **1.18x lower p50**, **1.24x lower

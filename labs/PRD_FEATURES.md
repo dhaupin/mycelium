@@ -1,8 +1,8 @@
 # PRD - differentiated features
 
 **Version:** 0.1 draft
-**Status:** active; public/private lanes, range-readable MYCS4, query budgets/explain, snapshot branches, community dogfood, and browser arena shipped; remaining candidates proposed
-**Updated:** 2026-12-16
+**Status:** active; public/private lanes, range-readable MYCS4, query budgets/explain, snapshot branches, parallel shard fanout, community dogfood, and browser arena shipped; remaining candidates proposed
+**Updated:** 2026-12-17
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_SCALE.md](PRD_SCALE.md),
 [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
@@ -275,8 +275,12 @@ with the number of probed regions, not the total shard count.
 
 **Status.** Shipped: key-hash `ShardedDB` and vector-aware `VectorShardedDB`
 with `VectorShardSpec`, `MYCS4` portable export, Python and Node fanout readers,
-and receipts in `PRD_SCALE.md`. Key-hash remains for exact KV; vector routing is
-for ANN.
+and receipts in `PRD_SCALE.md`. T235 adds `search_workers` for concurrent routed
+shards and read-only `load_vectors=False` for graph shards; `get` fails closed
+in index-only mode, and `ShardedDB` still loads every shard at open. T233 adds
+`index_nprobe` to separate routing probes from per-shard IVF probes and rejects
+32-shard vector routing as the next 10M build. Key-hash remains for exact KV;
+vector routing is for ANN.
 
 ## 6. Query explain and observability
 
@@ -491,7 +495,7 @@ dogfoods the browser-local path on real devices.
 - row tiers: 1k, 10k, 100k, 1M, gated by a memory budget and a clear warning;
 - metrics: p50/p95/p99, QPS, heap/RSS where available, bytes per code, build
   time, errors, and coarse device class;
-- results stay local by default; “Export JSON” always works;
+- results stay local by default; “Export JSON” works from every completed report with no network call;
 - “Submit report” is explicit opt-in, aggregate-only, rate-limited, and never
   includes vectors, keys, payloads, identifiers, IP addresses, or a full UA;
 - the page states which engine path it used. The first slice uses the browser
@@ -503,9 +507,12 @@ is also a live demo: users can see the same codec that ships in `mycelium-db`
 running on their own machine.
 
 **Status.** B1 shipped the local arena. `/bench` runs six fixed workloads at
-1k/10k/100k/1M rows in a Web Worker, labels every result `field`, and fails the
-1M tier closed above a 512 MiB estimate. The controlled scale evidence remains
-S1/S2 in `PRD_SCALE.md`; field reports are labeled separately.
+1k/10k/100k/1M rows in a Web Worker, labels every result `field`, and checks
+every tier against a 512 MiB memory estimate. The default 32D 1M tier
+estimates 355 MiB and runs unless the browser refuses allocation; higher
+dimensions or a lower budget fail closed with a typed error. The controlled
+scale evidence remains S1/S2 in `PRD_SCALE.md`; field reports are labeled
+separately.
 
 **Acceptance.**
 

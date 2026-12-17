@@ -31,7 +31,7 @@ export const geometryPages = {
     title: '24-cell',
     eyebrow: 'Geometry lab',
     lede: 'The 24-cell is the Voronoi cell of the D4 lattice, the densest 4D lattice packing. It has no 3D analogue.',
-    description: 'The 24-cell: the D4 lattice Voronoi cell, the densest 4D packing, and the geometry behind the D4 quantizer.',
+    description: 'The 24-cell: the D4 lattice Voronoi cell, the densest 4D lattice packing, and the geometry behind the D4 quantizer.',
     note: 'The 24-cell has 24 octahedral cells. Drag to orbit, scroll to zoom, and use the sliders to rotate the xy and zw planes.',
   },
   d4: {

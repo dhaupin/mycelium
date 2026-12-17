@@ -1,7 +1,7 @@
 # PRD index
 
 **Status:** active
-**Updated:** 2026-12-16
+**Updated:** 2026-12-17
 **Purpose:** entry point for agents and humans. Pick one PRD, respect its gates,
 and leave the repo with evidence.
 
@@ -25,10 +25,10 @@ goes into `DECISIONS.md`.
 | 0 | [PRD.md](PRD.md) | product contract and release bar | active | - | package quality bar |
 | 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active; R0/R1/R4/R5 done; R2/R3 are structural and deferred, not feature gaps | - | no active R2/R3 feature gap; revisit when a second JS or SQL host exists |
 | 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | active; Phases 0-3 done, Phase 4 deferred | PRD.md | Phase 5 only after a measured need |
-| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar and wire; SQLite/D1; PostgREST-style HTTP stage 2 | active; C0-C9, T230, T232, and T233 done; T231 tunes the shared executor; C6 PostgREST-style read slice shipped; MySQL grammar, wire, prepared statements, metadata surface, and SQLite SQ0-SQ22 shipped | engine contract | no active SQL compatibility gate; conformance receipt `labs/data/sql_conformance.json` |
+| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar and wire; SQLite/D1; PostgREST-style HTTP stage 2 | active; C0-C9, T230, T232, and the T233 SQL edge pass done; T231 tunes the shared executor; C6 PostgREST-style read slice shipped; MySQL grammar, wire, prepared statements, metadata surface, and SQLite SQ0-SQ22 shipped | engine contract | no active SQL compatibility gate; conformance receipt `labs/data/sql_conformance.json` |
 | 2b | [PRD_CONNECTORS.md](PRD_CONNECTORS.md) | engine-level adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges | AC1-AC13 implemented; SQL adapter behavior extraction done | PRD_COMPATIBILITY + PRD_SQLITE | no active connector gate; keep schemas and the matrix receipt green |
-| 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | active; packaging, local/server, shards, and remote reads shipped | engine Phase 3 | R6 writable serverless research or R7 site/operations pilot |
-| 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured, including true SIFT 10M | S0-S6 | 24 h soak on a durable host; S7 pilot |
+| 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | active; packaging, local/server, shards with parallel fanout, and remote reads shipped | engine Phase 3 | R6 writable serverless research or R7 site/operations pilot |
+| 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured, including true SIFT 10M and bounded parallel fanout (T233-T236) | S0-S6 | 24 h soak on a durable host; S7 pilot |
 | 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active; lane visibility, MYCS4 range reads, query budgets, branches, community dogfood, and browser arena shipped; remaining candidates open | engine Phase 2/3 | next feature review |
 | 5 | [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md) | managed single-writer serverless writes | proposed; decisions needed | runtimes + engine | S0 decisions |
 | 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, active pipeline lane | active; SQ0-SQ22 done; 55/55 corpus passes; D1 HTTP and in-process connectors live; functional PRAGMA/FK semantics and composite keys; 0 planned / 21 implemented / 5 non-goals | shared SQL core | no active SQLite gate; contract in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) |
@@ -50,6 +50,9 @@ single-maintainer decision to keep 6+5. T226 adds the optional graph lane,
 batch search, and larger IVF lists. T229 measures graph efficiency profiles on
 true SIFT 10M (M8, M12, and M16). T227 adds the chained GitHub-hosted 24-hour
 soak workflow, and T228 is the in-progress 24-hour soak gate run (`49800274737`).
+T233 rejects 32-shard vector routing on true SIFT 1M and adds `index_nprobe`;
+T234 measures bounded parallel shard fanout; T235 ships `search_workers` and
+read-only `load_vectors=False`; T236 measures the product `ShardedDB` path.
 No SQL compatibility gate is open; the next product gate is the completed
 24-hour soak receipt and the S7 site/operations pilot.
 
@@ -61,9 +64,10 @@ multi-table foreign-key gap, and T211 records a true SIFT 10M probe. The
 bootstrap upload stays untagged.
 
 The next product gate is the durable-host 24-hour soak; run `49800274737` is in
-progress. S3's true SIFT 10M probe is measured (T211/T213/T216/T226/T229); only a
-durable-host repeat is open. The S7 site runbook and pilot plan are in
-`docs/SITE.md`; the pilot still needs a durable host. T42/T52 recorded a
+progress. S3's true SIFT 10M probe and bounded fanout are measured
+(T211/T213/T216/T226/T229/T234/T236); only a durable-host repeat is open. The
+S7 site runbook and pilot plan are in `docs/SITE.md`; the pilot still needs a
+durable host. T42/T52 recorded a
 single-maintainer decision on 2026-12-16: keep packed-residual-e8 6+5. There is
 no real roster and no community ballot; `binding` is true for that maintainer
 decision, not for a vote. The C1 store runs the C1 record set on MyceliumDB
@@ -131,8 +135,9 @@ and planner.
 
 The scale contract is in [PRD_SCALE.md](PRD_SCALE.md). S0-S6 are measured, with S4
 complete, including FAISS, pgvector, and Qdrant baselines, 1M/10M receipts, and
-a true SIFT 10M probe (T211/T213/T216/T226/T229). The 24-hour soak is running
-(`49800274737`); S7 still needs a durable host and a real pilot. Do not turn a
+a true SIFT 10M probe (T211/T213/T216/T226/T229) and bounded product fanout
+(T234-T236). The 24-hour soak is running (`49800274737`); S7 still needs a
+durable host and a real pilot. Do not turn a
 named-corpus receipt into a universal million-scale, competitor-parity, or
 safety-certification claim.
 

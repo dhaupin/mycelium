@@ -5,7 +5,7 @@
 remote range reads are shipped. A product browser mode, writable serverless,
 and the site/operations pilot remain open; the site runbook and pilot plan are
 ready in [../docs/SITE.md](../docs/SITE.md), and browser WASM is a no-go for now.
-**Updated:** 2026-12-16
+**Updated:** 2026-12-17
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_FEATURES.md](PRD_FEATURES.md), [PRD_SCALE.md](PRD_SCALE.md),
 [PRD_REPO.md](PRD_REPO.md), [TASKS.md](TASKS.md),
@@ -314,8 +314,16 @@ manifest, not an in-place edit.
 
 - Exact key operations route to one shard.
 - Vector search scatters to candidate shards and merges global top-k.
-- Merge is deterministic: score, then key, then shard id.
-- A query reports shards contacted and bytes read.
+- Routed shards search concurrently with `search_workers`; merge order stays
+  `(distance, key)`.
+- A remote vector-routed query reports shards contacted and bytes read through
+  `last_search`; local matches carry shard ids.
+- Routing `nprobe` and per-shard IVF `index_nprobe` are separate controls for
+  vector shards.
+- Read-only graph shard handles with `load_vectors=False` search without
+  decoded vectors; `get` fails closed and a non-empty WAL is refused.
+- `ShardedDB` opens every shard at open today; the bounded resident-group
+  loader remains in `experiments.stream_scale` (T234/T236).
 - Cross-shard writes are not atomic.
 
 ### Rebalancing
