@@ -766,6 +766,7 @@ class ShardedSearch:
         self.last_timing: dict = {}
         self.last_query_ms: list[float] = []
         self.last_total_query_ms: list[float] = []
+        self.last_batch_ms: float = 0.0
 
     def __len__(self) -> int:
         return self.count
@@ -853,10 +854,54 @@ class ShardedSearch:
                 query_ms.append((time.perf_counter() - started) * 1000.0)
         return results, query_ms
 
-    def search_batch(
-        self, queries, k: int = 10, **search_kwargs
+    def _search_group_batch(
+        self,
+        stores: list[MyceliumKV],
+        numbers: list[int],
+        queries: list,
+        k: int,
+        search_kwargs: dict,
     ) -> list[list[ShardedMatch]]:
-        """Search a batch while keeping one resident shard group at a time."""
+        results: list[list[ShardedMatch]] = [[] for _ in queries]
+        workers = min(self.search_workers, len(stores))
+
+        def collect(number: int, rows) -> None:
+            for query_index, matches in enumerate(rows):
+                for match in matches:
+                    results[query_index].append(
+                        ShardedMatch(
+                            match.key, match.distance, match.payload, number
+                        )
+                    )
+
+        if workers <= 1 or len(stores) <= 1:
+            for number, store in zip(numbers, stores):
+                collect(number, store.nearest_batch(queries, k=k, **search_kwargs))
+            return results
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [
+                pool.submit(
+                    store.nearest_batch, queries, k=k, **search_kwargs
+                )
+                for store in stores
+            ]
+            for number, future in zip(numbers, futures):
+                collect(number, future.result())
+        return results
+
+    def search_batch(
+        self,
+        queries,
+        k: int = 10,
+        batch_queries: bool = False,
+        **search_kwargs,
+    ) -> list[list[ShardedMatch]]:
+        """Search a batch while keeping one resident shard group at a time.
+
+        ``batch_queries=True`` sends the whole query list to each shard's
+        ``nearest_batch`` once, which lets a graph index share one batch
+        search. The default keeps per-query latency measurement.
+        """
         query_list = list(queries)
         if not query_list:
             return []
@@ -877,28 +922,47 @@ class ShardedSearch:
                     stores.append(self._load(number))
                 load_s += time.perf_counter() - started
                 started = time.perf_counter()
-                group_results, group_ms = self._search_group(
-                    stores, numbers, query_list, k, search_kwargs
-                )
+                if batch_queries:
+                    group_results = self._search_group_batch(
+                        stores, numbers, query_list, k, search_kwargs
+                    )
+                    group_ms = None
+                else:
+                    group_results, group_ms = self._search_group(
+                        stores, numbers, query_list, k, search_kwargs
+                    )
                 search_s += time.perf_counter() - started
                 groups += 1
                 for query_index, matches in enumerate(group_results):
                     results[query_index].extend(matches)
-                    total_query_ms[query_index] += group_ms[query_index]
-                query_ms.extend(group_ms)
+                    if group_ms is not None:
+                        total_query_ms[query_index] += group_ms[query_index]
+                if group_ms is not None:
+                    query_ms.extend(group_ms)
             finally:
                 stores.clear()
                 gc.collect()
         for matches in results:
             matches.sort(key=lambda match: (match.distance, match.key))
             del matches[k:]
-        self.last_timing = {
-            "load_s": load_s,
-            "search_s": search_s,
-            "groups": groups,
-        }
-        self.last_query_ms = query_ms
-        self.last_total_query_ms = total_query_ms
+        if batch_queries:
+            self.last_timing = {
+                "load_s": load_s,
+                "batch_s": search_s,
+                "groups": groups,
+            }
+            self.last_batch_ms = search_s * 1000.0
+            self.last_query_ms = []
+            self.last_total_query_ms = []
+        else:
+            self.last_timing = {
+                "load_s": load_s,
+                "search_s": search_s,
+                "groups": groups,
+            }
+            self.last_batch_ms = 0.0
+            self.last_query_ms = query_ms
+            self.last_total_query_ms = total_query_ms
         return results
 
     def search(self, vector, k: int = 10, **search_kwargs) -> list[ShardedMatch]:

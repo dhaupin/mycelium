@@ -44,6 +44,19 @@ def test_sharded_search_matches_sharded_db(tmp_path):
     assert len(bounded.last_query_ms) == 12
     assert len(bounded.last_total_query_ms) == 3
 
+    batched = bounded.search_batch(queries, k=5, batch_queries=True)
+    for expected_matches, actual_matches in zip(expected_batch, batched):
+        assert [(match.key, match.shard) for match in expected_matches] == [
+            (match.key, match.shard) for match in actual_matches
+        ]
+        assert [match.distance for match in expected_matches] == pytest.approx(
+            [match.distance for match in actual_matches]
+        )
+    assert bounded.last_timing["groups"] == 4
+    assert bounded.last_timing["batch_s"] >= 0
+    assert bounded.last_batch_ms >= 0
+    assert bounded.last_query_ms == []
+
 
 def test_sharded_search_rejects_tampered_shard(tmp_path):
     root = tmp_path / "db"

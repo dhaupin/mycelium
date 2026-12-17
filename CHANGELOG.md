@@ -169,6 +169,16 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `labs/data/product_fanout_sift10m_bounded_*.json` and
   `labs/data/product_fanout_sift10m_build.json`. Report:
   `labs/reports/T240_BOUNDED_PRODUCT.md`.
+- **Batched bounded product search (T242 - Performance).**
+  `ShardedSearch.search_batch(..., batch_queries=True)` sends the whole query
+  list to each resident shard's `nearest_batch()`. True SIFT 1M, 8 compact
+  graph shards, `resident_shards=4`, 4 workers: 1.000 recall, 760 QPS /
+  131.5 ms batch wall at 1.08 GB RSS, 1.53x the per-query 496 QPS. True SIFT
+  10M same root: 0.996 recall, 552 QPS / 181.0 ms batch wall at 9.81 GB RSS,
+  1.56x the per-query 355 QPS; the T240 per-query reference was 446 QPS.
+  Report: `labs/reports/T242_BATCHED_PRODUCT.md`; receipts:
+  `labs/data/product_fanout_sift1m_bounded_batch.json`,
+  `labs/data/product_fanout_sift10m_bounded_vectors_r4_batch.json`.
 - **Chained 24-hour soak workflow (T227).** `.github/workflows/soak.yml`
   chains five explicit `soak-segment.yml` jobs for the S5 24-hour soak. Each
   segment runs `--segment-seconds 19800`, uploads `soak-state-N`, and the next

@@ -1753,6 +1753,16 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/data/product_fanout_sift10m_build.json`. Report:
   `labs/reports/T240_BOUNDED_PRODUCT.md`. Tests:
   `tests/test_sharded_search.py`, `tests/test_product_fanout.py`.
+- T242 - Performance: `ShardedSearch.search_batch(..., batch_queries=True)`
+  sends the whole query list to each resident shard's `nearest_batch()`.
+  True SIFT 1M, 8 compact graph shards, `resident_shards=4`, 4 workers:
+  1.000 recall, 760 QPS / 131.5 ms batch wall at 1.08 GB RSS, 1.53x the
+  per-query 496 QPS. True SIFT 10M same root: 0.996 recall, 552 QPS /
+  181.0 ms batch wall at 9.81 GB RSS, 1.56x the per-query 355 QPS; the T240
+  per-query reference was 446 QPS. Report:
+  `labs/reports/T242_BATCHED_PRODUCT.md`; receipts:
+  `labs/data/product_fanout_sift1m_bounded_batch.json`,
+  `labs/data/product_fanout_sift10m_bounded_vectors_r4_batch.json`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,

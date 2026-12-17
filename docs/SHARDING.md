@@ -125,6 +125,13 @@ the caller already verified the directory. `search()` is a one-query batch;
 manifest. `search.last_timing` separates group load time from search time, and
 `search.last_total_query_ms` holds per-query search latency.
 
+For throughput, pass `batch_queries=True` to `search_batch()`. Each resident
+shard then receives the whole query list through `nearest_batch()`, which lets
+the graph index share one FAISS batch. Batch timing is wall time for the whole
+query list in `last_timing["batch_s"]` and `last_batch_ms`; it is not a
+per-query p50. The benchmark flag is
+`python -m experiments.product_fanout ... --batch-queries`.
+
 ## Guarantees
 
 - stable key-to-shard routing for a fixed `ShardSpec`
