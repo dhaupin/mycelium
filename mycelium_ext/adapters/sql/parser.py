@@ -416,6 +416,12 @@ class Cast:
 
 
 @dataclass(frozen=True)
+class Collate:
+    expression: object
+    name: str
+
+
+@dataclass(frozen=True)
 class WindowSpec:
     partition_by: tuple = ()
     order: tuple[OrderItem, ...] = ()
@@ -2103,6 +2109,13 @@ class Parser:
             left = Unary("NOT", self.parse_expression(3))
         else:
             left = self.parse_unary()
+        while (
+            self.peek().kind == "KEYWORD"
+            and self.peek().value == "COLLATE"
+            and self.peek(1).kind in ("IDENT", "KEYWORD")
+        ):
+            self.advance()
+            left = Collate(left, self.parse_identifier())
         precedence = {
             "OR": 1,
             "AND": 2,

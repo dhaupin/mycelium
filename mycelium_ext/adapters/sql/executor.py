@@ -63,6 +63,7 @@ from .parser import (
     Binary,
     CaseExpr,
     Cast,
+    Collate,
     CTE,
     ColumnRef,
     CreateIndexStatement,
@@ -109,6 +110,19 @@ _WINDOW_PREFIX = "\x00window:"
 TABLE_SEPARATOR = "\x1f"
 COMPOSITE_KEY_PREFIX = "\x1e"
 _MAX_TEXT_RESULT = 1_000_000
+
+
+@dataclass(frozen=True)
+class _Collated:
+    value: object
+    key: object
+    like_key: object
+    case_insensitive: bool
+    collation: str
+
+
+def _unwrap_value(value):
+    return value.value if isinstance(value, _Collated) else value
 
 
 @dataclass(frozen=True)
@@ -256,6 +270,8 @@ def _oid_for_value(value) -> int:
 def _name_of(expression) -> str:
     if isinstance(expression, ColumnRef):
         return expression.name.split(".")[-1]
+    if isinstance(expression, Collate):
+        return _name_of(expression.expression)
     if isinstance(expression, Function):
         return expression.name.split(".")[-1]
     if isinstance(expression, Window):
@@ -273,6 +289,8 @@ def _is_aggregate(expression) -> bool:
             return True
         return any(_is_aggregate(argument) for argument in expression.args)
     if isinstance(expression, Cast):
+        return _is_aggregate(expression.expression)
+    if isinstance(expression, Collate):
         return _is_aggregate(expression.expression)
     if isinstance(expression, Binary):
         return _is_aggregate(expression.left) or _is_aggregate(expression.right)
@@ -303,6 +321,8 @@ def _iter_windows(expression):
     elif isinstance(expression, Unary):
         yield from _iter_windows(expression.operand)
     elif isinstance(expression, Cast):
+        yield from _iter_windows(expression.expression)
+    elif isinstance(expression, Collate):
         yield from _iter_windows(expression.expression)
     elif isinstance(expression, (ListExpr, TupleExpr)):
         for value in expression.values:
@@ -429,6 +449,8 @@ def _columns_outside_aggregate(expression) -> list[str]:
     if isinstance(expression, ColumnRef):
         return [expression.name]
     if isinstance(expression, Cast):
+        return _columns_outside_aggregate(expression.expression)
+    if isinstance(expression, Collate):
         return _columns_outside_aggregate(expression.expression)
     if isinstance(expression, Binary):
         return _columns_outside_aggregate(expression.left) + _columns_outside_aggregate(
@@ -3671,6 +3693,8 @@ class Engine:
             return _oid_for_type(
                 self.adapter.column_type(expression.data_type)
             )
+        if isinstance(expression, Collate):
+            return self._expression_oid(expression.expression, sources, ctes)
         if isinstance(expression, Literal):
             return _oid_for_value(expression.value)
         if isinstance(expression, VariableRef):
@@ -3958,11 +3982,13 @@ class Engine:
                             "* is not valid in an aggregate select list", "42601"
                         )
                     values.append(
-                        self._eval(
-                            item.expression,
-                            first,
-                            params,
-                            group_rows=group,
+                        _unwrap_value(
+                            self._eval(
+                                item.expression,
+                                first,
+                                params,
+                                group_rows=group,
+                            )
                         )
                     )
                 projected.append(tuple(values))
@@ -3984,7 +4010,12 @@ class Engine:
             seen = set()
             for row in rows:
                 values = self._project_row(statement, row, sources, params)
-                key = tuple(self._value_key(value) for value in values)
+                key = tuple(
+                    self._value_key(value)
+                    for value in self._project_key_row(
+                        statement, row, sources, params
+                    )
+                )
                 if key in seen:
                     continue
                 seen.add(key)
@@ -4708,6 +4739,16 @@ class Engine:
                 for source in self._star_sources(sources, item.expression):
                     values.append(row.get(_qualify(source.alias, source.name)))
             else:
+                values.append(_unwrap_value(self._eval(item.expression, row, params)))
+        return tuple(values)
+
+    def _project_key_row(self, statement, row, sources, params):
+        values = []
+        for item in statement.items:
+            if isinstance(item.expression, Star):
+                for source in self._star_sources(sources, item.expression):
+                    values.append(row.get(_qualify(source.alias, source.name)))
+            else:
                 values.append(self._eval(item.expression, row, params))
         return tuple(values)
 
@@ -4815,6 +4856,8 @@ class Engine:
                 )
 
     def _value_key(self, value):
+        if isinstance(value, _Collated):
+            return ("collated", _value_key(value.key))
         if isinstance(value, str):
             return ("str", self.adapter.collation_key(value))
         return _value_key(value)
@@ -4908,6 +4951,11 @@ class Engine:
             null_rank = 1 - null_rank
         if value is None:
             return (null_rank, 0, 0)
+        if isinstance(value, _Collated):
+            value = value.key
+            if isinstance(value, (int, float, bool)):
+                return (0, 1, value)
+            return (0, 2, value)
         if isinstance(value, (int, float, bool)):
             return (0, 1, value)
         return (0, 2, self.adapter.collation_key(str(value)))
@@ -6086,13 +6134,27 @@ class Engine:
     def _compare3(self, op, left_expr, right_expr, left, right):
         if left is None or right is None:
             return None
-        left, right = self.adapter.compare_values(
-            left_expr,
-            right_expr,
-            left,
-            right,
-            self._expression_affinity,
-        )
+        if isinstance(left, _Collated) or isinstance(right, _Collated):
+            collated = left if isinstance(left, _Collated) else right
+            left_key = (
+                left.key
+                if isinstance(left, _Collated)
+                else self._collation_key(collated.collation, left)
+            )
+            right_key = (
+                right.key
+                if isinstance(right, _Collated)
+                else self._collation_key(collated.collation, right)
+            )
+            left, right = left_key, right_key
+        else:
+            left, right = self.adapter.compare_values(
+                left_expr,
+                right_expr,
+                left,
+                right,
+                self._expression_affinity,
+            )
         if op == "=":
             return left == right
         if op in ("!=", "<>"):
@@ -6116,7 +6178,11 @@ class Engine:
             if value is not None
         ]
         present = [value for value in candidates if value is not None]
-        if self.adapter.contains(
+        if isinstance(left, _Collated):
+            for expr, value in zip(present_exprs, present):
+                if self._compare3("=", left_expr, expr, left, value) is True:
+                    return True
+        elif self.adapter.contains(
             left_expr,
             present_exprs,
             left,
@@ -6161,6 +6227,48 @@ class Engine:
         if not isinstance(expression, ColumnRef):
             return None
         return self._column_affinity(expression.name)
+
+    def _collation_kind(self, name: str) -> str:
+        key = name.lower()
+        if self.dialect.name == "sqlite":
+            if key in ("nocase", "rtrim", "binary"):
+                return key
+        elif self.dialect.name == "postgres":
+            if key in ("c", "posix", "default", "ucs_basic"):
+                return "identity"
+        elif self.dialect.name == "mysql":
+            if key in ("binary",) or key.endswith("_bin"):
+                return "identity"
+            if key.endswith("_ci"):
+                return "mysql_ci"
+        raise SQLError(f"collation {name!r} does not exist", "42704")
+
+    def _collation_key(self, name: str, value):
+        if not isinstance(value, str):
+            return value
+        kind = self._collation_kind(name)
+        if kind == "nocase":
+            return value.casefold()
+        if kind == "rtrim":
+            return value.rstrip(" ")
+        if kind == "mysql_ci":
+            return self.adapter.collation_key(value)
+        return value
+
+    def _collation_like_key(self, name: str, value):
+        if not isinstance(value, str):
+            return value
+        kind = self._collation_kind(name)
+        if kind == "nocase":
+            return value.lower()
+        if kind == "rtrim":
+            return value.rstrip(" ")
+        if kind == "mysql_ci":
+            return self.adapter.like_collation_key(value)
+        return value
+
+    def _collation_case_insensitive(self, name: str) -> bool:
+        return self._collation_kind(name) in ("nocase", "mysql_ci")
 
     def _lookup_row(self, row: dict, name: str):
         if "." in name:
@@ -6238,6 +6346,22 @@ class Engine:
             data_type = self.adapter.column_type(expression.data_type)
             return self.adapter.cast_value(
                 value, data_type, expression.data_type
+            )
+        if isinstance(expression, Collate):
+            value = _unwrap_value(
+                self._eval(
+                    expression.expression, row, params, aliases, group_rows
+                )
+            )
+            if value is None:
+                return None
+            self._collation_kind(expression.name)
+            return _Collated(
+                value,
+                self._collation_key(expression.name, value),
+                self._collation_like_key(expression.name, value),
+                self._collation_case_insensitive(expression.name),
+                expression.name,
             )
         if isinstance(expression, Param):
             return self._param(params, expression.name)
@@ -6421,14 +6545,31 @@ class Engine:
                     if expression.escape is not None
                     else self.dialect.like_default_escape
                 )
-                if self.dialect.name == "mysql":
+                collated = None
+                if isinstance(left, _Collated):
+                    collated = left
+                    left = left.like_key
+                    right = (
+                        right.like_key
+                        if isinstance(right, _Collated)
+                        else self._collation_like_key(collated.collation, right)
+                    )
+                elif isinstance(right, _Collated):
+                    collated = right
+                    right = right.like_key
+                    left = self._collation_like_key(collated.collation, left)
+                elif self.dialect.name == "mysql":
                     left = self.adapter.like_collation_key(str(left))
                     right = self.adapter.like_collation_key(str(right))
                 return _like(
                     left,
                     right,
-                    expression.op == "ILIKE"
-                    or self.dialect.like_case_insensitive,
+                    collated.case_insensitive
+                    if collated is not None
+                    else (
+                        expression.op == "ILIKE"
+                        or self.dialect.like_case_insensitive
+                    ),
                     escape,
                     self.dialect.like_trailing_escape_error,
                 )
@@ -6570,6 +6711,7 @@ class Engine:
         present = [value for value in values if value is not None]
         if expression.distinct:
             present = self._unique_values(present)
+        present = [_unwrap_value(value) for value in present]
         if name == "count":
             return len(present)
         if not present:
