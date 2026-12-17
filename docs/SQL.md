@@ -222,6 +222,14 @@ send the same JSON text through `$1`.
   `CROSS JOIN LATERAL jsonb_array_elements_text(a.tags) AS x(value)`.
   `unnest` accepts a JSON array text; SQL array literals are not parsed yet.
   Table functions are PostgreSQL-only and return at most 1,000,000 rows.
+- MySQL `JSON_TABLE(expr, path COLUMNS (...))` with typed `PATH` columns,
+  `FOR ORDINALITY`, `EXISTS PATH`, and recursive `NESTED [PATH] ... COLUMNS`.
+  Paths support `$`, `$.key`, `$[n]`, `$[*]`, and combinations such as
+  `$.items[*]`. `NULL`, `ERROR`, and `DEFAULT` actions are accepted for
+  `ON EMPTY` and `ON ERROR`. A `JSON_TABLE` joined to a table is implicitly
+  lateral, so `JOIN JSON_TABLE(t.doc, '$.tags[*]' COLUMNS (...))` can read
+  `t.doc`. MySQL only; PostgreSQL and SQLite reject it. Results are capped at
+  1,000,000 rows.
 - PostgreSQL `ILIKE` and `SELECT DISTINCT ON (...)`.
 - `RETURNING` on `INSERT`, `UPDATE`, and `DELETE`, including `*`,
   `table.*`, expressions, and aliases. The returned rows are the inserted,

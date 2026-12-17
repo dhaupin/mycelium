@@ -1,6 +1,6 @@
 # TASKS
 
-Last updated: 2026-12-16
+Last updated: 2026-12-17
 Task labels use `T<id> - <lane>` when an ID is contended; the lane suffix is not
 part of the ID.
 Engine focus: T236 - Performance measures the product `ShardedDB` fanout path.
@@ -13,7 +13,7 @@ skip vector copies, hash-bucket join counts replace per-pair counting, and
 count/group/join aggregates plus simple equality pushdown avoid generic row
 evaluation. Qualified columns resolve across joins,
 duplicate bare columns raise `42702`, and CTE joins share the same resolution.
-All three corpora stay green (PostgreSQL 87/87, MySQL 85/85, SQLite 55/55),
+All three corpora stay green (PostgreSQL 87/87, MySQL 87/87, SQLite 55/55),
 and 15/15 shared cases pass on live PostgreSQL 17.12, MariaDB 11.8.9, and
 SQLite. On 50k rows at d8, a 25M-match join is ~182 ms and its count ~194 ms;
 aggregate is ~60 ms and ordered top-10 ~43 ms. T233 aligns MySQL PAD SPACE and
@@ -71,7 +71,7 @@ batches WAL `put_many`/`put_many_code` frame encoding (merged at `c01a060`,
 2M flat scan p50 from 100.36 ms to 39.23 ms and the 10M flat p50 from 506.03 ms
 to 192.77 ms; T208 fixes the streaming harness probe forwarding and records a
 10M Gaussian e8ivf Pareto; none touches SQL or dialect files.
-PostgreSQL 87/87, MySQL 85/85, and SQLite 55/55 corpus cases pass; the SQLite
+PostgreSQL 87/87, MySQL 87/87, and SQLite 55/55 corpus cases pass; the SQLite
 plan carries 0 planned features, 21 implemented, and 5 non-goals. D1 batches
 are atomic, views and triggers are supported, `sql.embedded` is the in-process
 connector, `ATTACH DATABASE` reads and writes another snapshot, durable
@@ -4486,3 +4486,38 @@ entry.
 
 Next: consider `JSON_TABLE` as a separate MySQL task rather than bending
 LATERAL. Issue #119 (T42/T52) remains open; do not invent voters.
+
+## 2026-12-17 - T239: MySQL JSON_TABLE
+
+Checked PRs first: none open. Pushed the T237/T238 work to `origin/staging`
+(`1e6a6d9..43bea6e`) before starting.
+
+Decision: implement `JSON_TABLE` as a MySQL-specific table function, not as a
+LATERAL extension. MySQL uses `JSON_TABLE` where PostgreSQL uses set-returning
+functions; SQLite has neither. The parser therefore accepts it only in the
+MySQL dialect and reports a syntax error elsewhere.
+
+- Parser: `JsonTableRef`, `JsonTableColumn`, and `JsonTableNested` in
+  `mycelium_ext/adapters/sql/parser.py`. Supports `COLUMNS (...)`, typed
+  `PATH` columns, `FOR ORDINALITY`, `EXISTS PATH`, recursive
+  `NESTED [PATH] ... COLUMNS`, and `NULL`/`ERROR`/`DEFAULT` actions for
+  `ON EMPTY` and `ON ERROR`.
+- Executor: `_json_table_rows` and `_expand_json_table` in
+  `mycelium_ext/adapters/sql/executor.py`. JSON paths support `$`, `$.key`,
+  `$[n]`, `$[*]`, and combinations such as `$.items[*]`. A `JSON_TABLE` on the
+  right side of a join is treated as implicitly lateral, so it can read
+  left-row columns; `LEFT JOIN` null-extends an empty result. Results are
+  capped at 1,000,000 rows.
+- Tests: `tests/test_mysql_json_table.py` covers root arrays, wildcard paths,
+  `EXISTS`, nested paths and nested ordinality, empty/error actions, JSON
+  columns, star projection, correlated joins, dialect rejection, and invalid
+  paths.
+
+Evidence: focused SQL suite 302 passed, 1 skipped; full Python suite 1539
+passed, 1 skipped; MySQL corpus 87/87 after adding `json-table-basic` and
+`json-table-nested`. Docs: `docs/SQL.md`. Changelog and generated
+`web/src/data/releases.json`: T239 entry.
+
+Next: run the PostgreSQL/MySQL wire receipts on the combined T238/T239 commit,
+then keep `JSON_TABLE` limited to the documented path and action subset.
+Issue #119 (T42/T52) remains open; do not invent voters.

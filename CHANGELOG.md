@@ -47,6 +47,16 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **MySQL `JSON_TABLE` (T239).** `JSON_TABLE(expr, path COLUMNS (...))` is
+  available in the MySQL dialect with typed `PATH` columns, `FOR ORDINALITY`,
+  `EXISTS PATH`, recursive `NESTED [PATH] ... COLUMNS`, and `NULL`/`ERROR`/
+  `DEFAULT` actions for `ON EMPTY` and `ON ERROR`. JSON paths support `$`,
+  `$.key`, `$[n]`, `$[*]`, and combinations such as `$.items[*]`. A
+  `JSON_TABLE` joined to a table is implicitly lateral and can read left-row
+  columns, including with `LEFT JOIN` null extension. PostgreSQL and SQLite
+  reject `JSON_TABLE`; results are capped at 1,000,000 rows. Tests:
+  `tests/test_mysql_json_table.py`; MySQL corpus 87/87, including
+  `json-table-basic` and `json-table-nested`.
 - **PostgreSQL table functions and LATERAL table-function joins (T238).**
   `generate_series`, `unnest`, `json[b]_array_elements[_text]`,
   `jsonb_each[_text]`, `jsonb_object_keys`, and `regexp_split_to_table` now

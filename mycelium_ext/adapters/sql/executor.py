@@ -83,6 +83,9 @@ from .parser import (
     Function,
     InsertStatement,
     Join,
+    JsonTableColumn,
+    JsonTableNested,
+    JsonTableRef,
     ListExpr,
     Literal,
     Param,
@@ -963,6 +966,118 @@ def _json_value(value):
         except (json.JSONDecodeError, RecursionError):
             return value
     return value
+
+
+def _json_table_path(value, path: str) -> list:
+    if not isinstance(path, str) or not path.startswith("$"):
+        raise SQLError(f"invalid JSON path: {path!r}", "22023")
+    if len(path) > _MAX_JSON_PATH_CHARS:
+        raise SQLError("JSON path is too long", "54000")
+    if path == "$":
+        return [value]
+    matches = [_json_load(value)]
+    index = 1
+    while index < len(path):
+        marker = path[index]
+        if marker == ".":
+            index += 1
+            start = index
+            while index < len(path) and path[index] not in ".[":
+                index += 1
+            key = path[start:index]
+            if not key:
+                raise SQLError(f"invalid JSON path: {path!r}", "22023")
+            next_matches = []
+            for current in matches:
+                current = _json_load(current)
+                if isinstance(current, dict):
+                    if key == "*":
+                        next_matches.extend(current.values())
+                    elif key in current:
+                        next_matches.append(current[key])
+            matches = next_matches
+        elif marker == "[":
+            close = path.find("]", index + 1)
+            if close < 0:
+                raise SQLError(f"invalid JSON path: {path!r}", "22023")
+            token = path[index + 1 : close].strip()
+            if token == "*":
+                next_matches = []
+                for current in matches:
+                    current = _json_load(current)
+                    if isinstance(current, list):
+                        next_matches.extend(current)
+                    elif isinstance(current, dict):
+                        next_matches.extend(current.values())
+                matches = next_matches
+            else:
+                try:
+                    position = int(token)
+                except ValueError:
+                    raise SQLError(
+                        f"invalid JSON path: {path!r}", "22023"
+                    ) from None
+                next_matches = []
+                for current in matches:
+                    current = _json_load(current)
+                    if (
+                        isinstance(current, list)
+                        and -len(current) <= position < len(current)
+                    ):
+                        next_matches.append(current[position])
+                matches = next_matches
+            index = close + 1
+        else:
+            raise SQLError(f"invalid JSON path: {path!r}", "22023")
+    return matches
+
+
+def _json_table_base_type(data_type: str) -> str:
+    return data_type.lower().split("(", 1)[0].strip()
+
+
+def _json_table_coerce_type(data_type: str) -> str:
+    base = _json_table_base_type(data_type)
+    if base in {
+        "int",
+        "integer",
+        "bigint",
+        "smallint",
+        "tinyint",
+        "mediumint",
+        "year",
+    }:
+        return "bigint"
+    if base in {"decimal", "numeric"}:
+        return "numeric"
+    if base in {"float", "double", "real"}:
+        return "float"
+    if base in {"bool", "boolean"}:
+        return "boolean"
+    if base == "json":
+        return "json"
+    return "text"
+
+
+def _json_table_oid(column: JsonTableColumn) -> int:
+    if column.kind in ("ordinality", "exists"):
+        return OID_INT8
+    base = _json_table_base_type(column.data_type)
+    if base in {
+        "int",
+        "integer",
+        "bigint",
+        "smallint",
+        "tinyint",
+        "mediumint",
+        "year",
+    }:
+        return OID_INT8
+    if base in {"decimal", "numeric", "float", "double", "real"}:
+        return OID_FLOAT8
+    if base == "json":
+        return OID_JSON
+    return OID_TEXT
 
 
 def _json_contains(left, right, depth: int = 0) -> bool:
@@ -4844,6 +4959,8 @@ class Engine:
             return self._rows_from_result(result, item.alias)
         if isinstance(item, TableFunctionRef):
             return self._table_function_rows(item, params, outer_row)
+        if isinstance(item, JsonTableRef):
+            return self._json_table_rows(item, params, outer_row)
         if isinstance(item, Join):
             left_rows, left_columns = self._relation_rows(
                 item.left,
@@ -4853,7 +4970,7 @@ class Engine:
                 include_vectors=False,
                 outer_row=outer_row,
             )
-            if (
+            if isinstance(item.right, JsonTableRef) or (
                 isinstance(item.right, (SubqueryRef, TableFunctionRef))
                 and item.right.lateral
             ):
@@ -5121,6 +5238,120 @@ class Engine:
             SourceColumn(item.alias, column, oid)
             for column, oid in zip(columns, oids)
         ]
+
+    def _json_table_rows(
+        self, item: JsonTableRef, params, outer_row: dict | None = None
+    ) -> tuple[list[dict], list[SourceColumn]]:
+        if outer_row is not None:
+            self._outer_rows.append(outer_row)
+        try:
+            source = self._eval(item.source, {}, params, {})
+        finally:
+            if outer_row is not None:
+                self._outer_rows.pop()
+        matches = _json_table_path(source, item.path)
+        rows: list[dict] = []
+        for index, match in enumerate(matches, start=1):
+            rows.extend(self._expand_json_table(item.columns, match, {}, index, params))
+            if len(rows) > MAX_TABLE_FUNCTION_ROWS:
+                raise SQLError("JSON_TABLE returned too many rows", "54000")
+        rows = [self._qualify_row(row, item.alias) for row in rows]
+        return rows, self._json_table_source_columns(item.columns, item.alias)
+
+    def _expand_json_table(
+        self, columns: tuple, source, row: dict, ordinal: int, params
+    ) -> list[dict]:
+        rows = [dict(row)]
+        for column in columns:
+            if isinstance(column, JsonTableNested):
+                matches = _json_table_path(source, column.path)
+                if not matches:
+                    nulls = self._json_table_null_values(column.columns)
+                    rows = [{**current, **nulls} for current in rows]
+                    continue
+                expanded = []
+                for current in rows:
+                    for index, match in enumerate(matches, start=1):
+                        expanded.extend(
+                            self._expand_json_table(
+                                column.columns, match, current, index, params
+                            )
+                        )
+                        if len(expanded) > MAX_TABLE_FUNCTION_ROWS:
+                            raise SQLError(
+                                "JSON_TABLE returned too many rows", "54000"
+                            )
+                rows = expanded
+                continue
+            for current in rows:
+                if column.kind == "ordinality":
+                    current[column.name] = ordinal
+                else:
+                    current[column.name] = self._json_table_value(
+                        column, source, current, params
+                    )
+        return rows
+
+    def _json_table_value(
+        self, column: JsonTableColumn, source, row: dict, params
+    ):
+        if column.kind == "exists":
+            return 1 if _json_table_path(source, column.path) else 0
+        matches = _json_table_path(source, column.path)
+        if not matches or matches[0] is None:
+            return self._json_table_fallback(
+                column.on_empty, column, row, params, "empty"
+            )
+        value = matches[0]
+        try:
+            data_type = _json_table_coerce_type(column.data_type)
+            if data_type == "json":
+                return _json_value(value)
+            if isinstance(value, (dict, list)):
+                value = _json_text(value)
+            return _coerce(value, data_type, "mysql", column.declared_type)
+        except (SQLError, TypeError, ValueError):
+            return self._json_table_fallback(
+                column.on_error, column, row, params, "error"
+            )
+
+    def _json_table_fallback(
+        self,
+        mode: str,
+        column: JsonTableColumn,
+        row: dict,
+        params,
+        reason: str,
+    ):
+        if mode == "error":
+            raise SQLError(
+                f"JSON_TABLE column {column.name!r} failed on {reason}", "22023"
+            )
+        if mode == "default" and column.default is not None:
+            return self._eval(column.default, row, params, {})
+        return None
+
+    def _json_table_source_columns(
+        self, columns: tuple, alias: str
+    ) -> list[SourceColumn]:
+        result = []
+        for column in columns:
+            if isinstance(column, JsonTableNested):
+                result.extend(self._json_table_source_columns(column.columns, alias))
+            else:
+                result.append(
+                    SourceColumn(alias, column.name, _json_table_oid(column))
+                )
+        return result
+
+    def _json_table_null_values(self, columns: tuple) -> dict:
+        result = {}
+        for column in columns:
+            if isinstance(column, JsonTableNested):
+                result.update(self._json_table_null_values(column.columns))
+            else:
+                result[column.name] = None
+        return result
 
     def _rows_from_result(
         self, result: Result, alias: str

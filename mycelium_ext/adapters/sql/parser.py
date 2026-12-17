@@ -511,6 +511,33 @@ class TableFunctionRef:
 
 
 @dataclass(frozen=True)
+class JsonTableColumn:
+    name: str
+    data_type: str = "text"
+    declared_type: str | None = None
+    path: str | None = None
+    kind: str = "value"
+    on_empty: str = "null"
+    on_error: str = "null"
+    default: object = None
+
+
+@dataclass(frozen=True)
+class JsonTableNested:
+    path: str
+    columns: tuple
+
+
+@dataclass(frozen=True)
+class JsonTableRef:
+    source: object
+    path: str
+    columns: tuple
+    alias: str
+    lateral: bool = False
+
+
+@dataclass(frozen=True)
 class Join:
     left: object
     right: object
@@ -2072,12 +2099,18 @@ class Parser:
             alias = self.parse_relation_alias(required=True)
             return SubqueryRef(select, alias, lateral)
         if self.peek().kind in ("IDENT", "KEYWORD") and self.peek(1).value == "(":
+            name = self.parse_identifier()
+            if name.lower().split(".")[-1] == "json_table":
+                if self.dialect.name != "mysql":
+                    raise SQLSyntaxError(
+                        "JSON_TABLE is only supported by the mysql dialect"
+                    )
+                return self.parse_json_table(name, lateral)
             if self.dialect.name != "postgres":
                 raise SQLSyntaxError(
                     "table functions are not supported by the "
                     f"{self.dialect.name} dialect"
                 )
-            name = self.parse_identifier()
             self.expect("PUNCT", "(")
             args = []
             if not self.match("PUNCT", ")"):
@@ -2127,6 +2160,149 @@ class Parser:
             self.expect("PUNCT", ")")
             columns = tuple(names)
         return alias or default, columns
+
+    def match_word(self, value: str) -> bool:
+        return (
+            self.match("KEYWORD", value) is not None
+            or self.match("IDENT", value) is not None
+        )
+
+    def expect_word(self, value: str) -> None:
+        if not self.match_word(value):
+            found = self.peek()
+            raise SQLSyntaxError(
+                f"expected {value}, found {found.value or found.kind}"
+            )
+
+    def parse_json_table(self, name: str, lateral: bool) -> JsonTableRef:
+        self.expect("PUNCT", "(")
+        source = self.parse_expression()
+        self.expect("PUNCT", ",")
+        path = self.parse_json_table_path()
+        self.expect_word("COLUMNS")
+        self.expect("PUNCT", "(")
+        columns = self.parse_json_table_columns()
+        self.expect("PUNCT", ")")
+        self.expect("PUNCT", ")")
+        alias = self.parse_relation_alias() or "json_table"
+        return JsonTableRef(source, path, columns, alias, lateral)
+
+    def parse_json_table_columns(self) -> tuple:
+        columns = []
+        if self.match("PUNCT", ")"):
+            return ()
+        while True:
+            if self.match_word("NESTED"):
+                self.match_word("PATH")
+                path = self.parse_json_table_path()
+                self.expect_word("COLUMNS")
+                self.expect("PUNCT", "(")
+                children = self.parse_json_table_columns()
+                self.expect("PUNCT", ")")
+                columns.append(JsonTableNested(path, children))
+            else:
+                column_name = self.parse_identifier()
+                if self.match_word("FOR"):
+                    self.expect_word("ORDINALITY")
+                    columns.append(
+                        JsonTableColumn(column_name, kind="ordinality")
+                    )
+                else:
+                    data_type, declared = self.parse_json_table_type()
+                    if self.match_word("EXISTS"):
+                        self.expect_word("PATH")
+                        path = self.parse_json_table_path()
+                        kind = "exists"
+                    else:
+                        self.expect_word("PATH")
+                        path = self.parse_json_table_path()
+                        kind = "value"
+                    on_empty, on_error, default = self.parse_json_table_on()
+                    columns.append(
+                        JsonTableColumn(
+                            column_name,
+                            data_type,
+                            declared,
+                            path,
+                            kind,
+                            on_empty,
+                            on_error,
+                            default,
+                        )
+                    )
+            if not self.match("PUNCT", ","):
+                break
+        return tuple(columns)
+
+    def parse_json_table_type(self) -> tuple[str, str]:
+        token = self.peek()
+        if token.kind not in ("IDENT", "KEYWORD"):
+            raise SQLSyntaxError(
+                f"expected a column type, found {token.value or token.kind}"
+            )
+        self.advance()
+        base = token.value.lower()
+        declared = base
+        if self.match("PUNCT", "("):
+            parts = []
+            depth = 1
+            while depth:
+                current = self.advance()
+                if current.kind == "EOF":
+                    raise SQLSyntaxError("unterminated type precision")
+                if current.kind == "PUNCT" and current.value == "(":
+                    depth += 1
+                elif current.kind == "PUNCT" and current.value == ")":
+                    depth -= 1
+                    if not depth:
+                        break
+                parts.append(current.value)
+            declared += "(" + "".join(parts) + ")"
+        if self.match_word("UNSIGNED"):
+            declared += " unsigned"
+        if base == "double" and self.match_word("PRECISION"):
+            base = "double"
+            declared += " precision"
+        return base, declared
+
+    def parse_json_table_path(self) -> str:
+        expression = self.parse_expression()
+        if not isinstance(expression, Literal) or not isinstance(
+            expression.value, str
+        ):
+            raise SQLSyntaxError("JSON_TABLE path must be a string literal")
+        return expression.value
+
+    def parse_json_table_on(self) -> tuple[str, str, object]:
+        on_empty = "null"
+        on_error = "null"
+        default = None
+        seen = set()
+        while True:
+            if self.match_word("NULL"):
+                mode = "null"
+            elif self.match_word("ERROR"):
+                mode = "error"
+            elif self.match_word("DEFAULT"):
+                mode = "default"
+                default = self.parse_expression()
+            else:
+                break
+            self.expect_word("ON")
+            if self.match_word("EMPTY"):
+                key = "empty"
+            elif self.match_word("ERROR"):
+                key = "error"
+            else:
+                raise SQLSyntaxError("expected EMPTY or ERROR after ON")
+            if key in seen:
+                raise SQLSyntaxError(f"duplicate ON {key.upper()} clause")
+            seen.add(key)
+            if key == "empty":
+                on_empty = mode
+            else:
+                on_error = mode
+        return on_empty, on_error, default
 
     def parse_relation_alias(self, required: bool = False) -> str | None:
         if self.match_keyword("AS"):
