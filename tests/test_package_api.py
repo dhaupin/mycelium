@@ -3,6 +3,7 @@
 import json
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import numpy as np
@@ -14,7 +15,10 @@ REPORT = ROOT / "labs/data/package_vslice_report.json"
 
 
 def test_public_api_is_importable_without_research_modules():
-    assert mycelium.__version__ == "0.3.0"
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
+        "project"
+    ]["version"]
+    assert mycelium.__version__ == version
     assert {"MyceliumDB", "MyceliumKV", "LaneSpec", "SearchSpec"}.issubset(
         set(mycelium.__all__)
     )
