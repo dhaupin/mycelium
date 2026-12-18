@@ -259,6 +259,9 @@ traceback.
 
 ## Security and limits
 
+The site threat model, authorization matrix, and residual risks are in
+[SITE_SECURITY.md](/mycelium/site-security).
+
 - Authentication is optional bearer tokens with read/write/admin scopes.
   There are no users, sessions, per-row policies, or token expiry.
 - There is no TLS. Use a reverse proxy for transport encryption.

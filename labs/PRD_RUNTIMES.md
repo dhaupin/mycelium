@@ -3,9 +3,10 @@
 **Version:** 0.2 draft
 **Status:** active; packaging, embedded parity, local/server, sharding, and
 remote range reads are shipped. A product browser mode, writable serverless,
-and the site/operations pilot remain open; the site runbook and pilot plan are
-ready in [../docs/SITE.md](../docs/SITE.md), and browser WASM is a no-go for now.
-**Updated:** 2026-12-17
+and the durable-host site/operations pilot remain open; T247 passed the local
+site pre-pilot, the site runbook and pilot plan are in
+[../docs/SITE.md](../docs/SITE.md), and browser WASM is a no-go for now.
+**Updated:** 2026-12-18
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_FEATURES.md](PRD_FEATURES.md), [PRD_SCALE.md](PRD_SCALE.md),
 [PRD_REPO.md](PRD_REPO.md), [TASKS.md](TASKS.md),
@@ -16,8 +17,9 @@ ready in [../docs/SITE.md](../docs/SITE.md), and browser WASM is a no-go for now
 
 - **Build:** packaging and runtime shapes over one snapshot format: embedded,
   server, serverless read, browser, and site/operations.
-- **Start here:** R6 writable serverless research, or R7 site/operations pilot.
-  R0-R5 are shipped for the local and read paths.
+- **Start here:** the durable-host R7 site/operations pilot. T247 passed the
+  local pre-pilot. R6 writable serverless research is also open. R0-R5 are
+  shipped for the local and read paths.
 - **Do not:** require a Rust or C compiler for normal installs; promise writable
   serverless; put the DB in Pages Functions; assume a filesystem in serverless;
   claim a site runtime or safety certification before its gates.
@@ -25,7 +27,8 @@ ready in [../docs/SITE.md](../docs/SITE.md), and browser WASM is a no-go for now
   snapshot gives the same results in Python, Node, browser, and server; and a
   site runtime can keep serving through a WAN outage.
 - **Blocked by:** R6 needs a consistency design; R7 needs PRD_SCALE S3/S4/S5
-  and a durable pilot host.
+  and a durable pilot host. The local T247 pre-pilot is done; the durable host
+  still needs a 10-minute host-firewall or loopback-only outage.
 - **Read next:** `PRD_ENGINE.md`, `PRD_SCALE.md`,
   `PRD_SERVERLESS_WRITES.md`, `TASKS.md`.
 
@@ -407,7 +410,7 @@ the Phase 4 no-go.
 | R4 | key-hash sharding in server/serverless | shipped |
 | R5 | vector-aware sharding | shipped |
 | R6 | writable serverless research | open; needs a consistency design |
-| R7 | site/operations runtime pilot | runbook ready; pilot open, needs a durable host |
+| R7 | site/operations runtime pilot | local pre-pilot done (T247); durable-host gate open |
 | R8 | store-and-forward fleet sync | later; needs R7 and a conflict policy |
 | R9 | site enterprise hardening | later; needs R8 plus auth, audit, release pinning |
 
