@@ -315,6 +315,25 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     picked up without asking a design question, fix the PRD first. Use
     `labs/PRD_TEMPLATE.md` for new PRDs.
 
+## Current notes (2026-12-18)
+
+- T248/T247 merged through PR #147 (`c4b1453`); `main` stays there while
+  `staging` carries later SQL commits (`adaea72`).
+  The durability matrix is 23 scenarios, 0 failed. The local site pre-pilot is
+  255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 211
+  operations ran with WAN sockets blocked, and an 18.72 MB backup restored
+  100,219 records. Full Python suite: 1668 passed, 22 skipped. Docs check: 264
+  files, 0 missing. Release check: 0.3.1.
+- Workspace restore: Vant `axolotl` `8da71552` is installed at
+  `/workspace/project/vant` (0.8.6), with `/usr/local/bin/vant` linked to its
+  CLI. The Hypha brain was restored 22/22 from
+  `horcrux/hypha-p_mycelium-lattice-2026.svg` (SHA-256 `f5b6a244...`) and
+  re-anchored; `vant horcrux verify` and `vant health` report the brain root
+  verified.
+- CI note: `scale-gate` first failed on the search-perf candidate choosing a
+  different plan (`nprobe=1`, 150 candidates) than the fixed baseline. A rerun
+  was green; the search-perf gate remains sensitive to host timing.
+
 ## Current notes (2026-12-17)
 
 - Post-pass7 merges (2026-12-17): PR #131 merges T231 SQL executor tuning;
