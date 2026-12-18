@@ -7,6 +7,24 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Vant sidecar's test suite never ran.** `[tool.pytest.ini_options]`
+  pinned `testpaths = ["tests"]`, so `python -m pytest -q` collected nothing
+  under `integrations/vant/srv/mycelium-sidecar/` and 29 tests over the wire
+  contract, token roles, WAL replay, lock loss, and backup - the whole server
+  the connector talks to - sat idle. The sidecar directory is a testpath now, so
+  every job that runs pytest runs them (8 seconds).
+- **The wire contract could drift from the server in three directions and
+  nothing noticed.** Four tests pin it: every declared route has a dispatch
+  branch, every dispatched route is in a role set, the sidecar README's table is
+  exactly the route sets, and the shipped `integrations/vant/README.md` table is
+  that same contract. A route declared with no branch, dispatched with no role,
+  or documented with no route fails by name.
+- **The shipped Vant README's contract table was missing four routes** the
+  server serves and the sidecar README documents: `/get`, `/get-many`, `/scan`,
+  and `/count`.
+
 ### Added
 
 - **Ordered string aggregates (T243).** PostgreSQL `string_agg`,
@@ -16,6 +34,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   where the dialect allows it. The parser rejects nested aggregates in the
   order key. Corpora: PostgreSQL 88/88, MySQL 88/88, SQLite 56/56. Tests:
   `tests/test_sql_string_aggregates.py`.
+
+- **A per-route role matrix in the sidecar tests.** The old test spot-checked
+  `/index` and `/reset`; the matrix walks every write route with a read token,
+  every admin route with a write token, and every read route with a read token,
+  so a route added later cannot ship with the wrong floor.
 
 ## [0.3.1] - 2026-12-18
 

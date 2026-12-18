@@ -53,4 +53,4 @@ dev = ["pytest>=8", "pg8000>=1.31", "pymysql>=1.1", "mysql-connector-python>=9.0
 include = ["mycelium*", "mycelium_ext*"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "integrations/vant/srv/mycelium-sidecar"]
