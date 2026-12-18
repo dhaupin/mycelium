@@ -1,0 +1,27 @@
+{
+  "format": "mycelium-sql-join-count-probe@1",
+  "task_key": "T257-SQL-TVGD4",
+  "dialect": "postgres",
+  "dim": 8,
+  "repeats": 3,
+  "query": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant AND a.n = b.n WHERE a.n = 123",
+  "rows_5000": {
+    "before_t256_ms": 171.91,
+    "after_t256_ms": 17.86,
+    "after_t257_ms": 0.19,
+    "speedup_vs_t256_before": 904.8,
+    "speedup_vs_t256_after": 94.0
+  },
+  "rows_50000": {
+    "before_t256_ms": 205.77,
+    "after_t257_ms": 0.75,
+    "speedup_vs_t256_before": 274.4
+  },
+  "controls_50000_ms": {
+    "join_count_single_key": 62.35,
+    "join_filter_count_single_key": 5.84,
+    "join_composite": 1.37,
+    "join_composite_using": 1.35
+  },
+  "note": "The single-key fast count is unchanged and still handles the common case. Composite COUNT uses the same direct payload-reader path with tuple keys; it no longer falls back to the general hash join."
+}

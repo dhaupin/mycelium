@@ -189,6 +189,23 @@ def test_composite_join_keys(engine):
         "SELECT count(*) FROM documents a JOIN documents b "
         "ON a.tenant = b.tenant AND a.price = b.price",
     ) == ((3,),)
+    assert rows(
+        engine,
+        "SELECT count(*) FROM documents a JOIN documents b "
+        "ON a.tenant = b.tenant AND a.price = b.price "
+        "WHERE a.price = 10",
+    ) == ((1,),)
+    assert rows(
+        engine,
+        "SELECT count(*) FROM documents a JOIN documents b "
+        "ON a.tenant = b.tenant AND a.price = b.price "
+        "WHERE b.price >= 20",
+    ) == ((2,),)
+    assert rows(
+        engine,
+        "SELECT count(*) FROM documents a JOIN documents b "
+        "USING (tenant, price)",
+    ) == ((3,),)
 
 
 def test_composite_left_join_keeps_unmatched_rows(engine):

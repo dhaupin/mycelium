@@ -400,10 +400,18 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `_join_index_filter()` emits one `$in` per key column under `$and`. `OR`
   subtrees and extra `ON` predicates stay exact. 5k x d8: composite `ON`
   156.63 -> 0.41 ms, `USING` 30.82 -> 0.42 ms, composite count 171.91 -> 17.86
-  ms. Composite count uses the general hash path; the single-key direct count is
-  unchanged. Tests: `tests/test_sql_c4.py`; report:
+  ms. Composite count uses the general hash path at T256; T257 adds the direct
+  composite count. The single-key direct count is unchanged. Tests:
+  `tests/test_sql_c4.py`; report:
   `labs/reports/T256_SQL_EVASZ_COMPOSITE_JOIN.md`; receipt:
   `labs/data/join_probe_t256_evasz.json`.
+- T257-SQL-TVGD4: `_fast_join_count_direct()` accepts key-column lists and
+  hashes tuple keys; `_fast_join_count_single()` keeps the scalar path so
+  single-key joins do not regress. Composite `COUNT(*)` 5k x d8: 171.91 ->
+  0.19 ms; 50k: 205.77 -> 0.75 ms. Single-key controls stay flat. Tests:
+  `tests/test_sql_c4.py`; report:
+  `labs/reports/T257_SQL_TVGD4_COMPOSITE_FAST_COUNT.md`; receipt:
+  `labs/data/join_count_probe_t257_tvgd4.json`.
 - CI note: `scale-gate` first failed on the search-perf candidate choosing a
   different plan (`nprobe=1`, 150 candidates) than the fixed baseline. A rerun
   was green; the search-perf gate remains sensitive to host timing.

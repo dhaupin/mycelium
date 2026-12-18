@@ -6400,6 +6400,13 @@ class Engine:
             return None
         return {column.name: {"$in": values}}
 
+    @staticmethod
+    def _combine_payload_filters(filters):
+        filters = [item for item in filters if item is not None]
+        if not filters:
+            return None
+        return filters[0] if len(filters) == 1 else {"$and": filters}
+
     def _join_index_filter(
         self, join, source_rows, source_columns, ctes, where, source_side="left"
     ):
@@ -6459,14 +6466,10 @@ class Engine:
                 values.append(value)
             if not values:
                 return None
-            payload_filter = self._join_payload_filter(
-                table, target_key, values
+            filters.append(
+                self._join_payload_filter(table, target_key, values)
             )
-            if payload_filter is not None:
-                filters.append(payload_filter)
-        if not filters:
-            return None
-        return filters[0] if len(filters) == 1 else {"$and": filters}
+        return self._combine_payload_filters(filters)
 
     def _join_rows(
         self,
@@ -7135,7 +7138,7 @@ class Engine:
             filters.append((id(conjunct) in safe, compiled))
         return filters, readers
 
-    def _fast_join_count_direct(
+    def _fast_join_count_single(
         self,
         left_info,
         left_key,
@@ -7337,6 +7340,251 @@ class Engine:
             count += right_counts.get(value_key(value), 0)
         return count
 
+    def _fast_join_count_direct(
+        self,
+        left_info,
+        left_keys,
+        right_info,
+        right_keys,
+        where,
+        params,
+    ):
+        if len(left_keys) == 1 and len(right_keys) == 1:
+            return self._fast_join_count_single(
+                left_info,
+                left_keys[0],
+                right_info,
+                right_keys[0],
+                where,
+                params,
+            )
+        left_table, left_alias, left_columns = left_info
+        right_table, right_alias, right_columns = right_info
+        left_readers = [
+            self._join_side_reader(left_table, left_columns, key)
+            for key in left_keys
+        ]
+        right_readers = [
+            self._join_side_reader(right_table, right_columns, key)
+            for key in right_keys
+        ]
+        if any(reader is None for reader in left_readers + right_readers):
+            return None
+        conjuncts = self._split_conjuncts(where)
+        left_conjuncts = (
+            self._pushdown_for_alias(where, left_alias)
+            if where is not None
+            else []
+        )
+        right_conjuncts = (
+            self._pushdown_for_alias(where, right_alias)
+            if where is not None
+            else []
+        )
+        if len(left_conjuncts) + len(right_conjuncts) != len(conjuncts):
+            return None
+        left_plan = self._join_filter_plan(
+            left_table, left_columns, left_conjuncts, params
+        )
+        right_plan = self._join_filter_plan(
+            right_table, right_columns, right_conjuncts, params
+        )
+        if left_plan is None or right_plan is None:
+            return None
+        left_filters, left_filter_readers = left_plan
+        right_filters, right_filter_readers = right_plan
+        missing = _MISSING
+        qualified_prefix = _QUALIFIED_PREFIX
+        value_key = self._value_key
+        truth = self._truth
+
+        def entries(table, conjuncts, extra_filter=None):
+            source = table.db or self.db
+            table_prefix = table.prefix
+            pushdown = self._payload_filter(table, conjuncts, params)
+            if extra_filter is not None:
+                pushdown = (
+                    extra_filter
+                    if pushdown is None
+                    else {"$and": [pushdown, extra_filter]}
+                )
+            if pushdown is not None and type(source) is MyceliumDB:
+                after = None
+                while True:
+                    page = source.scan(
+                        prefix=table_prefix or None,
+                        where=pushdown,
+                        limit=max(1, len(source)),
+                        after=after,
+                        include_vectors=False,
+                    )
+                    for item in page.items:
+                        if not self._table_key_visible(table, item.key):
+                            continue
+                        yield item.key, item.payload
+                    if not page.has_more or page.next_after is None:
+                        break
+                    after = page.next_after
+                return
+            for key, payload in source.store.iter_payloads():
+                if table_prefix and not key.startswith(table_prefix):
+                    continue
+                if not self._table_key_visible(table, key):
+                    continue
+                yield key, payload
+
+        def passes(key, payload, readers, filters):
+            if not filters:
+                return True
+            probe = {}
+            for name, reader in readers.items():
+                value = reader(key, payload)
+                if value is not missing:
+                    probe[qualified_prefix + name] = value
+            for prefilter, predicate in filters:
+                result = predicate(probe, None)
+                if prefilter and not result:
+                    return False
+            return all(
+                truth(predicate(probe, None))
+                for _, predicate in filters
+            )
+
+        def read_values(key, payload, readers):
+            values = tuple(reader(key, payload) for reader in readers)
+            if any(value is missing for value in values):
+                return missing
+            return values
+
+        def value_lists(values):
+            return [[] for _ in values]
+
+        def add_values(lists, seen, values):
+            for position, value in enumerate(values):
+                if not isinstance(value, (str, int, float, bool)) or (
+                    isinstance(value, float) and not math.isfinite(value)
+                ):
+                    return False
+                token = value_key(value)
+                if token in seen[position]:
+                    continue
+                if len(lists[position]) >= MAX_JOIN_INDEX_VALUES:
+                    return False
+                seen[position].add(token)
+                lists[position].append(value)
+            return True
+
+        prefilter_left = bool(left_conjuncts and not right_conjuncts)
+        prefilter_right = bool(right_conjuncts and not left_conjuncts)
+        if prefilter_left:
+            left_source = left_table.db or self.db
+            left_pushdown = self._payload_filter(
+                left_table, left_conjuncts, params
+            )
+            if left_pushdown is not None and type(left_source) is MyceliumDB:
+                candidates = left_source.store.payload_candidates(left_pushdown)
+                if candidates is None or len(candidates) > MAX_JOIN_INDEX_ROWS:
+                    prefilter_left = False
+            elif len(left_source) > MAX_JOIN_INDEX_ROWS:
+                prefilter_left = False
+        left_tokens = None
+        right_extra = None
+        if prefilter_left:
+            left_tokens = []
+            lists = value_lists(left_keys)
+            seen = [set() for _ in left_keys]
+            pushdown_ok = True
+            for key, payload in entries(left_table, left_conjuncts):
+                if not passes(
+                    key, payload, left_filter_readers, left_filters
+                ):
+                    continue
+                values = read_values(key, payload, left_readers)
+                if values is missing:
+                    return None
+                if any(value is None for value in values):
+                    continue
+                left_tokens.append(
+                    tuple(value_key(value) for value in values)
+                )
+                if len(left_tokens) > MAX_JOIN_INDEX_ROWS:
+                    left_tokens = None
+                    break
+                if pushdown_ok:
+                    pushdown_ok = add_values(lists, seen, values)
+            if left_tokens is not None:
+                if not left_tokens:
+                    return 0
+                if pushdown_ok:
+                    right_extra = self._combine_payload_filters(
+                        [
+                            self._join_payload_filter(
+                                right_table, key, values
+                            )
+                            for key, values in zip(right_keys, lists)
+                        ]
+                    )
+
+        right_counts: dict[object, int] = {}
+        right_lists = value_lists(right_keys) if prefilter_right else None
+        right_seen = [set() for _ in right_keys]
+        right_rows = 0
+        right_pushdown_ok = True
+        for key, payload in entries(
+            right_table, right_conjuncts, right_extra
+        ):
+            if not passes(
+                key, payload, right_filter_readers, right_filters
+            ):
+                continue
+            values = read_values(key, payload, right_readers)
+            if values is missing:
+                return None
+            if any(value is None for value in values):
+                continue
+            item_key = tuple(value_key(value) for value in values)
+            right_counts[item_key] = right_counts.get(item_key, 0) + 1
+            if right_lists is not None:
+                right_rows += 1
+                if right_rows > MAX_JOIN_INDEX_ROWS:
+                    right_lists = None
+                elif right_pushdown_ok:
+                    right_pushdown_ok = add_values(
+                        right_lists, right_seen, values
+                    )
+        left_extra = None
+        if prefilter_right:
+            if not right_counts:
+                return 0
+            if right_lists is not None and right_pushdown_ok:
+                left_extra = self._combine_payload_filters(
+                    [
+                        self._join_payload_filter(
+                            left_table, key, values
+                        )
+                        for key, values in zip(left_keys, right_lists)
+                    ]
+                )
+        if left_tokens is not None:
+            return sum(
+                right_counts.get(token, 0) for token in left_tokens
+            )
+        count = 0
+        for key, payload in entries(
+            left_table, left_conjuncts, left_extra
+        ):
+            if not passes(key, payload, left_filter_readers, left_filters):
+                continue
+            values = read_values(key, payload, left_readers)
+            if values is missing:
+                return None
+            if any(value is None for value in values):
+                continue
+            count += right_counts.get(
+                tuple(value_key(value) for value in values), 0
+            )
+        return count
+
     def _fast_join_count(
         self, statement, from_item, ctes, params
     ) -> Result | None:
@@ -7402,16 +7650,14 @@ class Engine:
         )
         if keys is None:
             return None
-        direct = None
-        if len(keys) == 1:
-            direct = self._fast_join_count_direct(
-                left_info,
-                keys[0][0],
-                right_info,
-                keys[0][1],
-                statement.where,
-                params,
-            )
+        direct = self._fast_join_count_direct(
+            left_info,
+            [pair[0] for pair in keys],
+            right_info,
+            [pair[1] for pair in keys],
+            statement.where,
+            params,
+        )
         if direct is not None:
             columns = self._projection_columns(
                 statement, left_columns + right_columns, ctes

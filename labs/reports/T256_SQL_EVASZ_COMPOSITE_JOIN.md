@@ -85,6 +85,6 @@ Receipt: `labs/data/join_probe_t256_evasz.json`.
 
 ## Next
 
-- Extend the single-key fast count to composite keys.
+- Extend the single-key fast count to composite keys. Done in T257.
 - Per-row join-key probes for a filtered side above 10,000 rows.
 - Index-aware `ORDER BY` combined with joins.

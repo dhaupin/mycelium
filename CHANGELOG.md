@@ -56,6 +56,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
   17.86 ms (9.6x). Tests: `tests/test_sql_c4.py`; report:
   `labs/reports/T256_SQL_EVASZ_COMPOSITE_JOIN.md`; receipt:
   `labs/data/join_probe_t256_evasz.json`.
+- **Composite fast join count (T257-SQL).** `_fast_join_count_direct()` accepts
+  key-column lists and hashes tuple keys; `_fast_join_count_single()` keeps the
+  scalar path. Composite `COUNT(*)` at 5k x d8 drops from 171.91 ms to 0.19 ms
+  against the nested-loop baseline, and from 205.77 ms to 0.75 ms at 50k.
+  Single-key controls stay flat. Tests: `tests/test_sql_c4.py`; report:
+  `labs/reports/T257_SQL_TVGD4_COMPOSITE_FAST_COUNT.md`; receipt:
+  `labs/data/join_count_probe_t257_tvgd4.json`.
 
 - **Exact payload candidates for filtered search (T253-PERF).**
   `PayloadIndex.exact_candidate_keys()` returns the exact matching key set for

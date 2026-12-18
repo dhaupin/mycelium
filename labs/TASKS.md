@@ -657,6 +657,7 @@ the engine gates; S1+ need the current release work to settle.
 | T254-OPS | Task key allocator and collision check | done | Canonical task keys are `T###-LANE`. `scripts/task_ids.py next --lane LANE` scans `labs/TASKS.md`, reports, receipts, and open PR titles/bodies/files; `check` rejects duplicate keys, missing lanes from T249 onward, and artifacts without a TASKS mention. The main thread allocates IDs; subagents receive one in the launch prompt. Tests `tests/test_task_ids.py`; report `labs/reports/T254_OPS_TASK_ID_PROTOCOL.md`; receipt `labs/data/task_ids_t254.json` |
 | T255-OPS-W4ERA | Five-character task-key nonces | done | New keys are `T###-LANE-<nonce>` with a 5-character Crockford Base32 nonce. Legacy T1-T254 keys without a nonce stay valid. The allocator generates the nonce, `check` rejects duplicate full keys and duplicate bases, and the portable protocol is in `docs/TASK_IDS.md`. Report `labs/reports/T255_OPS_TASK_ID_NONCE.md`; receipt `labs/data/task_ids_t255.json`; tests `tests/test_task_ids.py`. |
 | T256-SQL-EVASZ | Composite equi-join keys | done | `_equi_join_keys()` collects every equality pair from an `AND` tree and supports multi-column `USING`; `_hash_join()` and the join-side `$in` filter use the tuple. `OR` subtrees stay exact and fall back to the full predicate. Tests `tests/test_sql_c4.py`; report `labs/reports/T256_SQL_EVASZ_COMPOSITE_JOIN.md`; receipt `labs/data/join_probe_t256_evasz.json`. |
+| T257-SQL-TVGD4 | Composite fast join count | done | `_fast_join_count_direct()` accepts key-column lists and hashes tuple keys; `_fast_join_count_single()` keeps the scalar path. Composite `COUNT(*)` 5k x d8: 171.91 -> 0.19 ms vs the nested-loop baseline; 50k: 205.77 -> 0.75 ms. Single-key controls unchanged. Tests `tests/test_sql_c4.py`; report `labs/reports/T257_SQL_TVGD4_COMPOSITE_FAST_COUNT.md`; receipt `labs/data/join_count_probe_t257_tvgd4.json`. |
 | T248 | Durability failure matrix | done | 23 scenarios, 0 failed; snapshot/backup `ENOSPC` at `fsync`, read-only media, shard manifest commit failure, reader/writer lock order, and failed-backup restore; `experiments/reliability.py`, `labs/data/t248_reliability.json`, `labs/reports/T248_DURABILITY.md` |
 | S7a | Site runbook and pilot plan | done | `docs/SITE.md`: host profiles, install/init/serve/backup runbook, offline/restart/replica/backup pilot checks, and `mycelium-site-pilot@1` receipt shape; no durable-host run yet |
 | T247-SITE | Local site/operations pre-pilot | done | `experiments/site_pilot.py` + `tests/test_site_pilot.py`; 100k x 128D flat, 255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 10 s socket-blocked interval, read-only HTTP replica, 18.72 MB backup restored 100,219 records; receipt `labs/data/site_pilot_pre_t247.json`; report `labs/reports/T247_SITE_PREPILOT.md`; durable-host S7 remains open |
@@ -4996,14 +4997,33 @@ Issue #119 (T42/T52) remains open; do not invent voters.
   combines them with `$and`. The target payload index still prunes before the
   target side is materialized.
 - `_fast_join_count()` uses the composite hash path. The single-key direct
-  count is unchanged; composite `COUNT(*)` takes the general hash path.
+  count is unchanged; T257 adds the direct composite count.
 - 5k x d8, best of 3: composite `ON` 156.63 -> 0.41 ms (382x), `USING`
   30.82 -> 0.42 ms (73x), composite count 171.91 -> 17.86 ms (9.6x). At 50k
   the composite `ON` join is 1.37 ms and `USING` is 1.29 ms; the old 50k case
   failed the row estimate before pruning.
-- Tests `tests/test_sql_c4.py` (23 passed), SQL modules 92 passed, corpora
-  PostgreSQL 88/88, MySQL 88/88, SQLite 56/56. Receipt
+- Tests `tests/test_sql_c4.py` (23 passed), SQL modules 92 passed, full suite 1735
+  passed, 1 skipped, corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56. Receipt
   `labs/data/join_probe_t256_evasz.json`; report
-  `labs/reports/T256_SQL_EVASZ_COMPOSITE_JOIN.md`. Full Python suite: 1735 passed, 1 skipped.
-- Next SQL work: composite fast count, per-row probes above the 10k bound, and
-  index-aware `ORDER BY` with joins.
+  `labs/reports/T256_SQL_EVASZ_COMPOSITE_JOIN.md`.
+- Next SQL work: per-row probes above the 10k bound and index-aware `ORDER BY`
+  with joins.
+
+## 2026-12-18 - T257-SQL-TVGD4: composite fast join count
+
+- `_fast_join_count_direct()` now accepts lists of key columns, reads a tuple of
+  values per row, keys the right hash counts by the tuple, and combines one
+  `$in` filter per key column.
+- `_fast_join_count_single()` keeps the previous scalar implementation for the
+  one-column case. The first generalized version slowed single-key
+  `join_count` from about 62 ms to 238 ms at 50k; the scalar path restores it.
+- Composite `COUNT(*)` 5k x d8: 171.91 -> 0.19 ms against the nested-loop
+  baseline, and 17.86 -> 0.19 ms against the T256 general hash fallback.
+  50k: 205.77 -> 0.75 ms. Single-key controls: `join_count` 62.35 ms and
+  filtered count 5.84 ms at 50k.
+- Tests `tests/test_sql_c4.py` (23 passed), SQL modules 92 passed, full suite 1735
+  passed, 1 skipped, corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56. Receipt
+  `labs/data/join_count_probe_t257_tvgd4.json`; report
+  `labs/reports/T257_SQL_TVGD4_COMPOSITE_FAST_COUNT.md`.
+- Next SQL work: per-row probes above the 10k bound and index-aware `ORDER BY`
+  with joins.
