@@ -73,8 +73,11 @@ def local_version() -> str:
 
 
 def _clean(text: str) -> str:
+    # Inline code keeps its backticks: the releases page renders a `span` as
+    # <code>, and a changelog entry that names a file is normal prose - stripping
+    # the markers baked 8 bare filenames into releases/index.html, which the
+    # shipped-tree prose pack refuses ("wrap it in <code> or drop it").
     text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
-    text = re.sub(r"`([^`]+)`", r"\1", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
     text = re.sub(r"\s+", " ", text)
     return text.strip()

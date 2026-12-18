@@ -759,3 +759,19 @@ fieldset.field > legend { padding: 0 var(--space-6); font-weight: 600; font-size
 .kit-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); margin: var(--space-12) 0; }
 .kit-placeholder { display: grid; place-items: center; width: 100%; height: 100%; background: var(--raised); color: var(--ink-soft); font-size: var(--text-9); }
 .kit-icon { display: inline-flex; padding: var(--space-6); border-radius: var(--radius-3); border: 1px solid var(--line); color: var(--ink); }
+
+/* Shared-page prose: web/src/shared/<name>.md rendered by components/Markdown.jsx.
+   The docs lane renders the same source, so the rhythm here is the docs rhythm. */
+.prose { max-width: var(--measure); }
+.prose h2 { font-size: var(--text-15); margin: var(--space-18) 0 var(--space-8); }
+.prose h3 { font-size: var(--text-13); margin: var(--space-14) 0 var(--space-6); }
+.prose p, .prose li { color: var(--ink-soft); line-height: var(--leading-relaxed); }
+.prose p { margin: 0 0 var(--space-12); }
+.prose ul, .prose ol { margin: 0 0 var(--space-12); padding-left: var(--space-16); }
+.prose li { margin: 0 0 var(--space-5); }
+.prose strong { color: var(--ink); }
+.prose code { font-size: var(--text-8); background: var(--code-bg); padding: var(--space-1) var(--space-3); border-radius: var(--radius-2); }
+.prose pre { background: var(--code-bg); padding: var(--space-12); border-radius: var(--radius-5); overflow-x: auto; margin: 0 0 var(--space-12); }
+.prose pre code { background: none; padding: 0; }
+.prose blockquote { border-left: 3px solid var(--accent); margin: 0 0 var(--space-12); padding-left: var(--space-12); color: var(--ink-soft); }
+.prose a { color: var(--accent); }

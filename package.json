@@ -1,6 +1,6 @@
 {
   "name": "mycelium-db",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "Compact, portable vector storage on D4/E8 lattices",
   "license": "MIT",
@@ -80,7 +80,7 @@
     "test": "npm run check"
   },
   "devDependencies": {
-    "coreforge": "1.8.1",
+    "coreforge": "1.8.3",
     "eyestruct": "1.5.0",
     "packstruct": "1.1.5",
     "poststruct": "1.6.0",
