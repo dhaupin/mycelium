@@ -11,8 +11,9 @@ skipped; docs check 266 files; release check 0.3.1.
 
 Engine focus: T248 - Reliability adds the durability failure matrix; T247 adds
 the local site/operations pre-pilot. T251 - Performance adds batched vector-shard
-search and faster routing; T245 adds batched all-resident `ShardedDB` search;
-T242 added batched bounded product search.
+search and faster routing; T250 adds filtered-search prefiltering; T252 adds
+bulk delete with a loaded payload index; T245 adds batched all-resident
+`ShardedDB` search; T242 added batched bounded product search.
 Current SQL focus: T249 - SQL is done; a filtered right side now prunes the
 left side for inner and right joins, and the fast count uses the same prefilter.
 T247 - SQL added left-value join-key pruning. T246 pushes join-side predicates
@@ -645,6 +646,8 @@ the engine gates; S1+ need the current release work to settle.
 | S6 | Cost model and CI regression gates | done | `experiments/cost_model.py`, `experiments/scale_gate.py`, `docs/COST.md`, `scale-gate` workflow; report `labs/reports/S6_COST_MODEL.md` |
 | S5 | Fault injection, fuzz, 24h soak | done | 17 fault scenarios, 600 fuzz cases, and the 24-hour gate run `49800274737` pass: 86,400.048 s, 4,182,770 cycles, 403,635,305 operations, 0 errors, `verify_ok=true`; `labs/reports/S5_RELIABILITY.md`, `labs/reports/T228_SOAK_24H.md`, receipt `labs/data/t228_soak_24h.json` |
 | S5b | Resumable long soak | done | `--soak-dir`/`--resume`/`--segment-seconds`/`--retain-cycles`; unclean segments and WAL repairs recorded; `docs/SOAK.md`; crash/resume test passes |
+| T250 | Filtered search prefilter | done | `MyceliumDB.search()` and `search_batch()` filter the conservative payload-index candidate set before ranking and rank only matching keys with `k`. 50k x 64D, 16 queries: filtered batch search 9-21x faster for equality, range, and `$or` with identical digests. `mycelium/db.py`, `tests/test_filtered_search_prefilter.py`, `experiments/filtered_search_bench.py`, `labs/data/filtered_search_t250.json`, `labs/reports/T250_FILTERED_SEARCH_PREFILTER.md` |
+| T252 | Bulk delete with a loaded payload index | done | `PayloadIndex.remove_many()` and `MyceliumKV._delete_keys()` compact a large delete batch in one pass when it covers at least 1/32 of the store. 50k x 16D loaded index: scattered-half `delete_many` 3.8-4.8x, 10% delete 2.7-3.4x, `delete_where` 2.3-3.1x faster; WAL, order, and reopen semantics unchanged. `mycelium/payload_index.py`, `mycelium/store/kv.py`, `tests/test_payload_index.py`, `experiments/bulk_delete_bench.py`, `labs/data/bulk_delete_t252.json`, `labs/reports/T252_BULK_DELETE_PAYLOAD_INDEX.md` |
 | T251 | Batched vector-shard search and faster routing | done | `VectorShardedDB.search_batch(..., batch_queries=True)` routes all queries once and calls each routed shard's `nearest_batch()` once; `route_batch()`, guarded k-means training, and chunked `partition_records()` remove per-row loops. 50k x 64D clustered, 8 shards, flat: 1.2-3.0x batch search speedup at exact recall; training 2.1-2.6x, `route_batch()` 7.5-10x, partitioning 4.8-5.3x; spec hashes unchanged. Receipt `labs/data/vector_shard_batch_t251.json`; report `labs/reports/T251_VECTOR_SHARD_BATCH.md`; tests `tests/test_vector_shard_batch.py` |
 | T248 | Durability failure matrix | done | 23 scenarios, 0 failed; snapshot/backup `ENOSPC` at `fsync`, read-only media, shard manifest commit failure, reader/writer lock order, and failed-backup restore; `experiments/reliability.py`, `labs/data/t248_reliability.json`, `labs/reports/T248_DURABILITY.md` |
 | S7a | Site runbook and pilot plan | done | `docs/SITE.md`: host profiles, install/init/serve/backup runbook, offline/restart/replica/backup pilot checks, and `mycelium-site-pilot@1` receipt shape; no durable-host run yet |
@@ -4916,3 +4919,19 @@ Issue #119 (T42/T52) remains open; do not invent voters.
   `labs/reports/T251_VECTOR_SHARD_BATCH.md`.
 - Full Python suite on the merged staging base: 1673 passed, 32 skipped.
   Focused vector-shard tests: 51 passed. Docs: `docs/VECTOR_SHARDS.md`.
+
+## 2026-12-18 - T250/T252: filtered search and bulk delete
+
+- T250: `MyceliumDB.search()` and `search_batch()` apply the compiled payload
+  predicate to the conservative candidate set before ranking, then rank only
+  matching keys with `k`. Filtered batch search is 9-21x faster on the 50k x
+  64D benchmark with identical result digests. Receipt:
+  `labs/data/filtered_search_t250.json`; report:
+  `labs/reports/T250_FILTERED_SEARCH_PREFILTER.md`.
+- T252: `PayloadIndex.remove_many()` and `MyceliumKV._delete_keys()` compact a
+  large delete batch in one pass when it covers at least 1/32 of the store.
+  Scattered-half `delete_many` is 3.8-4.8x faster, a 10% delete 2.7-3.4x, and
+  `delete_where` 2.3-3.1x on 50k x 16D with a loaded index; WAL, insertion
+  order, revision, cache, and reopen semantics are unchanged. Receipt:
+  `labs/data/bulk_delete_t252.json`; report:
+  `labs/reports/T252_BULK_DELETE_PAYLOAD_INDEX.md`.

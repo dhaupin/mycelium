@@ -72,6 +72,18 @@ def canonical(value: Any) -> Canonical:
     return ("other", repr(value))
 
 
+def _ordered_kind(value: Any) -> str | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        if isinstance(value, float) and math.isnan(value):
+            return None
+        return "number"
+    if isinstance(value, str):
+        return "string"
+    return None
+
+
 def _write_varint(buffer: bytearray, value: int) -> None:
     if value < 0:
         raise ValueError("payload index varint must be non-negative")
@@ -470,15 +482,8 @@ class PayloadIndex:
             self._values.setdefault(field, {}).setdefault(
                 canonical(value), set()
             ).add(key)
-            if isinstance(value, bool) or value is None:
-                continue
-            if isinstance(value, (int, float)):
-                if isinstance(value, float) and math.isnan(value):
-                    continue
-                kind = "number"
-            elif isinstance(value, str):
-                kind = "string"
-            else:
+            kind = _ordered_kind(value)
+            if kind is None:
                 continue
             insort(
                 self._ordered.setdefault(field, {}).setdefault(kind, []),
@@ -506,15 +511,8 @@ class PayloadIndex:
                 exists.discard(key)
                 if not exists:
                     del self._exists[field]
-            if isinstance(value, bool) or value is None:
-                continue
-            if isinstance(value, (int, float)):
-                if isinstance(value, float) and math.isnan(value):
-                    continue
-                kind = "number"
-            elif isinstance(value, str):
-                kind = "string"
-            else:
+            kind = _ordered_kind(value)
+            if kind is None:
                 continue
             entries = self._ordered.get(field, {}).get(kind)
             if entries is None:
@@ -550,6 +548,53 @@ class PayloadIndex:
         """Remove one key's postings without rebuilding the index."""
         self._remove_payload(key, payload)
         self._keys.discard(key)
+
+    def remove_many(self, items) -> None:
+        """Remove ``(key, payload)`` pairs in bulk without rebuilding the index."""
+        removed: set[str] = set()
+        ordered_keys: set[tuple[str, str]] = set()
+        for key, payload in items:
+            removed.add(key)
+            if not isinstance(payload, Mapping):
+                continue
+            for field, value in payload.items():
+                if not isinstance(field, str):
+                    continue
+                canonical_value = canonical(value)
+                values = self._values.get(field)
+                if values is not None:
+                    posting = values.get(canonical_value)
+                    if posting is not None:
+                        posting.discard(key)
+                        if not posting:
+                            del values[canonical_value]
+                    if not values:
+                        del self._values[field]
+                exists = self._exists.get(field)
+                if exists is not None:
+                    exists.discard(key)
+                    if not exists:
+                        del self._exists[field]
+                kind = _ordered_kind(value)
+                if kind is not None:
+                    ordered_keys.add((field, kind))
+        if not removed:
+            return
+        self._keys.difference_update(removed)
+        for field, kind in ordered_keys:
+            field_ordered = self._ordered.get(field)
+            if field_ordered is None:
+                continue
+            entries = field_ordered.get(kind)
+            if entries is None:
+                continue
+            kept = [entry for entry in entries if entry[1] not in removed]
+            if kept:
+                field_ordered[kind] = kept
+            else:
+                del field_ordered[kind]
+                if not field_ordered:
+                    del self._ordered[field]
 
     @property
     def all_keys(self) -> set[str]:

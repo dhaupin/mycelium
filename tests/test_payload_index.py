@@ -441,6 +441,92 @@ def test_empty_database_and_empty_candidate_set(tmp_path):
         assert db.payload_index_stats() == {"built": False}
 
 
+def test_payload_index_remove_many_matches_rebuild():
+    payloads = [
+        {"bucket": 1, "i": 0, "name": "a"},
+        {"bucket": 2, "i": 1, "name": "b"},
+        {"bucket": 1, "i": 2, "name": "c"},
+        None,
+        {"bucket": 3, "flag": True},
+        {"bucket": 1, "i": 5, "name": "e", "tags": [1, "x"]},
+    ]
+    keys = [f"k{index}" for index in range(len(payloads))]
+    index = PayloadIndex(keys, payloads)
+    removed = {"k0", "k2", "k3", "k4"}
+    index.remove_many(
+        (key, payload)
+        for key, payload in zip(keys, payloads)
+        if key in removed
+    )
+    remaining = [
+        (key, payload)
+        for key, payload in zip(keys, payloads)
+        if key not in removed
+    ]
+    rebuilt = PayloadIndex(
+        [key for key, _ in remaining],
+        [payload for _, payload in remaining],
+    )
+    assert index.stats() == rebuilt.stats()
+    for where in (
+        {"bucket": 1},
+        {"bucket": {"$ne": 1}},
+        {"i": {"$gte": 1}},
+        {"name": {"$exists": True}},
+        {"flag": {"$exists": False}},
+        {"tags": [1, "x"]},
+        {"$or": [{"bucket": 1}, {"i": {"$lt": 3}}]},
+    ):
+        assert candidate_keys(where, index) == candidate_keys(where, rebuilt)
+
+
+def test_bulk_delete_keeps_loaded_payload_index_consistent(tmp_path):
+    rng = np.random.default_rng(13)
+    count, dim = 360, 8
+    vectors = rng.normal(size=(count, dim)).astype(np.float32)
+    keys = [f"k{index:03d}" for index in range(count)]
+    payloads = [
+        {"g": index % 4, "n": index, "label": f"x{index % 3}"}
+        for index in range(count)
+    ]
+    path = tmp_path / "db.npz"
+    with MyceliumDB.open(path, dim=dim, index="flat", auto_flush=False) as db:
+        db.put_many(keys, vectors, payloads)
+        db.build_payload_index()
+        first_removed = set(keys[::5])
+        assert db.delete_many(list(first_removed)) == len(first_removed)
+        before_where = [
+            index
+            for index, key in enumerate(keys)
+            if key not in first_removed
+        ]
+        expected_deleted = sum(1 for index in before_where if index >= 300)
+        assert db.delete_where({"n": {"$gte": 300}}) == expected_deleted
+        remaining = [index for index in before_where if index < 300]
+        expected_keys = [keys[index] for index in remaining]
+        assert list(db.keys()) == expected_keys
+        assert db.payload_index_stats()["keys"] == len(remaining)
+        rebuilt = PayloadIndex(db.store._keys, db.store._payloads)
+        assert db.payload_index_stats() == {"built": True, **rebuilt.stats()}
+        for where in (
+            {"g": 1},
+            {"n": {"$gte": 280}},
+            {"label": "x1"},
+            {"$or": [{"g": 0}, {"g": 3}]},
+        ):
+            assert db.count(where) == sum(
+                1 for index in remaining if matches(payloads[index], where)
+            )
+            hits = db.search(vectors[0], k=3, where=where)
+            assert all(matches(hit.payload, where) for hit in hits)
+    with MyceliumDB.open(path, dim=dim, readonly=True) as db:
+        assert list(db.keys()) == expected_keys
+        assert db.payload_index_stats()["built"] is True
+        assert db.count({"g": 1}) == sum(
+            1 for index in remaining if payloads[index]["g"] == 1
+        )
+
+
 def test_binary_state_rejects_corruption():
     keys = ["a", "b"]
     payloads = [{"x": 1}, {"x": 2}]
