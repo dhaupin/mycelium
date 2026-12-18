@@ -2434,6 +2434,20 @@
               ]
             ]
           }
+        },
+        {
+          "sql": "SELECT group_concat(title, ':', price ORDER BY price DESC) AS entries FROM documents",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "entries"
+            ],
+            "rows": [
+              [
+                "gamma:30,beta:20,alpha:10"
+              ]
+            ]
+          }
         }
       ]
     }

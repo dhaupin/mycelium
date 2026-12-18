@@ -9089,22 +9089,29 @@ class Engine:
         if name == "group_concat":
             if self.dialect.name not in ("mysql", "sqlite"):
                 raise SQLError("function does not exist: group_concat", "42883")
-            if len(expression.args) not in (1, 2):
-                raise SQLError("group_concat takes one or two arguments", "42883")
-            if len(expression.args) == 2 and self.dialect.name != "sqlite":
-                raise SQLError("group_concat takes one argument", "42883")
-            argument = expression.args[0]
-            separator_expression = expression.separator
-            if len(expression.args) == 2:
-                separator_expression = expression.args[1]
+            if self.dialect.name == "mysql":
+                if not expression.args:
+                    raise SQLError("group_concat takes at least one argument", "42883")
+                arguments = tuple(expression.args)
+                separator_expression = expression.separator
+            else:
+                if len(expression.args) not in (1, 2):
+                    raise SQLError("group_concat takes one or two arguments", "42883")
+                arguments = (expression.args[0],)
+                separator_expression = (
+                    expression.args[1]
+                    if len(expression.args) == 2
+                    else expression.separator
+                )
         else:
             if self.dialect.name != "postgres":
                 raise SQLError("function does not exist: string_agg", "42883")
             if len(expression.args) != 2:
                 raise SQLError("string_agg takes two arguments", "42883")
-            argument, separator_expression = expression.args
+            arguments = (expression.args[0],)
+            separator_expression = expression.args[1]
 
-        if _is_aggregate(argument) or any(
+        if any(_is_aggregate(argument) for argument in arguments) or any(
             _is_aggregate(item.expression) for item in expression.order_by
         ):
             raise SQLError("aggregate functions cannot be nested", "42803")
@@ -9117,15 +9124,22 @@ class Engine:
         total = 0
         separator = None
         for row in group_rows:
-            value = self._eval(argument, row, params, aliases, group_rows)
-            if value is None:
+            row_values = tuple(
+                self._eval(argument, row, params, aliases, group_rows)
+                for argument in arguments
+            )
+            if all(value is None for value in row_values):
                 continue
             if seen is not None:
-                key = self._value_key(value)
+                key = tuple(self._value_key(value) for value in row_values)
                 if key in seen:
                     continue
                 seen.add(key)
-            text = str(_unwrap_value(value))
+            text = "".join(
+                str(_unwrap_value(value))
+                for value in row_values
+                if value is not None
+            )
             if total + len(text) > _MAX_TEXT_RESULT:
                 raise SQLError("string aggregate result is too large", "54000")
             total += len(text)

@@ -27,6 +27,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **MySQL multi-expression `GROUP_CONCAT` (T244).** MySQL now accepts
+  `GROUP_CONCAT(expr [, expr ...])`. Each row's non-null argument values are
+  concatenated with no separator, and rows are joined by `SEPARATOR` or the
+  default comma. `DISTINCT` keys the whole argument tuple, and aggregate-local
+  `ORDER BY`, `FILTER`, and window frames still apply. SQLite keeps its
+  two-argument form where the second argument is the row separator. MySQL
+  corpus and wire coverage include the multi-argument form.
+
 - **Ordered string aggregates (T243).** PostgreSQL `string_agg`,
   MySQL `GROUP_CONCAT`, and SQLite `group_concat` accept an aggregate-local
   `ORDER BY` with `ASC`/`DESC` and multiple keys. `DISTINCT`, `FILTER`, and
