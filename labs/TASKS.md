@@ -4645,3 +4645,24 @@ all 17 CI checks green. Draft #140 stays untouched.
 
 Next: keep `LIMIT` inside string aggregates as an explicit parser rejection.
 Issue #119 (T42/T52) remains open; do not invent voters.
+
+## 2026-12-18 - the Vant sidecar's idle test suite
+
+- `[tool.pytest.ini_options] testpaths = ["tests"]` meant the 1,271-line sidecar
+  suite (`integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py`) was
+  never collected by `python -m pytest -q`, which is what every CI python job
+  runs. 29 tests over the wire contract, token roles, WAL replay, lock loss, and
+  backup were idle. The sidecar directory is a testpath now.
+- The wire contract is pinned by test rather than by memory: declared routes vs
+  dispatch branches, role sets (read subset write subset admin), the sidecar
+  README table, and the shipped `integrations/vant/README.md` table all have to
+  agree. Mutation-checked both directions (a dropped README row and a declared
+  route with no branch each fail).
+- The shipped README table was missing `/get`, `/get-many`, `/scan`, `/count`;
+  added, and the table is now the full contract.
+- A per-route role matrix replaces the `/index` + `/reset` spot check: every
+  write route refuses a read token, every admin route refuses a write token,
+  every read route accepts a read token.
+- Verified locally with numpy installed: 252/252 node tests (the 9 earlier
+  failures were the missing module, not the code), 1,517 python tests pass with
+  2 environmental failures (no `sklearn`, no mysql connector), sidecar 34/34.
