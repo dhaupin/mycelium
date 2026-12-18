@@ -561,8 +561,8 @@ the +0.6 recall-point gain and lower MSE. Objections are recorded in
 `/lab` runs 56 E8/D4 lanes on a deterministic 192-vector local corpus in
 394 ms and finds 20 Pareto lanes. A five-run job takes 1.85 s and yields 29
 aggregate Pareto appearances. Browser D4/E8 encoders match Python golden bytes.
-The worker starts only after consent, pauses when the tab is hidden, and has no
-upload path. A 100% synthetic recall is possible and is not a real-corpus
+The worker starts only after consent, stops when you leave the page or close
+the tab, and has no upload path. A 100% synthetic recall is possible and is not a real-corpus
 claim. This is a local lab, not a grid; T44 adds receipts only after the
 production KV binding and trusted recomputation. Production receipts are live;
 the staging preview is degraded and optional.
@@ -632,10 +632,11 @@ frames. The 60 s soak completes 546 cycles and 41,770 operations with
 0 errors, `verify()` true, p50 14.44 ms, p99 637.04 ms, and RSS 46.4 -> 77.6 MB.
 The slice found and fixed a real break: a bit-flipped compressed `.npz` leaked
 `zlib.error` from `MyceliumDB.open()`; `mycelium/store/kv.py` now wraps it as
-`ValueError`. T191 later expanded the fault matrix to 17 scenarios. The 24 h soak
-gate is tracked by T228 and remains open; the bounded 1M SIGKILL/replay drill
-(T139) passes 3/3. See `labs/reports/S5_RELIABILITY.md` and
-`labs/reports/T191_RELIABILITY.md`.
+`ValueError`. T191 later expanded the fault matrix to 17 scenarios. T228
+completed the 24 h soak gate (run `49800274737`, 86,400.048 s, 4,182,770 cycles,
+403,635,305 operations, 0 errors, `verify_ok` true). The bounded 1M
+SIGKILL/replay drill (T139) passes 3/3. See `labs/reports/S5_RELIABILITY.md`,
+`labs/reports/T191_RELIABILITY.md`, and `labs/reports/T228_SOAK_24H.md`.
 
 ## Reproduce
 

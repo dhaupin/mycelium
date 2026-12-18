@@ -70,8 +70,9 @@ with MyceliumDB.open("notes.npz", dim=8, compact=True) as db:
     db.export_portable("notes.mycs")
 ```
 
+The search prints the nearest key, its squared-L2 distance, and the payload.
 `MyceliumDB.open` takes the writer lock, replays the WAL, and flushes on exit.
-`export_portable` writes the checksummed file that Node can read.
+`export_portable` writes the checksummed `notes.mycs` file that Node can read.
 
 ## Read the same file from Node
 
@@ -94,15 +95,23 @@ npx mycelium-db search notes.mycs --vector "[0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8]" -
 
 ## Command-line quickstart
 
+This separate example uses a 4D `packed-d4` database so it does not collide
+with `notes.npz` above:
+
 ```bash
-mycelium init notes.npz --dim 4 --compact --codec packed-d4
-mycelium put notes.npz --key note-a --vector "[0.1,0.2,0.3,0.4]" --payload '{"title":"Alpha"}'
-mycelium search notes.npz --vector "[0.1,0.2,0.3,0.4]" --k 2 --json
-mycelium export notes.npz notes.mycs
-mycelium verify notes.mycs
+mycelium init cli-notes.npz --dim 4 --compact --codec packed-d4
+mycelium put cli-notes.npz --key note-a \
+  --vector "[0.1,0.2,0.3,0.4]" --payload '{"title":"Alpha"}'
+mycelium search cli-notes.npz --vector "[0.1,0.2,0.3,0.4]" --k 2 --json
+mycelium export cli-notes.npz cli-notes.mycs
+mycelium verify cli-notes.mycs
 ```
 
-Every command accepts `--json`. Exit codes are stable for scripts; see
+`search --json` prints one JSON object with `results`; `verify` exits `0` when
+the portable file passes.
+
+The Python CLI accepts `--json` on every command, before or after the command
+name. Exit codes are stable for scripts; see
 [Command-line interface](/mycelium/cli).
 
 ## Next steps

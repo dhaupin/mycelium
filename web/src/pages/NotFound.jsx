@@ -1,6 +1,6 @@
 /**
  * pages/NotFound.jsx - the SPA 404. Same shape and copy family as the static
- * 404 (ssr.config.js notFound block), so the host's not-found file and the
+ * 404 (site.config.js notFound block), so the host's not-found file and the
  * client-side render read as one page, not two (the static one is what the
  * host serves for every miss; this one is what a hydrate shows for an
  * undeclared route pushed from the client).

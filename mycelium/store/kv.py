@@ -190,9 +190,11 @@ class MyceliumKV:
     """Persistent key-value store with vector search.
 
     ``index`` is one of ``auto``, ``flat``, ``d4``, ``d4pq``, ``e8pq``,
-    ``ivf``, ``e8ivf``, or ``graph``. ``auto`` stays exact below 50,000 vectors, then
-    picks ``e8ivf`` for 8-aligned dimensions or ``ivf`` for 4-aligned
-    dimensions. Extra keyword arguments go to the index constructor.
+    ``ivf``, ``e8ivf``, or ``graph``. ``graph`` is an optional HNSW accelerator
+    that needs the ``mycelium-db[graph]`` extra. ``auto`` stays exact below
+    50,000 vectors, then picks ``e8ivf`` for 8-aligned dimensions or ``ivf``
+    for 4-aligned dimensions. Extra keyword arguments go to the index
+    constructor.
     """
 
     def __init__(

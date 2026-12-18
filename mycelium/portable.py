@@ -11,6 +11,10 @@ Format:
 uncompressed variant. Both remain readable. The codes stay raw so a reader can
 slice the blob without inflating the whole index; only the JSON manifest
 (base center/scale, keys, payloads) is compressed.
+
+``MYCS4`` is the section-directory container in :mod:`mycelium.portable4`.
+``export_snapshot`` and ``read_snapshot`` accept it alongside the older
+formats.
 """
 
 from __future__ import annotations

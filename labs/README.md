@@ -105,16 +105,18 @@ Start here:
   `ShardedDB`/`VectorShardedDB`; T236 measures the product path. True SIFT 1M
   graph search goes from 3.70 ms / 279 QPS (one worker) to 2.13 ms / 477 QPS
   (four workers) at 1.000 recall; 10M index-only gives 0.996 recall at
-  2.68 ms / 375 QPS and 8.76 GB. T233 rejects 32-shard vector routing as the
+  2.68 ms / 375 QPS and 8.76 GB. T240 adds bounded `ShardedSearch` for 10M
+  full-vector shard sets. T233 - Routing rejects 32-shard vector routing as the
   next 10M build.
 - SQL surface: T230 adds `INSERT ... SELECT`, `UNION`/`INTERSECT`/`EXCEPT`,
   `WITH RECURSIVE`, and read-only views across PostgreSQL, MySQL, and SQLite;
-  the corpora pass 87/87, 85/85, and 55/55. T231 tunes the shared executor with
-  cached key order, payload-built scan rows, hash-bucket equi-joins and join
-  counts, faster aggregates, equality pushdown, and qualified-column resolution
-  across joins and CTEs; duplicate bare columns raise `42702`.
-- Main-thread tasks through T236 are recorded; T228 is the in-progress
-  24-hour soak gate run. T10 remains an open research fork; T11 closed
+  T231 tunes the shared executor, T232 adds scalar and MySQL collation parity,
+  and T233 closes SQL edge gaps. T237-T239 add compatibility rounds, PostgreSQL
+  table functions and LATERAL joins, and MySQL `JSON_TABLE`; T241 adds dialect
+  string aggregates. The corpora pass 88/88, 88/88, and 56/56, and shared
+  conformance passes 15/15.
+- Main-thread tasks through T241 are recorded; T228 completed the 24-hour soak
+  gate run (run `49800274737`, 86,400.048 s, 0 errors). T10 remains an open research fork; T11 closed
   negative. C1 shipped the community store and `/community`; B1 shipped
   `/bench`. T42/T52 recorded a maintainer decision to keep 6+5; issue #119
   stays open for a future four-seat vote.
@@ -124,8 +126,8 @@ Start here:
   both jobs. The rendered lane now makes `release` wait for all four publishers
   and `verify` check npm and the GitHub Release through `coreforge
   verify-release`; `scripts/verify_release.py` remains a manual check. The
-  24-hour soak gate run is in progress (T228); the S7 site/operations pilot
-  remains open.
+  24-hour soak gate is complete (T228, run `49800274737`, receipt
+  `labs/data/t228_soak_24h.json`); the S7 site/operations pilot remains open.
 - Site/docs: coreforge 1.8.1 builds 27 routes from `site.config.js` +
   `web/src` + `web/public`; `web/dist` is generated and ignored. Docs deploy to
   `https://docs.creadev.org/mycelium`.

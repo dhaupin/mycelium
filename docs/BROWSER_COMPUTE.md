@@ -2,20 +2,21 @@
 permalink: browser-compute
 layout: default
 title: "Browser compute"
-description: "The browser lab is opt-in volunteer compute: it runs a fixed lane sweep in one Web Worker and never uploads vectors."
+description: "The browser lab is opt-in local compute: it runs a fixed lane sweep in one Web Worker and never uploads vectors."
 ---
 
 # Browser compute
 
-The browser lab is volunteer compute. It is opt-in, local-first, and deliberately
-boring about safety: no hidden worker, no background service, no crypto, no
+The browser lab runs opt-in local compute on your device. It is local-first and
+simple about safety: no hidden worker, no background service, no crypto, no
 third-party code, no arbitrary submissions.
 
 ## The contract
 
-- The user checks **“Use this device for this sweep”** before any worker starts.
-- One worker by default; visible progress and a Stop button.
-- The tab pauses when hidden and terminates the worker when closed.
+- The user checks **Use this device for this job** before any worker starts.
+- One worker at a time; visible progress and a Stop button.
+- The page stops the worker when you leave it; it does not keep running in the
+  background.
 - No service worker, iframe, or auto-start.
 - The T43 sweep makes no network call: no fetch, form, or submission endpoint.
 - The fixed corpus is public and synthetic; user vectors never leave the tab.
@@ -66,7 +67,7 @@ at 7+5.
 A grid is only allowed after the production KV binding and T43 parity:
 
 1. Static task manifest with public corpus and reviewed `LaneSpec` candidates.
-2. Explicit per-run opt-in; one worker; pause on hidden; stop on close.
+2. Explicit per-run opt-in; one worker; an explicit Stop button; stop on close.
 3. Small JSON receipt only; no raw vectors, no private data.
 4. Edge is a receipt store, not a compute backend.
 5. Trusted CI or a batch job recomputes the claimed lanes and checks the receipt.

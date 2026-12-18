@@ -61,11 +61,12 @@ The budget fields are all optional:
 - A filter that can use the payload index reduces `candidates` to the indexed
   candidate set. A filter that cannot use the index still scans everything.
 - `latency_budget_ms` is checked after the call. If it is exceeded, the result
-  reports `fallback="latency_budget_exceeded"` and `budget_met=false`; the
-  planner does not silently claim success. A bytes overrun reports
-  `fallback="bytes_budget_exceeded"`.
-- `shards` is `1` for a single database. Sharded fanout will report the actual
-  shard count when the sharded search surface adopts the same record.
+  sets `budget_met=false` and reports `fallback="latency_budget_exceeded"` when
+  no earlier fallback applies. The planner does not silently claim success. A
+  bytes overrun reports `fallback="bytes_budget_exceeded"`.
+- `shards` is `1` for a single database. The vector-shard range readers report
+  their own shard counts and byte totals in `last_search`; `SearchExplain`
+  currently covers one database.
 
 ## Calibration-backed plans
 
@@ -73,15 +74,15 @@ A calibration receipt turns measured search rows into a planner input:
 
 ```bash
 python -m experiments.search_perf \
-  --corpus sift1m --data-dir /data/sift-128-euclidean.hdf5 \
-  --queries 200 --out labs/data/search_perf_sift1m.json
+  --corpus digits --queries 200 \
+  --out labs/data/search_perf_digits.json
 ```
 
 ```python
 from mycelium import MyceliumDB, SearchCalibration
 
 calibration = SearchCalibration.from_receipt(
-    "labs/data/search_perf_sift1m.json"
+    "labs/data/search_perf_digits.json"
 )
 result = db.search_with_budget(
     query,
@@ -92,8 +93,10 @@ result = db.search_with_budget(
 print(result.explain.to_dict())
 ```
 
-The calibration must match the index and dimension. Only fixed-plan rows are
-eligible; adaptive rows stay in the receipt for analysis. The planner picks the
+The calibration must match the database index and dimension. The committed
+`labs/data/search_perf_digits.json` receipt is a 64D `e8ivf` measurement on
+sklearn digits. Only fixed-plan rows are eligible; adaptive rows stay in the
+receipt for analysis. The planner picks the
 lowest-p99 row that meets the recall target and optional p99 budget. Without a
 recall target it picks the lowest-latency fixed row under the optional p99 and
 byte limits. If no row meets a recall request, it returns
@@ -108,14 +111,15 @@ and default `nprobe`/`candidates` do not change when a calibration is used.
 
 ```bash
 mycelium search ./vectors.npz \
-  --vector '[0.1, 0.2, 0.3, 0.4]' \
+  --vector '[0.1, 0.2, ...]' \
   --budget '{"bytes_budget": 250000, "recall_target": 0.95}' \
-  --calibration labs/data/search_perf_sift1m.json \
+  --calibration labs/data/search_perf_digits.json \
   --json
 ```
 
-The output has a `budget` object with the same fields as `explain`. `--source
-codes` ranks decoded codes; it requires a compact database. A calibration
+Use a 64D `e8ivf` database and query for this receipt. The output has a `budget`
+object with the same fields as `explain`. `--source codes` ranks decoded codes;
+it requires a compact database with fitted codes, so flush first. A calibration
 without a budget selects the lowest-latency measured fixed plan, so
 `--calibration` alone is a useful smoke test.
 

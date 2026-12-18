@@ -35,7 +35,7 @@ Mycelium executor. No dialect surface was removed.
 `python -m experiments.sql_bench --rows 50000 --repeats 3 --out labs/data/sql_bench_t233.json`
 on the same sandbox:
 
-| Query | Before (ms) | After (ms) |
+| Query | Before (ms) | After best of 3 (ms) |
 | --- | ---: | ---: |
 | `LIKE 'name1%'` count | ~324 | 255.1 |
 | ordered top-10 | ~233 | 180.5 |
@@ -46,15 +46,17 @@ on the same sandbox:
 | equality count (warm index) | ~4.3 | 2.6 |
 
 The before column comes from the same 50k d8 probe before the changes in this
-session. The machine is shared, so treat the numbers as directional. The two
-changes with a clear mechanism are the `LIKE` fast path and skipping vector
-payload reads when no expression needs the vector.
+session. The after column is the best of three repeats from
+`labs/data/sql_bench_t233.json`, which also stores the medians. The machine is
+shared, so treat the numbers as directional. The two changes with a clear
+mechanism are the `LIKE` fast path and skipping vector payload reads when no
+expression needs the vector.
 
 ## Verification
 
 ```bash
 python -m pytest -q
-# 1452 passed, 1 skipped
+# 1452 passed, 1 skipped at the T233 commit; 1453 after the PR merge
 
 python -m experiments.sql_conformance
 # postgres 15/15, mysql 15/15, sqlite 15/15

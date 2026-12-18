@@ -6,8 +6,9 @@ shards, and a query probes only the shards whose centroids are nearest. It is
 useful when shards are physically partitioned by vector space and the caller
 accepts the recall of a bounded probe.
 
-The module does not change ``ShardedDB`` storage. Use it to build a
-vector-partitioned layout, then search the routed shard list.
+The module keeps key-hash ``ShardedDB`` storage unchanged. It provides the
+routing spec, local ``VectorShardedDB``, portable MYCS4 shard export, and
+``VectorShardedRemote`` for bounded range-read fanout.
 """
 
 from __future__ import annotations

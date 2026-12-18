@@ -5,9 +5,10 @@
 `pgwire`, the MySQL grammar adapter and wire door, prepared statements, the
 field-list/metadata surface, the SQLite/D1 lane, the T230 shared grammar/DDL
 surface, the T231 executor tuning pass, T232 scalar/collation parity, and the
-T233 SQL edge pass are shipped. The PostgREST-style
-HTTP read slice is shipped as stage 2; Supabase platform parity remains
-deferred.
+T233 SQL edge pass are shipped. T237-T239 add SQL compatibility rounds,
+PostgreSQL table functions and LATERAL joins, and MySQL `JSON_TABLE`; T241 adds
+dialect string aggregates. The PostgREST-style HTTP read slice is shipped as
+stage 2; Supabase platform parity remains deferred.
 **Updated:** 2026-12-17
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
@@ -33,8 +34,9 @@ deferred.
   aggregate paths, equality pushdown, and qualified-column resolution across
   joins and CTEs; duplicate bare columns raise `42702`. T232 aligns shared
   scalar functions and MySQL collation/null ordering; T233 closes SQL edge and
-  scan-cost gaps.
-  The committed corpora are `sql/corpus/postgres/corpus.json`
+  scan-cost gaps. T237-T239 add compatibility rounds, PostgreSQL table
+  functions and LATERAL joins, and MySQL `JSON_TABLE`; T241 adds dialect string
+  aggregates. The committed corpora are `sql/corpus/postgres/corpus.json`
   (88 cases), `sql/corpus/mysql/corpus.json` (88 cases), and
   `sql/corpus/sqlite/corpus.json` (56 cases); the MySQL wire receipts are
   `labs/data/mysql_wire_receipt.json` and
@@ -204,7 +206,7 @@ Product sequence now: **PostgreSQL, MySQL, and SQLite are all active**. The
 MySQL grammar adapter is done (T184), the first wire slice is done (T186), and
 C7b hardening is done (T187): prepared statements, the TLS proxy policy,
 `COM_FIELD_LIST`, and a small `information_schema` / `SHOW VARIABLES` surface.
-The SQLite/D1 lane passes its 55-case corpus and the 16/16 D1 receipt; SQ7
+The SQLite/D1 lane passes its 56-case corpus and the 16/16 D1 receipt; SQ7
 atomic batches, SQ8 views, SQ9 triggers, SQ10 in-process connector, SQ11
 `ATTACH DATABASE`, SQ12 durable `PRAGMA` setters, SQ13-SQ16 functional
 PRAGMA/foreign-key semantics, and SQ17-SQ22 deferred/composite keys, REPLACE
@@ -474,10 +476,10 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C1 | parser, catalog, read-only PostgreSQL single-table `SELECT` | done |
 | C2 | writes, filters, vector search, `EXPLAIN` | done |
 | C3 | `pgwire`, `pg_catalog`, `information_schema`; native-compat gate | done for the tested slice; namespace/class/attribute/type/tables/index/constraint/indexes views added |
-| C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, recursive CTEs, set operations, `INSERT ... SELECT`, and scalar/correlated/`IN`/`EXISTS` subqueries; 87-case corpus |
+| C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, recursive CTEs, set operations, `INSERT ... SELECT`, and scalar/correlated/`IN`/`EXISTS` subqueries; 88-case corpus |
 | C5 | transactions/savepoints within one shard | done for PostgreSQL and MySQL wire connections; `BEGIN`/`COMMIT`/`ROLLBACK`, savepoints, abort status, and staged reads |
 | C6 | Supabase-style HTTP stage 2 | done for the read slice: `GET /rest/v1/{table}` with `select`, filters, `order`, `limit`, and `offset` over the shared `Engine`; Supabase Auth/RLS/Realtime/Storage stay deferred |
-| C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`, `INSERT ... SELECT`, recursive CTEs, set operations, views; 85-case corpus |
+| C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`, `INSERT ... SELECT`, recursive CTEs, set operations, views; 88-case corpus |
 | C7b | MySQL wire hardening | done: prepared statements with binary rows, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`/`WARNINGS`, `@@variables`, `information_schema.schemata`; TLS terminates at a proxy; PyMySQL receipt 9/9 and MySQL Connector/Python prepared receipt 6/6 |
 | C7c | SQLite/D1 lane | done: 56/56 corpus, D1 HTTP 16/16, SQ0-SQ22 complete in `PRD_SQLITE.md` |
 | C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; T230 adds `INSERT ... SELECT`, set operations, recursive CTEs, and read-only views in all three dialects; tests `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py`, `tests/test_sql_insert_select.py`, `tests/test_sql_set_ops.py`, `tests/test_sql_recursive_cte.py` |
@@ -538,7 +540,7 @@ storage path for HTTP.
 A user can write a familiar SQL query with a vector `ORDER BY`, payload
 filters, and the documented join/subquery/CTE subset, and get the same result
 as the native API. The query plan shows the Mycelium index and lane. Unsupported
-SQL fails clearly. Each dialect names its non-goals in `unsupported.json`, 14
+SQL fails clearly. Each dialect names its non-goals in `unsupported.json`, 15
 shared cases pass on PostgreSQL, MySQL, and SQLite, and a documented dialect
 corpus proves the compatibility claim:
 
@@ -561,8 +563,9 @@ python -m experiments.sqlite_http_receipt
 
 C7c, C8, and C9 are closed. Do not advertise MySQL protocol support beyond the
 receipts and the tests named in [../docs/SQL.md](../docs/SQL.md). `UNION`,
-`INTERSECT`, `EXCEPT`, recursive CTEs, `INSERT ... SELECT`, and read-only views
-are in scope across the three dialects. Do not claim `LATERAL`, `NATURAL` joins,
-PostgreSQL/MySQL triggers, or full-text search; they remain out of scope.
-SQLite single-statement triggers are documented in
+`INTERSECT`, `EXCEPT`, recursive CTEs, `INSERT ... SELECT`, read-only views,
+`LATERAL` derived tables, PostgreSQL table functions, `JSON_TABLE`, and dialect
+string aggregates are in scope across the documented dialects. Do not claim
+`NATURAL` joins, PostgreSQL/MySQL triggers, or full-text search; they remain out
+of scope. SQLite single-statement triggers are documented in
 [PRD_SQLITE.md](PRD_SQLITE.md).

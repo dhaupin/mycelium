@@ -522,7 +522,8 @@ Context: users offered opt-in browser compute for lane parameter sweeps. A grid
 could look like hidden compute or abuse if the consent and verification boundary
 is unclear.
 Decision: T43 ships a local-only lab first: one opt-in checkbox, one Web Worker,
-visible progress, pause when hidden, stop/close on demand, no network calls.
+visible progress, an explicit Stop control, stop on leave or close, no network
+calls.
 The browser codec must match Python golden bytes before any result is reusable.
 Why: 56 lanes run in 394 ms with 20 Pareto lanes, and browser D4/E8 bytes match
 Python. The exercise proves the codec port and the consent UX without risking

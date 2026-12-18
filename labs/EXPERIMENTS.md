@@ -75,6 +75,20 @@ Reports: `labs/reports/T72_SCALE.md`, `S2_BASELINES.md`, `S3_SHARDS.md`,
 `T234_PARALLEL_FANOUT.md`, `T236_PRODUCT_FANOUT.md`, `S5_RELIABILITY.md`,
 `T121_MEMORY.md`.
 
+## SQL dialect probes
+
+```bash
+python -m experiments.sql_corpus --dialect postgres --no-write
+python -m experiments.sql_corpus --dialect mysql --no-write
+python -m experiments.sql_corpus --dialect sqlite --no-write
+python -m experiments.sql_conformance
+python -m experiments.sql_bench --rows 50000 --repeats 3 --out labs/data/sql_bench_t233.json
+```
+
+Reports: `labs/reports/T232_DIALECT_PARITY.md` and
+`labs/reports/T233_SQL_EDGE_PERF.md`. The 50k-row `sql_bench` numbers are a
+local directional probe, not a scale claim.
+
 ## Reproduce
 
 ```bash
@@ -154,4 +168,4 @@ PYTHONPATH=/tmp/mycelium_py python -m experiments.native_bench --iterations 3 --
 The PyO3 module is built into `target/release/libmycelium_core.so`; copy it to
 `/tmp/mycelium_py/mycelium_core.so` for the smoke check. The codec-only WASM
 build uses `--no-default-features --features wasm`. Results and the go/no-go
-decision are in `reports/e1-rust-spike.md`.
+decision are in `labs/reports/e1-rust-spike.md`.

@@ -2,13 +2,13 @@
 permalink: sharding
 layout: default
 title: "Sharding contract (T37)"
-description: "The first shard design is deliberately local and boring: route by a stable key hash, keep one normal MyceliumKV per shard, fan out a query, merge top-k."
+description: "The first shard design is local and simple: route by a stable key hash, keep one normal MyceliumKV per shard, fan out a query, and merge top-k."
 ---
 
 # Sharding contract (T37)
 
-The first shard design is deliberately local and boring: route by a stable key
-hash, keep one normal `MyceliumKV` per shard, fan out a query, merge top-k.
+The first shard design is local and simple: route by a stable key hash, keep one
+normal `MyceliumKV` per shard, fan out a query, and merge top-k.
 
 ## What is a shard?
 
@@ -24,8 +24,10 @@ That is:
 - independent of Python's randomized `hash()`
 - stable while `shard_count` is unchanged
 
-A **search partition** (an IVF cell, graph neighborhood, etc.) is a different
-thing. It partitions vector space for search. Do not call that a shard.
+A **search partition** inside an index (an IVF cell, graph neighborhood, etc.)
+is not a storage shard. Vector-aware sharding creates storage shards by vector
+space; it is a separate layout documented in
+[VECTOR_SHARDS.md](/mycelium/vector-shards).
 
 ## Collections are not shards
 
@@ -47,11 +49,11 @@ db/
 
 `manifest.json` carries:
 
-- the manifest schema and the `ShardSpec` schema
-- `dim`, `shard_count`, `key_hash`
-- `ShardSpec` hash
+- the manifest schema (`mycelium-shard-manifest@1`) and a `ShardSpec`
+  (`mycelium-shard@1`) with `dim`, `shards`, and `key_hash`
+- the `ShardSpec` hash
 - storage options, including `lane_visibility`
-- per-shard file name, count, SHA-256
+- per-shard id, file name, count, and SHA-256
 
 Each shard is a normal `MyceliumKV` snapshot with its own WAL. One
 `<root>.lock` sidecar beside the directory holds an exclusive writer lock or
@@ -129,12 +131,16 @@ hits = search.search_batch(queries, k=10, ef_search=256)
 ```
 
 Every loaded shard is checked against its manifest SHA-256, count, dimension,
-codec, and key routing. `verify_checksums=False` skips the SHA-256 pass when
-the caller already verified the directory. `search()` is a one-query batch;
-`get()` loads one shard. The class is read-only; it holds a shared
-`<root>.lock`, never rewrites a shard or manifest, and keeps shard WALs intact.
-`search.last_timing` separates group load time from search time, and
+codec, lane visibility, and key routing. `verify_checksums=False` skips the
+SHA-256 pass when the caller already verified the directory. `search()` is a
+one-query batch; `get()` loads one shard. The class is read-only; it holds a
+shared `<root>.lock`, never rewrites a shard or manifest, and keeps shard WALs
+intact. `search.last_timing` separates group load time from search time, and
 `search.last_total_query_ms` holds per-query search latency.
+
+Pass `load_vectors=False` for graph search without decoded vectors. The CLI
+runner is `python -m experiments.product_fanout ... --resident-shards N`;
+receipts and reproduce commands are in `labs/reports/T240_BOUNDED_PRODUCT.md`.
 
 For throughput, pass `batch_queries=True` to `search_batch()`. Each resident
 shard then receives the whole query list through `nearest_batch()`, which lets
@@ -176,12 +182,13 @@ portable/
   ...
 ```
 
-The top manifest carries the `ShardSpec` hash, `lane_visibility`, and per-shard
-SHA-256. Each `MYCS3` carries its own checksum and lane visibility. A private
-sharded lane fails the portable export closed unless `release_lane=True`; the
-release is recorded as `"public"` in the top manifest and every shard. The Node
-reader `integrations/vant/lib/sharded-snapshot.js` verifies both, loads every
-shard, and merges top-k with the shard id attached.
+The top manifest carries the `ShardSpec` hash, `lane_visibility`, the shared
+`lane` and `space`, and per-shard SHA-256. Each `MYCS3` carries its own checksum
+and lane visibility. A private sharded lane fails the portable export closed
+unless `release_lane=True`; the release is recorded as `"public"` in the top
+manifest and every shard. The Node reader
+`integrations/vant/lib/sharded-snapshot.js` verifies both, loads every shard,
+and merges top-k with the shard id attached.
 
 On 512 x 64D, 4 compact shards: 93 B/code, 0.0506 MB, Node load 10.3 ms,
 Node search 8.8 ms for 24 queries. Top-1 is exact on all queries; recall@10 is

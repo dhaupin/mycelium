@@ -49,9 +49,11 @@ const { MyceliumConnector } = require('mycelium-db/vant');
 const { MyceliumAdapter } = require('mycelium-db/vant/adapter');
 ```
 
-`npm pack` includes the Vant connector, adapter, snapshot readers, payload
-helpers, and CLI; `scripts/check-npm-package.cjs` fails the publish if a
-required file is missing.
+`npm pack` includes this README, the Vant connector, adapter, snapshot
+readers, payload helpers, and CLI. The `files` allowlist in the root
+`package.json` keeps `integrations/vant/README.md` in the tarball, and
+`scripts/check-npm-package.cjs` fails the publish if a required runtime file is
+missing.
 
 ## Wire contract
 

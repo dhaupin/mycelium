@@ -202,7 +202,7 @@ scripts/ops/              community audit runner + local soak/scale wrappers
 integrations/vant/        Node/Vant connector and demos
 sql/corpus/              committed PostgreSQL, MySQL, and SQLite corpora
 site.config.js            site identity, routes, theme, docs URL
-web/src/                  React pages and shell components
+web/src/                  React pages and shell components; pages.css is site-owned
 web/public/               static inputs, data, headers, redirects
 web/functions/           Pages Function edge validator
 packs/public/            site-owned extension packs; packstruct lints, poststruct can arm
@@ -315,8 +315,19 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     picked up without asking a design question, fix the PRD first. Use
     `labs/PRD_TEMPLATE.md` for new PRDs.
 
-## Current notes (2026-12-16)
+## Current notes (2026-12-17)
 
+- Post-pass7 merges (2026-12-17): PR #131 merges T231 SQL executor tuning;
+  PR #133 merges T232 scalar and MySQL collation parity; PR #135 merges T233
+  SQL edge and scan-cost gaps; T237-T239 add SQL compatibility rounds, table
+  functions, and MySQL `JSON_TABLE`; T241 adds dialect string aggregates. The
+  SQL corpora are 88/88, 88/88, and 56/56, and shared conformance is 15/15.
+  PR #134 moves site page CSS from shell-owned `web/src/styles.css` to
+  site-owned `web/src/pages.css`. PR #132 restores
+  `integrations/vant/README.md` to the npm `files` allowlist (16 files in the
+  tarball). PR #138 adds bounded `ShardedSearch` (T240). PR #137 is the seventh
+  docs/content pass. `T233 - SQL` and `T233 - Routing` disambiguate the two
+  T233 tasks.
 - Pre-release hardening: `pyo3` 0.29.3 and the Rust `numpy` crate 0.29.0 clear
   RUSTSEC-2026-0176; PyO3 calls use `py.detach`. SQL `LIKE` uses a wildcard
   matcher, not a backtracking regex. `MYCS4` canonical JSON rejects integers
@@ -366,7 +377,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   the parent's native Rayon pool. Workers disable native by default;
   `--native-in-workers` opts in. Four 1M workers share ~1.33 GB PSS.
 - T139: `experiments/durability_drill.py` passes three 1M SIGKILL/replay/
-  reader cycles. The 24-hour soak is in progress as T228 (`49800274737`).
+  reader cycles. T228 completed the 24-hour soak (run `49800274737`, 86,400.048 s, 0 errors).
 - T140: `tests/test_format_freeze.py` pins MYCS1/2/3/4, MYCD1/2/3, snapshot
   meta v1, and the default packed-E8/D4 descriptor digests. Report:
   `labs/reports/T140_FORMAT_FREEZE.md`.
@@ -464,7 +475,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   confirm before the next tag.
   `python scripts/check_published.py` compares all four public projects with
   the local version. First-upload checklist: `labs/reports/first-publish.md`.
-- `npm pack` ships 16 files (library + CLI + shared codec + README/LICENSE);
+- `npm pack` ships 16 files (library + CLI + shared codec + Vant README + README/LICENSE);
   CI installs the tarball in a clean directory and runs the CLI help. Checkout
   bootstrap is `scripts/npm-bootstrap.cjs`; the phone lane is
   `scripts/ship-from-download.cjs`; `prepublishOnly` runs
@@ -474,7 +485,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   the library crate remains `mycelium_core`. PyPI `mycelium-core` belongs to
   `giskard09` and is not ours; crates.io `mycelium-core` is taken by an
   unrelated 2019 crate.
-- Next product work: finish the S5 24-hour soak gate run (`49800274737`). The
+- Next product work: the S7 site/operations pilot. T228 completed the S5
+  24-hour soak gate run (`49800274737`, 0 errors, `verify_ok=true`). The
   release is tagged and live; the bootstrap upload stays untagged and its
   registry READMEs are frozen snapshots. The earlier hand-edited `mode: dry-run`
   dispatch was green (run `49776685188`); the rendered lane's own dry-run
@@ -1097,9 +1109,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - S5: `experiments/reliability.py` is the bounded slice. 17 scenarios
   (including shared readers and writer-blocks-reader), 600 fuzz cases, and a
   60 s soak passed with 0 errors; report is `labs/reports/S5_RELIABILITY.md`,
-  raw `labs/data/s5_reliability.json`. The 24 h soak is in progress as T228;
-  power-loss, disk-full on the WAL device, and concurrent readers across hosts
-  remain out of scope.
+  raw `labs/data/s5_reliability.json`. T228 completed the 24 h soak (run
+  `49800274737`, 0 errors, `verify_ok=true`); power-loss, disk-full on the WAL
+  device, and concurrent readers across hosts remain out of scope.
   A bit-flipped compressed `.npz` leaked `zlib.error`; `_open_snapshot` now
   wraps it as `ValueError` (T60). The old fuzz run opened 181/200 mutated
   `MYCW1` WALs with at least one record; T126 adds per-frame CRC-32 in
@@ -1135,7 +1147,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `--resume` skips completed shards and removes a partial `.myc`/`.wal`/`.lock`.
   Report: `labs/reports/S3_10M_NATIVE.md`; receipt: `labs/data/stream_10m.json`.
 - The true SIFT 10M probe is done (T211), and the 10M synthetic and SIFT 1M
-  receipts exist. The 24-hour soak is in progress as T228. The measured 1M
+  receipts exist. T228 completed the 24-hour soak. The measured 1M
   peak is 10.4 GB, so a phone is suitable only for the 60-second soak and small
   slices, not the gates. Use the native wheel for a practical 10M build.
 - Tests after this batch: 888 Python, 246 Node; docs link check 144 files, 0
@@ -1666,8 +1678,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   smoke path is in `docs/SOAK.md`. Smoke run `49799017784` passed all five jobs:
   60.098 s cumulative, 2,580 cycles, 246,970 ops, zero errors; receipt
   `labs/data/t227_soak_smoke.json`; report `labs/reports/T227_SOAK_WORKFLOW.md`.
-  The real 24-hour run is `49800274737`; S5 stays open until its final receipt is
-  complete. The soak is tens of MB, so the workflow default is a 512 MB abort
+  T228 completed the real 24-hour run `49800274737`: `complete=true`, 86,400.048 s,
+  4,182,770 cycles, 403,635,305 operations, 0 errors, p50 8.721 ms, p99 71.989 ms,
+  and 242.6 MB peak RSS. Receipt `labs/data/t228_soak_24h.json`; report
+  `labs/reports/T228_SOAK_24H.md`. The soak is tens of MB, so the workflow default is a 512 MB abort
   threshold; 16-24 GB is the 10M SIFT gate, not the soak. GitHub Actions
   expressions do not support arithmetic, so the previous artifact name is
   passed as an explicit `state_artifact` input.

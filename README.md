@@ -221,22 +221,22 @@ viewers are still public.
 
 ## Current state
 
-- **Done:** main-thread work through T236, plus C1 and B1. The package, portable
+- **Done:** main-thread work through T241, plus C1 and B1. The package, portable
   formats, lane leaderboard, community worker, community store, local shards,
   browser lab, browser benchmark arena, community audit ladder, PostgreSQL,
   MySQL, and SQLite/D1 dialects, release lane, and marketing site are wired end
   to end. T230 adds `INSERT ... SELECT`, set operations, recursive CTEs, and
   read-only views across all three SQL dialects. T231 tunes the shared SQL
-  executor with cached key order, payload-built scan rows, hash-bucket join
-  counts, faster aggregates, and simple equality pushdown; qualified columns
-  resolve across joins and CTEs, and duplicate bare columns raise `42702`.
-  T232 and T233 add SQL scalar/collation parity and dialect edge hardening, and
-  the 32-shard vector routing probe rejects that layout for 10M on measured
-  recall and latency. T234 and T235 add bounded parallel shard fanout to the
-  benchmark and product `ShardedDB`/`VectorShardedDB` paths and read-only
-  index-only graph handles; T236 measures product fanout on true SIFT.
-  Research fork T10 remains open; T11 closed as a negative result. T228 (the
-  24-hour soak gate run) is in progress.
+  executor, T232 adds scalar and MySQL collation parity, and T233 closes SQL
+  edge and scan-cost gaps. T237-T239 add SQL compatibility rounds, PostgreSQL
+  table functions and LATERAL joins, and MySQL `JSON_TABLE`; T241 adds dialect
+  string aggregates. The corpora pass PostgreSQL 88/88, MySQL 88/88, and SQLite
+  56/56. T234-T236 add bounded parallel shard fanout and read-only index-only
+  graph handles; T240 adds bounded product `ShardedSearch`; the 32-shard vector
+  routing probe is a measured negative for the next 10M build. Research fork
+  T10 remains open; T11 closed as a negative result. T228 completed the 24-hour
+  soak gate run (`49800274737`, 86,400.048 s, 4,182,770 cycles, 403,635,305
+  operations, 0 errors).
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. The
   coreforge 1.8.1 source builds 27 routes; the live site is
@@ -257,7 +257,8 @@ viewers are still public.
   [release ledger](https://mycelium.creadev.org/releases) is generated from
   `CHANGELOG.md` and the registry APIs, so it does not repeat versions by hand;
   its `registry_checked_at` stamp moves only when registry facts change. Next:
-  finish the S5 24-hour soak gate run (`49800274737`). T42/T52 is decided
+  the S7 site/operations pilot. T228 completed the S5 24-hour soak gate run
+  (`49800274737`). T42/T52 is decided
   by the maintainer to keep 6+5; issue #119 remains the future four-seat path.
   Research fork T10 continues in parallel.
 
@@ -281,12 +282,12 @@ viewers are still public.
 | Using the optional graph lane | [docs/GRAPH.md](docs/GRAPH.md): faiss HNSW graph index, batch search, IVF list tuning |
 | Looking for byte formats | [docs/FORMAT.md](docs/FORMAT.md): `MYCS3`, `MYCD3`, packed codes, checksums |
 | Merging delta journals in git | [docs/GIT_DELTA.md](docs/GIT_DELTA.md): driver, replay order, duplicate counts |
-| Running SQL over Mycelium | [docs/SQL.md](docs/SQL.md): PostgreSQL and MySQL wire, prepared statements, L1 writes, adapters/connectors, `INSERT ... SELECT`, set operations, recursive CTEs, read-only views, SQLite catalog/`PRAGMA`, D1 HTTP, planner, `EXPLAIN` |
+| Running SQL over Mycelium | [docs/SQL.md](docs/SQL.md): PostgreSQL and MySQL wire, prepared statements, L1 writes, adapters/connectors, `INSERT ... SELECT`, set operations, recursive CTEs, read-only views, `LATERAL` and table functions, JSON operators and `JSON_TABLE`, dialect string aggregates, SQLite catalog/`PRAGMA`, D1 HTTP, planner, `EXPLAIN` |
 | Calling the PostgREST-style read API | [docs/POSTGREST.md](docs/POSTGREST.md): `/rest/v1/{table}` read slice, filters, ordering, limits |
 | Designing a new SQL dialect or connector | [labs/PRD_CONNECTORS.md](labs/PRD_CONNECTORS.md): engine adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges |
 | Running a sidecar or typed external function | [srv/CONTRACT.md](srv/CONTRACT.md): `/health`, `/call`, `/stop`, tokens, bounds, EFI registry |
 | Calling Mycelium over HTTP | [docs/HTTP_API.md](docs/HTTP_API.md): JSON query, search, records, auth, CORS |
-| Looking for the shard contract | [docs/SHARDING.md](docs/SHARDING.md): key-hash shards, parallel `search_workers`, index-only graph handles; [docs/VECTOR_SHARDS.md](docs/VECTOR_SHARDS.md): vector-aware shards, routing `nprobe`, per-shard `index_nprobe` |
+| Looking for the shard contract | [docs/SHARDING.md](docs/SHARDING.md): key-hash shards, parallel `search_workers`, index-only graph handles, bounded `ShardedSearch`; [docs/VECTOR_SHARDS.md](docs/VECTOR_SHARDS.md): vector-aware shards, routing `nprobe`, per-shard `index_nprobe` |
 | Reading snapshots over HTTP | [docs/REMOTE.md](docs/REMOTE.md): Python and browser/Node bounded range readers |
 | Branching or time travel | [docs/BRANCHES.md](docs/BRANCHES.md): named snapshots, diff, three-way merge, checkout, GC |
 | Copying a database forward | [docs/REPLICATION.md](docs/REPLICATION.md): compare and incremental one-way replication |

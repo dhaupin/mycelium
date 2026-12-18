@@ -28,7 +28,10 @@ falls to ~255 ms and ordered top-10 to ~181 ms. PR #135 is merged into
 `staging` at 088e913; the full suite is 1453 passed, 1 skipped, and all three
 corpora stay green.
 Receipt: `labs/data/sql_bench_t233.json`; report:
-`labs/reports/T233_SQL_EDGE_PERF.md`.
+`labs/reports/T233_SQL_EDGE_PERF.md`. T237 extends the SQL compatibility rounds
+R5-R10 and bounds hostile input; T238 adds PostgreSQL table functions and
+LATERAL joins; T239 adds MySQL `JSON_TABLE`; T241 adds dialect string
+aggregates. T240 adds bounded `ShardedSearch` for 10M full-vector shard sets.
 T230 closes the shared SQL
 dialect gaps: `INSERT ... SELECT`,
 `UNION`/`INTERSECT`/`EXCEPT`, `WITH RECURSIVE`, and read-only views in all
@@ -42,8 +45,8 @@ PostgREST-style stage-2 read slice, and T223 adds SQL unsupported manifests and
 cross-dialect conformance. T224 opened T42/T52 roster collection; T225 records a
 single-maintainer decision to keep 6+5 because no four distinct real people
 exist. T226 adds the optional graph lane, batch search, and larger IVF
-profile. T227 adds the chained GitHub-hosted 24-hour soak workflow; T228 is the
-real 24-hour gate run (`49800274737`). S3 now includes the true SIFT 10M probe
+profile. T227 adds the chained GitHub-hosted 24-hour soak workflow; T228
+completed the real 24-hour gate run (`49800274737`). S3 now includes the true SIFT 10M probe
 (T211/T213/T216/T226); only a durable-host repeat is open. T229 measures
 M8/M12/M16 graph profiles on true SIFT 10M and documents the
 throughput/balanced/quality tradeoffs. T233 - Routing rejects 32-shard vector routing on
@@ -73,7 +76,7 @@ batches WAL `put_many`/`put_many_code` frame encoding (merged at `c01a060`,
 2M flat scan p50 from 100.36 ms to 39.23 ms and the 10M flat p50 from 506.03 ms
 to 192.77 ms; T208 fixes the streaming harness probe forwarding and records a
 10M Gaussian e8ivf Pareto; none touches SQL or dialect files.
-PostgreSQL 87/87, MySQL 87/87, and SQLite 55/55 corpus cases pass; the SQLite
+PostgreSQL 88/88, MySQL 88/88, and SQLite 56/56 corpus cases pass; the SQLite
 plan carries 0 planned features, 21 implemented, and 5 non-goals. D1 batches
 are atomic, views and triggers are supported, `sql.embedded` is the in-process
 connector, `ATTACH DATABASE` reads and writes another snapshot, durable
@@ -223,7 +226,7 @@ comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`,
 `CONCAT`/`IFNULL`/`NULLIF`, and a 21-case corpus at
 `sql/corpus/mysql/corpus.json`; the wire stays PostgreSQL. The next SQL task is
 the next C7 door, either another Postgres-family grammar or the separate MySQL
-wire protocol; the next product gate remains the 24-hour soak.
+wire protocol; the 24-hour soak gate completed later as T228.
 T159 added the content gates. Packstruct and poststruct are
 pinned devDependencies; the web CI job lints `/packs/public` and audits the
 baked tree with the prose pack. T158 finished the shell chrome and content pass: the
@@ -249,8 +252,8 @@ preserves float32 vectors and int8 E8 codes: 1M SIFT steady RSS is 1.41 GiB
 GiB), and recall is 0.973. Chunked fit/receipts and 100k index adds remove the
 build peak. Adaptive nprobe is opt-in and raises recall to 0.985 at +1 ms p99.
 Forked COW replicas share ~1.33 GiB PSS across four 1M workers; native Rayon is
-disabled after fork. T139 has a bounded 1M SIGKILL/replay drill; T228 is the full
-24-hour soak gate run. T140 freezes the formats and T145 adds
+disabled after fork. T139 has a bounded 1M SIGKILL/replay drill; T228 completed
+the full 24-hour soak gate run. T140 freezes the formats and T145 adds
 `persist_index=False`; 0.3.0 is released and T164 closes the direct 1M p99 gate. 0.2.0 is tagged at `v0.2.0` (`74b6e31`)
 and fully
 published. T156 is the generated release ledger: `scripts/generate_releases.py`
@@ -271,8 +274,8 @@ future four-seat path. Engine/runtime/feature/compatibility/
 serverless PRDs are drafted; the scale contract is in `labs/PRD_SCALE.md`.
 S3 now has a bounded-memory streaming loader, Python/Node MYCS4 vector fanout,
 and a 10M synthetic native build; the SIFT1M 10M probe is done (T211), and the
-24-hour soak runs through the chained GitHub workflow (T227) with T228 as the
-real gate run. T122 adds a read-only snapshot server (`serve-snapshots`)
+24-hour soak runs through the chained GitHub workflow (T227), and T228 completed
+the real gate run. T122 adds a read-only snapshot server (`serve-snapshots`)
 with scoped tokens and a per-token snapshot allow list. S5b makes the soak
 checkpoint/resume, segmentable, and key-bounded. Runbook: `docs/SOAK.md`. S3E adds Linux aarch64 to the native-wheel test
 and release matrices; the next release publishes the fourth wheel. T123 cuts
@@ -453,7 +456,7 @@ future hypha work must not reuse the branch name.
 | T135 | `SELECT DISTINCT` | done | Parser flag and executor dedupe projected rows before `LIMIT`/`OFFSET`; vector ordering is rejected with `0A000`. Tests cover ordered distinct, limit-before-dedupe, NULL values, `SELECT DISTINCT *`, and the vector-order rejection. Docs: `docs/SQL.md`; tests: `tests/test_sql_engine.py` |
 | T136 | Release the decoded IVF matrix after q8 | done | The q8 candidate view is the normal scan path; the decoded float32 code matrix is rebuilt from stored codes only for code-space reads or a pre-q8 fallback. Saves about 366 MiB steady RSS on 1M x 128; add-after-release rebuild is covered. Report: `labs/reports/T136_DECODED_RELEASE.md`; receipt: `labs/data/t136_memory.json`; test: `tests/test_ivf.py` |
 | T138 | Automatic 1M index profile | done | `index="auto"` is the default for new stores: exact flat below 50k vectors, then e8ivf for 8-aligned dims or ivf for 4-aligned dims. Resolved index persists; existing snapshots keep their index. E8/D4 batch encoding cuts a 1M SIFT build from ~295 s to 54.8 s. 1M SIFT: 0.971 recall@10, direct p50/p99 3.38/5.96 ms, HTTP c4 p99 19.47 ms, 2.26 GiB steady RSS. Report: `labs/reports/T138_AUTO_PROFILE.md`; receipt: `labs/data/t138_auto_profile.json`; tests: `tests/test_auto_index.py`, `tests/test_e8.py`, `tests/test_d4.py` |
-| T139 | 24-hour soak and crash matrix | in_progress | Bounded 1M SIGKILL/replay/reader drill passes 3/3; 24-hour soak is tracked by T228. `python -m experiments.durability_drill --path /tmp/sift1m.db --cycles 3 --crash-after 2.0`; receipt: `labs/data/t139_crash_matrix.json` |
+| T139 | 24-hour soak and crash matrix | done | Bounded 1M SIGKILL/replay/reader drill passes 3/3; T228 completed the 24-hour soak gate. `python -m experiments.durability_drill --path /tmp/sift1m.db --cycles 3 --crash-after 2.0`; receipt: `labs/data/t139_crash_matrix.json` |
 | T140 | Format freeze for 0.3.0 | done | Frozen magic/header versions, default descriptor digests, snapshot meta v1; `tests/test_format_freeze.py`; report `labs/reports/T140_FORMAT_FREEZE.md`. 0.3.0 tag/publish remains |
 | T141 | Compact vector and code storage | done | float32 vector rows, int8 E8 codes with promotion, 1.41 GiB steady RSS, 224 MB snapshot; report `labs/reports/T141_COMPACT_STORAGE.md` |
 | T142 | Copy-on-write replica memory | done | Four forked 1M workers share 1.33 GiB PSS; native Rayon disabled after fork by default; `--native-in-workers` opt-in |
@@ -522,8 +525,8 @@ future hypha work must not reuse the branch name.
 | T213 | SIFT 10M stability rounds | done | Three independent query passes each at nprobe 40/48 on the T212 SIFT 10M index. nprobe 40 p50 35.69-36.09 ms, p99 84.07-86.88 ms; nprobe 48 p50 41.69-41.87 ms, p99 90.85-91.57 ms; recall 0.990/0.992 and RSS 5.48 GB every run; cold max 3.83-3.95 s. Report `labs/reports/T213_STABILITY.md`; PR #115, merged at `9e04e75` |
 | T216 | Persist the IVF int8 scan matrix | done | `state_dict()` persists `q8`/`q8_scale`; `load_state()` restores them and skips the float32 decode. True SIFT 10M nprobe 40: p50 35.35 ms (same), p99 45.27 ms (was 89.76), max 46.77 ms (was 3,883.89), QPS 27.76 (was 13.38), RSS 3.39 GB (was 5.48), index 2.838 GB (+25.8%). Three passes; recall 0.990. Report `labs/reports/T216_Q8_CACHE.md`; PR #118, merged at `818d45b` |
 | T226 | Graph lane, batch search, and larger IVF lists | done | Optional faiss HNSW `graph` lane with snapshot persistence; `nearest_batch`/`search_batch`; `--batch-queries`; `persist_q8=False`. True SIFT 10M graph M16 efS256: recall 0.998, p50 5.37 ms, p99 7.74 ms, QPS 187.17, RSS 4.01 GB, index 4.11 GB, build wall 2,446 s; batch p50 2.01 ms, QPS 498.52. e8ivf nlist 1024 nprobe 80: 0.990, 24.62 ms, p99 34.52 ms, QPS 39.14, index 2.90 GB. Report `labs/reports/T226_GRAPH_BATCH.md`; PR #120, merged at `f0099a0` |
-| T227 | Chained 24-hour soak workflow | done | `.github/workflows/soak.yml` chains five explicit `soak-segment.yml` jobs with `needs`, artifact handoff, `--segment-seconds 19800`, and a final `complete`/zero-error check. Manual dispatch only; runbook `docs/SOAK.md`. Smoke run `49799017784`: all 5 jobs green, 60.098 s cumulative, 2,580 cycles, 246,970 ops, zero errors; receipt `labs/data/t227_soak_smoke.json`; report `labs/reports/T227_SOAK_WORKFLOW.md`. Real 24-hour dispatch remains the open S5 gate |
-| T228 | S5 24-hour soak gate run | in_progress | Run `49800274737` on `main`, dispatched 2026-12-16: five chained segments, `soak_seconds=86400`, `segment_seconds=19800`, `retain_cycles=100`, `max_rss_mb=12000` (loose guard; measured ~61 MB; the workflow default is now 512 MB). The final `soak-24h-receipt` artifact and `complete=true` are the gate evidence. Do not call S5 done before that receipt lands |
+| T227 | Chained 24-hour soak workflow | done | `.github/workflows/soak.yml` chains five explicit `soak-segment.yml` jobs with `needs`, artifact handoff, `--segment-seconds 19800`, and a final `complete`/zero-error check. Manual dispatch only; runbook `docs/SOAK.md`. Smoke run `49799017784`: all 5 jobs green, 60.098 s cumulative, 2,580 cycles, 246,970 ops, zero errors; receipt `labs/data/t227_soak_smoke.json`; report `labs/reports/T227_SOAK_WORKFLOW.md`. T228 completed the real 24-hour dispatch; report `labs/reports/T228_SOAK_24H.md` |
+| T228 | S5 24-hour soak gate run | done | Run `49800274737` on `main` completed all five segments: `complete=true`, 86,400.048 s cumulative active time, 4,182,770 cycles, 403,635,305 operations, 0 soak errors, 0 WAL repairs, `verify_ok=true`, p50 8.721 ms, p99 71.989 ms, RSS 53.6 -> 242.6 MB, `retain_cycles=100`. Receipt `labs/data/t228_soak_24h.json`; report `labs/reports/T228_SOAK_24H.md` |
 | T229 | Graph efficiency profiles on SIFT 10M | done | True SIFT 10M, 8 compact shards, 100 queries. M8 efC128 efS256: recall 0.978, p50 3.63 ms, p99 5.01 ms, 276 QPS, batch 1.25 ms / 803 QPS, RSS 3.69 GB, index 3.76 GB, build 1,534 s. M12 efC160 efS256: recall 0.996, p50 4.53 ms, p99 6.24 ms, 223 QPS, batch 1.77 ms / 564 QPS, RSS 3.89 GB, index 3.95 GB, build 1,969 s. M16 remains 0.998 at 5.37 ms / 187 QPS. Report `labs/reports/T229_GRAPH_PROFILES.md`; receipts `labs/data/stream_sift10m_graph_m8*.json`, `..._m12*.json` |
 | T236 - Performance | Product `ShardedDB` fanout on true SIFT | done | `experiments/product_fanout.py` opens an existing shard directory through `ShardedDB` and measures `search_workers` directly. True SIFT 1M, 8 compact graph shards, M12: 1.000 recall, 3.70 ms p50 / 279 QPS at 1.87 GB RSS with one worker; 2.13 ms p50 / 477 QPS with four workers; index-only 2.14 ms p50 / 474 QPS at 0.95 GB RSS; true SIFT 10M index-only 0.996 recall, 4.99 ms p50 / 205 QPS with one worker and 2.68 ms p50 / 375 QPS with four workers at 8.76 GB RSS. Receipts `labs/data/product_fanout_sift1m_{vectors,index_only}.json` and `labs/data/product_fanout_sift10m_index_only.json`; report `labs/reports/T236_PRODUCT_FANOUT.md` |
 | T240 - Performance | Bounded product shard search | done | `ShardedSearch` keeps `resident_shards` shards decoded and fans a query batch to each group. True SIFT 10M, 8 compact graph shards, 0.996 recall: `resident_shards=4`, 4 workers, 2.17 ms p50 / 2.92 ms p95 / 446 QPS at 9.79 GB RSS; `resident_shards=3` 2.60 ms p50 / 385 QPS at 7.85 GB; `resident_shards=2` 2.87 ms p50 / 352 QPS at 5.93 GB. Index-only r4 5.20 GB / 448 QPS. Checksums and metadata are checked on every group load. Receipts `labs/data/product_fanout_sift10m_bounded_*.json` and `labs/data/product_fanout_sift10m_build.json`; report `labs/reports/T240_BOUNDED_PRODUCT.md` |
@@ -623,7 +626,7 @@ the engine gates; S1+ need the current release work to settle.
 | S4c | Read-only replicas, request timeouts, queue metrics | done | `HttpReplicaCluster`, `serve-http --workers`, shared `SO_REUSEPORT` read-only snapshot, non-empty WAL rejection, `--request-timeout` 408/57014, `/v1/metrics` connection/admission/duration counters; `tests/test_http_replicas.py`, `tests/test_http_api.py`; local 100k replica slice 402 QPS at 4 workers/c8 vs 102 single, report `labs/reports/S4_REPLICAS.md`, receipt `labs/data/s4_replicas.json`; POSIX-only |
 | S4e | Shared replica snapshot preload | done | Parent opens/warms one read-only snapshot then forks; workers share arrays COW; `--no-preload` fallback; 100k x 64D, 4 workers: 286.4 MB total PSS vs 916.6 MB per-worker (68.8% saved); `experiments/replica_memory.py`, receipt `labs/data/s4_replica_memory.json`; `tests/test_http_replicas.py` |
 | S6 | Cost model and CI regression gates | done | `experiments/cost_model.py`, `experiments/scale_gate.py`, `docs/COST.md`, `scale-gate` workflow; report `labs/reports/S6_COST_MODEL.md` |
-| S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; resumable/segmentable/key-bounded runner (S5b); `labs/reports/S5_RELIABILITY.md`; T228 is the 24 h soak gate run |
+| S5 | Fault injection, fuzz, 24h soak | done | 17 fault scenarios, 600 fuzz cases, and the 24-hour gate run `49800274737` pass: 86,400.048 s, 4,182,770 cycles, 403,635,305 operations, 0 errors, `verify_ok=true`; `labs/reports/S5_RELIABILITY.md`, `labs/reports/T228_SOAK_24H.md`, receipt `labs/data/t228_soak_24h.json` |
 | S5b | Resumable long soak | done | `--soak-dir`/`--resume`/`--segment-seconds`/`--retain-cycles`; unclean segments and WAL repairs recorded; `docs/SOAK.md`; crash/resume test passes |
 | S7a | Site runbook and pilot plan | done | `docs/SITE.md`: host profiles, install/init/serve/backup runbook, offline/restart/replica/backup pilot checks, and `mycelium-site-pilot@1` receipt shape; no durable-host run yet |
 | S7 | Site/operations runtime pilot | todo | `labs/PRD_RUNTIMES.md`; depends on S3/S4/S5; runbook `docs/SITE.md`; needs a durable host |
@@ -1674,8 +1677,8 @@ consent checkbox.
 | badges | session-only: first sweep, pareto hunter, byte forager, full grid |
 
 A 100% recall here is possible on the easy synthetic corpus; it is not a
-real-corpus claim. The worker pauses when hidden and terminates when stopped or
-closed. This is a lab, not a grid yet.
+real-corpus claim. The worker terminates when stopped, when you leave the page,
+or when the tab closes. This is a lab, not a grid yet.
 
 ## T44a - Browser receipt contract
 
@@ -1834,9 +1837,10 @@ Evidence: `docs/SUCCESSION.md`, `labs/data/succession_report.json`.
 
 ## Next action
 
-The open product gate is T228, the real 24-hour soak run (`49800274737`). Do not
-call S5 done until the final `soak-24h-receipt` artifact lands with
-`complete=true` and zero soak errors. T227's workflow smoke is green. T42b/T52
+The S5 24-hour soak gate is complete (T228, run `49800274737`; `complete=true`,
+86,400.048 s, 4,182,770 cycles, 403,635,305 operations, 0 soak errors; receipt
+`labs/data/t228_soak_24h.json`). The next product gate is the S7 site/operations
+pilot. T42b/T52
 remain on the T225 maintainer decision to keep 6+5; no community roster or
 ballot exists, and issue #119 remains the future four-seat path. T44's
 production receipt store, smoke, and kill-switch drill (T44g/T44h) are done.
@@ -4588,6 +4592,59 @@ Next: keep `ORDER BY`/`LIMIT` inside string aggregates as an explicit parser
 rejection until the argument-list grammar is extended. Issue #119 (T42/T52)
 remains open; do not invent voters.
 
+## 2026-12-17 - Eighth docs, content, and usability pass
+
+Aligned docs, marketing copy, CLI help, and lab notes with current staging
+through T241, then refreshed the visual matrix for the changed pages.
+
+- Updated SQL and lab references to the current corpora: PostgreSQL 88/88,
+  MySQL 88/88, SQLite 56/56, shared conformance 15/15, and the SQLite plan at
+  56 cases and 163 steps. Added T237-T241 coverage for JSON operators, `LATERAL`
+  and table functions, `JSON_TABLE`, bounded inputs, and string aggregates, and
+  removed the stale claim that `LATERAL` remains out of scope.
+- Corrected browser-lab wording in docs and lab notes: the worker stops on
+  Stop, page leave, or tab close and does not pause while the tab is hidden.
+- Simplified hobbyist, developer, and agent copy on Home, Install, Lanes,
+  Agent, NotFound, and the content pack. Added an Agent call to action on Home
+  and clarified lane and scale labels where `T233 - Routing` and `T233 - SQL`
+  can be confused.
+- Clarified CLI, install, budget, shard, graph, and vector help and docs using
+  the existing receipts. Refreshed visual baselines for Home, Install, Lanes,
+  and Lab, including the older inline-code layout change on Lab.
+
+Evidence: `scripts/check_docs.py` 253 files, 0 missing links, 0 drift;
+`scripts/check_release.py` 0.3.0; `scripts/check_extensions.py` 3 adapters,
+5 connectors, 1 srv manifest; `scripts/generate_releases.py --check` matches;
+`npm run sync:check` PASS; `npm run build` 27/27 pages with SEO 0 failures and
+poststruct clean; `npm run content` 32 gates, 8 skipped, `FICTION SIGNATURES:`
+PASS (451 files, 4 signatures); `npm run doctor` 0 failures; focused pytest
+48 passed; `npm run eyes:check` PASS 24 slots; `npm run eyes:gate` 24 artifacts
+explained by 6 ledger rows; `git diff --check` clean.
+
+## 2026-12-18 - T228 completion and pass-8 CI alignment
+
+Recorded the completed S5 24-hour soak gate and aligned the pass-8 visual
+baselines with the CI renderer.
+
+- Run `49800274737` completed all five segments with `complete=true`, 86,400.048 s
+  cumulative active time, 4,182,770 cycles, 403,635,305 operations, 0 soak
+  errors, 0 WAL repairs, `verify_ok=true`, p50 8.721 ms, p99 71.989 ms, and RSS
+  53.6 -> 242.6 MB. Receipt: `labs/data/t228_soak_24h.json`; report:
+  `labs/reports/T228_SOAK_24H.md`. Updated TASKS, PRDs, README, HUMANS, AGENTS,
+  and docs to close the open T228 gate.
+- The web CI job failed on `eyes:check` because the pass-8 baselines were
+  captured with a local font setup. Replaced the 16 refreshed baselines with the
+  CI candidates from run `50006827594`: Home and Install carry the copy changes,
+  and Lanes and Lab match pass 7. Added ledger row 7.
+- Resumed the local `.soak-24h` checkpoint from 29,597.5 s with `--resume`,
+  `--retain-cycles 100`, and `--max-rss-mb 512`; it is untracked and continues in
+  the background.
+
+Evidence: `labs/.eyes/ledger.json` row 7; `npm run eyes:gate` 24 artifacts
+explained by 7 ledger rows; CI comparison of 24 candidates against committed
+baselines; `scripts/check_docs.py`, `scripts/check_release.py`,
+`scripts/check_extensions.py`, `scripts/generate_releases.py --check`, and
+`npm run sync:check` pass.
 ## 2026-12-18 - the shell drift, the cut, and the releases render
 
 - Four files had been left staged as conflicts by an earlier `coreforge update`

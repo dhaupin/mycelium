@@ -25,8 +25,8 @@ vectors dominate the snapshot. It gives up 0.020 recall.
 
 The M=12 profile gives up 0.002 recall for **1.18x lower p50**, **1.24x lower
 p99**, **1.19x higher QPS**, **1.14x faster batch**, and a **1.24x faster
-build**. Its index is 3.8% smaller. It is the best default when the recall
-floor is 0.995.
+build**. Its index is 3.8% smaller. It is the best balanced profile when the
+recall floor is 0.995.
 
 ## efSearch recovery
 
@@ -44,23 +44,20 @@ M=16 with efSearch 256 reaches 0.998 at 5.37 ms, so it remains the quality
 choice. M=8 is a throughput profile, not a drop-in replacement when the recall
 floor is 0.99.
 
-## 1M controls
+## 1M control
 
-The same configurations on a true SIFT 1M subset, 8 shards, 100 queries:
-
-| profile | recall@10 | p50 | QPS |
-| --- | ---: | ---: | ---: |
-| M=8 efC128 efS256 | 1.000 | 2.72 ms | 373.40 |
-| M=12 efC160 efS256 | 1.000 | 3.27 ms | 313.60 |
-| M=16 efC200 efS256 | 1.000 | 3.64 ms | 282.00 |
-
-At 1M the smaller graphs are uniformly better. The 10M recall gap appears only
-when the graph has to cover ten times the points with the same beam.
+T234 measured the M=12 profile on the first 1M rows of the same true SIFT
+corpus, 8 compact shards, 100 queries: 1.000 recall@10, 3.67 ms p50, and 280.73
+QPS sequentially; four workers give 1.80 ms p50 and 557.57 QPS. See
+`labs/reports/T234_PARALLEL_FANOUT.md` and the receipts
+`labs/data/stream_sift1m_graph_m12_search1.json` and
+`labs/data/stream_sift1m_graph_m12_search4.json`. Only M=12 has committed 1M
+receipts, so this report does not rank M=8 against M=16 at 1M.
 
 ## Recommendation
 
-Keep M=16 as the graph quality default. Document M=12 efC160 efS256 as the
-balanced profile and M=8 efC128 efS256 as the throughput profile. Do not
+Keep M=16 as the graph quality profile baseline. Document M=12 efC160 efS256 as
+the balanced profile and M=8 efC128 efS256 as the throughput profile. Do not
 change the product default without a target-corpus recall floor; the graph
 lane is already opt-in.
 

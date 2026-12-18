@@ -117,7 +117,9 @@ mycelium replicate ./source.npz \
 does not exist yet. `--target-url` selects the HTTP target; the token comes from
 `--target-token-file` or the `--target-token-env` variable (default
 `MYCELIUM_REPLICATION_TOKEN`). `--after` resumes from an exclusive key cursor.
-JSON output includes the same counts as the Python result plus `next_after`.
+`--expect-count` and `--expect-fit-sha256` apply the optimistic guards before
+writing. JSON output includes the same counts as the Python result plus
+`next_after`.
 
 ## Limits
 

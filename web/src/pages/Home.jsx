@@ -28,6 +28,7 @@ export default function Home() {
           <div className="cta-row">
             <Link className="btn btn-primary" to="/hobbyist">Start locally</Link>
             <Link className="btn btn-ghost" to="/developer">Build with the API</Link>
+            <Link className="btn btn-ghost" to="/agent">Automate it</Link>
           </div>
           <p className="sub">
             Package <code>mycelium-db</code> on npm, PyPI, and crates.io · Python{' '}
