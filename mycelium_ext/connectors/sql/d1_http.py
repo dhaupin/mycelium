@@ -31,7 +31,7 @@ from ...adapters.sql.parser import (
     parse,
 )
 from ..base import Connector, ConnectorSpec
-from ..values import database_bytes, jsonable
+from ..values import database_bytes
 
 MAX_LIMIT = 1000
 D1_MAX_BATCH = 100
@@ -78,6 +78,12 @@ class D1Mixin:
             self._d1_error(400, str(error), error.code)
         except PermissionError as error:
             self._d1_error(403, str(error), "42501")
+        except OverflowError:
+            self._d1_error(400, "numeric value is out of range", "22003")
+        except RecursionError:
+            self._d1_error(400, "request nesting is too deep", "54001")
+        except MemoryError:
+            self._d1_error(400, "request is too large", "54000")
         except (ValueError, TypeError, KeyError) as error:
             self._d1_error(400, str(error), "22023")
 
@@ -197,7 +203,7 @@ class D1Mixin:
         )
         columns = [column.name for column in result.columns]
         rows = [
-            {name: jsonable(value) for name, value in zip(columns, row)}
+            {name: value for name, value in zip(columns, row)}
             for row in result.rows
         ]
         return {
@@ -207,7 +213,7 @@ class D1Mixin:
                 "changed_db": changed_db,
                 "changes": changes,
                 "duration": elapsed,
-                "last_row_id": jsonable(last_row_id),
+                "last_row_id": last_row_id,
                 "rows_read": 0 if writes else len(rows),
                 "rows_written": changes if writes else 0,
                 "size_after": database_bytes(api.db),

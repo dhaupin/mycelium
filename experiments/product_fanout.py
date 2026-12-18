@@ -278,6 +278,10 @@ def run(args) -> dict:
         },
         "results": results,
     }
+    if db is not None:
+        db.close()
+    if search is not None:
+        search.close()
     del db, search
     gc.collect()
     return receipt

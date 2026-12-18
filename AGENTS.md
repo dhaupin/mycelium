@@ -1774,7 +1774,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   multiple keys, `DISTINCT`, `FILTER`, and window frames work; nested
   aggregates in the order key raise `42803`; MySQL rejects `NULLS FIRST/LAST`.
   The unordered path keeps its single-pass fast path. Corpora PostgreSQL 88/88,
-  MySQL 88/88, SQLite 56/56; report:
+  MySQL 88/88, SQLite 56/56; the PostgreSQL and MySQL wire tests cover the
+  ordered form. PR #142 merged at `2da1f49`; its `_string_aggregate` conflict
+  kept the pass-4 streaming distinct/text cap and added T243 ordering. Report:
   `labs/reports/T243_ORDERED_STRING_AGGREGATES.md`; bench receipt:
   `labs/data/sql_bench_t243.json`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes

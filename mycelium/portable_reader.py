@@ -66,10 +66,12 @@ class PortableSnapshot:
             if self.codes
             else np.empty((0, self.dim), dtype=float)
         )
-        self._base_keys = list(self._keys)
-        self._base_payloads = list(self.payloads)
-        self._base_vectors = self.vectors.copy()
-        self._base_codes = list(self.codes)
+        # Base references stay untouched until a delta is applied; keeping them
+        # lazy avoids duplicating the decoded vector matrix on plain loads.
+        self._base_keys = None
+        self._base_payloads = None
+        self._base_vectors = None
+        self._base_codes = None
         self.delta_path = Path(f"{self.path}.delta")
         self.delta_version = None
         self.delta_records = 0
@@ -77,10 +79,14 @@ class PortableSnapshot:
         self.delta_bytes = 0
         self.delta_duplicates = 0
         self.delta_duplicate_records = 0
+        self._delta_key_counts: dict[str, int] = {}
+        self._delta_size: int | None = 0
         if apply_delta and self.delta_path.exists():
             journal = read_delta(self.delta_path)
             self._apply_delta(journal)
             self._set_delta_metadata(journal)
+        elif self.delta_path.exists():
+            self._delta_size = None
         self._key_to_id = {key: index for index, key in enumerate(self._keys)}
 
     def _set_delta_metadata(self, journal: DeltaJournal) -> None:
@@ -90,6 +96,11 @@ class PortableSnapshot:
         self.delta_bytes = journal.nbytes
         self.delta_duplicates = journal.duplicates
         self.delta_duplicate_records = journal.duplicate_records
+        counts: dict[str, int] = {}
+        for record in journal.records:
+            counts[record.key] = counts.get(record.key, 0) + 1
+        self._delta_key_counts = counts
+        self._delta_size = journal.nbytes
 
     def _reload_delta(self) -> DeltaJournal:
         journal = read_delta(self.delta_path)
@@ -97,48 +108,159 @@ class PortableSnapshot:
         self._set_delta_metadata(journal)
         return journal
 
-    def _apply_delta(self, journal: DeltaJournal) -> None:
-        state: dict[str, tuple[dict | None, np.ndarray, bytes]] = {}
-        order: list[str] = []
-        for index, key in enumerate(self._base_keys):
-            state[key] = (
-                self._base_payloads[index],
-                np.asarray(self._base_vectors[index], dtype=float).copy(),
-                self._base_codes[index],
-            )
-            order.append(key)
+    def _restore_base(self) -> None:
+        if self._base_keys is None:
+            return
+        self._keys = list(self._base_keys)
+        self.payloads = list(self._base_payloads)
+        self.vectors = self._base_vectors
+        self.codes = list(self._base_codes)
+        self.count = len(self._keys)
+        self._key_to_id = {key: index for index, key in enumerate(self._keys)}
 
-        for record in journal.records:
+    def _ensure_delta_current(self) -> None:
+        """Reload the journal only when another writer changed it on disk."""
+        exists = self.delta_path.exists()
+        size = self.delta_path.stat().st_size if exists else 0
+        if self._delta_size == size:
+            return
+        if size == 0:
+            self._restore_base()
+            self.delta_version = None
+            self.delta_records = 0
+            self.delta_deletes = 0
+            self.delta_bytes = 0
+            self.delta_duplicates = 0
+            self.delta_duplicate_records = 0
+            self._delta_key_counts = {}
+            self._delta_size = 0
+            return
+        self._reload_delta()
+
+    def _apply_new_records(self, records) -> None:
+        """Apply one appended batch over the current state, not from base."""
+        self._capture_base()
+        deletes = {record.key for record in records if record.op == 2}
+        if deletes:
+            keep = [
+                index
+                for index, key in enumerate(self._keys)
+                if key not in deletes
+            ]
+            keys = [self._keys[index] for index in keep]
+            payloads = [self.payloads[index] for index in keep]
+            vectors = [self.vectors[index] for index in keep]
+            codes = [self.codes[index] for index in keep]
+            index = {key: position for position, key in enumerate(keys)}
+        else:
+            keys = list(self._keys)
+            payloads = list(self.payloads)
+            vectors = [self.vectors[index] for index in range(len(self._keys))]
+            codes = list(self.codes)
+            index = dict(self._key_to_id)
+        for record in records:
             if record.op == 2:
-                if record.key in state:
-                    del state[record.key]
-                    order.remove(record.key)
                 continue
             if record.vector is None or record.vector.shape != (self.dim,):
                 raise ValueError(
                     f"delta vector for {record.key!r} has the wrong dimension"
                 )
-            if not np.all(np.isfinite(record.vector)):
+            # Match a reload: the journal stores float32 values, so encode the
+            # same rounded vector that read_delta would return.
+            source_vector = np.asarray(record.vector, dtype="<f4").astype(float)
+            if not np.isfinite(source_vector).all():
+                raise ValueError(
+                    f"delta vector for {record.key!r} has non-finite values"
+                )
+            code = bytes(self.codec.encode(source_vector))
+            vector = np.asarray(self.codec.decode(code), dtype=float)
+            payload = record.payload if record.payload is not None else {}
+            position = index.get(record.key)
+            if position is None:
+                index[record.key] = len(keys)
+                keys.append(record.key)
+                payloads.append(payload)
+                vectors.append(vector)
+                codes.append(code)
+            else:
+                payloads[position] = payload
+                vectors[position] = vector
+                codes[position] = code
+        self._keys = keys
+        self.payloads = payloads
+        self.codes = codes
+        self.vectors = (
+            np.asarray(vectors, dtype=float)
+            if keys
+            else np.empty((0, self.dim), dtype=float)
+        )
+        self.count = len(keys)
+        self._key_to_id = index
+
+    def _update_delta_metadata(self, records, journal: DeltaJournal) -> None:
+        counts = self._delta_key_counts
+        for record in records:
+            total = counts.get(record.key, 0) + 1
+            counts[record.key] = total
+            if total == 2:
+                self.delta_duplicates += 1
+            if total >= 2:
+                self.delta_duplicate_records += 1
+        self.delta_version = journal.version
+        self.delta_records += len(records)
+        self.delta_deletes += sum(1 for record in records if record.op == 2)
+        self.delta_bytes = journal.nbytes
+        self._delta_size = journal.nbytes
+
+    def _capture_base(self) -> None:
+        if self._base_keys is not None:
+            return
+        self._base_keys = self._keys
+        self._base_payloads = self.payloads
+        self._base_vectors = self.vectors
+        self._base_codes = self.codes
+
+    def _apply_delta(self, journal: DeltaJournal) -> None:
+        self._capture_base()
+        # Dict insertion order matches the old list order: updates keep their
+        # position, deletes remove the key, and new puts append at the end.
+        state: dict[str, tuple[object, np.ndarray, bytes]] = {
+            key: (
+                self._base_payloads[index],
+                self._base_vectors[index],
+                self._base_codes[index],
+            )
+            for index, key in enumerate(self._base_keys)
+        }
+
+        for record in journal.records:
+            if record.op == 2:
+                state.pop(record.key, None)
+                continue
+            if record.vector is None or record.vector.shape != (self.dim,):
+                raise ValueError(
+                    f"delta vector for {record.key!r} has the wrong dimension"
+                )
+            if not np.isfinite(record.vector).all():
                 raise ValueError(
                     f"delta vector for {record.key!r} has non-finite values"
                 )
             code = bytes(self.codec.encode(record.vector))
-            if record.key not in state:
-                order.append(record.key)
             state[record.key] = (
                 record.payload if record.payload is not None else {},
                 np.asarray(self.codec.decode(code), dtype=float),
                 code,
             )
 
+        order = list(state)
         self._keys = order
-        self.payloads = [state[key][0] for key in order]
+        self.payloads = [item[0] for item in state.values()]
         self.vectors = (
-            np.asarray([state[key][1] for key in order], dtype=float)
+            np.asarray([item[1] for item in state.values()], dtype=float)
             if order
             else np.empty((0, self.dim), dtype=float)
         )
-        self.codes = [state[key][2] for key in order]
+        self.codes = [item[2] for item in state.values()]
         self.count = len(order)
         self._key_to_id = {key: index for index, key in enumerate(order)}
 
@@ -159,8 +281,10 @@ class PortableSnapshot:
             )
         if not records:
             return {"appended": 0, "count": self.count}
+        self._ensure_delta_current()
         journal = append_delta(self.delta_path, records, fsync=fsync)
-        self._reload_delta()
+        self._apply_new_records(records)
+        self._update_delta_metadata(records, journal)
         return {
             "appended": len(records),
             "count": self.count,
@@ -178,8 +302,10 @@ class PortableSnapshot:
             records.append(DeltaRecord(op=2, key=key, vector=None, payload=None))
         if not records:
             return {"deleted": 0, "count": self.count}
+        self._ensure_delta_current()
         journal = append_delta(self.delta_path, records, fsync=fsync)
-        self._reload_delta()
+        self._apply_new_records(records)
+        self._update_delta_metadata(records, journal)
         return {
             "deleted": len(records),
             "count": self.count,
@@ -214,7 +340,7 @@ class PortableSnapshot:
         query = np.asarray(vector, dtype=float).reshape(-1)
         if query.shape != (self.dim,):
             raise ValueError(f"expected a {self.dim}-vector")
-        if not np.all(np.isfinite(query)):
+        if not np.isfinite(query).all():
             raise ValueError("query vector must contain finite values")
         distances = np.sum((self.vectors - query[None, :]) ** 2, axis=1)
         order = np.argsort(distances, kind="stable")[:k]

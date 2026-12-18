@@ -50,7 +50,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const { MyceliumSnapshot, writableCodec } = require('../lib/mycelium-snapshot');
+const { MyceliumSnapshot, writableCodec, compareKeys } = require('../lib/mycelium-snapshot');
 const { ShardedSnapshot } = require('../lib/sharded-snapshot');
 const { compileWhere, deepEqual } = require('../lib/payload-filter');
 const { PayloadIndex, candidateKeys } = require('../lib/payload-index');
@@ -265,12 +265,6 @@ function parseOptionalLimit(raw) {
         throw usageError(`--limit must be a positive integer, got ${raw}`);
     }
     return value;
-}
-
-function compareKeys(left, right) {
-    if (left < right) return -1;
-    if (left > right) return 1;
-    return 0;
 }
 
 function scanOptions(options) {
@@ -501,25 +495,26 @@ async function searchFile(file, vector, k, where = { spec: null, predicate: null
     if (vector.length !== snapshot.dim) {
         throw usageError(`--vector must be ${snapshot.dim}D, got ${vector.length}D`);
     }
-    const subset = candidateIndices(snapshot, where);
-    const candidates = snapshot.search(
-        vector,
-        subset === null ? (where.predicate ? snapshot.count : k) : k,
-        subset
-    );
-    const results = candidates
-        .map((hit) => ({
-            ...hit,
-            payload: snapshot.payloads[hit.index] || { text: hit.text, metadata: hit.metadata }
-        }))
-        .filter((hit) => !where.predicate || where.predicate(hit.payload))
-        .slice(0, k)
-        .map((hit) => ({
-            key: hit.id,
-            distance: hit.distance,
-            score: hit.score,
-            payload: hit.payload
-        }));
+    let subset = candidateIndices(snapshot, where);
+    if (where.predicate) {
+        if (subset === null) {
+            subset = [];
+            for (let index = 0; index < snapshot.count; index += 1) {
+                if (where.predicate(snapshot.payloadAt(index))) subset.push(index);
+            }
+        } else {
+            subset = subset.filter((index) =>
+                where.predicate(snapshot.payloadAt(index))
+            );
+        }
+    }
+    const candidates = snapshot.search(vector, k, subset);
+    const results = candidates.map((hit) => ({
+        key: hit.id,
+        distance: hit.distance,
+        score: hit.score,
+        payload: snapshot.payloadAt(hit.index)
+    }));
     return {
         path: file,
         kind: 'single',
@@ -533,29 +528,32 @@ async function searchFile(file, vector, k, where = { spec: null, predicate: null
 
 async function searchShards(directory, vector, k, where = { spec: null, predicate: null }) {
     const info = await inspectShards(directory);
-    const sharded = await ShardedSnapshot.load(directory);
+    const sharded = info._sharded || (await ShardedSnapshot.load(directory));
     if (vector.length !== info.dim) {
         throw usageError(`--vector must be ${info.dim}D, got ${vector.length}D`);
     }
     const matches = [];
     sharded.snapshots.forEach((snapshot, shard) => {
-        const subset = candidateIndices(snapshot, where);
-        const candidates = snapshot.search(
-            vector,
-            subset === null ? (where.predicate ? snapshot.count : k) : k,
-            subset
-        );
+        let subset = candidateIndices(snapshot, where);
+        if (where.predicate) {
+            if (subset === null) {
+                subset = [];
+                for (let index = 0; index < snapshot.count; index += 1) {
+                    if (where.predicate(snapshot.payloadAt(index))) subset.push(index);
+                }
+            } else {
+                subset = subset.filter((index) =>
+                    where.predicate(snapshot.payloadAt(index))
+                );
+            }
+        }
+        const candidates = snapshot.search(vector, k, subset);
         for (const hit of candidates) {
-            const payload = snapshot.payloads[hit.index] || {
-                text: hit.text,
-                metadata: hit.metadata
-            };
-            if (where.predicate && !where.predicate(payload)) continue;
-            matches.push({ ...hit, shard, payload });
+            matches.push({ ...hit, shard, payload: snapshot.payloadAt(hit.index) });
         }
     });
     matches.sort(
-        (left, right) => left.distance - right.distance || left.id.localeCompare(right.id)
+        (left, right) => left.distance - right.distance || compareKeys(left.id, right.id)
     );
     return {
         path: directory,
@@ -587,29 +585,35 @@ function snapshotScanItems(snapshot, shard = null) {
 }
 
 function applyScanWindow(items, options) {
-    let selected = items;
-    if (options.prefix !== undefined) {
-        selected = selected.filter((item) => item.key.startsWith(options.prefix));
+    const page = [];
+    const limit = options.limit;
+    const reverse = options.reverse;
+    const prefix = options.prefix;
+    const start = options.start;
+    const end = options.end;
+    const after = options.after;
+    const before = options.before;
+    const predicate = options.where.predicate;
+    let hasMore = false;
+    for (let index = 0; index < items.length; index += 1) {
+        const item = items[index];
+        const key = item.key;
+        if (prefix !== undefined && !key.startsWith(prefix)) continue;
+        if (start !== undefined && compareKeys(key, start) < 0) continue;
+        if (end !== undefined && compareKeys(key, end) >= 0) continue;
+        if (after !== undefined) {
+            const order = compareKeys(key, after);
+            if (reverse ? order >= 0 : order <= 0) continue;
+        }
+        if (before !== undefined && compareKeys(key, before) >= 0) continue;
+        if (predicate && !predicate(item.payload)) continue;
+        if (page.length < limit) {
+            page.push(item);
+        } else {
+            hasMore = true;
+            break;
+        }
     }
-    if (options.start !== undefined) {
-        selected = selected.filter((item) => compareKeys(item.key, options.start) >= 0);
-    }
-    if (options.end !== undefined) {
-        selected = selected.filter((item) => compareKeys(item.key, options.end) < 0);
-    }
-    if (options.after !== undefined) {
-        selected = selected.filter((item) =>
-            options.reverse ? compareKeys(item.key, options.after) < 0 : compareKeys(item.key, options.after) > 0
-        );
-    }
-    if (options.before !== undefined) {
-        selected = selected.filter((item) => compareKeys(item.key, options.before) < 0);
-    }
-    if (options.where.predicate) {
-        selected = selected.filter((item) => options.where.predicate(item.payload));
-    }
-    const hasMore = selected.length > options.limit;
-    const page = selected.slice(0, options.limit);
     return {
         page,
         has_more: hasMore,
@@ -672,7 +676,7 @@ async function scanFile(file, options) {
 
 async function scanShards(directory, options) {
     const info = await inspectShards(directory);
-    const sharded = await ShardedSnapshot.load(directory);
+    const sharded = info._sharded || (await ShardedSnapshot.load(directory));
     const items = [];
     const seen = new Set();
     sharded.snapshots.forEach((snapshot, shard) => {
@@ -1600,7 +1604,7 @@ async function inspectShards(directory) {
         throw new CliError(EXIT_INTEGRITY, `shard metadata mismatch: ${problems.join('; ')}`);
     }
 
-    return {
+    const info = {
         ok: true,
         verified: true,
         dir: directory,
@@ -1613,6 +1617,8 @@ async function inspectShards(directory) {
         storage: manifest.storage,
         shards
     };
+    Object.defineProperty(info, '_sharded', { value: sharded, enumerable: false });
+    return info;
 }
 
 function payloadPreview(payload) {

@@ -12,8 +12,11 @@ from mycelium.store.sharding import ShardedDB
 def test_product_fanout_matches_exact_flat_search(tmp_path):
     vectors = _synthetic_block(0, 0, 200, 8)
     db = ShardedDB(tmp_path, dim=8, shards=2)
-    db.put_many([str(index) for index in range(len(vectors))], vectors)
-    db.flush()
+    try:
+        db.put_many([str(index) for index in range(len(vectors))], vectors)
+        db.flush()
+    finally:
+        db.close()
 
     args = Namespace(
         root=tmp_path,
@@ -45,8 +48,11 @@ def test_product_fanout_matches_exact_flat_search(tmp_path):
 def test_product_fanout_bounded_matches_flat_search(tmp_path):
     vectors = _synthetic_block(0, 0, 200, 8)
     db = ShardedDB(tmp_path, dim=8, shards=2)
-    db.put_many([str(index) for index in range(len(vectors))], vectors)
-    db.flush()
+    try:
+        db.put_many([str(index) for index in range(len(vectors))], vectors)
+        db.flush()
+    finally:
+        db.close()
 
     args = Namespace(
         root=tmp_path,
@@ -79,8 +85,11 @@ def test_product_fanout_bounded_matches_flat_search(tmp_path):
 def test_product_fanout_bounded_batch_matches_flat_search(tmp_path):
     vectors = _synthetic_block(0, 0, 200, 8)
     db = ShardedDB(tmp_path, dim=8, shards=2)
-    db.put_many([str(index) for index in range(len(vectors))], vectors)
-    db.flush()
+    try:
+        db.put_many([str(index) for index in range(len(vectors))], vectors)
+        db.flush()
+    finally:
+        db.close()
 
     args = Namespace(
         root=tmp_path,

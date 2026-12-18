@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import heapq
 import json
 import math
 import numbers
@@ -107,8 +108,6 @@ from .parser import (
     UpdateStatement,
     VariableRef,
     Window,
-    WindowSpec,
-    parse,
 )
 
 AGGREGATES = {"count", "sum", "avg", "min", "max", "group_concat", "string_agg"}
@@ -153,6 +152,24 @@ class Result:
 
 
 _QUALIFIED_PREFIX = "\x00q:"
+_MISSING = object()
+
+
+def _ast_is_immutable(node) -> bool:
+    """Return True when a parsed statement is deeply frozen and safe to cache."""
+    if isinstance(node, (list, dict, set, bytearray)):
+        return False
+    if isinstance(node, tuple):
+        return all(_ast_is_immutable(item) for item in node)
+    if hasattr(node, "__dataclass_fields__"):
+        parameters = getattr(type(node), "__dataclass_params__", None)
+        if parameters is None or not parameters.frozen:
+            return False
+        return all(
+            _ast_is_immutable(getattr(node, field.name))
+            for field in fields(node)
+        )
+    return True
 MAX_JOIN_ROWS = 1_000_000
 MAX_RECURSIVE_ITERATIONS = 1_000
 MAX_RECURSIVE_ROWS = 100_000
@@ -795,16 +812,36 @@ def _sql_substr(value, start: int, length=None, dialect: str = "postgres"):
     return text[begin : begin + length]
 
 
+def _join_text_capped(separator: str, items):
+    pieces = []
+    total = 0
+    first = True
+    for value in items:
+        if value is None:
+            continue
+        text = str(value)
+        if not first and separator:
+            total += len(separator)
+            if total > _MAX_TEXT_RESULT:
+                raise SQLError("requested string is too large", "54000")
+        total += len(text)
+        if total > _MAX_TEXT_RESULT:
+            raise SQLError("requested string is too large", "54000")
+        pieces.append(text)
+        first = False
+    return separator.join(pieces)
+
+
 def _sql_concat(args, null_propagates: bool):
     if null_propagates and any(value is None for value in args):
         return None
-    return "".join(str(value) for value in args if value is not None)
+    return _join_text_capped("", args)
 
 
 def _sql_concat_ws(separator, args):
     if separator is None:
         return None
-    return str(separator).join(str(value) for value in args if value is not None)
+    return _join_text_capped(str(separator), args)
 
 
 def _sql_null_safe_equal(adapter, left_expr, right_expr, left, right):
@@ -833,8 +870,7 @@ def _json_extract(value, path):
     if len(path) > _MAX_JSON_PATH_CHARS:
         raise SQLError("JSON path is too long", "54000")
     if not path.startswith("$"):
-        key = int(path) if re.fullmatch(r"-?\d+", path) else path
-        return _json_path_lookup(value, [key])
+        return _json_path_lookup(value, [path])
     current = _json_load(value)
     if current is None:
         return None
@@ -915,12 +951,41 @@ def _json_path_keys(path):
         body = path[1:-1].strip()
         if not body:
             return []
+        items = []
+        current = []
+        in_quotes = False
+        index = 0
+        while index < len(body):
+            char = body[index]
+            if char == '"':
+                if in_quotes and index + 1 < len(body) and body[index + 1] == '"':
+                    current.append('""')
+                    index += 2
+                    continue
+                in_quotes = not in_quotes
+                current.append(char)
+            elif char == "," and not in_quotes:
+                items.append("".join(current))
+                current = []
+            else:
+                current.append(char)
+            index += 1
+        if in_quotes:
+            raise SQLError(f"invalid JSON path: {path!r}", "22023")
+        items.append("".join(current))
         keys = []
-        for item in body.split(","):
-            item = item.strip()
-            if len(item) >= 2 and item[0] == item[-1] == '"':
+        for raw_item in items:
+            item = raw_item.strip()
+            if not item:
+                raise SQLError(f"invalid JSON path: {path!r}", "22023")
+            quoted = len(item) >= 2 and item[0] == item[-1] == '"'
+            if quoted:
                 item = item[1:-1].replace('""', '"')
-            keys.append(int(item) if re.fullmatch(r"-?\d+", item) else item)
+            keys.append(
+                item
+                if quoted
+                else (int(item) if re.fullmatch(r"-?\d+", item) else item)
+            )
         if len(keys) > _MAX_JSON_PATH_COMPONENTS:
             raise SQLError("JSON path has too many components", "54000")
         return keys
@@ -977,7 +1042,7 @@ def _json_table_path(value, path: str) -> list:
         raise SQLError("JSON path has too many components", "54000")
     if path == "$":
         return [value]
-    matches = [_json_load(value)]
+    matches = [value]
     index = 1
     while index < len(path):
         marker = path[index]
@@ -991,7 +1056,6 @@ def _json_table_path(value, path: str) -> list:
                 raise SQLError(f"invalid JSON path: {path!r}", "22023")
             next_matches = []
             for current in matches:
-                current = _json_load(current)
                 if isinstance(current, dict):
                     if key == "*":
                         next_matches.extend(current.values())
@@ -1006,7 +1070,6 @@ def _json_table_path(value, path: str) -> list:
             if token == "*":
                 next_matches = []
                 for current in matches:
-                    current = _json_load(current)
                     if isinstance(current, list):
                         next_matches.extend(current)
                     elif isinstance(current, dict):
@@ -1021,7 +1084,6 @@ def _json_table_path(value, path: str) -> list:
                     ) from None
                 next_matches = []
                 for current in matches:
-                    current = _json_load(current)
                     if (
                         isinstance(current, list)
                         and -len(current) <= position < len(current)
@@ -1099,7 +1161,17 @@ def _json_contains(left, right, depth: int = 0) -> bool:
             any(_json_contains(item, candidate, depth + 1) for item in left)
             for candidate in right
         )
+    if isinstance(left, bool) or isinstance(right, bool):
+        return isinstance(left, bool) and isinstance(right, bool) and left == right
     if isinstance(left, (dict, list)) or isinstance(right, (dict, list)):
+        return False
+    numeric = (
+        isinstance(left, (int, float))
+        and isinstance(right, (int, float))
+        and not isinstance(left, bool)
+        and not isinstance(right, bool)
+    )
+    if type(left) is not type(right) and not numeric:
         return False
     return left == right
 
@@ -1287,15 +1359,24 @@ def _printf_format(fmt, values) -> str | None:
         return None
     text = str(fmt)
     output = []
+    total = 0
+
+    def append(piece: str) -> None:
+        nonlocal total
+        total += len(piece)
+        if total > _MAX_TEXT_RESULT:
+            raise SQLError("requested string is too large", "54000")
+        output.append(piece)
+
     index = 0
     position = 0
     while index < len(text):
         if text[index] != "%":
-            output.append(text[index])
+            append(text[index])
             index += 1
             continue
         if index + 1 < len(text) and text[index + 1] == "%":
-            output.append("%")
+            append("%")
             index += 2
             continue
         match = re.match(r"%(-?\d+)?(?:\.(\d+))?([sdifxoXIL])", text[index:])
@@ -1306,42 +1387,56 @@ def _printf_format(fmt, values) -> str | None:
         value = values[position]
         position += 1
         width, precision, conversion = match.groups()
+        try:
+            width_value = int(width) if width is not None else None
+            precision_value = int(precision) if precision is not None else None
+        except (ValueError, OverflowError):
+            raise SQLError("format width or precision is too large", "54000") from None
+        if width_value is not None and abs(width_value) > _MAX_TEXT_RESULT:
+            raise SQLError("requested string is too large", "54000")
+        if precision_value is not None and precision_value > _MAX_TEXT_RESULT:
+            raise SQLError("requested string is too large", "54000")
+        if width_value is not None and total + abs(width_value) > _MAX_TEXT_RESULT:
+            raise SQLError("requested string is too large", "54000")
+        if precision_value is not None and total + precision_value > _MAX_TEXT_RESULT:
+            raise SQLError("requested string is too large", "54000")
         if conversion == "I":
-            output.append(_sql_quote_ident(value))
+            formatted = _sql_quote_ident(value)
         elif conversion == "L":
-            output.append(_sql_quote(value))
+            formatted = _sql_quote(value)
         elif conversion in ("s",):
             if value is None:
-                output.append("")
+                formatted = ""
             else:
                 formatted = str(value)
-                if precision is not None:
-                    formatted = formatted[: int(precision)]
-                if width is not None and abs(int(width)) > _MAX_TEXT_RESULT:
-                    raise SQLError("requested string is too large", "54000")
-                if width is not None:
-                    formatted = formatted.rjust(int(width))
-                output.append(formatted)
+                if precision_value is not None:
+                    formatted = formatted[:precision_value]
+                if width_value is not None:
+                    formatted = formatted.rjust(width_value)
         else:
             spec = "%" + (width or "") + ("." + precision if precision else "") + conversion
-            if width is not None and abs(int(width)) > _MAX_TEXT_RESULT:
-                raise SQLError("requested string is too large", "54000")
             try:
-                output.append(spec % (0 if value is None else value))
+                formatted = spec % (0 if value is None else value)
             except (TypeError, ValueError):
                 raise SQLError(f"invalid format value for {conversion}", "22023") from None
+        append(formatted)
         index += match.end()
-    result = "".join(output)
-    if len(result) > _MAX_TEXT_RESULT:
-        raise SQLError("requested string is too large", "54000")
-    return result
+    return "".join(output)
 
 
 def _mysql_number_format(value, decimals) -> str | None:
     if value is None:
         return None
-    digits = max(0, int(decimals or 0))
-    return f"{float(value):,.{digits}f}"
+    try:
+        digits = max(0, int(decimals or 0))
+    except (ValueError, OverflowError):
+        raise SQLError("invalid decimal count", "22023") from None
+    if digits > _MAX_TEXT_RESULT:
+        raise SQLError("requested string is too large", "54000")
+    text = f"{float(value):,.{digits}f}"
+    if len(text) > _MAX_TEXT_RESULT:
+        raise SQLError("requested string is too large", "54000")
+    return text
 
 
 def _split_part(text, delimiter, index):
@@ -1356,13 +1451,96 @@ def _split_part(text, delimiter, index):
     return parts[position - 1] if position <= len(parts) else ""
 
 
+def _check_regex_safety(pattern: str) -> None:
+    """Reject nested quantifiers and quantified alternation that may backtrack."""
+    depth_stack: list[bool] = []
+    in_class = False
+    escaped = False
+    index = 0
+    length = len(pattern)
+
+    def quantifier_at(position: int) -> bool:
+        if position >= length:
+            return False
+        char = pattern[position]
+        if char in "*+?":
+            return True
+        if char == "{":
+            close = pattern.find("}", position + 1)
+            if close > position + 1:
+                body = pattern[position + 1 : close]
+                if body.replace(",", "").isdigit():
+                    return True
+        return False
+
+    while index < length:
+        char = pattern[index]
+        if escaped:
+            escaped = False
+            index += 1
+            continue
+        if char == "\\":
+            escaped = True
+            index += 1
+            continue
+        if in_class:
+            if char == "]":
+                in_class = False
+            index += 1
+            continue
+        if char == "[":
+            in_class = True
+            index += 1
+            continue
+        if char == "(":
+            depth_stack.append(False)
+            index += 1
+            if index < length and pattern[index] == "?":
+                if pattern.startswith("?P<", index):
+                    close_name = pattern.find(">", index + 3)
+                    index = length if close_name < 0 else close_name + 1
+                else:
+                    index += 1
+                    if index < length and pattern[index] in ":=!<>":
+                        index += 1
+            continue
+        if char in "*+?{":
+            if char in "*+?" or quantifier_at(index):
+                if depth_stack:
+                    depth_stack[-1] = True
+            index += 1
+            continue
+        if char == "|":
+            if depth_stack:
+                depth_stack[-1] = True
+            index += 1
+            continue
+        if char == ")":
+            inner = depth_stack.pop() if depth_stack else False
+            index += 1
+            if quantifier_at(index):
+                if inner:
+                    raise SQLError(
+                        "regular expression is too complex or may backtrack",
+                        "54001",
+                    )
+                if index < length and pattern[index] == "?":
+                    index += 1
+            continue
+        index += 1
+
+
 def _regexp_replace(value, pattern, replacement, flags=None):
     if value is None or pattern is None or replacement is None:
         return None
-    if len(str(value)) > _MAX_REGEX_INPUT:
+    text = str(value)
+    pattern_text = str(pattern)
+    replacement_text = str(replacement)
+    if len(text) > _MAX_REGEX_INPUT:
         raise SQLError("regular expression input is too large", "54000")
-    if len(str(pattern)) > _MAX_REGEX_PATTERN:
+    if len(pattern_text) > _MAX_REGEX_PATTERN:
         raise SQLError("regular expression pattern is too large", "54000")
+    _check_regex_safety(pattern_text)
     count = 0 if "g" in str(flags or "") else 1
     re_flags = 0
     for flag in str(flags or ""):
@@ -1373,13 +1551,34 @@ def _regexp_replace(value, pattern, replacement, flags=None):
         elif flag == "s":
             re_flags |= re.DOTALL
     try:
-        return re.sub(
-            str(pattern),
-            str(replacement),
-            str(value),
-            count=count,
-            flags=re_flags,
-        )
+        compiled = re.compile(pattern_text, re_flags)
+        pieces = []
+        total = 0
+        last = 0
+        matches = 0
+        for match in compiled.finditer(text):
+            if count and matches >= count:
+                break
+            start, end = match.span()
+            segment = text[last:start]
+            if total + len(segment) > _MAX_TEXT_RESULT:
+                raise SQLError("requested string is too large", "54000")
+            pieces.append(segment)
+            total += len(segment)
+            expanded = match.expand(replacement_text)
+            if total + len(expanded) > _MAX_TEXT_RESULT:
+                raise SQLError("requested string is too large", "54000")
+            pieces.append(expanded)
+            total += len(expanded)
+            last = end
+            matches += 1
+            if count and matches >= count:
+                break
+        tail = text[last:]
+        if total + len(tail) > _MAX_TEXT_RESULT:
+            raise SQLError("requested string is too large", "54000")
+        pieces.append(tail)
+        return "".join(pieces)
     except re.error as error:
         raise SQLError(f"invalid regular expression: {error}", "22023") from None
 
@@ -1649,6 +1848,137 @@ def _like(
     return token_index == len(tokens)
 
 
+_NO_CONSTANT = object()
+
+
+def _constant_value(expression, params, engine):
+    if isinstance(expression, Literal):
+        return expression.value
+    if isinstance(expression, Param):
+        try:
+            return engine._param(params, expression.name)
+        except Exception:
+            return _NO_CONSTANT
+    return _NO_CONSTANT
+
+
+def _like_tokens(value: str, tokens) -> bool:
+    value_index = token_index = 0
+    wildcard = -1
+    resume = 0
+    length = len(value)
+    token_count = len(tokens)
+    while value_index < length:
+        if token_index < token_count:
+            token = tokens[token_index]
+            kind = token[0]
+            if kind == "any":
+                wildcard = token_index
+                resume = value_index
+                token_index += 1
+                continue
+            if kind == "one" or token[1] == value[value_index]:
+                value_index += 1
+                token_index += 1
+                continue
+        if wildcard >= 0:
+            token_index = wildcard + 1
+            resume += 1
+            value_index = resume
+        else:
+            return False
+    while token_index < token_count and tokens[token_index][0] == "any":
+        token_index += 1
+    return token_index == token_count
+
+
+def _compile_like_match(case_insensitive: bool, pattern: str):
+    if case_insensitive:
+        pattern = pattern.translate(_ASCII_LOWER)
+    if "_" not in pattern:
+        if "%" not in pattern:
+            if case_insensitive:
+
+                def match_exact(text):
+                    return text.translate(_ASCII_LOWER) == pattern
+
+            else:
+
+                def match_exact(text):
+                    return text == pattern
+
+            return match_exact
+        parts = tuple(pattern.split("%"))
+        last = len(parts) - 1
+        if case_insensitive:
+
+            def match_parts(text):
+                text = text.translate(_ASCII_LOWER)
+                position = 0
+                for index, part in enumerate(parts):
+                    if not part:
+                        continue
+                    if index == 0:
+                        if not text.startswith(part):
+                            return False
+                        position = len(part)
+                    elif index == last:
+                        return (
+                            text.endswith(part)
+                            and len(text) - len(part) >= position
+                        )
+                    else:
+                        found = text.find(part, position)
+                        if found < 0:
+                            return False
+                        position = found + len(part)
+                return True
+
+        else:
+
+            def match_parts(text):
+                position = 0
+                for index, part in enumerate(parts):
+                    if not part:
+                        continue
+                    if index == 0:
+                        if not text.startswith(part):
+                            return False
+                        position = len(part)
+                    elif index == last:
+                        return (
+                            text.endswith(part)
+                            and len(text) - len(part) >= position
+                        )
+                    else:
+                        found = text.find(part, position)
+                        if found < 0:
+                            return False
+                        position = found + len(part)
+                return True
+
+        return match_parts
+    tokens = tuple(
+        ("any",)
+        if char == "%"
+        else ("one",)
+        if char == "_"
+        else ("literal", char)
+        for char in pattern
+    )
+    if case_insensitive:
+
+        def match_tokens(text):
+            return _like_tokens(text.translate(_ASCII_LOWER), tokens)
+
+    else:
+
+        def match_tokens(text):
+            return _like_tokens(text, tokens)
+
+    return match_tokens
+
+
 class Engine:
     def __init__(
         self,
@@ -1693,6 +2023,28 @@ class Engine:
         self._trigger_rows: list[dict] = []
         self._trigger_stack: list[str] = []
         self._trigger_depth = 0
+        self._parse_cache: dict[str, object] = {}
+        self._parse_cache_bytes = 0
+
+    _PARSE_CACHE_LIMIT = 256
+    _PARSE_CACHE_BYTES = 1_000_000
+
+    def _parse_cached(self, sql: str):
+        statement = self._parse_cache.get(sql)
+        if statement is not None:
+            return statement
+        statement = parse(sql, self.adapter)
+        size = len(sql)
+        if size <= self._PARSE_CACHE_BYTES and _ast_is_immutable(statement):
+            if (
+                len(self._parse_cache) >= self._PARSE_CACHE_LIMIT
+                or self._parse_cache_bytes + size > self._PARSE_CACHE_BYTES
+            ):
+                self._parse_cache.clear()
+                self._parse_cache_bytes = 0
+            self._parse_cache[sql] = statement
+            self._parse_cache_bytes += size
+        return statement
 
     def fork(self) -> "Engine":
         """Return a connection-local engine; the base database stays shared."""
@@ -1805,15 +2157,25 @@ class Engine:
     def execute(self, sql: str, params=None, max_rows: int | None = None) -> Result:
         statement = None
         try:
-            statement = parse(sql, self.adapter)
+            statement = self._parse_cached(sql)
             return self._run_statement(statement, params, max_rows)
-        except Exception:
+        except Exception as error:
             nested_begin = (
                 isinstance(statement, TransactionStatement)
                 and statement.kind == "BEGIN"
             )
             if self._transaction is not None and not nested_begin:
                 self._transaction_failed = True
+            if isinstance(error, (SQLError, SQLSyntaxError)):
+                raise
+            if isinstance(error, RecursionError):
+                raise SQLError("statement nesting is too deep", "54001") from None
+            if isinstance(error, OverflowError):
+                raise SQLError("numeric value is out of range", "22003") from None
+            if isinstance(error, MemoryError):
+                raise SQLError("statement is too large", "54000") from None
+            if isinstance(error, ValueError):
+                raise SQLError(str(error) or "invalid value", "22023") from None
             raise
 
     def _run_statement(
@@ -1857,11 +2219,11 @@ class Engine:
         if isinstance(statement, DropTableStatement):
             return self._drop_table(statement)
         if isinstance(statement, InsertStatement):
-            return self._insert(statement, params)
+            return self._insert(statement, params, max_rows)
         if isinstance(statement, UpdateStatement):
-            return self._update(statement, params)
+            return self._update(statement, params, max_rows)
         if isinstance(statement, DeleteStatement):
-            return self._delete(statement, params)
+            return self._delete(statement, params, max_rows)
         if isinstance(statement, ExplainStatement):
             return self._explain(statement, params)
         if isinstance(statement, ShowStatement):
@@ -1879,7 +2241,7 @@ class Engine:
         raise SQLError(f"unsupported statement: {statement.__class__.__name__}")
 
     def describe(self, sql: str) -> tuple[ResultColumn, ...]:
-        statement = parse(sql, self.adapter)
+        statement = self._parse_cached(sql)
         if isinstance(statement, SelectStatement):
             return self._select_columns(statement)
         if isinstance(statement, (InsertStatement, UpdateStatement, DeleteStatement)):
@@ -3301,7 +3663,9 @@ class Engine:
         ):
             raise SQLError("ON CONFLICT target must be the primary key", "0A000")
 
-    def _insert(self, statement: InsertStatement, params) -> Result:
+    def _insert(
+        self, statement: InsertStatement, params, max_rows: int | None = None
+    ) -> Result:
         self._write_check("INSERT")
         table = self._write_table(statement.table)
         target = table.db or self.db
@@ -3374,7 +3738,11 @@ class Engine:
                     and column.has_default
                     and column.name != table.vector
                 ):
-                    row[column.name] = column.default
+                    row[column.name] = self.adapter.coerce_value(
+                        column.default,
+                        column.data_type,
+                        column.declared_type,
+                    )
             missing = [name for name in primary_key if row.get(name) is None]
             if missing:
                 if table.autoincrement and len(primary_key) == 1:
@@ -3484,16 +3852,29 @@ class Engine:
                 [row for _, _, _, row in prepared],
                 params,
                 tag,
+                max_rows,
             )
+        has_triggers = bool(self.catalog.triggers_for(table.name))
         if not cascade_deletes and not cascade_updates:
-            for storage_key, vector, payload, result_row in prepared:
-                self._fire_triggers(
-                    table, "before", "insert", None, result_row, params
-                )
-                target.put(storage_key, vector, payload)
-                self._fire_triggers(
-                    table, "after", "insert", None, result_row, params
-                )
+            if not has_triggers:
+                if len(prepared) == 1:
+                    storage_key, vector, payload, _ = prepared[0]
+                    target.put(storage_key, vector, payload)
+                elif prepared:
+                    target.put_many(
+                        [item[0] for item in prepared],
+                        [item[1] for item in prepared],
+                        [item[2] for item in prepared],
+                    )
+            else:
+                for storage_key, vector, payload, result_row in prepared:
+                    self._fire_triggers(
+                        table, "before", "insert", None, result_row, params
+                    )
+                    target.put(storage_key, vector, payload)
+                    self._fire_triggers(
+                        table, "after", "insert", None, result_row, params
+                    )
         else:
             for storage_key, vector, payload, result_row in prepared:
                 self._fire_triggers(
@@ -3620,7 +4001,9 @@ class Engine:
                 updates.append((child, child_key, row, payload))
         return updates
 
-    def _update(self, statement: UpdateStatement, params) -> Result:
+    def _update(
+        self, statement: UpdateStatement, params, max_rows: int | None = None
+    ) -> Result:
         self._write_check("UPDATE")
         table = self._write_table(statement.table)
         target = table.db or self.db
@@ -3647,9 +4030,26 @@ class Engine:
             source_rows, _ = self._relation_rows(
                 statement.from_item, self._cte_scope, params
             )
-        for row in self._collection_rows(
-            table, alias=_bare_name(table.name) if source_rows is not None else None
-        ):
+        predicate = None
+        if source_rows is None:
+            key_rows = self._primary_key_rows(
+                statement.where,
+                table,
+                target,
+                params,
+                alias=None,
+                include_vectors=True,
+                fill_columns=False,
+            )
+            rows = (
+                key_rows
+                if key_rows is not None
+                else self._collection_rows(table)
+            )
+            predicate = self._compile_predicate(statement.where, params)
+        else:
+            rows = self._collection_rows(table, alias=_bare_name(table.name))
+        for row in rows:
             context = row
             if source_rows is not None:
                 context = None
@@ -3662,10 +4062,12 @@ class Engine:
                         break
                 if context is None:
                     continue
-            elif statement.where is not None and not self._truth(
-                self._eval(statement.where, row, params)
-            ):
-                continue
+            elif statement.where is not None:
+                if predicate is not None:
+                    if not predicate(row):
+                        continue
+                elif not self._truth(self._eval(statement.where, row, params)):
+                    continue
             old_key = self._row_key(table, row)
             vector = (
                 np.asarray(row[table.vector], dtype=float)
@@ -3676,6 +4078,7 @@ class Engine:
                 name: value
                 for name, value in row.items()
                 if name not in (*primary_key, table.vector)
+                and not name.startswith(_QUALIFIED_PREFIX)
                 and not (self.adapter.has_rowid() and name == "rowid")
             }
             for column, expression in assignments:
@@ -3758,19 +4161,36 @@ class Engine:
                 [item[5] for item in prepared],
                 params,
                 f"UPDATE {len(prepared)}",
+                max_rows,
             )
         changed_keys = any(old != str(new) for old, new, *_ in prepared)
         if not changed_keys and not child_updates:
-            for old_key, new_key, vector, payload, old_row, new_row in prepared:
-                self._fire_triggers(
-                    table, "before", "update", old_row, new_row, params
-                )
-                target.put(
-                    self._storage_key(table, new_key), vector, payload
-                )
-                self._fire_triggers(
-                    table, "after", "update", old_row, new_row, params
-                )
+            if not self.catalog.triggers_for(table.name):
+                if len(prepared) == 1:
+                    _, new_key, vector, payload, _, _ = prepared[0]
+                    target.put(
+                        self._storage_key(table, new_key), vector, payload
+                    )
+                elif prepared:
+                    target.put_many(
+                        [
+                            self._storage_key(table, item[1])
+                            for item in prepared
+                        ],
+                        [item[2] for item in prepared],
+                        [item[3] for item in prepared],
+                    )
+            else:
+                for old_key, new_key, vector, payload, old_row, new_row in prepared:
+                    self._fire_triggers(
+                        table, "before", "update", old_row, new_row, params
+                    )
+                    target.put(
+                        self._storage_key(table, new_key), vector, payload
+                    )
+                    self._fire_triggers(
+                        table, "after", "update", old_row, new_row, params
+                    )
         else:
             for old_key, new_key, vector, payload, old_row, new_row in prepared:
                 self._fire_triggers(
@@ -3828,7 +4248,9 @@ class Engine:
             return result
         return Result((), (), f"UPDATE {len(prepared)}")
 
-    def _delete(self, statement: DeleteStatement, params) -> Result:
+    def _delete(
+        self, statement: DeleteStatement, params, max_rows: int | None = None
+    ) -> Result:
         self._write_check("DELETE")
         table = self._write_table(statement.table)
         target = table.db or self.db
@@ -3849,9 +4271,28 @@ class Engine:
                     for left in source_rows
                     for right in item_rows
                 ]
-        for row in self._collection_rows(
-            table, alias=_bare_name(table.name) if source_rows is not None else None
-        ):
+        predicate = None
+        if source_rows is None:
+            key_rows = self._primary_key_rows(
+                statement.where,
+                table,
+                target,
+                params,
+                alias=None,
+                include_vectors=True,
+                fill_columns=False,
+            )
+            candidates = (
+                key_rows
+                if key_rows is not None
+                else self._collection_rows(table)
+            )
+            predicate = self._compile_predicate(statement.where, params)
+        else:
+            candidates = self._collection_rows(
+                table, alias=_bare_name(table.name)
+            )
+        for row in candidates:
             context = row
             if source_rows is not None:
                 context = None
@@ -3864,16 +4305,23 @@ class Engine:
                         break
                 if context is None:
                     continue
-            elif statement.where is not None and not self._truth(
-                self._eval(statement.where, row, params)
-            ):
-                continue
+            elif statement.where is not None:
+                if predicate is not None:
+                    if not predicate(row):
+                        continue
+                elif not self._truth(self._eval(statement.where, row, params)):
+                    continue
             rows.append(row)
             keys.append(self._row_key(table, row))
         result = None
         if statement.returning is not None:
             result = self._returning_result(
-                table, statement.returning, rows, params, f"DELETE {len(keys)}"
+                table,
+                statement.returning,
+                rows,
+                params,
+                f"DELETE {len(keys)}",
+                max_rows,
             )
         cascade_deletes, cascade_updates = (
             self._foreign_key_delete_plan(table, keys)
@@ -4297,6 +4745,390 @@ class Engine:
             return OID_TEXT
         return OID_TEXT
 
+    def _lookup_key_value(self, expression, params):
+        if isinstance(expression, Literal):
+            return True, expression.value
+        if isinstance(expression, Param):
+            name = expression.name
+            if isinstance(name, int):
+                if (
+                    isinstance(params, dict)
+                    or params is None
+                    or name - 1 >= len(params)
+                ):
+                    return False, None
+                return True, params[name - 1]
+            if not isinstance(params, dict) or name not in params:
+                return False, None
+            return True, params[name]
+        return False, None
+
+    def _primary_key_rows(
+        self,
+        where,
+        table: Table,
+        db,
+        params,
+        *,
+        alias: str | None,
+        include_vectors: bool,
+        fill_columns: bool,
+    ) -> list[dict] | None:
+        if where is None:
+            return None
+        primary_key = table.primary_key()
+        if len(primary_key) != 1:
+            return None
+        key_name = primary_key[0]
+        lowered_key = key_name.lower()
+        qualifiers = {_bare_name(table.name), table.name.lower()}
+        if alias is not None:
+            qualifiers.add(alias.lower())
+        value_expression = None
+        for conjunct in self._split_conjuncts(where):
+            if not isinstance(conjunct, Binary) or conjunct.op != "=":
+                continue
+            for column_expression, candidate in (
+                (conjunct.left, conjunct.right),
+                (conjunct.right, conjunct.left),
+            ):
+                if not isinstance(column_expression, ColumnRef):
+                    continue
+                reference = column_expression.name.lower()
+                if "." in reference:
+                    qualifier, bare = reference.split(".", 1)
+                    if qualifier not in qualifiers or bare != lowered_key:
+                        continue
+                elif reference != lowered_key:
+                    continue
+                value_expression = candidate
+                break
+            if value_expression is not None:
+                break
+        if value_expression is None:
+            return None
+        available, value = self._lookup_key_value(value_expression, params)
+        if not available:
+            return None
+        if value is None:
+            return []
+        try:
+            column = table.column(key_name)
+        except KeyError:
+            return None
+        data_type = column.data_type.lower()
+        if isinstance(value, bool):
+            if data_type not in ("boolean", "bool"):
+                return None
+        elif data_type in ("boolean", "bool"):
+            return None
+        elif data_type in (
+            "text",
+            "varchar",
+            "char",
+            "character varying",
+            "character",
+            "string",
+            "clob",
+            "uuid",
+        ):
+            if not isinstance(value, str):
+                return None
+        try:
+            coerced = self.adapter.coerce_value(
+                value, column.data_type, column.declared_type
+            )
+        except Exception:
+            return None
+        key = self._key_from_values(table, (coerced,))
+        storage_key = self._storage_key(table, key)
+        if not self._table_key_visible(table, storage_key):
+            return []
+        try:
+            vector, payload = db.get(storage_key)
+        except KeyError:
+            return []
+        build = self._row_builder(table, alias, fill_columns=fill_columns)
+        row = build(
+            payload,
+            self._display_storage_key(table, storage_key),
+            vector if include_vectors else None,
+        )
+        return [row]
+
+    def _compile_predicate(self, expression, params):
+        if expression is None:
+            return None
+        scalar = self._compile_scalar(expression, params)
+        if scalar is None:
+            return None
+        truth = self._truth
+        return lambda row: truth(scalar(row, None))
+
+    def _compile_scalar(self, expression, params):
+        """Compile common scalar expressions into row closures.
+
+        Returns None when an expression is not covered; callers fall back to
+        the general recursive evaluator.
+        """
+        if isinstance(expression, Literal):
+            value = expression.value
+            return lambda row, aliases: value
+        if isinstance(expression, Param):
+            name = expression.name
+            return lambda row, aliases: self._param(params, name)
+        if isinstance(expression, ColumnRef):
+            name = expression.name
+            lowered = name.lower()
+            if "." in lowered:
+                qualified_key = _QUALIFIED_PREFIX + lowered
+
+                def qualified_column(row, aliases):
+                    if aliases:
+                        if name in aliases:
+                            return aliases[name]
+                        if lowered in aliases:
+                            return aliases[lowered]
+                    if qualified_key in row:
+                        return row[qualified_key]
+                    return self._column_value(expression, row, aliases or {})
+
+                return qualified_column
+
+            def column(row, aliases):
+                if aliases:
+                    if name in aliases:
+                        return aliases[name]
+                    if lowered in aliases:
+                        return aliases[lowered]
+                if lowered in row:
+                    value = row[lowered]
+                    if value is AMBIGUOUS:
+                        raise SQLError(
+                            f"column reference {lowered!r} is ambiguous", "42702"
+                        )
+                    return value
+                return self._column_value(expression, row, aliases or {})
+
+            return column
+        if isinstance(expression, Unary):
+            operand = self._compile_scalar(expression.operand, params)
+            if operand is None:
+                return None
+            op = expression.op
+            if op == "NOT":
+                truth = self.adapter.truth
+
+                def negate(row, aliases):
+                    value = truth(operand(row, aliases))
+                    return None if value is None else not value
+
+                return negate
+            if op == "-":
+
+                def negate_value(row, aliases):
+                    value = operand(row, aliases)
+                    return None if value is None else -value
+
+                return negate_value
+            if op == "IS NULL":
+                return lambda row, aliases: operand(row, aliases) is None
+            if op == "IS NOT NULL":
+                return lambda row, aliases: operand(row, aliases) is not None
+            return None
+        if isinstance(expression, Binary):
+            op = expression.op
+            if op in ("AND", "OR"):
+                left = self._compile_scalar(expression.left, params)
+                right = self._compile_scalar(expression.right, params)
+                if left is None or right is None:
+                    return None
+                truth = self.adapter.truth
+                if op == "AND":
+
+                    def logical_and(row, aliases):
+                        left_value = truth(left(row, aliases))
+                        if left_value is False:
+                            return False
+                        right_value = truth(right(row, aliases))
+                        if right_value is False:
+                            return False
+                        if left_value is None or right_value is None:
+                            return None
+                        return True
+
+                    return logical_and
+
+                def logical_or(row, aliases):
+                    left_value = truth(left(row, aliases))
+                    if left_value is True:
+                        return True
+                    right_value = truth(right(row, aliases))
+                    if right_value is True:
+                        return True
+                    if left_value is None or right_value is None:
+                        return None
+                    return False
+
+                return logical_or
+            if op in ("=", "!=", "<>", "<", "<=", ">", ">="):
+                left = self._compile_scalar(expression.left, params)
+                right = self._compile_scalar(expression.right, params)
+                if left is None or right is None:
+                    return None
+                left_expression = expression.left
+                right_expression = expression.right
+
+                def compare(row, aliases):
+                    return self._compare3(
+                        op,
+                        left_expression,
+                        right_expression,
+                        left(row, aliases),
+                        right(row, aliases),
+                    )
+
+                return compare
+            if op in ("+", "-", "*", "/", "%"):
+                left = self._compile_scalar(expression.left, params)
+                right = self._compile_scalar(expression.right, params)
+                if left is None or right is None:
+                    return None
+
+                def arithmetic(row, aliases):
+                    return self._arithmetic3(
+                        op, left(row, aliases), right(row, aliases)
+                    )
+
+                return arithmetic
+            if op in ("LIKE", "ILIKE"):
+                left = self._compile_scalar(expression.left, params)
+                right = self._compile_scalar(expression.right, params)
+                if left is None or right is None:
+                    return None
+                escape = None
+                if expression.escape is not None:
+                    escape = self._compile_scalar(expression.escape, params)
+                    if escape is None:
+                        return None
+                constant_right = _constant_value(expression.right, params, self)
+                constant_escape = True
+                escape_value = self.dialect.like_default_escape
+                if expression.escape is not None:
+                    constant_escape = False
+                    escape_value = _constant_value(
+                        expression.escape, params, self
+                    )
+                    if escape_value is not _NO_CONSTANT:
+                        constant_escape = True
+                fast_escape = _NO_CONSTANT
+                if isinstance(constant_right, str) and constant_escape:
+                    if isinstance(escape_value, str) and len(escape_value) == 1:
+                        if escape_value not in constant_right:
+                            fast_escape = None
+                    elif escape_value is None:
+                        fast_escape = None
+                if fast_escape is None and self.dialect.name != "mysql":
+                    matcher = _compile_like_match(
+                        op == "ILIKE"
+                        or self.dialect.like_case_insensitive,
+                        constant_right,
+                    )
+                    raw_pattern = constant_right
+
+                    def like_constant(row, aliases):
+                        value = left(row, aliases)
+                        if value is None:
+                            return None
+                        if isinstance(value, _Collated):
+                            return self._like3(op, value, raw_pattern, None)
+                        return matcher(str(value))
+
+                    return like_constant
+
+                def like(row, aliases):
+                    left_value = left(row, aliases)
+                    right_value = right(row, aliases)
+                    if left_value is None or right_value is None:
+                        return None
+                    escape_value = (
+                        escape(row, aliases)
+                        if escape is not None
+                        else self.dialect.like_default_escape
+                    )
+                    return self._like3(
+                        op,
+                        left_value,
+                        right_value,
+                        escape_value,
+                    )
+
+                return like
+        return None
+
+    def _like3(self, op, left, right, escape):
+        collated = None
+        if isinstance(left, _Collated):
+            collated = left
+            left = left.like_key
+            right = (
+                right.like_key
+                if isinstance(right, _Collated)
+                else self._collation_like_key(collated.collation, right)
+            )
+        elif isinstance(right, _Collated):
+            collated = right
+            right = right.like_key
+            left = self._collation_like_key(collated.collation, left)
+        elif self.dialect.name == "mysql":
+            left = self.adapter.like_collation_key(str(left))
+            right = self.adapter.like_collation_key(str(right))
+        return _like(
+            left,
+            right,
+            collated.case_insensitive
+            if collated is not None
+            else (
+                op == "ILIKE"
+                or self.dialect.like_case_insensitive
+            ),
+            escape,
+            self.dialect.like_trailing_escape_error,
+        )
+
+    def _arithmetic3(self, op, left, right):
+        if left is None or right is None:
+            return None
+        left = self.adapter.numeric_operand(left)
+        right = self.adapter.numeric_operand(right)
+        if op == "%" and self.adapter.integer_modulo():
+            left = int(left)
+            right = int(right)
+        if op in ("/", "%") and right == 0:
+            if self.dialect.name in ("sqlite", "mysql"):
+                return None
+            raise SQLError("division by zero", "22012")
+        if op == "+":
+            return left + right
+        if op == "-":
+            return left - right
+        if op == "*":
+            return left * right
+        if op == "/":
+            if (
+                self.adapter.integer_division()
+                and isinstance(left, int)
+                and isinstance(right, int)
+            ):
+                return int(left / right)
+            return left / right
+        if self.adapter.integer_modulo():
+            return left - int(left / right) * right
+        result = math.fmod(left, right)
+        if isinstance(left, int) and isinstance(right, int):
+            return int(result)
+        return result
+
     def _select(
         self,
         statement: SelectStatement,
@@ -4377,30 +5209,51 @@ class Engine:
                     for match in result.matches
                 ]
             else:
-                fast_count = self._fast_count(statement, table, db, plan)
-                if fast_count is not None:
-                    columns = self._projection_columns(
-                        statement, sources, local_ctes
-                    )
-                    projected = [(fast_count,)]
-                    self._apply_result_oids(columns, projected)
-                    return Result(
-                        tuple(columns), tuple(projected), "SELECT 1"
-                    )
-                fast_groups = self._fast_group_aggregate(
-                    statement, table, db, plan, params, sources, local_ctes
+                qualify = self._needs_qualified(statement)
+                include_vectors = self._select_needs_vector(statement, table)
+                needed_columns = (
+                    None
+                    if qualify
+                    else self._needed_columns(statement, table)
                 )
-                if fast_groups is not None:
-                    return fast_groups
-                rows = self._scan_rows(
+                key_rows = self._primary_key_rows(
+                    statement.where,
                     table,
-                    plan,
-                    bool(statement.order),
-                    alias,
                     db,
-                    qualify=self._needs_qualified(statement),
-                    include_vectors=self._select_needs_vector(statement, table),
+                    params,
+                    alias=alias if qualify else None,
+                    include_vectors=include_vectors,
+                    fill_columns=True,
                 )
+                if key_rows is not None:
+                    rows = key_rows
+                else:
+                    fast_count = self._fast_count(statement, table, db, plan)
+                    if fast_count is not None:
+                        columns = self._projection_columns(
+                            statement, sources, local_ctes
+                        )
+                        projected = [(fast_count,)]
+                        self._apply_result_oids(columns, projected)
+                        return Result(
+                            tuple(columns), tuple(projected), "SELECT 1"
+                        )
+                    fast_groups = self._fast_group_aggregate(
+                        statement, table, db, plan, params, sources, local_ctes
+                    )
+                    if fast_groups is not None:
+                        return fast_groups
+                    rows = self._scan_rows(
+                        table,
+                        plan,
+                        bool(statement.order)
+                        or (statement.where is not None and plan.where is None),
+                        alias,
+                        db,
+                        qualify=qualify,
+                        include_vectors=include_vectors,
+                        needed=needed_columns,
+                    )
         elif from_item is not None:
             fast_join_count = self._fast_join_count(
                 statement, from_item, local_ctes, params
@@ -4426,22 +5279,32 @@ class Engine:
                 and self._where_fully_pushable(statement.where, from_item)
             ):
                 stop_after = offset + limit
+            needed_aliases = None
+            if isinstance(from_item, Join):
+                needed_aliases = self._join_needed_columns(
+                    statement, from_item, local_ctes
+                )
             rows, sources = self._relation_rows(
                 from_item,
                 local_ctes,
                 params,
                 where=statement.where,
                 stop_after=stop_after,
+                needed=needed_aliases,
             )
         else:
             rows = [{}]
 
         if statement.where is not None:
-            rows = [
-                row
-                for row in rows
-                if self._truth(self._eval(statement.where, row, params))
-            ]
+            predicate = self._compile_predicate(statement.where, params)
+            if predicate is not None:
+                rows = [row for row in rows if predicate(row)]
+            else:
+                rows = [
+                    row
+                    for row in rows
+                    if self._truth(self._eval(statement.where, row, params))
+                ]
         aggregate = (
             any(_is_aggregate(item.expression) for item in statement.items)
             or _is_aggregate(statement.having)
@@ -4546,27 +5409,36 @@ class Engine:
 
         if plan is None or plan.strategy != "vector_search":
             if statement.order:
+                order_limit = (
+                    offset + limit
+                    if limit is not None
+                    and not statement.distinct
+                    and not statement.distinct_on
+                    else None
+                )
                 rows = self._ordered(
-                    rows, statement.order, params, statement, sources
+                    rows,
+                    statement.order,
+                    params,
+                    statement,
+                    sources,
+                    limit=order_limit,
                 )
         if statement.distinct_on:
             rows = self._distinct_on(rows, statement.distinct_on, params)
         columns = self._projection_columns(statement, sources, local_ctes)
         if statement.distinct:
+            evaluators = self._projection_evaluators(statement, sources, params)
             projected = []
             seen = set()
+            value_key = self._value_key
             for row in rows:
-                values = self._project_row(statement, row, sources, params)
-                key = tuple(
-                    self._value_key(value)
-                    for value in self._project_key_row(
-                        statement, row, sources, params
-                    )
-                )
+                raw = tuple(evaluate(row) for evaluate in evaluators)
+                key = tuple(value_key(value) for value in raw)
                 if key in seen:
                     continue
                 seen.add(key)
-                projected.append(values)
+                projected.append(tuple(_unwrap_value(value) for value in raw))
             if offset:
                 projected = projected[offset:]
             if limit is not None:
@@ -4585,9 +5457,8 @@ class Engine:
         if max_rows is not None:
             rows = rows[:max_rows]
 
-        projected = [
-            self._project_row(statement, row, sources, params) for row in rows
-        ]
+        evaluators = self._projection_evaluators(statement, sources, params)
+        projected = self._project_with(evaluators, rows)
         self._apply_result_oids(columns, projected)
         return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
 
@@ -4887,6 +5758,7 @@ class Engine:
         stop_after=None,
         include_vectors: bool = True,
         outer_row: dict | None = None,
+        needed: dict[str, set[str]] | None = None,
     ) -> tuple[list[dict], list[SourceColumn]]:
         if isinstance(item, TableRef):
             alias = item.alias or _bare_name(item.name)
@@ -4941,6 +5813,9 @@ class Engine:
                 alias=alias,
                 conjuncts=self._safe_pushdown_conjuncts(table, conjuncts),
                 params=params,
+                needed=(
+                    needed.get(alias.lower()) if needed is not None else None
+                ),
             )
             if conjuncts:
                 rows = [
@@ -4973,6 +5848,7 @@ class Engine:
                 where=where,
                 include_vectors=False,
                 outer_row=outer_row,
+                needed=needed,
             )
             if isinstance(item.right, JsonTableRef) or (
                 isinstance(item.right, (SubqueryRef, TableFunctionRef))
@@ -5027,6 +5903,14 @@ class Engine:
                             stop_after=stop_after,
                         )
                     )
+                    if len(rows) > MAX_JOIN_ROWS and (
+                        stop_after is None or stop_after > MAX_JOIN_ROWS
+                    ):
+                        raise SQLError(
+                            f"join would exceed {MAX_JOIN_ROWS} rows; "
+                            "add a WHERE or lower LIMIT",
+                            "54000",
+                        )
                     if stop_after is not None and len(rows) >= stop_after:
                         break
                 return rows, left_columns + right_columns
@@ -5037,6 +5921,7 @@ class Engine:
                 where=where,
                 include_vectors=False,
                 outer_row=outer_row,
+                needed=needed,
             )
             if item.using:
                 names = {name.lower() for name in item.using}
@@ -5097,6 +5982,12 @@ class Engine:
                     )
                 if step == 0:
                     raise SQLError("generate_series step must not be zero", "22023")
+                if not all(
+                    math.isfinite(float(value)) for value in (start, stop, step)
+                ):
+                    raise SQLError(
+                        "generate_series arguments must be finite", "22023"
+                    )
                 if all(
                     isinstance(value, int) and not isinstance(value, bool)
                     for value in (start, stop, step)
@@ -5148,7 +6039,7 @@ class Engine:
         elif name in ("jsonb_array_elements", "json_array_elements"):
             if len(args) != 1:
                 raise SQLError(f"{name} takes one argument", "42883")
-            value = _json_value(args[0])
+            value = [] if args[0] is None else _json_value(args[0])
             if not isinstance(value, list):
                 raise SQLError(f"{name} requires a JSON array", "22023")
             columns, oids = ["value"], [OID_JSON]
@@ -5156,7 +6047,7 @@ class Engine:
         elif name in ("jsonb_array_elements_text", "json_array_elements_text"):
             if len(args) != 1:
                 raise SQLError(f"{name} takes one argument", "42883")
-            value = _json_value(args[0])
+            value = [] if args[0] is None else _json_value(args[0])
             if not isinstance(value, list):
                 raise SQLError(f"{name} requires a JSON array", "22023")
             columns, oids = ["value"], [OID_TEXT]
@@ -5167,7 +6058,7 @@ class Engine:
         elif name in ("jsonb_each", "jsonb_each_text"):
             if len(args) != 1:
                 raise SQLError(f"{name} takes one argument", "42883")
-            value = _json_value(args[0])
+            value = {} if args[0] is None else _json_value(args[0])
             if not isinstance(value, dict):
                 raise SQLError(f"{name} requires a JSON object", "22023")
             text = name.endswith("_text")
@@ -5181,7 +6072,7 @@ class Engine:
         elif name == "jsonb_object_keys":
             if len(args) != 1:
                 raise SQLError("jsonb_object_keys takes one argument", "42883")
-            value = _json_value(args[0])
+            value = {} if args[0] is None else _json_value(args[0])
             if not isinstance(value, dict):
                 raise SQLError("jsonb_object_keys requires a JSON object", "22023")
             columns, oids = ["jsonb_object_keys"], [OID_TEXT]
@@ -5198,6 +6089,7 @@ class Engine:
                     raise SQLError("regular expression input is too large", "54000")
                 if len(str(args[1])) > _MAX_REGEX_PATTERN:
                     raise SQLError("regular expression pattern is too large", "54000")
+                _check_regex_safety(str(args[1]))
                 flags = 0
                 for flag in str(args[2] if len(args) == 3 else ""):
                     if flag == "i":
@@ -5253,6 +6145,11 @@ class Engine:
         finally:
             if outer_row is not None:
                 self._outer_rows.pop()
+        if isinstance(source, str):
+            try:
+                source = json.loads(source)
+            except (json.JSONDecodeError, RecursionError):
+                raise SQLError("invalid JSON document", "22032") from None
         matches = _json_table_path(source, item.path)
         rows: list[dict] = []
         for index, match in enumerate(matches, start=1):
@@ -5265,35 +6162,39 @@ class Engine:
     def _expand_json_table(
         self, columns: tuple, source, row: dict, ordinal: int, params
     ) -> list[dict]:
-        rows = [dict(row)]
+        base = dict(row)
+        nested_columns = []
         for column in columns:
             if isinstance(column, JsonTableNested):
-                matches = _json_table_path(source, column.path)
-                if not matches:
-                    nulls = self._json_table_null_values(column.columns)
-                    rows = [{**current, **nulls} for current in rows]
-                    continue
-                expanded = []
-                for current in rows:
-                    for index, match in enumerate(matches, start=1):
-                        expanded.extend(
-                            self._expand_json_table(
-                                column.columns, match, current, index, params
-                            )
-                        )
-                        if len(expanded) > MAX_TABLE_FUNCTION_ROWS:
-                            raise SQLError(
-                                "JSON_TABLE returned too many rows", "54000"
-                            )
-                rows = expanded
+                nested_columns.append(column)
                 continue
-            for current in rows:
-                if column.kind == "ordinality":
-                    current[column.name] = ordinal
-                else:
-                    current[column.name] = self._json_table_value(
-                        column, source, current, params
+            if column.kind == "ordinality":
+                base[column.name] = ordinal
+            else:
+                base[column.name] = self._json_table_value(
+                    column, source, base, params
+                )
+        if not nested_columns:
+            return [base]
+        all_nulls = {}
+        for column in nested_columns:
+            all_nulls.update(self._json_table_null_values(column.columns))
+        rows = []
+        for column in nested_columns:
+            matches = _json_table_path(source, column.path)
+            for index, match in enumerate(matches, start=1):
+                child = {**base, **all_nulls}
+                rows.extend(
+                    self._expand_json_table(
+                        column.columns, match, child, index, params
                     )
+                )
+                if len(rows) > MAX_TABLE_FUNCTION_ROWS:
+                    raise SQLError(
+                        "JSON_TABLE returned too many rows", "54000"
+                    )
+        if not rows:
+            rows.append({**base, **all_nulls})
         return rows
 
     def _json_table_value(
@@ -5302,7 +6203,7 @@ class Engine:
         if column.kind == "exists":
             return 1 if _json_table_path(source, column.path) else 0
         matches = _json_table_path(source, column.path)
-        if not matches or matches[0] is None:
+        if not matches:
             return self._json_table_fallback(
                 column.on_empty, column, row, params, "empty"
             )
@@ -5310,7 +6211,7 @@ class Engine:
         try:
             data_type = _json_table_coerce_type(column.data_type)
             if data_type == "json":
-                return _json_value(value)
+                return value
             if isinstance(value, (dict, list)):
                 value = _json_text(value)
             return _coerce(value, data_type, "mysql", column.declared_type)
@@ -5331,8 +6232,12 @@ class Engine:
             raise SQLError(
                 f"JSON_TABLE column {column.name!r} failed on {reason}", "22023"
             )
-        if mode == "default" and column.default is not None:
-            return self._eval(column.default, row, params, {})
+        if mode == "default":
+            expression = (
+                column.default_empty if reason == "empty" else column.default_error
+            )
+            if expression is not None:
+                return self._eval(expression, row, params, {})
         return None
 
     def _json_table_source_columns(
@@ -5424,9 +6329,11 @@ class Engine:
         estimated = max(
             len(left_rows) * len(right_rows), len(left_rows) + len(right_rows)
         )
-        if stop_after is None and estimated > MAX_JOIN_ROWS:
+        if estimated > MAX_JOIN_ROWS and (
+            stop_after is None or stop_after > MAX_JOIN_ROWS
+        ):
             raise SQLError(
-                "join result would exceed 1000000 rows; add a WHERE or use a smaller relation",
+                f"join result would exceed {MAX_JOIN_ROWS} rows; add a WHERE or use a smaller relation",
                 "54000",
             )
         keys = self._equi_join_keys(join, left_columns, right_columns)
@@ -5561,29 +6468,67 @@ class Engine:
         stop_after,
     ) -> list[dict]:
         buckets: dict[object, list[int]] = {}
+        value_key = self._value_key
+        side_value = self._side_value
         for index, right in enumerate(right_rows):
-            value = self._side_value(right, right_key)
+            value = side_value(right, right_key)
             if value is None:
                 continue
-            buckets.setdefault(self._value_key(value), []).append(index)
+            buckets.setdefault(value_key(value), []).append(index)
         rows = []
         matched_right: set[int] = set()
+        merge_rows = self._merge_rows
+        using = join.using
+        using_names = tuple(using) if using else ()
+        condition = join.condition
+        compiled_condition = None
+        if condition is not None and not using_names and join.kind != "cross":
+            compiled_condition = self._compile_scalar(condition, params)
+        truth = self._truth
+        compare_values = self.adapter.compare_values
         for left in left_rows:
-            value = self._side_value(left, left_key)
-            candidates = [] if value is None else buckets.get(self._value_key(value), ())
+            value = side_value(left, left_key)
+            candidates = (
+                [] if value is None else buckets.get(value_key(value), ())
+            )
             matched = False
             for index in candidates:
                 right = right_rows[index]
-                if not self._join_match(left, right, join, params):
-                    continue
-                rows.append(self._merge_rows(left, right, join.using))
+                merged = None
+                if using_names:
+                    valid = True
+                    for name in using_names:
+                        left_value = side_value(left, name)
+                        right_value = side_value(right, name)
+                        if left_value is None or right_value is None:
+                            valid = False
+                            break
+                        left_value, right_value = compare_values(
+                            None, None, left_value, right_value
+                        )
+                        if left_value != right_value:
+                            valid = False
+                            break
+                    if not valid:
+                        continue
+                    merged = merge_rows(left, right, using)
+                elif condition is not None:
+                    merged = merge_rows(left, right, using)
+                    if compiled_condition is not None:
+                        if not truth(compiled_condition(merged, None)):
+                            continue
+                    elif not truth(self._eval(condition, merged, params)):
+                        continue
+                else:
+                    merged = merge_rows(left, right, using)
+                rows.append(merged)
                 matched = True
                 matched_right.add(index)
                 if stop_after is not None and len(rows) >= stop_after:
                     return rows
             if not matched and join.kind in ("left", "full"):
                 rows.append(
-                    self._merge_rows(left, self._null_row(right_columns), join.using)
+                    merge_rows(left, self._null_row(right_columns), using)
                 )
                 if stop_after is not None and len(rows) >= stop_after:
                     return rows
@@ -5592,8 +6537,8 @@ class Engine:
                 if index in matched_right:
                     continue
                 rows.append(
-                    self._merge_rows(
-                        self._null_row(left_columns), right, join.using
+                    merge_rows(
+                        self._null_row(left_columns), right, using
                     )
                 )
                 if stop_after is not None and len(rows) >= stop_after:
@@ -5646,6 +6591,41 @@ class Engine:
             raise SQLError(f"column reference {name!r} is ambiguous", "42702")
         raise SQLError(f"column does not exist: {name}", "42703")
 
+    def _projection_evaluators(self, statement, sources, params):
+        evaluators = []
+        for item in statement.items:
+            expression = item.expression
+            if isinstance(expression, Star):
+                for source in self._star_sources(sources, expression):
+                    key = _qualify(source.alias, source.name)
+                    evaluators.append(lambda row, key=key: row.get(key))
+                continue
+            compiled = self._compile_scalar(expression, params)
+            if compiled is None:
+                evaluators.append(
+                    lambda row, expression=expression: self._eval(
+                        expression, row, params
+                    )
+                )
+            else:
+                evaluators.append(
+                    lambda row, compiled=compiled: compiled(row, None)
+                )
+        return evaluators
+
+    @staticmethod
+    def _project_with(evaluators, rows, unwrap: bool = True):
+        if unwrap:
+            return [
+                tuple(
+                    _unwrap_value(evaluate(row)) for evaluate in evaluators
+                )
+                for row in rows
+            ]
+        return [
+            tuple(evaluate(row) for evaluate in evaluators) for row in rows
+        ]
+
     def _project_row(self, statement, row, sources, params):
         values = []
         for item in statement.items:
@@ -5673,31 +6653,37 @@ class Engine:
         return tuple(self._projection_columns(statement, sources))
 
     def _returning_result(
-        self, table: Table, returning, rows: list[dict], params, tag: str
+        self,
+        table: Table,
+        returning,
+        rows: list[dict],
+        params,
+        tag: str,
+        max_rows: int | None = None,
     ) -> Result:
         alias = _bare_name(table.name)
         sources = self._table_sources(table, alias)
         statement = SelectStatement(table=table.name, items=returning)
         columns = list(self._projection_columns(statement, sources))
-        projected = [
-            self._project_row(
-                statement,
-                self._qualify_row(
-                    {
-                        **row,
-                        **(
-                            {"rowid": row.get(table.key)}
-                            if self.adapter.has_rowid()
-                            else {}
-                        ),
-                    },
-                    alias,
-                ),
-                sources,
-                params,
+        if max_rows is not None:
+            rows = rows[:max_rows]
+        projected = []
+        qualified_rows = [
+            self._qualify_row(
+                {
+                    **row,
+                    **(
+                        {"rowid": row.get(table.key)}
+                        if self.adapter.has_rowid()
+                        else {}
+                    ),
+                },
+                alias,
             )
             for row in rows
         ]
+        evaluators = self._projection_evaluators(statement, sources, params)
+        projected = self._project_with(evaluators, qualified_rows)
         self._apply_result_oids(columns, projected)
         return Result(tuple(columns), tuple(projected), tag)
 
@@ -5809,12 +6795,20 @@ class Engine:
     def _groups(self, rows, expressions, params):
         if not expressions:
             return [((), list(rows))]
+        compiled = [self._compile_scalar(expression, params) for expression in expressions]
+        if all(item is not None for item in compiled):
+            evaluators = [lambda row, item=item: item(row, None) for item in compiled]
+        else:
+            evaluators = [
+                lambda row, expression=expression: self._eval(
+                    expression, row, params
+                )
+                for expression in expressions
+            ]
+        value_key = self._value_key
         groups: dict[tuple, list[dict]] = {}
         for row in rows:
-            key = tuple(
-                self._value_key(self._eval(expression, row, params))
-                for expression in expressions
-            )
+            key = tuple(value_key(evaluate(row)) for evaluate in evaluators)
             groups.setdefault(key, []).append(row)
         return list(groups.items())
 
@@ -5905,6 +6899,169 @@ class Engine:
             groups = sorted(groups, key=key, reverse=item.descending)
         return groups
 
+    def _join_side_reader(self, table: Table, columns, name: str):
+        source = self._source_column(columns, name)
+        if source is None:
+            return None
+        bare = source.name.lower()
+        if bare == "rowid":
+            return None
+        primary_key = [item.lower() for item in table.primary_key()]
+        if bare in primary_key:
+            position = primary_key.index(bare)
+            display = self._display_storage_key
+            key_values = self._key_values
+
+            def read_primary(key, payload):
+                return key_values(table, display(table, key))[position]
+
+            return read_primary
+        payload_name = source.name
+        missing = _MISSING
+
+        def read_payload(key, payload):
+            if not isinstance(payload, dict):
+                return missing
+            value = payload.get(bare, missing)
+            if value is not missing:
+                return value
+            if payload_name != bare:
+                value = payload.get(payload_name, missing)
+                if value is not missing:
+                    return value
+            for payload_key, candidate in payload.items():
+                if str(payload_key).lower() == bare:
+                    return candidate
+            return missing
+
+        return read_payload
+
+    def _join_filter_plan(self, table, columns, conjuncts, params):
+        if not conjuncts:
+            return [], {}
+        safe_conjuncts = self._safe_pushdown_conjuncts(table, conjuncts)
+        if safe_conjuncts and all(
+            self._simple_equality(item) is not None
+            for item in safe_conjuncts
+        ):
+            # The row path uses its own equality fast path before full eval.
+            return None
+        safe = {id(item) for item in safe_conjuncts}
+        filters = []
+        readers = {}
+        for conjunct in conjuncts:
+            compiled = self._compile_scalar(conjunct, params)
+            if compiled is None:
+                return None
+            names = sorted(
+                {name.lower() for name in _columns_outside_aggregate(conjunct)}
+            )
+            if not names:
+                return None
+            for name in names:
+                if name not in readers:
+                    reader = self._join_side_reader(table, columns, name)
+                    if reader is None:
+                        return None
+                    readers[name] = reader
+            filters.append((id(conjunct) in safe, compiled))
+        return filters, readers
+
+    def _fast_join_count_direct(
+        self,
+        left_info,
+        left_key,
+        right_info,
+        right_key,
+        where,
+        params,
+    ):
+        left_table, left_alias, left_columns = left_info
+        right_table, right_alias, right_columns = right_info
+        left_reader = self._join_side_reader(left_table, left_columns, left_key)
+        right_reader = self._join_side_reader(
+            right_table, right_columns, right_key
+        )
+        if left_reader is None or right_reader is None:
+            return None
+        conjuncts = self._split_conjuncts(where)
+        left_conjuncts = (
+            self._pushdown_for_alias(where, left_alias)
+            if where is not None
+            else []
+        )
+        right_conjuncts = (
+            self._pushdown_for_alias(where, right_alias)
+            if where is not None
+            else []
+        )
+        if len(left_conjuncts) + len(right_conjuncts) != len(conjuncts):
+            return None
+        left_plan = self._join_filter_plan(
+            left_table, left_columns, left_conjuncts, params
+        )
+        right_plan = self._join_filter_plan(
+            right_table, right_columns, right_conjuncts, params
+        )
+        if left_plan is None or right_plan is None:
+            return None
+        left_filters, left_readers = left_plan
+        right_filters, right_readers = right_plan
+        missing = _MISSING
+        qualified_prefix = _QUALIFIED_PREFIX
+        value_key = self._value_key
+        truth = self._truth
+
+        def entries(table):
+            source = table.db or self.db
+            table_prefix = table.prefix
+            for key, payload in source.store.iter_payloads():
+                if table_prefix and not key.startswith(table_prefix):
+                    continue
+                if not self._table_key_visible(table, key):
+                    continue
+                yield key, payload
+
+        def passes(key, payload, readers, filters):
+            if not filters:
+                return True
+            probe = {}
+            for name, reader in readers.items():
+                value = reader(key, payload)
+                if value is not missing:
+                    probe[qualified_prefix + name] = value
+            for prefilter, predicate in filters:
+                result = predicate(probe, None)
+                if prefilter and not result:
+                    return False
+            return all(
+                truth(predicate(probe, None))
+                for _, predicate in filters
+            )
+
+        right_counts: dict[object, int] = {}
+        for key, payload in entries(right_table):
+            if not passes(key, payload, right_readers, right_filters):
+                continue
+            value = right_reader(key, payload)
+            if value is missing:
+                return None
+            if value is None:
+                continue
+            item_key = value_key(value)
+            right_counts[item_key] = right_counts.get(item_key, 0) + 1
+        count = 0
+        for key, payload in entries(left_table):
+            if not passes(key, payload, left_readers, left_filters):
+                continue
+            value = left_reader(key, payload)
+            if value is missing:
+                return None
+            if value is None:
+                continue
+            count += right_counts.get(value_key(value), 0)
+        return count
+
     def _fast_join_count(
         self, statement, from_item, ctes, params
     ) -> Result | None:
@@ -5946,37 +7103,68 @@ class Engine:
             return None
         if not self._where_fully_pushable(statement.where, from_item):
             return None
-        left_rows, left_columns = self._relation_rows(
+
+        def simple_relation(item):
+            name = item.name.lower()
+            if (
+                name in ctes
+                or self._is_virtual(item.name)
+                or self.catalog.has_view(item.name)
+            ):
+                return None
+            table = self._table(item.name)
+            alias = item.alias or _bare_name(item.name)
+            return table, alias, self._table_sources(table, alias)
+
+        left_info = simple_relation(from_item.left)
+        right_info = simple_relation(from_item.right)
+        if left_info is None or right_info is None:
+            return None
+        left_columns = left_info[2]
+        right_columns = right_info[2]
+        keys = self._equi_join_keys(
+            from_item, left_columns, right_columns
+        )
+        if keys is None:
+            return None
+        direct = self._fast_join_count_direct(
+            left_info, keys[0], right_info, keys[1], statement.where, params
+        )
+        if direct is not None:
+            columns = self._projection_columns(
+                statement, left_columns + right_columns, ctes
+            )
+            projected = [(direct,)]
+            self._apply_result_oids(columns, projected)
+            return Result(tuple(columns), tuple(projected), "SELECT 1")
+        left_rows, _ = self._relation_rows(
             from_item.left,
             ctes,
             params,
             where=statement.where,
             include_vectors=False,
         )
-        right_rows, right_columns = self._relation_rows(
+        right_rows, _ = self._relation_rows(
             from_item.right,
             ctes,
             params,
             where=statement.where,
             include_vectors=False,
         )
-        keys = self._equi_join_keys(
-            from_item, left_columns, right_columns
-        )
-        if keys is None:
-            return None
-        buckets: dict[object, list[dict]] = {}
+        value_key = self._value_key
+        buckets: dict[object, int] = {}
         for right in right_rows:
             value = self._side_value(right, keys[1])
             if value is None:
                 continue
-            buckets.setdefault(self._value_key(value), []).append(right)
+            key = value_key(value)
+            buckets[key] = buckets.get(key, 0) + 1
         count = 0
         for left in left_rows:
             value = self._side_value(left, keys[0])
             if value is None:
                 continue
-            count += len(buckets.get(self._value_key(value), ()))
+            count += buckets.get(value_key(value), 0)
         columns = self._projection_columns(
             statement, left_columns + right_columns, ctes
         )
@@ -6101,56 +7289,59 @@ class Engine:
             except (KeyError, TypeError):
                 pass
         group_bare = [_bare_name(name) for name in group_names]
+        group_fields = [
+            (bare, primary_keys.get(bare, -1)) for bare in group_bare
+        ]
+        aggregate_codes = {"sum": 3, "avg": 4, "min": 5, "max": 6}
         aggregate_specs = []
+        accumulator_template = []
         for position, (kind, expression) in enumerate(specs):
             if kind == "group":
+                accumulator_template.append(None)
                 continue
             argument = expression.args[0]
             all_rows = isinstance(argument, Star) or (
                 isinstance(argument, Literal) and argument.value == 1
             )
-            aggregate_specs.append(
-                (
-                    position,
-                    expression.name.lower(),
-                    None if all_rows else _bare_name(argument.name),
-                    all_rows,
+            name = expression.name.lower()
+            if name == "count":
+                code = 1 if all_rows else 2
+                accumulator_template.append(0)
+            elif name in aggregate_codes:
+                if all_rows:
+                    return None
+                code = aggregate_codes[name]
+                accumulator_template.append(
+                    [0.0, 0, True] if name == "avg" else None
                 )
-            )
-        needs_key = any(
-            bare in primary_keys
-            for bare in group_bare
-            + [spec[2] for spec in aggregate_specs if spec[2] is not None]
+            else:
+                return None
+            bare = None if all_rows else _bare_name(argument.name)
+            pkpos = -1 if bare is None else primary_keys.get(bare, -1)
+            aggregate_specs.append((position, code, bare, all_rows, pkpos))
+        needs_key = any(pos >= 0 for _, pos in group_fields) or any(
+            spec[4] >= 0 for spec in aggregate_specs
         )
-        missing = object()
-
-        def value_for(payload, key_values, bare):
-            if bare in primary_keys:
-                return key_values[primary_keys[bare]]
-            if isinstance(payload, dict):
-                value = payload.get(bare, missing)
-                if value is not missing:
-                    return value
-                for payload_key, candidate in payload.items():
-                    if str(payload_key).lower() == bare:
-                        return candidate
-            return None
-
+        aggregate_number = self._aggregate_number
+        aggregate_extreme = self._aggregate_extreme
+        display_key = self._display_storage_key
+        key_visible = self._table_key_visible
         groups: dict[tuple, list] = {}
         if predicate is None and statement.order:
             source_rows = db.store.iter_payloads()
         else:
+            store = db.store
             source_rows = (
-                (key, db.store.payload_for_key(key))
-                for key in db.store.ordered_keys()
+                (key, store.payload_for_key(key))
+                for key in store.ordered_keys()
             )
         for key, payload in source_rows:
-            if not self._table_key_visible(table, key):
+            if not key_visible(table, key):
                 continue
             if predicate is not None and not predicate(payload):
                 continue
             if needs_key:
-                storage_key = self._display_storage_key(table, key)
+                storage_key = display_key(table, key)
                 if single_key:
                     try:
                         key_value = (
@@ -6163,64 +7354,93 @@ class Engine:
                     key_values = _decode_composite_key(str(storage_key))
             else:
                 key_values = ()
-            group_key = tuple(
-                value_for(payload, key_values, bare) for bare in group_bare
-            )
+            if not isinstance(payload, dict):
+                payload = {}
+            lookup = payload.get
+            if len(group_fields) == 1:
+                bare, pkpos = group_fields[0]
+                if pkpos >= 0:
+                    group_value = key_values[pkpos]
+                else:
+                    group_value = lookup(bare, _MISSING)
+                    if group_value is _MISSING:
+                        group_value = None
+                        for payload_key, candidate in payload.items():
+                            if str(payload_key).lower() == bare:
+                                group_value = candidate
+                                break
+                group_key = (group_value,)
+            else:
+                group_parts = []
+                for bare, pkpos in group_fields:
+                    if pkpos >= 0:
+                        group_parts.append(key_values[pkpos])
+                        continue
+                    value = lookup(bare, _MISSING)
+                    if value is _MISSING:
+                        value = None
+                        for payload_key, candidate in payload.items():
+                            if str(payload_key).lower() == bare:
+                                value = candidate
+                                break
+                    group_parts.append(value)
+                group_key = tuple(group_parts)
             try:
                 accumulators = groups.get(group_key)
             except TypeError:
                 return None
             if accumulators is None:
-                accumulators = []
-                for kind, value in specs:
-                    if kind == "group":
-                        accumulators.append(None)
-                    elif value.name.lower() == "count":
-                        accumulators.append(0)
-                    elif value.name.lower() == "avg":
-                        accumulators.append([0.0, 0, True])
-                    else:
-                        accumulators.append(None)
+                accumulators = [
+                    item[:] if type(item) is list else item
+                    for item in accumulator_template
+                ]
                 groups[group_key] = accumulators
-            for position, name, bare, all_rows in aggregate_specs:
-                if all_rows:
-                    if name == "count":
-                        accumulators[position] += 1
+            for position, code, bare, all_rows, pkpos in aggregate_specs:
+                if code == 1:
+                    accumulators[position] += 1
                     continue
-                value = value_for(payload, key_values, bare)
-                if name == "count":
+                if pkpos >= 0:
+                    value = key_values[pkpos]
+                else:
+                    value = lookup(bare, _MISSING)
+                    if value is _MISSING:
+                        value = None
+                        for payload_key, candidate in payload.items():
+                            if str(payload_key).lower() == bare:
+                                value = candidate
+                                break
+                if code == 2:
                     if value is not None:
                         accumulators[position] += 1
-                elif value is None:
                     continue
-                elif name == "sum":
-                    number = self._aggregate_number(value)
+                if value is None:
+                    continue
+                if code == 3:
+                    number = aggregate_number(value)
                     current = accumulators[position]
                     accumulators[position] = (
                         number if current is None else current + number
                     )
-                elif name == "avg":
+                elif code == 4:
                     pair = accumulators[position]
-                    pair[0] += float(self._aggregate_number(value))
+                    pair[0] += float(aggregate_number(value))
                     pair[1] += 1
                     if not isinstance(value, int) or isinstance(value, bool):
                         pair[2] = False
-                elif name == "min":
+                elif code == 5:
                     current = accumulators[position]
                     accumulators[position] = (
                         value
                         if current is None
-                        else self._aggregate_extreme([current, value], "min")
-                    )
-                elif name == "max":
-                    current = accumulators[position]
-                    accumulators[position] = (
-                        value
-                        if current is None
-                        else self._aggregate_extreme([current, value], "max")
+                        else aggregate_extreme([current, value], "min")
                     )
                 else:
-                    return None
+                    current = accumulators[position]
+                    accumulators[position] = (
+                        value
+                        if current is None
+                        else aggregate_extreme([current, value], "max")
+                    )
 
         output = []
         for group_key, accumulators in groups.items():
@@ -6383,6 +7603,7 @@ class Engine:
         db,
         qualify: bool = True,
         include_vectors: bool = True,
+        needed: set[str] | None = None,
     ) -> list[dict]:
         if scan_all or plan.limit is None:
             wanted = None
@@ -6395,7 +7616,28 @@ class Engine:
             table,
             alias if qualify else None,
             fill_columns=True,
+            needed=needed,
         )
+        if plan.where is None and type(db) is MyceliumDB:
+            db._check_open()
+            store = db.store
+            keys = store.ordered_keys()
+            if scan_prefix:
+                keys = [key for key in keys if key.startswith(scan_prefix)]
+            rows = []
+            for key in keys:
+                if not self._table_key_visible(table, key):
+                    continue
+                rows.append(
+                    build(
+                        store.payload_for_key(key),
+                        self._display_storage_key(table, key),
+                        store.vector_for_key(key) if include_vectors else None,
+                    )
+                )
+                if wanted is not None and len(rows) >= wanted:
+                    break
+            return rows
         rows = []
         after = None
         while True:
@@ -6616,11 +7858,132 @@ class Engine:
                     return []
         return list(conjuncts)
 
+    def _join_needed_columns(self, statement, from_item, ctes):
+        if (
+            statement.ctes
+            or statement.set_ops
+            or statement.having is not None
+            or statement.group_by
+            or statement.distinct_on
+        ):
+            return None
+        leaves = []
+        alias_keys = set()
+
+        def collect(node) -> bool:
+            if isinstance(node, Join):
+                return collect(node.left) and collect(node.right)
+            if isinstance(node, TableRef):
+                alias = node.alias or _bare_name(node.name)
+                key = alias.lower()
+                if key in alias_keys:
+                    return False
+                if (
+                    node.name.lower() in ctes
+                    or self._is_virtual(node.name)
+                    or self.catalog.has_view(node.name)
+                ):
+                    return False
+                alias_keys.add(key)
+                leaves.append((node, key))
+                return True
+            return False
+
+        if not collect(from_item):
+            return None
+        parts = [item.expression for item in statement.items]
+        parts.extend(item.expression for item in statement.order)
+        parts.append(statement.where)
+
+        def collect_join(node) -> None:
+            if isinstance(node, Join):
+                if node.condition is not None:
+                    parts.append(node.condition)
+                for name in node.using:
+                    parts.append(name)
+                collect_join(node.left)
+                collect_join(node.right)
+
+        collect_join(from_item)
+        names: set[str] = set()
+        qualified_names = set()
+        for part in parts:
+            if part is None:
+                continue
+            if isinstance(part, str):
+                names.add(part.lower())
+                continue
+            if not self._needed_walk(part, names):
+                return None
+            qualified_names.update(
+                name for name in names if "." in name
+            )
+        for name in qualified_names:
+            qualifier, bare = name.rsplit(".", 1)
+            if qualifier not in alias_keys and _bare_name(qualifier) not in alias_keys:
+                return None
+        if not names:
+            return None
+        needed = {}
+        for _, key in leaves:
+            selected = {name for name in names if "." not in name}
+            for name in names:
+                if "." in name:
+                    qualifier, bare = name.rsplit(".", 1)
+                    if key in (qualifier, _bare_name(qualifier)):
+                        selected.add(bare)
+            needed[key] = selected
+        return needed
+
+    @classmethod
+    def _needed_columns(cls, statement, table: Table):
+        if (
+            statement.ctes
+            or statement.set_ops
+            or statement.having is not None
+            or statement.group_by
+            or statement.distinct_on
+        ):
+            return None
+        expressions = [item.expression for item in statement.items]
+        expressions.extend(item.expression for item in statement.order)
+        expressions.append(statement.where)
+        names: set[str] = set()
+        for expression in expressions:
+            if expression is None:
+                continue
+            if not cls._needed_walk(expression, names):
+                return None
+        if not names:
+            return None
+        return names
+
+    @classmethod
+    def _needed_walk(cls, node, names: set[str]) -> bool:
+        if node is None or isinstance(node, (str, int, float, bool, bytes)):
+            return True
+        if isinstance(node, ColumnRef):
+            names.add(node.name.lower())
+            return True
+        if isinstance(node, (Star, SubqueryExpr, Exists, Window)):
+            return False
+        if isinstance(node, Function):
+            if node.name.lower().split(".")[-1] in AGGREGATES:
+                return False
+        if isinstance(node, (list, tuple)):
+            return all(cls._needed_walk(item, names) for item in node)
+        if hasattr(node, "__dataclass_fields__"):
+            for field in fields(node):
+                if not cls._needed_walk(getattr(node, field.name), names):
+                    return False
+        return True
+
     def _row_builder(
         self,
         table: Table,
         alias: str | None = None,
         fill_columns: bool = False,
+        needed: set[str] | None = None,
     ):
         primary_key = table.primary_key()
         single_key = len(primary_key) == 1
@@ -6633,40 +7996,110 @@ class Engine:
         qualified = (
             _QUALIFIED_PREFIX + alias.lower() + "." if alias is not None else None
         )
+        qualified_keys = (
+            [qualified + name.lower() for name in primary_key]
+            if qualified is not None
+            else None
+        )
+        qualified_vector = (
+            qualified + table.vector.lower()
+            if qualified is not None and table.vector is not None
+            else None
+        )
         has_rowid = self.adapter.has_rowid()
-        columns = [column.name for column in table.columns]
+        qualified_rowid = qualified + "rowid" if qualified is not None else None
+        columns = tuple(column.name for column in table.columns)
+        lowered_names: dict[str, str] = {}
+        single_name = primary_key[0] if single_key else None
+        key_needed = (
+            needed is None
+            or "rowid" in needed
+            or any(name.lower() in needed for name in primary_key)
+        )
+        vector_needed = (
+            needed is None
+            or table.vector is None
+            or table.vector.lower() in needed
+        )
+        rowid_needed = needed is None or "rowid" in needed
+        columns_fill = (
+            tuple(name for name in columns if name.lower() in needed)
+            if fill_columns and needed is not None
+            else columns
+        )
+
+        cached_keys = None
+        cached_fields = None
 
         def build(payload, storage_key, vector=None):
+            nonlocal cached_keys, cached_fields
             row = {}
             if isinstance(payload, dict):
-                for name, value in payload.items():
-                    row[name] = value
-                    if qualified is not None:
-                        row[qualified + name.lower()] = value
-            if single_key:
-                try:
-                    key_value = int(storage_key) if bigint_key else storage_key
-                except (TypeError, ValueError):
-                    key_value = storage_key
-                values = (key_value,)
+                if qualified is None:
+                    row.update(payload)
+                elif needed is None:
+                    for name, value in payload.items():
+                        row[name] = value
+                        lowered = lowered_names.get(name)
+                        if lowered is None:
+                            lowered = name.lower()
+                            lowered_names[name] = lowered
+                        row[qualified + lowered] = value
+                else:
+                    keys_view = payload.keys()
+                    if keys_view != cached_keys:
+                        fields = []
+                        for name in payload:
+                            lowered = lowered_names.get(name)
+                            if lowered is None:
+                                lowered = name.lower()
+                                lowered_names[name] = lowered
+                            if lowered in needed:
+                                fields.append((name, qualified + lowered))
+                        cached_keys = keys_view
+                        cached_fields = tuple(fields)
+                    for name, qualified_name in cached_fields:
+                        value = payload[name]
+                        row[name] = value
+                        row[qualified_name] = value
+            if key_needed:
+                if single_key:
+                    if bigint_key:
+                        try:
+                            key_value = int(storage_key)
+                        except (TypeError, ValueError):
+                            key_value = storage_key
+                    else:
+                        key_value = storage_key
+                    row[single_name] = key_value
+                    if qualified_keys is not None:
+                        row[qualified_keys[0]] = key_value
+                    rowid = key_value
+                else:
+                    values = _decode_composite_key(str(storage_key))
+                    for index, (name, value) in enumerate(
+                        zip(primary_key, values)
+                    ):
+                        row[name] = value
+                        if qualified_keys is not None:
+                            row[qualified_keys[index]] = value
+                    rowid = values[0] if isinstance(values, tuple) else values
             else:
-                values = _decode_composite_key(str(storage_key))
-            for name, value in zip(primary_key, values):
-                row[name] = value
-                if qualified is not None:
-                    row[qualified + name.lower()] = value
-            if table.vector is not None and vector is not None:
+                rowid = None
+            if (
+                table.vector is not None
+                and vector is not None
+                and vector_needed
+            ):
                 row[table.vector] = vector
-                if qualified is not None:
-                    row[qualified + table.vector.lower()] = vector
-            if has_rowid:
-                display = values[0] if single_key else values
-                rowid = display[0] if isinstance(display, tuple) else display
+                if qualified_vector is not None:
+                    row[qualified_vector] = vector
+            if has_rowid and rowid_needed:
                 row["rowid"] = rowid
-                if qualified is not None:
-                    row[qualified + "rowid"] = rowid
+                if qualified_rowid is not None:
+                    row[qualified_rowid] = rowid
             if fill_columns:
-                for name in columns:
+                for name in columns_fill:
                     if name not in row:
                         row[name] = None
             return row
@@ -6697,17 +8130,22 @@ class Engine:
         alias: str | None = None,
         conjuncts=None,
         params=None,
+        needed: set[str] | None = None,
     ) -> list[dict]:
         source = db or table.db or self.db
-        build = self._row_builder(table, alias)
+        build = self._row_builder(table, alias, needed=needed)
         qualified = (
             _QUALIFIED_PREFIX + alias.lower() + "." if alias is not None else None
         )
         simple = None
+        compiled_conjuncts = None
         if conjuncts:
             simple = [self._simple_equality(item) for item in conjuncts]
             if any(item is None for item in simple):
                 simple = None
+            compiled = [self._compile_scalar(item, params) for item in conjuncts]
+            if all(item is not None for item in compiled):
+                compiled_conjuncts = compiled
         missing = object()
 
         def keep(payload) -> bool:
@@ -6751,6 +8189,10 @@ class Engine:
                         for name, value in probe.items()
                     },
                 }
+            if compiled_conjuncts is not None:
+                return all(
+                    evaluate(probe, None) for evaluate in compiled_conjuncts
+                )
             return all(
                 self._eval(conjunct, probe, params) for conjunct in conjuncts
             )
@@ -6766,6 +8208,27 @@ class Engine:
                     continue
                 rows.append(
                     build(payload, self._display_storage_key(table, key))
+                )
+            return rows
+        if type(source) is MyceliumDB:
+            source._check_open()
+            store = source.store
+            keys = store.ordered_keys()
+            if table.prefix:
+                keys = [key for key in keys if key.startswith(table.prefix)]
+            rows = []
+            for key in keys:
+                if not self._table_key_visible(table, key):
+                    continue
+                payload = store.payload_for_key(key)
+                if not keep(payload):
+                    continue
+                rows.append(
+                    build(
+                        payload,
+                        self._display_storage_key(table, key),
+                        store.vector_for_key(key),
+                    )
                 )
             return rows
         page = source.scan(
@@ -6810,13 +8273,21 @@ class Engine:
         return columns
 
     def _distinct_on(self, rows, expressions, params) -> list[dict]:
+        compiled = [self._compile_scalar(expression, params) for expression in expressions]
+        if all(item is not None for item in compiled):
+            evaluators = [lambda row, item=item: item(row, None) for item in compiled]
+        else:
+            evaluators = [
+                lambda row, expression=expression: self._eval(
+                    expression, row, params
+                )
+                for expression in expressions
+            ]
+        value_key = self._value_key
         seen = set()
         unique = []
         for row in rows:
-            key = tuple(
-                self._value_key(self._eval(expression, row, params))
-                for expression in expressions
-            )
+            key = tuple(value_key(evaluate(row)) for evaluate in evaluators)
             if key in seen:
                 continue
             seen.add(key)
@@ -6986,21 +8457,58 @@ class Engine:
                 results[id(row)] = value
         return [results[id(row)] for row in rows]
 
-    def _ordered(self, rows, order, params, statement, sources=None) -> list[dict]:
+    def _ordered(
+        self, rows, order, params, statement, sources=None, limit=None
+    ) -> list[dict]:
+        alias_items = [
+            (item.alias, item.expression)
+            for item in statement.items
+            if item.alias is not None
+        ]
+        compiled_aliases = [
+            (alias, self._compile_scalar(expression, params), expression)
+            for alias, expression in alias_items
+        ]
+        sort_key = self._sort_key
         for item in reversed(order):
             target = self._positional_expression(
                 item.expression, statement, sources, "ORDER BY"
             )
             nulls_first = self._order_nulls_first(item)
-            def key(row):
-                aliases = {
-                    item.alias: self._eval(item.expression, row, params)
-                    for item in statement.items
-                    if item.alias is not None
-                }
-                value = self._eval(target, row, params, aliases)
-                return self._sort_key(value, nulls_first, item.descending)
-            rows = sorted(rows, key=key, reverse=item.descending)
+            descending = item.descending
+            compiled = self._compile_scalar(target, params)
+            if compiled_aliases:
+
+                def value_for(row, compiled=compiled, target=target):
+                    aliases = {}
+                    for alias, alias_compiled, alias_expression in compiled_aliases:
+                        if alias_compiled is not None:
+                            aliases[alias] = alias_compiled(row, None)
+                        else:
+                            aliases[alias] = self._eval(
+                                alias_expression, row, params
+                            )
+                    if compiled is not None:
+                        return compiled(row, aliases)
+                    return self._eval(target, row, params, aliases)
+
+            else:
+
+                def value_for(row, compiled=compiled, target=target):
+                    if compiled is not None:
+                        return compiled(row, None)
+                    return self._eval(target, row, params)
+
+            def key(row, value_for=value_for, nulls_first=nulls_first, descending=descending):
+                return sort_key(value_for(row), nulls_first, descending)
+
+            if len(order) == 1 and limit is not None and 0 <= limit < len(rows):
+                if descending:
+                    rows = heapq.nlargest(limit, rows, key=key)
+                else:
+                    rows = heapq.nsmallest(limit, rows, key=key)
+            else:
+                rows = sorted(rows, key=key, reverse=descending)
         return rows
 
     def _limit_value(self, expression, params, label: str) -> int | None:
@@ -7096,7 +8604,9 @@ class Engine:
             if value is not None
         ]
         present = [value for value in candidates if value is not None]
-        if isinstance(left, _Collated):
+        if isinstance(left, _Collated) or any(
+            isinstance(value, _Collated) for value in present
+        ):
             for expr, value in zip(present_exprs, present):
                 if self._compare3("=", left_expr, expr, left, value) is True:
                     return True
@@ -7316,16 +8826,12 @@ class Engine:
                     candidate = self._eval(
                         when, row, params, aliases, group_rows
                     )
-                    if value is None or candidate is None:
-                        continue
-                    left, right = self.adapter.compare_values(
-                        expression.operand,
-                        when,
-                        value,
-                        candidate,
-                        self._expression_affinity,
-                    )
-                    if left == right:
+                    if (
+                        self._compare3(
+                            "=", expression.operand, when, value, candidate
+                        )
+                        is True
+                    ):
                         return self._eval(
                             then, row, params, aliases, group_rows
                         )
@@ -7446,7 +8952,11 @@ class Engine:
                     raise SQLError(
                         "operator does not exist: non-text || non-text", "42883"
                     )
-                return str(left) + str(right)
+                left_text = str(left)
+                right_text = str(right)
+                if len(left_text) + len(right_text) > _MAX_TEXT_RESULT:
+                    raise SQLError("requested string is too large", "54000")
+                return left_text + right_text
             left = self._eval(expression.left, row, params, aliases, group_rows)
             right = self._eval(expression.right, row, params, aliases, group_rows)
             if expression.op in ("=", "!=", "<>", "<", "<=", ">", ">="):
@@ -7465,34 +8975,7 @@ class Engine:
                     if expression.escape is not None
                     else self.dialect.like_default_escape
                 )
-                collated = None
-                if isinstance(left, _Collated):
-                    collated = left
-                    left = left.like_key
-                    right = (
-                        right.like_key
-                        if isinstance(right, _Collated)
-                        else self._collation_like_key(collated.collation, right)
-                    )
-                elif isinstance(right, _Collated):
-                    collated = right
-                    right = right.like_key
-                    left = self._collation_like_key(collated.collation, left)
-                elif self.dialect.name == "mysql":
-                    left = self.adapter.like_collation_key(str(left))
-                    right = self.adapter.like_collation_key(str(right))
-                return _like(
-                    left,
-                    right,
-                    collated.case_insensitive
-                    if collated is not None
-                    else (
-                        expression.op == "ILIKE"
-                        or self.dialect.like_case_insensitive
-                    ),
-                    escape,
-                    self.dialect.like_trailing_escape_error,
-                )
+                return self._like3(expression.op, left, right, escape)
             if expression.op in ("->", "->>"):
                 extracted = _json_extract(left, right)
                 if expression.op == "->" and isinstance(extracted, (dict, list)):
@@ -7553,37 +9036,7 @@ class Engine:
                     high,
                 )
             if expression.op in ("+", "-", "*", "/", "%"):
-                if left is None or right is None:
-                    return None
-                left = self.adapter.numeric_operand(left)
-                right = self.adapter.numeric_operand(right)
-                if expression.op == "%" and self.adapter.integer_modulo():
-                    left = int(left)
-                    right = int(right)
-                if expression.op in ("/", "%") and right == 0:
-                    if self.dialect.name in ("sqlite", "mysql"):
-                        return None
-                    raise SQLError("division by zero", "22012")
-                if expression.op == "+":
-                    return left + right
-                if expression.op == "-":
-                    return left - right
-                if expression.op == "*":
-                    return left * right
-                if expression.op == "/":
-                    if (
-                        self.adapter.integer_division()
-                        and isinstance(left, int)
-                        and isinstance(right, int)
-                    ):
-                        return int(left / right)
-                    return left / right
-                if self.adapter.integer_modulo():
-                    return left - int(left / right) * right
-                result = math.fmod(left, right)
-                if isinstance(left, int) and isinstance(right, int):
-                    return int(result)
-                return result
+                return self._arithmetic3(expression.op, left, right)
             raise SQLError(f"unsupported operator: {expression.op}", "42883")
         if isinstance(expression, ListExpr):
             return [
@@ -7616,7 +9069,9 @@ class Engine:
         return value
 
     def _aggregate_extreme(self, present, name):
-        if self.dialect.name in ("sqlite", "mysql"):
+        if self.dialect.name in ("sqlite", "mysql") or any(
+            isinstance(value, _Collated) for value in present
+        ):
             return (
                 min(present, key=lambda value: self._sort_key(value, False, False))
                 if name == "min"
@@ -7653,38 +9108,40 @@ class Engine:
             _is_aggregate(item.expression) for item in expression.order_by
         ):
             raise SQLError("aggregate functions cannot be nested", "42803")
+        if separator_expression is not None and _is_aggregate(separator_expression):
+            raise SQLError("aggregate functions cannot be nested", "42803")
         ordered = bool(expression.order_by)
         records = []
         values = []
+        seen = set() if expression.distinct else None
+        total = 0
         separator = None
         for row in group_rows:
             value = self._eval(argument, row, params, aliases, group_rows)
             if value is None:
                 continue
+            if seen is not None:
+                key = self._value_key(value)
+                if key in seen:
+                    continue
+                seen.add(key)
+            text = str(_unwrap_value(value))
+            if total + len(text) > _MAX_TEXT_RESULT:
+                raise SQLError("string aggregate result is too large", "54000")
+            total += len(text)
             if separator_expression is not None and separator is None:
                 separator = self._eval(
                     separator_expression, row, params, aliases, group_rows
                 )
-            value = _unwrap_value(value)
             if not ordered:
-                values.append(value)
+                values.append(text)
                 continue
             keys = tuple(
                 self._eval(item.expression, row, params, aliases, group_rows)
                 for item in expression.order_by
             )
-            records.append((value, keys))
+            records.append((text, keys))
         if ordered:
-            if expression.distinct:
-                seen = set()
-                unique = []
-                for record in records:
-                    key = self._value_key(record[0])
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    unique.append(record)
-                records = unique
             if not records:
                 return None
             for index in range(len(expression.order_by) - 1, -1, -1):
@@ -7698,8 +9155,6 @@ class Engine:
 
                 records.sort(key=record_key, reverse=item.descending)
             values = [record[0] for record in records]
-        elif expression.distinct:
-            values = self._unique_values(values)
         if not values:
             return None
         if separator_expression is None:
@@ -7711,10 +9166,12 @@ class Engine:
         separator = _unwrap_value(separator)
         if separator is None:
             return None
-        text = str(separator).join(str(value) for value in values)
-        if len(text) > _MAX_TEXT_RESULT:
-            raise SQLError("string aggregate result is too large", "54000")
-        return text
+        separator_text = str(separator)
+        if len(values) > 1 and separator_text:
+            extra = len(separator_text) * (len(values) - 1)
+            if total + extra > _MAX_TEXT_RESULT:
+                raise SQLError("string aggregate result is too large", "54000")
+        return separator_text.join(values)
 
     def _aggregate(self, expression: Function, name: str, params, aliases, group_rows):
         if group_rows is None:
@@ -7752,6 +9209,8 @@ class Engine:
         present = [value for value in values if value is not None]
         if expression.distinct:
             present = self._unique_values(present)
+        if name in ("min", "max") and present:
+            return _unwrap_value(self._aggregate_extreme(present, name))
         present = [_unwrap_value(value) for value in present]
         if name == "count":
             return len(present)
@@ -7980,10 +9439,18 @@ class Engine:
         if name == "replace" and len(args) == 3:
             if any(value is None for value in args):
                 return None
+            text = str(args[0])
             needle = str(args[1])
+            replacement = str(args[2])
             if not needle:
-                return str(args[0])
-            return str(args[0]).replace(needle, str(args[2]))
+                return text
+            occurrences = text.count(needle)
+            output_length = (
+                len(text) + occurrences * (len(replacement) - len(needle))
+            )
+            if output_length > _MAX_TEXT_RESULT:
+                raise SQLError("requested string is too large", "54000")
+            return text.replace(needle, replacement)
         if name in ("instr", "strpos") and len(args) == 2:
             if args[0] is None or args[1] is None:
                 return None
@@ -8092,7 +9559,10 @@ class Engine:
         if name == "zeroblob" and len(args) == 1:
             if args[0] is None:
                 return None
-            length = max(0, int(args[0]))
+            try:
+                length = max(0, int(args[0]))
+            except (ValueError, OverflowError):
+                raise SQLError("invalid blob length", "22023") from None
             if length > _MAX_BLOB_RESULT:
                 raise SQLError("requested blob is too large", "54000")
             return bytes(length)
@@ -8113,11 +9583,12 @@ class Engine:
             value = _parse_temporal(args[1])
             if value is None:
                 raise SQLError("invalid timestamp value", "22007")
-            if field == "microseconds":
-                value = value.replace(microsecond=0)
-            elif field == "milliseconds":
-                value = value.replace(microsecond=(value.microsecond // 1000) * 1000)
-            elif field == "second":
+            if field in ("microseconds", "milliseconds"):
+                precision = 6 if field == "microseconds" else 3
+                fraction = f"{value.microsecond:06d}"[:precision].rstrip("0")
+                base = _format_temporal(value, "datetime")
+                return f"{base}.{fraction}" if fraction else base
+            if field == "second":
                 value = value.replace(microsecond=0)
             elif field == "minute":
                 value = value.replace(second=0, microsecond=0)

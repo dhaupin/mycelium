@@ -20,6 +20,7 @@ from .backup import BackupStore
 from .branches import BranchStore
 from .changefeed import ChangeFeed
 from .db import MyceliumDB, _UNSET
+from .fsutil import fsync_directory
 from .lane_catalog import LaneCatalog
 from .snapshot_server import SnapshotServer
 from .lane_select import LaneSelector
@@ -275,19 +276,6 @@ def _portable_store_options(manifest: dict) -> dict:
     return options
 
 
-def _fsync_directory(path: Path) -> None:
-    try:
-        descriptor = os.open(path, os.O_RDONLY)
-    except OSError:
-        return
-    try:
-        os.fsync(descriptor)
-    except OSError:
-        pass
-    finally:
-        os.close(descriptor)
-
-
 def _atomic_copy(source: Path, output: Path) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = output.with_name(f".{output.name}.tmp-{os.getpid()}")
@@ -296,7 +284,7 @@ def _atomic_copy(source: Path, output: Path) -> None:
         with open(temporary, "rb+") as handle:
             os.fsync(handle.fileno())
         os.replace(temporary, output)
-        _fsync_directory(output.parent)
+        fsync_directory(output.parent)
     finally:
         temporary.unlink(missing_ok=True)
 

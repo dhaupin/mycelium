@@ -21,6 +21,8 @@ const DELTA_MAGIC = Buffer.from('MYCD3\n');
 const DELTA_MAGIC_V2 = Buffer.from('MYCD2\n');
 const DELTA_MAGIC_V1 = Buffer.from('MYCD1\n');
 
+const MAX_MANIFEST_BYTES = 256 * 1024 * 1024;
+const MAX_DELTA_KEY_BYTES = 0xffff;
 const LANE_VISIBILITIES = new Set(['public', 'private']);
 const CODEC_ALIASES = new Map([['e8_residual', 'packed-residual-e8']]);
 const CODEC_IDS = new Set([
@@ -98,6 +100,119 @@ function mycs4ContentHash(manifest) {
         }
     }
     return crypto.createHash('sha256').update(canonicalJson(body), 'utf8').digest('hex');
+}
+
+const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
+
+function decodeUtf8(bytes, label = 'snapshot text') {
+    try {
+        return UTF8_DECODER.decode(bytes);
+    } catch (error) {
+        throw new Error(`${label} is not valid UTF-8`);
+    }
+}
+
+function validatePayload(payload, path = 'payload') {
+    const seen = new Set();
+    const check = (value, where) => {
+        if (value === null) return;
+        const kind = typeof value;
+        if (kind === 'string' || kind === 'boolean') return;
+        if (kind === 'number') {
+            if (!Number.isFinite(value)) {
+                throw new Error(`${where} is not a finite JSON number`);
+            }
+            return;
+        }
+        if (kind !== 'object') {
+            throw new Error(`${where} has unsupported type ${kind}`);
+        }
+        if (seen.has(value)) {
+            throw new Error(`${where} is circular`);
+        }
+        seen.add(value);
+        try {
+            if (Array.isArray(value)) {
+                value.forEach((item, index) => check(item, `${where}[${index}]`));
+                return;
+            }
+            const proto = Object.getPrototypeOf(value);
+            if (proto !== Object.prototype && proto !== null) {
+                const name = value && value.constructor && value.constructor.name
+                    ? value.constructor.name
+                    : 'object';
+                throw new Error(`${where} has unsupported type ${name}`);
+            }
+            for (const [key, item] of Object.entries(value)) {
+                check(item, `${where}.${key}`);
+            }
+        } finally {
+            seen.delete(value);
+        }
+    };
+    check(payload, path);
+    return payload;
+}
+
+function compareKeys(left, right) {
+    const a = String(left);
+    const b = String(right);
+    let i = 0;
+    let j = 0;
+    while (i < a.length && j < b.length) {
+        const x = a.codePointAt(i);
+        const y = b.codePointAt(j);
+        if (x !== y) return x < y ? -1 : 1;
+        i += x > 0xffff ? 2 : 1;
+        j += y > 0xffff ? 2 : 1;
+    }
+    if (i < a.length) return 1;
+    if (j < b.length) return -1;
+    return 0;
+}
+
+function validateManifest(manifest, codesLength = null) {
+    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+        throw new Error('mycelium portable manifest must be an object');
+    }
+    const { dim, count } = manifest;
+    if (!Number.isInteger(dim) || dim <= 0) {
+        throw new Error('mycelium portable manifest dim must be a positive integer');
+    }
+    if (!Number.isInteger(count) || count < 0) {
+        throw new Error('mycelium portable manifest count must be a non-negative integer');
+    }
+    if (!Array.isArray(manifest.keys) || manifest.keys.length !== count) {
+        throw new Error('mycelium portable manifest keys do not match count');
+    }
+    if (manifest.keys.some((key) => typeof key !== 'string')) {
+        throw new Error('mycelium portable manifest keys must be strings');
+    }
+    if (new Set(manifest.keys).size !== manifest.keys.length) {
+        throw new Error('mycelium portable manifest keys must be unique');
+    }
+    if (manifest.payloads !== undefined) {
+        if (!Array.isArray(manifest.payloads)) {
+            throw new Error('mycelium portable manifest payloads must be an array');
+        }
+        if (manifest.payloads.length !== 0 && manifest.payloads.length !== count) {
+            throw new Error('mycelium portable manifest payloads do not match count');
+        }
+    }
+    if (manifest.code_nbytes !== undefined) {
+        if (!Number.isInteger(manifest.code_nbytes) || manifest.code_nbytes <= 0) {
+            throw new Error(
+                'mycelium portable manifest code_nbytes must be a positive integer'
+            );
+        }
+        if (
+            codesLength !== null &&
+            codesLength !== count * manifest.code_nbytes
+        ) {
+            throw new Error('mycelium portable manifest codes length does not match count');
+        }
+    }
+    return manifest;
 }
 
 function normalizeCodecId(value) {
@@ -247,7 +362,7 @@ function parseMycs4(raw) {
         }
         return bytes;
     };
-    const manifest = JSON.parse(section(1).toString('utf8'));
+    const manifest = JSON.parse(decodeUtf8(section(1), 'MYCS4 manifest'));
     if (manifest.version !== 4) throw new Error('MYCS4 manifest version is not 4');
     if (manifest.content_hash !== mycs4ContentHash(manifest)) {
         throw new Error('MYCS4 manifest content hash mismatch');
@@ -296,12 +411,13 @@ function parseMycs4(raw) {
         if (payloadStart > payloadEnd || payloadEnd > payloadBlob.length) {
             throw new Error('MYCS4 payload offsets are invalid');
         }
-        keys.push(keyBlob.subarray(keyStart, keyEnd).toString('utf8'));
+        keys.push(decodeUtf8(keyBlob.subarray(keyStart, keyEnd), 'MYCS4 key'));
         const payloadBytes = payloadBlob.subarray(payloadStart, payloadEnd);
-        payloads.push(payloadBytes.length ? JSON.parse(payloadBytes.toString('utf8')) : null);
-    }
-    if (new Set(keys).size !== keys.length) {
-        throw new Error('MYCS4 keys must be unique');
+        payloads.push(
+            payloadBytes.length
+                ? JSON.parse(decodeUtf8(payloadBytes, 'MYCS4 payload'))
+                : null
+        );
     }
     const codes = section(5);
     const codeNbytes = Number(manifest.code_nbytes);
@@ -310,6 +426,7 @@ function parseMycs4(raw) {
     }
     manifest.keys = keys;
     manifest.payloads = payloads;
+    validateManifest(manifest, codes.length);
     const payloadIndex = sections.has(256) ? section(256) : null;
     return { manifest, codes, sections, payloadIndex };
 }
@@ -331,9 +448,10 @@ function readMycs4Record(raw, index) {
     const keyEntry = sections.get(3);
     const payloadEntry = sections.get(4);
     const codeEntry = sections.get(5);
-    const key = raw
-        .subarray(keyEntry.offset + keyStart, keyEntry.offset + keyEnd)
-        .toString('utf8');
+    const key = decodeUtf8(
+        raw.subarray(keyEntry.offset + keyStart, keyEntry.offset + keyEnd),
+        'MYCS4 key'
+    );
     const payloadBytes = raw.subarray(
         payloadEntry.offset + payloadStart,
         payloadEntry.offset + payloadEnd
@@ -345,7 +463,9 @@ function readMycs4Record(raw, index) {
     );
     return {
         key,
-        payload: payloadBytes.length ? JSON.parse(payloadBytes.toString('utf8')) : null,
+        payload: payloadBytes.length
+            ? JSON.parse(decodeUtf8(payloadBytes, 'MYCS4 payload'))
+            : null,
         code
     };
 }
@@ -414,7 +534,62 @@ function writeAll(descriptor, buffer) {
     }
 }
 
+function validateDeltaKey(value, label = 'snapshot delta id') {
+    if (typeof value !== 'string' || value.length === 0) {
+        throw new Error(`${label} must be a non-empty string`);
+    }
+    const key = Buffer.from(value, 'utf8');
+    if (key.length > MAX_DELTA_KEY_BYTES) {
+        throw new Error('delta key is too long');
+    }
+    return key;
+}
+
 function appendDelta(file, items, durable) {
+    if (!Array.isArray(items)) {
+        throw new Error('appendDelta needs an array of records');
+    }
+    const encoded = items.map((item, index) => {
+        const op = item && item.op !== undefined ? item.op : 1;
+        if (op !== 1 && op !== 2) {
+            throw new Error(`unknown delta operation: ${op}`);
+        }
+        const key = validateDeltaKey(item.id, `delta record ${index + 1} id`);
+        let payload = Buffer.alloc(0);
+        let values = new Float32Array(0);
+        if (op === 1) {
+            const value = item.payload === undefined || item.payload === null
+                ? {}
+                : item.payload;
+            validatePayload(value, `delta payload for ${item.id}`);
+            const serialized = JSON.stringify(value);
+            if (serialized === undefined) {
+                throw new Error(`delta payload for ${item.id} is not JSON`);
+            }
+            payload = Buffer.from(serialized, 'utf8');
+            values = item.vector instanceof Float32Array
+                ? item.vector
+                : Float32Array.from(item.vector || []);
+            for (let position = 0; position < values.length; position += 1) {
+                if (!Number.isFinite(values[position])) {
+                    throw new Error(`delta vector contains a non-finite value at ${position}`);
+                }
+            }
+        }
+        const header = Buffer.alloc(11);
+        header.writeUInt8(op, 0);
+        header.writeUInt16LE(key.length, 1);
+        header.writeUInt32LE(payload.length, 3);
+        header.writeUInt32LE(values.length, 7);
+        const body = Buffer.alloc(values.length * 4);
+        for (let index = 0; index < values.length; index += 1) {
+            body.writeFloatLE(values[index], index * 4);
+        }
+        const record = Buffer.concat([header, key, payload, body]);
+        const checksum = Buffer.alloc(4);
+        checksum.writeUInt32LE(crc32(record), 0);
+        return Buffer.concat([record, checksum]);
+    });
     const created = !fs.existsSync(file);
     const size = created ? 0 : fs.statSync(file).size;
     if (size > 0) {
@@ -437,34 +612,8 @@ function appendDelta(file, items, durable) {
         if (size === 0) {
             writeAll(descriptor, DELTA_MAGIC);
         }
-        for (const item of items) {
-            const op = item.op || 1;
-            if (op !== 1 && op !== 2) {
-                throw new Error(`unknown delta operation: ${op}`);
-            }
-            const key = Buffer.from(item.id, 'utf8');
-            const payload = op === 2
-                ? Buffer.alloc(0)
-                : Buffer.from(JSON.stringify(item.payload || {}), 'utf8');
-            const vector = op === 2
-                ? new Float32Array(0)
-                : (item.vector instanceof Float32Array
-                    ? item.vector
-                    : Float32Array.from(item.vector));
-            const header = Buffer.alloc(11);
-            header.writeUInt8(op, 0);
-            header.writeUInt16LE(key.length, 1);
-            header.writeUInt32LE(payload.length, 3);
-            header.writeUInt32LE(vector.length, 7);
-            const body = Buffer.alloc(vector.length * 4);
-            for (let index = 0; index < vector.length; index += 1) {
-                body.writeFloatLE(vector[index], index * 4);
-            }
-            const record = Buffer.concat([header, key, payload, body]);
-            const checksum = Buffer.alloc(4);
-            checksum.writeUInt32LE(crc32(record), 0);
+        for (const record of encoded) {
             writeAll(descriptor, record);
-            writeAll(descriptor, checksum);
         }
         if (durable) fs.fsyncSync(descriptor);
     } finally {
@@ -495,6 +644,9 @@ function readDelta(file) {
         throw new Error('not a mycelium delta journal');
     }
     const records = [];
+    const counts = new Map();
+    let deletes = 0;
+    const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
     let offset = 6;
     while (offset < raw.length) {
         const recordStart = offset;
@@ -538,35 +690,52 @@ function readDelta(file) {
             }
         }
         offset += headerLength;
-        const id = raw.subarray(offset, offset + keyLength).toString('utf8');
+        const id = decodeUtf8(
+            raw.subarray(offset, offset + keyLength),
+            'delta key'
+        );
+        if (!id) {
+            throw new Error('delta record has an empty key');
+        }
         offset += keyLength;
         const payload = payloadLength
-            ? JSON.parse(raw.subarray(offset, offset + payloadLength).toString('utf8'))
+            ? JSON.parse(
+                decodeUtf8(
+                    raw.subarray(offset, offset + payloadLength),
+                    'delta payload'
+                )
+            )
             : null;
         offset += payloadLength;
         let vector = null;
         if (dim > 0) {
             vector = new Float32Array(dim);
             for (let index = 0; index < dim; index += 1) {
-                vector[index] = raw.readFloatLE(offset + index * 4);
+                const value = view.getFloat32(offset + index * 4, true);
+                if (!Number.isFinite(value)) {
+                    throw new Error(`delta vector contains a non-finite value at ${index}`);
+                }
+                vector[index] = value;
             }
         }
         offset = recordEnd + (version >= 2 ? 4 : 0);
         records.push({ op, id, vector, payload });
+        counts.set(id, (counts.get(id) || 0) + 1);
+        if (op === 2) deletes += 1;
     }
     records.version = version;
     records.bytes = raw.length;
-    records.deletes = records.filter((record) => record.op === 2).length;
-    const counts = new Map();
-    for (const record of records) {
-        counts.set(record.id, (counts.get(record.id) || 0) + 1);
+    records.deletes = deletes;
+    let duplicates = 0;
+    let duplicateRecords = 0;
+    for (const count of counts.values()) {
+        if (count > 1) {
+            duplicates += 1;
+            duplicateRecords += count - 1;
+        }
     }
-    const repeated = Array.from(counts.values()).filter((count) => count > 1);
-    records.duplicates = repeated.length;
-    records.duplicate_records = repeated.reduce(
-        (total, count) => total + count - 1,
-        0
-    );
+    records.duplicates = duplicates;
+    records.duplicate_records = duplicateRecords;
     return records;
 }
 
@@ -602,6 +771,46 @@ function encodeVector(vector, manifest) {
 function encodeE8BaseVector(vector, manifest) {
     validateVector(vector, manifest.dim);
     return Buffer.from(codecCore.encodeE8Base(e8BaseCodecFromManifest(manifest), vector));
+}
+
+function resolveDecoder(manifest) {
+    if (manifest.codec === 'packed-d4') {
+        return {
+            kind: 'packed-d4',
+            codec: d4CodecFromManifest(manifest),
+            decode: codecCore.decodeD4Into
+        };
+    }
+    if (manifest.codec === 'packed-e8') {
+        return {
+            kind: 'packed-e8',
+            codec: e8BaseCodecFromManifest(manifest),
+            decode: codecCore.decodeE8BaseInto
+        };
+    }
+    if (manifest.codec && manifest.codec !== 'packed-residual-e8') {
+        throw new Error(`unsupported mycelium codec: ${manifest.codec}`);
+    }
+    return {
+        kind: 'packed-residual-e8',
+        codec: e8CodecFromManifest(manifest),
+        decode: codecCore.decodeE8Into
+    };
+}
+
+function resolveEncoder(manifest) {
+    if (manifest.codec === 'packed-e8') {
+        return {
+            kind: 'packed-e8',
+            codec: e8BaseCodecFromManifest(manifest),
+            encode: codecCore.encodeE8Base
+        };
+    }
+    return {
+        kind: 'packed-residual-e8',
+        codec: e8CodecFromManifest(manifest),
+        encode: codecCore.encodeE8
+    };
 }
 
 const WRITABLE_CODECS = new Set(['packed-residual-e8', 'packed-e8']);
@@ -650,11 +859,15 @@ function decodeInto(code, out, offset, manifest) {
 
 class MyceliumSnapshot {
     constructor(buffer, manifest, codes, compressed = false, payloadIndex = null) {
+        validateManifest(manifest, codes.length);
         this.manifest = manifest;
         this.compressed = compressed;
         this.payload_index_bytes = payloadIndex;
         this.keys = [...manifest.keys];
         this.payloads = [...(manifest.payloads || [])];
+        if (this.payloads.length !== manifest.count) {
+            this.payloads = new Array(manifest.count).fill(null);
+        }
         this.dim = manifest.dim;
         this.lane_visibility = normalizeLaneVisibility(manifest.lane_visibility);
         manifest.lane_visibility = this.lane_visibility;
@@ -676,15 +889,25 @@ class MyceliumSnapshot {
         this.codes = Buffer.from(codes);
         this.manifest.keys = this.keys;
         this.manifest.payloads = this.payloads;
+        this._decoderCache = null;
+        this._encoderCache = null;
+        this._delta_counts = null;
+        this._delta_duplicates = 0;
+        this._delta_duplicate_records = 0;
         const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
         this.matrix = new Float32Array(this.count * this.dim);
-        for (let index = 0; index < this.count; index += 1) {
-            decodeInto(
-                codes.subarray(index * this.codeNbytes, (index + 1) * this.codeNbytes),
-                this.matrix,
-                index * this.dim,
-                manifest
-            );
+        if (this.count > 0) {
+            const decoder = this._decoder();
+            const stride = this.codeNbytes;
+            const dim = this.dim;
+            for (let index = 0; index < this.count; index += 1) {
+                decoder.decode(
+                    decoder.codec,
+                    codes.subarray(index * stride, (index + 1) * stride),
+                    this.matrix,
+                    index * dim
+                );
+            }
         }
         this.norms = new Float32Array(this.count);
         for (let index = 0; index < this.count; index += 1) {
@@ -709,6 +932,20 @@ class MyceliumSnapshot {
         );
     }
 
+    _decoder() {
+        if (this._decoderCache === null) {
+            this._decoderCache = resolveDecoder(this.manifest);
+        }
+        return this._decoderCache;
+    }
+
+    _encoder() {
+        if (this._encoderCache === null) {
+            this._encoderCache = resolveEncoder(this.manifest);
+        }
+        return this._encoderCache;
+    }
+
     static create(dim, records = []) {
         if (!Number.isInteger(dim) || dim < 8 || dim % 8 !== 0) {
             throw new Error(`dim must be a positive multiple of 8, got ${dim}`);
@@ -727,12 +964,22 @@ class MyceliumSnapshot {
                 if (!record || !record.vector || record.vector.length !== dim) {
                     throw new Error(`every record needs a ${dim}D vector`);
                 }
+                if (typeof record.key !== 'string' || record.key.length === 0) {
+                    throw new Error('every record needs a non-empty string key');
+                }
+                validatePayload(
+                    record.payload === undefined ? {} : record.payload,
+                    `payload for ${record.key}`
+                );
                 for (let index = 0; index < dim; index += 1) {
                     if (!Number.isFinite(record.vector[index])) {
                         throw new Error(`vector contains a non-finite value at ${index}`);
                     }
                     center[index] += record.vector[index];
                 }
+            }
+            if (new Set(records.map((record) => record.key)).size !== records.length) {
+                throw new Error('every record needs a unique key');
             }
             for (let index = 0; index < dim; index += 1) center[index] /= records.length;
             const maxAbs = new Float64Array(blocks);
@@ -774,16 +1021,27 @@ class MyceliumSnapshot {
             base_center: Array.from(center),
             base_scale: Array.from(scale)
         };
-        const codes = Buffer.alloc(records.length * codeNbytes);
-        records.forEach((record, index) => {
-            encodeVector(record.vector, manifest).copy(codes, index * codeNbytes);
-        });
+        const codes = Buffer.allocUnsafe(records.length * codeNbytes);
+        if (records.length > 0) {
+            const codec = e8CodecFromManifest(manifest);
+            for (let index = 0; index < records.length; index += 1) {
+                const encoded = codecCore.encodeE8(codec, records[index].vector);
+                codes.set(encoded, index * codeNbytes);
+            }
+        }
         return new MyceliumSnapshot(Buffer.alloc(0), manifest, codes);
     }
 
     static async load(file) {
         const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const raw = fs.readFileSync(file);
+        return MyceliumSnapshot._fromRaw(raw, file, start);
+    }
+
+    static _fromRaw(raw, file, start) {
+        if (start === undefined) {
+            start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        }
         if (raw.length >= MAGIC4.length && raw.subarray(0, MAGIC4.length).equals(MAGIC4)) {
             const parsed = parseMycs4(raw);
             const snapshot = new MyceliumSnapshot(
@@ -820,9 +1078,21 @@ class MyceliumSnapshot {
         }
         const manifestBytes = raw.subarray(offset, offset + manifestLength);
         offset += manifestLength;
-        const manifest = JSON.parse(
-            (compressed ? zlib.inflateSync(manifestBytes) : manifestBytes).toString('utf8')
-        );
+        let manifestText;
+        if (compressed) {
+            let inflated;
+            try {
+                inflated = zlib.inflateSync(manifestBytes, {
+                    maxOutputLength: MAX_MANIFEST_BYTES
+                });
+            } catch (error) {
+                throw new Error('mycelium portable manifest is not valid zlib or too large');
+            }
+            manifestText = decodeUtf8(inflated, 'mycelium portable manifest');
+        } else {
+            manifestText = decodeUtf8(manifestBytes, 'mycelium portable manifest');
+        }
+        const manifest = JSON.parse(manifestText);
         const codesLength = readUInt32(raw, offset);
         offset += 4;
         const codesEnd = offset + codesLength;
@@ -861,9 +1131,19 @@ class MyceliumSnapshot {
         snapshot.delta_duplicates = 0;
         snapshot.delta_duplicate_records = 0;
         snapshot.delta_version = null;
-        snapshot._captureBase();
+        snapshot._delta_counts = null;
+        snapshot._delta_duplicates = 0;
+        snapshot._delta_duplicate_records = 0;
         if (fs.existsSync(snapshot.delta_path)) {
+            snapshot._captureBase();
             const records = readDelta(snapshot.delta_path);
+            const counts = new Map();
+            for (const record of records) {
+                counts.set(record.id, (counts.get(record.id) || 0) + 1);
+            }
+            snapshot._delta_counts = counts;
+            snapshot._delta_duplicates = records.duplicates;
+            snapshot._delta_duplicate_records = records.duplicate_records;
             snapshot._applyDelta(records);
             snapshot.delta_records = records.length;
             snapshot.delta_deletes = records.deletes;
@@ -889,7 +1169,7 @@ class MyceliumSnapshot {
     _installState(state, order) {
         this.payload_index_bytes = null;
         const nextCount = order.length;
-        const nextCodes = Buffer.alloc(nextCount * this.codeNbytes);
+        const nextCodes = Buffer.allocUnsafe(nextCount * this.codeNbytes);
         const nextMatrix = new Float32Array(nextCount * this.dim);
         const nextNorms = new Float32Array(nextCount);
         const nextPayloads = [];
@@ -972,23 +1252,156 @@ class MyceliumSnapshot {
         this.dirty = false;
     }
 
-    _applyRecords(records) {
+    _applyPuts(records) {
         requireWritableCodec(this.codec);
-        const state = new Map();
-        const order = [];
+        const encoder = this._encoder();
+        const decoder = this._decoder();
+        const dim = this.dim;
+        const codeNbytes = this.codeNbytes;
+        const existing = new Map();
         for (let index = 0; index < this.count; index += 1) {
-            const codeStart = index * this.codeNbytes;
-            const vectorStart = index * this.dim;
-            state.set(this.keys[index], {
-                code: this.codes.subarray(codeStart, codeStart + this.codeNbytes),
-                vector: this.matrix.subarray(vectorStart, vectorStart + this.dim),
-                norm: this.norms[index],
-                payload: this.payloads[index] || {}
-            });
-            order.push(this.keys[index]);
+            existing.set(this.keys[index], index);
         }
-        this._replay(state, order, records);
-        this._installState(state, order);
+        let extra = 0;
+        const targets = new Array(records.length);
+        for (let index = 0; index < records.length; index += 1) {
+            const id = records[index].id;
+            let target = existing.get(id);
+            if (target === undefined) {
+                target = this.count + extra;
+                existing.set(id, target);
+                extra += 1;
+            }
+            targets[index] = target;
+        }
+        const nextCount = this.count + extra;
+        let nextCodes = this.codes;
+        let nextMatrix = this.matrix;
+        let nextNorms = this.norms;
+        if (extra > 0) {
+            nextCodes = Buffer.allocUnsafe(nextCount * codeNbytes);
+            this.codes.copy(nextCodes);
+            nextMatrix = new Float32Array(nextCount * dim);
+            nextMatrix.set(this.matrix);
+            nextNorms = new Float32Array(nextCount);
+            nextNorms.set(this.norms);
+        }
+        for (let index = 0; index < records.length; index += 1) {
+            const record = records[index];
+            const target = targets[index];
+            const code = encoder.encode(encoder.codec, record.vector);
+            nextCodes.set(code, target * codeNbytes);
+            decoder.decode(decoder.codec, code, nextMatrix, target * dim);
+            let norm = 0;
+            const base = target * dim;
+            for (let coord = 0; coord < dim; coord += 1) {
+                const value = nextMatrix[base + coord];
+                norm += value * value;
+            }
+            nextNorms[target] = Math.sqrt(norm);
+            const payload = record.payload;
+            if (target >= this.keys.length) {
+                this.keys.push(record.id);
+                this.payloads.push(payload);
+                this.records.push({
+                    id: record.id,
+                    text: payload.text || '',
+                    metadata: payload.metadata || {}
+                });
+            } else {
+                this.payloads[target] = payload;
+                this.records[target] = {
+                    id: record.id,
+                    text: payload.text || '',
+                    metadata: payload.metadata || {}
+                };
+            }
+        }
+        this.codes = nextCodes;
+        this.matrix = nextMatrix;
+        this.norms = nextNorms;
+        this.count = nextCount;
+        this.manifest.count = nextCount;
+        this.manifest.keys = this.keys;
+        this.manifest.payloads = this.payloads;
+        this.dirty = true;
+    }
+
+    _applyDeletes(ids) {
+        const wanted = new Set(ids);
+        const keep = [];
+        const removed = [];
+        for (let index = 0; index < this.count; index += 1) {
+            if (wanted.has(this.keys[index])) {
+                removed.push({ id: this.keys[index], index });
+            } else {
+                keep.push(index);
+            }
+        }
+        if (removed.length === 0) return removed;
+        const nextCount = keep.length;
+        const nextCodes = Buffer.allocUnsafe(nextCount * this.codeNbytes);
+        const nextMatrix = new Float32Array(nextCount * this.dim);
+        const nextNorms = new Float32Array(nextCount);
+        const nextKeys = [];
+        const nextPayloads = [];
+        const nextRecords = [];
+        for (let nextIndex = 0; nextIndex < nextCount; nextIndex += 1) {
+            const oldIndex = keep[nextIndex];
+            const codeStart = oldIndex * this.codeNbytes;
+            this.codes.copy(
+                nextCodes,
+                nextIndex * this.codeNbytes,
+                codeStart,
+                codeStart + this.codeNbytes
+            );
+            nextMatrix.set(
+                this.matrix.subarray(oldIndex * this.dim, (oldIndex + 1) * this.dim),
+                nextIndex * this.dim
+            );
+            nextNorms[nextIndex] = this.norms[oldIndex];
+            nextKeys.push(this.keys[oldIndex]);
+            nextPayloads.push(this.payloads[oldIndex]);
+            nextRecords.push(this.records[oldIndex]);
+        }
+        this.codes = nextCodes;
+        this.matrix = nextMatrix;
+        this.norms = nextNorms;
+        this.keys = nextKeys;
+        this.payloads = nextPayloads;
+        this.records = nextRecords;
+        this.count = nextCount;
+        this.manifest.count = nextCount;
+        this.manifest.keys = this.keys;
+        this.manifest.payloads = this.payloads;
+        this.dirty = true;
+        return removed;
+    }
+
+    _recordDelta(records, deletes) {
+        let counts = this._delta_counts;
+        if (counts === null) counts = this._delta_counts = new Map();
+        let duplicates = this._delta_duplicates || 0;
+        let duplicateRecords = this._delta_duplicate_records || 0;
+        for (const record of records) {
+            const previous = counts.get(record.id) || 0;
+            if (previous === 1) duplicates += 1;
+            if (previous >= 1) duplicateRecords += 1;
+            counts.set(record.id, previous + 1);
+        }
+        this._delta_duplicates = duplicates;
+        this._delta_duplicate_records = duplicateRecords;
+        this.delta_records = (this.delta_records || 0) + records.length;
+        this.delta_deletes = (this.delta_deletes || 0) + deletes;
+        this.delta_duplicates = duplicates;
+        this.delta_duplicate_records = duplicateRecords;
+    }
+
+    payloadAt(index) {
+        const payload = this.payloads[index];
+        if (payload) return payload;
+        const record = this.records[index] || {};
+        return { text: record.text || '', metadata: record.metadata || {} };
     }
 
     record(index) {
@@ -1005,6 +1418,10 @@ class MyceliumSnapshot {
         }
         requireWritableCodec(this.codec);
         if (items.length === 0) return [];
+        const encoder = this._encoder();
+        const decoder = this._decoder();
+        const dim = this.dim;
+        const codeNbytes = this.codeNbytes;
         const prepared = items.map((item) => {
             const id = item.id;
             if (typeof id !== 'string' || !id) {
@@ -1013,21 +1430,24 @@ class MyceliumSnapshot {
             const values = item.vector instanceof Float32Array
                 ? item.vector
                 : Float32Array.from(item.vector);
+            validateVector(values, dim);
+            const payload = item.payload || {
+                text: item.text || '',
+                metadata: item.metadata || {}
+            };
+            validatePayload(payload, `payload for ${id}`);
             return {
                 id,
-                code: encodeForManifest(values, this.manifest),
-                payload: item.payload || {
-                    text: item.text || '',
-                    metadata: item.metadata || {}
-                }
+                code: encoder.encode(encoder.codec, values),
+                payload
             };
         });
 
         const startIndex = this.count;
         const count = prepared.length;
-        const nextCodes = Buffer.alloc(this.codes.length + count * this.codeNbytes);
+        const nextCodes = Buffer.allocUnsafe(this.codes.length + count * codeNbytes);
         this.codes.copy(nextCodes);
-        const nextMatrix = new Float32Array((this.count + count) * this.dim);
+        const nextMatrix = new Float32Array((this.count + count) * dim);
         nextMatrix.set(this.matrix);
         const nextNorms = new Float32Array(this.count + count);
         nextNorms.set(this.norms);
@@ -1035,11 +1455,11 @@ class MyceliumSnapshot {
         for (let offset = 0; offset < count; offset += 1) {
             const index = startIndex + offset;
             const { id, code, payload } = prepared[offset];
-            code.copy(nextCodes, this.codes.length + offset * this.codeNbytes);
-            decodeInto(code, nextMatrix, index * this.dim, this.manifest);
+            nextCodes.set(code, this.codes.length + offset * codeNbytes);
+            decoder.decode(decoder.codec, code, nextMatrix, index * dim);
             let norm = 0;
-            const base = index * this.dim;
-            for (let coord = 0; coord < this.dim; coord += 1) {
+            const base = index * dim;
+            for (let coord = 0; coord < dim; coord += 1) {
                 const value = nextMatrix[base + coord];
                 norm += value * value;
             }
@@ -1064,7 +1484,7 @@ class MyceliumSnapshot {
         return prepared.map((item, offset) => ({
             id: item.id,
             index: startIndex + offset,
-            code_nbytes: item.code.length
+            code_nbytes: codeNbytes
         }));
     }
 
@@ -1072,6 +1492,7 @@ class MyceliumSnapshot {
         if (!Number.isInteger(index) || index < 0 || index >= this.count) {
             throw new Error(`payload index out of range: ${index}`);
         }
+        validatePayload(payload, `payload for ${this.keys[index]}`);
         this.payloads[index] = payload;
         const value = payload || {};
         this.records[index] = {
@@ -1104,7 +1525,7 @@ class MyceliumSnapshot {
         if (removed.length === 0) return [];
 
         const nextCount = keep.length;
-        const nextCodes = Buffer.alloc(nextCount * this.codeNbytes);
+        const nextCodes = Buffer.allocUnsafe(nextCount * this.codeNbytes);
         const nextMatrix = new Float32Array(nextCount * this.dim);
         const nextNorms = new Float32Array(nextCount);
         const nextKeys = [];
@@ -1157,29 +1578,41 @@ class MyceliumSnapshot {
             if (typeof item.id !== 'string' || !item.id) {
                 throw new Error('snapshot.append needs a string id for every item');
             }
+            const vector = item.vector instanceof Float32Array
+                ? item.vector
+                : Float32Array.from(item.vector || []);
+            if (vector.length !== this.dim) {
+                throw new Error(
+                    `snapshot.append needs a ${this.dim}D vector, got ${vector.length}D`
+                );
+            }
+            for (let index = 0; index < vector.length; index += 1) {
+                if (!Number.isFinite(vector[index])) {
+                    throw new Error(
+                        `snapshot.append vector contains a non-finite value at ${index}`
+                    );
+                }
+            }
+            const payload = item.payload || {
+                text: item.text || '',
+                metadata: item.metadata || {}
+            };
+            validatePayload(payload, `payload for ${item.id}`);
+            validateDeltaKey(item.id, 'snapshot.append id');
             return {
                 op: 1,
                 id: item.id,
-                vector: item.vector instanceof Float32Array
-                    ? item.vector
-                    : Float32Array.from(item.vector),
-                payload: item.payload || {
-                    text: item.text || '',
-                    metadata: item.metadata || {}
-                }
+                vector,
+                payload
             };
         });
         const deltaPath = `${file}.delta`;
         appendDelta(deltaPath, normalized, options.fsync !== false);
-        this._applyRecords(normalized);
-        const records = readDelta(deltaPath);
+        this._applyPuts(normalized);
+        const deltaBytes = fs.statSync(deltaPath).size;
         this.delta_path = deltaPath;
-        this.delta_records = records.length;
-        this.delta_deletes = records.deletes;
-        this.delta_duplicates = records.duplicates;
-        this.delta_duplicate_records = records.duplicate_records;
-        this.delta_version = records.version;
-        const deltaBytes = records.bytes;
+        this._recordDelta(normalized, 0);
+        this.delta_version = 3;
         const result = {
             path: file,
             delta_path: deltaPath,
@@ -1212,21 +1645,18 @@ class MyceliumSnapshot {
             if (typeof id !== 'string' || !id) {
                 throw new Error('snapshot.deleteBulk needs a string id for every item');
             }
+            validateDeltaKey(id, 'snapshot.deleteBulk id');
             return { op: 2, id };
         });
         const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const beforeCount = this.count;
         const deltaPath = `${file}.delta`;
         appendDelta(deltaPath, normalized, options.fsync !== false);
-        this._applyRecords(normalized);
-        const records = readDelta(deltaPath);
+        this._applyDeletes(ids);
+        const deltaBytes = fs.statSync(deltaPath).size;
         this.delta_path = deltaPath;
-        this.delta_records = records.length;
-        this.delta_deletes = records.deletes;
-        this.delta_duplicates = records.duplicates;
-        this.delta_duplicate_records = records.duplicate_records;
-        this.delta_version = records.version;
-        const deltaBytes = records.bytes;
+        this._recordDelta(normalized, normalized.length);
+        this.delta_version = 3;
         const result = {
             path: file,
             delta_path: deltaPath,
@@ -1273,6 +1703,18 @@ class MyceliumSnapshot {
     save(file, options = {}) {
         if (!file) throw new Error('snapshot.save needs a file path');
         requireWritableCodec(this.codec);
+        if (this.keys.some((key) => typeof key !== 'string')) {
+            throw new Error('snapshot.save needs string keys');
+        }
+        if (new Set(this.keys).size !== this.keys.length) {
+            throw new Error('snapshot.save needs unique keys');
+        }
+        if (this.payloads.length !== this.count) {
+            throw new Error('snapshot.save payloads do not match count');
+        }
+        this.payloads.forEach((payload, index) =>
+            validatePayload(payload, `payload for ${this.keys[index]}`)
+        );
         const durable = options.fsync !== false;
         const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const manifest = {
@@ -1311,7 +1753,12 @@ class MyceliumSnapshot {
         this.delta_duplicates = 0;
         this.delta_duplicate_records = 0;
         this.delta_version = null;
+        this._delta_counts = new Map();
+        this._delta_duplicates = 0;
+        this._delta_duplicate_records = 0;
         this.manifest = manifest;
+        this._decoderCache = null;
+        this._encoderCache = null;
         this.compressed = true;
         this.dirty = false;
         this._captureBase();
@@ -1334,7 +1781,9 @@ class MyceliumSnapshot {
     }
 
     search(vector, topK = 5, indices = null) {
-        const limit = Math.max(0, Math.min(Math.floor(Number(topK) || 5), this.count));
+        const requested = topK === undefined || topK === null ? 5 : Number(topK);
+        const fallback = Number.isFinite(requested) ? requested : 5;
+        const limit = Math.max(0, Math.min(Math.floor(fallback), this.count));
         if (limit === 0) return [];
         const rows = indices === null ? null : Array.from(indices);
         if (rows !== null && rows.length === 0) return [];
@@ -1344,6 +1793,11 @@ class MyceliumSnapshot {
             );
         }
         const query = vector instanceof Float32Array ? vector : Float32Array.from(vector);
+        for (let coord = 0; coord < this.dim; coord += 1) {
+            if (!Number.isFinite(query[coord])) {
+                throw new Error('query components must be finite numbers');
+            }
+        }
         let queryNorm = 0;
         for (let coord = 0; coord < this.dim; coord += 1) {
             queryNorm += query[coord] * query[coord];
@@ -1351,36 +1805,41 @@ class MyceliumSnapshot {
         queryNorm = Math.sqrt(queryNorm);
 
         const best = [];
-        const rowCount = rows === null ? this.count : rows.length;
+        const dim = this.dim;
+        const matrix = this.matrix;
+        const records = this.records;
+        const norms = this.norms;
+        const total = this.count;
+        const rowCount = rows === null ? total : rows.length;
         for (let position = 0; position < rowCount; position += 1) {
             const index = rows === null ? position : rows[position];
-            if (!Number.isInteger(index) || index < 0 || index >= this.count) {
+            if (!Number.isInteger(index) || index < 0 || index >= total) {
                 throw new Error(`search row is out of range: ${index}`);
             }
-            const base = index * this.dim;
+            const base = index * dim;
             let distance = 0;
-            for (let coord = 0; coord < this.dim; coord += 1) {
-                const diff = query[coord] - this.matrix[base + coord];
+            for (let coord = 0; coord < dim; coord += 1) {
+                const diff = query[coord] - matrix[base + coord];
                 distance += diff * diff;
             }
             if (best.length < limit || distance < best[best.length - 1].distance) {
-                let position = best.length;
-                while (position > 0 && best[position - 1].distance > distance) {
-                    position -= 1;
+                let at = best.length;
+                while (at > 0 && best[at - 1].distance > distance) {
+                    at -= 1;
                 }
-                best.splice(position, 0, { index, distance });
+                best.splice(at, 0, { index, distance });
                 if (best.length > limit) best.pop();
             }
         }
 
         return best.map(({ index, distance }) => {
-            const base = index * this.dim;
+            const base = index * dim;
             let dot = 0;
-            for (let coord = 0; coord < this.dim; coord += 1) {
-                dot += query[coord] * this.matrix[base + coord];
+            for (let coord = 0; coord < dim; coord += 1) {
+                dot += query[coord] * matrix[base + coord];
             }
-            const denominator = queryNorm * this.norms[index];
-            const record = this.records[index];
+            const denominator = queryNorm * norms[index];
+            const record = records[index];
             return {
                 id: record.id,
                 text: record.text,
@@ -1421,6 +1880,11 @@ module.exports = {
     LANE_VISIBILITIES,
     normalizeLaneVisibility,
     readDelta,
+    decodeUtf8,
+    validatePayload,
+    validateManifest,
+    compareKeys,
+    resolveDecoder,
     nearestE8,
     roundEven,
     readBits,

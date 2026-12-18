@@ -82,6 +82,39 @@ def test_keep_extra_dry_run_and_dim_mismatch(tmp_path):
         other.close()
 
 
+def test_compare_streams_scan_pages(tmp_path, monkeypatch):
+    import mycelium.replication as replication
+
+    monkeypatch.setattr(replication, "_REPLICATION_PAGE", 2)
+    source = open_db(tmp_path / "source.npz")
+    target = open_db(tmp_path / "target.npz")
+    try:
+        source.put("a", [1, 0, 0, 0], {"v": 1})
+        for key in ("b", "c", "d", "e"):
+            target.put(key, [0, 0, 0, 1], {"v": 0})
+        after_values = []
+        real_scan = target.scan
+
+        def recording_scan(*args, **kwargs):
+            after_values.append(kwargs.get("after"))
+            return real_scan(*args, **kwargs)
+
+        target.scan = recording_scan
+        diff = compare(source, target)
+        assert diff.to_dict() == {
+            "to_write": 1,
+            "to_delete": 4,
+            "same": 0,
+            "source_count": 1,
+            "target_count": 4,
+        }
+        assert diff.to_delete == ("b", "c", "d", "e")
+        assert after_values == [None, "c"]
+    finally:
+        source.close()
+        target.close()
+
+
 def test_replication_cli(tmp_path):
     from tests.test_cli import run_json
 

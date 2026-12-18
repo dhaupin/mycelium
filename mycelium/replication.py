@@ -20,6 +20,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
+import numpy as np
+
 from .http_util import open_url
 
 
@@ -79,27 +81,44 @@ def compare(source, target) -> ReplicationDiff:
     target_space = getattr(target, "space", None)
     if source_space and target_space and source_space != target_space:
         raise ValueError(f"space mismatch: {source_space} vs {target_space}")
-    source_records = _records(source)
-    target_keys = set(target.keys())
+    source_records = _iter_records(source)
+    target_records = _iter_records(target)
+    source_item = next(source_records, None)
+    target_item = next(target_records, None)
     to_write = []
+    to_delete = []
     same = 0
-    for key in sorted(source_records):
-        vector, payload = source_records[key]
-        if key not in target_keys:
+    source_count = 0
+    target_count = 0
+    while source_item is not None or target_item is not None:
+        if target_item is None or (
+            source_item is not None and source_item[0] < target_item[0]
+        ):
+            key, vector, payload = source_item
             to_write.append((key, vector, payload))
-            continue
-        target_vector, target_payload = target.get(key)
-        if _vector_equal(vector, target_vector) and payload == target_payload:
-            same += 1
+            source_count += 1
+            source_item = next(source_records, None)
+        elif source_item is None or target_item[0] < source_item[0]:
+            to_delete.append(target_item[0])
+            target_count += 1
+            target_item = next(target_records, None)
         else:
-            to_write.append((key, vector, payload))
-    to_delete = tuple(sorted(target_keys - set(source_records)))
+            key, vector, payload = source_item
+            target_vector, target_payload = target_item[1:]
+            source_count += 1
+            target_count += 1
+            if _vector_equal(vector, target_vector) and payload == target_payload:
+                same += 1
+            else:
+                to_write.append((key, vector, payload))
+            source_item = next(source_records, None)
+            target_item = next(target_records, None)
     return ReplicationDiff(
         to_write=tuple(to_write),
-        to_delete=to_delete,
+        to_delete=tuple(to_delete),
         same=same,
-        source_count=len(source_records),
-        target_count=len(target_keys),
+        source_count=source_count,
+        target_count=target_count,
     )
 
 
@@ -163,7 +182,7 @@ def replicate(
         {
             "op": "put",
             "key": key,
-            "vector": [float(value) for value in vector],
+            "vector": _vector_values(vector),
             "payload": payload,
         }
         for key, vector, payload in diff.to_write
@@ -356,13 +375,12 @@ class HttpReplicationTarget:
     def readonly(self) -> bool:
         return bool(self.health().get("readonly"))
 
-    def records(self) -> dict:
-        if self._records is not None:
-            return self._records
-        records = {}
+    def iter_records(self):
+        """Yield ``(key, vector, payload)`` pages in ascending key order."""
         after = None
         seen_cursors: set[str] = set()
         collection = quote(self.collection, safe="")
+        yielded = 0
         while True:
             path = (
                 f"/v1/collections/{collection}/records"
@@ -376,11 +394,12 @@ class HttpReplicationTarget:
             items = body.get("records", [])
             if not isinstance(items, list):
                 raise ReplicationError("HTTP target returned a non-list records page")
-            before = len(records)
+            before = yielded
             for item in items:
                 if not isinstance(item, dict) or not isinstance(item.get("key"), str):
                     raise ReplicationError("HTTP target returned a record without a key")
-                records[item["key"]] = (item.get("vector"), item.get("payload"))
+                yielded += 1
+                yield item["key"], item.get("vector"), item.get("payload")
             has_more = body.get("has_more", False)
             if not isinstance(has_more, bool):
                 raise ReplicationError("HTTP target returned a non-boolean has_more")
@@ -395,14 +414,21 @@ class HttpReplicationTarget:
                 raise ReplicationError(
                     "HTTP target returned a repeated pagination cursor"
                 )
-            if len(records) == before:
+            if yielded == before:
                 raise ReplicationError(
                     "HTTP target reported has_more without returning new records"
                 )
             seen_cursors.add(next_after)
             after = next_after
-        self._records = records
-        return records
+
+    def records(self) -> dict:
+        if self._records is not None:
+            return self._records
+        self._records = {
+            key: (vector, payload)
+            for key, vector, payload in self.iter_records()
+        }
+        return self._records
 
     def keys(self):
         return list(self.records())
@@ -442,12 +468,54 @@ def _target_stats(target):
         return None
 
 
-def _records(db) -> dict:
-    page = db.scan(limit=max(1, len(db)), include_vectors=True)
-    return {
-        item.key: (item.vector, item.payload)
-        for item in page.items
-    }
+_REPLICATION_PAGE = 1000
+
+
+def _iter_records(db):
+    """Yield ``(key, vector, payload)`` in key order, one page at a time."""
+    iter_records = getattr(db, "iter_records", None)
+    if callable(iter_records):
+        yield from iter_records()
+        return
+    scan = getattr(db, "scan", None)
+    if callable(scan):
+        try:
+            page = scan(limit=_REPLICATION_PAGE, include_vectors=True)
+        except TypeError:
+            page = scan(limit=max(1, len(db)), include_vectors=True)
+            for item in page.items:
+                yield item.key, item.vector, item.payload
+            return
+        for item in page.items:
+            yield item.key, item.vector, item.payload
+        while getattr(page, "has_more", False):
+            next_after = getattr(page, "next_after", None)
+            if next_after is None:
+                break
+            page = scan(
+                limit=_REPLICATION_PAGE,
+                after=next_after,
+                include_vectors=True,
+            )
+            for item in page.items:
+                yield item.key, item.vector, item.payload
+        return
+    records = getattr(db, "records", None)
+    if callable(records):
+        items = records()
+        for key in sorted(items):
+            vector, payload = items[key]
+            yield key, vector, payload
+        return
+    for key in sorted(db.keys()):
+        vector, payload = db.get(key)
+        yield key, vector, payload
+
+
+def _vector_values(vector) -> list:
+    if isinstance(vector, np.ndarray):
+        return vector.tolist()
+    return [float(value) for value in vector]
 
 
 def _vector_equal(left, right) -> bool:
@@ -455,4 +523,11 @@ def _vector_equal(left, right) -> bool:
         return left is None and right is None
     if len(left) != len(right):
         return False
-    return all(float(a) == float(b) for a, b in zip(left, right))
+    try:
+        return bool(
+            np.array_equal(
+                np.asarray(left, dtype=float), np.asarray(right, dtype=float)
+            )
+        )
+    except (TypeError, ValueError):
+        return all(float(a) == float(b) for a, b in zip(left, right))

@@ -209,25 +209,50 @@ def _read_canonical(data: bytes, offset: int) -> tuple[Canonical, int]:
     raise ValueError(f"unknown payload index value kind: {kind}")
 
 
+class _MaxKey:
+    __slots__ = ()
+
+    def __lt__(self, other):
+        return False
+
+    def __gt__(self, other):
+        return True
+
+
+_MAX_KEY = _MaxKey()
+
+
 class PayloadIndex:
     """Field -> canonical value -> keys, plus field-existence sets."""
 
     def __init__(self, keys, payloads):
-        self._keys = set(keys)
-        self._values: dict[str, dict[Canonical, set[str]]] = {}
-        self._exists: dict[str, set[str]] = {}
-        self._ordered: dict[str, dict[str, list[tuple[Any, str]]]] = {}
+        key_set = set(keys)
+        values: dict[str, dict[Canonical, set[str]]] = {}
+        exists: dict[str, set[str]] = {}
+        ordered: dict[str, dict[str, list[tuple[Any, str]]]] = {}
+        canonical_value = canonical
         for key, payload in zip(keys, payloads):
             if not isinstance(payload, Mapping):
                 continue
             for field, value in payload.items():
                 if not isinstance(field, str):
                     continue
-                self._exists.setdefault(field, set()).add(key)
-                self._values.setdefault(field, {}).setdefault(
-                    canonical(value), set()
-                ).add(key)
-                if isinstance(value, bool) or value is None:
+                field_exists = exists.get(field)
+                if field_exists is None:
+                    field_exists = set()
+                    exists[field] = field_exists
+                field_exists.add(key)
+                field_values = values.get(field)
+                if field_values is None:
+                    field_values = {}
+                    values[field] = field_values
+                encoded = canonical_value(value)
+                posting = field_values.get(encoded)
+                if posting is None:
+                    posting = set()
+                    field_values[encoded] = posting
+                posting.add(key)
+                if value is None or isinstance(value, bool):
                     continue
                 if isinstance(value, (int, float)):
                     if isinstance(value, float) and math.isnan(value):
@@ -237,12 +262,22 @@ class PayloadIndex:
                     kind = "string"
                 else:
                     continue
-                self._ordered.setdefault(field, {}).setdefault(kind, []).append(
-                    (value, key)
-                )
-        for kinds in self._ordered.values():
+                field_ordered = ordered.get(field)
+                if field_ordered is None:
+                    field_ordered = {}
+                    ordered[field] = field_ordered
+                entries = field_ordered.get(kind)
+                if entries is None:
+                    entries = []
+                    field_ordered[kind] = entries
+                entries.append((value, key))
+        self._keys = key_set
+        self._values = values
+        self._exists = exists
+        self._ordered = ordered
+        for kinds in ordered.values():
             for entries in kinds.values():
-                entries.sort(key=lambda entry: (entry[0], entry[1]))
+                entries.sort()
 
     def to_state(self) -> dict:
         """Return a JSON-compatible posting state for snapshot persistence."""
@@ -319,7 +354,7 @@ class PayloadIndex:
                 )
         for kinds in self._ordered.values():
             for entries in kinds.values():
-                entries.sort(key=lambda entry: (entry[0], entry[1]))
+                entries.sort()
 
     def to_binary(self, keys, payload_sha256: str) -> bytes:
         """Encode postings with key indexes and canonical values."""
@@ -533,15 +568,14 @@ class PayloadIndex:
             return None
         kind = "number" if isinstance(operand, (int, float)) else "string"
         entries = self._ordered.get(field, {}).get(kind, [])
-        values = [value for value, _ in entries]
         if operator == "$gt":
-            start, end = bisect_right(values, operand), len(values)
+            start, end = bisect_right(entries, (operand, _MAX_KEY)), len(entries)
         elif operator == "$gte":
-            start, end = bisect_left(values, operand), len(values)
+            start, end = bisect_left(entries, (operand,)), len(entries)
         elif operator == "$lt":
-            start, end = 0, bisect_left(values, operand)
+            start, end = 0, bisect_left(entries, (operand,))
         elif operator == "$lte":
-            start, end = 0, bisect_right(values, operand)
+            start, end = 0, bisect_right(entries, (operand, _MAX_KEY))
         else:
             return None
         return {key for _, key in entries[start:end]}
@@ -559,6 +593,22 @@ class PayloadIndex:
         }
 
 
+def _intersect(checks: list[set[str]]) -> set[str]:
+    if not checks:
+        return set()
+    checks.sort(key=len)
+    result = checks[0]
+    for other in checks[1:]:
+        result.intersection_update(other)
+        if not result:
+            break
+    return result
+
+
+def _posting(index: PayloadIndex, field: str, value: Any):
+    return index._values.get(field, {}).get(canonical(value))
+
+
 def _field_candidates(index: PayloadIndex, field: str, expected: Any):
     if isinstance(expected, Mapping):
         operators = [
@@ -570,36 +620,41 @@ def _field_candidates(index: PayloadIndex, field: str, expected: Any):
             checks = []
             for operator, operand in expected.items():
                 if operator == "$eq":
-                    checks.append(index.lookup(field, operand))
+                    posting = _posting(index, field, operand)
+                    checks.append(set(posting) if posting else set())
                 elif operator == "$in":
                     if not isinstance(operand, (list, tuple)):
                         return None
-                    checks.append(
-                        set().union(
-                            *(index.lookup(field, item) for item in operand)
-                        )
-                        if operand
-                        else set()
-                    )
+                    union: set[str] = set()
+                    for item in operand:
+                        posting = _posting(index, field, item)
+                        if posting:
+                            union.update(posting)
+                    checks.append(union)
                 elif operator == "$exists":
                     if not isinstance(operand, bool):
                         return None
-                    checks.append(
-                        index.exists(field)
-                        if operand
-                        else index.all_keys - index.exists(field)
-                    )
+                    if operand:
+                        checks.append(set(index._exists.get(field, ())))
+                    else:
+                        checks.append(
+                            index._keys - index._exists.get(field, set())
+                        )
                 elif operator == "$ne":
-                    checks.append(index.exists(field) - index.lookup(field, operand))
+                    candidates = set(index._exists.get(field, ()))
+                    posting = _posting(index, field, operand)
+                    if posting:
+                        candidates.difference_update(posting)
+                    checks.append(candidates)
                 elif operator == "$nin":
                     if not isinstance(operand, (list, tuple)):
                         return None
-                    excluded = (
-                        set().union(*(index.lookup(field, item) for item in operand))
-                        if operand
-                        else set()
-                    )
-                    checks.append(index.exists(field) - excluded)
+                    candidates = set(index._exists.get(field, ()))
+                    for item in operand:
+                        posting = _posting(index, field, item)
+                        if posting:
+                            candidates.difference_update(posting)
+                    checks.append(candidates)
                 elif operator in {"$gt", "$gte", "$lt", "$lte"}:
                     candidates = index.ordered(field, operator, operand)
                     if candidates is None:
@@ -607,8 +662,9 @@ def _field_candidates(index: PayloadIndex, field: str, expected: Any):
                     checks.append(candidates)
                 else:
                     return None
-            return set.intersection(*checks) if checks else None
-    return index.lookup(field, expected)
+            return _intersect(checks) if checks else None
+    posting = _posting(index, field, expected)
+    return set(posting) if posting else set()
 
 
 def _node_candidates(index: PayloadIndex, where: Mapping):
@@ -617,22 +673,20 @@ def _node_candidates(index: PayloadIndex, where: Mapping):
         if key == "$and":
             if not isinstance(value, list):
                 return None
-            candidates = index.all_keys
-            restricted = False
+            and_checks = []
             for child in value:
                 if not isinstance(child, Mapping):
                     return None
                 child_candidates = _node_candidates(index, child)
                 if child_candidates is not None:
-                    candidates &= child_candidates
-                    restricted = True
-            if not restricted:
+                    and_checks.append(child_candidates)
+            if not and_checks:
                 return None
-            checks.append(candidates)
+            checks.append(_intersect(and_checks))
         elif key == "$or":
             if not isinstance(value, list):
                 return None
-            union = set()
+            union: set[str] = set()
             for child in value:
                 if not isinstance(child, Mapping):
                     return None
@@ -647,7 +701,7 @@ def _node_candidates(index: PayloadIndex, where: Mapping):
                 checks.append(candidates)
         else:
             return None
-    return set.intersection(*checks) if checks else None
+    return _intersect(checks) if checks else None
 
 
 def _field_plannable(expected: Any) -> bool:

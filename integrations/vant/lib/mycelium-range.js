@@ -9,11 +9,14 @@
 const {
     MAGIC4,
     crc32,
-    decodeInto,
     mycs4ContentHash,
     normalizeCodecId,
-    validateCodecDescriptor
+    validateCodecDescriptor,
+    compareKeys,
+    resolveDecoder
 } = require('./mycelium-snapshot');
+
+const TEXT_DECODER = new TextDecoder();
 
 const HEADER_SIZE = 64;
 const ENTRY_SIZE = 32;
@@ -313,6 +316,7 @@ class RemoteMycs4 {
         this.dim = 0;
         this.codeNbytes = 0;
         this._codes = null;
+        this._decoder = null;
     }
 
     static async open(url, options = {}) {
@@ -333,7 +337,7 @@ class RemoteMycs4 {
         );
         this.sections = parseDirectory(directory, this.header);
         const manifestBytes = await this._section(1);
-        this.manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
+        this.manifest = JSON.parse(TEXT_DECODER.decode(manifestBytes));
         if (this.manifest.version !== 4) throw new Error('MYCS4 manifest version is not 4');
         if (this.manifest.content_hash !== mycs4ContentHash(this.manifest)) {
             throw new Error('MYCS4 manifest content hash mismatch');
@@ -392,7 +396,7 @@ class RemoteMycs4 {
         ) {
             throw new Error('MYCS4 record offsets are outside the blobs');
         }
-        const key = new TextDecoder().decode(
+        const key = TEXT_DECODER.decode(
             await this.source.read(keyEntry.offset + keyStart, keyEnd - keyStart)
         );
         const payloadBytes = await this.source.read(
@@ -402,7 +406,7 @@ class RemoteMycs4 {
         return {
             key,
             payload: payloadBytes.length
-                ? JSON.parse(new TextDecoder().decode(payloadBytes))
+                ? JSON.parse(TEXT_DECODER.decode(payloadBytes))
                 : null
         };
     }
@@ -438,14 +442,24 @@ class RemoteMycs4 {
             if (!Number.isFinite(value)) throw new Error('vector contains a non-finite value');
         }
         if (k === 0 || this.count === 0) return [];
+        if (this._decoder === null) this._decoder = resolveDecoder(this.manifest);
+        const decoder = this._decoder;
         const codes = await this.codes();
         const decoded = new Float64Array(this.dim);
         const best = [];
-        for (let index = 0; index < this.count; index += 1) {
-            const start = index * this.codeNbytes;
-            decodeInto(codes.subarray(start, start + this.codeNbytes), decoded, 0, this.manifest);
+        const dim = this.dim;
+        const codeNbytes = this.codeNbytes;
+        const total = this.count;
+        for (let index = 0; index < total; index += 1) {
+            const start = index * codeNbytes;
+            decoder.decode(
+                decoder.codec,
+                codes.subarray(start, start + codeNbytes),
+                decoded,
+                0
+            );
             let distance = 0;
-            for (let coord = 0; coord < this.dim; coord += 1) {
+            for (let coord = 0; coord < dim; coord += 1) {
                 const diff = decoded[coord] - vector[coord];
                 distance += diff * diff;
             }
@@ -592,7 +606,7 @@ class VectorShardedRemote {
         };
         matches.sort((left, right) => {
             if (left.distance !== right.distance) return left.distance - right.distance;
-            return left.key < right.key ? -1 : left.key > right.key ? 1 : 0;
+            return compareKeys(left.key, right.key);
         });
         return matches.slice(0, k);
     }

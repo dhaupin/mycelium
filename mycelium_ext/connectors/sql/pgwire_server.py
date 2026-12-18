@@ -24,10 +24,23 @@ GSSENC_REQUEST = 80877104
 CANCEL_REQUEST = 80877102
 MAX_STARTUP_BYTES = 64 * 1024
 MAX_MESSAGE_BYTES = 16 * 1024 * 1024
+MAX_PREPARED_STATEMENTS = 1024
+MAX_PORTALS = 1024
 
 
 class ProtocolError(SQLError):
     """A malformed or oversized frontend frame; the stream cannot be resynced."""
+
+
+_QUERY_ERRORS = (
+    SQLError,
+    SQLSyntaxError,
+    ValueError,
+    struct.error,
+    OverflowError,
+    RecursionError,
+    MemoryError,
+)
 
 
 def _i16(value: int) -> bytes:
@@ -64,6 +77,8 @@ def _read_i32(payload: bytes, offset: int) -> int:
 def _encode_value(value) -> bytes | None:
     if value is None:
         return None
+    if isinstance(value, str):
+        return value.encode("utf-8")
     if isinstance(value, bool):
         return b"t" if value else b"f"
     if isinstance(value, bytes):
@@ -111,12 +126,20 @@ class PgConnection:
         try:
             if not await self._startup():
                 return
+            ignore_until_sync = False
             while True:
+                kind = None
                 try:
                     kind, payload = await self._read_message()
                     if kind == b"X":
                         return
-                    if kind == b"Q":
+                    if kind == b"S":
+                        ignore_until_sync = False
+                        self._ready()
+                        await self.writer.drain()
+                    elif ignore_until_sync:
+                        continue
+                    elif kind == b"Q":
                         await self._simple_query(payload)
                     elif kind == b"P":
                         await self._parse(payload)
@@ -128,9 +151,6 @@ class PgConnection:
                         await self._execute(payload)
                     elif kind == b"C":
                         await self._close(payload)
-                    elif kind == b"S":
-                        self._ready()
-                        await self.writer.drain()
                     elif kind == b"H":
                         await self.writer.drain()
                     elif kind == b"p":
@@ -141,16 +161,23 @@ class PgConnection:
                                 f"unsupported frontend message: {kind!r}", "08P01"
                             )
                         )
-                        self._ready()
+                        ignore_until_sync = True
                 except ProtocolError as error:
                     await self._error(error)
                     return
-                except (SQLError, SQLSyntaxError, ValueError, struct.error) as error:
+                except _QUERY_ERRORS as error:
                     await self._error(error)
-                    self._ready()
+                    if kind == b"Q" or (
+                        isinstance(error, SQLSyntaxError)
+                        and "truncated frontend message" in str(error)
+                    ):
+                        self._ready()
+                        await self.writer.drain()
+                    else:
+                        ignore_until_sync = True
         except (asyncio.IncompleteReadError, ConnectionResetError, BrokenPipeError):
             return
-        except (SQLError, SQLSyntaxError, ValueError, struct.error):
+        except _QUERY_ERRORS:
             return
         finally:
             self.engine.close_transaction()
@@ -187,8 +214,9 @@ class PgConnection:
         return True
 
     async def _read_message(self) -> tuple[bytes, bytes]:
-        kind = await self.reader.readexactly(1)
-        length = struct.unpack("!i", await self.reader.readexactly(4))[0]
+        header = await self.reader.readexactly(5)
+        kind = header[:1]
+        length = struct.unpack("!i", header[1:])[0]
         if length < 4 or length > MAX_MESSAGE_BYTES:
             raise ProtocolError(
                 f"invalid frontend message length: {length}", "08P01"
@@ -200,24 +228,29 @@ class PgConnection:
         sql = payload[:-1].decode("utf-8") if payload.endswith(b"\x00") else payload.decode("utf-8")
         statements = split_statements(sql, self.engine.adapter)
         if not statements:
-            self.writer.write(_message(b"I"))
-            self._ready()
+            self.writer.write(_message(b"I") + self._ready_message())
             await self.writer.drain()
             return
+        parts: list[bytes] = []
         for statement in statements:
             try:
                 result = self.engine.execute(statement)
-            except (SQLError, SQLSyntaxError, ValueError) as error:
-                await self._error(error)
+            except _QUERY_ERRORS as error:
+                parts.append(self._error_message(error))
                 break
             else:
-                self._result(result)
-        self._ready()
+                parts.append(self._result_bytes(result))
+        parts.append(self._ready_message())
+        self.writer.write(b"".join(parts))
         await self.writer.drain()
 
     async def _parse(self, payload: bytes) -> None:
         offset = 0
         name, offset = self._read_cstring(payload, offset)
+        if name not in self.prepared and len(self.prepared) >= MAX_PREPARED_STATEMENTS:
+            raise SQLError(
+                "too many prepared statements on this connection", "54000"
+            )
         sql, offset = self._read_cstring(payload, offset)
         count = _read_i16(payload, offset)
         offset += 2
@@ -236,8 +269,9 @@ class PgConnection:
         portal_name, offset = self._read_cstring(payload, offset)
         statement_name, offset = self._read_cstring(payload, offset)
         if statement_name not in self.prepared:
-            await self._error(SQLError(f"prepared statement does not exist: {statement_name}", "26000"))
-            return
+            raise SQLError(
+                f"prepared statement does not exist: {statement_name}", "26000"
+            )
         prepared = self.prepared[statement_name]
         format_count = _read_i16(payload, offset)
         offset += 2
@@ -255,8 +289,10 @@ class PgConnection:
         for _ in range(param_count):
             length = _read_i32(payload, offset)
             offset += 4
-            if length < 0:
+            if length == -1:
                 params.append(None)
+            elif length < -1:
+                raise SQLSyntaxError("invalid parameter length")
             else:
                 _require(payload, offset, length)
                 raw = payload[offset : offset + length]
@@ -271,53 +307,49 @@ class PgConnection:
             result_formats.append(_read_i16(payload, offset))
             offset += 2
         if any(value not in (0, 1) for value in formats):
-            await self._error(SQLError("unknown parameter format code", "08P01"))
-            return
+            raise SQLError("unknown parameter format code", "08P01")
         if any(value not in (0, 1) for value in result_formats):
-            await self._error(SQLError("unknown result format code", "08P01"))
-            return
+            raise SQLError("unknown result format code", "08P01")
         if any(value == 1 for value in formats):
-            await self._error(SQLError("binary parameter format is not supported yet", "0A000"))
-            return
+            raise SQLError("binary parameter format is not supported yet", "0A000")
         if any(value == 1 for value in result_formats):
-            await self._error(SQLError("binary result format is not supported yet", "0A000"))
-            return
+            raise SQLError("binary result format is not supported yet", "0A000")
+        if portal_name not in self.portals and len(self.portals) >= MAX_PORTALS:
+            raise SQLError("too many portals on this connection", "54000")
         self.portals[portal_name] = Portal(prepared, params, tuple(result_formats))
         self.writer.write(_message(b"2"))
         await self.writer.drain()
 
     async def _describe(self, payload: bytes) -> None:
         if not payload:
-            await self._error(SQLError("empty Describe message", "08P01"))
-            return
+            raise SQLError("empty Describe message", "08P01")
         kind = payload[:1]
         name, _ = self._read_cstring(payload, 1)
+        parts: list[bytes] = []
         if kind == b"S":
             prepared = self.prepared.get(name)
             if prepared is None:
-                await self._error(SQLError(f"prepared statement does not exist: {name}", "26000"))
-                return
-            self.writer.write(_message(b"t", _i16(len(prepared.param_oids)) + b"".join(_i32(oid) for oid in prepared.param_oids)))
-            try:
-                columns = self.engine.describe(prepared.sql)
-            except (SQLError, SQLSyntaxError, ValueError) as error:
-                await self._error(error)
-                return
-            self._row_description(columns)
+                raise SQLError(
+                    f"prepared statement does not exist: {name}", "26000"
+                )
+            parts.append(
+                _message(
+                    b"t",
+                    _i16(len(prepared.param_oids))
+                    + b"".join(_i32(oid) for oid in prepared.param_oids),
+                )
+            )
+            columns = self.engine.describe(prepared.sql)
+            parts.append(self._row_description_message(columns))
         elif kind == b"P":
             portal = self.portals.get(name)
             if portal is None:
-                await self._error(SQLError(f"portal does not exist: {name}", "34000"))
-                return
-            try:
-                columns = self.engine.describe(portal.prepared.sql)
-            except (SQLError, SQLSyntaxError, ValueError) as error:
-                await self._error(error)
-                return
-            self._row_description(columns)
+                raise SQLError(f"portal does not exist: {name}", "34000")
+            columns = self.engine.describe(portal.prepared.sql)
+            parts.append(self._row_description_message(columns))
         else:
-            await self._error(SQLError("Describe must name a statement or portal", "08P01"))
-            return
+            raise SQLError("Describe must name a statement or portal", "08P01")
+        self.writer.write(b"".join(parts))
         await self.writer.drain()
 
     async def _execute(self, payload: bytes) -> None:
@@ -327,24 +359,21 @@ class PgConnection:
             raise SQLSyntaxError("max_rows must be non-negative")
         portal = self.portals.get(name)
         if portal is None:
-            await self._error(SQLError(f"portal does not exist: {name}", "34000"))
-            return
+            raise SQLError(f"portal does not exist: {name}", "34000")
         if portal.result is None:
-            try:
-                portal.result = self.engine.execute(portal.prepared.sql, portal.params)
-            except (SQLError, SQLSyntaxError, ValueError) as error:
-                await self._error(error)
-                return
+            portal.result = self.engine.execute(
+                portal.prepared.sql, portal.params
+            )
         result = portal.result
         start = portal.index
         stop = len(result.rows) if max_rows <= 0 else min(len(result.rows), start + max_rows)
-        for row in result.rows[start:stop]:
-            self._data_row(row)
+        parts = [self._data_row_message(row) for row in result.rows[start:stop]]
         portal.index = stop
         if max_rows > 0 and stop < len(result.rows):
-            self.writer.write(_message(b"s"))
+            parts.append(_message(b"s"))
         else:
-            self.writer.write(_message(b"C", _cstring(result.tag)))
+            parts.append(_message(b"C", _cstring(result.tag)))
+        self.writer.write(b"".join(parts))
         await self.writer.drain()
 
     async def _close(self, payload: bytes) -> None:
@@ -359,17 +388,22 @@ class PgConnection:
         self.writer.write(_message(b"3"))
         await self.writer.drain()
 
-    def _result(self, result: Result) -> None:
+    def _result_bytes(self, result: Result) -> bytes:
+        parts: list[bytes] = []
         if result.columns:
-            self._row_description(result.columns)
-        for row in result.rows:
-            self._data_row(row)
-        self.writer.write(_message(b"C", _cstring(result.tag)))
+            parts.append(self._row_description_message(result.columns))
+        parts.extend(self._data_row_message(row) for row in result.rows)
+        parts.append(_message(b"C", _cstring(result.tag)))
+        return b"".join(parts)
 
-    def _row_description(self, columns: tuple[ResultColumn, ...]) -> None:
+    def _result(self, result: Result) -> None:
+        self.writer.write(self._result_bytes(result))
+
+    def _row_description_message(
+        self, columns: tuple[ResultColumn, ...]
+    ) -> bytes:
         if not columns:
-            self.writer.write(_message(b"n"))
-            return
+            return _message(b"n")
         payload = [_i16(len(columns))]
         for column in columns:
             payload.append(_cstring(column.name))
@@ -379,9 +413,12 @@ class PgConnection:
             payload.append(_i16(column.size))
             payload.append(_i32(-1))
             payload.append(_i16(0))
-        self.writer.write(_message(b"T", b"".join(payload)))
+        return _message(b"T", b"".join(payload))
 
-    def _data_row(self, row: tuple) -> None:
+    def _row_description(self, columns: tuple[ResultColumn, ...]) -> None:
+        self.writer.write(self._row_description_message(columns))
+
+    def _data_row_message(self, row: tuple) -> bytes:
         payload = [_i16(len(row))]
         for value in row:
             encoded = _encode_value(value)
@@ -390,16 +427,29 @@ class PgConnection:
             else:
                 payload.append(_i32(len(encoded)))
                 payload.append(encoded)
-        self.writer.write(_message(b"D", b"".join(payload)))
+        return _message(b"D", b"".join(payload))
 
-    def _ready(self) -> None:
-        self.writer.write(
-            _message(b"Z", self.engine.transaction_status.encode("ascii"))
+    def _data_row(self, row: tuple) -> None:
+        self.writer.write(self._data_row_message(row))
+
+    def _ready_message(self) -> bytes:
+        return _message(
+            b"Z", self.engine.transaction_status.encode("ascii")
         )
 
-    async def _error(self, error: Exception) -> None:
+    def _ready(self) -> None:
+        self.writer.write(self._ready_message())
+
+    def _error_message(self, error: Exception) -> bytes:
         self.engine.fail_transaction()
-        code = getattr(error, "code", "42601")
+        if isinstance(error, OverflowError):
+            code = "22003"
+        elif isinstance(error, RecursionError):
+            code = "54001"
+        elif isinstance(error, MemoryError):
+            code = "54000"
+        else:
+            code = getattr(error, "code", "42601")
         message = str(error)
         payload = (
             b"S" + _cstring("ERROR")
@@ -408,7 +458,10 @@ class PgConnection:
             + b"M" + _cstring(message)
             + b"\x00"
         )
-        self.writer.write(_message(b"E", payload))
+        return _message(b"E", payload)
+
+    async def _error(self, error: Exception) -> None:
+        self.writer.write(self._error_message(error))
         await self.writer.drain()
 
     @staticmethod
