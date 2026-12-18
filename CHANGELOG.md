@@ -27,6 +27,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Batched vector-shard search and faster routing (T251).** `VectorShardedDB`
+  now has `search_batch(..., batch_queries=True)`, which routes all queries in
+  one pass and sends each routed shard one `nearest_batch()` call. Routing,
+  k-means training, and partitioning also drop per-row Python loops. On a 50k
+  x 64D clustered corpus, batched search is 1.2-3.0x faster than the per-query
+  path at the same exact recall; training is 2.1-2.6x faster, `route_batch()` is
+  7.5-10x faster, and `partition_records()` is 4.8-5.3x faster. Seeded spec
+  hashes are unchanged. Receipt: `labs/data/vector_shard_batch_t251.json`;
+  report: `labs/reports/T251_VECTOR_SHARD_BATCH.md`.
 - **Filtered-right-side join-key pruning (T249 - SQL).** The join-key filter is
   symmetric now. An inner join with only the right side filtered materializes
   that side first, then prunes the left side through its payload index; a left

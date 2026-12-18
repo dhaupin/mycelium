@@ -23,12 +23,15 @@ from mycelium import train_vector_shards
 spec = train_vector_shards(vectors, shards=8, seed=0)
 print(spec.shard_for([0.1, 0.2, 0.3]))
 print(spec.route(query, nprobe=2))
+print(spec.route_batch(queries, nprobe=2))
 ```
 
 `train_vector_shards()` uses deterministic k-means with a seeded k-means++
 initialization. It rejects `shards > len(vectors)`, an empty input, a dimension
 mismatch, or an unknown metric. `l2` and `cosine` are supported for routing;
-centroids are trained with squared L2.
+centroids are trained with squared L2. `route_batch()` returns one routed
+shard list per query and computes all centroid distances in one batched pass;
+its order matches looping `route()`.
 
 CLI:
 
@@ -50,10 +53,12 @@ groups = partition_records(spec, records)  # records are (key, vector, payload)
 hits = search_vector_shards(spec, shards, query, k=10, nprobe=2)
 ```
 
-`search_vector_shards()` asks each routed shard for its top `k`, merges by
-`(distance, key)`, and returns `VectorShardMatch(key, distance, payload, shard)`.
-`search_workers=N` searches up to N routed shards at once; the merge and tie
-order are unchanged. The default is 1.
+`partition_records()` routes vectors in bounded chunks with one batched
+distance pass per chunk. `search_vector_shards()` asks each routed shard for
+its top `k`, merges by `(distance, key)`, and returns
+`VectorShardMatch(key, distance, payload, shard)`. `search_workers=N` searches
+up to N routed shards at once; the merge and tie order are unchanged. The
+default is 1.
 
 `nprobe=None` probes every shard for an exact fanout. A smaller `nprobe` reduces
 work and can reduce recall; the caller chooses the trade-off. The function does
@@ -98,7 +103,17 @@ print(loaded.stats())
 
 # Parallel fanout over routed shards.
 hits = loaded.search(query, k=10, nprobe=2, search_workers=2)
+
+# Batched search: route all queries once and call each shard's batch path.
+rows = loaded.search_batch(queries, k=10, nprobe=2, batch_queries=True)
 ```
+
+`search_batch()` returns one top-k list per query in input order. The default
+keeps the per-query `search()` path. `batch_queries=True` routes all queries
+with one distance pass, sends each shard's query group to `nearest_batch()`
+once, and merges each query by `(distance, key)`. `nprobe`, `index_nprobe`, and
+`search_workers` keep the same meaning as in `search()`; empty input returns
+`[]`.
 
 `VectorShardedDB.open(..., readonly=True, load_vectors=False)` skips decoded
 vectors for graph shards; search still works, but `get` fails closed.
