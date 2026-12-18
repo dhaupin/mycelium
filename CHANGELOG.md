@@ -27,6 +27,23 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Bulk delete with a loaded payload index (T252).** `PayloadIndex.remove_many()`
+  updates postings and existence entries per key and filters each affected
+  ordered list once. `MyceliumKV._delete_keys()` uses it when a batch covers at
+  least 1/32 of the store and compacts keys, vectors, basis, payloads, and codes
+  in one pass. On 50k x 16D with the payload index loaded, scattered-half
+  `delete_many` is 3.8-4.8x faster, a 10% delete is 2.7-3.4x faster, and
+  `delete_where({"g": 1})` is 2.3-3.1x faster. Receipt:
+  `labs/data/bulk_delete_t252.json`; report:
+  `labs/reports/T252_BULK_DELETE_PAYLOAD_INDEX.md`.
+
+- **Filtered search prefilter (T250).** `MyceliumDB.search()` and
+  `search_batch()` now apply the compiled payload predicate to the conservative
+  candidate set before vector ranking, then rank only matching keys with the
+  requested `k`. On 50k x 64D, filtered batch search is 9-21x faster for
+  equality, range, and `$or` filters with identical result digests. Receipt:
+  `labs/data/filtered_search_t250.json`; report:
+  `labs/reports/T250_FILTERED_SEARCH_PREFILTER.md`.
 - **Batched vector-shard search and faster routing (T251).** `VectorShardedDB`
   now has `search_batch(..., batch_queries=True)`, which routes all queries in
   one pass and sends each routed shard one `nearest_batch()` call. Routing,
