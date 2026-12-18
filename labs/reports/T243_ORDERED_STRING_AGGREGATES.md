@@ -35,7 +35,11 @@ SQLite accept `NULLS FIRST`/`NULLS LAST`; MySQL rejects it, matching the server.
 - `tests/test_sql_string_aggregates.py`: 6 passed, including `DISTINCT` plus
   `ORDER BY`, MySQL `SEPARATOR` plus `ORDER BY`, SQLite's two-argument form,
   an ordered window frame, and nested-aggregate rejection.
-- Full Python suite: `1553 passed, 1 skipped`.
+- Both wire doors carry the ordered form: the PostgreSQL wire test runs
+  `string_agg(title, '|' ORDER BY price DESC)` and the MySQL wire test runs
+  `GROUP_CONCAT(title ORDER BY price DESC SEPARATOR '|')`.
+- Full Python suite: `1553 passed, 1 skipped` before the pass-4 merge;
+  `1648 passed, 1 skipped` after merging PR #142.
 - `python -m experiments.sql_bench --rows 50000 --dim 8 --repeats 3`, best
   of 3: `string_agg(s, ',')` 168.1 ms, `string_agg(s, ',' ORDER BY score DESC)`
   309.7 ms. The unordered path keeps the previous single-pass fast path; the

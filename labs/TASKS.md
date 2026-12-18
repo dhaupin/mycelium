@@ -529,7 +529,7 @@ future hypha work must not reuse the branch name.
 | T240 - Performance | Bounded product shard search | done | `ShardedSearch` keeps `resident_shards` shards decoded and fans a query batch to each group. True SIFT 10M, 8 compact graph shards, 0.996 recall: `resident_shards=4`, 4 workers, 2.17 ms p50 / 2.92 ms p95 / 446 QPS at 9.79 GB RSS; `resident_shards=3` 2.60 ms p50 / 385 QPS at 7.85 GB; `resident_shards=2` 2.87 ms p50 / 352 QPS at 5.93 GB. Index-only r4 5.20 GB / 448 QPS. Checksums and metadata are checked on every group load. Receipts `labs/data/product_fanout_sift10m_bounded_*.json` and `labs/data/product_fanout_sift10m_build.json`; report `labs/reports/T240_BOUNDED_PRODUCT.md` |
 | T242 - Performance | Batched bounded product search | done | `ShardedSearch.search_batch(..., batch_queries=True)` sends the whole query list to each resident shard's `nearest_batch()`. True SIFT 1M, 8 compact graph shards, `resident_shards=4`, 4 workers: 1.000 recall, 760 QPS / 131.5 ms batch wall at 1.08 GB RSS, 1.53x the per-query 496 QPS. True SIFT 10M same root: 0.996 recall, 552 QPS / 181.0 ms batch wall at 9.81 GB RSS, 1.56x the per-query 355 QPS; T240 per-query reference was 446 QPS. Reports `labs/reports/T242_BATCHED_PRODUCT.md`; receipts `labs/data/product_fanout_sift1m_bounded_batch.json`, `labs/data/product_fanout_sift10m_bounded_vectors_r4_batch.json` |
 | T241 - SQL | Dialect string aggregates | done | MySQL/SQLite `group_concat`, MySQL `SEPARATOR`, SQLite two-argument form, and PostgreSQL `string_agg`; nulls skip, `DISTINCT` and window aggregates work, results cap at 1,000,000 characters. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; tests `tests/test_sql_string_aggregates.py`; report `labs/reports/T241_STRING_AGGREGATES.md` |
-| T243 - SQL | Ordered string aggregates | done | Aggregate-local `ORDER BY` for PostgreSQL `string_agg`, MySQL `GROUP_CONCAT`, and SQLite `group_concat`; `ASC`/`DESC`, multiple keys, `DISTINCT`, `FILTER`, and window frames work; PostgreSQL/SQLite accept `NULLS FIRST`/`LAST`, MySQL rejects it, and nested aggregates in the order key raise `42803`. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56 (164 steps); 50k-row bench 168.1 ms unordered vs 309.7 ms ordered; tests `tests/test_sql_string_aggregates.py`; receipt `labs/data/sql_bench_t243.json`; report `labs/reports/T243_ORDERED_STRING_AGGREGATES.md` |
+| T243 - SQL | Ordered string aggregates | done | Aggregate-local `ORDER BY` for PostgreSQL `string_agg`, MySQL `GROUP_CONCAT`, and SQLite `group_concat`; `ASC`/`DESC`, multiple keys, `DISTINCT`, `FILTER`, and window frames work; PostgreSQL/SQLite accept `NULLS FIRST`/`LAST`, MySQL rejects it, and nested aggregates in the order key raise `42803`. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56 (164 steps); PostgreSQL and MySQL wire tests cover the ordered form; 50k-row bench 168.1 ms unordered vs 309.7 ms ordered; tests `tests/test_sql_string_aggregates.py`; receipt `labs/data/sql_bench_t243.json`; report `labs/reports/T243_ORDERED_STRING_AGGREGATES.md` |
 | T235 | Product shard fanout and index-only handles | done | `ShardedDB` and `VectorShardedDB` accept `search_workers` and read-only `load_vectors=False` for graph shards. Parallel and sequential search match on keys, distances, and shard ids; invalid worker counts fail closed. Docs `docs/SHARDING.md`, `docs/VECTOR_SHARDS.md`; tests `tests/test_sharding.py`, `tests/test_vector_shard.py` |
 | T234 | Bounded parallel shard fanout for graph search | done | `experiments/stream_scale.py --search-workers N` loads one group of N shards, warms, searches, releases, then loads the next group. True SIFT 1M, 8 compact graph shards, M12 efC160 efS256, 100 queries: sequential 3.67 ms p50 / 280.73 QPS; 2 workers 2.53 ms / 395.91 QPS; 4 workers 1.80 ms / 557.57 QPS at 1.03 GB RSS. True SIFT 10M: sequential 0.996 / 4.56 ms / 220.2 QPS / 3.79 GB; 2 workers 3.14 ms / 319.9 QPS / 5.75 GB; 4 workers 2.86 ms / 345.1 QPS / 9.66 GB. GC is paused during timed search and the RSS guard fails closed with `memory_budget`. `--graph-index-only` skips decoded vectors and fits all eight 10M shards: 2.48 ms / 388.43 QPS / 8.76 GB, or 1.69 ms / 593.03 QPS batch. Batch stays sequential at 1M: 1.24 ms / 809.66 QPS. Report `labs/reports/T234_PARALLEL_FANOUT.md`; receipts `labs/data/stream_sift1m_graph_m12_*.json`, `labs/data/stream_sift10m_graph_m12_search{1,2,4}.json` |
 | T233 - Routing | 32-shard vector routing on SIFT 1M | done | True SIFT 1M, 32 vector shards, `e8ivf`, 100 queries, exact subset truth. `nlist=256` per 31k-vector shard caps recall at 0.830 even at route 32; `nlist=32` route 8/16 reaches 0.961/0.967 at 10.49/20.28 ms; `index_nprobe=16` route 16 reaches 0.993 at 19.73 ms. The 1M graph control is 1.000 at 3.67 ms sequential / 1.80 ms bounded parallel. Rejected as the next 10M build; routing and per-shard IVF probes are now separate via `index_nprobe`. Report `labs/reports/T233_VECTOR_SHARD_ROUTING.md`; receipts `labs/data/vector_shard_sift1m_32*.json` |
@@ -4630,11 +4630,39 @@ order key raise `42803`. PostgreSQL and SQLite accept `NULLS FIRST`/`LAST`;
 MySQL rejects it.
 
 Evidence: PostgreSQL corpus 88/88, MySQL 88/88, SQLite 56/56 (164 steps);
-`tests/test_sql_string_aggregates.py` 6 passed; full Python suite 1553 passed,
-1 skipped. The 50k-row bench is 168.1 ms unordered vs 309.7 ms ordered, so the
-unordered path keeps its single-pass fast path. Report:
-`labs/reports/T243_ORDERED_STRING_AGGREGATES.md`; receipt:
+`tests/test_sql_string_aggregates.py` 6 passed; the PostgreSQL and MySQL wire
+tests run the ordered form. The 50k-row bench is 168.1 ms unordered vs
+309.7 ms ordered, so the unordered path keeps its single-pass fast path.
+Report: `labs/reports/T243_ORDERED_STRING_AGGREGATES.md`; receipt:
 `labs/data/sql_bench_t243.json`.
+
+PR #142 (`hypha/rd-pass4-review`) was merged into `staging` at `2da1f49` as
+`rnd: pass 4 performance work plus review fixes (#142)`. It conflicted only in
+`_string_aggregate`; the resolution keeps the PR's streaming distinct handling,
+separator aggregate guard, and text cap, and adds the T243 `ORDER BY` path.
+Full Python suite 1648 passed, 1 skipped; Node 255 passed; sidecar 29 passed;
+all 17 CI checks green. Draft #140 stays untouched.
 
 Next: keep `LIMIT` inside string aggregates as an explicit parser rejection.
 Issue #119 (T42/T52) remains open; do not invent voters.
+
+## 2026-12-18 - the Vant sidecar's idle test suite
+
+- `[tool.pytest.ini_options] testpaths = ["tests"]` meant the 1,271-line sidecar
+  suite (`integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py`) was
+  never collected by `python -m pytest -q`, which is what every CI python job
+  runs. 29 tests over the wire contract, token roles, WAL replay, lock loss, and
+  backup were idle. The sidecar directory is a testpath now.
+- The wire contract is pinned by test rather than by memory: declared routes vs
+  dispatch branches, role sets (read subset write subset admin), the sidecar
+  README table, and the shipped `integrations/vant/README.md` table all have to
+  agree. Mutation-checked both directions (a dropped README row and a declared
+  route with no branch each fail).
+- The shipped README table was missing `/get`, `/get-many`, `/scan`, `/count`;
+  added, and the table is now the full contract.
+- A per-route role matrix replaces the `/index` + `/reset` spot check: every
+  write route refuses a read token, every admin route refuses a write token,
+  every read route accepts a read token.
+- Verified locally with numpy installed: 252/252 node tests (the 9 earlier
+  failures were the missing module, not the code), 1,517 python tests pass with
+  2 environmental failures (no `sklearn`, no mysql connector), sidecar 34/34.

@@ -85,6 +85,18 @@ async def scenario(tmp_path):
                 break
         assert rows == [("b", "beta"), ("a", "alpha")]
 
+        query = b"SELECT string_agg(title, '|' ORDER BY price DESC) FROM documents\x00"
+        writer.write(b"Q" + struct.pack("!i", len(query) + 4) + query)
+        await writer.drain()
+        rows = []
+        while True:
+            kind, body = await read_message(reader)
+            if kind == b"D":
+                rows.append(data_row(body))
+            if kind == b"Z":
+                break
+        assert rows == [("gamma|beta|alpha",)]
+
         statement = "SELECT id, title FROM documents WHERE tenant = $1 ORDER BY price DESC\x00".encode()
         parse = b"\x00" + statement + struct.pack("!h", 1) + struct.pack("!i", 0)
         writer.write(b"P" + struct.pack("!i", len(parse) + 4) + parse)
