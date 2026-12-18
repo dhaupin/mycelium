@@ -1793,6 +1793,20 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   kept the pass-4 streaming distinct/text cap and added T243 ordering. Report:
   `labs/reports/T243_ORDERED_STRING_AGGREGATES.md`; bench receipt:
   `labs/data/sql_bench_t243.json`.
+- PR #143 merged at `f7bcab0`: the Vant sidecar directory is a pytest testpath,
+  so all Python CI jobs run its wire-contract suite; route/role sets and both
+  README tables are pinned by tests.
+- PR #144 merged at `8c7a28b`: `search_batch(where=...)` forwards `**kwargs`,
+  `nearest_batch_keys` matches `nearest_batch` index options, and shard
+  generation/lock/read-only docs are current. `861e103` fixes the soak resume
+  test flake by targeting `first["cumulative_seconds"] + 0.4`. Full suite:
+  1683 passed, 1 skipped.
+- T244: MySQL `GROUP_CONCAT` accepts multiple expressions. Each row concatenates
+  its non-null argument values with no separator, rows join with `SEPARATOR` or
+  comma, `DISTINCT` keys the whole tuple, and `ORDER BY`/`FILTER`/windows still
+  work. SQLite keeps the second argument as the row separator. Corpus, MySQL
+  wire, and `tests/test_sql_string_aggregates.py` cover it. Report:
+  `labs/reports/T244_MYSQL_GROUP_CONCAT_ARGS.md`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,

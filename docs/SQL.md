@@ -107,9 +107,11 @@ send the same JSON text through `$1`.
   `DISTINCT` is accepted inside an aggregate argument, for example
   `count(DISTINCT tenant)` and `avg(DISTINCT price)`. Aggregate queries cannot
   use vector ordering.
-- MySQL and SQLite `group_concat(expr)`; MySQL also accepts
-  `group_concat(expr SEPARATOR 'text')`, and SQLite accepts
-  `group_concat(expr, 'text')`. PostgreSQL adds
+- MySQL and SQLite `group_concat(expr)`. MySQL accepts one or more
+  expressions, `group_concat(expr, expr, ...)`, concatenating each row's
+  non-null argument values with no separator between arguments, and
+  `SEPARATOR 'text'` between rows. SQLite's second argument is the row
+  separator, `group_concat(expr, 'text')`. PostgreSQL adds
   `string_agg(expr, 'text')`. All three skip null values, return null when no
   value remains, accept `DISTINCT`, and accept an aggregate-local `ORDER BY`
   with `ASC`/`DESC` and multiple keys, for example

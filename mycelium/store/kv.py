@@ -1290,8 +1290,12 @@ class MyceliumKV:
             for i, d in zip(ids, distances)
         ]
 
-    def nearest_batch_keys(self, queries, k: int, keys=None):
-        """Rank a key subset for several queries with one matrix copy."""
+    def nearest_batch_keys(self, queries, k: int, keys=None, **search_kwargs):
+        """Rank a key subset for several queries with one matrix copy.
+
+        Index search options are accepted for parity with ``nearest_batch()``;
+        the subset scan is exact and does not use an index.
+        """
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
             raise ValueError("k must be a positive integer")
         queries = list(queries)

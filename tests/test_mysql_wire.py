@@ -293,6 +293,14 @@ async def scenario(tmp_path):
         assert result["rows"] == [("gamma|beta|alpha",)]
 
         result = await query(
+            reader,
+            writer,
+            "SELECT GROUP_CONCAT(title, ':', price ORDER BY price DESC) "
+            "AS entries FROM documents",
+        )
+        assert result["rows"] == [("gamma:30,beta:20,alpha:10",)]
+
+        result = await query(
             reader, writer, "SELECT id FROM documents ORDER BY id LIMIT 1, 2"
         )
         assert result["rows"] == [("b",), ("c",)]

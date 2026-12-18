@@ -98,6 +98,19 @@ def test_mysql_group_concat(tmp_path):
             "FROM documents"
         ).rows == (("gamma|beta|alpha",),)
         assert engine.execute(
+            "SELECT group_concat(title, ':', price) FROM documents"
+        ).rows == (("alpha:10,beta:20,gamma:30",),)
+        assert engine.execute(
+            "SELECT group_concat(title, tag) FROM documents"
+        ).rows == (("alpha,betax,gammay",),)
+        assert engine.execute(
+            "SELECT group_concat(title, '|' ORDER BY price DESC) FROM documents"
+        ).rows == (("gamma|,beta|,alpha|",),)
+        assert engine.execute(
+            "SELECT group_concat(DISTINCT tenant, ':', title ORDER BY title) "
+            "FROM documents"
+        ).rows == (("t1:alpha,t1:beta,t2:gamma",),)
+        assert engine.execute(
             "SELECT group_concat(DISTINCT tenant ORDER BY tenant DESC) "
             "FROM documents"
         ).rows == (("t2,t1",),)
@@ -176,8 +189,8 @@ def test_string_aggregates_are_dialect_gated(tmp_path):
     try:
         with pytest.raises(SQLError, match="does not exist"):
             engine.execute("SELECT string_agg(title, ',') FROM documents")
-        with pytest.raises(SQLError, match="one argument"):
-            engine.execute("SELECT group_concat(title, '|') FROM documents")
+        with pytest.raises(SQLError, match="at least one argument"):
+            engine.execute("SELECT group_concat() FROM documents")
         with pytest.raises(SQLSyntaxError, match="NULLS FIRST/LAST"):
             engine.execute(
                 "SELECT group_concat(title ORDER BY price DESC NULLS LAST) "

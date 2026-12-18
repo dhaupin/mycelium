@@ -1026,7 +1026,7 @@ class MyceliumDB:
             if not candidate_keys:
                 return [[] for _ in queries]
             ranked = self.store.nearest_batch_keys(
-                queries, len(candidate_keys), candidate_keys
+                queries, len(candidate_keys), candidate_keys, **kwargs
             )
         else:
             ranked = self.store.nearest_batch(queries, k=len(self), **kwargs)

@@ -125,6 +125,13 @@ boundary. Moving a key to a different vector deletes it from the old shard
 before writing the new one. `put_many()` groups a batch by routed shard, writes
 one WAL frame per shard, and keeps the last value for duplicate keys.
 
+One `<root>.lock` sidecar beside the directory allows one exclusive writer or
+several shared readers. Read-only opens load shards with `repair_wal=False`, so
+they never truncate a shard WAL. `flush()` writes each changed shard to a new
+generation file (`shard-000.g<token>.myc`; the first flush uses `shard-000.myc`)
+and replaces `manifest.json` last as the commit point. Unchanged shards keep
+their file. Close handles with `close()` or a `with` block to release the lock.
+
 ## MYCS4 export and remote fanout
 
 `VectorShardedDB.export_portable()` writes one MYCS4 file per shard plus a
