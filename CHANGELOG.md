@@ -27,13 +27,25 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **Join-key payload-index pruning (T247 - SQL).** A filtered inner or left join side
-  now feeds its distinct join values to the other side as an `$in` candidate
-  filter before materializing it, while the exact join still runs. On 50k rows
-  at d8, a left-filtered join falls from 67.92 ms to 7.96 ms and its count from
-  29.01 ms to 5.70 ms; right-filtered controls stay unchanged. Primary-key and
-  vector keys, CTEs, views, right/full joins, broad value sets, and MySQL text
-  collations fall back. Report: `labs/reports/T247_SQL_JOIN_KEY_INDEX.md`.
+- **Filtered-right-side join-key pruning (T249 - SQL).** The join-key filter is
+  symmetric now. An inner join with only the right side filtered materializes
+  that side first, then prunes the left side through its payload index; a left
+  join prunes only its right side and a right join only its left side, so
+  unmatched preserved rows stay. The fast join count does the same. On 50k rows
+  at d8, a right-filtered join falls from 46.26 ms to 6.94 ms and its count
+  from 28.47 ms to 5.50 ms; left-filtered controls stay flat. Primary-key and
+  vector keys, CTEs, views, full joins, broad value sets, and MySQL text
+  collations fall back. Report:
+  `labs/reports/T249_SQL_REVERSE_JOIN_INDEX.md`.
+
+- **Join-key payload-index pruning (T247 - SQL).** A filtered inner or left join
+  side now feeds its distinct join values to the other side as an `$in`
+  candidate filter before materializing it, while the exact join still runs. On
+  50k rows at d8, a left-filtered join falls from 67.92 ms to 7.96 ms and its
+  count from 29.01 ms to 5.70 ms; right-filtered controls stay unchanged.
+  Primary-key and vector keys, CTEs, views, right/full joins, broad value sets,
+  and MySQL text collations fall back. Report:
+  `labs/reports/T247_SQL_JOIN_KEY_INDEX.md`.
 
 - **Join-side payload-index pushdown (T246).** SQL joins now translate the
   predicates they can push down through the payload index and read candidates

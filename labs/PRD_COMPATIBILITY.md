@@ -8,9 +8,9 @@ surface, the T231 executor tuning pass, T232 scalar/collation parity, and the
 T233 SQL edge pass are shipped. T237-T239 add SQL compatibility rounds,
 PostgreSQL table functions and LATERAL joins, and MySQL `JSON_TABLE`; T241 adds
 dialect string aggregates; T246 pushes join-side predicates into the payload
-index, and T247 - SQL adds bounded left-value join-key pruning. The PostgREST-style
-HTTP read slice is shipped as stage 2; Supabase platform parity remains
-deferred.
+index; T247 - SQL adds bounded left-value join-key pruning, and T249 - SQL adds
+filtered-right-side join-key pruning. The PostgREST-style HTTP read slice is
+shipped as stage 2; Supabase platform parity remains deferred.
 **Updated:** 2026-12-18
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
@@ -38,8 +38,9 @@ deferred.
   scalar functions and MySQL collation/null ordering; T233 closes SQL edge and
   scan-cost gaps. T237-T239 add compatibility rounds, PostgreSQL table
   functions and LATERAL joins, and MySQL `JSON_TABLE`; T241 adds dialect string
-  aggregates; T246 pushes join-side predicates into the payload index, and
-  T247 - SQL adds bounded left-value join-key pruning.
+  aggregates; T246 pushes join-side predicates into the payload index;
+  T247 - SQL adds bounded left-value join-key pruning, and T249 - SQL adds
+  filtered-right-side join-key pruning.
   The committed corpora are `sql/corpus/postgres/corpus.json`
   (88 cases), `sql/corpus/mysql/corpus.json` (88 cases), and
   `sql/corpus/sqlite/corpus.json` (56 cases); the MySQL wire receipts are
