@@ -1,4 +1,4 @@
-# T251 - Batched vector-shard search and faster routing
+# T251-PERF - Batched vector-shard search and faster routing
 
 ## Problem
 

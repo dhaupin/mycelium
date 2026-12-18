@@ -5,7 +5,7 @@
 true SIFT 10M probe has graph profiles (T229). Bounded parallel shard fanout is
 measured on true SIFT 1M/10M (T234-T236), T240 adds bounded product
 `ShardedSearch`, and 32-shard vector routing is rejected as the next 10M build
-(T233 - Routing). T228 completed the 24-hour soak. T247 passed the local
+(T233-ROUTING). T228 completed the 24-hour soak. T247 passed the local
 site/operations pre-pilot; the durable-host S7 gate remains open.
 **Owner:** unassigned
 **Updated:** 2026-12-18
@@ -443,7 +443,7 @@ corpus and receipts are in `../experiments/corpora.json`; reports are
 
 ### S3e shard routing and product fanout (T233/T234/T235/T236/T240)
 
-T233 - Routing measured 32-shard vector routing on true SIFT 1M. `nlist=256` per
+T233-ROUTING measured 32-shard vector routing on true SIFT 1M. `nlist=256` per
 31k-vector shard caps recall at 0.830 even with every shard probed; `nlist=32`
 with route 16 and `index_nprobe=16` reaches 0.993 at 19.73 ms p50, versus 1.000
 at 3.67 ms sequential for the graph control. It is rejected as the next 10M

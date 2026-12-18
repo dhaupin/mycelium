@@ -27,7 +27,27 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **Bulk delete with a loaded payload index (T252).** `PayloadIndex.remove_many()`
+- **Task key allocation and collision checks (T254-OPS).** Task keys are now
+  `T###-LANE`; the lane suffix is part of the key. The main thread allocates a
+  key with `python scripts/task_ids.py next --lane LANE`, which scans TASKS,
+  reports, receipts, and open PR titles, bodies, and changed files. CI runs
+  `python scripts/task_ids.py check`, rejecting duplicate keys, missing lanes
+  from T249 onward, and artifacts without a TASKS mention. The draft collisions
+  are cleaned up as `T251-PERF` (from T249), `T250-PERF`, `T252-PERF` (from
+  T251), and `T253-PERF`. Report:
+  `labs/reports/T254_OPS_TASK_ID_PROTOCOL.md`; receipt:
+  `labs/data/task_ids_t254.json`.
+
+- **Exact payload candidates for filtered search (T253-PERF).**
+  `PayloadIndex.exact_candidate_keys()` returns the exact matching key set for
+  scalar equality, `$eq`, `$ne`, `$in`, `$nin`, `$exists`, ordered scalar
+  comparisons, and exact `$and`/`$or` trees. `MyceliumDB._matching_keys()` and
+  `count()` use it directly; conservative plans still apply the full predicate.
+  On 50k x 64D, single and batch filtered search improve 1.6-3.0x with identical
+  digests. Receipt: `labs/data/filtered_search_t253.json`; report:
+  `labs/reports/T253_FILTERED_SEARCH_EXACT_CANDIDATES.md`.
+
+- **Bulk delete with a loaded payload index (T252-PERF).** `PayloadIndex.remove_many()`
   updates postings and existence entries per key and filters each affected
   ordered list once. `MyceliumKV._delete_keys()` uses it when a batch covers at
   least 1/32 of the store and compacts keys, vectors, basis, payloads, and codes
@@ -37,14 +57,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `labs/data/bulk_delete_t252.json`; report:
   `labs/reports/T252_BULK_DELETE_PAYLOAD_INDEX.md`.
 
-- **Filtered search prefilter (T250).** `MyceliumDB.search()` and
+- **Filtered search prefilter (T250-PERF).** `MyceliumDB.search()` and
   `search_batch()` now apply the compiled payload predicate to the conservative
   candidate set before vector ranking, then rank only matching keys with the
   requested `k`. On 50k x 64D, filtered batch search is 9-21x faster for
   equality, range, and `$or` filters with identical result digests. Receipt:
   `labs/data/filtered_search_t250.json`; report:
   `labs/reports/T250_FILTERED_SEARCH_PREFILTER.md`.
-- **Batched vector-shard search and faster routing (T251).** `VectorShardedDB`
+- **Batched vector-shard search and faster routing (T251-PERF).** `VectorShardedDB`
   now has `search_batch(..., batch_queries=True)`, which routes all queries in
   one pass and sends each routed shard one `nearest_batch()` call. Routing,
   k-means training, and partitioning also drop per-row Python loops. On a 50k
@@ -53,7 +73,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   7.5-10x faster, and `partition_records()` is 4.8-5.3x faster. Seeded spec
   hashes are unchanged. Receipt: `labs/data/vector_shard_batch_t251.json`;
   report: `labs/reports/T251_VECTOR_SHARD_BATCH.md`.
-- **Filtered-right-side join-key pruning (T249 - SQL).** The join-key filter is
+- **Filtered-right-side join-key pruning (T249-SQL).** The join-key filter is
   symmetric now. An inner join with only the right side filtered materializes
   that side first, then prunes the left side through its payload index; a left
   join prunes only its right side and a right join only its left side, so
@@ -64,7 +84,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   collations fall back. Report:
   `labs/reports/T249_SQL_REVERSE_JOIN_INDEX.md`.
 
-- **Join-key payload-index pruning (T247 - SQL).** A filtered inner or left join
+- **Join-key payload-index pruning (T247-SQL).** A filtered inner or left join
   side now feeds its distinct join values to the other side as an `$in`
   candidate filter before materializing it, while the exact join still runs. On
   50k rows at d8, a left-filtered join falls from 67.92 ms to 7.96 ms and its
@@ -255,7 +275,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   564 QPS, 3.89 GB RSS, 3.95 GB index, and a 1,969 s build. The M=16 quality
   profile remains recall 0.998 at 5.37 ms / 187 QPS. Report:
   `labs/reports/T229_GRAPH_PROFILES.md`.
-- **Independent vector-shard index probes (T233 - Routing).** `search_vector_shards()`
+- **Independent vector-shard index probes (T233-ROUTING).** `search_vector_shards()`
   and `VectorShardedDB.search()` accept `index_nprobe`; routing `nprobe` and
   per-shard IVF probes are separate. A 32-shard true SIFT 1M receipt rejects
   vector routing as the next 10M build: `nlist=256` per 31k-vector shard caps
@@ -283,7 +303,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `load_vectors=False` for graph shards, so the product path can use the
   index-only load from T234. Parallel and sequential searches return the same
   keys, distances, and shard ids in tests.
-- **Product shard fanout benchmark (T236 - Performance).**
+- **Product shard fanout benchmark (T236-PERF).**
   `experiments/product_fanout.py` measures `ShardedDB.search(search_workers=N)`
   directly on a shard directory, so the fanout win is exercised outside the
   benchmark-owned loop. True SIFT 1M, 8 compact graph shards, `M=12`: 1.000
@@ -294,7 +314,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   four workers at 8.76 GB RSS. Receipts:
   `labs/data/product_fanout_sift1m_{vectors,index_only}.json` and
   `labs/data/product_fanout_sift10m_index_only.json`.
-- **Bounded product shard search (T240 - Performance).** `ShardedSearch`
+- **Bounded product shard search (T240-PERF).** `ShardedSearch`
   keeps `resident_shards` decoded shards at a time and fans a query batch to
   each group, so a 10M full-vector set no longer needs every shard resident.
   On true SIFT 10M, 8 compact graph shards, 0.996 recall: `resident_shards=4`
@@ -306,7 +326,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `labs/data/product_fanout_sift10m_bounded_*.json` and
   `labs/data/product_fanout_sift10m_build.json`. Report:
   `labs/reports/T240_BOUNDED_PRODUCT.md`.
-- **Batched bounded product search (T242 - Performance).**
+- **Batched bounded product search (T242-PERF).**
   `ShardedSearch.search_batch(..., batch_queries=True)` sends the whole query
   list to each resident shard's `nearest_batch()`. True SIFT 1M, 8 compact
   graph shards, `resident_shards=4`, 4 workers: 1.000 recall, 760 QPS /

@@ -106,7 +106,7 @@ Start here:
   graph search goes from 3.70 ms / 279 QPS (one worker) to 2.13 ms / 477 QPS
   (four workers) at 1.000 recall; 10M index-only gives 0.996 recall at
   2.68 ms / 375 QPS and 8.76 GB. T240 adds bounded `ShardedSearch` for 10M
-  full-vector shard sets. T233 - Routing rejects 32-shard vector routing as the
+  full-vector shard sets. T233-ROUTING rejects 32-shard vector routing as the
   next 10M build.
 - SQL surface: T230 adds `INSERT ... SELECT`, `UNION`/`INTERSECT`/`EXCEPT`,
   `WITH RECURSIVE`, and read-only views across PostgreSQL, MySQL, and SQLite;

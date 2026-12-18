@@ -1,0 +1,27 @@
+{
+  "artifacts": 91,
+  "canonical_key": "T<number>-<LANE>",
+  "check": "ok",
+  "cleaned": {
+    "T249-SQL": "kept; merged SQL task",
+    "T250-PERF": "merged filtered-search prefilter (PR #149)",
+    "T251-PERF": "renumbered from draft T249 (PR #148)",
+    "T252-PERF": "renumbered from draft T251 bulk delete (PR #149)",
+    "T253-PERF": "merged exact payload candidates (PR #150)"
+  },
+  "generated": "2026-12-18",
+  "max_used": 254,
+  "next": {
+    "CORE": "T255-CORE",
+    "DOCS": "T255-DOCS",
+    "OPS": "T255-OPS",
+    "PERF": "T255-PERF",
+    "REL": "T255-REL",
+    "ROUTING": "T255-ROUTING",
+    "SITE": "T255-SITE",
+    "SQL": "T255-SQL",
+    "WEB": "T255-WEB"
+  },
+  "rows": 142,
+  "task": "T254-OPS"
+}

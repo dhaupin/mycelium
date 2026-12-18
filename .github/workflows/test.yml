@@ -32,6 +32,8 @@ jobs:
       - if: matrix.python-version == '3.12'
         run: python scripts/check_docs.py
       - if: matrix.python-version == '3.12'
+        run: python scripts/task_ids.py check
+      - if: matrix.python-version == '3.12'
         run: python scripts/check_release.py
       - if: matrix.python-version == '3.12'
         run: python scripts/check_extensions.py

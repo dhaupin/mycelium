@@ -1,4 +1,4 @@
-# T253 - Exact payload candidates skip redundant predicate checks
+# T253-PERF - Exact payload candidates skip redundant predicate checks
 
 ## Problem
 

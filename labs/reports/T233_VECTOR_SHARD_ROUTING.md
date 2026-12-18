@@ -1,4 +1,4 @@
-# T233 - Routing: 32-shard vector routing on true SIFT 1M
+# T233-ROUTING: 32-shard vector routing on true SIFT 1M
 
 Status: measured and rejected as the next 10M build.
 

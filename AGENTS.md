@@ -103,6 +103,8 @@ Every subagent prompt must be self-contained and include:
    commit and report the exact push/PR command.`
 6. One bounded hypothesis and one reproducible result.
 7. Local temp data only; no network beyond git/GitHub; no secrets.
+8. `Task ID: T###-LANE`, allocated by the main thread. Do not choose your own
+   ID. The PR title starts with the key.
 
 The Cloud API form is:
 
@@ -125,6 +127,25 @@ Content-Type: application/json
 `GET /api/v1/app-conversations?ids=<conversation_id>`. Event history is at
 `GET /api/v1/conversation/<conversation_id>/events/search?limit=100`.
 Never print or commit `OPENHANDS_API_KEY` or `GITHUB_TOKEN`.
+
+### Task IDs
+
+A task key is `T<number>-<LANE>`; the lane suffix is part of the key, not a
+label. Allocate before branching:
+
+```bash
+python scripts/task_ids.py next --lane SQL
+python scripts/task_ids.py check
+```
+
+`next` scans `labs/TASKS.md`, reports, receipts, and open PR titles, bodies, and
+changed files. It fails closed if GitHub auth is unavailable; `--offline` is the
+explicit local-only escape hatch. `check` runs in CI.
+
+The main thread allocates every key and puts it in the subagent prompt. A
+subagent must not choose its own ID. Add the reservation row to
+`labs/TASKS.md` before implementation, and start the PR title with the key.
+Unmerged work renumbers; merged IDs are frozen and get an alias note.
 
 ### Review and merge
 
@@ -220,6 +241,8 @@ DEPLOY.md                 deploy/release runbook
 ```bash
 python -m pytest -q
 python scripts/check_docs.py
+python scripts/task_ids.py check
+python scripts/task_ids.py next --lane SQL
 python scripts/check_release.py
 python scripts/check_extensions.py
 python scripts/check_published.py
@@ -314,6 +337,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     start, what not to do, and how to prove it is done. If a PRD cannot be
     picked up without asking a design question, fix the PRD first. Use
     `labs/PRD_TEMPLATE.md` for new PRDs.
+12. **Task keys are allocated, not guessed.** The main thread runs
+    `python scripts/task_ids.py next --lane <LANE>` before branching and gives
+    the `T###-LANE` key to every subagent. Do not reuse a number from staging
+    without checking open PRs. `python scripts/task_ids.py check` must pass.
 
 ## Current notes (2026-12-18)
 
@@ -322,7 +349,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   The durability matrix is 23 scenarios, 0 failed. The local site pre-pilot is
   255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 211
   operations ran with WAN sockets blocked, and an 18.72 MB backup restored
-  100,219 records. Full Python suite: 1668 passed, 22 skipped. Docs check: 266
+  100,219 records. Full Python suite: 1727 passed, 1 skipped. Docs check: 270
   files, 0 missing. Release check: 0.3.1.
 - Workspace restore: Vant `axolotl` `8da71552` is installed at
   `/workspace/project/vant` (0.8.6), with `/usr/local/bin/vant` linked to its
@@ -330,21 +357,30 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `horcrux/hypha-p_mycelium-lattice-2026.svg` (SHA-256 `f5b6a244...`) and
   re-anchored; `vant horcrux verify` and `vant health` report the brain root
   verified.
-- T251/PR #148 merged at `cc96b5e`: `VectorShardedDB.search_batch(...,
+- T251-PERF/PR #148 merged at `cc96b5e`: `VectorShardedDB.search_batch(...,
   batch_queries=True)` routes all queries once and calls each routed shard's
   `nearest_batch()` once; `route_batch()`, guarded k-means training, and chunked
   `partition_records()` remove per-row loops. Batch search is 1.2-3.0x faster
   at identical keys and exact recall; training 2.1-2.6x, `route_batch()`
   7.5-10x, partitioning 4.8-5.3x; seeded spec hashes are unchanged. Report:
   `labs/reports/T251_VECTOR_SHARD_BATCH.md`.
-- T250/T252/PR #149 merged at `abafd64`: filtered `MyceliumDB.search()` and
-  `search_batch()` apply the payload predicate to the conservative candidate
-  set before ranking, so filtered batch search is 9-21x faster with identical
-  digests. Bulk `delete_many`/`delete_where` with a loaded payload index now
-  compacts in one pass when the batch covers at least 1/32 of the store;
-  scattered-half deletes are 3.8-4.8x faster. Reports:
+- T250-PERF/T252-PERF/PR #149 merged at `abafd64`: filtered
+  `MyceliumDB.search()` and `search_batch()` apply the payload predicate to the
+  conservative candidate set before ranking, so filtered batch search is 9-21x
+  faster with identical digests. Bulk `delete_many`/`delete_where` with a
+  loaded payload index now compacts in one pass when the batch covers at least
+  1/32 of the store; scattered-half deletes are 3.8-4.8x faster. Reports:
   `labs/reports/T250_FILTERED_SEARCH_PREFILTER.md`,
   `labs/reports/T252_BULK_DELETE_PAYLOAD_INDEX.md`.
+- T253-PERF/PR #150 merged at `ce0027c`: exact payload-index plans skip the
+  redundant compiled-predicate pass, while conservative plans still check each
+  candidate. Single and batch filtered search improve 1.6-3.0x with identical
+  digests. Report: `labs/reports/T253_FILTERED_SEARCH_EXACT_CANDIDATES.md`.
+- T254-OPS: task keys are now `T###-LANE`, allocated by the main thread with
+  `scripts/task_ids.py next --lane LANE`; CI runs `task_ids.py check`. The
+  draft collisions were cleaned up as `T251-PERF` (from T249), `T250-PERF`,
+  `T252-PERF` (from T251), and `T253-PERF`. Next key: `T255-<LANE>`.
+  Report: `labs/reports/T254_OPS_TASK_ID_PROTOCOL.md`.
 - CI note: `scale-gate` first failed on the search-perf candidate choosing a
   different plan (`nprobe=1`, 150 candidates) than the fixed baseline. A rerun
   was green; the search-perf gate remains sensitive to host timing.
@@ -360,7 +396,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   site-owned `web/src/pages.css`. PR #132 restores
   `integrations/vant/README.md` to the npm `files` allowlist (16 files in the
   tarball). PR #138 adds bounded `ShardedSearch` (T240). PR #137 is the seventh
-  docs/content pass. `T233 - SQL` and `T233 - Routing` disambiguate the two
+  docs/content pass. `T233-SQL` and `T233-ROUTING` disambiguate the two
   T233 tasks.
 - Pre-release hardening: `pyo3` 0.29.3 and the Rust `numpy` crate 0.29.0 clear
   RUSTSEC-2026-0176; PyO3 calls use `py.detach`. SQL `LIKE` uses a wildcard
@@ -1749,7 +1785,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   skipping vector payload reads when no expression references the vector.
   Shared conformance stays 15/15, corpora 87/87, 85/85, 55/55. Report:
   `labs/reports/T233_SQL_EDGE_PERF.md`.
-- T233 - Routing: 32-shard vector routing is rejected as the next 10M build. True SIFT
+- T233-ROUTING: 32-shard vector routing is rejected as the next 10M build. True SIFT
   1M, 32 vector shards, `e8ivf`: `nlist=256` per 31k-vector shard caps recall
   at 0.830 even at route 32; `nlist=32` route 8/16 gives 0.961/0.967 at
   10.49/20.28 ms; `index_nprobe=16` route 16 gives 0.993 at 19.73 ms. The
@@ -1778,7 +1814,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   index-only path. Tests: `tests/test_sharding.py`,
   `tests/test_vector_shard.py`; docs: `docs/SHARDING.md`,
   `docs/VECTOR_SHARDS.md`.
-- T236 - Performance: `experiments/product_fanout.py` opens an existing
+- T236-PERF: `experiments/product_fanout.py` opens an existing
   `ShardedDB` shard directory and measures the product `search_workers` path.
   True SIFT 1M, 8 compact graph shards, M12: 1.000 recall, 3.70 ms p50 / 279
   QPS at 1.87 GB RSS with one worker; 2.13 ms p50 / 477 QPS with four workers;
@@ -1788,7 +1824,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   Receipts: `labs/data/product_fanout_sift1m_{vectors,index_only}.json` and
   `labs/data/product_fanout_sift10m_index_only.json`. Report:
   `labs/reports/T236_PRODUCT_FANOUT.md`.
-- T240 - Performance: `ShardedSearch` is the read-only bounded product handle.
+- T240-PERF: `ShardedSearch` is the read-only bounded product handle.
   It keeps `resident_shards` shards decoded, fans a query batch to each group,
   merges by `(distance, key)`, and verifies checksum, count, dimension, codec,
   lane visibility, and key routing on load. True SIFT 10M, 8 compact graph
@@ -1801,7 +1837,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/data/product_fanout_sift10m_build.json`. Report:
   `labs/reports/T240_BOUNDED_PRODUCT.md`. Tests:
   `tests/test_sharded_search.py`, `tests/test_product_fanout.py`.
-- T242 - Performance: `ShardedSearch.search_batch(..., batch_queries=True)`
+- T242-PERF: `ShardedSearch.search_batch(..., batch_queries=True)`
   sends the whole query list to each resident shard's `nearest_batch()`.
   True SIFT 1M, 8 compact graph shards, `resident_shards=4`, 4 workers:
   1.000 recall, 760 QPS / 131.5 ms batch wall at 1.08 GB RSS, 1.53x the
@@ -1859,7 +1895,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   a range matching half the table is unchanged. Receipts:
   `labs/data/sql_join_probe_t246.json`, `labs/data/sql_bench_t246.json`;
   report: `labs/reports/T246_SQL_JOIN_INDEX.md`.
-- T247 - SQL: bounded left-value join-key pruning. For an inner or left join where
+- T247-SQL: bounded left-value join-key pruning. For an inner or left join where
   the left table is filtered to at most 10,000 rows, has at most 4,096 distinct
   join values, and the right side has no pushed predicate, the executor adds a
   join-key `$in` filter to the right payload-index scan before materializing
@@ -1872,7 +1908,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_c4.py`, `tests/test_sql_dialects.py`; receipts:
   `labs/data/sql_join_probe_t247.json`, `labs/data/sql_bench_t247.json`;
   report: `labs/reports/T247_SQL_JOIN_KEY_INDEX.md`.
-- T249 - SQL: filtered-right-side join-key pruning. The join-key filter is
+- T249-SQL: filtered-right-side join-key pruning. The join-key filter is
   symmetric now. An inner join with only the right side filtered materializes
   the right side first, then prunes the left side through its payload index. A
   left join prunes only its right side and a right join only its left side, so

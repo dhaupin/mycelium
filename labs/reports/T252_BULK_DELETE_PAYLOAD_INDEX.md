@@ -1,4 +1,4 @@
-# T250 review and T252 - Bulk delete with a loaded payload index
+# T250-PERF review and T252-PERF - Bulk delete with a loaded payload index
 
 ## Problem
 

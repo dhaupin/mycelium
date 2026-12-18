@@ -1,34 +1,37 @@
 # TASKS
 
 Last updated: 2026-12-18
-Task labels use `T<id> - <lane>` when an ID is contended; the lane suffix is not
-part of the ID.
+Task keys use `T<id>-<LANE>`; the lane suffix is part of the key. New keys are
+allocated by the main thread with `python scripts/task_ids.py next --lane <LANE>`
+and checked with `python scripts/task_ids.py check`. Do not choose your own ID.
+Next key: run the allocator; do not write a future key into this file.
 Session 2026-12-18: PR #147 merged at `c4b1453`; `main` and `staging` are
 aligned after the later SQL commits.
 Vant `axolotl` `8da71552` is installed at `/workspace/project/vant` with the
-Hypha brain restored 22/22 and re-anchored. Full Python suite: 1668 passed, 22
-skipped; docs check 266 files; release check 0.3.1.
+Hypha brain restored 22/22 and re-anchored. Full Python suite: 1727 passed, 1
+skipped; docs check 270 files; release check 0.3.1.
 
-Engine focus: T248 - Reliability adds the durability failure matrix; T247 adds
-the local site/operations pre-pilot. T251 - Performance adds batched vector-shard
-search and faster routing; T250 adds filtered-search prefiltering; T252 adds
-bulk delete with a loaded payload index; T245 adds batched all-resident
-`ShardedDB` search; T242 added batched bounded product search.
-Current SQL focus: T249 - SQL is done; a filtered right side now prunes the
+Engine focus: T248-REL adds the durability failure matrix; T247-SITE adds the
+local site/operations pre-pilot. T251-PERF adds batched vector-shard search and
+faster routing; T250-PERF adds filtered-search prefiltering; T252-PERF adds
+bulk delete with a loaded payload index; T253-PERF skips redundant predicate
+checks on exact payload-index plans; T245 adds batched all-resident `ShardedDB`
+search; T242 adds batched bounded product search.
+Current SQL focus: T249-SQL is done; a filtered right side now prunes the
 left side for inner and right joins, and the fast count uses the same prefilter.
-T247 - SQL added left-value join-key pruning. T246 pushes join-side predicates
-into the payload index and restores the simple-equality fast join count; T244
-adds MySQL multi-expression
-`GROUP_CONCAT`; T243 added aggregate-local `ORDER BY` to PostgreSQL
-`string_agg`, MySQL `GROUP_CONCAT`, and SQLite `group_concat`. T241 added the
-string aggregates themselves. T233 closes the PostgreSQL/MySQL/SQLite edge,
-stability, and scan-cost gaps found by the live differential probe. T232 closes
-the shared scalar-function gaps and the MySQL collation/null-ordering
-differences; T231 tunes the shared SQL executor without changing the dialect
-surface. Key order is cached until the next write, scan rows are built from
-payloads, join sides skip vector copies, hash-bucket join counts replace
-per-pair counting, and count/group/join aggregates plus simple equality
-pushdown avoid generic row evaluation. Qualified columns resolve across joins,
+T247-SQL added left-value join-key pruning. T246-SQL pushes join-side predicates
+into the payload index and restores the simple-equality fast join count;
+T244-SQL adds MySQL multi-expression `GROUP_CONCAT`; T243-SQL added
+aggregate-local `ORDER BY` to PostgreSQL `string_agg`, MySQL `GROUP_CONCAT`,
+and SQLite `group_concat`. T241-SQL added the string aggregates themselves.
+T233-SQL closes the PostgreSQL/MySQL/SQLite edge, stability, and scan-cost gaps
+found by the live differential probe. T232-SQL closes the shared scalar-function
+gaps and the MySQL collation/null-ordering differences; T231-SQL tunes the
+shared SQL executor without changing the dialect surface. Key order is cached
+until the next write; scan rows are built from payloads, join sides skip vector
+copies, hash-bucket join counts replace per-pair counting, and
+count/group/join aggregates plus simple equality pushdown avoid generic row
+evaluation. Qualified columns resolve across joins,
 duplicate bare columns raise `42702`, and CTE joins share the same resolution.
 All three corpora stay green (PostgreSQL 88/88, MySQL 88/88, SQLite 56/56),
 and 15/15 shared cases pass on live PostgreSQL 17.12, MariaDB 11.8.9, and
@@ -64,7 +67,7 @@ profile. T227 adds the chained GitHub-hosted 24-hour soak workflow; T228
 completed the real 24-hour gate run (`49800274737`). S3 now includes the true SIFT 10M probe
 (T211/T213/T216/T226); only a durable-host repeat is open. T229 measures
 M8/M12/M16 graph profiles on true SIFT 10M and documents the
-throughput/balanced/quality tradeoffs. T233 - Routing rejects 32-shard vector routing on
+throughput/balanced/quality tradeoffs. T233-ROUTING rejects 32-shard vector routing on
 true SIFT 1M and separates routing probes from per-shard IVF probes. T234 adds
 bounded parallel shard fanout and cuts true SIFT 1M graph p50 from 3.67 ms to
 1.80 ms with four workers; true SIFT 10M runs at 0.996 recall, 2.86 ms p50, and
@@ -543,18 +546,18 @@ future hypha work must not reuse the branch name.
 | T227 | Chained 24-hour soak workflow | done | `.github/workflows/soak.yml` chains five explicit `soak-segment.yml` jobs with `needs`, artifact handoff, `--segment-seconds 19800`, and a final `complete`/zero-error check. Manual dispatch only; runbook `docs/SOAK.md`. Smoke run `49799017784`: all 5 jobs green, 60.098 s cumulative, 2,580 cycles, 246,970 ops, zero errors; receipt `labs/data/t227_soak_smoke.json`; report `labs/reports/T227_SOAK_WORKFLOW.md`. T228 completed the real 24-hour dispatch; report `labs/reports/T228_SOAK_24H.md` |
 | T228 | S5 24-hour soak gate run | done | Run `49800274737` on `main` completed all five segments: `complete=true`, 86,400.048 s cumulative active time, 4,182,770 cycles, 403,635,305 operations, 0 soak errors, 0 WAL repairs, `verify_ok=true`, p50 8.721 ms, p99 71.989 ms, RSS 53.6 -> 242.6 MB, `retain_cycles=100`. Receipt `labs/data/t228_soak_24h.json`; report `labs/reports/T228_SOAK_24H.md` |
 | T229 | Graph efficiency profiles on SIFT 10M | done | True SIFT 10M, 8 compact shards, 100 queries. M8 efC128 efS256: recall 0.978, p50 3.63 ms, p99 5.01 ms, 276 QPS, batch 1.25 ms / 803 QPS, RSS 3.69 GB, index 3.76 GB, build 1,534 s. M12 efC160 efS256: recall 0.996, p50 4.53 ms, p99 6.24 ms, 223 QPS, batch 1.77 ms / 564 QPS, RSS 3.89 GB, index 3.95 GB, build 1,969 s. M16 remains 0.998 at 5.37 ms / 187 QPS. Report `labs/reports/T229_GRAPH_PROFILES.md`; receipts `labs/data/stream_sift10m_graph_m8*.json`, `..._m12*.json` |
-| T236 - Performance | Product `ShardedDB` fanout on true SIFT | done | `experiments/product_fanout.py` opens an existing shard directory through `ShardedDB` and measures `search_workers` directly. True SIFT 1M, 8 compact graph shards, M12: 1.000 recall, 3.70 ms p50 / 279 QPS at 1.87 GB RSS with one worker; 2.13 ms p50 / 477 QPS with four workers; index-only 2.14 ms p50 / 474 QPS at 0.95 GB RSS; true SIFT 10M index-only 0.996 recall, 4.99 ms p50 / 205 QPS with one worker and 2.68 ms p50 / 375 QPS with four workers at 8.76 GB RSS. Receipts `labs/data/product_fanout_sift1m_{vectors,index_only}.json` and `labs/data/product_fanout_sift10m_index_only.json`; report `labs/reports/T236_PRODUCT_FANOUT.md` |
-| T240 - Performance | Bounded product shard search | done | `ShardedSearch` keeps `resident_shards` shards decoded and fans a query batch to each group. True SIFT 10M, 8 compact graph shards, 0.996 recall: `resident_shards=4`, 4 workers, 2.17 ms p50 / 2.92 ms p95 / 446 QPS at 9.79 GB RSS; `resident_shards=3` 2.60 ms p50 / 385 QPS at 7.85 GB; `resident_shards=2` 2.87 ms p50 / 352 QPS at 5.93 GB. Index-only r4 5.20 GB / 448 QPS. Checksums and metadata are checked on every group load. Receipts `labs/data/product_fanout_sift10m_bounded_*.json` and `labs/data/product_fanout_sift10m_build.json`; report `labs/reports/T240_BOUNDED_PRODUCT.md` |
-| T242 - Performance | Batched bounded product search | done | `ShardedSearch.search_batch(..., batch_queries=True)` sends the whole query list to each resident shard's `nearest_batch()`. True SIFT 1M, 8 compact graph shards, `resident_shards=4`, 4 workers: 1.000 recall, 760 QPS / 131.5 ms batch wall at 1.08 GB RSS, 1.53x the per-query 496 QPS. True SIFT 10M same root: 0.996 recall, 552 QPS / 181.0 ms batch wall at 9.81 GB RSS, 1.56x the per-query 355 QPS; T240 per-query reference was 446 QPS. Reports `labs/reports/T242_BATCHED_PRODUCT.md`; receipts `labs/data/product_fanout_sift1m_bounded_batch.json`, `labs/data/product_fanout_sift10m_bounded_vectors_r4_batch.json` |
-| T241 - SQL | Dialect string aggregates | done | MySQL/SQLite `group_concat`, MySQL `SEPARATOR`, SQLite two-argument form, and PostgreSQL `string_agg`; nulls skip, `DISTINCT` and window aggregates work, results cap at 1,000,000 characters. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; tests `tests/test_sql_string_aggregates.py`; report `labs/reports/T241_STRING_AGGREGATES.md` |
-| T243 - SQL | Ordered string aggregates | done | Aggregate-local `ORDER BY` for PostgreSQL `string_agg`, MySQL `GROUP_CONCAT`, and SQLite `group_concat`; `ASC`/`DESC`, multiple keys, `DISTINCT`, `FILTER`, and window frames work; PostgreSQL/SQLite accept `NULLS FIRST`/`LAST`, MySQL rejects it, and nested aggregates in the order key raise `42803`. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56 (164 steps); PostgreSQL and MySQL wire tests cover the ordered form; 50k-row bench 168.1 ms unordered vs 309.7 ms ordered; tests `tests/test_sql_string_aggregates.py`; receipt `labs/data/sql_bench_t243.json`; report `labs/reports/T243_ORDERED_STRING_AGGREGATES.md` |
-| T244 - SQL | MySQL multi-expression GROUP_CONCAT | done | MySQL accepts `GROUP_CONCAT(expr [, expr ...])`; each row's non-null values concatenate with no separator, rows join with `SEPARATOR` or comma, `DISTINCT` keys the whole tuple, and `ORDER BY`/`FILTER`/windows still work. SQLite's second argument remains the row separator. MySQL corpus 88/88 plus a multi-expression step; wire and executor tests; report `labs/reports/T244_MYSQL_GROUP_CONCAT_ARGS.md` |
-| T246 - SQL | Join-side payload-index pushdown | done | Join sides translate supported predicates through `to_json_filter()` and read candidates with `db.scan(where=...)`; the exact SQL predicate still guards every row. Simple-equality filters no longer disable the fast join count. 50k rows, d8: filtered join 83.71 -> 44.76 ms (1.87x), filtered join count 141.72 -> 26.78 ms (5.29x); a range matching half the table is unchanged. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; tests `tests/test_sql_c4.py`; receipts `labs/data/sql_join_probe_t246.json`, `labs/data/sql_bench_t246.json`; report `labs/reports/T246_SQL_JOIN_INDEX.md` |
-| T247 - SQL | Index-aware join-side pruning | done | A bounded inner/left equi-join uses the distinct left join values as an `$in` candidate filter on the right payload index, so a filtered small left side does not materialize the whole right table. The exact join still runs; primary-key/vector joins, right/full joins, unsupported text collations, and value sets above the bound fall back. The fast count uses the same prefilter and consults `payload_candidates()` to avoid an extra scan on broad ranges. 50k rows, d8: left-filtered join 67.92 -> 7.96 ms (8.53x), left-filtered count 29.01 -> 5.70 ms (5.09x), right-filtered controls unchanged. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; tests `tests/test_sql_c4.py`, `tests/test_sql_dialects.py`; receipts `labs/data/sql_join_probe_t247.json`, `labs/data/sql_bench_t247.json`; report `labs/reports/T247_SQL_JOIN_KEY_INDEX.md` |
-| T249 - SQL | Filtered-right-side join-key pruning | done | The join-key filter is symmetric. An inner join with only the right side filtered materializes the right side first, then prunes the left side through its payload index; a right join prunes only the left side, and a left join only the right side, so unmatched preserved rows stay. The fast join count does the same for a filtered right side. Primary-key/vector keys, CTEs, views, full joins, non-finite or non-scalar values, and MySQL text collations fall back. 50k rows, d8: right-filtered join 46.26 -> 6.94 ms (6.67x), right-filtered count 28.47 -> 5.50 ms (5.18x), left-filtered controls flat. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; tests `tests/test_sql_c4.py`; receipts `labs/data/sql_join_probe_t249.json`, `labs/data/sql_bench_t249.json`; report `labs/reports/T249_SQL_REVERSE_JOIN_INDEX.md` |
+| T236-PERF | Product `ShardedDB` fanout on true SIFT | done | `experiments/product_fanout.py` opens an existing shard directory through `ShardedDB` and measures `search_workers` directly. True SIFT 1M, 8 compact graph shards, M12: 1.000 recall, 3.70 ms p50 / 279 QPS at 1.87 GB RSS with one worker; 2.13 ms p50 / 477 QPS with four workers; index-only 2.14 ms p50 / 474 QPS at 0.95 GB RSS; true SIFT 10M index-only 0.996 recall, 4.99 ms p50 / 205 QPS with one worker and 2.68 ms p50 / 375 QPS with four workers at 8.76 GB RSS. Receipts `labs/data/product_fanout_sift1m_{vectors,index_only}.json` and `labs/data/product_fanout_sift10m_index_only.json`; report `labs/reports/T236_PRODUCT_FANOUT.md` |
+| T240-PERF | Bounded product shard search | done | `ShardedSearch` keeps `resident_shards` shards decoded and fans a query batch to each group. True SIFT 10M, 8 compact graph shards, 0.996 recall: `resident_shards=4`, 4 workers, 2.17 ms p50 / 2.92 ms p95 / 446 QPS at 9.79 GB RSS; `resident_shards=3` 2.60 ms p50 / 385 QPS at 7.85 GB; `resident_shards=2` 2.87 ms p50 / 352 QPS at 5.93 GB. Index-only r4 5.20 GB / 448 QPS. Checksums and metadata are checked on every group load. Receipts `labs/data/product_fanout_sift10m_bounded_*.json` and `labs/data/product_fanout_sift10m_build.json`; report `labs/reports/T240_BOUNDED_PRODUCT.md` |
+| T242-PERF | Batched bounded product search | done | `ShardedSearch.search_batch(..., batch_queries=True)` sends the whole query list to each resident shard's `nearest_batch()`. True SIFT 1M, 8 compact graph shards, `resident_shards=4`, 4 workers: 1.000 recall, 760 QPS / 131.5 ms batch wall at 1.08 GB RSS, 1.53x the per-query 496 QPS. True SIFT 10M same root: 0.996 recall, 552 QPS / 181.0 ms batch wall at 9.81 GB RSS, 1.56x the per-query 355 QPS; T240 per-query reference was 446 QPS. Reports `labs/reports/T242_BATCHED_PRODUCT.md`; receipts `labs/data/product_fanout_sift1m_bounded_batch.json`, `labs/data/product_fanout_sift10m_bounded_vectors_r4_batch.json` |
+| T241-SQL | Dialect string aggregates | done | MySQL/SQLite `group_concat`, MySQL `SEPARATOR`, SQLite two-argument form, and PostgreSQL `string_agg`; nulls skip, `DISTINCT` and window aggregates work, results cap at 1,000,000 characters. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; tests `tests/test_sql_string_aggregates.py`; report `labs/reports/T241_STRING_AGGREGATES.md` |
+| T243-SQL | Ordered string aggregates | done | Aggregate-local `ORDER BY` for PostgreSQL `string_agg`, MySQL `GROUP_CONCAT`, and SQLite `group_concat`; `ASC`/`DESC`, multiple keys, `DISTINCT`, `FILTER`, and window frames work; PostgreSQL/SQLite accept `NULLS FIRST`/`LAST`, MySQL rejects it, and nested aggregates in the order key raise `42803`. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56 (164 steps); PostgreSQL and MySQL wire tests cover the ordered form; 50k-row bench 168.1 ms unordered vs 309.7 ms ordered; tests `tests/test_sql_string_aggregates.py`; receipt `labs/data/sql_bench_t243.json`; report `labs/reports/T243_ORDERED_STRING_AGGREGATES.md` |
+| T244-SQL | MySQL multi-expression GROUP_CONCAT | done | MySQL accepts `GROUP_CONCAT(expr [, expr ...])`; each row's non-null values concatenate with no separator, rows join with `SEPARATOR` or comma, `DISTINCT` keys the whole tuple, and `ORDER BY`/`FILTER`/windows still work. SQLite's second argument remains the row separator. MySQL corpus 88/88 plus a multi-expression step; wire and executor tests; report `labs/reports/T244_MYSQL_GROUP_CONCAT_ARGS.md` |
+| T246-SQL | Join-side payload-index pushdown | done | Join sides translate supported predicates through `to_json_filter()` and read candidates with `db.scan(where=...)`; the exact SQL predicate still guards every row. Simple-equality filters no longer disable the fast join count. 50k rows, d8: filtered join 83.71 -> 44.76 ms (1.87x), filtered join count 141.72 -> 26.78 ms (5.29x); a range matching half the table is unchanged. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; tests `tests/test_sql_c4.py`; receipts `labs/data/sql_join_probe_t246.json`, `labs/data/sql_bench_t246.json`; report `labs/reports/T246_SQL_JOIN_INDEX.md` |
+| T247-SQL | Index-aware join-side pruning | done | A bounded inner/left equi-join uses the distinct left join values as an `$in` candidate filter on the right payload index, so a filtered small left side does not materialize the whole right table. The exact join still runs; primary-key/vector joins, right/full joins, unsupported text collations, and value sets above the bound fall back. The fast count uses the same prefilter and consults `payload_candidates()` to avoid an extra scan on broad ranges. 50k rows, d8: left-filtered join 67.92 -> 7.96 ms (8.53x), left-filtered count 29.01 -> 5.70 ms (5.09x), right-filtered controls unchanged. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; tests `tests/test_sql_c4.py`, `tests/test_sql_dialects.py`; receipts `labs/data/sql_join_probe_t247.json`, `labs/data/sql_bench_t247.json`; report `labs/reports/T247_SQL_JOIN_KEY_INDEX.md` |
+| T249-SQL | Filtered-right-side join-key pruning | done | The join-key filter is symmetric. An inner join with only the right side filtered materializes the right side first, then prunes the left side through its payload index; a right join prunes only the left side, and a left join only the right side, so unmatched preserved rows stay. The fast join count does the same for a filtered right side. Primary-key/vector keys, CTEs, views, full joins, non-finite or non-scalar values, and MySQL text collations fall back. 50k rows, d8: right-filtered join 46.26 -> 6.94 ms (6.67x), right-filtered count 28.47 -> 5.50 ms (5.18x), left-filtered controls flat. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; tests `tests/test_sql_c4.py`; receipts `labs/data/sql_join_probe_t249.json`, `labs/data/sql_bench_t249.json`; report `labs/reports/T249_SQL_REVERSE_JOIN_INDEX.md` |
 | T235 | Product shard fanout and index-only handles | done | `ShardedDB` and `VectorShardedDB` accept `search_workers` and read-only `load_vectors=False` for graph shards. Parallel and sequential search match on keys, distances, and shard ids; invalid worker counts fail closed. Docs `docs/SHARDING.md`, `docs/VECTOR_SHARDS.md`; tests `tests/test_sharding.py`, `tests/test_vector_shard.py` |
 | T234 | Bounded parallel shard fanout for graph search | done | `experiments/stream_scale.py --search-workers N` loads one group of N shards, warms, searches, releases, then loads the next group. True SIFT 1M, 8 compact graph shards, M12 efC160 efS256, 100 queries: sequential 3.67 ms p50 / 280.73 QPS; 2 workers 2.53 ms / 395.91 QPS; 4 workers 1.80 ms / 557.57 QPS at 1.03 GB RSS. True SIFT 10M: sequential 0.996 / 4.56 ms / 220.2 QPS / 3.79 GB; 2 workers 3.14 ms / 319.9 QPS / 5.75 GB; 4 workers 2.86 ms / 345.1 QPS / 9.66 GB. GC is paused during timed search and the RSS guard fails closed with `memory_budget`. `--graph-index-only` skips decoded vectors and fits all eight 10M shards: 2.48 ms / 388.43 QPS / 8.76 GB, or 1.69 ms / 593.03 QPS batch. Batch stays sequential at 1M: 1.24 ms / 809.66 QPS. Report `labs/reports/T234_PARALLEL_FANOUT.md`; receipts `labs/data/stream_sift1m_graph_m12_*.json`, `labs/data/stream_sift10m_graph_m12_search{1,2,4}.json` |
-| T233 - Routing | 32-shard vector routing on SIFT 1M | done | True SIFT 1M, 32 vector shards, `e8ivf`, 100 queries, exact subset truth. `nlist=256` per 31k-vector shard caps recall at 0.830 even at route 32; `nlist=32` route 8/16 reaches 0.961/0.967 at 10.49/20.28 ms; `index_nprobe=16` route 16 reaches 0.993 at 19.73 ms. The 1M graph control is 1.000 at 3.67 ms sequential / 1.80 ms bounded parallel. Rejected as the next 10M build; routing and per-shard IVF probes are now separate via `index_nprobe`. Report `labs/reports/T233_VECTOR_SHARD_ROUTING.md`; receipts `labs/data/vector_shard_sift1m_32*.json` |
+| T233-ROUTING | 32-shard vector routing on SIFT 1M | done | True SIFT 1M, 32 vector shards, `e8ivf`, 100 queries, exact subset truth. `nlist=256` per 31k-vector shard caps recall at 0.830 even at route 32; `nlist=32` route 8/16 reaches 0.961/0.967 at 10.49/20.28 ms; `index_nprobe=16` route 16 reaches 0.993 at 19.73 ms. The 1M graph control is 1.000 at 3.67 ms sequential / 1.80 ms bounded parallel. Rejected as the next 10M build; routing and per-shard IVF probes are now separate via `index_nprobe`. Report `labs/reports/T233_VECTOR_SHARD_ROUTING.md`; receipts `labs/data/vector_shard_sift1m_32*.json` |
 | T232 | SQL scalar and MySQL collation parity | done | Shared scalar set across PostgreSQL, MySQL, and SQLite (math, string, `concat`/`concat_ws`, `greatest`/`least`, `strpos`/`instr`, `if`, `octet_length`, `substr` edge starts); MySQL case-insensitive string comparison, grouping, `DISTINCT`, set operations, joins, and ordering; MySQL NULL-first ascending / NULL-last descending and `NULLS FIRST`/`LAST` rejection; MySQL `AVG` over exact integers rounds to four decimals while approximate inputs stay float; MySQL text predicates fall back to adapter evaluation instead of the byte-ordered payload index. Shared conformance 15/15 each; corpora PostgreSQL 87/87, MySQL 85/85, SQLite 55/55. Tests `tests/test_sql_scalar_functions.py` (10), `tests/test_sql_dialects.py`, `tests/test_sql_conformance.py`; report `labs/reports/T232_DIALECT_PARITY.md` |
 | T230 | SQL dialect completion | done | `INSERT ... SELECT` (including CTE, set-op, conflict, and `RETURNING` paths), `UNION`/`UNION ALL`/`INTERSECT`/`EXCEPT` with final ordering, `WITH RECURSIVE` with a 1,000-iteration/100,000-row guard, and read-only views shared by PostgreSQL, MySQL, and SQLite. `information_schema.tables` reports views as `VIEW`. Corpora: PostgreSQL 87/87 (128 steps), MySQL 85/85 (134), SQLite 55/55 (161). Tests `tests/test_sql_insert_select.py` (20 passed, 1 skipped), `tests/test_sql_set_ops.py` (25), `tests/test_sql_recursive_cte.py` (21) |
 | T211 | True SIFT 10M probe | done | first 10M BigANN SIFT vectors (128D), 100 queries, exact L2 truth; 8 compact shards, e8ivf nlist 256. nprobe 32 0.988 @30.38 ms; 40 0.990 @35.33; 48 0.992 @42.36; flat 0.992 @260.94; 5.49 GB RSS under 6 GB. Report `labs/reports/T211_SIFT_10M.md`; PR #111, merged at `6aa8044` |
@@ -646,12 +649,14 @@ the engine gates; S1+ need the current release work to settle.
 | S6 | Cost model and CI regression gates | done | `experiments/cost_model.py`, `experiments/scale_gate.py`, `docs/COST.md`, `scale-gate` workflow; report `labs/reports/S6_COST_MODEL.md` |
 | S5 | Fault injection, fuzz, 24h soak | done | 17 fault scenarios, 600 fuzz cases, and the 24-hour gate run `49800274737` pass: 86,400.048 s, 4,182,770 cycles, 403,635,305 operations, 0 errors, `verify_ok=true`; `labs/reports/S5_RELIABILITY.md`, `labs/reports/T228_SOAK_24H.md`, receipt `labs/data/t228_soak_24h.json` |
 | S5b | Resumable long soak | done | `--soak-dir`/`--resume`/`--segment-seconds`/`--retain-cycles`; unclean segments and WAL repairs recorded; `docs/SOAK.md`; crash/resume test passes |
-| T250 | Filtered search prefilter | done | `MyceliumDB.search()` and `search_batch()` filter the conservative payload-index candidate set before ranking and rank only matching keys with `k`. 50k x 64D, 16 queries: filtered batch search 9-21x faster for equality, range, and `$or` with identical digests. `mycelium/db.py`, `tests/test_filtered_search_prefilter.py`, `experiments/filtered_search_bench.py`, `labs/data/filtered_search_t250.json`, `labs/reports/T250_FILTERED_SEARCH_PREFILTER.md` |
-| T252 | Bulk delete with a loaded payload index | done | `PayloadIndex.remove_many()` and `MyceliumKV._delete_keys()` compact a large delete batch in one pass when it covers at least 1/32 of the store. 50k x 16D loaded index: scattered-half `delete_many` 3.8-4.8x, 10% delete 2.7-3.4x, `delete_where` 2.3-3.1x faster; WAL, order, and reopen semantics unchanged. `mycelium/payload_index.py`, `mycelium/store/kv.py`, `tests/test_payload_index.py`, `experiments/bulk_delete_bench.py`, `labs/data/bulk_delete_t252.json`, `labs/reports/T252_BULK_DELETE_PAYLOAD_INDEX.md` |
-| T251 | Batched vector-shard search and faster routing | done | `VectorShardedDB.search_batch(..., batch_queries=True)` routes all queries once and calls each routed shard's `nearest_batch()` once; `route_batch()`, guarded k-means training, and chunked `partition_records()` remove per-row loops. 50k x 64D clustered, 8 shards, flat: 1.2-3.0x batch search speedup at exact recall; training 2.1-2.6x, `route_batch()` 7.5-10x, partitioning 4.8-5.3x; spec hashes unchanged. Receipt `labs/data/vector_shard_batch_t251.json`; report `labs/reports/T251_VECTOR_SHARD_BATCH.md`; tests `tests/test_vector_shard_batch.py` |
+| T250-PERF | Filtered search prefilter | done | `MyceliumDB.search()` and `search_batch()` filter the conservative payload-index candidate set before ranking and rank only matching keys with `k`. 50k x 64D, 16 queries: filtered batch search 9-21x faster for equality, range, and `$or` with identical digests. `mycelium/db.py`, `tests/test_filtered_search_prefilter.py`, `experiments/filtered_search_bench.py`, `labs/data/filtered_search_t250.json`, `labs/reports/T250_FILTERED_SEARCH_PREFILTER.md` |
+| T251-PERF | Batched vector-shard search and faster routing | done | `VectorShardedDB.search_batch(..., batch_queries=True)` routes all queries once and calls each routed shard's `nearest_batch()` once; `route_batch()`, guarded k-means training, and chunked `partition_records()` remove per-row loops. 50k x 64D clustered, 8 shards, flat: 1.2-3.0x batch search speedup at exact recall; training 2.1-2.6x, `route_batch()` 7.5-10x, partitioning 4.8-5.3x; spec hashes unchanged. Receipt `labs/data/vector_shard_batch_t251.json`; report `labs/reports/T251_VECTOR_SHARD_BATCH.md`; tests `tests/test_vector_shard_batch.py` |
+| T252-PERF | Bulk delete with a loaded payload index | done | `PayloadIndex.remove_many()` and `MyceliumKV._delete_keys()` compact a large delete batch in one pass when it covers at least 1/32 of the store. 50k x 16D loaded index: scattered-half `delete_many` 3.8-4.8x, 10% delete 2.7-3.4x, `delete_where` 2.3-3.1x faster; WAL, order, and reopen semantics unchanged. `mycelium/payload_index.py`, `mycelium/store/kv.py`, `tests/test_payload_index.py`, `experiments/bulk_delete_bench.py`, `labs/data/bulk_delete_t252.json`, `labs/reports/T252_BULK_DELETE_PAYLOAD_INDEX.md` |
+| T253-PERF | Exact payload candidates skip redundant checks | done | `PayloadIndex.exact_candidate_keys()` returns the exact matching key set for scalar literals, `$eq`, `$ne`, `$in`, `$nin`, `$exists`, ordered scalar comparisons, and exact `$and`/`$or` trees. `MyceliumDB._matching_keys()` and `count()` use it directly; conservative plans still apply the full predicate. 50k x 64D, 16 queries: single filtered search 1.6-3.0x and batch 1.6-3.0x faster with identical digests. Tests `tests/test_payload_index.py`, `tests/test_filtered_search_prefilter.py`; receipt `labs/data/filtered_search_t253.json`; report `labs/reports/T253_FILTERED_SEARCH_EXACT_CANDIDATES.md` |
+| T254-OPS | Task key allocator and collision check | done | Canonical task keys are `T###-LANE`. `scripts/task_ids.py next --lane LANE` scans `labs/TASKS.md`, reports, receipts, and open PR titles/bodies/files; `check` rejects duplicate keys, missing lanes from T249 onward, and artifacts without a TASKS mention. The main thread allocates IDs; subagents receive one in the launch prompt. Tests `tests/test_task_ids.py`; report `labs/reports/T254_OPS_TASK_ID_PROTOCOL.md`; receipt `labs/data/task_ids_t254.json` |
 | T248 | Durability failure matrix | done | 23 scenarios, 0 failed; snapshot/backup `ENOSPC` at `fsync`, read-only media, shard manifest commit failure, reader/writer lock order, and failed-backup restore; `experiments/reliability.py`, `labs/data/t248_reliability.json`, `labs/reports/T248_DURABILITY.md` |
 | S7a | Site runbook and pilot plan | done | `docs/SITE.md`: host profiles, install/init/serve/backup runbook, offline/restart/replica/backup pilot checks, and `mycelium-site-pilot@1` receipt shape; no durable-host run yet |
-| T247 | Local site/operations pre-pilot | done | `experiments/site_pilot.py` + `tests/test_site_pilot.py`; 100k x 128D flat, 255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 10 s socket-blocked interval, read-only HTTP replica, 18.72 MB backup restored 100,219 records; receipt `labs/data/site_pilot_pre_t247.json`; report `labs/reports/T247_SITE_PREPILOT.md`; durable-host S7 remains open |
+| T247-SITE | Local site/operations pre-pilot | done | `experiments/site_pilot.py` + `tests/test_site_pilot.py`; 100k x 128D flat, 255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 10 s socket-blocked interval, read-only HTTP replica, 18.72 MB backup restored 100,219 records; receipt `labs/data/site_pilot_pre_t247.json`; report `labs/reports/T247_SITE_PREPILOT.md`; durable-host S7 remains open |
 | S7 | Site/operations runtime pilot | todo | `labs/PRD_RUNTIMES.md`; depends on S3/S4/S5; runbook `docs/SITE.md`; local pre-pilot T247 passed; needs a durable host, 10-minute host-firewall outage, and a read-only replica from an immutable snapshot |
 
 ## T5 - Real embeddings benchmark
@@ -4457,7 +4462,7 @@ Receipts: `publish declare --check` PASS (the lane is exactly what the renderer 
   `docs/SHARDING.md`, `docs/VECTOR_SHARDS.md`, and the T233/T234/T236 reports:
   graph-only and read-only handle signatures, worker defaults, QPS and range
   byte wording, route 24/32 rows, per-worker warmup, and receipt-backed build
-  times. Labeled the vector routing task `T233 - Routing` where IDs contend.
+  times. Labeled the vector routing task `T233-ROUTING` where IDs contend.
 - Aligned remaining numbers and gates: T229 index reduction is 8.6%; the T45
   IVF comparison is 1.13 ms flat ADC and 4.6x at nprobe=4 in `docs/FINDINGS.md`
   and `labs/LAWS.md`; browser copy and docs now say every tier uses the 512 MiB
@@ -4632,7 +4637,7 @@ through T241, then refreshed the visual matrix for the changed pages.
   Stop, page leave, or tab close and does not pause while the tab is hidden.
 - Simplified hobbyist, developer, and agent copy on Home, Install, Lanes,
   Agent, NotFound, and the content pack. Added an Agent call to action on Home
-  and clarified lane and scale labels where `T233 - Routing` and `T233 - SQL`
+  and clarified lane and scale labels where `T233-ROUTING` and `T233-SQL`
   can be confused.
 - Clarified CLI, install, budget, shard, graph, and vector help and docs using
   the existing receipts. Refreshed visual baselines for Home, Install, Lanes,
@@ -4848,7 +4853,7 @@ Issue #119 (T42/T52) remains open; do not invent voters.
   namespace, a 10-minute outage, and a read-only replica from an immutable
   snapshot.
 
-## 2026-12-18 - T247 - SQL: bounded left-value join-key pruning
+## 2026-12-18 - T247-SQL: bounded left-value join-key pruning
 
 - Continued from `fba1d77` (T246). `_join_index_filter()` now derives a
   join-key `$in` filter from the filtered left side of an inner or left
@@ -4876,7 +4881,7 @@ Issue #119 (T42/T52) remains open; do not invent voters.
 - Next SQL work: per-left-row join-key probes for a large left side, and
   right/full join pruning that preserves unmatched right rows.
 
-## 2026-12-18 - T249 - SQL: filtered-right-side join-key pruning
+## 2026-12-18 - T249-SQL: filtered-right-side join-key pruning
 
 - `_join_index_filter()` takes a `source_side`. It reads distinct join values
   from the filtered side and builds the `$in` filter for the other side's
@@ -4902,7 +4907,7 @@ Issue #119 (T42/T52) remains open; do not invent voters.
 - Next SQL work: per-row join-key probes for a large filtered side, composite
   join keys, and index-aware `ORDER BY` combined with joins.
 
-## 2026-12-18 - T251: batched vector-shard search and faster routing
+## 2026-12-18 - T251-PERF: batched vector-shard search and faster routing
 
 - `VectorShardedDB.search_batch(..., batch_queries=True)` routes all queries
   once, groups them by routed shard, calls each shard's `nearest_batch()` once,
@@ -4920,7 +4925,7 @@ Issue #119 (T42/T52) remains open; do not invent voters.
 - Full Python suite on the merged staging base: 1673 passed, 32 skipped.
   Focused vector-shard tests: 51 passed. Docs: `docs/VECTOR_SHARDS.md`.
 
-## 2026-12-18 - T250/T252: filtered search and bulk delete
+## 2026-12-18 - T250-PERF/T252-PERF: filtered search and bulk delete
 
 - T250: `MyceliumDB.search()` and `search_batch()` apply the compiled payload
   predicate to the conservative candidate set before ranking, then rank only
@@ -4935,3 +4940,29 @@ Issue #119 (T42/T52) remains open; do not invent voters.
   order, revision, cache, and reopen semantics are unchanged. Receipt:
   `labs/data/bulk_delete_t252.json`; report:
   `labs/reports/T252_BULK_DELETE_PAYLOAD_INDEX.md`.
+
+## 2026-12-18 - T253-PERF: exact payload candidates
+
+- `exact_candidate_keys()` skips the redundant compiled-predicate pass when the
+  payload-index plan already returns the exact matching set. Conservative plans
+  still check every candidate.
+- 50k x 64D, 16 queries: equality, range, and `$or` filtered search improve
+  1.6-3.0x for single and batch paths with identical digests. Receipt:
+  `labs/data/filtered_search_t253.json`; report:
+  `labs/reports/T253_FILTERED_SEARCH_EXACT_CANDIDATES.md`.
+- Added exact/fallback parity tests in `tests/test_payload_index.py` and
+  additional operator coverage in `tests/test_filtered_search_prefilter.py`.
+
+## 2026-12-18 - T254-OPS: task key protocol
+
+- Draft PRs #148 and #149 chose task IDs against staging only: #148 claimed
+  T249 beside merged T249-SQL, and #149 hid T251 in a changed file while its
+  title said T250. Both are now merged as T251-PERF and T250-PERF/T252-PERF.
+- Canonical keys are `T###-LANE`. The main thread allocates before a branch
+  starts; subagents receive the key in their launch prompt and must not choose
+  their own. Unmerged work renumbers; merged IDs are frozen.
+- `scripts/task_ids.py next --lane LANE` scans TASKS, reports, receipts, and
+  open PR titles/bodies/files. `check` runs in CI. Tests:
+  `tests/test_task_ids.py`; report:
+  `labs/reports/T254_OPS_TASK_ID_PROTOCOL.md`; receipt:
+  `labs/data/task_ids_t254.json`.

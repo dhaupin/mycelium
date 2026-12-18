@@ -1,4 +1,4 @@
-# T236 - Performance: product `ShardedDB` fanout
+# T236-PERF: product `ShardedDB` fanout
 
 Status: measured on true SIFT 1M and 10M.
 

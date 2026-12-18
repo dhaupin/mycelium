@@ -1,4 +1,4 @@
-# T249 - SQL - filtered-right-side join-key pruning
+# T249-SQL - filtered-right-side join-key pruning
 
 ## Question
 

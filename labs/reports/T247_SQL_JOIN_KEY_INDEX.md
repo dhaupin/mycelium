@@ -1,4 +1,4 @@
-# T247 - SQL - Join-key payload-index pruning
+# T247-SQL - Join-key payload-index pruning
 
 ## Verdict
 
@@ -9,7 +9,7 @@ payload index as an `$in` candidate filter before it reads the right rows. The
 exact hash join still runs on the returned rows.
 
 This is the join-key counterpart to T246. T246 prunes a join side from its own
-`WHERE` predicate; T247 - SQL prunes the unfiltered side from the filtered side's
+`WHERE` predicate; T247-SQL prunes the unfiltered side from the filtered side's
 join values.
 
 On 50k rows at d8:
@@ -87,7 +87,7 @@ join_left_filter_count    29.01 -> 5.70 ms   (5.09x)
 join_filter               45.02 -> 45.24 ms  (control)
 ```
 
-Full benchmark after T247 - SQL:
+Full benchmark after T247-SQL:
 
 ```text
 count_all              1.8 ms

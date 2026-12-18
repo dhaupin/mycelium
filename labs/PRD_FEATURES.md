@@ -279,7 +279,7 @@ and receipts in `PRD_SCALE.md`. T235 adds `search_workers` for concurrent routed
 shards and read-only `load_vectors=False` for graph shards; `get` fails closed
 in index-only mode, and `ShardedDB` still loads every shard at open. T240 adds
 `ShardedSearch`, a read-only handle that keeps `resident_shards` decoded at
-once for 10M full-vector shard sets. T233 - Routing adds `index_nprobe` to
+once for 10M full-vector shard sets. T233-ROUTING adds `index_nprobe` to
 separate routing probes from per-shard IVF probes and rejects 32-shard vector
 routing as the next 10M build. Key-hash remains for exact KV; vector routing is
 for ANN.
