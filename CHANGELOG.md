@@ -9,6 +9,41 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The Vant sidecar's test suite never ran.** `[tool.pytest.ini_options]`
+  pinned `testpaths = ["tests"]`, so `python -m pytest -q` collected nothing
+  under `integrations/vant/srv/mycelium-sidecar/` and 29 tests over the wire
+  contract, token roles, WAL replay, lock loss, and backup - the whole server
+  the connector talks to - sat idle. The sidecar directory is a testpath now, so
+  every job that runs pytest runs them (8 seconds).
+- **The wire contract could drift from the server in three directions and
+  nothing noticed.** Four tests pin it: every declared route has a dispatch
+  branch, every dispatched route is in a role set, the sidecar README's table is
+  exactly the route sets, and the shipped `integrations/vant/README.md` table is
+  that same contract. A route declared with no branch, dispatched with no role,
+  or documented with no route fails by name.
+- **The shipped Vant README's contract table was missing four routes** the
+  server serves and the sidecar README documents: `/get`, `/get-many`, `/scan`,
+  and `/count`.
+
+### Added
+
+- **Ordered string aggregates (T243).** PostgreSQL `string_agg`,
+  MySQL `GROUP_CONCAT`, and SQLite `group_concat` accept an aggregate-local
+  `ORDER BY` with `ASC`/`DESC` and multiple keys. `DISTINCT`, `FILTER`, and
+  window aggregates keep working, and `NULLS FIRST`/`NULLS LAST` is accepted
+  where the dialect allows it. The parser rejects nested aggregates in the
+  order key. Corpora: PostgreSQL 88/88, MySQL 88/88, SQLite 56/56. Tests:
+  `tests/test_sql_string_aggregates.py`.
+
+- **A per-route role matrix in the sidecar tests.** The old test spot-checked
+  `/index` and `/reset`; the matrix walks every write route with a read token,
+  every admin route with a write token, and every read route with a read token,
+  so a route added later cannot ship with the wrong floor.
+
+## [0.3.1] - 2026-12-18
+
+### Fixed
+
 - **The npm tarball ships `integrations/vant/README.md` again.** `files` is an
   allowlist and it named `integrations/vant/lib/`, the bin, and the nested
   `package.json` but not the README, so the next cut would have dropped a file
@@ -23,7 +58,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   significant. `CAST(... AS SIGNED|UNSIGNED)` is accepted, MySQL
   string-to-integer casts truncate like the server, and PostgreSQL
   string-to-integer casts reject non-integer text. `substr` matches each
-  engine's zero/negative offset and negative-length rules; `round` handles very
+  engine's zero/negative offset and negative-length rules; `round` handles
   large values and SQLite negative precision; `power` overflow and non-finite
   `ceil`/`floor` no longer leak Python exceptions. PostgreSQL now rejects
   numeric truth values and boolean/number comparisons. `LIKE` patterns without
@@ -177,6 +212,16 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `labs/data/product_fanout_sift10m_bounded_*.json` and
   `labs/data/product_fanout_sift10m_build.json`. Report:
   `labs/reports/T240_BOUNDED_PRODUCT.md`.
+- **Batched bounded product search (T242 - Performance).**
+  `ShardedSearch.search_batch(..., batch_queries=True)` sends the whole query
+  list to each resident shard's `nearest_batch()`. True SIFT 1M, 8 compact
+  graph shards, `resident_shards=4`, 4 workers: 1.000 recall, 760 QPS /
+  131.5 ms batch wall at 1.08 GB RSS, 1.53x the per-query 496 QPS. True SIFT
+  10M same root: 0.996 recall, 552 QPS / 181.0 ms batch wall at 9.81 GB RSS,
+  1.56x the per-query 355 QPS; the T240 per-query reference was 446 QPS.
+  Report: `labs/reports/T242_BATCHED_PRODUCT.md`; receipts:
+  `labs/data/product_fanout_sift1m_bounded_batch.json`,
+  `labs/data/product_fanout_sift10m_bounded_vectors_r4_batch.json`.
 - **Chained 24-hour soak workflow (T227).** `.github/workflows/soak.yml`
   chains five explicit `soak-segment.yml` jobs for the S5 24-hour soak. Each
   segment runs `--segment-seconds 19800`, uploads `soak-state-N`, and the next

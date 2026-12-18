@@ -58,14 +58,14 @@
     "group-concat"
   ],
   "cases": {
-    "steps": 163,
+    "steps": 164,
     "total": 56
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "535c885abf1c49b7b5d775c8ca1e60f4e86babcafa3f722197ae453a38393255",
+  "corpus_sha256": "65c9128417456f9705aa9ee081d21a156f04049786b8960add83cbadbf904c59",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-17T06:36:24+00:00",
+  "generated_at": "2026-12-18T15:35:46+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [

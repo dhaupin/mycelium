@@ -33,11 +33,11 @@ from experiments.scale_run import (
     _ram_gb,
     _rss_mb,
 )
+from mycelium.fsutil import sha256_file as _sha256_file
 from mycelium.store.kv import MyceliumKV
 from mycelium.store.sharding import (
     MANIFEST_SCHEMA,
     ShardSpec,
-    _sha256_file,
 )
 
 BLOCK = 4096

@@ -13,8 +13,11 @@ def _build(root, shards=4, dim=8, compact=False):
     rng = np.random.default_rng(7)
     keys = [f"key-{index:03d}" for index in range(40)]
     vectors = rng.normal(size=(len(keys), dim)).astype(np.float32)
-    database.put_many(keys, vectors)
-    database.flush()
+    try:
+        database.put_many(keys, vectors)
+        database.flush()
+    finally:
+        database.close()
     return database, keys, vectors
 
 
@@ -43,6 +46,19 @@ def test_sharded_search_matches_sharded_db(tmp_path):
     assert bounded.last_timing["groups"] == 4
     assert len(bounded.last_query_ms) == 12
     assert len(bounded.last_total_query_ms) == 3
+
+    batched = bounded.search_batch(queries, k=5, batch_queries=True)
+    for expected_matches, actual_matches in zip(expected_batch, batched):
+        assert [(match.key, match.shard) for match in expected_matches] == [
+            (match.key, match.shard) for match in actual_matches
+        ]
+        assert [match.distance for match in expected_matches] == pytest.approx(
+            [match.distance for match in actual_matches]
+        )
+    assert bounded.last_timing["groups"] == 4
+    assert bounded.last_timing["batch_s"] >= 0
+    assert bounded.last_batch_ms >= 0
+    assert bounded.last_query_ms == []
 
 
 def test_sharded_search_parallel_group_matches_sequential(tmp_path):

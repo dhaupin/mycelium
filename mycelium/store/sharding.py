@@ -11,7 +11,6 @@ transactions, online rebalancing, and consistency protocols.
 
 from __future__ import annotations
 
-import gc
 import hashlib
 import json
 import os
@@ -21,17 +20,38 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from ..fsutil import fsync_directory, sha256_file
 from .kv import MyceliumKV
 from .lane_scope import normalize_visibility
+from .locking import FileLock
 from .receipt import lane_block
 
 MANIFEST_SCHEMA = "mycelium-shard-manifest@1"
 PORTABLE_MANIFEST_SCHEMA = "mycelium-shard-portable@1"
 SHARD_SCHEMA = "mycelium-shard@1"
+# Fanout thread startup costs more than a shard scan below this many values.
+_FANOUT_MIN_WORK = 2_000_000
 
 
 def _reject_constant(value: str):
     raise ValueError(f"shard manifest has a non-finite number: {value}")
+
+
+def _run_shard_loads(tasks, *, work_bytes=None):
+    """Run independent shard loads on a small thread pool, in input order."""
+    tasks = list(tasks)
+    if len(tasks) <= 1:
+        return [task() for task in tasks]
+    if work_bytes is not None and work_bytes < 1 << 20:
+        return [task() for task in tasks]
+    workers = min(len(tasks), os.cpu_count() or 1, 8)
+    if workers <= 1:
+        return [task() for task in tasks]
+    with ThreadPoolExecutor(
+        max_workers=workers, thread_name_prefix="mycelium-shard-load"
+    ) as executor:
+        futures = [executor.submit(task) for task in tasks]
+        return [future.result() for future in futures]
 
 
 def _safe_file_name(name) -> bool:
@@ -43,12 +63,218 @@ def _safe_file_name(name) -> bool:
     )
 
 
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
+def shard_lock_path(root: Path) -> Path:
+    """One writer/reader lock sidecar for a sharded database directory."""
+    return Path(f"{root}.lock")
+
+
+def _write_manifest_atomic(path: Path, manifest: dict) -> None:
+    temporary = path.parent / (path.name + ".tmp")
+    try:
+        with open(temporary, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(manifest, indent=2) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    except Exception:
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+        raise
+    fsync_directory(path.parent)
+
+
+def flush_shard_generation(
+    root: Path,
+    manifest_path: Path,
+    shards,
+    hashes: list,
+    build_manifest,
+) -> None:
+    """Commit changed shards and their manifest as one generation.
+
+    Dirty shards are written to new generation files. The manifest replace is
+    the commit point: the old shard files and WALs stay intact until it
+    succeeds, so a crash or failure leaves the previous generation readable.
+    """
+    token = os.urandom(6).hex()
+    saved = []
+    obsolete = []
+    entries = []
+    try:
+        for number, shard in enumerate(shards):
+            old_path = shard.path
+            old_log = shard.log_path
+            saved.append((shard, old_path, old_log))
+            dirty = (
+                old_path is None
+                or not old_path.is_file()
+                or shard.is_dirty()
+            )
+            if dirty:
+                if old_path is not None and old_path.is_file():
+                    suffix = old_path.suffix or ".myc"
+                    target = root / f"shard-{number:03d}.g{token}{suffix}"
+                elif old_path is not None:
+                    target = old_path
+                else:
+                    target = root / f"shard-{number:03d}.myc"
+                shard.flush(target)
+                digest = sha256_file(shard.path)
+                hashes[number] = digest
+                if (
+                    old_path is not None
+                    and old_path != shard.path
+                    and old_path.is_file()
+                ):
+                    obsolete.append(old_path)
+                    if old_log is not None:
+                        obsolete.append(old_log)
+            else:
+                digest = hashes[number]
+                if digest is None:
+                    digest = sha256_file(old_path)
+                    hashes[number] = digest
+            entries.append(
+                {
+                    "id": number,
+                    "file": shard.path.name,
+                    "count": len(shard),
+                    "sha256": digest,
+                }
+            )
+        _write_manifest_atomic(manifest_path, build_manifest(entries))
+    except Exception:
+        for shard, old_path, old_log in saved:
+            current = shard.path
+            if current is not None and current != old_path:
+                try:
+                    current.unlink()
+                except OSError:
+                    pass
+            current_log = shard.log_path
+            if current_log is not None and current_log != old_log:
+                try:
+                    current_log.unlink()
+                except OSError:
+                    pass
+            shard.path = old_path
+            shard.log_path = old_log
+            shard.mark_dirty()
+        raise
+    for path in obsolete:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+    if obsolete:
+        fsync_directory(root)
+
+
+def _read_shard_entries(
+    root: Path,
+    raw_shards,
+    expected_shards: int,
+    *,
+    label: str = "shard",
+    require_id: bool = True,
+) -> list[dict]:
+    """Validate shard manifest entries and their local files."""
+    if not isinstance(raw_shards, list) or len(raw_shards) != expected_shards:
+        raise ValueError(f"{label} manifest has the wrong shard list")
+    entries: list[dict] = []
+    seen_files: set[str] = set()
+    for number, entry in enumerate(raw_shards):
+        if (
+            not isinstance(entry, dict)
+            or not {"file", "sha256"} <= set(entry)
+            or (require_id and "id" not in entry)
+        ):
+            raise ValueError(f"corrupt {label} manifest entry")
+        entry_id = entry.get("id", number)
+        if (
+            isinstance(entry_id, bool)
+            or not isinstance(entry_id, int)
+            or entry_id != number
+        ):
+            raise ValueError(f"{label} ids must be contiguous and ordered")
+        if not isinstance(entry["sha256"], str):
+            raise ValueError(f"corrupt {label} manifest entry")
+        if "count" in entry:
+            count = entry["count"]
+            if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+                raise ValueError(f"corrupt {label} manifest entry")
+        name = entry["file"]
+        if not _safe_file_name(name):
+            raise ValueError(f"unsafe {label} file: {name!r}")
+        if name in seen_files:
+            raise ValueError(f"duplicate {label} file: {name}")
+        seen_files.add(name)
+        path = root / name
+        if path.is_symlink():
+            raise ValueError(f"symlinked {label} file: {path}")
+        if not path.is_file():
+            raise ValueError(f"missing {label} file: {path}")
+        entries.append(dict(entry))
+    return entries
+
+
+def _load_shard_manifest(
+    root: Path,
+    *,
+    schema: str,
+    spec_type,
+    missing_message: str,
+    label: str = "shard",
+    schema_error: str | None = None,
+    dim: int | None = None,
+    shards: int | None = None,
+    require_id: bool = True,
+    allow_missing_storage: bool = False,
+) -> tuple[dict, object, dict, list[dict]]:
+    """Read a local shard manifest and validate its shard entries."""
+    manifest_path = root / "manifest.json"
+    if manifest_path.is_symlink():
+        raise ValueError(f"symlinked {label} manifest: {manifest_path}")
+    if not manifest_path.exists():
+        raise FileNotFoundError(missing_message)
+    try:
+        manifest = json.loads(
+            manifest_path.read_text(encoding="utf-8"),
+            parse_constant=_reject_constant,
+        )
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"corrupt {label} manifest") from error
+    if not isinstance(manifest, dict) or not isinstance(
+        manifest.get("shards"), list
+    ):
+        raise ValueError(f"corrupt {label} manifest")
+    if manifest.get("schema") != schema:
+        raise ValueError(schema_error or f"unsupported {label} manifest schema")
+    try:
+        spec = spec_type.from_dict(manifest["spec"])
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"corrupt {label} manifest") from error
+    if manifest.get("spec_hash") != spec.spec_hash():
+        raise ValueError(f"{label} spec hash mismatch")
+    if dim is not None and dim != spec.dim:
+        raise ValueError(f"{label} dimension is {spec.dim}, not {dim}")
+    if shards is not None and shards != spec.shards:
+        raise ValueError(f"{label} count is {spec.shards}, not {shards}")
+    storage = manifest.get("storage")
+    if storage is None and allow_missing_storage:
+        storage = {}
+    if not isinstance(storage, dict):
+        raise ValueError(f"corrupt {label} manifest storage")
+    entries = _read_shard_entries(
+        root,
+        manifest["shards"],
+        spec.shards,
+        label=label,
+        require_id=require_id,
+    )
+    return manifest, spec, dict(storage), entries
 
 
 def _read_shard_manifest(
@@ -60,56 +286,17 @@ def _read_shard_manifest(
     each shard when it loads it, so opening a 10M shard set does not touch
     every shard file.
     """
-    manifest_path = root / "manifest.json"
-    if not manifest_path.exists():
-        raise FileNotFoundError(f"sharded database does not exist: {root}")
-    try:
-        manifest = json.loads(
-            manifest_path.read_text(encoding="utf-8"),
-            parse_constant=_reject_constant,
-        )
-    except json.JSONDecodeError as error:
-        raise ValueError("corrupt shard manifest") from error
-    if not isinstance(manifest, dict) or not isinstance(
-        manifest.get("shards"), list
-    ):
-        raise ValueError("corrupt shard manifest")
-    if manifest.get("schema") != MANIFEST_SCHEMA:
-        raise ValueError("unsupported shard manifest schema")
-    try:
-        spec = ShardSpec.from_dict(manifest["spec"])
-    except (KeyError, TypeError, ValueError) as error:
-        raise ValueError("corrupt shard manifest") from error
-    if manifest.get("spec_hash") != spec.spec_hash():
-        raise ValueError("shard spec hash mismatch")
-    if dim is not None and dim != spec.dim:
-        raise ValueError(f"shard dimension is {spec.dim}, not {dim}")
-    if shards is not None and shards != spec.shards:
-        raise ValueError(f"shard count is {spec.shards}, not {shards}")
-    storage = manifest.get("storage")
-    if not isinstance(storage, dict):
-        raise ValueError("corrupt shard manifest storage")
+    manifest, spec, storage, entries = _load_shard_manifest(
+        root,
+        schema=MANIFEST_SCHEMA,
+        spec_type=ShardSpec,
+        missing_message=f"sharded database does not exist: {root}",
+        label="shard",
+        dim=dim,
+        shards=shards,
+    )
     visibility = normalize_visibility(storage.get("lane_visibility", "public"))
-    entries: list[dict] = []
-    seen_files: set[str] = set()
-    for number, entry in enumerate(manifest["shards"]):
-        if not isinstance(entry, dict) or not {"id", "file", "sha256"} <= set(entry):
-            raise ValueError("corrupt shard manifest entry")
-        if int(entry["id"]) != number:
-            raise ValueError("shard ids must be contiguous and ordered")
-        name = entry["file"]
-        if not _safe_file_name(name):
-            raise ValueError(f"unsafe shard file: {name!r}")
-        if name in seen_files:
-            raise ValueError(f"duplicate shard file: {name}")
-        seen_files.add(name)
-        path = root / name
-        if not path.is_file():
-            raise ValueError(f"missing shard file: {path}")
-        entries.append(dict(entry))
-    if len(entries) != spec.shards:
-        raise ValueError("manifest shard count mismatch")
-    return manifest, spec, dict(storage), visibility, entries
+    return manifest, spec, storage, visibility, entries
 
 
 def _check_loaded_shard(
@@ -222,107 +409,95 @@ class ShardedDB:
         self.readonly = readonly
         self.search_workers = search_workers
         self.load_vectors = load_vectors
+        self._pools: dict[int, ThreadPoolExecutor] = {}
         self.manifest_path = self.root / "manifest.json"
         if readonly and not self.manifest_path.exists():
             raise FileNotFoundError(f"sharded database does not exist: {self.root}")
         self.root.mkdir(parents=True, exist_ok=True)
-        if self.manifest_path.exists():
-            try:
-                manifest = json.loads(
-                    self.manifest_path.read_text(encoding="utf-8"),
-                    parse_constant=_reject_constant,
+        self._lock = FileLock(shard_lock_path(self.root)).acquire(shared=readonly)
+        self._closed = False
+        try:
+            if self.manifest_path.exists():
+                manifest, spec, storage, visibility, entries = _read_shard_manifest(
+                    self.root, dim=dim, shards=shards
                 )
-            except json.JSONDecodeError as error:
-                raise ValueError("corrupt shard manifest") from error
-            if not isinstance(manifest, dict) or not isinstance(
-                manifest.get("shards"), list
-            ):
-                raise ValueError("corrupt shard manifest")
-            if manifest.get("schema") != MANIFEST_SCHEMA:
-                raise ValueError("unsupported shard manifest schema")
-            try:
-                spec = ShardSpec.from_dict(manifest["spec"])
-            except (KeyError, TypeError, ValueError) as error:
-                raise ValueError("corrupt shard manifest") from error
-            if manifest.get("spec_hash") != spec.spec_hash():
-                raise ValueError("shard spec hash mismatch")
-            self.spec = spec
-            if dim is not None and dim != self.spec.dim:
-                raise ValueError(f"shard dimension is {self.spec.dim}, not {dim}")
-            if shards is not None and shards != self.spec.shards:
-                raise ValueError(f"shard count is {self.spec.shards}, not {shards}")
-            self.dim = self.spec.dim
-            storage = manifest.get("storage")
-            if not isinstance(storage, dict):
-                raise ValueError("corrupt shard manifest storage")
-            self._storage = dict(storage)
-            self.lane_visibility = normalize_visibility(
-                self._storage.get("lane_visibility", "public")
-            )
-            self.shards: list[MyceliumKV] = []
-            seen_files: set[str] = set()
-            for number, entry in enumerate(manifest["shards"]):
-                if not isinstance(entry, dict) or not {
-                    "id",
-                    "file",
-                    "sha256",
-                } <= set(entry):
-                    raise ValueError("corrupt shard manifest entry")
-                if int(entry["id"]) != number:
-                    raise ValueError("shard ids must be contiguous and ordered")
-                name = entry["file"]
-                if not _safe_file_name(name):
-                    raise ValueError(f"unsafe shard file: {name!r}")
-                if name in seen_files:
-                    raise ValueError(f"duplicate shard file: {name}")
-                seen_files.add(name)
-                path = self.root / name
-                if not path.is_file():
-                    raise ValueError(f"missing shard file: {path}")
-                if _sha256_file(path) != entry["sha256"]:
-                    raise ValueError(f"shard checksum mismatch: {path}")
-                store = MyceliumKV.load(path, load_vectors=load_vectors)
-                store.auto_flush = False
-                if store.dim != self.dim:
-                    raise ValueError(f"shard dimension mismatch: {path}")
-                self._check_storage(store, path)
-                misplaced = [
-                    key for key in store.keys() if self.spec.shard_for(key) != number
-                ]
-                if misplaced:
-                    raise ValueError(
-                        f"shard {number} holds keys routed elsewhere: {misplaced[:3]}"
+                self.spec = spec
+                self.dim = spec.dim
+                self._storage = dict(storage)
+                self.lane_visibility = visibility
+                self.shards: list[MyceliumKV] = []
+                self._shard_hashes: list[str | None] = []
+
+                def load_shard(number, entry):
+                    path = self.root / entry["file"]
+                    digest = sha256_file(path)
+                    if digest != entry["sha256"]:
+                        raise ValueError(f"shard checksum mismatch: {path}")
+                    store = MyceliumKV.load(
+                        path,
+                        load_vectors=load_vectors,
+                        repair_wal=not readonly,
                     )
-                if "count" in entry and int(entry["count"]) != len(store):
-                    raise ValueError(f"shard count mismatch: {path}")
-                self.shards.append(store)
-            if len(self.shards) != self.spec.shards:
-                raise ValueError("manifest shard count mismatch")
-        else:
-            if not load_vectors:
-                raise ValueError(
-                    "load_vectors=False requires an existing sharded database"
+                    store.auto_flush = False
+                    if store.dim != self.dim:
+                        raise ValueError(f"shard dimension mismatch: {path}")
+                    self._check_storage(store, path)
+                    misplaced = [
+                        key
+                        for key in store.keys()
+                        if self.spec.shard_for(key) != number
+                    ]
+                    if misplaced:
+                        raise ValueError(
+                            f"shard {number} holds keys routed elsewhere: {misplaced[:3]}"
+                        )
+                    if "count" in entry and entry["count"] != store.snapshot_count:
+                        raise ValueError(f"shard count mismatch: {path}")
+                    return store, digest
+
+                loaded = _run_shard_loads(
+                    [
+                        lambda number=number, entry=entry: load_shard(number, entry)
+                        for number, entry in enumerate(entries)
+                    ],
+                    work_bytes=sum(
+                        (self.root / entry["file"]).stat().st_size
+                        for entry in entries
+                    ),
                 )
-            if dim is None:
-                raise ValueError("dim is required when creating a sharded database")
-            self.spec = ShardSpec(dim, 4 if shards is None else shards)
-            self.dim = dim
-            self._storage = {"index": index, **options}
-            self._storage.pop("auto_flush", None)
-            if "lane_visibility" in self._storage:
-                self._storage["lane_visibility"] = normalize_visibility(
-                    self._storage["lane_visibility"]
-                )
-            self.lane_visibility = self._storage.get("lane_visibility", "public")
-            self.shards = [
-                MyceliumKV(
-                    dim,
-                    path=self.root / f"shard-{number:03d}.myc",
-                    auto_flush=False,
-                    **self._storage,
-                )
-                for number in range(self.spec.shards)
-            ]
+                for store, digest in loaded:
+                    self.shards.append(store)
+                    self._shard_hashes.append(digest)
+            else:
+                if not load_vectors:
+                    raise ValueError(
+                        "load_vectors=False requires an existing sharded database"
+                    )
+                if dim is None:
+                    raise ValueError("dim is required when creating a sharded database")
+                self.spec = ShardSpec(dim, 4 if shards is None else shards)
+                self.dim = dim
+                self._storage = {"index": index, **options}
+                self._storage.pop("auto_flush", None)
+                if "lane_visibility" in self._storage:
+                    self._storage["lane_visibility"] = normalize_visibility(
+                        self._storage["lane_visibility"]
+                    )
+                self.lane_visibility = self._storage.get("lane_visibility", "public")
+                self.shards = [
+                    MyceliumKV(
+                        dim,
+                        path=self.root / f"shard-{number:03d}.myc",
+                        auto_flush=False,
+                        **self._storage,
+                    )
+                    for number in range(self.spec.shards)
+                ]
+                self._shard_hashes = [None] * self.spec.shards
+        except Exception:
+            self._lock.release()
+            self._closed = True
+            raise
 
     @classmethod
     def load_portable(cls, directory) -> "ShardedDB":
@@ -371,8 +546,11 @@ class ShardedDB:
         self = cls.__new__(cls)
         self.root = root
         self.readonly = True
+        self._lock = None
+        self._closed = False
         self.search_workers = 1
         self.load_vectors = True
+        self._pools = {}
         self.manifest_path = manifest_path
         self.spec = spec
         self.dim = dim
@@ -386,6 +564,7 @@ class ShardedDB:
         declared_lane = manifest.get("lane") if "lane" in manifest else ...
         declared_space = manifest.get("space") if "space" in manifest else ...
         self.shards: list[MyceliumKV] = []
+        self._shard_hashes: list[str | None] = []
         seen_files: set[str] = set()
         for number, entry in enumerate(manifest["shards"]):
             if not isinstance(entry, dict) or not {"id", "file", "count", "sha256"} <= set(entry):
@@ -399,9 +578,12 @@ class ShardedDB:
                 raise ValueError(f"duplicate portable shard file: {name}")
             seen_files.add(name)
             path = root / name
+            if path.is_symlink():
+                raise ValueError(f"symlinked portable shard file: {path}")
             if not path.is_file():
                 raise ValueError(f"missing portable shard file: {path}")
-            if _sha256_file(path) != entry["sha256"]:
+            digest = sha256_file(path)
+            if digest != entry["sha256"]:
                 raise ValueError(f"portable shard checksum mismatch: {path}")
             store = MyceliumKV.from_portable(path)
             store.auto_flush = False
@@ -447,6 +629,7 @@ class ShardedDB:
                     f"portable shard {number} holds keys routed elsewhere: {misplaced[:3]}"
                 )
             self.shards.append(store)
+            self._shard_hashes.append(digest)
         return self
 
     def _check_storage(self, store: MyceliumKV, path: Path) -> None:
@@ -460,6 +643,26 @@ class ShardedDB:
     def _check_writable(self) -> None:
         if self.readonly:
             raise PermissionError("sharded database is read-only")
+        if getattr(self, "_closed", False):
+            raise RuntimeError("sharded database is closed")
+
+    def _pool_for(self, workers: int) -> ThreadPoolExecutor:
+        size = min(workers, len(self.shards))
+        pool = self._pools.get(size)
+        if pool is None:
+            pool = ThreadPoolExecutor(
+                max_workers=size, thread_name_prefix="mycelium-shard"
+            )
+            self._pools[size] = pool
+        return pool
+
+    def _shutdown_pools(self) -> None:
+        pools = getattr(self, "_pools", None)
+        if not pools:
+            return
+        for pool in pools.values():
+            pool.shutdown(wait=True)
+        pools.clear()
 
     @property
     def storage(self) -> dict:
@@ -522,14 +725,14 @@ class ShardedDB:
         predicate = compile_where(where)
         count = 0
         for shard in self.shards:
-            for key in shard.keys():
+            for key, payload in shard.iter_payloads():
                 if prefix is not None and not key.startswith(prefix):
                     continue
                 if after is not None and key <= after:
                     continue
                 if before is not None and key >= before:
                     continue
-                if predicate is not None and not predicate(shard.get(key)[1]):
+                if predicate is not None and not predicate(payload):
                     continue
                 count += 1
         return count
@@ -558,54 +761,49 @@ class ShardedDB:
             or workers < 1
         ):
             raise ValueError("search_workers must be a positive integer")
+        work = sum(len(shard) for shard in self.shards) * self.dim
         matches = []
-        if workers <= 1 or len(self.shards) <= 1:
+        if workers <= 1 or len(self.shards) <= 1 or work < _FANOUT_MIN_WORK:
             for number, shard in enumerate(self.shards):
                 for match in shard.nearest(vector, k=k, **search_kwargs):
                     matches.append(
                         ShardedMatch(match.key, match.distance, match.payload, number)
                     )
         else:
-            with ThreadPoolExecutor(
-                max_workers=min(workers, len(self.shards))
-            ) as pool:
-                futures = [
-                    pool.submit(shard.nearest, vector, k=k, **search_kwargs)
-                    for shard in self.shards
-                ]
-                for number, future in enumerate(futures):
-                    for match in future.result():
-                        matches.append(
-                            ShardedMatch(
-                                match.key, match.distance, match.payload, number
-                            )
+            pool = self._pool_for(workers)
+            futures = [
+                pool.submit(shard.nearest, vector, k=k, **search_kwargs)
+                for shard in self.shards
+            ]
+            for number, future in enumerate(futures):
+                for match in future.result():
+                    matches.append(
+                        ShardedMatch(
+                            match.key, match.distance, match.payload, number
                         )
+                    )
         matches.sort(key=lambda match: (match.distance, match.key))
         return matches[:k]
 
     def flush(self) -> Path:
         self._check_writable()
-        entries = []
-        for number, shard in enumerate(self.shards):
-            path = shard.flush()
-            entries.append(
-                {
-                    "id": number,
-                    "file": path.name,
-                    "count": len(shard),
-                    "sha256": _sha256_file(path),
-                }
-            )
-        manifest = {
-            "schema": MANIFEST_SCHEMA,
-            "spec": self.spec.to_dict(),
-            "spec_hash": self.spec.spec_hash(),
-            "storage": self._storage,
-            "shards": entries,
-        }
-        temporary = self.manifest_path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-        os.replace(temporary, self.manifest_path)
+
+        def build_manifest(entries: list[dict]) -> dict:
+            return {
+                "schema": MANIFEST_SCHEMA,
+                "spec": self.spec.to_dict(),
+                "spec_hash": self.spec.spec_hash(),
+                "storage": self._storage,
+                "shards": entries,
+            }
+
+        flush_shard_generation(
+            self.root,
+            self.manifest_path,
+            self.shards,
+            self._shard_hashes,
+            build_manifest,
+        )
         return self.manifest_path
 
     def stats(self) -> dict:
@@ -677,7 +875,7 @@ class ShardedDB:
                     "id": number,
                     "file": target.name,
                     "count": len(shard),
-                    "sha256": _sha256_file(target),
+                    "sha256": sha256_file(target),
                     "codec": self._storage.get("compact_codec", "packed-residual-e8"),
                     "code_nbytes": detail["code_nbytes"],
                     "lane_id": (detail["lane"] or {}).get("lane_id"),
@@ -703,10 +901,25 @@ class ShardedDB:
         os.replace(temporary, output / "manifest.json")
         return manifest
 
+    def __enter__(self) -> "ShardedDB":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
+
     def close(self) -> Path:
-        if self.readonly:
-            return self.manifest_path
-        return self.flush()
+        lock = getattr(self, "_lock", None)
+        closed = getattr(self, "_closed", False)
+        try:
+            if closed or self.readonly:
+                return self.manifest_path
+            return self.flush()
+        finally:
+            self._closed = True
+            self._shutdown_pools()
+            if lock is not None:
+                self._lock = None
+                lock.release()
 
 
 class ShardedSearch:
@@ -746,14 +959,23 @@ class ShardedSearch:
         ):
             raise ValueError("resident_shards must be a positive integer")
         self.root = Path(root)
-        (
-            self._manifest,
-            self.spec,
-            self._storage,
-            self.lane_visibility,
-            self._entries,
-        ) = _read_shard_manifest(self.root, dim=dim, shards=shards)
         self.manifest_path = self.root / "manifest.json"
+        if not self.manifest_path.exists():
+            raise FileNotFoundError(f"sharded database does not exist: {self.root}")
+        self._lock = FileLock(shard_lock_path(self.root)).acquire(shared=True)
+        self._closed = False
+        try:
+            (
+                self._manifest,
+                self.spec,
+                self._storage,
+                self.lane_visibility,
+                self._entries,
+            ) = _read_shard_manifest(self.root, dim=dim, shards=shards)
+        except Exception:
+            self._lock.release()
+            self._closed = True
+            raise
         self.dim = self.spec.dim
         self.load_vectors = bool(load_vectors)
         self.resident_shards = min(
@@ -766,6 +988,26 @@ class ShardedSearch:
         self.last_timing: dict = {}
         self.last_query_ms: list[float] = []
         self.last_total_query_ms: list[float] = []
+        self.last_batch_ms: float = 0.0
+        self._pools: dict[int, ThreadPoolExecutor] = {}
+        self._full_cache: list[MyceliumKV] | None = None
+
+    def _pool_for(self, workers: int) -> ThreadPoolExecutor:
+        pool = self._pools.get(workers)
+        if pool is None:
+            pool = ThreadPoolExecutor(
+                max_workers=workers, thread_name_prefix="mycelium-shard"
+            )
+            self._pools[workers] = pool
+        return pool
+
+    def _shutdown_pools(self) -> None:
+        pools = getattr(self, "_pools", None)
+        if not pools:
+            return
+        for pool in pools.values():
+            pool.shutdown(wait=True)
+        pools.clear()
 
     def __len__(self) -> int:
         return self.count
@@ -787,17 +1029,30 @@ class ShardedSearch:
             "manifest": str(self.manifest_path),
         }
 
-    def _load(self, number: int) -> MyceliumKV:
+    def _check_open(self) -> None:
+        if getattr(self, "_closed", False):
+            raise RuntimeError("sharded search is closed")
+
+    def _load(self, number: int, *, use_cache: bool = True) -> MyceliumKV:
+        self._check_open()
+        if use_cache and self._full_cache is not None:
+            return self._full_cache[number]
         entry = self._entries[number]
         path = self.root / entry["file"]
-        if self.verify_checksums and _sha256_file(path) != entry["sha256"]:
+        if path.is_symlink():
+            raise ValueError(f"symlinked shard file: {path}")
+        if self.verify_checksums and sha256_file(path) != entry["sha256"]:
             raise ValueError(f"shard checksum mismatch: {path}")
-        store = MyceliumKV.load(path, load_vectors=self.load_vectors)
+        store = MyceliumKV.load(
+            path,
+            load_vectors=self.load_vectors,
+            repair_wal=False,
+        )
         store.auto_flush = False
         if store.dim != self.dim:
             raise ValueError(f"shard dimension mismatch: {path}")
         _check_loaded_shard(store, self._storage, self.lane_visibility, path)
-        if "count" in entry and int(entry["count"]) != len(store):
+        if "count" in entry and entry["count"] != store.snapshot_count:
             raise ValueError(f"shard count mismatch: {path}")
         misplaced = [
             key for key in store.keys() if self.spec.shard_for(key) != number
@@ -823,7 +1078,8 @@ class ShardedSearch:
         results: list[list[ShardedMatch]] = [[] for _ in queries]
         query_ms: list[float] = []
         workers = min(self.search_workers, len(stores))
-        if workers <= 1 or len(stores) <= 1:
+        work = sum(len(store) for store in stores) * self.dim
+        if workers <= 1 or len(stores) <= 1 or work < _FANOUT_MIN_WORK:
             for query_index, query in enumerate(queries):
                 started = time.perf_counter()
                 for number, store in zip(numbers, stores):
@@ -836,27 +1092,73 @@ class ShardedSearch:
                 query_ms.append((time.perf_counter() - started) * 1000.0)
             return results, query_ms
 
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            for query_index, query in enumerate(queries):
-                started = time.perf_counter()
-                futures = [
-                    pool.submit(store.nearest, query, k=k, **search_kwargs)
-                    for store in stores
-                ]
-                for number, future in zip(numbers, futures):
-                    for match in future.result():
-                        results[query_index].append(
-                            ShardedMatch(
-                                match.key, match.distance, match.payload, number
-                            )
+        pool = self._pool_for(workers)
+        for query_index, query in enumerate(queries):
+            started = time.perf_counter()
+            futures = [
+                pool.submit(store.nearest, query, k=k, **search_kwargs)
+                for store in stores
+            ]
+            for number, future in zip(numbers, futures):
+                for match in future.result():
+                    results[query_index].append(
+                        ShardedMatch(
+                            match.key, match.distance, match.payload, number
                         )
-                query_ms.append((time.perf_counter() - started) * 1000.0)
+                    )
+            query_ms.append((time.perf_counter() - started) * 1000.0)
         return results, query_ms
 
-    def search_batch(
-        self, queries, k: int = 10, **search_kwargs
+    def _search_group_batch(
+        self,
+        stores: list[MyceliumKV],
+        numbers: list[int],
+        queries: list,
+        k: int,
+        search_kwargs: dict,
     ) -> list[list[ShardedMatch]]:
-        """Search a batch while keeping one resident shard group at a time."""
+        results: list[list[ShardedMatch]] = [[] for _ in queries]
+        workers = min(self.search_workers, len(stores))
+        work = sum(len(store) for store in stores) * self.dim
+
+        def collect(number: int, rows) -> None:
+            for query_index, matches in enumerate(rows):
+                for match in matches:
+                    results[query_index].append(
+                        ShardedMatch(
+                            match.key, match.distance, match.payload, number
+                        )
+                    )
+
+        if workers <= 1 or len(stores) <= 1 or work < _FANOUT_MIN_WORK:
+            for number, store in zip(numbers, stores):
+                collect(number, store.nearest_batch(queries, k=k, **search_kwargs))
+            return results
+        pool = self._pool_for(workers)
+        futures = [
+            pool.submit(
+                store.nearest_batch, queries, k=k, **search_kwargs
+            )
+            for store in stores
+        ]
+        for number, future in zip(numbers, futures):
+            collect(number, future.result())
+        return results
+
+    def search_batch(
+        self,
+        queries,
+        k: int = 10,
+        batch_queries: bool = False,
+        **search_kwargs,
+    ) -> list[list[ShardedMatch]]:
+        """Search a batch while keeping one resident shard group at a time.
+
+        ``batch_queries=True`` sends the whole query list to each shard's
+        ``nearest_batch`` once, which lets a graph index share one batch
+        search. The default keeps per-query latency measurement.
+        """
+        self._check_open()
         query_list = list(queries)
         if not query_list:
             return []
@@ -866,6 +1168,7 @@ class ShardedSearch:
         query_ms: list[float] = []
         total_query_ms = [0.0] * len(query_list)
         groups = 0
+        keep_all = self.resident_shards >= self.spec.shards
         for start in range(0, self.spec.shards, self.resident_shards):
             numbers = list(
                 range(start, min(start + self.resident_shards, self.spec.shards))
@@ -873,32 +1176,64 @@ class ShardedSearch:
             stores: list[MyceliumKV] = []
             started = time.perf_counter()
             try:
-                for number in numbers:
-                    stores.append(self._load(number))
+                if self._full_cache is not None and start == 0:
+                    stores = self._full_cache
+                else:
+                    stores = _run_shard_loads(
+                        [
+                            lambda number=number: self._load(number)
+                            for number in numbers
+                        ],
+                        work_bytes=sum(
+                            (self.root / self._entries[number]["file"]).stat().st_size
+                            for number in numbers
+                        ),
+                    )
+                    if keep_all:
+                        self._full_cache = stores
                 load_s += time.perf_counter() - started
                 started = time.perf_counter()
-                group_results, group_ms = self._search_group(
-                    stores, numbers, query_list, k, search_kwargs
-                )
+                if batch_queries:
+                    group_results = self._search_group_batch(
+                        stores, numbers, query_list, k, search_kwargs
+                    )
+                    group_ms = None
+                else:
+                    group_results, group_ms = self._search_group(
+                        stores, numbers, query_list, k, search_kwargs
+                    )
                 search_s += time.perf_counter() - started
                 groups += 1
                 for query_index, matches in enumerate(group_results):
                     results[query_index].extend(matches)
-                    total_query_ms[query_index] += group_ms[query_index]
-                query_ms.extend(group_ms)
+                    if group_ms is not None:
+                        total_query_ms[query_index] += group_ms[query_index]
+                if group_ms is not None:
+                    query_ms.extend(group_ms)
             finally:
-                stores.clear()
-                gc.collect()
+                if not keep_all:
+                    stores.clear()
         for matches in results:
             matches.sort(key=lambda match: (match.distance, match.key))
             del matches[k:]
-        self.last_timing = {
-            "load_s": load_s,
-            "search_s": search_s,
-            "groups": groups,
-        }
-        self.last_query_ms = query_ms
-        self.last_total_query_ms = total_query_ms
+        if batch_queries:
+            self.last_timing = {
+                "load_s": load_s,
+                "batch_s": search_s,
+                "groups": groups,
+            }
+            self.last_batch_ms = search_s * 1000.0
+            self.last_query_ms = []
+            self.last_total_query_ms = []
+        else:
+            self.last_timing = {
+                "load_s": load_s,
+                "search_s": search_s,
+                "groups": groups,
+            }
+            self.last_batch_ms = 0.0
+            self.last_query_ms = query_ms
+            self.last_total_query_ms = total_query_ms
         return results
 
     def search(self, vector, k: int = 10, **search_kwargs) -> list[ShardedMatch]:
@@ -906,12 +1241,12 @@ class ShardedSearch:
 
     def verify(self) -> dict:
         """Load every shard once and validate its checksum and metadata."""
+        self._check_open()
         counts: list[int] = []
         for number in range(self.spec.shards):
-            store = self._load(number)
+            store = self._load(number, use_cache=False)
             counts.append(len(store))
             del store
-            gc.collect()
         return {
             "ok": True,
             "shards": self.spec.shards,
@@ -919,5 +1254,18 @@ class ShardedSearch:
             "distribution": counts,
         }
 
+    def __enter__(self) -> "ShardedSearch":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
+
     def close(self) -> Path:
+        lock = getattr(self, "_lock", None)
+        self._closed = True
+        self._full_cache = None
+        self._shutdown_pools()
+        if lock is not None:
+            self._lock = None
+            lock.release()
         return self.manifest_path

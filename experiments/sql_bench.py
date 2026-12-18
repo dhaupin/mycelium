@@ -29,6 +29,8 @@ QUERIES = (
     ("join_count", "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant"),
     ("project_100", "SELECT id, n, s FROM docs LIMIT 100"),
     ("expression", "SELECT count(*) FROM docs WHERE n * 2 + 1 > 1000"),
+    ("concat_unordered", "SELECT string_agg(s, ',') FROM docs"),
+    ("concat_ordered", "SELECT string_agg(s, ',' ORDER BY score DESC) FROM docs"),
 )
 
 

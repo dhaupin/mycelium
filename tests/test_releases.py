@@ -35,8 +35,9 @@ def test_changelog_parser_keeps_the_dated_releases():
     )
     assert all(release["date"] for release in releases)
     assert any(section["name"] == "Added" for section in by_version["0.2.0"]["sections"])
+    assert by_version["0.3.1"]["sections"]
     assert unreleased is not None
-    assert unreleased["sections"]
+    assert isinstance(unreleased["sections"], list)
 
 
 def test_generated_release_data_matches_the_changelog():

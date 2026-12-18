@@ -71,6 +71,10 @@ or role tokens (`MYCELIUM_SIDECAR_TOKENS`) are configured.
 | `POST /update` | `{"id","vector?","payload?","merge_payload?"}` | `{"ok":<bool>,"count":N}` |
 | `POST /delete-prefix` | `{"prefix":"doc-"}` | `{"ok":true,"deleted":N}` |
 | `POST /search` | `{"vector":[...],"top_k":5,"where?":{},"prefix?":"...","after?":null,"before?":null,"explain?":false}` | `{"ok":true,"top_k":5,"results":[...],"candidates":N,"searched":N,"plan?":{"mode":"index","indexed":true,"candidate_count":N}}` |
+| `POST /get` | `{"id":"doc-1"}` | `{"ok":true,"key":"doc-1","vector":[...],"payload":{},"found":true}` |
+| `POST /get-many` | `{"ids":["doc-1","missing"]}` | `{"ok":true,"items":[{"key":"doc-1","vector":[...],"payload":{},"found":true},{"key":"missing","vector":null,"payload":null,"found":false}]}` |
+| `POST /scan` | `{"prefix?":"doc-","after?":"doc-1","before?":null,"limit?":100,"reverse?":false,"where?":{},"include_vectors?":false}` | `{"ok":true,"items":[{"key":"doc-2","payload":{},"vector":null}],"next_after":"doc-2","has_more":false}` |
+| `POST /count` | `{"where?":{},"prefix?":"doc-","after?":null,"before?":null}` | `{"ok":true,"count":2}` |
 | `POST /delete` | `{"id":"..."}` | `{"ok":true,"deleted":true}` |
 | `POST /delete-many` | `{"ids":[...]}` | `{"ok":true,"deleted":N,"missing":[...]}` |
 | `POST /delete-where` | `{"where?":{},"prefix?":"..."}` | `{"ok":true,"deleted":N}` |

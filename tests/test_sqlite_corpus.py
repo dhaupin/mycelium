@@ -22,7 +22,7 @@ def test_sqlite_corpus_shape():
     corpus = load_corpus(CORPUS_PATH, "sqlite")
     assert corpus["dialect"] == "sqlite"
     assert len(corpus["cases"]) == 56
-    assert sum(len(case["steps"]) for case in corpus["cases"]) == 163
+    assert sum(len(case["steps"]) for case in corpus["cases"]) == 164
     assert corpus["notes"]["file_format"].startswith("No .sqlite file")
 
 
@@ -39,7 +39,7 @@ def test_sqlite_plan_receipt(tmp_path):
     assert receipt["format"] == "mycelium-sqlite-corpus-plan@1"
     assert receipt["implemented"] is True
     assert receipt["next_gate"] == "done"
-    assert receipt["cases"] == {"total": 56, "steps": 163}
+    assert receipt["cases"] == {"total": 56, "steps": 164}
     assert receipt["planned"]["total"] == 0
     assert receipt["planned"]["by_gate"] == {}
     assert receipt["implemented_features"]["total"] == 21

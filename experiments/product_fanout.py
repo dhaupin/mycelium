@@ -4,7 +4,9 @@
 the same shards through the product handle, so ``search_workers`` is exercised
 by ``ShardedDB.search`` rather than by the experiment loop. Pass
 ``--resident-shards N`` to measure ``ShardedSearch`` instead; that keeps only
-N shards decoded at a time and is the path for full-vector 10M sets.
+N shards decoded at a time and is the path for full-vector 10M sets. Add
+``--batch-queries`` to send the whole query list to each shard's
+``nearest_batch`` and measure batch throughput.
 
 The shard directory is the ``mycelium-shard-manifest@1`` output from
 ``experiments.stream_scale``. Queries and exact truth come from the same corpus
@@ -116,6 +118,25 @@ def _summary(
     return result
 
 
+def _summary_batch(
+    query, truth, hits, k: int, workers: int, timing: dict
+) -> dict:
+    recalls = []
+    for position, matches in enumerate(hits):
+        expected = {str(int(value)) for value in truth[position][:k]}
+        found = {match.key for match in matches[:k]}
+        recalls.append(len(expected & found) / max(len(expected), 1))
+    batch_s = float(timing.get("batch_s", 0.0))
+    return {
+        "workers": workers,
+        "recall_at_k": round(float(np.mean(recalls)), 6) if recalls else 0.0,
+        "qps": round(len(query) / max(batch_s, 1e-9), 2),
+        "batch_ms": round(batch_s * 1000.0, 4),
+        "groups": int(timing.get("groups", 0)),
+        "load_s": round(float(timing.get("load_s", 0.0)), 3),
+    }
+
+
 def _measure(db: ShardedDB, query, truth, args, workers: int, search_kwargs: dict):
     if args.warmup and len(query):
         db.search(query[0], k=args.k, search_workers=workers, **search_kwargs)
@@ -145,10 +166,19 @@ def _measure_bounded(
     gc_was_enabled = gc.isenabled()
     gc.disable()
     try:
-        hits = search.search_batch(query, k=args.k, **search_kwargs)
+        if getattr(args, "batch_queries", False):
+            hits = search.search_batch(
+                query, k=args.k, batch_queries=True, **search_kwargs
+            )
+        else:
+            hits = search.search_batch(query, k=args.k, **search_kwargs)
     finally:
         if gc_was_enabled:
             gc.enable()
+    if getattr(args, "batch_queries", False):
+        return _summary_batch(
+            query, truth, hits, args.k, workers, search.last_timing
+        )
     return _summary(
         query,
         truth,
@@ -210,7 +240,13 @@ def run(args) -> dict:
         "corpus": corpus,
         "root": str(Path(args.root)),
         "mode": (
-            "bounded-index-only"
+            "bounded-batch-index-only"
+            if resident_shards is not None
+            and args.index_only
+            and getattr(args, "batch_queries", False)
+            else "bounded-batch-vectors"
+            if resident_shards is not None and getattr(args, "batch_queries", False)
+            else "bounded-index-only"
             if resident_shards is not None and args.index_only
             else "bounded-vectors"
             if resident_shards is not None
@@ -220,6 +256,7 @@ def run(args) -> dict:
         ),
         "bounded": resident_shards is not None,
         "resident_shards": resident_shards,
+        "batch_queries": bool(getattr(args, "batch_queries", False)),
         "index": index,
         "dim": int(db.dim if db is not None else search.dim),
         "shards": int(db.spec.shards if db is not None else search.spec.shards),
@@ -241,6 +278,10 @@ def run(args) -> dict:
         },
         "results": results,
     }
+    if db is not None:
+        db.close()
+    if search is not None:
+        search.close()
     del db, search
     gc.collect()
     return receipt
@@ -303,6 +344,11 @@ def main(argv=None) -> int:
         "--no-verify-checksums",
         action="store_true",
         help="skip per-shard SHA-256 checks in bounded search",
+    )
+    parser.add_argument(
+        "--batch-queries",
+        action="store_true",
+        help="send the whole query list to each shard's nearest_batch",
     )
     parser.add_argument(
         "--warmup", action="store_true", help="run one warmup query per worker count"

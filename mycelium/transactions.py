@@ -184,22 +184,25 @@ class Transaction:
             if value is not None and not isinstance(value, str):
                 raise ValueError(f"{name} must be a string or None")
         predicate = compile_where(where)
-        keys = sorted(
-            (key for key, _, _ in self._records()), reverse=reverse
-        )
-        if prefix is not None:
-            keys = [key for key in keys if key.startswith(prefix)]
-        if start is not None:
-            keys = [key for key in keys if key >= start]
-        if end is not None:
-            keys = [key for key in keys if key < end]
-        if after is not None:
-            keys = [key for key in keys if key < after] if reverse else [
-                key for key in keys if key > after
-            ]
-        if before is not None:
-            keys = [key for key in keys if key < before]
-        records = {key: (vector, payload) for key, vector, payload in self._records()}
+        records = {
+            key: (vector, payload)
+            for key, vector, payload in self._records()
+        }
+
+        def keep(key: str) -> bool:
+            if prefix is not None and not key.startswith(prefix):
+                return False
+            if start is not None and key < start:
+                return False
+            if end is not None and key >= end:
+                return False
+            if after is not None and (key >= after if reverse else key <= after):
+                return False
+            if before is not None and key >= before:
+                return False
+            return True
+
+        keys = sorted((key for key in records if keep(key)), reverse=reverse)
         if predicate is not None:
             keys = [key for key in keys if predicate(records[key][1])]
         page_keys = keys[:limit]
@@ -252,31 +255,42 @@ class Transaction:
             raise ValueError(f"query must have {self.dim} dimensions")
         predicate = compile_where(where)
         started = time.perf_counter()
-        scored = []
+        keys = []
+        payloads = []
+        vectors = []
         for key, value, payload in self._records():
             if predicate is not None and not predicate(payload):
                 continue
-            distance = float(np.linalg.norm(np.asarray(value, dtype=float) - query))
-            scored.append((distance, key, payload))
-        scored.sort(key=lambda row: (row[0], row[1]))
-        matches = tuple(
-            Match(key, distance, payload)
-            for distance, key, payload in scored[:k]
-        )
+            keys.append(key)
+            payloads.append(payload)
+            vectors.append(value)
+        candidate_count = len(keys)
+        matches = ()
+        if candidate_count:
+            matrix = np.asarray(vectors, dtype=float)
+            distances = np.linalg.norm(matrix - query, axis=1)
+            order = sorted(
+                range(candidate_count),
+                key=lambda index: (float(distances[index]), keys[index]),
+            )[:k]
+            matches = tuple(
+                Match(keys[index], float(distances[index]), payloads[index])
+                for index in order
+            )
         latency_ms = (time.perf_counter() - started) * 1000.0
         budget_met = (
             (budget.latency_budget_ms is None or latency_ms <= budget.latency_budget_ms)
             and (budget.bytes_budget is None or budget.bytes_budget >= 0)
             and (
                 budget.max_candidates is None
-                or len(scored) <= budget.max_candidates
+                or candidate_count <= budget.max_candidates
             )
         )
         explain = SearchExplain(
             lane=None,
             index="flat",
             source="vectors",
-            candidates=len(scored),
+            candidates=candidate_count,
             nprobe=None,
             shards=1,
             bytes_read=0,

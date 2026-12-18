@@ -132,6 +132,13 @@ Pass `load_vectors=False` for graph search without decoded vectors. The CLI
 runner is `python -m experiments.product_fanout ... --resident-shards N`;
 receipts and reproduce commands are in `labs/reports/T240_BOUNDED_PRODUCT.md`.
 
+For throughput, pass `batch_queries=True` to `search_batch()`. Each resident
+shard then receives the whole query list through `nearest_batch()`, which lets
+the graph index share one FAISS batch. Batch timing is wall time for the whole
+query list in `last_timing["batch_s"]` and `last_batch_ms`; it is not a
+per-query p50. The benchmark flag is
+`python -m experiments.product_fanout ... --batch-queries`.
+
 ## Guarantees
 
 - stable key-to-shard routing for a fixed `ShardSpec`

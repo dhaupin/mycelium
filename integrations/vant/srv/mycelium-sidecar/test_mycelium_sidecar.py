@@ -8,6 +8,7 @@ from __future__ import annotations
 import concurrent.futures
 import http.client
 import json
+import re
 import sys
 import tempfile
 import threading
@@ -22,7 +23,7 @@ sys.path.insert(0, str(_HERE))
 sys.path.insert(0, str(_HERE.parents[3]))
 
 from backends import MyceliumBackend
-from server import make_server
+from server import ADMIN_ROUTES, READ_ROUTES, WRITE_ROUTES, make_server
 from mycelium import DatabaseLockedError, MyceliumDB
 from mycelium.store.wal import read_records
 
@@ -640,6 +641,53 @@ class SidecarTest(unittest.TestCase):
                     token="wrong-token",
                 )
                 self.assertEqual(status, 401)
+            finally:
+                server.stop()
+                backend.close()
+
+    def test_every_route_enforces_its_minimum_role(self):
+        """Each route refuses the role below it, and no read route refuses read.
+
+        The spot checks above prove the three roles exist; this proves they are
+        applied to every route in the sets, so a route added later cannot ship
+        with the wrong floor.
+        """
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "matrix.npz"
+            backend = MyceliumBackend(path, dim=8, compact=True)
+            server = _Server(
+                backend,
+                tokens=[
+                    {"token": "read-token", "role": "read"},
+                    {"token": "write-token", "role": "write"},
+                ],
+            )
+            try:
+                for route in sorted(WRITE_ROUTES - READ_ROUTES):
+                    status, body = _request_status(
+                        server.base + route, "POST", {}, token="read-token"
+                    )
+                    self.assertEqual(
+                        (status, body.get("code")),
+                        (403, "MYCELIUM_FORBIDDEN"),
+                        f"a read token reached {route}",
+                    )
+                for route in sorted(ADMIN_ROUTES - WRITE_ROUTES):
+                    status, body = _request_status(
+                        server.base + route, "POST", {}, token="write-token"
+                    )
+                    self.assertEqual(
+                        (status, body.get("code")),
+                        (403, "MYCELIUM_FORBIDDEN"),
+                        f"a write token reached {route}",
+                    )
+                for route in sorted(READ_ROUTES):
+                    status, _ = _request_status(
+                        server.base + route, "POST", {}, token="read-token"
+                    )
+                    self.assertNotIn(
+                        status, (401, 403), f"a read token was refused {route}"
+                    )
             finally:
                 server.stop()
                 backend.close()
@@ -1264,6 +1312,49 @@ class SidecarTest(unittest.TestCase):
         )
         self.assertEqual(status, 404)
         self.assertEqual(body["code"], "EFI_NOT_FOUND")
+
+
+class WireContractTest(unittest.TestCase):
+    """The README table, the role sets, and the dispatch are one contract.
+
+    A route can rot three ways and only one of them fails at runtime: declared
+    with no branch (404 after auth), dispatched with no role (unreachable, or
+    reachable by any token), or documented with no route at all (a reader wires
+    against nothing). This pins all three against each other.
+    """
+
+    ROOT = _HERE
+    ROW = re.compile(r"^\|\s*`(GET|POST)\s+(/[a-z-]+)`", re.MULTILINE)
+
+    def _table(self, path):
+        return {
+            (match.group(1), match.group(2))
+            for match in self.ROW.finditer(path.read_text(encoding="utf-8"))
+        }
+
+    def _declared(self):
+        return READ_ROUTES | WRITE_ROUTES | ADMIN_ROUTES
+
+    def test_every_declared_route_has_a_branch(self):
+        source = (self.ROOT / "server.py").read_text(encoding="utf-8")
+        dispatched = set(re.findall(r'path == "(/[a-z-]+)"', source))
+        self.assertEqual(self._declared() - dispatched, set(), "declared but never dispatched")
+        self.assertEqual(dispatched - self._declared(), {"/health"}, "dispatched but in no role set")
+
+    def test_the_role_sets_are_read_subset_write_subset_admin(self):
+        self.assertLessEqual(READ_ROUTES, WRITE_ROUTES)
+        self.assertLessEqual(WRITE_ROUTES, ADMIN_ROUTES)
+
+    def test_the_sidecar_readme_documents_exactly_the_route_sets(self):
+        documented = self._table(self.ROOT / "README.md")
+        expected = {("POST", path) for path in self._declared()} | {("GET", "/health")}
+        self.assertEqual(documented, expected)
+
+    def test_the_integration_readme_documents_the_same_contract(self):
+        integration = self.ROOT.parents[1] / "README.md"
+        documented = self._table(integration)
+        expected = {("POST", path) for path in self._declared()} | {("GET", "/health")}
+        self.assertEqual(documented, expected)
 
 
 

@@ -14,6 +14,10 @@ function dateLabel(value) {
   return String(value).slice(0, 10)
 }
 
+function renderInline(text) {
+  return String(text).split('`').map((part, index) => (index % 2 === 1 ? <code key={index}>{part}</code> : part))
+}
+
 function notesFor(release, limit = 6) {
   return release.sections.flatMap((section) => section.notes).slice(0, limit)
 }
@@ -87,9 +91,9 @@ export default function Releases() {
           <section className="section" key={release.version}>
             <div className="wrap">
               <h2 className="section-title">{release.version} · {release.date}</h2>
-              {release.summary && <p className="sub">{release.summary}</p>}
+              {release.summary && <p className="sub">{renderInline(release.summary)}</p>}
               <ul>
-                {notes.map((note) => <li key={note}>{note}</li>)}
+                {notes.map((note) => <li key={note}>{renderInline(note)}</li>)}
               </ul>
               <p className="sub">
                 Showing {notes.length} of {total} changelog entries.

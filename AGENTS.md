@@ -1767,13 +1767,32 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/data/product_fanout_sift10m_build.json`. Report:
   `labs/reports/T240_BOUNDED_PRODUCT.md`. Tests:
   `tests/test_sharded_search.py`, `tests/test_product_fanout.py`.
+- T242 - Performance: `ShardedSearch.search_batch(..., batch_queries=True)`
+  sends the whole query list to each resident shard's `nearest_batch()`.
+  True SIFT 1M, 8 compact graph shards, `resident_shards=4`, 4 workers:
+  1.000 recall, 760 QPS / 131.5 ms batch wall at 1.08 GB RSS, 1.53x the
+  per-query 496 QPS. True SIFT 10M same root: 0.996 recall, 552 QPS /
+  181.0 ms batch wall at 9.81 GB RSS, 1.56x the per-query 355 QPS; the T240
+  per-query reference was 446 QPS. Report:
+  `labs/reports/T242_BATCHED_PRODUCT.md`; receipts:
+  `labs/data/product_fanout_sift1m_bounded_batch.json`,
+  `labs/data/product_fanout_sift10m_bounded_vectors_r4_batch.json`.
 - T241: dialect string aggregates. MySQL and SQLite `group_concat`, MySQL
   `SEPARATOR`, SQLite two-argument form, and PostgreSQL `string_agg`; nulls
   skip, `DISTINCT` and window aggregates work, and the result is capped at
-  1,000,000 characters. `ORDER BY` inside the aggregate is still rejected.
-  Corpora: PostgreSQL 88/88, MySQL 88/88, SQLite 56/56. Tests:
-  `tests/test_sql_string_aggregates.py`; report:
+  1,000,000 characters. Corpora: PostgreSQL 88/88, MySQL 88/88, SQLite 56/56.
+  Tests: `tests/test_sql_string_aggregates.py`; report:
   `labs/reports/T241_STRING_AGGREGATES.md`.
+- T243: `Function.order_by` adds aggregate-local `ORDER BY` for PostgreSQL
+  `string_agg`, MySQL `GROUP_CONCAT`, and SQLite `group_concat`. `ASC`/`DESC`,
+  multiple keys, `DISTINCT`, `FILTER`, and window frames work; nested
+  aggregates in the order key raise `42803`; MySQL rejects `NULLS FIRST/LAST`.
+  The unordered path keeps its single-pass fast path. Corpora PostgreSQL 88/88,
+  MySQL 88/88, SQLite 56/56; the PostgreSQL and MySQL wire tests cover the
+  ordered form. PR #142 merged at `2da1f49`; its `_string_aggregate` conflict
+  kept the pass-4 streaming distinct/text cap and added T243 ordering. Report:
+  `labs/reports/T243_ORDERED_STRING_AGGREGATES.md`; bench receipt:
+  `labs/data/sql_bench_t243.json`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,

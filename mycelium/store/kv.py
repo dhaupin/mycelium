@@ -19,7 +19,6 @@ import math
 import os
 import warnings
 import zipfile
-import zlib
 from collections.abc import Mapping
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -28,6 +27,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
+from ..fsutil import fsync_directory
 from . import l2
 from .d4_index import D4Index, D4PQIndex
 from .e8_index import E8IVFPQIndex, E8PQIndex
@@ -97,19 +97,16 @@ def _open_snapshot(source: Path):
     """
     try:
         archive = np.load(source, allow_pickle=False)
-    except (OSError, EOFError, ValueError, zipfile.BadZipFile, zlib.error) as error:
+    except Exception as error:
         raise ValueError(f"cannot read snapshot {source}: {error}") from error
     try:
         with archive as data:
             yield data
-    except (
-        OSError,
-        EOFError,
-        KeyError,
-        json.JSONDecodeError,
-        zipfile.BadZipFile,
-        zlib.error,
-    ) as error:
+    except ValueError as error:
+        if isinstance(error, json.JSONDecodeError):
+            raise ValueError(f"cannot read snapshot {source}: {error}") from error
+        raise
+    except Exception as error:
         raise ValueError(f"cannot read snapshot {source}: {error}") from error
 
 
@@ -128,6 +125,7 @@ class FlatIndex:
         self._vectors: list[np.ndarray] = []
         self._payloads: list = []
         self._matrix: np.ndarray | None = None
+        self._norms: np.ndarray | None = None
 
     def __len__(self) -> int:
         return len(self._vectors)
@@ -144,9 +142,10 @@ class FlatIndex:
             payloads = [None] * len(array)
         if len(payloads) != len(array):
             raise ValueError("payloads must match the number of vectors")
-        self._vectors.extend(np.asarray(vector, dtype=array.dtype) for vector in array)
+        self._vectors.extend(array)
         self._payloads.extend(payloads)
         self._matrix = None
+        self._norms = None
         return self
 
     def search(self, query, k: int = 1):
@@ -154,7 +153,27 @@ class FlatIndex:
             return [], []
         if self._matrix is None:
             self._matrix = np.asarray(self._vectors)
-        return l2.nearest(self._matrix, query, k)
+            self._norms = None
+        if self._norms is None:
+            self._norms = np.einsum(
+                "ij,ij->i", self._matrix, self._matrix
+            ).astype(self._matrix.dtype, copy=False)
+        return l2.nearest(self._matrix, query, k, norms=self._norms)
+
+    def search_batch(self, queries, k: int = 1):
+        queries = list(queries)
+        if not self._vectors:
+            return [([], []) for _ in queries]
+        if not queries:
+            return []
+        if self._matrix is None:
+            self._matrix = np.asarray(self._vectors)
+            self._norms = None
+        if self._norms is None:
+            self._norms = np.einsum(
+                "ij,ij->i", self._matrix, self._matrix
+            ).astype(self._matrix.dtype, copy=False)
+        return l2.nearest_batch(self._matrix, queries, k, norms=self._norms)
 
     def payload(self, index: int):
         return self._payloads[index]
@@ -298,6 +317,7 @@ class MyceliumKV:
         self._vectors: list[np.ndarray] = []
         self._vector_basis: list[str] = []
         self._payloads: list = []
+        self._unsaved = False
         self._codec: object | None = None
         self._codes: list[bytes | None] | None = [] if compact else None
         if self.index_name == "auto":
@@ -374,9 +394,36 @@ class MyceliumKV:
             array = array.astype(self.vector_dtype)
         return array
 
+    def mark_dirty(self) -> None:
+        """Mark in-memory state as changed since the last snapshot."""
+        self._unsaved = True
+
+    def is_dirty(self) -> bool:
+        """Return True when the next flush must write a snapshot."""
+        return self._unsaved or self.has_pending_wal()
+
+    def _mark_saved(self) -> None:
+        self._unsaved = False
+
+    def _require_vectors(self, action: str) -> None:
+        if not self.vectors_loaded:
+            raise ValueError(
+                f"cannot {action} a store loaded with load_vectors=False; "
+                "reopen with load_vectors=True"
+            )
+
+    def has_pending_wal(self) -> bool:
+        return bool(
+            self.log_path is not None
+            and self.log_path.exists()
+            and self.log_path.stat().st_size > 0
+        )
+
     def _ensure_index(self) -> None:
         if not self._dirty:
             return
+        if self.persist_index:
+            self.mark_dirty()
         resolved = self._resolved_index_name()
         if resolved != self.index_name:
             self.index_name = resolved
@@ -557,6 +604,8 @@ class MyceliumKV:
         """Refit the codec, re-encode every vector, and save atomically."""
         if not self.compact:
             raise ValueError("refit requires a compact store")
+        self._require_vectors("refit")
+        self.mark_dirty()
         if vectors is not None:
             array = np.asarray(vectors)
             if array.dtype.kind != "f":
@@ -638,6 +687,8 @@ class MyceliumKV:
         """
         if not self._keys:
             return self
+        if self.persist_index:
+            self.mark_dirty()
         self._ensure_index()
         warm = getattr(self._index, "warm", None)
         if warm is not None:
@@ -713,9 +764,7 @@ class MyceliumKV:
                 if record["key"] in self._key_to_id:
                     self._delete(record["key"], flush=False)
             elif operation == "delete_many":
-                for key in record.get("keys", []):
-                    if key in self._key_to_id:
-                        self._delete(key, flush=False)
+                self._delete_keys(record.get("keys", []))
             elif operation == "batch":
                 for item in record.get("items", []):
                     item_operation = item.get("op")
@@ -750,9 +799,11 @@ class MyceliumKV:
             self.wal_repair = report
         if applied:
             self._dirty = True
+            self.mark_dirty()
         return applied
 
     def put(self, key: str, vector, payload=None) -> "MyceliumKV":
+        self._require_vectors("put")
         if not isinstance(key, str):
             raise TypeError("keys must be strings")
         payload = validate_payload(payload, f"payload for {key!r}")
@@ -769,7 +820,13 @@ class MyceliumKV:
                 }
             )
             self._put_array(
-                key, array, payload, flush=False, code=None, basis="original"
+                key,
+                array,
+                payload,
+                flush=False,
+                code=None,
+                basis="original",
+                validated=True,
             )
             self.refit()
             return self
@@ -793,7 +850,7 @@ class MyceliumKV:
                     "payload": payload,
                 }
             )
-        return self._put_array(key, array, payload, code=code)
+        return self._put_array(key, array, payload, code=code, validated=True)
 
     def _put_array(
         self,
@@ -803,8 +860,11 @@ class MyceliumKV:
         flush: bool = True,
         code=None,
         basis: str = "original",
+        validated: bool = False,
     ):
-        payload = validate_payload(payload, f"payload for {key!r}")
+        self.mark_dirty()
+        if not validated:
+            payload = validate_payload(payload, f"payload for {key!r}")
         existing = key in self._key_to_id
         if existing:
             index = self._key_to_id[key]
@@ -867,6 +927,7 @@ class MyceliumKV:
         return vector.copy() if copy else vector
 
     def put_many(self, keys, vectors, payloads=None) -> "MyceliumKV":
+        self._require_vectors("put_many")
         key_list = list(keys)
         array = np.asarray(vectors)
         if array.dtype.kind != "f":
@@ -887,9 +948,15 @@ class MyceliumKV:
             validate_payload(payload, f"payload for {key!r}")
             for key, payload in zip(key_list, payloads)
         ]
+        if array.size and not np.all(np.isfinite(array)):
+            raise ValueError("vector must contain finite values")
+        if self.vector_dtype is None:
+            self.vector_dtype = array.dtype
+        elif array.dtype != self.vector_dtype:
+            array = array.astype(self.vector_dtype)
         prepared = [
-            (key, self._vector(vector), payload)
-            for key, vector, payload in zip(key_list, array, payloads)
+            (key, array[index], payload)
+            for index, (key, payload) in enumerate(zip(key_list, payloads))
         ]
         if self.compact and self._codec is not None and self._needs_refit(
             np.asarray([vector for _, vector, _ in prepared])
@@ -909,7 +976,13 @@ class MyceliumKV:
             )
             for key, vector, payload in prepared:
                 self._put_array(
-                    key, vector, payload, flush=False, code=None, basis="original"
+                    key,
+                    vector,
+                    payload,
+                    flush=False,
+                    code=None,
+                    basis="original",
+                    validated=True,
                 )
             self.refit()
             return self
@@ -953,12 +1026,14 @@ class MyceliumKV:
                 payload,
                 flush=False,
                 code=codes[position] if codes is not None else None,
+                validated=True,
             )
         self._maybe_flush()
         return self
 
     def write_batch(self, operations) -> dict:
         """Apply puts and deletes as one WAL frame and one in-memory commit."""
+        self._require_vectors("write_batch")
         if isinstance(operations, (str, bytes, Mapping)):
             raise TypeError("operations must be an iterable of mappings")
         prepared = []
@@ -1031,8 +1106,12 @@ class MyceliumKV:
 
         written = 0
         deleted = 0
+        pending_deletes = []
         for item in prepared:
             if item["op"] == "put":
+                if pending_deletes:
+                    deleted += self._delete_keys(pending_deletes)
+                    pending_deletes = []
                 self._put_array(
                     item["key"],
                     item["vector"],
@@ -1040,11 +1119,13 @@ class MyceliumKV:
                     flush=False,
                     code=item["code"],
                     basis="original",
+                    validated=True,
                 )
                 written += 1
             elif item["key"] in self._key_to_id:
-                self._delete(item["key"], flush=False)
-                deleted += 1
+                pending_deletes.append(item["key"])
+        if pending_deletes:
+            deleted += self._delete_keys(pending_deletes)
         if refit:
             self.refit()
         self._maybe_flush()
@@ -1055,19 +1136,40 @@ class MyceliumKV:
             index = self._key_to_id[key]
         except KeyError:
             raise KeyError(key) from None
-        if not self._vectors:
+        if not self.vectors_loaded:
             raise ValueError(
                 "vectors are not loaded; reopen with load_vectors=True"
             )
         return self._vectors[index].copy(), self._payloads[index]
 
+    def get_many(self, keys):
+        """Read keys in input order; return ``(vector, payload)`` or ``None``."""
+        key_to_id = self._key_to_id
+        vectors = self._vectors
+        payloads = self._payloads
+        loaded = self.vectors_loaded
+        results = []
+        for key in keys:
+            index = key_to_id.get(key)
+            if index is None:
+                results.append(None)
+                continue
+            if not loaded:
+                raise ValueError(
+                    "vectors are not loaded; reopen with load_vectors=True"
+                )
+            results.append((vectors[index].copy(), payloads[index]))
+        return results
+
     def delete(self, key: str) -> "MyceliumKV":
+        self._require_vectors("delete")
         if key not in self._key_to_id:
             raise KeyError(key)
         self._append_log({"op": "delete", "key": key})
         return self._delete(key)
 
     def delete_many(self, keys) -> int:
+        self._require_vectors("delete_many")
         key_list = list(dict.fromkeys(keys))
         if any(not isinstance(key, str) for key in key_list):
             raise TypeError("keys must be strings")
@@ -1075,10 +1177,40 @@ class MyceliumKV:
         if not existing:
             return 0
         self._append_log({"op": "delete_many", "keys": existing})
-        for key in existing:
-            self._delete(key, flush=False)
+        self._delete_keys(existing)
         self._maybe_flush()
         return len(existing)
+
+    def _delete_keys(self, keys) -> int:
+        """Delete present keys in descending index order and rebuild the map once."""
+        indices = sorted(
+            {
+                self._key_to_id[key]
+                for key in keys
+                if key in self._key_to_id
+            },
+            reverse=True,
+        )
+        if not indices:
+            return 0
+        for index in indices:
+            key = self._keys[index]
+            old_payload = self._payloads[index]
+            if self._payload_index is not None:
+                self._payload_index.remove(key, old_payload)
+            del self._keys[index]
+            del self._vectors[index]
+            del self._vector_basis[index]
+            del self._payloads[index]
+            if self.compact and self._codes is not None:
+                del self._codes[index]
+            self._key_to_id.pop(key, None)
+        self._key_to_id = {item: position for position, item in enumerate(self._keys)}
+        self._revision += len(indices)
+        self._ordered_keys_cache = None
+        self._dirty = True
+        self.mark_dirty()
+        return len(indices)
 
     def _delete(self, key: str, flush: bool = True) -> "MyceliumKV":
         try:
@@ -1092,9 +1224,12 @@ class MyceliumKV:
         del self._vectors[index]
         del self._vector_basis[index]
         del self._payloads[index]
+        self.mark_dirty()
         if self.compact and self._codes is not None:
             del self._codes[index]
-        self._key_to_id = {item: position for position, item in enumerate(self._keys)}
+        keys = self._keys
+        for position in range(index, len(keys)):
+            self._key_to_id[keys[position]] = position
         self._dirty = True
         self._bump_revision()
         if flush:
@@ -1104,6 +1239,7 @@ class MyceliumKV:
     def build_payload_index(self) -> dict:
         """Build the in-memory index; the next flush persists it."""
         self._payload_index = PayloadIndex(self._keys, self._payloads)
+        self.mark_dirty()
         return self.payload_index_stats()
 
     def payload_candidates(self, where):
@@ -1112,6 +1248,7 @@ class MyceliumKV:
             return None
         if self._payload_index is None:
             self._payload_index = PayloadIndex(self._keys, self._payloads)
+            self.mark_dirty()
         return candidate_keys(where, self._payload_index)
 
     def payload_index_stats(self) -> dict:
@@ -1153,6 +1290,41 @@ class MyceliumKV:
             for i, d in zip(ids, distances)
         ]
 
+    def nearest_batch_keys(self, queries, k: int, keys=None):
+        """Rank a key subset for several queries with one matrix copy."""
+        if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
+            raise ValueError("k must be a positive integer")
+        queries = list(queries)
+        if not queries or not self._keys:
+            return [[] for _ in queries]
+        vectors = [self._vector(query) for query in queries]
+        if not self._vectors:
+            raise ValueError(
+                "nearest(keys=...) requires loaded vectors; "
+                "reopen with load_vectors=True"
+            )
+        if keys is None:
+            ids = list(range(len(self._keys)))
+        else:
+            ids = sorted(
+                {self._key_to_id[key] for key in keys if key in self._key_to_id}
+            )
+        if not ids:
+            return [[] for _ in queries]
+        matrix = np.asarray([self._vectors[index] for index in ids])
+        raw = l2.nearest_batch_arrays(matrix, vectors, k)
+        return [
+            [
+                Match(
+                    self._keys[ids[int(position)]],
+                    float(distance),
+                    self._payloads[ids[int(position)]],
+                )
+                for position, distance in zip(positions, distances)
+            ]
+            for positions, distances in raw
+        ]
+
     def nearest_batch(self, queries, k: int = 1, **search_kwargs):
         """Search several queries while sharing one warmed index."""
         vectors = [self._vector(query) for query in queries]
@@ -1188,9 +1360,12 @@ class MyceliumKV:
         yield from zip(self._keys, self._payloads)
 
     def flush(self, path=None) -> Path:
+        self._require_vectors("flush")
         target = Path(path) if path is not None else self.path
         if target is None:
             raise ValueError("no path configured; call save(path) or set path=")
+        if target == self.path and target.exists() and not self.is_dirty():
+            return target
         for key, payload in zip(self._keys, self._payloads):
             validate_payload(payload, f"payload for {key!r}")
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -1295,16 +1470,25 @@ class MyceliumKV:
             )
         temporary = target.parent / (target.name + ".tmp")
         try:
+            members = {
+                "meta": np.array(json.dumps(meta, allow_nan=False)),
+                "index_meta": np.array(json.dumps(index_meta, allow_nan=False)),
+                **arrays,
+                **index_arrays,
+                **payload_index_arrays,
+            }
             with open(temporary, "wb") as handle:
-                np.savez_compressed(
+                with zipfile.ZipFile(
                     handle,
+                    "w",
+                    compression=zipfile.ZIP_DEFLATED,
                     compresslevel=self.snapshot_compresslevel,
-                    meta=np.array(json.dumps(meta, allow_nan=False)),
-                    index_meta=np.array(json.dumps(index_meta, allow_nan=False)),
-                    **arrays,
-                    **index_arrays,
-                    **payload_index_arrays,
-                )
+                ) as archive:
+                    for name, value in members.items():
+                        with archive.open(f"{name}.npy", "w") as member:
+                            np.lib.format.write_array(
+                                member, np.asanyarray(value), allow_pickle=False
+                            )
                 handle.flush()
                 if self.fsync:
                     os.fsync(handle.fileno())
@@ -1313,20 +1497,17 @@ class MyceliumKV:
             temporary.unlink(missing_ok=True)
             raise
         if self.fsync:
-            try:
-                directory = os.open(target.parent, os.O_RDONLY)
-                try:
-                    os.fsync(directory)
-                finally:
-                    os.close(directory)
-            except OSError:
-                pass
+            fsync_directory(target.parent)
         self.path = target
+        self._mark_saved()
         if self.log_enabled:
             if not self._log_path_explicit:
                 self.log_path = target.parent / (target.name + ".wal")
             if self.log_path is not None:
-                self.log_path.write_bytes(b"")
+                with open(self.log_path, "wb") as log_handle:
+                    log_handle.flush()
+                    if self.fsync:
+                        os.fsync(log_handle.fileno())
         return target
 
     def save(self, path=None) -> Path:
@@ -1520,6 +1701,7 @@ class MyceliumKV:
         options.update(overrides)
         store = cls(**options)
         store._keys = list(keys_meta)
+        store.snapshot_count = count_meta
         store._key_to_id = {key: index for index, key in enumerate(store._keys)}
         store.vectors_loaded = load_vectors
         store.vector_dtype = (
