@@ -354,7 +354,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   The durability matrix is 23 scenarios, 0 failed. The local site pre-pilot is
   255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 211
   operations ran with WAN sockets blocked, and an 18.72 MB backup restored
-  100,219 records. Full Python suite: 1732 passed, 1 skipped. Docs check: 271
+  100,219 records. Full Python suite: 1735 passed, 1 skipped. Docs check: 273
   files, 0 missing. Release check: 0.3.1.
 - Workspace restore: Vant `axolotl` `8da71552` is installed at
   `/workspace/project/vant` (0.8.6), with `/usr/local/bin/vant` linked to its
@@ -395,6 +395,15 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `docs/TASK_IDS.md`. Next key: run the
   allocator. Report: `labs/reports/T255_OPS_TASK_ID_NONCE.md`; receipt:
   `labs/data/task_ids_t255.json`.
+- T256-SQL-EVASZ: `_equi_join_keys()` returns every equality pair from an `AND`
+  tree and supports multi-column `USING`. `_hash_join()` buckets on the tuple;
+  `_join_index_filter()` emits one `$in` per key column under `$and`. `OR`
+  subtrees and extra `ON` predicates stay exact. 5k x d8: composite `ON`
+  156.63 -> 0.41 ms, `USING` 30.82 -> 0.42 ms, composite count 171.91 -> 17.86
+  ms. Composite count uses the general hash path; the single-key direct count is
+  unchanged. Tests: `tests/test_sql_c4.py`; report:
+  `labs/reports/T256_SQL_EVASZ_COMPOSITE_JOIN.md`; receipt:
+  `labs/data/join_probe_t256_evasz.json`.
 - CI note: `scale-gate` first failed on the search-perf candidate choosing a
   different plan (`nprobe=1`, 150 candidates) than the fixed baseline. A rerun
   was green; the search-perf gate remains sensitive to host timing.

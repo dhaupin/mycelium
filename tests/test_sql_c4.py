@@ -170,6 +170,55 @@ def test_join_filter_count_uses_payload_index(engine):
     assert engine.db.payload_index_stats()["built"] is True
 
 
+def test_composite_join_keys(engine):
+    assert rows(
+        engine,
+        "SELECT a.id AS left_id, b.id AS right_id "
+        "FROM documents a JOIN documents b "
+        "ON a.tenant = b.tenant AND a.price = b.price "
+        "WHERE a.price = 10 ORDER BY a.id, b.id",
+    ) == (("a", "a"),)
+    assert rows(
+        engine,
+        "SELECT a.id AS left_id, b.id AS right_id "
+        "FROM documents a JOIN documents b USING (tenant, price) "
+        "WHERE a.price = 10 ORDER BY a.id, b.id",
+    ) == (("a", "a"),)
+    assert rows(
+        engine,
+        "SELECT count(*) FROM documents a JOIN documents b "
+        "ON a.tenant = b.tenant AND a.price = b.price",
+    ) == ((3,),)
+
+
+def test_composite_left_join_keeps_unmatched_rows(engine):
+    assert rows(
+        engine,
+        "SELECT a.id AS left_id, b.id AS right_id "
+        "FROM documents a LEFT JOIN documents b "
+        "ON a.tenant = b.tenant AND a.price = b.price AND b.id = 'a' "
+        "ORDER BY a.id, b.id",
+    ) == (("a", "a"), ("b", None), ("c", None))
+    assert rows(
+        engine,
+        "SELECT a.id AS left_id, b.id AS right_id "
+        "FROM documents a RIGHT JOIN documents b "
+        "ON a.tenant = b.tenant AND a.price = b.price AND a.id = 'a' "
+        "ORDER BY b.id",
+    ) == (("a", "a"), (None, "b"), (None, "c"))
+
+
+def test_composite_join_keeps_or_predicates_exact(engine):
+    assert rows(
+        engine,
+        "SELECT a.id AS left_id, b.id AS right_id "
+        "FROM documents a JOIN documents b "
+        "ON a.tenant = b.tenant "
+        "AND (a.price = b.price OR b.price = 20) "
+        "ORDER BY a.id, b.id",
+    ) == (("a", "a"), ("a", "b"), ("b", "b"), ("c", "c"))
+
+
 def test_cross_join_and_using(engine):
     assert rows(
         engine, "SELECT count(*) AS n FROM documents a CROSS JOIN tenants t"

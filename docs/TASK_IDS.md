@@ -19,7 +19,7 @@ New keys use:
 T<number>-<LANE>-<nonce>
 
 T255-OPS-W4ERA
-T256-SQL-PM88P
+T256-SQL-EVASZ
 ```
 
 - `T` is literal and uppercase.
@@ -63,7 +63,7 @@ Put the full key in the subagent launch prompt. The agent must not choose its
 own key. Start the PR title with the key.
 
 ```text
-Task ID: T256-SQL-PM88P
+Task ID: T256-SQL-EVASZ
 ```
 
 ## Validation
@@ -91,11 +91,11 @@ Use the full key consistently:
 
 | Surface | Example |
 | --- | --- |
-| Branch | `sql/t256-pm88p-join-probe` |
-| Report | `labs/reports/T256_SQL_PM88P_JOIN_PROBE.md` |
-| Receipt | `labs/data/join_probe_t256_pm88p.json` |
-| PR title | `perf(sql): ... (T256-SQL-PM88P)` |
-| Commit | `perf(sql): ... (T256-SQL-PM88P)` |
+| Branch | `sql/t256-evasz-composite-join` |
+| Report | `labs/reports/T256_SQL_EVASZ_COMPOSITE_JOIN.md` |
+| Receipt | `labs/data/join_probe_t256_evasz.json` |
+| PR title | `perf(sql): ... (T256-SQL-EVASZ)` |
+| Commit | `perf(sql): ... (T256-SQL-EVASZ)` |
 
 Reports may keep the readable base in prose, but the filename and the first
 reference should use the full key.

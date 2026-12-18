@@ -47,6 +47,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
   The portable protocol is `docs/TASK_IDS.md`. Report:
   `labs/reports/T255_OPS_TASK_ID_NONCE.md`; receipt:
   `labs/data/task_ids_t255.json`.
+- **Composite equi-join keys (T256-SQL).** `_equi_join_keys()` collects every
+  equality pair from an `AND` tree and supports multi-column `USING`;
+  `_hash_join()` and the join-side `$in` filter use the tuple. `OR` subtrees and
+  extra `ON` predicates stay exact through the full condition check. On 5k x d8
+  the composite `ON` join drops from 156.63 ms to 0.41 ms (382x), `USING` from
+  30.82 ms to 0.42 ms (73x), and the composite count from 171.91 ms to
+  17.86 ms (9.6x). Tests: `tests/test_sql_c4.py`; report:
+  `labs/reports/T256_SQL_EVASZ_COMPOSITE_JOIN.md`; receipt:
+  `labs/data/join_probe_t256_evasz.json`.
 
 - **Exact payload candidates for filtered search (T253-PERF).**
   `PayloadIndex.exact_candidate_keys()` returns the exact matching key set for

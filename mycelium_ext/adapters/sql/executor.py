@@ -6433,33 +6433,40 @@ class Engine:
             left_columns, right_columns = source_columns, target_columns
         else:
             left_columns, right_columns = target_columns, source_columns
-        keys = self._equi_join_keys(join, left_columns, right_columns)
-        if keys is None:
+        pairs = self._equi_join_keys(join, left_columns, right_columns)
+        if pairs is None:
             return None
-        left_key, right_key = keys
-        source_key, target_key = (
-            (left_key, right_key)
-            if source_side == "left"
-            else (right_key, left_key)
-        )
-        values = []
-        seen = set()
-        for row in source_rows:
-            value = self._side_value(row, source_key)
-            if value is None:
-                continue
-            if not isinstance(value, (str, int, float, bool)):
+        if source_side == "right":
+            pairs = [(right_key, left_key) for left_key, right_key in pairs]
+        filters = []
+        for source_key, target_key in pairs:
+            values = []
+            seen = set()
+            for row in source_rows:
+                value = self._side_value(row, source_key)
+                if value is None:
+                    continue
+                if not isinstance(value, (str, int, float, bool)):
+                    return None
+                if isinstance(value, float) and not math.isfinite(value):
+                    return None
+                token = self._value_key(value)
+                if token in seen:
+                    continue
+                if len(values) >= MAX_JOIN_INDEX_VALUES:
+                    return None
+                seen.add(token)
+                values.append(value)
+            if not values:
                 return None
-            if isinstance(value, float) and not math.isfinite(value):
-                return None
-            token = self._value_key(value)
-            if token in seen:
-                continue
-            if len(values) >= MAX_JOIN_INDEX_VALUES:
-                return None
-            seen.add(token)
-            values.append(value)
-        return self._join_payload_filter(table, target_key, values)
+            payload_filter = self._join_payload_filter(
+                table, target_key, values
+            )
+            if payload_filter is not None:
+                filters.append(payload_filter)
+        if not filters:
+            return None
+        return filters[0] if len(filters) == 1 else {"$and": filters}
 
     def _join_rows(
         self,
@@ -6490,8 +6497,7 @@ class Engine:
                 right_columns,
                 join,
                 params,
-                keys[0],
-                keys[1],
+                keys,
                 stop_after,
             )
         rows = []
@@ -6542,25 +6548,20 @@ class Engine:
 
     def _equi_join_keys(
         self, join: Join, left_columns, right_columns
-    ) -> tuple[str, str] | None:
+    ) -> list[tuple[str, str]] | None:
         if join.kind == "cross":
             return None
         if join.using:
-            if len(join.using) != 1:
-                return None
-            name = join.using[0]
-            left = self._source_column(left_columns, name)
-            right = self._source_column(right_columns, name)
-            if left is None or right is None or left.oid != right.oid:
-                return None
-            return name, name
+            pairs = []
+            for name in join.using:
+                left = self._source_column(left_columns, name)
+                right = self._source_column(right_columns, name)
+                if left is None or right is None or left.oid != right.oid:
+                    return None
+                pairs.append((name, name))
+            return pairs or None
         condition = join.condition
-        if (
-            not isinstance(condition, Binary)
-            or condition.op != "="
-            or not isinstance(condition.left, ColumnRef)
-            or not isinstance(condition.right, ColumnRef)
-        ):
+        if condition is None:
             return None
         left_aliases = {column.alias.lower() for column in left_columns}
         right_aliases = {column.alias.lower() for column in right_columns}
@@ -6586,19 +6587,40 @@ class Engine:
                 return "right"
             return None
 
-        left_side = side(condition.left)
-        right_side = side(condition.right)
-        if left_side is None or right_side is None or left_side == right_side:
+        def pairs(node) -> list[tuple[str, str]] | None:
+            if not isinstance(node, Binary):
+                return None
+            op = node.op.lower()
+            if op == "and":
+                left_pairs = pairs(node.left)
+                right_pairs = pairs(node.right)
+                if left_pairs is None and right_pairs is None:
+                    return None
+                return (left_pairs or []) + (right_pairs or [])
+            if op != "=":
+                return None
+            if not isinstance(node.left, ColumnRef) or not isinstance(
+                node.right, ColumnRef
+            ):
+                return None
+            left_side = side(node.left)
+            right_side = side(node.right)
+            if left_side is None or right_side is None or left_side == right_side:
+                return None
+            if left_side == "right":
+                left_name, right_name = node.right.name, node.left.name
+            else:
+                left_name, right_name = node.left.name, node.right.name
+            left = self._source_column(left_columns, left_name)
+            right = self._source_column(right_columns, right_name)
+            if left is None or right is None or left.oid != right.oid:
+                return None
+            return [(left_name, right_name)]
+
+        found = pairs(condition)
+        if not found:
             return None
-        if left_side == "right":
-            left_name, right_name = condition.right.name, condition.left.name
-        else:
-            left_name, right_name = condition.left.name, condition.right.name
-        left = self._source_column(left_columns, left_name)
-        right = self._source_column(right_columns, right_name)
-        if left is None or right is None or left.oid != right.oid:
-            return None
-        return left_name, right_name
+        return list(dict.fromkeys(found))
 
     def _hash_join(
         self,
@@ -6608,18 +6630,21 @@ class Engine:
         right_columns,
         join,
         params,
-        left_key,
-        right_key,
+        keys: list[tuple[str, str]],
         stop_after,
     ) -> list[dict]:
         buckets: dict[object, list[int]] = {}
         value_key = self._value_key
         side_value = self._side_value
+        left_keys = [pair[0] for pair in keys]
+        right_keys = [pair[1] for pair in keys]
         for index, right in enumerate(right_rows):
-            value = side_value(right, right_key)
-            if value is None:
+            values = tuple(side_value(right, key) for key in right_keys)
+            if any(value is None for value in values):
                 continue
-            buckets.setdefault(value_key(value), []).append(index)
+            buckets.setdefault(
+                tuple(value_key(value) for value in values), []
+            ).append(index)
         rows = []
         matched_right: set[int] = set()
         merge_rows = self._merge_rows
@@ -6632,9 +6657,13 @@ class Engine:
         truth = self._truth
         compare_values = self.adapter.compare_values
         for left in left_rows:
-            value = side_value(left, left_key)
+            values = tuple(side_value(left, key) for key in left_keys)
             candidates = (
-                [] if value is None else buckets.get(value_key(value), ())
+                ()
+                if any(value is None for value in values)
+                else buckets.get(
+                    tuple(value_key(value) for value in values), ()
+                )
             )
             matched = False
             for index in candidates:
@@ -7373,9 +7402,16 @@ class Engine:
         )
         if keys is None:
             return None
-        direct = self._fast_join_count_direct(
-            left_info, keys[0], right_info, keys[1], statement.where, params
-        )
+        direct = None
+        if len(keys) == 1:
+            direct = self._fast_join_count_direct(
+                left_info,
+                keys[0][0],
+                right_info,
+                keys[0][1],
+                statement.where,
+                params,
+            )
         if direct is not None:
             columns = self._projection_columns(
                 statement, left_columns + right_columns, ctes
@@ -7398,19 +7434,22 @@ class Engine:
             include_vectors=False,
         )
         value_key = self._value_key
+        left_keys = [pair[0] for pair in keys]
+        right_keys = [pair[1] for pair in keys]
         buckets: dict[object, int] = {}
         for right in right_rows:
-            value = self._side_value(right, keys[1])
-            if value is None:
+            values = tuple(self._side_value(right, key) for key in right_keys)
+            if any(value is None for value in values):
                 continue
-            key = value_key(value)
+            key = tuple(value_key(value) for value in values)
             buckets[key] = buckets.get(key, 0) + 1
         count = 0
         for left in left_rows:
-            value = self._side_value(left, keys[0])
-            if value is None:
+            values = tuple(self._side_value(left, key) for key in left_keys)
+            if any(value is None for value in values):
                 continue
-            count += buckets.get(value_key(value), 0)
+            key = tuple(value_key(value) for value in values)
+            count += buckets.get(key, 0)
         columns = self._projection_columns(
             statement, left_columns + right_columns, ctes
         )

@@ -1,0 +1,33 @@
+{
+  "format": "mycelium-sql-join-probe@1",
+  "task_key": "T256-SQL-EVASZ",
+  "dialect": "postgres",
+  "dim": 8,
+  "repeats": 3,
+  "query": "SELECT a.id, b.id FROM docs a JOIN docs b ON a.tenant = b.tenant AND a.n = b.n WHERE a.n = 123 LIMIT 100",
+  "count_query": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant AND a.n = b.n WHERE a.n = 123",
+  "using_query": "SELECT a.id, b.id FROM docs a JOIN docs b USING (tenant, n) WHERE a.n = 123 LIMIT 100",
+  "rows_5000": {
+    "before_ms": {
+      "join_composite": 156.63,
+      "join_composite_count": 171.91,
+      "join_composite_using": 30.82
+    },
+    "after_ms": {
+      "join_composite": 0.41,
+      "join_composite_count": 17.86,
+      "join_composite_using": 0.42
+    },
+    "speedup": {
+      "join_composite": 382.0,
+      "join_composite_count": 9.63,
+      "join_composite_using": 73.38
+    }
+  },
+  "rows_50000_after_ms": {
+    "join_composite": 1.37,
+    "join_composite_count": 205.77,
+    "join_composite_using": 1.29
+  },
+  "note": "The 50k baseline exceeded MAX_JOIN_ROWS because the unfiltered right side made the row estimate 2.5M; the composite join-side filter now prunes it to about 50 rows. Composite COUNT uses the general hash path, not the single-key fast count."
+}

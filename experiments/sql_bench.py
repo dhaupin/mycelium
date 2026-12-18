@@ -47,6 +47,21 @@ QUERIES = (
         "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant "
         "WHERE a.n = 123",
     ),
+    (
+        "join_composite",
+        "SELECT a.id, b.id FROM docs a JOIN docs b "
+        "ON a.tenant = b.tenant AND a.n = b.n WHERE a.n = 123 LIMIT 100",
+    ),
+    (
+        "join_composite_count",
+        "SELECT count(*) FROM docs a JOIN docs b "
+        "ON a.tenant = b.tenant AND a.n = b.n WHERE a.n = 123",
+    ),
+    (
+        "join_composite_using",
+        "SELECT a.id, b.id FROM docs a JOIN docs b USING (tenant, n) "
+        "WHERE a.n = 123 LIMIT 100",
+    ),
     ("project_100", "SELECT id, n, s FROM docs LIMIT 100"),
     ("expression", "SELECT count(*) FROM docs WHERE n * 2 + 1 > 1000"),
     ("concat_unordered", "SELECT string_agg(s, ',') FROM docs"),
