@@ -27,6 +27,26 @@ QUERIES = (
     ("group", "SELECT tenant, count(*), avg(n) FROM docs GROUP BY tenant"),
     ("order_top10", "SELECT id FROM docs ORDER BY score DESC LIMIT 10"),
     ("join_count", "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant"),
+    (
+        "join_filter",
+        "SELECT a.id, b.id FROM docs a JOIN docs b ON a.tenant = b.tenant "
+        "WHERE b.n = 123 LIMIT 100",
+    ),
+    (
+        "join_filter_count",
+        "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant "
+        "WHERE b.n = 123",
+    ),
+    (
+        "join_left_filter",
+        "SELECT a.id, b.id FROM docs a JOIN docs b ON a.tenant = b.tenant "
+        "WHERE a.n = 123 LIMIT 100",
+    ),
+    (
+        "join_left_filter_count",
+        "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant "
+        "WHERE a.n = 123",
+    ),
     ("project_100", "SELECT id, n, s FROM docs LIMIT 100"),
     ("expression", "SELECT count(*) FROM docs WHERE n * 2 + 1 > 1000"),
     ("concat_unordered", "SELECT string_agg(s, ',') FROM docs"),

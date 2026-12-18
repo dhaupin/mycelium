@@ -3,11 +3,16 @@
 Last updated: 2026-12-18
 Task labels use `T<id> - <lane>` when an ID is contended; the lane suffix is not
 part of the ID.
-Engine focus: T245 - Performance adds batched all-resident `ShardedDB` search;
-T242 added batched bounded product search.
-Current SQL focus: T244 adds MySQL multi-expression `GROUP_CONCAT`; T243 added
-aggregate-local `ORDER BY` to PostgreSQL `string_agg`, MySQL `GROUP_CONCAT`, and
-SQLite `group_concat`. T241 added the string aggregates themselves. T233 closes the PostgreSQL/MySQL/SQLite edge,
+Engine focus: T248 - Reliability adds the durability failure matrix; T247 adds
+the local site/operations pre-pilot. T245 - Performance adds batched all-resident
+`ShardedDB` search; T242 added batched bounded product search.
+Current SQL focus: T247 - SQL is done; a filtered small inner/left side now
+prunes the other side through a join-key `$in` filter, and the fast count uses
+the same prefilter. T246 pushes join-side predicates into the payload index and
+restores the simple-equality fast join count; T244 adds MySQL multi-expression
+`GROUP_CONCAT`; T243 added aggregate-local `ORDER BY` to PostgreSQL
+`string_agg`, MySQL `GROUP_CONCAT`, and SQLite `group_concat`. T241 added the
+string aggregates themselves. T233 closes the PostgreSQL/MySQL/SQLite edge,
 stability, and scan-cost gaps found by the live differential probe. T232 closes
 the shared scalar-function gaps and the MySQL collation/null-ordering
 differences; T231 tunes the shared SQL executor without changing the dialect
@@ -535,6 +540,8 @@ future hypha work must not reuse the branch name.
 | T241 - SQL | Dialect string aggregates | done | MySQL/SQLite `group_concat`, MySQL `SEPARATOR`, SQLite two-argument form, and PostgreSQL `string_agg`; nulls skip, `DISTINCT` and window aggregates work, results cap at 1,000,000 characters. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; tests `tests/test_sql_string_aggregates.py`; report `labs/reports/T241_STRING_AGGREGATES.md` |
 | T243 - SQL | Ordered string aggregates | done | Aggregate-local `ORDER BY` for PostgreSQL `string_agg`, MySQL `GROUP_CONCAT`, and SQLite `group_concat`; `ASC`/`DESC`, multiple keys, `DISTINCT`, `FILTER`, and window frames work; PostgreSQL/SQLite accept `NULLS FIRST`/`LAST`, MySQL rejects it, and nested aggregates in the order key raise `42803`. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56 (164 steps); PostgreSQL and MySQL wire tests cover the ordered form; 50k-row bench 168.1 ms unordered vs 309.7 ms ordered; tests `tests/test_sql_string_aggregates.py`; receipt `labs/data/sql_bench_t243.json`; report `labs/reports/T243_ORDERED_STRING_AGGREGATES.md` |
 | T244 - SQL | MySQL multi-expression GROUP_CONCAT | done | MySQL accepts `GROUP_CONCAT(expr [, expr ...])`; each row's non-null values concatenate with no separator, rows join with `SEPARATOR` or comma, `DISTINCT` keys the whole tuple, and `ORDER BY`/`FILTER`/windows still work. SQLite's second argument remains the row separator. MySQL corpus 88/88 plus a multi-expression step; wire and executor tests; report `labs/reports/T244_MYSQL_GROUP_CONCAT_ARGS.md` |
+| T246 - SQL | Join-side payload-index pushdown | done | Join sides translate supported predicates through `to_json_filter()` and read candidates with `db.scan(where=...)`; the exact SQL predicate still guards every row. Simple-equality filters no longer disable the fast join count. 50k rows, d8: filtered join 83.71 -> 44.76 ms (1.87x), filtered join count 141.72 -> 26.78 ms (5.29x); a range matching half the table is unchanged. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; tests `tests/test_sql_c4.py`; receipts `labs/data/sql_join_probe_t246.json`, `labs/data/sql_bench_t246.json`; report `labs/reports/T246_SQL_JOIN_INDEX.md` |
+| T247 - SQL | Index-aware join-side pruning | done | A bounded inner/left equi-join uses the distinct left join values as an `$in` candidate filter on the right payload index, so a filtered small left side does not materialize the whole right table. The exact join still runs; primary-key/vector joins, right/full joins, unsupported text collations, and value sets above the bound fall back. The fast count uses the same prefilter and consults `payload_candidates()` to avoid an extra scan on broad ranges. 50k rows, d8: left-filtered join 67.92 -> 7.96 ms (8.53x), left-filtered count 29.01 -> 5.70 ms (5.09x), right-filtered controls unchanged. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; tests `tests/test_sql_c4.py`, `tests/test_sql_dialects.py`; receipts `labs/data/sql_join_probe_t247.json`, `labs/data/sql_bench_t247.json`; report `labs/reports/T247_SQL_JOIN_KEY_INDEX.md` |
 | T235 | Product shard fanout and index-only handles | done | `ShardedDB` and `VectorShardedDB` accept `search_workers` and read-only `load_vectors=False` for graph shards. Parallel and sequential search match on keys, distances, and shard ids; invalid worker counts fail closed. Docs `docs/SHARDING.md`, `docs/VECTOR_SHARDS.md`; tests `tests/test_sharding.py`, `tests/test_vector_shard.py` |
 | T234 | Bounded parallel shard fanout for graph search | done | `experiments/stream_scale.py --search-workers N` loads one group of N shards, warms, searches, releases, then loads the next group. True SIFT 1M, 8 compact graph shards, M12 efC160 efS256, 100 queries: sequential 3.67 ms p50 / 280.73 QPS; 2 workers 2.53 ms / 395.91 QPS; 4 workers 1.80 ms / 557.57 QPS at 1.03 GB RSS. True SIFT 10M: sequential 0.996 / 4.56 ms / 220.2 QPS / 3.79 GB; 2 workers 3.14 ms / 319.9 QPS / 5.75 GB; 4 workers 2.86 ms / 345.1 QPS / 9.66 GB. GC is paused during timed search and the RSS guard fails closed with `memory_budget`. `--graph-index-only` skips decoded vectors and fits all eight 10M shards: 2.48 ms / 388.43 QPS / 8.76 GB, or 1.69 ms / 593.03 QPS batch. Batch stays sequential at 1M: 1.24 ms / 809.66 QPS. Report `labs/reports/T234_PARALLEL_FANOUT.md`; receipts `labs/data/stream_sift1m_graph_m12_*.json`, `labs/data/stream_sift10m_graph_m12_search{1,2,4}.json` |
 | T233 - Routing | 32-shard vector routing on SIFT 1M | done | True SIFT 1M, 32 vector shards, `e8ivf`, 100 queries, exact subset truth. `nlist=256` per 31k-vector shard caps recall at 0.830 even at route 32; `nlist=32` route 8/16 reaches 0.961/0.967 at 10.49/20.28 ms; `index_nprobe=16` route 16 reaches 0.993 at 19.73 ms. The 1M graph control is 1.000 at 3.67 ms sequential / 1.80 ms bounded parallel. Rejected as the next 10M build; routing and per-shard IVF probes are now separate via `index_nprobe`. Report `labs/reports/T233_VECTOR_SHARD_ROUTING.md`; receipts `labs/data/vector_shard_sift1m_32*.json` |
@@ -629,8 +636,10 @@ the engine gates; S1+ need the current release work to settle.
 | S6 | Cost model and CI regression gates | done | `experiments/cost_model.py`, `experiments/scale_gate.py`, `docs/COST.md`, `scale-gate` workflow; report `labs/reports/S6_COST_MODEL.md` |
 | S5 | Fault injection, fuzz, 24h soak | done | 17 fault scenarios, 600 fuzz cases, and the 24-hour gate run `49800274737` pass: 86,400.048 s, 4,182,770 cycles, 403,635,305 operations, 0 errors, `verify_ok=true`; `labs/reports/S5_RELIABILITY.md`, `labs/reports/T228_SOAK_24H.md`, receipt `labs/data/t228_soak_24h.json` |
 | S5b | Resumable long soak | done | `--soak-dir`/`--resume`/`--segment-seconds`/`--retain-cycles`; unclean segments and WAL repairs recorded; `docs/SOAK.md`; crash/resume test passes |
+| T248 | Durability failure matrix | done | 23 scenarios, 0 failed; snapshot/backup `ENOSPC` at `fsync`, read-only media, shard manifest commit failure, reader/writer lock order, and failed-backup restore; `experiments/reliability.py`, `labs/data/t248_reliability.json`, `labs/reports/T248_DURABILITY.md` |
 | S7a | Site runbook and pilot plan | done | `docs/SITE.md`: host profiles, install/init/serve/backup runbook, offline/restart/replica/backup pilot checks, and `mycelium-site-pilot@1` receipt shape; no durable-host run yet |
-| S7 | Site/operations runtime pilot | todo | `labs/PRD_RUNTIMES.md`; depends on S3/S4/S5; runbook `docs/SITE.md`; needs a durable host |
+| T247 | Local site/operations pre-pilot | done | `experiments/site_pilot.py` + `tests/test_site_pilot.py`; 100k x 128D flat, 255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 10 s socket-blocked interval, read-only HTTP replica, 18.72 MB backup restored 100,219 records; receipt `labs/data/site_pilot_pre_t247.json`; report `labs/reports/T247_SITE_PREPILOT.md`; durable-host S7 remains open |
+| S7 | Site/operations runtime pilot | todo | `labs/PRD_RUNTIMES.md`; depends on S3/S4/S5; runbook `docs/SITE.md`; local pre-pilot T247 passed; needs a durable host, 10-minute host-firewall outage, and a read-only replica from an immutable snapshot |
 
 ## T5 - Real embeddings benchmark
 
@@ -1840,8 +1849,11 @@ Evidence: `docs/SUCCESSION.md`, `labs/data/succession_report.json`.
 
 The S5 24-hour soak gate is complete (T228, run `49800274737`; `complete=true`,
 86,400.048 s, 4,182,770 cycles, 403,635,305 operations, 0 soak errors; receipt
-`labs/data/t228_soak_24h.json`). The next product gate is the S7 site/operations
-pilot. T42b/T52
+`labs/data/t228_soak_24h.json`). T248 extends the bounded slice to 23 durability
+scenarios, and T247 passes the local site pre-pilot on 100k x 128D. The next
+product gate is the S7 site/operations pilot on a durable host: repeat T247 with
+`--offline-seconds 600`, a host firewall or loopback-only namespace, and a
+read-only replica from an immutable snapshot. T42b/T52
 remain on the T225 maintainer decision to keep 6+5; no community roster or
 ballot exists, and issue #119 remains the future four-seat path. T44's
 production receipt store, smoke, and kill-switch drill (T44g/T44h) are done.
@@ -4775,3 +4787,78 @@ Issue #119 (T42/T52) remains open; do not invent voters.
   at the same commit.
 - Tests: `tests/test_sharding.py` 9 passed; `tests/test_product_fanout.py` 5
   passed; docs link check clean.
+
+## 2026-12-18 - T246: join-side payload-index pushdown
+
+- Recovered the paused SQL lane from `staging` at `548f24f` and continued the
+  PostgreSQL/MySQL/SQLite compatibility work.
+- `_collection_rows()` now translates the join-side predicates it already
+  pushes down through `planner.to_json_filter()` and reads candidates with
+  `db.scan(where=...)`. The exact SQL predicate still runs as a guard, so an
+  unsupported or conservative translation cannot change results. MySQL text
+  predicates and other untranslatable expressions keep the old full scan.
+- `_fast_join_count_direct()` uses the same filtered entries and no longer
+  bails out when every pushed predicate is a simple equality. That restores the
+  index path for the common `JOIN ... WHERE right.column = value` count.
+- 50k rows, d8, best of 5: filtered join 83.71 -> 44.76 ms (1.87x); filtered
+  join count 141.72 -> 26.78 ms (5.29x). A range matching half the table stays
+  flat (151.83 -> 154.06 ms) because the index cannot prune enough rows.
+  Receipts: `labs/data/sql_join_probe_t246.json`,
+  `labs/data/sql_bench_t246.json`; report:
+  `labs/reports/T246_SQL_JOIN_INDEX.md`.
+- Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; focused SQL suite 472
+  passed, 1 skipped. Docs: `docs/SQL.md`, `labs/PRD_COMPATIBILITY.md`.
+- Join-key index lookups remain open; this pass only pushes side predicates.
+
+## 2026-12-18 - T248/T247: durability matrix and site pre-pilot
+
+- T248 adds six failure scenarios to `experiments/reliability.py`: snapshot
+  `fsync` `ENOSPC`, backup `fsync` `ENOSPC`, read-only media, shard manifest
+  commit failure, reader-blocks-writer lock order, and restore after a failed
+  backup. The receipt is `labs/data/t248_reliability.json`: 23 scenarios,
+  0 failed, 100/100 malformed `MYCS3` and `MYCS4` rejected, 100/100 mutated WAL
+  opens reported a repair, 10 s soak 30,217 operations with 0 errors.
+- The shard failure check expects the acknowledged write to replay from the old
+  WAL after the manifest replace fails; the manifest stays the commit point.
+- T247 adds `experiments/site_pilot.py` and `tests/test_site_pilot.py`. The
+  local pre-pilot builds 100k x 128D flat, runs 100 searches at 255.44 QPS and
+  p99 6.73 ms, survives a `SIGKILL` after 8 fsync'd writes, runs 211 operations
+  with WAN sockets blocked, starts a read-only HTTP replica, and restores an
+  18.72 MB backup with 100,219 records. Receipt:
+  `labs/data/site_pilot_pre_t247.json`; report:
+  `labs/reports/T247_SITE_PREPILOT.md`.
+- Added `docs/SITE_SECURITY.md` with the site threat model, authorization
+  matrix, resource limits, path rules, test map, and residual risks; added
+  `tests/test_site_security.py` to prove `/health` and `/v1/metrics` do not
+  echo the bearer token.
+- S7 remains open: the durable-host run needs a host firewall or loopback-only
+  namespace, a 10-minute outage, and a read-only replica from an immutable
+  snapshot.
+
+## 2026-12-18 - T247 - SQL: bounded left-value join-key pruning
+
+- Continued from `fba1d77` (T246). `_join_index_filter()` now derives a
+  join-key `$in` filter from the filtered left side of an inner or left
+  equi-join and passes it to the right `_collection_rows()` scan. The exact
+  join and exact SQL predicates still run.
+- Bounds: at most 10,000 left rows, at most 4,096 distinct values, scalar
+  finite values only, no primary-key/`rowid`/vector keys, no CTEs/views,
+  no right/full joins, and no string pushdown when the adapter has a
+  non-binary text collation.
+- `_fast_join_count_direct()` collects the filtered left values once and uses
+  the same right prefilter. It checks `payload_candidates()` before scanning,
+  so a broad left range keeps the old path instead of adding a second left
+  scan.
+- 50k rows, d8, best of 5 against `fba1d77`: left-filtered join 67.92 ->
+  7.96 ms (8.53x); left-filtered count 29.01 -> 5.70 ms (5.09x); right-filtered
+  join control 45.02 -> 46.25 ms; left range count 160.03 -> 160.46 ms.
+  Receipts: `labs/data/sql_join_probe_t247.json`,
+  `labs/data/sql_bench_t247.json`; report:
+  `labs/reports/T247_SQL_JOIN_KEY_INDEX.md`.
+- Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56. Full Python suite
+  1695 passed, 1 skipped. Added a MySQL case-insensitive join test so text
+  keys keep the fallback. Regenerated the MySQL corpus receipt because it was
+  missing the T244 multi-expression `GROUP_CONCAT` step. Docs: `docs/SQL.md`,
+  `labs/PRD_COMPATIBILITY.md`, `AGENTS.md`, `CHANGELOG.md`.
+- Next SQL work: per-left-row join-key probes for a large left side, and
+  right/full join pruning that preserves unmatched right rows.

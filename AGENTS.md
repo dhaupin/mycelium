@@ -1816,6 +1816,28 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   work. SQLite keeps the second argument as the row separator. Corpus, MySQL
   wire, and `tests/test_sql_string_aggregates.py` cover it. Report:
   `labs/reports/T244_MYSQL_GROUP_CONCAT_ARGS.md`.
+- T246: join-side predicates use the payload index. `_collection_rows()`
+  translates pushable conjuncts through `planner.to_json_filter()` and reads
+  candidates with `db.scan(where=...)`; the exact SQL predicate still guards
+  each row. `_fast_join_count_direct()` uses the same filtered entries and no
+  longer disables itself for simple equalities. 50k rows, d8: filtered join
+  83.71 -> 44.76 ms (1.87x), filtered join count 141.72 -> 26.78 ms (5.29x);
+  a range matching half the table is unchanged. Receipts:
+  `labs/data/sql_join_probe_t246.json`, `labs/data/sql_bench_t246.json`;
+  report: `labs/reports/T246_SQL_JOIN_INDEX.md`.
+- T247 - SQL: bounded left-value join-key pruning. For an inner or left join where
+  the left table is filtered to at most 10,000 rows, has at most 4,096 distinct
+  join values, and the right side has no pushed predicate, the executor adds a
+  join-key `$in` filter to the right payload-index scan before materializing
+  it. The exact join still runs. Primary-key/vector keys, CTEs, views,
+  right/full joins, non-finite or non-scalar values, and MySQL text collations
+  fall back. The fast join count uses the same prefilter, guarded by
+  `payload_candidates()` so a broad left range does not add a scan. 50k rows,
+  d8: left-filtered join 67.92 -> 7.96 ms (8.53x); left-filtered count
+  29.01 -> 5.70 ms (5.09x); right-filtered controls unchanged. Tests:
+  `tests/test_sql_c4.py`, `tests/test_sql_dialects.py`; receipts:
+  `labs/data/sql_join_probe_t247.json`, `labs/data/sql_bench_t247.json`;
+  report: `labs/reports/T247_SQL_JOIN_KEY_INDEX.md`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,
@@ -1986,3 +2008,21 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   cannot express `tagTrigger`/`environments`, so `publish declare` from the
   pinned tool would strip them again. Bump the pin to 1.8.4 after coreforge#240
   ships; the lane file is already correct either way, only `declare` is not.
+
+- T248: the bounded reliability slice is 23 scenarios. It adds snapshot and
+  backup `fsync` `ENOSPC`, read-only media, shard manifest commit failure,
+  reader-blocks-writer, and restore-after-failed-backup checks. A failed shard
+  manifest replace keeps the old manifest and replays acknowledged WAL writes;
+  the manifest stays the commit point. Receipt:
+  `labs/data/t248_reliability.json`; report:
+  `labs/reports/T248_DURABILITY.md`.
+- T247: `python -m experiments.site_pilot` is the local S7 pre-pilot. It builds
+  a site database, searches, survives a `SIGKILL` writer restart, blocks WAN
+  sockets for `--offline-seconds`, starts a read-only HTTP replica, and verifies
+  backup/restore into one `mycelium-site-pilot@1` receipt. The 100k x 128D run
+  is `labs/data/site_pilot_pre_t247.json` (255 QPS, p99 6.73 ms). This is not
+  the durable-host S7 gate; the offline check is in-process socket blocking.
+  Report: `labs/reports/T247_SITE_PREPILOT.md`.
+- Site security boundary: `docs/SITE_SECURITY.md` has the threat model,
+  authorization matrix, limits, path rules, test map, and residual risks.
+  `tests/test_site_security.py` proves health and metrics never echo a token.

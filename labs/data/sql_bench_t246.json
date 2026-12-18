@@ -1,0 +1,100 @@
+{
+  "dialect": "postgres",
+  "dim": 8,
+  "format": "mycelium-sql-bench@1",
+  "queries": [
+    {
+      "best_ms": 1.8,
+      "median_ms": 1.82,
+      "name": "count_all",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs"
+    },
+    {
+      "best_ms": 2.58,
+      "median_ms": 2.6,
+      "name": "filter_eq",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't3'"
+    },
+    {
+      "best_ms": 26.34,
+      "median_ms": 29.01,
+      "name": "filter_range",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE n >= 500"
+    },
+    {
+      "best_ms": 81.79,
+      "median_ms": 82.25,
+      "name": "like_prefix",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE s LIKE 'name1%'"
+    },
+    {
+      "best_ms": 58.94,
+      "median_ms": 60.14,
+      "name": "group",
+      "rows": 20,
+      "sql": "SELECT tenant, count(*), avg(n) FROM docs GROUP BY tenant"
+    },
+    {
+      "best_ms": 61.81,
+      "median_ms": 61.97,
+      "name": "order_top10",
+      "rows": 10,
+      "sql": "SELECT id FROM docs ORDER BY score DESC LIMIT 10"
+    },
+    {
+      "best_ms": 58.04,
+      "median_ms": 58.77,
+      "name": "join_count",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant"
+    },
+    {
+      "best_ms": 47.33,
+      "median_ms": 47.94,
+      "name": "join_filter",
+      "rows": 100,
+      "sql": "SELECT a.id, b.id FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE b.n = 123 LIMIT 100"
+    },
+    {
+      "best_ms": 26.98,
+      "median_ms": 27.83,
+      "name": "join_filter_count",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE b.n = 123"
+    },
+    {
+      "best_ms": 0.23,
+      "median_ms": 0.23,
+      "name": "project_100",
+      "rows": 100,
+      "sql": "SELECT id, n, s FROM docs LIMIT 100"
+    },
+    {
+      "best_ms": 142.16,
+      "median_ms": 142.55,
+      "name": "expression",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE n * 2 + 1 > 1000"
+    },
+    {
+      "best_ms": 165.69,
+      "median_ms": 167.21,
+      "name": "concat_unordered",
+      "rows": 1,
+      "sql": "SELECT string_agg(s, ',') FROM docs"
+    },
+    {
+      "best_ms": 276.99,
+      "median_ms": 282.42,
+      "name": "concat_ordered",
+      "rows": 1,
+      "sql": "SELECT string_agg(s, ',' ORDER BY score DESC) FROM docs"
+    }
+  ],
+  "repeats": 3,
+  "rows": 50000
+}

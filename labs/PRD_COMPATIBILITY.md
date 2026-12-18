@@ -7,9 +7,11 @@ field-list/metadata surface, the SQLite/D1 lane, the T230 shared grammar/DDL
 surface, the T231 executor tuning pass, T232 scalar/collation parity, and the
 T233 SQL edge pass are shipped. T237-T239 add SQL compatibility rounds,
 PostgreSQL table functions and LATERAL joins, and MySQL `JSON_TABLE`; T241 adds
-dialect string aggregates. The PostgREST-style HTTP read slice is shipped as
-stage 2; Supabase platform parity remains deferred.
-**Updated:** 2026-12-17
+dialect string aggregates; T246 pushes join-side predicates into the payload
+index, and T247 - SQL adds bounded left-value join-key pruning. The PostgREST-style
+HTTP read slice is shipped as stage 2; Supabase platform parity remains
+deferred.
+**Updated:** 2026-12-18
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
 [PRD_SQLITE.md](PRD_SQLITE.md), [PRD_INDEX.md](PRD_INDEX.md),
@@ -36,7 +38,9 @@ stage 2; Supabase platform parity remains deferred.
   scalar functions and MySQL collation/null ordering; T233 closes SQL edge and
   scan-cost gaps. T237-T239 add compatibility rounds, PostgreSQL table
   functions and LATERAL joins, and MySQL `JSON_TABLE`; T241 adds dialect string
-  aggregates. The committed corpora are `sql/corpus/postgres/corpus.json`
+  aggregates; T246 pushes join-side predicates into the payload index, and
+  T247 - SQL adds bounded left-value join-key pruning.
+  The committed corpora are `sql/corpus/postgres/corpus.json`
   (88 cases), `sql/corpus/mysql/corpus.json` (88 cases), and
   `sql/corpus/sqlite/corpus.json` (56 cases); the MySQL wire receipts are
   `labs/data/mysql_wire_receipt.json` and
@@ -123,7 +127,7 @@ SQL is the first door.
 | --- | --- | --- |
 | L0 | single-table `SELECT`, `WHERE`, `ORDER BY`, `LIMIT`, parameters | done |
 | L1 | `INSERT`, `UPDATE`, `DELETE`, schema/catalog, aggregates, group by, `SELECT DISTINCT` | done for the single-table SQL slice; online schema migration remains |
-| L2 | joins, subqueries, CTEs, set operations, `EXPLAIN` | done for hash-bucket equi-joins with nested-loop fallback, derived tables, recursive CTEs, `UNION`/`INTERSECT`/`EXCEPT`, `INSERT ... SELECT`, and scalar/`IN`/`EXISTS` subqueries; index-aware joins remain |
+| L2 | joins, subqueries, CTEs, set operations, `EXPLAIN` | done for hash-bucket equi-joins with nested-loop fallback, derived tables, recursive CTEs, `UNION`/`INTERSECT`/`EXCEPT`, `INSERT ... SELECT`, and scalar/`IN`/`EXISTS` subqueries; join-side payload-index pushdown and bounded left-value join-key pruning are shipped; right/full and composite join-key lookups remain |
 | L3 | transactions and savepoints within one shard | done for PostgreSQL and MySQL wire connections and the SQLite executor; HTTP stays stateless |
 | L4 | PostgreSQL `pgwire` (stage 1 gate); MySQL wire; SQLite D1 HTTP | PostgreSQL done; MySQL handshake, text/binary results, prepared statements, `COM_FIELD_LIST`, and small metadata surface done; SQLite D1 `/query`/`/execute` done with atomic batches; TLS at the proxy |
 | L5 | full SQL standard, stored procedures, foreign keys | not planned for PostgreSQL/MySQL; SQLite triggers are SQ9 and single-column/composite foreign keys are SQ15/SQ20 |
@@ -151,7 +155,8 @@ The sequence matters:
 4. Joins, subqueries, and transactions for the Postgres subset. Aggregates,
    `GROUP BY`/`HAVING`, joins, derived tables, recursive CTEs, set operations,
    `INSERT ... SELECT`, and scalar/`IN`/`EXISTS` subqueries are done;
-   index-aware joins remain.
+   join-side payload-index pushdown and bounded left-value join-key pruning
+   are done; right/full and composite join-key lookups remain.
 5. Supabase-style HTTP stage 2, after the Postgres door is credible (the
    PostgREST-style read slice shipped; platform parity is deferred).
 6. Additional Postgres-family surfaces and dialects.
@@ -379,7 +384,7 @@ The planner must answer:
 | Time | no dedicated timestamp type yet; timestamps use text |
 | Vector | `VECTOR(dim)` in the catalog; `<->` and `vector_distance` are supported; exact rerank |
 | Transactions | autocommit plus transactions and savepoints on pgwire, MySQL wire, and SQLite; HTTP query stays stateless |
-| Joins | hash-bucket equi-joins with nested-loop fallback; materialized joins have a 1,000,000-pair guard; simple inner equi-join `COUNT(*)` avoids materialization; index-aware joins remain |
+| Joins | hash-bucket equi-joins with nested-loop fallback; materialized joins have a 1,000,000-pair guard; simple inner equi-join `COUNT(*)` avoids materialization; join-side predicates use the payload index, and a bounded filtered inner/left side prunes the other side through a join-key `$in` filter; right/full and composite join-key lookups remain |
 | Aggregates | exact aggregate subset; approximate aggregates remain open |
 | Errors | SQLSTATE-like codes |
 | Limits | bounded query, result, and vector k limits; see `docs/SQL.md` |

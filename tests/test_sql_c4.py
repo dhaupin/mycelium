@@ -95,6 +95,62 @@ def test_right_and_full_join(engine):
     )
 
 
+def test_join_side_filter_uses_payload_index(engine):
+    assert rows(
+        engine,
+        "SELECT a.id AS left_id, b.id AS right_id "
+        "FROM documents a JOIN documents b ON a.tenant = b.tenant "
+        "WHERE b.price = 10 ORDER BY a.id",
+    ) == (("a", "a"), ("b", "a"))
+    assert engine.db.payload_index_stats()["built"] is True
+
+
+def test_left_filter_prunes_right_join_side(engine):
+    assert rows(
+        engine,
+        "SELECT a.id AS left_id, b.id AS right_id "
+        "FROM documents a JOIN documents b ON a.tenant = b.tenant "
+        "WHERE a.price = 10 ORDER BY a.id, b.id",
+    ) == (("a", "a"), ("a", "b"))
+    assert engine.db.payload_index_stats()["built"] is True
+
+
+def test_right_join_keeps_unmatched_right_side(engine):
+    assert rows(
+        engine,
+        "SELECT a.id AS left_id, b.id AS right_id "
+        "FROM documents a RIGHT JOIN documents b ON a.tenant = b.tenant "
+        "WHERE a.price = 10 OR a.id IS NULL ORDER BY b.id",
+    ) == (("a", "a"), ("a", "b"), (None, "c"))
+
+
+def test_left_filter_prunes_left_join_side(engine):
+    assert rows(
+        engine,
+        "SELECT a.id AS left_id, b.id AS right_id "
+        "FROM documents a LEFT JOIN documents b ON a.tenant = b.tenant "
+        "WHERE a.price = 30 ORDER BY a.id, b.id",
+    ) == (("c", "c"),)
+
+
+def test_left_filter_count_uses_payload_index(engine):
+    assert rows(
+        engine,
+        "SELECT count(*) FROM documents a JOIN documents b "
+        "ON a.tenant = b.tenant WHERE a.price = 10",
+    ) == ((2,),)
+    assert engine.db.payload_index_stats()["built"] is True
+
+
+def test_join_filter_count_uses_payload_index(engine):
+    assert rows(
+        engine,
+        "SELECT count(*) FROM documents a JOIN documents b "
+        "ON a.tenant = b.tenant WHERE b.price = 10",
+    ) == ((2,),)
+    assert engine.db.payload_index_stats()["built"] is True
+
+
 def test_cross_join_and_using(engine):
     assert rows(
         engine, "SELECT count(*) AS n FROM documents a CROSS JOIN tenants t"

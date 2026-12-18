@@ -27,6 +27,45 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Join-key payload-index pruning (T247 - SQL).** A filtered inner or left join side
+  now feeds its distinct join values to the other side as an `$in` candidate
+  filter before materializing it, while the exact join still runs. On 50k rows
+  at d8, a left-filtered join falls from 67.92 ms to 7.96 ms and its count from
+  29.01 ms to 5.70 ms; right-filtered controls stay unchanged. Primary-key and
+  vector keys, CTEs, views, right/full joins, broad value sets, and MySQL text
+  collations fall back. Report: `labs/reports/T247_SQL_JOIN_KEY_INDEX.md`.
+
+- **Join-side payload-index pushdown (T246).** SQL joins now translate the
+  predicates they can push down through the payload index and read candidates
+  with `db.scan(where=...)`, while the exact SQL predicate still guards every
+  row. The fast join count no longer disables itself for simple equality
+  filters. On 50k rows at d8, a filtered join falls from 83.71 ms to 44.76 ms
+  and its count from 141.72 ms to 26.78 ms; a range matching half the table is
+  unchanged. PostgreSQL, MySQL, and SQLite corpora stay green. Report:
+  `labs/reports/T246_SQL_JOIN_INDEX.md`.
+
+- **Durability failure matrix (T248).** The bounded reliability slice now
+  covers snapshot and backup `fsync` `ENOSPC`, read-only media, a failed shard
+  manifest commit, reader-blocks-writer lock order, and restore after a failed
+  backup. A failed manifest replace keeps the previous generation and replays
+  acknowledged WAL writes; the manifest remains the commit point. 23 scenarios,
+  0 failures, 0 fuzz non-`ValueError` crashes. Receipt:
+  `labs/data/t248_reliability.json`; report:
+  `labs/reports/T248_DURABILITY.md`.
+
+- **Local site/operations pre-pilot (T247).** `python -m
+  experiments.site_pilot` builds a site database, runs searches, kills and
+  restarts the writer, blocks WAN sockets for an interval, starts a read-only
+  HTTP replica, and verifies backup/restore into a `mycelium-site-pilot@1`
+  receipt. The 100k x 128D run reaches 255 QPS at p99 6.73 ms and survives
+  8 acknowledged writes through `SIGKILL`. Report:
+  `labs/reports/T247_SITE_PREPILOT.md`; the durable-host S7 gate is still open.
+
+- **Site security boundary (T247).** `docs/SITE_SECURITY.md` records the
+  threat model, authorization matrix, resource limits, artifact path rules,
+  test map, and residual risks. `tests/test_site_security.py` proves `/health`
+  and `/v1/metrics` never echo the bearer token.
+
 - **Batched all-resident shard search (T245).** `ShardedDB.search_batch()`
   returns one top-k list per query. `batch_queries=True` sends the whole list to
   each shard's `nearest_batch()` once, then merges each query by

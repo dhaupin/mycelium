@@ -1,0 +1,57 @@
+{
+  "after": {
+    "join_filter": {
+      "best_ms": 44.76,
+      "median_ms": 45.92,
+      "name": "join_filter",
+      "rows": 100,
+      "sql": "SELECT a.id, b.id FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE b.n = 123 LIMIT 100"
+    },
+    "join_filter_count": {
+      "best_ms": 26.78,
+      "median_ms": 27.1,
+      "name": "join_filter_count",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE b.n = 123"
+    },
+    "join_range_count": {
+      "best_ms": 154.06,
+      "median_ms": 156.74,
+      "name": "join_range_count",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE b.n >= 500"
+    }
+  },
+  "before": {
+    "join_filter": {
+      "best_ms": 83.71,
+      "median_ms": 85.6,
+      "name": "join_filter",
+      "rows": 100,
+      "sql": "SELECT a.id, b.id FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE b.n = 123 LIMIT 100"
+    },
+    "join_filter_count": {
+      "best_ms": 141.72,
+      "median_ms": 144.38,
+      "name": "join_filter_count",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE b.n = 123"
+    },
+    "join_range_count": {
+      "best_ms": 151.83,
+      "median_ms": 153.93,
+      "name": "join_range_count",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE b.n >= 500"
+    }
+  },
+  "dim": 8,
+  "format": "mycelium-sql-join-probe@1",
+  "repeats": 5,
+  "rows": 50000,
+  "speedup": {
+    "join_filter": 1.87,
+    "join_filter_count": 5.29,
+    "join_range_count": 0.99
+  }
+}

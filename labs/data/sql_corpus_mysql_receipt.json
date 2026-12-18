@@ -5,11 +5,11 @@
     "total": 88
   },
   "corpus": "sql/corpus/mysql/corpus.json",
-  "corpus_sha256": "fdd9539421251bafe1f4bf87540736901112717a981019ca24b414e8b1b82a58",
+  "corpus_sha256": "f3293d30baf9ecf08c9173e8be210a1b7ecdba0b7a67f158408e23fd7a682b4e",
   "dialect": "mysql",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-18T15:35:35+00:00",
+  "generated_at": "2026-12-18T18:45:33+00:00",
   "results": [
     {
       "id": "select-backticks",
@@ -1395,6 +1395,12 @@
           "ok": true,
           "rows": 1,
           "sql": "SELECT group_concat(title ORDER BY price DESC SEPARATOR '|') AS titles FROM documents",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT group_concat(title, ':', price ORDER BY price DESC) AS entries FROM documents",
           "tag": "SELECT 1"
         }
       ]

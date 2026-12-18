@@ -5,8 +5,8 @@
 true SIFT 10M probe has graph profiles (T229). Bounded parallel shard fanout is
 measured on true SIFT 1M/10M (T234-T236), T240 adds bounded product
 `ShardedSearch`, and 32-shard vector routing is rejected as the next 10M build
-(T233 - Routing). T228 completed the 24-hour soak, and the S7 site/operations
-pilot remains open.
+(T233 - Routing). T228 completed the 24-hour soak. T247 passed the local
+site/operations pre-pilot; the durable-host S7 gate remains open.
 **Owner:** unassigned
 **Updated:** 2026-12-18
 **Related:** [PRD.md](PRD.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
@@ -19,18 +19,23 @@ pilot remains open.
 - **Build:** a reproducible scale and reliability harness that can prove or
   falsify million-vector and million-query claims, then only the scale features
   the evidence demands.
-- **Start here:** the S7 site/operations pilot. T228 completed the S5
-  24-hour soak (run `49800274737`). S0-S6 are measured, with S4 complete,
-  including true SIFT 10M and graph profiles (T229).
+- **Start here:** the durable-host S7 site/operations pilot. T228 completed the
+  S5 24-hour soak (run `49800274737`), and T247 passed the local pre-pilot
+  (100k x 128D, writer `SIGKILL`, socket-blocked interval, read-only replica,
+  backup/restore). S0-S6 are measured, with S4 complete, including true SIFT
+  10M and graph profiles (T229).
 - **Do not:** claim million-scale, competitor parity, or an SLO before the
   harness exists; add a new index to win a benchmark; benchmark only self-hits
   or synthetic data; hide hardware, configuration, or failed runs.
 - **Done when:** fixed corpora produce reproducible results at 1M and 10M
   vectors, with recall, p50/p95/p99, QPS, RSS, bytes read, build time, and
   baselines, and the reliability gates pass.
-- **Blocked by:** S7 needs a durable host. T228 completed the S5 24-hour gate
-  on the GitHub-hosted workflow. True SIFT 10M has a 4-core/15.6 GB sandbox
-  receipt (T211/T213/T216/T226/T229); a durable-host repeat is still open.
+- **Blocked by:** S7 needs a durable host. T247 passed the local pre-pilot, but
+  the durable-host run still needs a host firewall or loopback-only namespace,
+  a 10-minute outage, and a read-only replica from an immutable snapshot. T228
+  completed the S5 24-hour gate on the GitHub-hosted workflow. True SIFT 10M has
+  a 4-core/15.6 GB sandbox receipt (T211/T213/T216/T226/T229); a durable-host
+  repeat is still open.
 - **Read next:** `PRD_RUNTIMES.md`, `PRD_FEATURES.md`, `docs/FINDINGS.md`.
 
 ## Problem
@@ -263,7 +268,7 @@ errors, and bounded recovery. A failed gate is published, not hidden.
 | S4 | Query-service SLO and concurrency test | done | p99/QPS/error report |
 | S5 | Fault injection, fuzz, and 24h soak | done | reliability report; chained workflow `.github/workflows/soak.yml`; 60 s smoke passed; T228 completed the 24-hour run `49800274737` (86,400.048 s, 4,182,770 cycles, 403,635,305 operations, 0 errors); receipt `../labs/data/t228_soak_24h.json` |
 | S6 | Cost model and CI regression gates | done | cost table + CI job |
-| S7 | Site/operations runtime pilot | open; runbook ready, needs a durable host | pilot report; `../docs/SITE.md` |
+| S7 | Site/operations runtime pilot | local pre-pilot done (T247); durable-host gate open | `../labs/reports/T247_SITE_PREPILOT.md`; receipt `../labs/data/site_pilot_pre_t247.json`; `../docs/SITE.md` |
 | B1 | Browser benchmark arena (field data) | shipped | example report; never a scale claim |
 
 ### S2 first slice (2026-12-12)
