@@ -1,0 +1,57 @@
+{
+  "schema": "mycelium-filtered-search@1",
+  "corpus": {
+    "count": 50000,
+    "dim": 64,
+    "queries": 16,
+    "k": 10,
+    "trials": 5
+  },
+  "results": [
+    {
+      "case": "equality",
+      "where": {
+        "g": 1
+      },
+      "search_ms": 4.988,
+      "search_batch_ms": 8.0048,
+      "single_digest": "d5c12d5da0b5ba152cc15a409e602c748b9bdc6452d7e22bd678479d9f631c57",
+      "batch_digest": "4f6feffdda19a86e21cd15117c56fbdd4ca493d7eb5793c4c0e46c5f90f77fd3",
+      "batch_rows": 16,
+      "batch_hits_per_query": 10
+    },
+    {
+      "case": "range_all",
+      "where": {
+        "n": {
+          "$gte": 0
+        }
+      },
+      "search_ms": 36.1913,
+      "search_batch_ms": 37.7488,
+      "single_digest": "dc19a9d2781baba8a401558c85c28f9e9df318e193d2cf227896ffca1b855e28",
+      "batch_digest": "299d94b9b4d91c61db8a5859b8d836aca5387fffb619e178bc53dfd7976b52e1",
+      "batch_rows": 16,
+      "batch_hits_per_query": 10
+    },
+    {
+      "case": "or_pair",
+      "where": {
+        "$or": [
+          {
+            "g": 1
+          },
+          {
+            "g": 2
+          }
+        ]
+      },
+      "search_ms": 9.0631,
+      "search_batch_ms": 10.1659,
+      "single_digest": "d2e59ef88e827233da90a7438c625254062b822318a5f99981bee9239bccad56",
+      "batch_digest": "d433ae3381c0183a4b3d9435c945f437e213ece4d06832002e3242c65f119ad2",
+      "batch_rows": 16,
+      "batch_hits_per_query": 10
+    }
+  ]
+}

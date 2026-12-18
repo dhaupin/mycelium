@@ -44,7 +44,12 @@ from .receipt import (
 )
 from .wal import append_records, code_bytes, read_records
 from ..jsonutil import validate_payload
-from ..payload_index import PayloadIndex, candidate_keys, is_plannable
+from ..payload_index import (
+    PayloadIndex,
+    candidate_keys,
+    exact_candidate_keys,
+    is_plannable,
+)
 
 # New stores stay exact while the collection is small. Above this count the
 # automatic profile selects a compressed index that can still answer at 1M.
@@ -52,6 +57,7 @@ AUTO_INDEX_THRESHOLD = 50_000
 AUTO_NLIST_MAX = 256
 AUTO_VECTORS_PER_LIST = 4096
 AUTO_SCAN_FRACTION = 3 / 32
+_PAYLOAD_INDEX_BULK_DELETE_DIVISOR = 32
 
 SNAPSHOT_VERSION = 1
 INDEX_KWARG_NAMES = frozenset(
@@ -1193,7 +1199,7 @@ class MyceliumKV:
             return 0
         old_count = len(self._keys)
         if self._payload_index is not None:
-            if len(indices) * 32 >= old_count:
+            if len(indices) * _PAYLOAD_INDEX_BULK_DELETE_DIVISOR >= old_count:
                 self._payload_index.remove_many(
                     (self._keys[index], self._payloads[index])
                     for index in indices
@@ -1255,6 +1261,12 @@ class MyceliumKV:
             self._payload_index = PayloadIndex(self._keys, self._payloads)
             self.mark_dirty()
         return candidate_keys(where, self._payload_index)
+
+    def exact_payload_candidates(self, where):
+        """Return exact filter matches from the index, or ``None``."""
+        if not is_plannable(where) or self._payload_index is None:
+            return None
+        return exact_candidate_keys(where, self._payload_index)
 
     def payload_index_stats(self) -> dict:
         if self._payload_index is None:

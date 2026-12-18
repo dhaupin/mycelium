@@ -74,19 +74,30 @@ def main() -> int:
                     remaining_digest = hashlib.sha256(
                         "\n".join(remaining_keys).encode("utf-8")
                     ).hexdigest()
-                    count_g2 = db.count({"g": 2})
-                    search_g2 = db.search(vectors[0], k=5, where={"g": 2})
+                    remaining = len(db)
+                    count_all = db.count({"n": {"$gte": 0}})
+                    if count_all != remaining or remaining <= 0:
+                        raise RuntimeError(
+                            f"{name}: count check failed: {count_all} != {remaining}"
+                        )
+                    search_all = db.search(
+                        vectors[0], k=5, where={"n": {"$gte": 0}}
+                    )
+                    if len(search_all) != min(5, remaining):
+                        raise RuntimeError(
+                            f"{name}: search check returned {len(search_all)}"
+                        )
                     receipt = {
                         "case": name,
                         "mode": mode,
                         "where": where,
                         "delete_ms": round(min(samples), 4),
                         "deleted": deleted,
-                        "remaining": len(db),
+                        "remaining": remaining,
                         "payload_index_keys": db.payload_index_stats().get("keys"),
                         "remaining_digest": remaining_digest,
-                        "count_g2": count_g2,
-                        "search_g2_digest": _digest([search_g2]),
+                        "count_all": count_all,
+                        "search_digest": _digest([search_all]),
                     }
                 finally:
                     db.close()

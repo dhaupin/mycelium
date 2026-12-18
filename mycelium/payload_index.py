@@ -654,6 +654,121 @@ def _posting(index: PayloadIndex, field: str, value: Any):
     return index._values.get(field, {}).get(canonical(value))
 
 
+def _exact_scalar(value: Any) -> bool:
+    if value is None or isinstance(value, (bool, str)):
+        return True
+    if isinstance(value, (int, float)):
+        return not isinstance(value, bool) and not (
+            isinstance(value, float) and not math.isfinite(value)
+        )
+    return False
+
+
+def _exact_field_candidates(index: PayloadIndex, field: str, expected: Any):
+    if not isinstance(expected, Mapping):
+        if not _exact_scalar(expected):
+            return None
+        posting = _posting(index, field, expected)
+        return set(posting) if posting else set()
+    operators = [
+        key for key in expected if isinstance(key, str) and key.startswith("$")
+    ]
+    if not operators or len(operators) != len(expected):
+        return None
+    checks = []
+    for operator, operand in expected.items():
+        if operator == "$exists":
+            if not isinstance(operand, bool):
+                return None
+            if operand:
+                checks.append(set(index._exists.get(field, ())))
+            else:
+                checks.append(index._keys - index._exists.get(field, set()))
+            continue
+        if operator in {"$eq", "$ne"}:
+            if not _exact_scalar(operand):
+                return None
+            posting = _posting(index, field, operand)
+            if operator == "$eq":
+                checks.append(set(posting) if posting else set())
+            else:
+                candidates = set(index._exists.get(field, ()))
+                if posting:
+                    candidates.difference_update(posting)
+                checks.append(candidates)
+            continue
+        if operator in {"$in", "$nin"}:
+            if not isinstance(operand, (list, tuple)):
+                return None
+            if not all(_exact_scalar(item) for item in operand):
+                return None
+            if operator == "$in":
+                candidates = set()
+                for item in operand:
+                    posting = _posting(index, field, item)
+                    if posting:
+                        candidates.update(posting)
+            else:
+                candidates = set(index._exists.get(field, ()))
+                for item in operand:
+                    posting = _posting(index, field, item)
+                    if posting:
+                        candidates.difference_update(posting)
+            checks.append(candidates)
+            continue
+        if operator in {"$gt", "$gte", "$lt", "$lte"}:
+            if isinstance(operand, bool) or not isinstance(
+                operand, (int, float, str)
+            ):
+                return None
+            if isinstance(operand, float) and math.isnan(operand):
+                return None
+            candidates = index.ordered(field, operator, operand)
+            if candidates is None:
+                return None
+            checks.append(candidates)
+            continue
+        return None
+    return _intersect(checks) if checks else None
+
+
+def _exact_node_candidates(index: PayloadIndex, where: Mapping):
+    checks = []
+    for key, value in where.items():
+        if key == "$and":
+            if not isinstance(value, list) or not value:
+                return None
+            and_checks = []
+            for child in value:
+                if not isinstance(child, Mapping):
+                    return None
+                candidates = _exact_node_candidates(index, child)
+                if candidates is None:
+                    return None
+                and_checks.append(candidates)
+            checks.append(_intersect(and_checks))
+        elif key == "$or":
+            if not isinstance(value, list):
+                return None
+            union: set[str] = set()
+            for child in value:
+                if not isinstance(child, Mapping):
+                    return None
+                candidates = _exact_node_candidates(index, child)
+                if candidates is None:
+                    return None
+                union |= candidates
+            checks.append(union)
+        elif isinstance(key, str) and not key.startswith("$"):
+            candidates = _exact_field_candidates(index, key, value)
+            if candidates is None:
+                return None
+            checks.append(candidates)
+        else:
+            return None
+    return _intersect(checks) if checks else None
+
+
 def _field_candidates(index: PayloadIndex, field: str, expected: Any):
     if isinstance(expected, Mapping):
         operators = [
@@ -813,3 +928,10 @@ def candidate_keys(where: Mapping | None, index: PayloadIndex):
     if not isinstance(where, Mapping):
         return None
     return _node_candidates(index, where)
+
+
+def exact_candidate_keys(where: Mapping | None, index: PayloadIndex):
+    """Return the exact index matches, or ``None`` if the plan is conservative."""
+    if not isinstance(where, Mapping):
+        return None
+    return _exact_node_candidates(index, where)

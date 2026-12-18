@@ -7,7 +7,12 @@ import pytest
 
 from mycelium import MyceliumDB
 from mycelium.filters import matches
-from mycelium.payload_index import PayloadIndex, canonical, candidate_keys
+from mycelium.payload_index import (
+    PayloadIndex,
+    canonical,
+    candidate_keys,
+    exact_candidate_keys,
+)
 from mycelium.store import MyceliumKV
 from mycelium.store.kv import _payload_digest
 
@@ -160,6 +165,35 @@ def test_candidate_planner_is_a_superset_of_real_matches():
         candidates = candidate_keys(where, index)
         if candidates is not None:
             assert expected <= candidates, where
+
+
+def test_exact_candidate_planner_matches_real_matches_or_falls_back():
+    index = make_index()
+    filters = [
+        {"bucket": 1},
+        {"bucket": {"$eq": 1}},
+        {"bucket": {"$ne": 1}},
+        {"bucket": {"$in": [0, 2]}},
+        {"bucket": {"$nin": [0, 2]}},
+        {"source": {"$exists": False}},
+        {"i": {"$gte": 2, "$lt": 4}},
+        {"$and": [{"bucket": 1}, {"i": {"$gte": 2}}]},
+        {"$or": [{"bucket": 0}, {"i": {"$lt": 2}}]},
+        {"$and": [{"bucket": 1}, {"i": {"$ne": 2}}]},
+        {"$or": [{"bucket": 1}, {"i": {"$gt": 2}}]},
+    ]
+    for where in filters:
+        expected = {
+            key for key, payload in zip(KEYS, PAYLOADS) if matches(payload, where)
+        }
+        assert exact_candidate_keys(where, index) == expected, where
+    assert exact_candidate_keys({"$or": []}, index) == set()
+    assert exact_candidate_keys({"$and": []}, index) is None
+    assert exact_candidate_keys({"$and": [{"bucket": 1}, {"i": {"$gt": True}}]}, index) is None
+    assert exact_candidate_keys({"bucket": {"$gt": [1]}}, index) is None
+    assert exact_candidate_keys({"bucket": {"$in": [1, [2]]}}, index) is None
+    assert exact_candidate_keys({"bucket": {"$eq": {"x": 1}}}, index) is None
+    assert exact_candidate_keys({"bucket": 1, "i": {"$gt": 1.5}}, index) == {"k2", "k4"}
 
 
 def test_index_assisted_search_matches_full_scan(tmp_path):
@@ -443,7 +477,7 @@ def test_empty_database_and_empty_candidate_set(tmp_path):
 
 def test_payload_index_remove_many_matches_rebuild():
     payloads = [
-        {"bucket": 1, "i": 0, "name": "a"},
+        {"bucket": 1, "i": 0, "name": "a", "only": 7, "only_name": "gone"},
         {"bucket": 2, "i": 1, "name": "b"},
         {"bucket": 1, "i": 2, "name": "c"},
         None,
@@ -478,6 +512,7 @@ def test_payload_index_remove_many_matches_rebuild():
         {"$or": [{"bucket": 1}, {"i": {"$lt": 3}}]},
     ):
         assert candidate_keys(where, index) == candidate_keys(where, rebuilt)
+    assert index._ordered == rebuilt._ordered
 
 
 def test_bulk_delete_keeps_loaded_payload_index_consistent(tmp_path):
