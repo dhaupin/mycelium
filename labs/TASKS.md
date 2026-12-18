@@ -4583,3 +4583,29 @@ passed, 1 skipped. Report: `labs/reports/T241_STRING_AGGREGATES.md`.
 Next: keep `ORDER BY`/`LIMIT` inside string aggregates as an explicit parser
 rejection until the argument-list grammar is extended. Issue #119 (T42/T52)
 remains open; do not invent voters.
+
+## 2026-12-18 - the shell drift, the cut, and the releases render
+
+- Four files had been left staged as conflicts by an earlier `coreforge update`
+  and never resolved (`docs/shell-cli.md`, `docs/theme.md`, `packs/README.md`,
+  `web/index.html`). Merged against the shell's copy, keeping the site's
+  `PUBLISHING.md` pointer, the mycelium-content pack section, and the Eyestruct
+  visual-test block. `coreforge update` reports no conflicts for them.
+- The five `[Unreleased]` sections are `## [0.3.1] - 2026-12-18` now, with T241
+  riding along in `### Added` because it merged on staging before the cut. The
+  version moved in the same commit across `package.json`, `package-lock.json`,
+  `pyproject.toml`, `crates/mycelium-core/pyproject.toml`, `Cargo.toml`,
+  `Cargo.lock`, and `mycelium/__init__.py`.
+- `npm run build` was failing at the shipped-tree audit: `releases/index.html`
+  carried 8 bare source filenames and the filler word "very". Cause was
+  `scripts/generate_releases.py` stripping inline-code markers, so a changelog
+  entry naming a test file landed in the baked page as prose. The generator keeps
+  the backticks, `Releases.jsx` renders them as `<code>`, and the filler word is
+  gone. `SHIPPED: PASS`.
+- coreforge moved 1.8.1 -> 1.8.3 with a refreshed lockfile. The lane is
+  deliberately not re-rendered: 1.8.3 emits a literal `{{mode_name}}` for a
+  tree-owned `pypi:native` fragment and the YAML does not parse. Fixed on
+  coreforge `main` (1.8.4, unpublished); the lane waits for that bump.
+- Two staging merges carry no changelog entry: `90f09abe` (bounded ShardedSearch,
+  #138) and `ac08dcf2` (JSON_TABLE typing and path bounds). 0.3.1 ships both and
+  mentions neither - worth an entry before the tag.
