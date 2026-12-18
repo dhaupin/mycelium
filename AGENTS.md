@@ -322,7 +322,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   The durability matrix is 23 scenarios, 0 failed. The local site pre-pilot is
   255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 211
   operations ran with WAN sockets blocked, and an 18.72 MB backup restored
-  100,219 records. Full Python suite: 1668 passed, 22 skipped. Docs check: 264
+  100,219 records. Full Python suite: 1668 passed, 22 skipped. Docs check: 266
   files, 0 missing. Release check: 0.3.1.
 - Workspace restore: Vant `axolotl` `8da71552` is installed at
   `/workspace/project/vant` (0.8.6), with `/usr/local/bin/vant` linked to its

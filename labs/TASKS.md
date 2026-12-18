@@ -7,7 +7,7 @@ Session 2026-12-18: PR #147 merged at `c4b1453`; `main` and `staging` are
 aligned after the later SQL commits.
 Vant `axolotl` `8da71552` is installed at `/workspace/project/vant` with the
 Hypha brain restored 22/22 and re-anchored. Full Python suite: 1668 passed, 22
-skipped; docs check 264 files; release check 0.3.1.
+skipped; docs check 266 files; release check 0.3.1.
 
 Engine focus: T248 - Reliability adds the durability failure matrix; T247 adds
 the local site/operations pre-pilot. T245 - Performance adds batched all-resident
