@@ -136,7 +136,7 @@ def test_soak_segment_stop_can_resume(tmp_path):
     state = _load_state(state_path)
     second = _soak(
         tmp_path,
-        0.4,
+        first["cumulative_seconds"] + 0.4,
         np.random.default_rng(1),
         state=state,
         checkpoint_interval=0.05,
