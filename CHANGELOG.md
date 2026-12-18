@@ -36,6 +36,28 @@ and the project uses [Semantic Versioning](https://semver.org/).
   unchanged. PostgreSQL, MySQL, and SQLite corpora stay green. Report:
   `labs/reports/T246_SQL_JOIN_INDEX.md`.
 
+- **Durability failure matrix (T248).** The bounded reliability slice now
+  covers snapshot and backup `fsync` `ENOSPC`, read-only media, a failed shard
+  manifest commit, reader-blocks-writer lock order, and restore after a failed
+  backup. A failed manifest replace keeps the previous generation and replays
+  acknowledged WAL writes; the manifest remains the commit point. 23 scenarios,
+  0 failures, 0 fuzz non-`ValueError` crashes. Receipt:
+  `labs/data/t248_reliability.json`; report:
+  `labs/reports/T248_DURABILITY.md`.
+
+- **Local site/operations pre-pilot (T247).** `python -m
+  experiments.site_pilot` builds a site database, runs searches, kills and
+  restarts the writer, blocks WAN sockets for an interval, starts a read-only
+  HTTP replica, and verifies backup/restore into a `mycelium-site-pilot@1`
+  receipt. The 100k x 128D run reaches 255 QPS at p99 6.73 ms and survives
+  8 acknowledged writes through `SIGKILL`. Report:
+  `labs/reports/T247_SITE_PREPILOT.md`; the durable-host S7 gate is still open.
+
+- **Site security boundary (T247).** `docs/SITE_SECURITY.md` records the
+  threat model, authorization matrix, resource limits, artifact path rules,
+  test map, and residual risks. `tests/test_site_security.py` proves `/health`
+  and `/v1/metrics` never echo the bearer token.
+
 - **Batched all-resident shard search (T245).** `ShardedDB.search_batch()`
   returns one top-k list per query. `batch_queries=True` sends the whole list to
   each shard's `nearest_batch()` once, then merges each query by

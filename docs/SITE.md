@@ -7,9 +7,11 @@ description: "On-prem, offline-capable site profile over the same Mycelium engin
 
 # Site and operations runtime
 
-Status: runbook and pilot plan. The pilot has not run on a durable host yet.
-The runtime is a profile over the same engine, snapshot, WAL, and shard
-contracts; it is not a second database.
+Status: runbook, local pre-pilot, and pilot plan. The local pre-pilot is in
+`labs/reports/T247_SITE_PREPILOT.md`; the pilot has not run on a durable host
+yet. The runtime is a profile over the same engine, snapshot, WAL, and shard
+contracts; it is not a second database. The security boundary is in
+[SITE_SECURITY.md](/mycelium/site-security).
 
 ## What a site needs
 
@@ -137,6 +139,22 @@ Suggested receipt shape:
 
 A pilot is not a safety certification, a 10M SLO, or a competitor claim. If a
 check fails, publish the failure and keep the pilot open.
+
+## Local pre-pilot
+
+`python -m experiments.site_pilot` runs the same receipt shape on one host. It
+builds a 100k x 128D flat database, runs 100 searches, simulates a `SIGKILL`
+writer restart, blocks WAN sockets for the requested interval, starts a
+read-only HTTP replica, and verifies backup/restore. The 2026-12-18 run is
+`labs/data/site_pilot_pre_t247.json`: 255 QPS at p99 6.73 ms, 8 acknowledged
+writes survived the restart, 211 operations ran while WAN sockets were blocked,
+and the 18.7 MB backup restored 100,219 records.
+
+This is a sandbox pre-pilot, not the S7 gate. The offline check blocks
+`socket.connect` in-process; the real pilot needs a host firewall or network
+namespace with loopback only, a 10-minute outage, a durable disk, and a
+read-only replica from an immutable snapshot. See
+`labs/reports/T247_SITE_PREPILOT.md`.
 
 ## Boundaries
 

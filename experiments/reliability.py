@@ -406,6 +406,199 @@ def scenario_snapshot_flush_failure(root: Path):
     return "snapshot replace failure left the previous snapshot intact"
 
 
+def scenario_snapshot_fsync_failure(root: Path):
+    import mycelium.store.kv as kv_module
+
+    path = root / "snapshot-fsync.npz"
+    db = MyceliumDB(path, dim=DIM, auto_flush=False, fsync=True)
+    try:
+        db.put("seed", _vector(0))
+        db.flush()
+        before = path.read_bytes()
+        db.put("unacked", _vector(1))
+        real_fsync = kv_module.os.fsync
+        calls = []
+
+        def fail_once(fd):
+            calls.append(fd)
+            if len(calls) == 1:
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return real_fsync(fd)
+
+        with mock.patch.object(kv_module.os, "fsync", fail_once):
+            try:
+                db.flush()
+            except OSError:
+                pass
+            else:
+                raise AssertionError("snapshot fsync did not report ENOSPC")
+        assert path.read_bytes() == before
+        assert not (root / "snapshot-fsync.npz.tmp").exists()
+    finally:
+        db.close()
+    return "snapshot fsync failure left the previous snapshot and no temporary file"
+
+
+def scenario_backup_fsync_failure(root: Path):
+    import mycelium.db as db_module
+
+    path = root / "backup-fsync-source.npz"
+    target = root / "backup-fsync-target.npz"
+    db = _make_db(path)
+    try:
+        target.write_bytes(b"old")
+        real_fsync = db_module.os.fsync
+        calls = []
+
+        def fail_once(fd):
+            calls.append(fd)
+            if len(calls) == 1:
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return real_fsync(fd)
+
+        with mock.patch.object(db_module.os, "fsync", fail_once):
+            try:
+                db.backup(target)
+            except OSError:
+                pass
+            else:
+                raise AssertionError("backup fsync did not report ENOSPC")
+        assert target.read_bytes() == b"old"
+        assert not list(root.glob(".backup-fsync-target.npz.tmp-*"))
+        assert db.verify()["ok"] is True
+    finally:
+        db.close()
+    return "backup fsync failure left the old target and no temporary file"
+
+
+def scenario_readonly_media(root: Path):
+    if os.name == "nt":
+        return "read-only media check is skipped on Windows"
+    source = root / "readonly-source.npz"
+    directory = root / "readonly-media"
+    directory.mkdir()
+    db = _make_db(source)
+    try:
+        os.chmod(directory, 0o500)
+        try:
+            try:
+                db.store.flush(directory / "snapshot.npz")
+            except OSError as error:
+                assert isinstance(error, PermissionError), type(error)
+            else:
+                raise AssertionError("flush wrote to read-only media")
+        finally:
+            os.chmod(directory, 0o700)
+        assert not list(directory.iterdir())
+    finally:
+        db.close()
+    return "read-only media rejected the flush and left no temporary file"
+
+
+def scenario_shard_manifest_failure(root: Path):
+    import mycelium.store.sharding as sharding_module
+
+    directory = root / "sharded-manifest"
+    db = sharding_module.ShardedDB(
+        directory, dim=DIM, shards=4, auto_flush=False
+    )
+    try:
+        for index in range(8):
+            db.put(f"shard-{index:02d}", _vector(index))
+        db.flush()
+        before_manifest = (directory / "manifest.json").read_bytes()
+        before_files = {item.name for item in directory.iterdir()}
+        db.put("shard-extra", _vector(99))
+
+        real_replace = sharding_module.os.replace
+
+        def fail_manifest(source, destination):
+            if Path(destination) == directory / "manifest.json":
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return real_replace(source, destination)
+
+        with mock.patch.object(sharding_module.os, "replace", fail_manifest):
+            try:
+                db.flush()
+            except OSError:
+                pass
+            else:
+                raise AssertionError("manifest replace did not report ENOSPC")
+        assert (directory / "manifest.json").read_bytes() == before_manifest
+        assert {item.name for item in directory.iterdir()} == before_files
+    finally:
+        db._closed = True
+        db._shutdown_pools()
+        lock = db._lock
+        db._lock = None
+        if lock is not None:
+            lock.release()
+
+    reopened = sharding_module.ShardedDB(directory, dim=DIM)
+    try:
+        assert len(reopened) == 9
+        assert "shard-extra" in reopened
+        assert reopened.stats()["distribution"] == [3, 3, 2, 1]
+    finally:
+        reopened.close()
+    return "failed manifest commit kept the previous generation and replayed its WAL"
+
+
+def scenario_reader_blocks_writer(root: Path):
+    path = root / "reader-blocks-writer.npz"
+    _make_db(path, count=8).close()
+    reader = MyceliumDB(path, dim=DIM, readonly=True)
+    try:
+        try:
+            MyceliumDB(path, dim=DIM)
+        except DatabaseLockedError:
+            pass
+        else:
+            raise AssertionError("writer acquired the lock while a reader held it")
+    finally:
+        reader.close()
+    writer = MyceliumDB(path, dim=DIM)
+    try:
+        assert len(writer) == 8
+    finally:
+        writer.close()
+    return "writer is rejected while a read-only reader holds the lock, then opens after close"
+
+
+def scenario_restore_after_failed_backup(root: Path):
+    import mycelium.db as db_module
+
+    source = root / "restore-after-failure-source.npz"
+    good = root / "restore-after-failure-good.npz"
+    bad = root / "restore-after-failure-bad.npz"
+    target = root / "restore-after-failure-target.npz"
+    db = _make_db(source)
+    try:
+        db.backup(good)
+
+        def fail_once(fd):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        with mock.patch.object(db_module.os, "fsync", fail_once):
+            try:
+                db.backup(bad)
+            except OSError:
+                pass
+            else:
+                raise AssertionError("failed backup did not report ENOSPC")
+        assert not bad.exists()
+    finally:
+        db.close()
+
+    restored = MyceliumDB.restore(good, target)
+    try:
+        assert len(restored) == 16
+        assert restored.verify()["ok"] is True
+    finally:
+        restored.close()
+    return "a failed backup left the good backup restorable"
+
+
 def scenario_restore_stale_wal(root: Path):
     source = root / "restore-source.npz"
     backup = root / "restore-backup.npz"
@@ -993,6 +1186,27 @@ def run(args) -> dict:
             _scenario(
                 "snapshot_flush_failure",
                 lambda: scenario_snapshot_flush_failure(root),
+            ),
+            _scenario(
+                "snapshot_fsync_failure",
+                lambda: scenario_snapshot_fsync_failure(root),
+            ),
+            _scenario(
+                "backup_fsync_failure",
+                lambda: scenario_backup_fsync_failure(root),
+            ),
+            _scenario("readonly_media", lambda: scenario_readonly_media(root)),
+            _scenario(
+                "shard_manifest_failure",
+                lambda: scenario_shard_manifest_failure(root),
+            ),
+            _scenario(
+                "reader_blocks_writer",
+                lambda: scenario_reader_blocks_writer(root),
+            ),
+            _scenario(
+                "restore_after_failed_backup",
+                lambda: scenario_restore_after_failed_backup(root),
             ),
             _scenario("restore_stale_wal_refused", lambda: scenario_restore_stale_wal(root)),
             _scenario("restore_corrupt_refused", lambda: scenario_restore_corrupt(root)),

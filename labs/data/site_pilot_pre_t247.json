@@ -1,0 +1,98 @@
+{
+  "checks": {
+    "backup_restore": {
+      "backup_bytes": 18723101,
+      "count": 100219,
+      "ok": true,
+      "sha256": "9e18a420c2098ed5721d67417a3ecf1332928c8b75ac067506e02a9c0c85f2e6"
+    },
+    "build": {
+      "build_s": 6.665,
+      "count": 100000,
+      "dim": 128,
+      "snapshot_bytes": 18682533,
+      "verify_ok": true,
+      "wal": {
+        "acknowledged": false,
+        "path": "/tmp/mycelium-site-pilot-t247/site.npz.wal",
+        "pending": false,
+        "repaired": null
+      }
+    },
+    "offline": {
+      "mode": "socket-blocked",
+      "ok": true,
+      "operations": 211,
+      "seconds": 11.076,
+      "skipped": false
+    },
+    "replica": {
+      "matches": 10,
+      "ok": true,
+      "port": 45249,
+      "readonly": true
+    },
+    "search": {
+      "elapsed_s": 0.391,
+      "k": 10,
+      "matches": 1000,
+      "max_ms": 9.953,
+      "p50_ms": 3.764,
+      "p95_ms": 4.47,
+      "p99_ms": 6.725,
+      "qps": 255.44,
+      "queries": 100
+    },
+    "verify": {
+      "ok": true,
+      "wal": {
+        "acknowledged": false,
+        "path": "/tmp/mycelium-site-pilot-t247/site.npz.wal",
+        "pending": false,
+        "repaired": null
+      }
+    },
+    "writer_restart": {
+      "acknowledged_writes": 8,
+      "count_after_restart": 100008,
+      "ok": true,
+      "verify_ok": true,
+      "wal_repaired": null
+    }
+  },
+  "commit": "20d87bc",
+  "corpus": {
+    "dim": 128,
+    "name": "site-local",
+    "seed": 20261218,
+    "vectors": 100000
+  },
+  "dirty": false,
+  "elapsed_s": 28.433,
+  "errors": [],
+  "format": "mycelium-site-pilot@1",
+  "generated": "2026-12-18T18:37:07Z",
+  "host": {
+    "cores": 4,
+    "disk_free_gb": 14.7,
+    "disk_gb": 24.4,
+    "ram_gb": 15.6
+  },
+  "index": "flat",
+  "offline_seconds": 10.0,
+  "ok": true,
+  "peak_rss_mb": 742.5,
+  "root": "/tmp/mycelium-site-pilot-t247",
+  "rss_mb": 291.9,
+  "search": {
+    "elapsed_s": 0.391,
+    "k": 10,
+    "matches": 1000,
+    "max_ms": 9.953,
+    "p50_ms": 3.764,
+    "p95_ms": 4.47,
+    "p99_ms": 6.725,
+    "qps": 255.44,
+    "queries": 100
+  }
+}

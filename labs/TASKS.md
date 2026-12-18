@@ -3,8 +3,9 @@
 Last updated: 2026-12-18
 Task labels use `T<id> - <lane>` when an ID is contended; the lane suffix is not
 part of the ID.
-Engine focus: T245 - Performance adds batched all-resident `ShardedDB` search;
-T242 added batched bounded product search.
+Engine focus: T248 - Reliability adds the durability failure matrix; T247 adds
+the local site/operations pre-pilot. T245 - Performance adds batched all-resident
+`ShardedDB` search; T242 added batched bounded product search.
 Current SQL focus: T246 pushes join-side predicates into the payload index and
 restores the simple-equality fast join count; T244 adds MySQL multi-expression
 `GROUP_CONCAT`; T243 added aggregate-local `ORDER BY` to PostgreSQL
@@ -632,8 +633,10 @@ the engine gates; S1+ need the current release work to settle.
 | S6 | Cost model and CI regression gates | done | `experiments/cost_model.py`, `experiments/scale_gate.py`, `docs/COST.md`, `scale-gate` workflow; report `labs/reports/S6_COST_MODEL.md` |
 | S5 | Fault injection, fuzz, 24h soak | done | 17 fault scenarios, 600 fuzz cases, and the 24-hour gate run `49800274737` pass: 86,400.048 s, 4,182,770 cycles, 403,635,305 operations, 0 errors, `verify_ok=true`; `labs/reports/S5_RELIABILITY.md`, `labs/reports/T228_SOAK_24H.md`, receipt `labs/data/t228_soak_24h.json` |
 | S5b | Resumable long soak | done | `--soak-dir`/`--resume`/`--segment-seconds`/`--retain-cycles`; unclean segments and WAL repairs recorded; `docs/SOAK.md`; crash/resume test passes |
+| T248 | Durability failure matrix | done | 23 scenarios, 0 failed; snapshot/backup `ENOSPC` at `fsync`, read-only media, shard manifest commit failure, reader/writer lock order, and failed-backup restore; `experiments/reliability.py`, `labs/data/t248_reliability.json`, `labs/reports/T248_DURABILITY.md` |
 | S7a | Site runbook and pilot plan | done | `docs/SITE.md`: host profiles, install/init/serve/backup runbook, offline/restart/replica/backup pilot checks, and `mycelium-site-pilot@1` receipt shape; no durable-host run yet |
-| S7 | Site/operations runtime pilot | todo | `labs/PRD_RUNTIMES.md`; depends on S3/S4/S5; runbook `docs/SITE.md`; needs a durable host |
+| T247 | Local site/operations pre-pilot | done | `experiments/site_pilot.py` + `tests/test_site_pilot.py`; 100k x 128D flat, 255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 10 s socket-blocked interval, read-only HTTP replica, 18.72 MB backup restored 100,219 records; receipt `labs/data/site_pilot_pre_t247.json`; report `labs/reports/T247_SITE_PREPILOT.md`; durable-host S7 remains open |
+| S7 | Site/operations runtime pilot | todo | `labs/PRD_RUNTIMES.md`; depends on S3/S4/S5; runbook `docs/SITE.md`; local pre-pilot T247 passed; needs a durable host, 10-minute host-firewall outage, and a read-only replica from an immutable snapshot |
 
 ## T5 - Real embeddings benchmark
 
@@ -1843,8 +1846,11 @@ Evidence: `docs/SUCCESSION.md`, `labs/data/succession_report.json`.
 
 The S5 24-hour soak gate is complete (T228, run `49800274737`; `complete=true`,
 86,400.048 s, 4,182,770 cycles, 403,635,305 operations, 0 soak errors; receipt
-`labs/data/t228_soak_24h.json`). The next product gate is the S7 site/operations
-pilot. T42b/T52
+`labs/data/t228_soak_24h.json`). T248 extends the bounded slice to 23 durability
+scenarios, and T247 passes the local site pre-pilot on 100k x 128D. The next
+product gate is the S7 site/operations pilot on a durable host: repeat T247 with
+`--offline-seconds 600`, a host firewall or loopback-only namespace, and a
+read-only replica from an immutable snapshot. T42b/T52
 remain on the T225 maintainer decision to keep 6+5; no community roster or
 ballot exists, and issue #119 remains the future four-seat path. T44's
 production receipt store, smoke, and kill-switch drill (T44g/T44h) are done.
@@ -4800,3 +4806,28 @@ Issue #119 (T42/T52) remains open; do not invent voters.
 - Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; focused SQL suite 472
   passed, 1 skipped. Docs: `docs/SQL.md`, `labs/PRD_COMPATIBILITY.md`.
 - Join-key index lookups remain open; this pass only pushes side predicates.
+
+## 2026-12-18 - T248/T247: durability matrix and site pre-pilot
+
+- T248 adds six failure scenarios to `experiments/reliability.py`: snapshot
+  `fsync` `ENOSPC`, backup `fsync` `ENOSPC`, read-only media, shard manifest
+  commit failure, reader-blocks-writer lock order, and restore after a failed
+  backup. The receipt is `labs/data/t248_reliability.json`: 23 scenarios,
+  0 failed, 100/100 malformed `MYCS3` and `MYCS4` rejected, 100/100 mutated WAL
+  opens reported a repair, 10 s soak 30,217 operations with 0 errors.
+- The shard failure check expects the acknowledged write to replay from the old
+  WAL after the manifest replace fails; the manifest stays the commit point.
+- T247 adds `experiments/site_pilot.py` and `tests/test_site_pilot.py`. The
+  local pre-pilot builds 100k x 128D flat, runs 100 searches at 255.44 QPS and
+  p99 6.73 ms, survives a `SIGKILL` after 8 fsync'd writes, runs 211 operations
+  with WAN sockets blocked, starts a read-only HTTP replica, and restores an
+  18.72 MB backup with 100,219 records. Receipt:
+  `labs/data/site_pilot_pre_t247.json`; report:
+  `labs/reports/T247_SITE_PREPILOT.md`.
+- Added `docs/SITE_SECURITY.md` with the site threat model, authorization
+  matrix, resource limits, path rules, test map, and residual risks; added
+  `tests/test_site_security.py` to prove `/health` and `/v1/metrics` do not
+  echo the bearer token.
+- S7 remains open: the durable-host run needs a host firewall or loopback-only
+  namespace, a 10-minute outage, and a read-only replica from an immutable
+  snapshot.

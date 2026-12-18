@@ -1,0 +1,241 @@
+{
+  "fuzz": {
+    "mycs3": {
+      "accepted": 0,
+      "accepted_samples": [],
+      "iterations": 100,
+      "non_value_errors": 0,
+      "rejected": 100,
+      "samples": []
+    },
+    "mycs4": {
+      "accepted": 0,
+      "accepted_samples": [],
+      "iterations": 100,
+      "non_value_errors": 0,
+      "rejected": 100,
+      "samples": []
+    },
+    "seed": 5,
+    "wal": {
+      "accepted": 100,
+      "accepted_empty": 24,
+      "accepted_with_records": 76,
+      "accepted_with_repair": 100,
+      "iterations": 100,
+      "non_value_errors": 0,
+      "rejected": 0,
+      "samples": []
+    }
+  },
+  "generated": "2026-12-18T18:28:07Z",
+  "python": "3.13.15",
+  "scenarios": [
+    {
+      "detail": "12 WAL records replayed, flushed, and reopened",
+      "elapsed_ms": 197.01,
+      "name": "wal_replay_after_crash",
+      "status": "pass"
+    },
+    {
+      "detail": "torn tail repaired, verify failed closed until acknowledge, then passed",
+      "elapsed_ms": 180.19,
+      "name": "wal_torn_tail_repair",
+      "status": "pass"
+    },
+    {
+      "detail": "checksum failure stopped replay, reported, and failed closed until acknowledged",
+      "elapsed_ms": 193.16,
+      "name": "wal_checksum_rejected",
+      "status": "pass"
+    },
+    {
+      "detail": "read-only open reported the damaged tail without truncating the log",
+      "elapsed_ms": 184.87,
+      "name": "readonly_wal_damage_reported",
+      "status": "pass"
+    },
+    {
+      "detail": "fsync failure propagated and the unacknowledged frame was rolled back",
+      "elapsed_ms": 7.44,
+      "name": "failed_append_rolls_back",
+      "status": "pass"
+    },
+    {
+      "detail": "ValueError: cannot read snapshot /tmp/mycelium-s5-1k05q8fy/trunc.npz: File is not a zip file",
+      "elapsed_ms": 4.71,
+      "name": "snapshot_truncation_rejected",
+      "status": "pass"
+    },
+    {
+      "detail": "ValueError: cannot read snapshot /tmp/mycelium-s5-1k05q8fy/bitflip.npz: Bad CRC-32 for file 'codes.npy'",
+      "elapsed_ms": 4.94,
+      "name": "snapshot_bitflip_rejected",
+      "status": "pass"
+    },
+    {
+      "detail": "ValueError: truncated mycelium portable snapshot",
+      "elapsed_ms": 7.65,
+      "name": "mycs3_truncation_rejected",
+      "status": "pass"
+    },
+    {
+      "detail": "ValueError: mycelium portable snapshot checksum mismatch",
+      "elapsed_ms": 11.92,
+      "name": "mycs3_checksum_rejected",
+      "status": "pass"
+    },
+    {
+      "detail": "ValueError: MYCS4 section 5 checksum mismatch",
+      "elapsed_ms": 8.92,
+      "name": "mycs4_section_crc_rejected",
+      "status": "pass"
+    },
+    {
+      "detail": "failed replace left the old target and no temporary file",
+      "elapsed_ms": 10.07,
+      "name": "atomic_backup_failure",
+      "status": "pass"
+    },
+    {
+      "detail": "second writer rejected: database is locked by another process: /tmp/mycelium-s5-1k05q8fy/locked.npz.lock; reopen after close passed",
+      "elapsed_ms": 6.75,
+      "name": "second_writer_rejected",
+      "status": "pass"
+    },
+    {
+      "detail": "two read-only readers held the shared sidecar lock together",
+      "elapsed_ms": 7.65,
+      "name": "shared_readers",
+      "status": "pass"
+    },
+    {
+      "detail": "reader is rejected while the writer lock is held, then opens after close",
+      "elapsed_ms": 4.89,
+      "name": "writer_blocks_reader",
+      "status": "pass"
+    },
+    {
+      "detail": "snapshot replace failure left the previous snapshot intact",
+      "elapsed_ms": 4.14,
+      "name": "snapshot_flush_failure",
+      "status": "pass"
+    },
+    {
+      "detail": "snapshot fsync failure left the previous snapshot and no temporary file",
+      "elapsed_ms": 11.72,
+      "name": "snapshot_fsync_failure",
+      "status": "pass"
+    },
+    {
+      "detail": "backup fsync failure left the old target and no temporary file",
+      "elapsed_ms": 6.36,
+      "name": "backup_fsync_failure",
+      "status": "pass"
+    },
+    {
+      "detail": "read-only media rejected the flush and left no temporary file",
+      "elapsed_ms": 5.75,
+      "name": "readonly_media",
+      "status": "pass"
+    },
+    {
+      "detail": "failed manifest commit kept the previous generation and replayed its WAL",
+      "elapsed_ms": 41.66,
+      "name": "shard_manifest_failure",
+      "status": "pass"
+    },
+    {
+      "detail": "writer is rejected while a read-only reader holds the lock, then opens after close",
+      "elapsed_ms": 5.18,
+      "name": "reader_blocks_writer",
+      "status": "pass"
+    },
+    {
+      "detail": "a failed backup left the good backup restorable",
+      "elapsed_ms": 11.83,
+      "name": "restore_after_failed_backup",
+      "status": "pass"
+    },
+    {
+      "detail": "RuntimeError: backup has unflushed WAL records: /tmp/mycelium-s5-1k05q8fy/restore-backup.npz.wal; open it writable to flush first",
+      "elapsed_ms": 6.56,
+      "name": "restore_stale_wal_refused",
+      "status": "pass"
+    },
+    {
+      "detail": "ValueError: backup is not a readable Mycelium snapshot: cannot read snapshot /tmp/mycelium-s5-1k05q8fy/corrupt-backup.npz: Bad CRC-32 for file 'codes.npy'",
+      "elapsed_ms": 6.69,
+      "name": "restore_corrupt_refused",
+      "status": "pass"
+    }
+  ],
+  "schema": "mycelium-reliability@1",
+  "soak": {
+    "complete": true,
+    "cumulative_seconds": 10.11,
+    "cycles": 395,
+    "errors": [],
+    "operations": 30217,
+    "p50_ms": 10.388,
+    "p99_ms": 111.574,
+    "reason": "complete",
+    "resumed": false,
+    "retain_cycles": 0,
+    "rss_budget_exceeded": false,
+    "rss_end_mb": 68.9,
+    "rss_growth_mb": 19.7,
+    "rss_max_mb": 68.9,
+    "rss_peak_mb": 71.3,
+    "rss_samples": [
+      {
+        "rss_mb": 49.2,
+        "s": 0.0
+      },
+      {
+        "rss_mb": 61.9,
+        "s": 5.0
+      },
+      {
+        "rss_mb": 68.9,
+        "s": 10.1
+      }
+    ],
+    "rss_start_mb": 49.2,
+    "seconds": 10.0,
+    "segments": [
+      {
+        "cycles": 395,
+        "ended_at": "2026-12-18T18:28:07Z",
+        "operations": 30217,
+        "reason": "complete",
+        "seconds": 10.11,
+        "started_at": "2026-12-18T18:27:57Z"
+      }
+    ],
+    "snapshot_bytes": 180375,
+    "target_seconds": 10.0,
+    "verify_ok": true,
+    "wal_bytes": 0,
+    "wal_repairs": [],
+    "wall_seconds": 10.111,
+    "windows": [
+      {
+        "cycles": 395,
+        "operations": 30217,
+        "p50_ms": 10.388,
+        "p99_ms": 111.574,
+        "rss_mb": 68.9,
+        "start_s": 0.0
+      }
+    ]
+  },
+  "summary": {
+    "elapsed_s": 11.935,
+    "failed": 0,
+    "failed_names": [],
+    "fuzz_non_value_errors": 0,
+    "scenarios": 23,
+    "soak_errors": 0
+  }
+}
