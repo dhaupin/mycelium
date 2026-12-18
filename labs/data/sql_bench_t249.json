@@ -1,0 +1,114 @@
+{
+  "dialect": "postgres",
+  "dim": 8,
+  "format": "mycelium-sql-bench@1",
+  "queries": [
+    {
+      "best_ms": 1.76,
+      "median_ms": 1.85,
+      "name": "count_all",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs"
+    },
+    {
+      "best_ms": 2.47,
+      "median_ms": 2.54,
+      "name": "filter_eq",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't3'"
+    },
+    {
+      "best_ms": 26.5,
+      "median_ms": 28.22,
+      "name": "filter_range",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE n >= 500"
+    },
+    {
+      "best_ms": 80.83,
+      "median_ms": 81.46,
+      "name": "like_prefix",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE s LIKE 'name1%'"
+    },
+    {
+      "best_ms": 56.06,
+      "median_ms": 58.32,
+      "name": "group",
+      "rows": 20,
+      "sql": "SELECT tenant, count(*), avg(n) FROM docs GROUP BY tenant"
+    },
+    {
+      "best_ms": 63.54,
+      "median_ms": 64.74,
+      "name": "order_top10",
+      "rows": 10,
+      "sql": "SELECT id FROM docs ORDER BY score DESC LIMIT 10"
+    },
+    {
+      "best_ms": 59.04,
+      "median_ms": 61.61,
+      "name": "join_count",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant"
+    },
+    {
+      "best_ms": 6.94,
+      "median_ms": 7.0,
+      "name": "join_filter",
+      "rows": 100,
+      "sql": "SELECT a.id, b.id FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE b.n = 123 LIMIT 100"
+    },
+    {
+      "best_ms": 5.5,
+      "median_ms": 5.54,
+      "name": "join_filter_count",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE b.n = 123"
+    },
+    {
+      "best_ms": 7.9,
+      "median_ms": 7.92,
+      "name": "join_left_filter",
+      "rows": 100,
+      "sql": "SELECT a.id, b.id FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n = 123 LIMIT 100"
+    },
+    {
+      "best_ms": 5.66,
+      "median_ms": 5.8,
+      "name": "join_left_filter_count",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n = 123"
+    },
+    {
+      "best_ms": 0.21,
+      "median_ms": 0.22,
+      "name": "project_100",
+      "rows": 100,
+      "sql": "SELECT id, n, s FROM docs LIMIT 100"
+    },
+    {
+      "best_ms": 145.22,
+      "median_ms": 147.25,
+      "name": "expression",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE n * 2 + 1 > 1000"
+    },
+    {
+      "best_ms": 167.02,
+      "median_ms": 170.12,
+      "name": "concat_unordered",
+      "rows": 1,
+      "sql": "SELECT string_agg(s, ',') FROM docs"
+    },
+    {
+      "best_ms": 281.97,
+      "median_ms": 291.71,
+      "name": "concat_ordered",
+      "rows": 1,
+      "sql": "SELECT string_agg(s, ',' ORDER BY score DESC) FROM docs"
+    }
+  ],
+  "repeats": 5,
+  "rows": 50000
+}

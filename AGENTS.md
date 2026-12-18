@@ -315,6 +315,25 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     picked up without asking a design question, fix the PRD first. Use
     `labs/PRD_TEMPLATE.md` for new PRDs.
 
+## Current notes (2026-12-18)
+
+- T248/T247 merged through PR #147 (`c4b1453`); `main` and `staging` are aligned
+  after the later SQL commits.
+  The durability matrix is 23 scenarios, 0 failed. The local site pre-pilot is
+  255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 211
+  operations ran with WAN sockets blocked, and an 18.72 MB backup restored
+  100,219 records. Full Python suite: 1668 passed, 22 skipped. Docs check: 266
+  files, 0 missing. Release check: 0.3.1.
+- Workspace restore: Vant `axolotl` `8da71552` is installed at
+  `/workspace/project/vant` (0.8.6), with `/usr/local/bin/vant` linked to its
+  CLI. The Hypha brain was restored 22/22 from
+  `horcrux/hypha-p_mycelium-lattice-2026.svg` (SHA-256 `f5b6a244...`) and
+  re-anchored; `vant horcrux verify` and `vant health` report the brain root
+  verified.
+- CI note: `scale-gate` first failed on the search-perf candidate choosing a
+  different plan (`nprobe=1`, 150 candidates) than the fixed baseline. A rerun
+  was green; the search-perf gate remains sensitive to host timing.
+
 ## Current notes (2026-12-17)
 
 - Post-pass7 merges (2026-12-17): PR #131 merges T231 SQL executor tuning;
@@ -1838,6 +1857,18 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_c4.py`, `tests/test_sql_dialects.py`; receipts:
   `labs/data/sql_join_probe_t247.json`, `labs/data/sql_bench_t247.json`;
   report: `labs/reports/T247_SQL_JOIN_KEY_INDEX.md`.
+- T249 - SQL: filtered-right-side join-key pruning. The join-key filter is
+  symmetric now. An inner join with only the right side filtered materializes
+  the right side first, then prunes the left side through its payload index. A
+  left join prunes only its right side and a right join only its left side, so
+  unmatched preserved rows stay. The fast join count does the same for a
+  filtered right side. Primary-key/vector keys, CTEs, views, full joins,
+  non-finite or non-scalar values, and MySQL text collations fall back. 50k
+  rows, d8: right-filtered join 46.26 -> 6.94 ms (6.67x), right-filtered count
+  28.47 -> 5.50 ms (5.18x); left-filtered controls flat. Tests:
+  `tests/test_sql_c4.py`; receipts: `labs/data/sql_join_probe_t249.json`,
+  `labs/data/sql_bench_t249.json`; report:
+  `labs/reports/T249_SQL_REVERSE_JOIN_INDEX.md`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,
