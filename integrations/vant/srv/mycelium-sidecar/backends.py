@@ -17,6 +17,7 @@ import re
 import sys
 import zipfile
 import threading
+from bisect import bisect_left
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +27,7 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from mycelium.filters import compile_where
+from mycelium.fsutil import fsync_directory as _fsync_directory, sha256_file as _sha256_file
 from mycelium.payload_index import canonical
 from mycelium.store import MyceliumKV
 from mycelium.store.locking import DatabaseLockedError, FileLock
@@ -50,11 +52,24 @@ class SidecarStoreError(SidecarRequestError):
         super().__init__(code, message, status=503)
 
 
-def _sha256_file(path: Path) -> str:
+def _atomic_copy_file(source: Path, target: Path) -> str:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(f".{target.name}.tmp-{os.getpid()}")
     digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(block)
+    try:
+        with source.open("rb") as reader, temporary.open("wb") as writer:
+            while True:
+                block = reader.read(1024 * 1024)
+                if not block:
+                    break
+                digest.update(block)
+                writer.write(block)
+            writer.flush()
+            os.fsync(writer.fileno())
+        os.replace(temporary, target)
+        _fsync_directory(target.parent)
+    finally:
+        temporary.unlink(missing_ok=True)
     return digest.hexdigest()
 
 
@@ -67,6 +82,7 @@ def _atomic_write_bytes(path: Path, data: bytes) -> None:
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary, path)
+        _fsync_directory(path.parent)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -112,6 +128,7 @@ class _SingleStoreBackend:
         self._closed = False
         self._had_snapshot = False
         self._snapshot_sha256: str | None = None
+        self._snapshot_sha_cache: tuple[tuple[int, int, int], str] | None = None
         self.last_search = {}
         self.open()
 
@@ -142,7 +159,8 @@ class _SingleStoreBackend:
             self.compact = self.store.compact
             self.index_name = self.store.index_name
             self.nprobe = getattr(self.store._index, "nprobe", None)
-            self._snapshot_sha256 = _sha256_file(self.path)
+            self._snapshot_sha_cache = None
+            self._snapshot_sha256 = self._snapshot_sha()
         elif self.dim:
             self._create(self.dim)
             wal = Path(str(self.path) + ".wal")
@@ -171,6 +189,26 @@ class _SingleStoreBackend:
         self.nprobe = getattr(self.store._index, "nprobe", None)
         self._had_snapshot = False
         self._snapshot_sha256 = None
+        self._snapshot_sha_cache = None
+
+    def _snapshot_sha(self, info: os.stat_result | None = None) -> str | None:
+        if info is None:
+            try:
+                info = self.path.stat()
+            except FileNotFoundError:
+                self._snapshot_sha_cache = None
+                return None
+        size = info.st_size
+        if size == 0:
+            self._snapshot_sha_cache = None
+            return None
+        key = (info.st_mtime_ns, size, info.st_ino)
+        cache = self._snapshot_sha_cache
+        if cache is not None and cache[0] == key:
+            return cache[1]
+        digest = _sha256_file(self.path)
+        self._snapshot_sha_cache = (key, digest)
+        return digest
 
     def _ensure(self, dim: int) -> None:
         if self.store is None:
@@ -317,30 +355,33 @@ class _SingleStoreBackend:
             self._require_lock()
             self._require_store()
             query = self._search_vector(vector)
-            keys = self.store.keys()
-            if prefix is not None:
-                keys = [key for key in keys if key.startswith(prefix)]
-            if after is not None:
-                keys = [key for key in keys if key > after]
-            if before is not None:
-                keys = [key for key in keys if key < before]
             candidate_keys = None
             used_index = False
-            if predicate is not None:
-                candidate_keys = self.store.payload_candidates(where)
-                if candidate_keys is not None:
-                    keys = [key for key in keys if key in candidate_keys]
-                if not keys:
+            if predicate is not None or prefix is not None or after is not None or before is not None:
+                keys = [
+                    key
+                    for key in self.store._keys
+                    if (prefix is None or key.startswith(prefix))
+                    and (after is None or key > after)
+                    and (before is None or key < before)
+                ]
+                if predicate is not None:
+                    candidate_keys = self.store.payload_candidates(where)
+                    if candidate_keys is not None:
+                        keys = [key for key in keys if key in candidate_keys]
+                    if not keys:
+                        matches = []
+                    else:
+                        matches = self.store.nearest(
+                            query, k=len(keys), keys=keys
+                        )
+                        matches = [
+                            match for match in matches if predicate(match.payload)
+                        ][:top_k]
+                elif not keys:
                     matches = []
                 else:
-                    matches = self.store.nearest(
-                        query, k=len(keys), keys=keys
-                    )
-                    matches = [
-                        match for match in matches if predicate(match.payload)
-                    ][:top_k]
-            elif prefix is not None or after is not None or before is not None:
-                matches = self.store.nearest(query, k=top_k, keys=keys)
+                    matches = self.store.nearest(query, k=top_k, keys=keys)
             else:
                 used_index = True
                 search_kwargs = {}
@@ -351,7 +392,9 @@ class _SingleStoreBackend:
                 candidates = getattr(
                     self.store._index, "last_candidate_count", len(matches)
                 )
-                searched = getattr(self.store._index, "last_scanned", len(keys))
+                searched = getattr(
+                    self.store._index, "last_scanned", len(self.store)
+                )
             else:
                 candidates = len(keys)
                 searched = len(keys)
@@ -408,7 +451,7 @@ class _SingleStoreBackend:
                 return {"key": key, "vector": None, "payload": None, "found": False}
             return {
                 "key": key,
-                "vector": np.asarray(vector, dtype=float).tolist(),
+                "vector": np.asarray(vector).tolist(),
                 "payload": payload,
                 "found": True,
             }
@@ -433,7 +476,7 @@ class _SingleStoreBackend:
                     items.append(
                         {
                             "key": key,
-                            "vector": np.asarray(vector, dtype=float).tolist(),
+                            "vector": np.asarray(vector).tolist(),
                             "payload": payload,
                             "found": True,
                         }
@@ -475,34 +518,38 @@ class _SingleStoreBackend:
         with self._lock:
             self._require_lock()
             self._require_store()
-            keys = sorted(self.store.keys(), reverse=reverse)
-            if prefix is not None:
-                keys = [key for key in keys if key.startswith(prefix)]
-            if after is not None:
-                keys = (
-                    [key for key in keys if key < after]
-                    if reverse
-                    else [key for key in keys if key > after]
+            keys = [
+                key
+                for key in self.store.ordered_keys(reverse=reverse)
+                if (prefix is None or key.startswith(prefix))
+                and (
+                    after is None
+                    or (key < after if reverse else key > after)
                 )
-            if before is not None:
-                keys = [key for key in keys if key < before]
+                and (before is None or key < before)
+            ]
             if predicate is not None:
                 candidate_keys = self.store.payload_candidates(where)
                 if candidate_keys is not None:
                     keys = [key for key in keys if key in candidate_keys]
-                keys = [
-                    key for key in keys if predicate(self.store.get(key)[1])
-                ]
+                if keys:
+                    keys = [
+                        key
+                        for key in keys
+                        if predicate(self.store.payload_for_key(key))
+                    ]
             page_keys = keys[:limit]
             items = []
             for key in page_keys:
-                vector, payload = self.store.get(key)
+                payload = self.store.payload_for_key(key)
                 items.append(
                     {
                         "key": key,
                         "payload": payload,
                         "vector": (
-                            np.asarray(vector, dtype=float).tolist()
+                            np.asarray(
+                                self.store.vector_for_key(key, copy=False)
+                            ).tolist()
                             if include_vectors
                             else None
                         ),
@@ -533,19 +580,30 @@ class _SingleStoreBackend:
         with self._lock:
             self._require_lock()
             self._require_store()
-            keys = self.store.keys()
-            if prefix is not None:
-                keys = [key for key in keys if key.startswith(prefix)]
-            if after is not None:
-                keys = [key for key in keys if key > after]
-            if before is not None:
-                keys = [key for key in keys if key < before]
+            if (
+                predicate is None
+                and prefix is None
+                and after is None
+                and before is None
+            ):
+                return len(self.store)
+            keys = [
+                key
+                for key in self.store._keys
+                if (prefix is None or key.startswith(prefix))
+                and (after is None or key > after)
+                and (before is None or key < before)
+            ]
             if predicate is None:
                 return len(keys)
             candidate_keys = self.store.payload_candidates(where)
             if candidate_keys is not None:
                 keys = [key for key in keys if key in candidate_keys]
-            return sum(1 for key in keys if predicate(self.store.get(key)[1]))
+            if not keys:
+                return 0
+            return sum(
+                1 for key in keys if predicate(self.store.payload_for_key(key))
+            )
 
     def _item_payload(self, item, *, position=None) -> dict:
         label = "item" if position is None else f"operation {position}"
@@ -590,7 +648,7 @@ class _SingleStoreBackend:
 
     def _current(self, key) -> dict | None:
         try:
-            _, payload = self.store.get(key)
+            payload = self.store.payload_for_key(key)
         except KeyError:
             return None
         return {
@@ -759,7 +817,7 @@ class _SingleStoreBackend:
             self._require_lock()
             self._require_store()
             keys = [
-                key for key in self.store.keys() if key.startswith(prefix)
+                key for key in self.store._keys if key.startswith(prefix)
             ]
             return self._delete_keys(keys)
 
@@ -804,18 +862,23 @@ class _SingleStoreBackend:
         with self._lock:
             self._require_lock()
             self._require_store()
-            keys = self.store.keys()
-            if prefix is not None:
-                keys = [key for key in keys if key.startswith(prefix)]
-            if after is not None:
-                keys = [key for key in keys if key > after]
-            if before is not None:
-                keys = [key for key in keys if key < before]
+            keys = [
+                key
+                for key in self.store._keys
+                if (prefix is None or key.startswith(prefix))
+                and (after is None or key > after)
+                and (before is None or key < before)
+            ]
             if predicate is not None:
                 candidate_keys = self.store.payload_candidates(where)
                 if candidate_keys is not None:
                     keys = [key for key in keys if key in candidate_keys]
-                keys = [key for key in keys if predicate(self.store.get(key)[1])]
+                if keys:
+                    keys = [
+                        key
+                        for key in keys
+                        if predicate(self.store.payload_for_key(key))
+                    ]
             return self._delete_keys(keys)
 
     def delete_range(self, start=None, end=None) -> int:
@@ -831,12 +894,10 @@ class _SingleStoreBackend:
         with self._lock:
             self._require_lock()
             self._require_store()
-            keys = [
-                key
-                for key in self.store.keys()
-                if (start is None or key >= start) and (end is None or key < end)
-            ]
-            return self._delete_keys(keys)
+            ordered = self.store.ordered_keys()
+            first = 0 if start is None else bisect_left(ordered, start)
+            last = len(ordered) if end is None else bisect_left(ordered, end)
+            return self._delete_keys(ordered[first:last])
 
     def delete(self, key: str) -> bool:
         with self._lock:
@@ -856,7 +917,8 @@ class _SingleStoreBackend:
             if self.store is not None:
                 self.store.save(self.path)
                 self._had_snapshot = True
-                self._snapshot_sha256 = _sha256_file(self.path)
+                self._snapshot_sha_cache = None
+                self._snapshot_sha256 = self._snapshot_sha()
             return self.stats()
 
     def reset(self) -> dict:
@@ -867,6 +929,7 @@ class _SingleStoreBackend:
             self.path.unlink(missing_ok=True)
             Path(str(self.path) + ".wal").unlink(missing_ok=True)
             self._snapshot_sha256 = None
+            self._snapshot_sha_cache = None
             if dim:
                 self._create(dim)
             return self.stats()
@@ -930,11 +993,12 @@ class _SingleStoreBackend:
                 problems.append(
                     f"snapshot dimension is {loaded.dim}, not {self.dim}"
                 )
-            elif loaded.keys() != self.store.keys():
+            elif loaded._keys != self.store._keys:
                 problems.append("snapshot keys do not match the open store")
             else:
-                for key, expected in zip(self.store.keys(), self.store._vectors):
-                    actual, _ = loaded.get(key)
+                for key, expected, actual in zip(
+                    self.store._keys, self.store._vectors, loaded._vectors
+                ):
                     if not np.allclose(actual, expected, atol=1e-5):
                         problems.append(f"snapshot vector for {key!r} differs")
                         break
@@ -947,8 +1011,8 @@ class _SingleStoreBackend:
                     "error": "; ".join(problems),
                     **report,
                 }
-            data = self.path.read_bytes()
-            if hashlib.sha256(data).hexdigest() != current_sha256:
+            second_sha256 = _sha256_file(self.path)
+            if second_sha256 != current_sha256:
                 return {
                     "ok": False,
                     "code": "MYCELIUM_SNAPSHOT_CORRUPT",
@@ -956,13 +1020,14 @@ class _SingleStoreBackend:
                     **report,
                 }
             self._snapshot_sha256 = current_sha256
+            self._snapshot_sha_cache = None
             return {
                 "ok": True,
                 **report,
                 "codes_ok": True if self.store.compact else None,
                 "snapshot": {
                     "path": str(self.path),
-                    "bytes": len(data),
+                    "bytes": self.path.stat().st_size,
                     "sha256": current_sha256,
                 },
             }
@@ -978,21 +1043,35 @@ class _SingleStoreBackend:
             self._require_store()
             self.store.save(self.path)
             self._had_snapshot = True
-            data = self.path.read_bytes()
-            _atomic_write_bytes(target, data)
+            self._snapshot_sha_cache = None
+            digest = _atomic_copy_file(self.path, target)
+            info = self.path.stat()
+            self._snapshot_sha_cache = (
+                (info.st_mtime_ns, info.st_size, info.st_ino),
+                digest,
+            )
+            self._snapshot_sha256 = digest
             return {
                 "path": str(target),
-                "bytes": len(data),
+                "bytes": info.st_size,
                 "count": len(self.store),
                 "dim": self.dim,
-                "sha256": _sha256_file(target),
+                "sha256": digest,
             }
 
     def stats(self) -> dict:
         with self._lock:
-            size = self.path.stat().st_size if self.path.exists() else 0
+            try:
+                info = self.path.stat()
+                size = info.st_size
+            except FileNotFoundError:
+                info = None
+                size = 0
             wal = Path(str(self.path) + ".wal")
-            wal_size = wal.stat().st_size if wal.exists() else 0
+            try:
+                wal_size = wal.stat().st_size
+            except FileNotFoundError:
+                wal_size = 0
             return {
                 "store": self.store_state(),
                 "count": len(self.store) if self.store is not None else 0,
@@ -1010,7 +1089,7 @@ class _SingleStoreBackend:
                 ),
                 "snapshot_mb": round(size / 1e6, 3),
                 "snapshot_bytes": size,
-                "snapshot_sha256": _sha256_file(self.path) if size else None,
+                "snapshot_sha256": self._snapshot_sha(info) if size else None,
                 "wal_mb": round(wal_size / 1e6, 3),
                 "wal_bytes": wal_size,
                 "path": str(self.path),
@@ -1307,7 +1386,12 @@ class MyceliumBackend:
         default = self._stores[self.DEFAULT_COLLECTION].stats()
         collections = []
         for name, backend in sorted(self._stores.items()):
-            report = backend.stats()
+            report = (
+                default
+                if name == self.DEFAULT_COLLECTION
+                and backend is self._stores[self.DEFAULT_COLLECTION]
+                else backend.stats()
+            )
             collections.append(
                 {
                     "name": name,

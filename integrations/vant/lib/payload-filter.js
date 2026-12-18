@@ -99,6 +99,28 @@ function fieldMatches(actual, expected) {
     return deepEqual(actual, expected);
 }
 
+function compileField(expected) {
+    if (isObject(expected)) {
+        const operators = Object.keys(expected).filter((key) => key.startsWith('$'));
+        if (operators.length > 0) {
+            const checks = operators.map((operator) => [operator, expected[operator]]);
+            return (actual) => {
+                for (const [operator, operand] of checks) {
+                    if (!operatorMatches(actual, operator, operand)) return false;
+                }
+                return true;
+            };
+        }
+        return (actual) => deepEqual(actual, expected);
+    }
+    if (expected === null || typeof expected !== 'object') {
+        return (actual) => actual === expected;
+    }
+    return (actual) => deepEqual(actual, expected);
+}
+
+const HAS_OWN = Object.prototype.hasOwnProperty;
+
 function compileNode(where) {
     if (!isObject(where)) throw new Error('filter must be a JSON object');
     const checks = [];
@@ -115,8 +137,14 @@ function compileNode(where) {
         }
         if (key.startsWith('$')) throw new Error(`unknown top-level filter operator: ${key}`);
         validateField(value);
-        checks.push((payload) => fieldMatches(field(payload, key), value));
+        const matches = compileField(value);
+        checks.push((payload) => {
+            const actual =
+                isObject(payload) && HAS_OWN.call(payload, key) ? payload[key] : MISSING;
+            return matches(actual);
+        });
     }
+    if (checks.length === 1) return checks[0];
     return (payload) => checks.every((check) => check(payload));
 }
 

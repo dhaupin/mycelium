@@ -20,6 +20,10 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
+import numpy as np
+
+from .fsutil import sha256_file as _sha256_file
+
 FORMAT = "mycelium-branch@1"
 NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
@@ -65,25 +69,28 @@ class BranchStore:
             self._check_name(parent_name)
         if parent_name is not None and not (self.root / "branches" / parent_name).is_dir():
             raise KeyError(f"parent branch does not exist: {parent_name}")
-        data = Path(self.db.path).read_bytes()
-        manifest = {
-            "format": FORMAT,
-            "name": name,
-            "parent": parent_name,
-            "created": datetime.now(timezone.utc).isoformat(),
-            "snapshot": "snapshot.myc",
-            "sha256": hashlib.sha256(data).hexdigest(),
-            "bytes": len(data),
-            "count": len(self.db),
-            "dim": self.db.dim,
-            "lane": self.db.lane,
-            "message": message,
-        }
+        source = Path(self.db.path)
+        count = len(self.db)
+        dim = self.db.dim
+        lane = self.db.lane
         temporary = self.root / "branches" / f".{name}.tmp-{os.getpid()}"
         shutil.rmtree(temporary, ignore_errors=True)
         temporary.mkdir(parents=True)
         try:
-            _write_bytes(temporary / "snapshot.myc", data)
+            sha256, size = _copy_with_sha256(source, temporary / "snapshot.myc")
+            manifest = {
+                "format": FORMAT,
+                "name": name,
+                "parent": parent_name,
+                "created": datetime.now(timezone.utc).isoformat(),
+                "snapshot": "snapshot.myc",
+                "sha256": sha256,
+                "bytes": size,
+                "count": count,
+                "dim": dim,
+                "lane": lane,
+                "message": message,
+            }
             _write_json(temporary / "branch.json", manifest)
             os.replace(temporary, directory)
         except Exception:
@@ -148,18 +155,22 @@ class BranchStore:
     def diff(self, left: str, right: str):
         left_map = self._records(left)
         right_map = self._records(right)
-        added = sorted(set(right_map) - set(left_map))
-        removed = sorted(set(left_map) - set(right_map))
+        left_keys = set(left_map)
+        right_keys = set(right_map)
+        added = sorted(right_keys - left_keys)
+        removed = sorted(left_keys - right_keys)
         changed = []
-        for key in sorted(set(left_map) & set(right_map)):
+        for key in sorted(left_keys & right_keys):
             left_vector, left_payload = left_map[key]
             right_vector, right_payload = right_map[key]
-            if left_vector != right_vector or left_payload != right_payload:
+            vector_changed = left_vector != right_vector
+            payload_changed = left_payload != right_payload
+            if vector_changed or payload_changed:
                 changed.append(
                     {
                         "key": key,
-                        "vector_changed": left_vector != right_vector,
-                        "payload_changed": left_payload != right_payload,
+                        "vector_changed": vector_changed,
+                        "payload_changed": payload_changed,
                     }
                 )
         return {
@@ -242,35 +253,45 @@ class BranchStore:
                 base_snapshot, merged_path, overwrite=True, dim=base_entry["dim"]
             )
             try:
-                for key in base_map:
-                    if key not in merged:
-                        database.delete(key)
-                for key, (vector, payload) in merged.items():
-                    if base_map.get(key) != (vector, payload):
-                        database.put(key, vector, payload)
+                removed = [key for key in base_map if key not in merged]
+                if removed:
+                    database.delete_many(removed)
+                put_keys = []
+                put_vectors = []
+                put_payloads = []
+                for key, (vector_bytes, payload) in merged.items():
+                    if base_map.get(key) != (vector_bytes, payload):
+                        put_keys.append(key)
+                        put_vectors.append(
+                            np.frombuffer(vector_bytes, dtype=float)
+                        )
+                        put_payloads.append(payload)
+                if put_keys:
+                    database.put_many(put_keys, put_vectors, put_payloads)
             finally:
                 database.close()
-            data = merged_path.read_bytes()
+            sha256 = _sha256_file(merged_path)
+            size = merged_path.stat().st_size
+            manifest = {
+                "format": FORMAT,
+                "name": target,
+                "parent": left,
+                "parents": [left, right],
+                "merged_from": base,
+                "strategy": strategy,
+                "conflicts": [item["key"] for item in conflicts],
+                "created": datetime.now(timezone.utc).isoformat(),
+                "snapshot": "snapshot.myc",
+                "sha256": sha256,
+                "bytes": size,
+                "count": len(merged),
+                "dim": base_entry["dim"],
+                "lane": base_entry.get("lane"),
+                "message": message,
+            }
+            self._publish(target, merged_path, manifest)
         finally:
             shutil.rmtree(temporary, ignore_errors=True)
-        manifest = {
-            "format": FORMAT,
-            "name": target,
-            "parent": left,
-            "parents": [left, right],
-            "merged_from": base,
-            "strategy": strategy,
-            "conflicts": [item["key"] for item in conflicts],
-            "created": datetime.now(timezone.utc).isoformat(),
-            "snapshot": "snapshot.myc",
-            "sha256": hashlib.sha256(data).hexdigest(),
-            "bytes": len(data),
-            "count": len(merged),
-            "dim": base_entry["dim"],
-            "lane": base_entry.get("lane"),
-            "message": message,
-        }
-        self._publish(target, data, manifest)
         return {"branch": manifest, "conflicts": conflicts, "applied": len(merged)}
 
     def checkout(self, name: str, target, overwrite: bool = False):
@@ -310,32 +331,37 @@ class BranchStore:
         return {"kept": sorted(keep_names), "removed": sorted(removed)}
 
     def _records(self, name: str):
-        from .db import MyceliumDB
+        from .store.kv import MyceliumKV
 
         entry = self.get(name)
         path = self.root / "branches" / name / entry["snapshot"]
-        database = MyceliumDB.open(path, readonly=True)
-        try:
-            page = database.scan(
-                limit=max(1, len(database)), include_vectors=True
-            )
-            return {
-                item.key: (
-                    tuple(float(value) for value in item.vector),
-                    item.payload,
-                )
-                for item in page.items
-            }
-        finally:
-            database.close()
+        # Branch snapshots are immutable. Read them without a lock sidecar so
+        # diff/merge works on read-only archives and leaves no files behind.
+        store = MyceliumKV.load(
+            path,
+            repair_wal=False,
+            auto_flush=False,
+            log=False,
+            fsync=False,
+        )
+        if store._vectors is None:
+            records = store.items()
+        else:
+            records = zip(store._keys, store._vectors, store._payloads)
+        # Store vectors as immutable float64 bytes so diff/merge compare in C
+        # and do not keep one tuple of Python floats per coordinate.
+        return {
+            key: (np.asarray(vector, dtype=float).tobytes(), payload)
+            for key, vector, payload in records
+        }
 
-    def _publish(self, name: str, data: bytes, manifest: dict):
+    def _publish(self, name: str, source: Path, manifest: dict):
         directory = self.root / "branches" / name
         temporary = self.root / "branches" / f".{name}.tmp-{os.getpid()}"
         shutil.rmtree(temporary, ignore_errors=True)
         temporary.mkdir(parents=True)
         try:
-            _write_bytes(temporary / "snapshot.myc", data)
+            os.replace(source, temporary / "snapshot.myc")
             _write_json(temporary / "branch.json", manifest)
             os.replace(temporary, directory)
         except Exception:
@@ -370,7 +396,7 @@ class BranchStore:
             raise ValueError(f"branch {directory.name} has a symlinked snapshot")
         if not snapshot.is_file():
             raise ValueError(f"branch {directory.name} is missing its snapshot")
-        actual = hashlib.sha256(snapshot.read_bytes()).hexdigest()
+        actual = _sha256_file(snapshot)
         if actual != manifest.get("sha256"):
             raise ValueError(f"branch {directory.name} snapshot checksum mismatch")
         return manifest
@@ -381,11 +407,15 @@ class BranchStore:
             raise ValueError(f"invalid branch name: {name!r}")
 
 
-def _write_bytes(path: Path, data: bytes):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_bytes(data)
-    os.replace(temporary, path)
+def _copy_with_sha256(source: Path, target: Path) -> tuple[str, int]:
+    digest = hashlib.sha256()
+    size = 0
+    with source.open("rb") as reader, target.open("wb") as writer:
+        for block in iter(lambda: reader.read(1024 * 1024), b""):
+            digest.update(block)
+            size += len(block)
+            writer.write(block)
+    return digest.hexdigest(), size
 
 
 def _write_text(path: Path, text: str):

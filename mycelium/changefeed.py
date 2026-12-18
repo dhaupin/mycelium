@@ -44,10 +44,10 @@ class ChangeFeed:
         self.rotate_records = _positive_int_or_none(rotate_records, "rotate_records")
         self.manifest_path = self.path.with_name(self.path.name + ".manifest.json")
         self.checkpoint_dir = self.path.with_name(self.path.name + ".checkpoints")
+        self._active_seq_signature = None
+        self._active_seq_value = None
+        self._active_records = 0
         self._seq = self._last_sequence()
-        self._active_records = (
-            self._scan(self.path)["records"] if self.path.exists() else 0
-        )
 
     def append(self, operations) -> list[dict]:
         operations = list(operations)
@@ -102,6 +102,9 @@ class ChangeFeed:
                 os.fsync(handle.fileno())
         self._seq = seq
         self._active_records += len(records)
+        stat = self.path.stat()
+        self._active_seq_signature = (stat.st_size, stat.st_mtime_ns)
+        self._active_seq_value = seq
         return records
 
     def read(self, after: int = 0, limit: int = 100) -> list[dict]:
@@ -173,11 +176,16 @@ class ChangeFeed:
                 first_seq=scan["first_seq"],
                 last_seq=scan["last_seq"],
                 bytes=scan["bytes"],
+                sequence_ok=scan["sequence_ok"],
                 sha256_ok=self._sha256(path) == segment.get("sha256"),
             )
             if not entry["sha256_ok"]:
                 entry["ok"] = False
                 errors.append(f"sha256 mismatch: {name}")
+            if not scan["sequence_ok"]:
+                entry["ok"] = False
+                for problem in scan["sequence_errors"]:
+                    errors.append(f"sequence issue in {name}: {problem}")
             for field in ("records", "first_seq", "last_seq", "bytes"):
                 if segment.get(field) != scan[field]:
                     entry["ok"] = False
@@ -204,6 +212,7 @@ class ChangeFeed:
                 "first_seq": scan["first_seq"],
                 "last_seq": scan["last_seq"],
                 "bytes": scan["bytes"],
+                "sequence_ok": scan["sequence_ok"],
                 "sha256": self._sha256(self.path),
                 "ok": True,
             }
@@ -214,6 +223,10 @@ class ChangeFeed:
             ):
                 active["ok"] = False
                 errors.append("sequence gap before active segment")
+            if not scan["sequence_ok"]:
+                active["ok"] = False
+                for problem in scan["sequence_errors"]:
+                    errors.append(f"sequence issue in active segment: {problem}")
             last_seq = max(last_seq, scan["last_seq"])
 
         checkpoints = []
@@ -391,6 +404,8 @@ class ChangeFeed:
         self._save_manifest(manifest)
         self._fsync_dir()
         self._active_records = 0
+        self._active_seq_signature = None
+        self._active_seq_value = None
         return entry
 
     def _manifest(self) -> dict:
@@ -423,10 +438,17 @@ class ChangeFeed:
         _atomic_write_json(self.manifest_path, manifest, fsync=self.fsync)
 
     def _recover_orphans(self) -> dict:
-        orphans = self._orphan_paths()
-        if not orphans:
-            return self._manifest()
         manifest = self._manifest()
+        if not self.path.parent.exists():
+            return manifest
+        known = {segment["name"] for segment in manifest["segments"]}
+        orphans = [
+            path
+            for path in sorted(self._segment_paths())
+            if path.name not in known
+        ]
+        if not orphans:
+            return manifest
         for path in orphans:
             manifest["segments"].append(
                 self._segment_entry(path, self._segment_index(path.name))
@@ -473,29 +495,44 @@ class ChangeFeed:
 
     def _scan(self, path: Path) -> dict:
         if not path.exists():
-            return {"first_seq": None, "last_seq": 0, "records": 0, "bytes": 0}
+            return {
+                "first_seq": None,
+                "last_seq": 0,
+                "records": 0,
+                "bytes": 0,
+                "sequence_ok": True,
+                "sequence_errors": [],
+            }
         first_seq = None
         last_seq = 0
         records = 0
+        expected = None
+        sequence_errors = []
         for record in self._iter_records(path):
             seq = record.get("seq")
             if isinstance(seq, bool) or not isinstance(seq, int):
                 raise ValueError(f"invalid change feed seq in {path.name}")
             if first_seq is None:
                 first_seq = seq
-            last_seq = max(last_seq, seq)
+            if expected is not None and seq != expected:
+                sequence_errors.append(f"expected seq {expected}, found {seq}")
+            expected = seq + 1
+            if seq > last_seq:
+                last_seq = seq
             records += 1
         return {
             "first_seq": first_seq,
             "last_seq": last_seq,
             "records": records,
             "bytes": path.stat().st_size,
+            "sequence_ok": not sequence_errors,
+            "sequence_errors": sequence_errors,
         }
 
     def _iter_records(self, path: Path):
         with path.open("r", encoding="utf-8") as handle:
             for number, line in enumerate(handle, 1):
-                if not line.strip():
+                if line.isspace():
                     continue
                 try:
                     record = json.loads(line, parse_constant=_reject_constant)
@@ -529,7 +566,19 @@ class ChangeFeed:
             if path.name not in known:
                 last = max(last, self._scan(path)["last_seq"])
         if self.path.exists():
-            last = max(last, self._scan(self.path)["last_seq"])
+            stat = self.path.stat()
+            signature = (stat.st_size, stat.st_mtime_ns)
+            if (
+                self._active_seq_signature == signature
+                and self._active_seq_value is not None
+            ):
+                last = max(last, self._active_seq_value)
+            else:
+                scan = self._scan(self.path)
+                last = max(last, scan["last_seq"])
+                self._active_seq_signature = signature
+                self._active_seq_value = scan["last_seq"]
+                self._active_records = scan["records"]
         return last
 
     def _sha256(self, path: Path) -> str:

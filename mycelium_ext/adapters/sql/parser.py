@@ -12,6 +12,7 @@ clear error instead of being silently rewritten.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field, replace
 
 from .base import SqlAdapter, resolve_sql_adapter
@@ -521,7 +522,8 @@ class JsonTableColumn:
     kind: str = "value"
     on_empty: str = "null"
     on_error: str = "null"
-    default: object = None
+    default_empty: object = None
+    default_error: object = None
 
 
 @dataclass(frozen=True)
@@ -1845,7 +1847,12 @@ class Parser:
         if self.match_keyword("FROM"):
             if self.dialect.name == "mysql":
                 raise SQLSyntaxError("UPDATE ... FROM is not supported by the mysql dialect")
-            from_item = self.parse_from_item()
+            items = [self.parse_from_item()]
+            while self.match("PUNCT", ","):
+                items.append(self.parse_from_item())
+            from_item = items[0]
+            for item in items[1:]:
+                from_item = Join(from_item, item, "cross")
         where = None
         if self.match_keyword("WHERE"):
             where = self.parse_expression()
@@ -2131,7 +2138,12 @@ class Parser:
                 ordinality = True
             alias, columns = self.parse_table_function_alias(name.split(".")[-1])
             return TableFunctionRef(
-                name, tuple(args), alias, columns, ordinality, lateral
+                name,
+                tuple(args),
+                alias,
+                columns,
+                ordinality,
+                lateral or self.dialect.name == "postgres",
             )
         if lateral:
             raise SQLSyntaxError(
@@ -2191,6 +2203,7 @@ class Parser:
 
     def parse_json_table_columns(self) -> tuple:
         columns = []
+        seen: set[str] = set()
         if self.match("PUNCT", ")"):
             return ()
         while True:
@@ -2201,9 +2214,20 @@ class Parser:
                 self.expect("PUNCT", "(")
                 children = self.parse_json_table_columns()
                 self.expect("PUNCT", ")")
+                for child_name in self._json_table_column_names(children):
+                    lowered = child_name.lower()
+                    if lowered in seen:
+                        raise SQLSyntaxError(
+                            f"duplicate column name {child_name!r}"
+                        )
+                    seen.add(lowered)
                 columns.append(JsonTableNested(path, children))
             else:
                 column_name = self.parse_identifier()
+                lowered = column_name.lower()
+                if lowered in seen:
+                    raise SQLSyntaxError(f"duplicate column name {column_name!r}")
+                seen.add(lowered)
                 if self.match_word("FOR"):
                     self.expect_word("ORDINALITY")
                     columns.append(
@@ -2219,7 +2243,9 @@ class Parser:
                         self.expect_word("PATH")
                         path = self.parse_json_table_path()
                         kind = "value"
-                    on_empty, on_error, default = self.parse_json_table_on()
+                    on_empty, on_error, default_empty, default_error = (
+                        self.parse_json_table_on()
+                    )
                     columns.append(
                         JsonTableColumn(
                             column_name,
@@ -2229,12 +2255,22 @@ class Parser:
                             kind,
                             on_empty,
                             on_error,
-                            default,
+                            default_empty=default_empty,
+                            default_error=default_error,
                         )
                     )
             if not self.match("PUNCT", ","):
                 break
         return tuple(columns)
+
+    def _json_table_column_names(self, columns: tuple) -> list[str]:
+        names = []
+        for column in columns:
+            if isinstance(column, JsonTableNested):
+                names.extend(self._json_table_column_names(column.columns))
+            else:
+                names.append(column.name)
+        return names
 
     def parse_json_table_type(self) -> tuple[str, str]:
         token = self.peek()
@@ -2275,19 +2311,21 @@ class Parser:
             raise SQLSyntaxError("JSON_TABLE path must be a string literal")
         return expression.value
 
-    def parse_json_table_on(self) -> tuple[str, str, object]:
+    def parse_json_table_on(self) -> tuple[str, str, object, object]:
         on_empty = "null"
         on_error = "null"
-        default = None
+        default_empty = None
+        default_error = None
         seen = set()
         while True:
+            value = None
             if self.match_word("NULL"):
                 mode = "null"
             elif self.match_word("ERROR"):
                 mode = "error"
             elif self.match_word("DEFAULT"):
                 mode = "default"
-                default = self.parse_expression()
+                value = self.parse_expression()
             else:
                 break
             self.expect_word("ON")
@@ -2302,9 +2340,13 @@ class Parser:
             seen.add(key)
             if key == "empty":
                 on_empty = mode
+                if mode == "default":
+                    default_empty = value
             else:
                 on_error = mode
-        return on_empty, on_error, default
+                if mode == "default":
+                    default_error = value
+        return on_empty, on_error, default_empty, default_error
 
     def parse_relation_alias(self, required: bool = False) -> str | None:
         if self.match_keyword("AS"):
@@ -2622,7 +2664,15 @@ class Parser:
             return Star()
         if token.kind == "NUMBER":
             self.advance()
-            return Literal(float(token.value) if any(c in token.value for c in ".eE") else int(token.value))
+            try:
+                if any(c in token.value for c in ".eE"):
+                    value = float(token.value)
+                    if not math.isfinite(value):
+                        raise SQLSyntaxError("numeric literal is out of range")
+                    return Literal(value)
+                return Literal(int(token.value))
+            except (ValueError, OverflowError):
+                raise SQLSyntaxError("numeric literal is out of range") from None
         if token.kind == "STRING":
             self.advance()
             return Literal(token.value)
@@ -2727,7 +2777,10 @@ def parse(sql: str, dialect: str | Dialect | SqlAdapter | None = None):
     if len(sql) > MAX_SQL_BYTES:
         raise SQLSyntaxError("SQL statement is too large")
     adapter = resolve_sql_adapter(dialect)
-    return Parser(tokenize(sql, adapter), adapter, source=sql).parse()
+    try:
+        return Parser(tokenize(sql, adapter), adapter, source=sql).parse()
+    except RecursionError:
+        raise SQLSyntaxError("statement nesting is too deep") from None
 
 
 def split_statements(

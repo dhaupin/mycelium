@@ -32,6 +32,13 @@ OP_BATCH = 7
 
 _MAX_FRAME = 1 << 30
 _NONE_PAYLOAD = struct.pack("<I", 4) + b"null"
+_FAST_READ_LIMIT = 64 * 1024 * 1024
+_PACK_U16 = struct.Struct("<H").pack
+_PACK_U32 = struct.Struct("<I").pack
+_UNPACK_U16_FROM = struct.Struct("<H").unpack_from
+_UNPACK_U32_FROM = struct.Struct("<I").unpack_from
+_UNPACK_FRAME = struct.Struct("<II").unpack_from
+_UNPACK_FRAME_V1 = struct.Struct("<I").unpack_from
 
 
 def _reject_constant(value: str):
@@ -44,139 +51,111 @@ def code_bytes(code) -> bytes:
 
 
 class _Reader:
+    __slots__ = ("body", "offset")
+
     def __init__(self, body: bytes):
         self.body = body
         self.offset = 0
 
-    def _take(self, size: int) -> bytes:
+    def _need(self, size: int) -> int:
         end = self.offset + size
         if end > len(self.body):
             raise ValueError("truncated record")
-        chunk = self.body[self.offset : end]
-        self.offset = end
-        return chunk
+        return end
 
     def u8(self) -> int:
-        return self._take(1)[0]
+        offset = self.offset
+        if offset >= len(self.body):
+            raise ValueError("truncated record")
+        self.offset = offset + 1
+        return self.body[offset]
 
     def u16(self) -> int:
-        return struct.unpack("<H", self._take(2))[0]
+        self._need(2)
+        value = _UNPACK_U16_FROM(self.body, self.offset)[0]
+        self.offset += 2
+        return value
 
     def u32(self) -> int:
-        return struct.unpack("<I", self._take(4))[0]
+        self._need(4)
+        value = _UNPACK_U32_FROM(self.body, self.offset)[0]
+        self.offset += 4
+        return value
 
     def key(self) -> str:
-        return self._take(self.u16()).decode("utf-8")
+        length = self.u16()
+        end = self._need(length)
+        value = self.body[self.offset : end].decode("utf-8")
+        self.offset = end
+        return value
 
     def payload(self):
-        return json.loads(
-            self._take(self.u32()).decode("utf-8"),
+        length = self.u32()
+        end = self._need(length)
+        value = json.loads(
+            self.body[self.offset : end].decode("utf-8"),
             parse_constant=_reject_constant,
         )
+        self.offset = end
+        return value
 
     def vector(self) -> np.ndarray:
         dim = self.u16()
-        values = np.frombuffer(self._take(dim * 4), dtype=np.float32).copy()
-        if not np.all(np.isfinite(values)):
+        end = self._need(dim * 4)
+        offset = self.offset
+        values = np.frombuffer(
+            self.body, dtype=np.float32, count=dim, offset=offset
+        ).copy()
+        self.offset = end
+        if not np.isfinite(values).all():
             raise ValueError("WAL vector contains a non-finite number")
         return values
 
     def code(self) -> bytes:
-        return self._take(self.u16())
-
-
-def _key(key: str) -> bytes:
-    encoded = key.encode("utf-8")
-    if len(encoded) > 0xFFFF:
-        raise ValueError("key is too long")
-    return struct.pack("<H", len(encoded)) + encoded
-
-
-def _payload(payload) -> bytes:
-    if payload is None:
-        return _NONE_PAYLOAD
-    encoded = json.dumps(
-        payload, separators=(",", ":"), allow_nan=False
-    ).encode("utf-8")
-    if len(encoded) > 0xFFFFFFFF:
-        raise ValueError("payload is too long")
-    return struct.pack("<I", len(encoded)) + encoded
-
-
-def _vector(vector) -> bytes:
-    array = np.asarray(vector, dtype=np.float32).reshape(-1)
-    if not np.all(np.isfinite(array)):
-        raise ValueError("WAL vector contains a non-finite number")
-    if len(array) > 0xFFFF:
-        raise ValueError("vector is too long")
-    return struct.pack("<H", len(array)) + array.tobytes()
-
-
-def _code(code) -> bytes:
-    raw = code_bytes(code)
-    if len(raw) > 0xFFFF:
-        raise ValueError("code is too long")
-    return struct.pack("<H", len(raw)) + raw
-
-
-def _batch_item(item: dict) -> bytes:
-    operation = item["op"]
-    if operation == "put":
-        return (
-            bytes([OP_PUT])
-            + _key(item["key"])
-            + _payload(item.get("payload"))
-            + _vector(item["vector"])
-        )
-    if operation == "put_code":
-        return (
-            bytes([OP_PUT_CODE])
-            + _key(item["key"])
-            + _payload(item.get("payload"))
-            + _code(item["code"])
-        )
-    if operation == "delete":
-        return bytes([OP_DELETE]) + _key(item["key"])
-    raise ValueError(f"unknown batch operation: {operation}")
+        length = self.u16()
+        end = self._need(length)
+        value = self.body[self.offset : end]
+        self.offset = end
+        return value
 
 
 def _write_key(out: bytearray, key: str) -> None:
     encoded = key.encode("utf-8")
     if len(encoded) > 0xFFFF:
         raise ValueError("key is too long")
-    out += struct.pack("<H", len(encoded))
-    out += encoded
+    out.extend(_PACK_U16(len(encoded)))
+    out.extend(encoded)
 
 
 def _write_payload(out: bytearray, payload) -> None:
     if payload is None:
-        out += _NONE_PAYLOAD
+        out.extend(_NONE_PAYLOAD)
         return
     encoded = json.dumps(
         payload, separators=(",", ":"), allow_nan=False
     ).encode("utf-8")
     if len(encoded) > 0xFFFFFFFF:
         raise ValueError("payload is too long")
-    out += struct.pack("<I", len(encoded))
-    out += encoded
+    out.extend(_PACK_U32(len(encoded)))
+    out.extend(encoded)
 
 
 def _write_vector(out: bytearray, vector) -> None:
     array = np.asarray(vector, dtype=np.float32).reshape(-1)
-    if not np.all(np.isfinite(array)):
+    if not np.isfinite(array).all():
         raise ValueError("WAL vector contains a non-finite number")
     if len(array) > 0xFFFF:
         raise ValueError("vector is too long")
-    out += struct.pack("<H", len(array))
-    out += array.tobytes()
+    out.extend(_PACK_U16(len(array)))
+    out.extend(array.tobytes())
 
 
 def _write_code(out: bytearray, code) -> None:
     raw = code_bytes(code)
     if len(raw) > 0xFFFF:
         raise ValueError("code is too long")
-    out += struct.pack("<H", len(raw))
-    out += raw
+    out.extend(_PACK_U16(len(raw)))
+    out.extend(raw)
 
 
 def _jsonable(value):
@@ -213,26 +192,48 @@ def encode_record(record: dict, version: int = 2) -> bytes:
     elif operation == "put_many":
         items = record.get("items", [])
         body.append(OP_PUT_MANY)
-        body += struct.pack("<I", len(items))
+        body.extend(_PACK_U32(len(items)))
+        write_key = _write_key
+        write_payload = _write_payload
+        write_vector = _write_vector
         for item in items:
-            _write_key(body, item["key"])
-            _write_payload(body, item.get("payload"))
-            _write_vector(body, item["vector"])
+            write_key(body, item["key"])
+            write_payload(body, item.get("payload"))
+            write_vector(body, item["vector"])
     elif operation == "delete":
         body.append(OP_DELETE)
         _write_key(body, record["key"])
     elif operation == "delete_many":
         keys = record.get("keys", [])
         body.append(OP_DELETE_MANY)
-        body += struct.pack("<I", len(keys))
+        body.extend(_PACK_U32(len(keys)))
         for key in keys:
             _write_key(body, key)
     elif operation == "batch":
         items = record.get("items", [])
         body.append(OP_BATCH)
-        body += struct.pack("<I", len(items))
+        body.extend(_PACK_U32(len(items)))
+        write_key = _write_key
+        write_payload = _write_payload
+        write_vector = _write_vector
+        write_code = _write_code
         for item in items:
-            body += _batch_item(item)
+            item_operation = item["op"]
+            if item_operation == "put":
+                body.append(OP_PUT)
+                write_key(body, item["key"])
+                write_payload(body, item.get("payload"))
+                write_vector(body, item["vector"])
+            elif item_operation == "put_code":
+                body.append(OP_PUT_CODE)
+                write_key(body, item["key"])
+                write_payload(body, item.get("payload"))
+                write_code(body, item["code"])
+            elif item_operation == "delete":
+                body.append(OP_DELETE)
+                write_key(body, item["key"])
+            else:
+                raise ValueError(f"unknown batch operation: {item_operation}")
     elif operation == "put_code":
         body.append(OP_PUT_CODE)
         _write_key(body, record["key"])
@@ -241,11 +242,14 @@ def encode_record(record: dict, version: int = 2) -> bytes:
     elif operation == "put_many_code":
         items = record.get("items", [])
         body.append(OP_PUT_MANY_CODE)
-        body += struct.pack("<I", len(items))
+        body.extend(_PACK_U32(len(items)))
+        write_key = _write_key
+        write_payload = _write_payload
+        write_code = _write_code
         for item in items:
-            _write_key(body, item["key"])
-            _write_payload(body, item.get("payload"))
-            _write_code(body, item["code"])
+            write_key(body, item["key"])
+            write_payload(body, item.get("payload"))
+            write_code(body, item["code"])
     else:
         raise ValueError(f"unknown WAL operation: {operation}")
     return _frame(bytes(body), version)
@@ -512,12 +516,11 @@ def read_records(
     empty.
     """
     path = Path(path)
-    if not path.exists() or path.stat().st_size == 0:
-        return
-    if _is_legacy(path):
-        yield from _legacy_records(path, repair=repair, report=report)
+    if not path.exists():
         return
     end = path.stat().st_size
+    if end == 0:
+        return
     with open(path, "rb") as handle:
         magic = handle.read(6)
         if magic == MAGIC_V1:
@@ -525,6 +528,9 @@ def read_records(
         elif magic == MAGIC:
             version = 2
         else:
+            if _is_legacy(path):
+                yield from _legacy_records(path, repair=repair, report=report)
+                return
             truncated = _truncate(path, 0) if repair else False
             _report_repair(
                 report,
@@ -534,8 +540,8 @@ def read_records(
                 deferred=not repair,
             )
             return
-        offset = 6
         header_size = 8 if version == 2 else 4
+        offset = 6
 
         def repair_tail(reason: str | None = None) -> None:
             dropped = (
@@ -554,6 +560,32 @@ def read_records(
                 reason=reason,
             )
 
+        if version == 2 and end <= _FAST_READ_LIMIT:
+            raw = magic + handle.read()
+            raw_end = len(raw)
+            while offset < raw_end:
+                if offset + 8 > raw_end:
+                    repair_tail()
+                    return
+                length, checksum = _UNPACK_FRAME(raw, offset)
+                body_start = offset + 8
+                body_end = body_start + length
+                if length > _MAX_FRAME or body_end > raw_end:
+                    repair_tail()
+                    return
+                body = raw[body_start:body_end]
+                if (zlib.crc32(body) & 0xFFFFFFFF) != checksum:
+                    repair_tail("checksum")
+                    return
+                try:
+                    record = decode_record(body)
+                except (ValueError, struct.error, json.JSONDecodeError):
+                    repair_tail()
+                    return
+                offset = body_end
+                yield record
+            return
+
         while True:
             header = handle.read(header_size)
             if len(header) < header_size:
@@ -561,9 +593,9 @@ def read_records(
                     repair_tail()
                 return
             if version == 2:
-                length, checksum = struct.unpack("<II", header)
+                length, checksum = _UNPACK_FRAME(header, 0)
             else:
-                length = struct.unpack("<I", header)[0]
+                length = _UNPACK_FRAME_V1(header, 0)[0]
                 checksum = None
             if length > _MAX_FRAME:
                 repair_tail()
@@ -639,11 +671,11 @@ def append_records(path, records, fsync: bool = False) -> None:
         return
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    version = 2
-    if path.exists() and path.stat().st_size:
+    size = path.stat().st_size if path.exists() else 0
+    if size:
         with open(path, "rb") as handle:
             magic = handle.read(6)
-        if _is_legacy(path):
+        if magic not in (MAGIC, MAGIC_V1) and _is_legacy(path):
             data = "".join(
                 json.dumps(_jsonable(record), separators=(",", ":"), allow_nan=False)
                 + "\n"
@@ -660,6 +692,5 @@ def append_records(path, records, fsync: bool = False) -> None:
             return
         if magic != MAGIC:
             raise ValueError("unknown WAL magic")
-    frames = b"".join(encode_record(record, version=version) for record in records)
-    empty = not path.exists() or path.stat().st_size == 0
-    _append_bytes(path, (MAGIC if empty else b"") + frames, fsync)
+    frames = b"".join(encode_record(record, version=2) for record in records)
+    _append_bytes(path, (MAGIC if size == 0 else b"") + frames, fsync)

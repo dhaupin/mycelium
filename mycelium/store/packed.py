@@ -23,8 +23,10 @@ def _iter_chunks(array: np.ndarray, size: int | None = None):
 
 
 def _bits_of(values: np.ndarray, width: int) -> np.ndarray:
-    shifts = np.arange(width, dtype=np.int64)
-    return ((values[..., None] >> shifts) & 1).astype(np.uint8)
+    bits = np.empty(values.shape + (width,), dtype=np.uint8)
+    for shift in range(width):
+        bits[..., shift] = (values >> shift) & 1
+    return bits
 
 
 def _pack_bits(bits: np.ndarray) -> np.ndarray:
@@ -33,8 +35,11 @@ def _pack_bits(bits: np.ndarray) -> np.ndarray:
 
 
 def _values_from_bits(bits: np.ndarray, width: int) -> np.ndarray:
-    shifts = np.arange(width, dtype=np.int64)
-    return np.sum(bits.astype(np.int64) << shifts, axis=-1)
+    dtype = np.uint16 if width <= 16 else np.int64
+    values = np.zeros(bits.shape[:-1], dtype=dtype)
+    for shift in range(width):
+        values |= bits[..., shift].astype(dtype) << shift
+    return values.astype(np.int64)
 
 
 def _codes_array(codes, nbytes: int) -> np.ndarray:

@@ -246,7 +246,7 @@
           "rejected": true
         },
         "header_length": {
-          "error": "unexpected end of file",
+          "error": "mycelium portable manifest is not valid zlib or too large",
           "rejected": true
         },
         "header_magic": {
@@ -254,11 +254,11 @@
           "rejected": true
         },
         "manifest_byte": {
-          "error": "incorrect data check",
+          "error": "mycelium portable manifest is not valid zlib or too large",
           "rejected": true
         },
         "manifest_byte_nochecksum": {
-          "error": "incorrect data check",
+          "error": "mycelium portable manifest is not valid zlib or too large",
           "rejected": true
         },
         "packed_code": {

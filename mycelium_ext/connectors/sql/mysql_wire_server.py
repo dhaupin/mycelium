@@ -131,6 +131,18 @@ class MySQLProtocolError(SQLError):
     """A malformed or oversized MySQL frame; the stream cannot be resynced."""
 
 
+_QUERY_ERRORS = (
+    SQLError,
+    SQLSyntaxError,
+    ValueError,
+    OverflowError,
+    RecursionError,
+    MemoryError,
+)
+_DECODE_ERRORS = (MySQLProtocolError, ValueError, struct.error)
+_CONNECTION_ERRORS = (*_QUERY_ERRORS, struct.error)
+
+
 def _i16(value: int) -> bytes:
     return struct.pack("<H", value & 0xFFFF)
 
@@ -228,16 +240,18 @@ def _binary_value(value, column: ResultColumn) -> bytes:
 def _encode_value(value) -> bytes | None:
     if value is None:
         return None
+    if isinstance(value, str):
+        return value.encode("utf-8")
     if isinstance(value, bool):
         return b"1" if value else b"0"
     if isinstance(value, bytes):
         return value
+    if isinstance(value, float):
+        return format(value, ".17g").encode("utf-8")
     if isinstance(value, np.ndarray):
         value = value.tolist()
     if isinstance(value, (dict, list, tuple)):
         return json.dumps(value, separators=(",", ":"), default=str).encode("utf-8")
-    if isinstance(value, float):
-        return format(value, ".17g").encode("utf-8")
     return str(value).encode("utf-8")
 
 
@@ -363,7 +377,7 @@ class MySqlConnection:
                 await self.writer.drain()
         except (asyncio.IncompleteReadError, ConnectionResetError, BrokenPipeError):
             return
-        except (MySQLProtocolError, SQLError, SQLSyntaxError, ValueError, struct.error):
+        except _CONNECTION_ERRORS:
             return
         finally:
             self.engine.close_transaction()
@@ -438,6 +452,8 @@ class MySqlConnection:
         username, offset = _read_cstring(payload, offset)
         if capabilities & CLIENT_PLUGIN_AUTH_LENENC_CLIENT_DATA:
             length, offset = _read_lenenc_int(payload, offset)
+            if offset + length > len(payload):
+                raise MySQLProtocolError("truncated auth response", "08S01")
             auth_response = payload[offset : offset + length]
             offset += length
         elif capabilities & CLIENT_SECURE_CONNECTION:
@@ -445,6 +461,8 @@ class MySqlConnection:
                 raise MySQLProtocolError("truncated auth response", "08S01")
             length = payload[offset]
             offset += 1
+            if offset + length > len(payload):
+                raise MySQLProtocolError("truncated auth response", "08S01")
             auth_response = payload[offset : offset + length]
             offset += length
         else:
@@ -485,7 +503,7 @@ class MySqlConnection:
             more = index < len(statements) - 1
             try:
                 result = self.engine.execute(statement)
-            except (SQLError, SQLSyntaxError, ValueError) as error:
+            except _QUERY_ERRORS as error:
                 await self._error(error)
                 return
             self._write_result(result, more_results=more)
@@ -500,7 +518,7 @@ class MySqlConnection:
             return
         try:
             columns = self.engine.field_list(table_name, pattern)
-        except SQLError as error:
+        except _QUERY_ERRORS as error:
             await self._error(error)
             return
         for column in columns:
@@ -514,7 +532,7 @@ class MySqlConnection:
             statement = parse(sql, self.engine.adapter)
             num_params = _count_params(statement)
             columns = self.engine.describe(sql)
-        except (UnicodeDecodeError, SQLSyntaxError, SQLError, ValueError) as error:
+        except _QUERY_ERRORS as error:
             await self._error(error)
             return
         if len(self.prepared) >= MAX_PREPARED_STATEMENTS:
@@ -604,7 +622,7 @@ class MySqlConnection:
                     continue
                 value, offset = self._decode_param(payload, offset, type_code)
                 params.append(value)
-        except (MySQLProtocolError, ValueError, struct.error) as error:
+        except _DECODE_ERRORS as error:
             await self._error(error)
             return
         if offset != len(payload):
@@ -614,7 +632,7 @@ class MySqlConnection:
             return
         try:
             result = self.engine.execute(statement.sql, params)
-        except (SQLError, SQLSyntaxError, ValueError) as error:
+        except _QUERY_ERRORS as error:
             await self._error(error)
             return
         self._write_result(result, binary=True)
@@ -688,15 +706,20 @@ class MySqlConnection:
     ) -> None:
         status = self._status(more_results)
         if result.columns:
-            self._write(_lenenc_int(len(result.columns)))
-            for column in result.columns:
-                self._write(self._column_definition(column))
-            self._write(self._eof(status))
-            for row in result.rows:
-                self._write(
-                    self._binary_row(row, result.columns) if binary else self._row(row)
+            payloads = [_lenenc_int(len(result.columns))]
+            payloads.extend(
+                self._column_definition(column) for column in result.columns
+            )
+            payloads.append(self._eof(status))
+            if binary:
+                payloads.extend(
+                    self._binary_row(row, result.columns)
+                    for row in result.rows
                 )
-            self._write(self._eof(status))
+            else:
+                payloads.extend(self._row(row) for row in result.rows)
+            payloads.append(self._eof(status))
+            self.writer.write(self._packets(payloads))
             return
         self._write(
             self._ok(
@@ -736,7 +759,8 @@ class MySqlConnection:
             if encoded is None:
                 payload.append(b"\xfb")
             else:
-                payload.append(_lenenc_str(encoded))
+                payload.append(_lenenc_int(len(encoded)))
+                payload.append(encoded)
         return b"".join(payload)
 
     def _binary_row(
@@ -783,7 +807,14 @@ class MySqlConnection:
 
     async def _error(self, error: Exception) -> None:
         self.engine.fail_transaction()
-        sqlstate = getattr(error, "code", "42601")
+        if isinstance(error, OverflowError):
+            sqlstate = "22003"
+        elif isinstance(error, RecursionError):
+            sqlstate = "54001"
+        elif isinstance(error, MemoryError):
+            sqlstate = "54000"
+        else:
+            sqlstate = getattr(error, "code", "42601")
         code = self.engine.dialect.error_code(sqlstate)
         message = str(error)
         payload = (
@@ -807,9 +838,15 @@ class MySqlConnection:
         payload = await self.reader.readexactly(length)
         return sequence, payload
 
+    def _packets(self, payloads) -> bytes:
+        parts = []
+        for payload in payloads:
+            self.sequence = (self.sequence + 1) & 0xFF
+            parts.append(_packet(payload, self.sequence))
+        return b"".join(parts)
+
     def _write(self, payload: bytes) -> None:
-        self.sequence = (self.sequence + 1) & 0xFF
-        self.writer.write(_packet(payload, self.sequence))
+        self.writer.write(self._packets((payload,)))
 
 
 class MySqlServer:

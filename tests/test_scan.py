@@ -250,6 +250,7 @@ def test_scan_view_reverse_pagination_and_vector_copies(tmp_path):
     with _open(tmp_path) as db:
         _fill(db)
         view = db.scan_view(reverse=True, include_vectors=True)
+        assert view.keys == ["c", "b", "ab", "aa", "a"]
         first = view.page(limit=2)
         assert [item.key for item in first.items] == ["c", "b"]
         assert first.items[0].vector.tolist() == [2.0, 0.0]
