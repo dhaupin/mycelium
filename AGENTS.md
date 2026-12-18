@@ -1777,6 +1777,15 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/reports/T242_BATCHED_PRODUCT.md`; receipts:
   `labs/data/product_fanout_sift1m_bounded_batch.json`,
   `labs/data/product_fanout_sift10m_bounded_vectors_r4_batch.json`.
+- T245: `ShardedDB.search_batch(queries, k, search_workers, batch_queries)`
+  adds the same batch path to the all-resident product handle. The default is
+  per-query; `batch_queries=True` calls each shard's `nearest_batch` once and
+  merges per query. True SIFT 1M, 8 compact graph shards, 4 workers: 1.000
+  recall, 928 QPS batch vs 594 QPS per-query at 2.49 GB RSS. The benchmark is
+  `product_fanout --batch-queries`. Report:
+  `labs/reports/T245_SHARDEDDB_BATCH.md`; receipts:
+  `labs/data/product_fanout_sift1m_vectors_t245.json`,
+  `labs/data/product_fanout_sift1m_batch_t245.json`.
 - T241: dialect string aggregates. MySQL and SQLite `group_concat`, MySQL
   `SEPARATOR`, SQLite two-argument form, and PostgreSQL `string_agg`; nulls
   skip, `DISTINCT` and window aggregates work, and the result is capped at

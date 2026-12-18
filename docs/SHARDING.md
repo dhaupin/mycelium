@@ -68,6 +68,11 @@ with `repair_wal=False`, so a reader never truncates a shard WAL.
 - `search` asks every shard for `k`, merges by distance, returns top-k with the
   shard id. `search_workers=N` fans out to N shards at once; the default is 1.
   Results are still sorted by `(distance, key)`, so the merge is deterministic.
+- `search_batch(queries, k=10, search_workers=None, batch_queries=False)`
+  returns one top-k list per query in input order. The default calls `search`
+  per query; `batch_queries=True` sends the whole list to each shard's
+  `nearest_batch`, then merges each query by `(distance, key)`. This is the
+  product-level counterpart to `ShardedSearch.search_batch`.
 - `count(where=None, *, prefix=None, after=None, before=None)` counts across
   shards, applying the same key bounds and payload filter as `MyceliumDB`.
 - `flush` writes only changed shards to new files: `shard-000.myc` on first
@@ -107,6 +112,12 @@ RSS. With four workers, the index-only handle uses 0.95 GB RSS and gives
 handle gives 0.996 recall, 4.99 ms p50 / 205 QPS with one worker and 2.68 ms
 p50 / 375 QPS with four workers at 8.76 GB RSS. A full-vector 10M product
 handle does not fit the 15 GB test host because it decodes every shard.
+
+Add `--batch-queries` to the product benchmark to exercise
+`ShardedDB.search_batch`. The benchmark reports `batch_ms` and batch QPS rather
+than a per-query p50. On true SIFT 1M, 8 compact graph shards, four workers,
+the batch path is 1.56x the per-query product throughput at the same RSS; see
+`labs/reports/T245_SHARDEDDB_BATCH.md` for the measured table.
 
 `ShardedDB` loads every shard at open; `search_workers` parallelizes queries
 across the loaded shards. The bounded group residency in

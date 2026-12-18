@@ -3,7 +3,8 @@
 Last updated: 2026-12-18
 Task labels use `T<id> - <lane>` when an ID is contended; the lane suffix is not
 part of the ID.
-Engine focus: T242 - Performance adds batched bounded product search for throughput.
+Engine focus: T245 - Performance adds batched all-resident `ShardedDB` search;
+T242 added batched bounded product search.
 Current SQL focus: T244 adds MySQL multi-expression `GROUP_CONCAT`; T243 added
 aggregate-local `ORDER BY` to PostgreSQL `string_agg`, MySQL `GROUP_CONCAT`, and
 SQLite `group_concat`. T241 added the string aggregates themselves. T233 closes the PostgreSQL/MySQL/SQLite edge,
@@ -4743,3 +4744,24 @@ Issue #119 (T42/T52) remains open; do not invent voters.
 - Verified locally with numpy installed: 252/252 node tests (the 9 earlier
   failures were the missing module, not the code), 1,517 python tests pass with
   2 environmental failures (no `sklearn`, no mysql connector), sidecar 34/34.
+
+## 2026-12-18 - T245: batched all-resident shard search
+
+- `ShardedDB.search_batch(queries, k=10, search_workers=None,
+  batch_queries=False)` returns one top-k list per query in input order. The
+  default keeps the per-query `search` path; `batch_queries=True` sends the
+  whole list to each shard's `nearest_batch()` once and merges each query by
+  `(distance, key)`.
+- `experiments/product_fanout.py --batch-queries` now measures the all-resident
+  `ShardedDB` path, not only bounded `ShardedSearch`.
+- True SIFT 1M, 8 compact graph shards, `M=12`, 100 queries, 1.000 recall@10:
+  per-query 594 QPS at four workers; batch 928 QPS at four workers (1.56x).
+  Batch at one worker is 876 QPS vs 273 QPS per-query. Receipts:
+  `labs/data/product_fanout_sift1m_vectors_t245.json`,
+  `labs/data/product_fanout_sift1m_batch_t245.json`; report:
+  `labs/reports/T245_SHARDEDDB_BATCH.md`.
+- Branch cleanup: remote now carries `main`, `staging`, and `archive/hypha`
+  only; local carries those plus `archive/hypha-old` and the T245 feature
+  branch. No exact `hypha` branch existed.
+- Tests: `tests/test_sharding.py` 9 passed; `tests/test_product_fanout.py` 5
+  passed; docs link check clean.

@@ -785,6 +785,71 @@ class ShardedDB:
         matches.sort(key=lambda match: (match.distance, match.key))
         return matches[:k]
 
+    def search_batch(
+        self,
+        queries,
+        k: int = 10,
+        search_workers: int | None = None,
+        batch_queries: bool = False,
+        **search_kwargs,
+    ) -> list[list[ShardedMatch]]:
+        """Return the global top-k for each query in order.
+
+        ``batch_queries=True`` sends the whole query list to each shard's
+        ``nearest_batch`` once, which lets a graph index share one batch. The
+        default keeps the per-query ``search`` path and its timing shape.
+        """
+        query_list = list(queries)
+        if not query_list:
+            return []
+        workers = self.search_workers if search_workers is None else search_workers
+        if (
+            isinstance(workers, bool)
+            or not isinstance(workers, int)
+            or workers < 1
+        ):
+            raise ValueError("search_workers must be a positive integer")
+        if not isinstance(batch_queries, bool):
+            raise ValueError("batch_queries must be a boolean")
+        if not batch_queries:
+            return [
+                self.search(
+                    query,
+                    k=k,
+                    search_workers=workers,
+                    **search_kwargs,
+                )
+                for query in query_list
+            ]
+
+        work = sum(len(shard) for shard in self.shards) * self.dim
+        results: list[list[ShardedMatch]] = [[] for _ in query_list]
+
+        def collect(number: int, rows) -> None:
+            for query_index, matches in enumerate(rows):
+                for match in matches:
+                    results[query_index].append(
+                        ShardedMatch(
+                            match.key, match.distance, match.payload, number
+                        )
+                    )
+
+        if workers <= 1 or len(self.shards) <= 1 or work < _FANOUT_MIN_WORK:
+            for number, shard in enumerate(self.shards):
+                collect(number, shard.nearest_batch(query_list, k=k, **search_kwargs))
+        else:
+            pool = self._pool_for(workers)
+            futures = [
+                pool.submit(shard.nearest_batch, query_list, k=k, **search_kwargs)
+                for shard in self.shards
+            ]
+            for number, future in enumerate(futures):
+                collect(number, future.result())
+        for matches in results:
+            matches.sort(key=lambda match: (match.distance, match.key))
+            del matches[k:]
+        return results
+
     def flush(self) -> Path:
         self._check_writable()
 
