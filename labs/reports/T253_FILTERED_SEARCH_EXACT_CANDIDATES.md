@@ -1,4 +1,4 @@
-# T252 - Exact payload candidates skip redundant predicate checks
+# T253 - Exact payload candidates skip redundant predicate checks
 
 ## Problem
 
@@ -33,7 +33,7 @@ Host: shared 2-core container with 3.8 GB RAM. Corpus: 50,000 Gaussian x 64D
 vectors, flat index, payload fields `g` (0-9) and `n` (0-49,999), payload index
 built in memory, 16 queries, k=10, 5 trials per variant (minimum reported).
 Baseline is `bc1e0b1` extracted with `git archive bc1e0b1 mycelium` into
-`/tmp/perf_t252_base`; candidate is this branch. Three alternating
+`/tmp/perf_t253_base`; candidate is this branch. Three alternating
 baseline/candidate runs; the shared host is noisy, so ranges are shown.
 
 | Filter | Single `search` baseline | Single candidate | Batch `search_batch` baseline | Batch candidate | Batch change |
@@ -44,16 +44,16 @@ baseline/candidate runs; the shared host is noisy, so ranges are shown.
 
 Every baseline and candidate run returned the same `single_digest` and
 `batch_digest` for all cases, with 16 rows and 10 hits per query. The receipt is
-`labs/data/filtered_search_t252.json`.
+`labs/data/filtered_search_t253.json`.
 
 ## Reproduce
 
 ```bash
-mkdir -p /tmp/perf_t252_base
-git archive bc1e0b1 mycelium | tar -x -C /tmp/perf_t252_base
-PYTHONPATH=/tmp/perf_t252_base python3 experiments/filtered_search_bench.py
+mkdir -p /tmp/perf_t253_base
+git archive bc1e0b1 mycelium | tar -x -C /tmp/perf_t253_base
+PYTHONPATH=/tmp/perf_t253_base python3 experiments/filtered_search_bench.py
 PYTHONPATH=. python3 experiments/filtered_search_bench.py \
-  > labs/data/filtered_search_t252.json
+  > labs/data/filtered_search_t253.json
 ```
 
 ## Limits

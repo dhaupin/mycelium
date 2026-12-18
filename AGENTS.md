@@ -330,6 +330,21 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `horcrux/hypha-p_mycelium-lattice-2026.svg` (SHA-256 `f5b6a244...`) and
   re-anchored; `vant horcrux verify` and `vant health` report the brain root
   verified.
+- T251/PR #148 merged at `cc96b5e`: `VectorShardedDB.search_batch(...,
+  batch_queries=True)` routes all queries once and calls each routed shard's
+  `nearest_batch()` once; `route_batch()`, guarded k-means training, and chunked
+  `partition_records()` remove per-row loops. Batch search is 1.2-3.0x faster
+  at identical keys and exact recall; training 2.1-2.6x, `route_batch()`
+  7.5-10x, partitioning 4.8-5.3x; seeded spec hashes are unchanged. Report:
+  `labs/reports/T251_VECTOR_SHARD_BATCH.md`.
+- T250/T252/PR #149 merged at `abafd64`: filtered `MyceliumDB.search()` and
+  `search_batch()` apply the payload predicate to the conservative candidate
+  set before ranking, so filtered batch search is 9-21x faster with identical
+  digests. Bulk `delete_many`/`delete_where` with a loaded payload index now
+  compacts in one pass when the batch covers at least 1/32 of the store;
+  scattered-half deletes are 3.8-4.8x faster. Reports:
+  `labs/reports/T250_FILTERED_SEARCH_PREFILTER.md`,
+  `labs/reports/T252_BULK_DELETE_PAYLOAD_INDEX.md`.
 - CI note: `scale-gate` first failed on the search-perf candidate choosing a
   different plan (`nprobe=1`, 150 candidates) than the fixed baseline. A rerun
   was green; the search-perf gate remains sensitive to host timing.

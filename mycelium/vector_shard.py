@@ -105,11 +105,9 @@ class VectorShardSpec:
 
     def distances(self, vector) -> np.ndarray:
         query = _vector(vector, self.dim)
-        if self.metric == "l2":
-            return np.sum(
-                (np.asarray(self.centroids, dtype=float) - query) ** 2, axis=1
-            )
         centroids = np.asarray(self.centroids, dtype=float)
+        if self.metric == "l2":
+            return np.sum((centroids - query) ** 2, axis=1)
         query_norm = np.linalg.norm(query)
         norms = np.linalg.norm(centroids, axis=1)
         denominator = query_norm * norms
@@ -128,21 +126,22 @@ class VectorShardSpec:
             raise ValueError("vectors contain a non-finite value")
         centroids = np.asarray(self.centroids, dtype=float)
         chunks = []
-        for start in range(0, len(data), chunk_size):
-            block = data[start : start + chunk_size]
-            if self.metric == "l2":
-                distances = np.sum(
-                    (block[:, None, :] - centroids[None, :, :]) ** 2, axis=2
+        if self.metric == "l2":
+            for start in range(0, len(data), chunk_size):
+                block = data[start : start + chunk_size]
+                chunks.append(
+                    np.sum((block[:, None, :] - centroids[None, :, :]) ** 2, axis=2)
                 )
-            else:
-                norms = np.linalg.norm(centroids, axis=1)
+        else:
+            centroid_norms = np.linalg.norm(centroids, axis=1)
+            for start in range(0, len(data), chunk_size):
+                block = data[start : start + chunk_size]
                 query_norms = np.linalg.norm(block, axis=1)
-                denominator = query_norms[:, None] * norms[None, :]
+                denominator = query_norms[:, None] * centroid_norms[None, :]
                 dots = block @ centroids.T
-                distances = np.where(
-                    denominator > 0, 1.0 - dots / denominator, 1.0
+                chunks.append(
+                    np.where(denominator > 0, 1.0 - dots / denominator, 1.0)
                 )
-            chunks.append(distances)
         if not chunks:
             return np.empty((0, self.shards), dtype=float)
         return chunks[0] if len(chunks) == 1 else np.vstack(chunks)
@@ -153,7 +152,7 @@ class VectorShardSpec:
             return np.empty(0, dtype=np.intp)
         return np.argmin(self.distances_batch(data), axis=1)
 
-    def route(self, vector, nprobe: int | None = None) -> list[int]:
+    def _route_count(self, nprobe: int | None) -> int:
         if nprobe is not None and (
             isinstance(nprobe, bool) or not isinstance(nprobe, int)
         ):
@@ -161,25 +160,90 @@ class VectorShardSpec:
         count = self.shards if nprobe is None else nprobe
         if count < 1 or count > self.shards:
             raise ValueError(f"nprobe must be between 1 and {self.shards}")
+        return count
+
+    def route(self, vector, nprobe: int | None = None) -> list[int]:
+        count = self._route_count(nprobe)
         order = np.argsort(self.distances(vector), kind="stable")
         return [int(index) for index in order[:count]]
 
+    def route_batch(
+        self, vectors, nprobe: int | None = None
+    ) -> list[list[int]]:
+        """Route many queries with one batched centroid-distance pass."""
+        count = self._route_count(nprobe)
+        queries = list(vectors)
+        if not queries:
+            return []
+        order = np.argsort(
+            self.distances_batch(np.asarray(queries, dtype=float)),
+            axis=1,
+            kind="stable",
+        )
+        return [[int(index) for index in row[:count]] for row in order]
+
 
 def _nearest_distances(data: np.ndarray, centers: np.ndarray, *, chunk_size: int = 8192):
-    """Return per-row nearest center index and squared distance in chunks."""
+    """Return per-row nearest center index and exact squared distance in chunks.
+
+    The dot-product ranking is guarded by a floating-point error bound. Rows
+    whose best and second-best scores are within the bound are reranked with
+    the exact subtraction formula, so large offsets and near ties keep the
+    same labels and distances as the direct scan.
+    """
+    data = np.asarray(data, dtype=float)
+    centers = np.asarray(centers, dtype=float)
     labels = np.empty(len(data), dtype=np.intp)
     nearest = np.empty(len(data), dtype=float)
+    if not len(data):
+        return labels, nearest
+    center_norms = np.einsum("ij,ij->i", centers, centers)
+    data_norms = np.einsum("ij,ij->i", data, data)
+    max_center_radius = float(np.sqrt(np.max(np.maximum(center_norms, 0.0))))
+    eps = float(np.finfo(float).eps)
+    dim = data.shape[1]
     for start in range(0, len(data), chunk_size):
-        block = data[start : start + chunk_size]
-        distances = np.sum(
-            (block[:, None, :] - centers[None, :, :]) ** 2, axis=2
+        stop = min(start + chunk_size, len(data))
+        block = data[start:stop]
+        distances = (
+            data_norms[start:stop, None]
+            + center_norms[None, :]
+            - 2.0 * (block @ centers.T)
         )
         indices = np.argmin(distances, axis=1)
-        labels[start : start + len(block)] = indices
-        nearest[start : start + len(block)] = distances[
-            np.arange(len(block)), indices
-        ]
+        if len(centers) > 1:
+            rows = np.arange(stop - start)
+            best = distances[rows, indices]
+            second = np.partition(distances, 1, axis=1)[:, 1]
+            radius = (
+                np.sqrt(np.maximum(data_norms[start:stop], 0.0))
+                + max_center_radius
+            )
+            bound = 16.0 * (dim + 2) * eps * radius * radius
+            ambiguous = ((second - best) <= 2.0 * bound) | ~np.isfinite(
+                distances
+            ).all(axis=1)
+            if np.any(ambiguous):
+                exact = np.sum(
+                    (block[ambiguous, None, :] - centers[None, :, :]) ** 2,
+                    axis=2,
+                )
+                indices[ambiguous] = np.argmin(exact, axis=1)
+        labels[start:stop] = indices
+        nearest[start:stop] = np.sum((block - centers[indices]) ** 2, axis=1)
     return labels, nearest
+
+
+def _squared_distances_to_center(
+    data: np.ndarray, center: np.ndarray, *, chunk_size: int = 8192
+) -> np.ndarray:
+    distances = np.empty(len(data), dtype=float)
+    for start in range(0, len(data), chunk_size):
+        stop = min(start + chunk_size, len(data))
+        distances[start:stop] = np.sum(
+            (data[start:stop] - center) ** 2, axis=1
+        )
+    return distances
 
 
 def train_vector_shards(
@@ -204,8 +268,9 @@ def train_vector_shards(
     if iterations < 1:
         raise ValueError("iterations must be positive")
     rng = np.random.default_rng(seed)
-    centroids = [data[int(rng.integers(len(data)))]]
-    nearest = np.sum((data - centroids[0]) ** 2, axis=1)
+    first = data[int(rng.integers(len(data)))]
+    centroids = [first]
+    nearest = _squared_distances_to_center(data, first)
     for _ in range(1, shards):
         total = float(np.sum(nearest))
         probabilities = (
@@ -217,7 +282,7 @@ def train_vector_shards(
         centroids.append(chosen)
         if len(centroids) < shards:
             nearest = np.minimum(
-                nearest, np.sum((data - chosen) ** 2, axis=1)
+                nearest, _squared_distances_to_center(data, chosen)
             )
     centroids = np.asarray(centroids, dtype=float)
     for _ in range(iterations):
@@ -244,13 +309,45 @@ def train_vector_shards(
     )
 
 
+def _partition_chunk(spec: VectorShardSpec, groups: list[list], chunk: list) -> None:
+    vectors = np.asarray([vector for _, vector, _ in chunk], dtype=float)
+    numbers = spec.shard_for_batch(vectors)
+    for record, number in zip(chunk, numbers):
+        groups[int(number)].append(record)
+
+
 def partition_records(spec: VectorShardSpec, records) -> list[list]:
-    """Group ``(key, vector, payload)`` records by their nearest shard."""
+    """Group ``(key, vector, payload)`` records by their nearest shard.
+
+    Vectors are routed in bounded chunks with one batched distance pass per
+    chunk, so large record streams do not route one row at a time.
+    """
     groups = [[] for _ in range(spec.shards)]
+    chunk = []
     for record in records:
         key, vector, payload = record
-        groups[spec.shard_for(vector)].append((key, vector, payload))
+        _vector(vector, spec.dim)
+        chunk.append((key, vector, payload))
+        if len(chunk) >= 8192:
+            _partition_chunk(spec, groups, chunk)
+            chunk = []
+    if chunk:
+        _partition_chunk(spec, groups, chunk)
     return groups
+
+
+def _index_search_kwargs(index_nprobe, search_kwargs: dict) -> dict:
+    if index_nprobe is None:
+        return dict(search_kwargs)
+    if (
+        isinstance(index_nprobe, bool)
+        or not isinstance(index_nprobe, int)
+        or index_nprobe < 1
+    ):
+        raise ValueError("index_nprobe must be a positive integer")
+    result = dict(search_kwargs)
+    result["nprobe"] = index_nprobe
+    return result
 
 
 def search_vector_shards(
@@ -284,16 +381,7 @@ def search_vector_shards(
         or search_workers < 1
     ):
         raise ValueError("search_workers must be a positive integer")
-    if index_nprobe is not None:
-        if (
-            isinstance(index_nprobe, bool)
-            or not isinstance(index_nprobe, int)
-            or index_nprobe < 1
-        ):
-            raise ValueError("index_nprobe must be a positive integer")
-        if "nprobe" in search_kwargs:
-            raise ValueError("pass nprobe as index_nprobe, not search_kwargs")
-        search_kwargs["nprobe"] = index_nprobe
+    search_kwargs = _index_search_kwargs(index_nprobe, search_kwargs)
     routed = spec.route(vector, nprobe)
     matches = []
     work = sum(len(shards[number]) for number in routed) * spec.dim
@@ -352,7 +440,9 @@ class VectorShardedDB:
     misplaced key fails closed. Search routes a query to ``nprobe`` shards; the
     default probes every shard. ``index_nprobe`` sets the per-shard IVF probe
     count without changing routing. ``search_workers`` searches routed shards
-    concurrently and keeps the ``(distance, key)`` merge order. A read-only
+    concurrently and keeps the ``(distance, key)`` merge order. ``search_batch``
+    keeps that shape for a query list and can route all queries in one batch
+    and send each shard's query group to ``nearest_batch`` once. A read-only
     handle can pass ``load_vectors=False`` for graph shards; search uses the
     persisted graph index and ``get`` fails until reopened with vectors. One
     root lock sidecar allows one writer or several readers at a time.
@@ -673,6 +763,96 @@ class VectorShardedDB:
             _executor=executor,
             **kwargs,
         )
+
+    def search_batch(
+        self,
+        vectors,
+        k: int = 10,
+        *,
+        nprobe: int | None = None,
+        index_nprobe: int | None = None,
+        search_workers: int | None = None,
+        batch_queries: bool = False,
+        **kwargs,
+    ) -> list[list[VectorShardMatch]]:
+        """Return one routed top-k list per query in input order.
+
+        The default keeps the per-query ``search`` path. ``batch_queries=True``
+        routes all queries with one distance pass and sends each routed shard's
+        query group to ``nearest_batch`` once. Merge order and ties follow the
+        single-query path.
+        """
+        query_list = list(vectors)
+        if not query_list:
+            return []
+        if not isinstance(batch_queries, bool):
+            raise ValueError("batch_queries must be a boolean")
+        if isinstance(k, bool) or not isinstance(k, int) or k < 0:
+            raise ValueError("k must be a non-negative integer")
+        if batch_queries and len(self.shards) != self.spec.shards:
+            raise ValueError("shard count does not match the spec")
+        if k == 0:
+            return [[] for _ in query_list]
+        workers = self.search_workers if search_workers is None else search_workers
+        if (
+            isinstance(workers, bool)
+            or not isinstance(workers, int)
+            or workers < 1
+        ):
+            raise ValueError("search_workers must be a positive integer")
+        if not batch_queries:
+            return [
+                self.search(
+                    query,
+                    k=k,
+                    nprobe=nprobe,
+                    index_nprobe=index_nprobe,
+                    search_workers=workers,
+                    **kwargs,
+                )
+                for query in query_list
+            ]
+        search_kwargs = _index_search_kwargs(index_nprobe, kwargs)
+        routed = self.spec.route_batch(query_list, nprobe=nprobe)
+        by_shard: dict[int, list[int]] = {}
+        for query_index, numbers in enumerate(routed):
+            for number in numbers:
+                by_shard.setdefault(number, []).append(query_index)
+        results: list[list[VectorShardMatch]] = [[] for _ in query_list]
+
+        def collect(number: int, indices: list[int], rows) -> None:
+            for query_index, matches in zip(indices, rows):
+                results[query_index].extend(
+                    VectorShardMatch(
+                        match.key, match.distance, match.payload, number
+                    )
+                    for match in matches
+                )
+
+        def run(number: int, indices: list[int]):
+            return self.shards[number].nearest_batch(
+                [query_list[index] for index in indices],
+                k=k,
+                **search_kwargs,
+            )
+
+        tasks = sorted(by_shard.items())
+        work = sum(len(shard) for shard in self.shards) * self.dim
+        if workers > 1 and len(tasks) > 1 and work >= _FANOUT_MIN_WORK:
+            pool = self._pool_for(workers)
+            futures = [
+                (number, indices, pool.submit(run, number, indices))
+                for number, indices in tasks
+            ]
+            for number, indices, future in futures:
+                collect(number, indices, future.result())
+        else:
+            for number, indices in tasks:
+                collect(number, indices, run(number, indices))
+        for matches in results:
+            matches.sort(key=lambda match: (match.distance, match.key))
+            del matches[k:]
+        return results
 
     def export_portable(
         self,

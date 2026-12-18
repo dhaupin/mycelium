@@ -1,4 +1,4 @@
-# T250 review and T251 - Bulk delete with a loaded payload index
+# T250 review and T252 - Bulk delete with a loaded payload index
 
 ## Problem
 
@@ -41,7 +41,7 @@ a scattered `delete_many` of half the corpus took 688-791 ms before this change.
   `_key_to_id` once. Revision, ordered-key cache, dirty state, WAL frames, and
   insertion order are unchanged.
 - Added `experiments/bulk_delete_bench.py` and
-  `labs/data/bulk_delete_t251.json`; updated `docs/CONDITIONAL_WRITES.md`.
+  `labs/data/bulk_delete_t252.json`; updated `docs/CONDITIONAL_WRITES.md`.
 - Added tests for bulk index removal parity against a rebuilt index and for
   bulk `delete_many`/`delete_where` index consistency, including reopen.
 
@@ -52,7 +52,7 @@ vectors, flat index, loaded payload index with fields `g`, `n`, `label`, and
 `name`, auto-flush/fsync/log disabled to isolate in-memory deletion and index
 maintenance. Three alternating baseline/candidate runs, 5 trials per case per
 run (minimum reported). Baseline is `33066b9` extracted with `git archive
-33066b9 mycelium` into `/tmp/perf_t251_base`; candidate is this branch.
+33066b9 mycelium` into `/tmp/perf_t252_base`; candidate is this branch.
 
 | Case | Deleted | Baseline | Candidate | Change |
 | --- | ---: | ---: | ---: | ---: |
@@ -77,11 +77,11 @@ matched between baseline and candidate.
 ## Reproduce
 
 ```bash
-mkdir -p /tmp/perf_t251_base
-git archive 33066b9 mycelium | tar -x -C /tmp/perf_t251_base
-PYTHONPATH=/tmp/perf_t251_base python3 experiments/bulk_delete_bench.py
+mkdir -p /tmp/perf_t252_base
+git archive 33066b9 mycelium | tar -x -C /tmp/perf_t252_base
+PYTHONPATH=/tmp/perf_t252_base python3 experiments/bulk_delete_bench.py
 PYTHONPATH=. python3 experiments/bulk_delete_bench.py \
-  > labs/data/bulk_delete_t251.json
+  > labs/data/bulk_delete_t252.json
 ```
 
 ## Limits
