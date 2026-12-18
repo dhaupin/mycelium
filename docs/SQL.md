@@ -562,7 +562,10 @@ offset, estimated candidates, budget, and fallback. For a join, the plan
 reports a `nested_loop` join node; the executor uses hash buckets for a
 single-column equality or `USING` join and nested loops for other join
 conditions. `EXPLAIN ANALYZE` adds the actual rows, latency, command tag, and
-`SearchExplain` record from the budgeted search.
+`SearchExplain` record from the budgeted search. Join-side predicates that the
+planner can translate use the payload index before the join; the SQL predicate
+still runs as an exact guard, and unsupported predicates fall back to a scan.
+Join-key lookups themselves still materialize the join side.
 
 The `--budget` server flag accepts the same JSON as the Python
 `SearchBudget`. For example:
@@ -581,8 +584,8 @@ count about 194 ms, an aggregate about 60 ms, and an ordered top-10 about
 43 ms.
 
 Flat scans still materialize matching rows; ANN indexes avoid that for a
-bounded top-k vector query. Open planner work is multi-key pushdown, calibrated
-recall, and index-aware `ORDER BY` combined with joins.
+bounded top-k vector query. Open planner work is join-key index lookups,
+calibrated recall, and index-aware `ORDER BY` combined with joins.
 
 ## Tests
 

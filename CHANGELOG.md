@@ -27,6 +27,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Join-side payload-index pushdown (T246).** SQL joins now translate the
+  predicates they can push down through the payload index and read candidates
+  with `db.scan(where=...)`, while the exact SQL predicate still guards every
+  row. The fast join count no longer disables itself for simple equality
+  filters. On 50k rows at d8, a filtered join falls from 83.71 ms to 44.76 ms
+  and its count from 141.72 ms to 26.78 ms; a range matching half the table is
+  unchanged. PostgreSQL, MySQL, and SQLite corpora stay green. Report:
+  `labs/reports/T246_SQL_JOIN_INDEX.md`.
+
 - **Batched all-resident shard search (T245).** `ShardedDB.search_batch()`
   returns one top-k list per query. `batch_queries=True` sends the whole list to
   each shard's `nearest_batch()` once, then merges each query by

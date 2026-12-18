@@ -95,6 +95,25 @@ def test_right_and_full_join(engine):
     )
 
 
+def test_join_side_filter_uses_payload_index(engine):
+    assert rows(
+        engine,
+        "SELECT a.id AS left_id, b.id AS right_id "
+        "FROM documents a JOIN documents b ON a.tenant = b.tenant "
+        "WHERE b.price = 10 ORDER BY a.id",
+    ) == (("a", "a"), ("b", "a"))
+    assert engine.db.payload_index_stats()["built"] is True
+
+
+def test_join_filter_count_uses_payload_index(engine):
+    assert rows(
+        engine,
+        "SELECT count(*) FROM documents a JOIN documents b "
+        "ON a.tenant = b.tenant WHERE b.price = 10",
+    ) == ((2,),)
+    assert engine.db.payload_index_stats()["built"] is True
+
+
 def test_cross_join_and_using(engine):
     assert rows(
         engine, "SELECT count(*) AS n FROM documents a CROSS JOIN tenants t"

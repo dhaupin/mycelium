@@ -1816,6 +1816,16 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   work. SQLite keeps the second argument as the row separator. Corpus, MySQL
   wire, and `tests/test_sql_string_aggregates.py` cover it. Report:
   `labs/reports/T244_MYSQL_GROUP_CONCAT_ARGS.md`.
+- T246: join-side predicates use the payload index. `_collection_rows()`
+  translates pushable conjuncts through `planner.to_json_filter()` and reads
+  candidates with `db.scan(where=...)`; the exact SQL predicate still guards
+  each row. `_fast_join_count_direct()` uses the same filtered entries and no
+  longer disables itself for simple equalities. 50k rows, d8: filtered join
+  83.71 -> 44.76 ms (1.87x), filtered join count 141.72 -> 26.78 ms (5.29x);
+  a range matching half the table is unchanged. Join-key index lookups remain
+  open. Receipts: `labs/data/sql_join_probe_t246.json`,
+  `labs/data/sql_bench_t246.json`; report:
+  `labs/reports/T246_SQL_JOIN_INDEX.md`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,

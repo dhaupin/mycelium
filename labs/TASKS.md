@@ -5,9 +5,11 @@ Task labels use `T<id> - <lane>` when an ID is contended; the lane suffix is not
 part of the ID.
 Engine focus: T245 - Performance adds batched all-resident `ShardedDB` search;
 T242 added batched bounded product search.
-Current SQL focus: T244 adds MySQL multi-expression `GROUP_CONCAT`; T243 added
-aggregate-local `ORDER BY` to PostgreSQL `string_agg`, MySQL `GROUP_CONCAT`, and
-SQLite `group_concat`. T241 added the string aggregates themselves. T233 closes the PostgreSQL/MySQL/SQLite edge,
+Current SQL focus: T246 pushes join-side predicates into the payload index and
+restores the simple-equality fast join count; T244 adds MySQL multi-expression
+`GROUP_CONCAT`; T243 added aggregate-local `ORDER BY` to PostgreSQL
+`string_agg`, MySQL `GROUP_CONCAT`, and SQLite `group_concat`. T241 added the
+string aggregates themselves. T233 closes the PostgreSQL/MySQL/SQLite edge,
 stability, and scan-cost gaps found by the live differential probe. T232 closes
 the shared scalar-function gaps and the MySQL collation/null-ordering
 differences; T231 tunes the shared SQL executor without changing the dialect
@@ -535,6 +537,7 @@ future hypha work must not reuse the branch name.
 | T241 - SQL | Dialect string aggregates | done | MySQL/SQLite `group_concat`, MySQL `SEPARATOR`, SQLite two-argument form, and PostgreSQL `string_agg`; nulls skip, `DISTINCT` and window aggregates work, results cap at 1,000,000 characters. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; tests `tests/test_sql_string_aggregates.py`; report `labs/reports/T241_STRING_AGGREGATES.md` |
 | T243 - SQL | Ordered string aggregates | done | Aggregate-local `ORDER BY` for PostgreSQL `string_agg`, MySQL `GROUP_CONCAT`, and SQLite `group_concat`; `ASC`/`DESC`, multiple keys, `DISTINCT`, `FILTER`, and window frames work; PostgreSQL/SQLite accept `NULLS FIRST`/`LAST`, MySQL rejects it, and nested aggregates in the order key raise `42803`. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56 (164 steps); PostgreSQL and MySQL wire tests cover the ordered form; 50k-row bench 168.1 ms unordered vs 309.7 ms ordered; tests `tests/test_sql_string_aggregates.py`; receipt `labs/data/sql_bench_t243.json`; report `labs/reports/T243_ORDERED_STRING_AGGREGATES.md` |
 | T244 - SQL | MySQL multi-expression GROUP_CONCAT | done | MySQL accepts `GROUP_CONCAT(expr [, expr ...])`; each row's non-null values concatenate with no separator, rows join with `SEPARATOR` or comma, `DISTINCT` keys the whole tuple, and `ORDER BY`/`FILTER`/windows still work. SQLite's second argument remains the row separator. MySQL corpus 88/88 plus a multi-expression step; wire and executor tests; report `labs/reports/T244_MYSQL_GROUP_CONCAT_ARGS.md` |
+| T246 - SQL | Join-side payload-index pushdown | done | Join sides translate supported predicates through `to_json_filter()` and read candidates with `db.scan(where=...)`; the exact SQL predicate still guards every row. Simple-equality filters no longer disable the fast join count. 50k rows, d8: filtered join 83.71 -> 44.76 ms (1.87x), filtered join count 141.72 -> 26.78 ms (5.29x); a range matching half the table is unchanged. Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; tests `tests/test_sql_c4.py`; receipts `labs/data/sql_join_probe_t246.json`, `labs/data/sql_bench_t246.json`; report `labs/reports/T246_SQL_JOIN_INDEX.md` |
 | T235 | Product shard fanout and index-only handles | done | `ShardedDB` and `VectorShardedDB` accept `search_workers` and read-only `load_vectors=False` for graph shards. Parallel and sequential search match on keys, distances, and shard ids; invalid worker counts fail closed. Docs `docs/SHARDING.md`, `docs/VECTOR_SHARDS.md`; tests `tests/test_sharding.py`, `tests/test_vector_shard.py` |
 | T234 | Bounded parallel shard fanout for graph search | done | `experiments/stream_scale.py --search-workers N` loads one group of N shards, warms, searches, releases, then loads the next group. True SIFT 1M, 8 compact graph shards, M12 efC160 efS256, 100 queries: sequential 3.67 ms p50 / 280.73 QPS; 2 workers 2.53 ms / 395.91 QPS; 4 workers 1.80 ms / 557.57 QPS at 1.03 GB RSS. True SIFT 10M: sequential 0.996 / 4.56 ms / 220.2 QPS / 3.79 GB; 2 workers 3.14 ms / 319.9 QPS / 5.75 GB; 4 workers 2.86 ms / 345.1 QPS / 9.66 GB. GC is paused during timed search and the RSS guard fails closed with `memory_budget`. `--graph-index-only` skips decoded vectors and fits all eight 10M shards: 2.48 ms / 388.43 QPS / 8.76 GB, or 1.69 ms / 593.03 QPS batch. Batch stays sequential at 1M: 1.24 ms / 809.66 QPS. Report `labs/reports/T234_PARALLEL_FANOUT.md`; receipts `labs/data/stream_sift1m_graph_m12_*.json`, `labs/data/stream_sift10m_graph_m12_search{1,2,4}.json` |
 | T233 - Routing | 32-shard vector routing on SIFT 1M | done | True SIFT 1M, 32 vector shards, `e8ivf`, 100 queries, exact subset truth. `nlist=256` per 31k-vector shard caps recall at 0.830 even at route 32; `nlist=32` route 8/16 reaches 0.961/0.967 at 10.49/20.28 ms; `index_nprobe=16` route 16 reaches 0.993 at 19.73 ms. The 1M graph control is 1.000 at 3.67 ms sequential / 1.80 ms bounded parallel. Rejected as the next 10M build; routing and per-shard IVF probes are now separate via `index_nprobe`. Report `labs/reports/T233_VECTOR_SHARD_ROUTING.md`; receipts `labs/data/vector_shard_sift1m_32*.json` |
@@ -4775,3 +4778,25 @@ Issue #119 (T42/T52) remains open; do not invent voters.
   at the same commit.
 - Tests: `tests/test_sharding.py` 9 passed; `tests/test_product_fanout.py` 5
   passed; docs link check clean.
+
+## 2026-12-18 - T246: join-side payload-index pushdown
+
+- Recovered the paused SQL lane from `staging` at `548f24f` and continued the
+  PostgreSQL/MySQL/SQLite compatibility work.
+- `_collection_rows()` now translates the join-side predicates it already
+  pushes down through `planner.to_json_filter()` and reads candidates with
+  `db.scan(where=...)`. The exact SQL predicate still runs as a guard, so an
+  unsupported or conservative translation cannot change results. MySQL text
+  predicates and other untranslatable expressions keep the old full scan.
+- `_fast_join_count_direct()` uses the same filtered entries and no longer
+  bails out when every pushed predicate is a simple equality. That restores the
+  index path for the common `JOIN ... WHERE right.column = value` count.
+- 50k rows, d8, best of 5: filtered join 83.71 -> 44.76 ms (1.87x); filtered
+  join count 141.72 -> 26.78 ms (5.29x). A range matching half the table stays
+  flat (151.83 -> 154.06 ms) because the index cannot prune enough rows.
+  Receipts: `labs/data/sql_join_probe_t246.json`,
+  `labs/data/sql_bench_t246.json`; report:
+  `labs/reports/T246_SQL_JOIN_INDEX.md`.
+- Corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; focused SQL suite 472
+  passed, 1 skipped. Docs: `docs/SQL.md`, `labs/PRD_COMPATIBILITY.md`.
+- Join-key index lookups remain open; this pass only pushes side predicates.

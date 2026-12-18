@@ -34,7 +34,7 @@ from mycelium.db import MyceliumDB
 from mycelium.filters import compile_where
 from .base import numeric_value, resolve_sql_adapter
 from .errors import SQLError
-from .planner import build_select_plan
+from .planner import build_select_plan, to_json_filter
 from mycelium.search_budget import SearchBudget
 from .sqlite.affinity import affinity_for
 from .catalog import (
@@ -6940,12 +6940,6 @@ class Engine:
         if not conjuncts:
             return [], {}
         safe_conjuncts = self._safe_pushdown_conjuncts(table, conjuncts)
-        if safe_conjuncts and all(
-            self._simple_equality(item) is not None
-            for item in safe_conjuncts
-        ):
-            # The row path uses its own equality fast path before full eval.
-            return None
         safe = {id(item) for item in safe_conjuncts}
         filters = []
         readers = {}
@@ -7012,9 +7006,28 @@ class Engine:
         value_key = self._value_key
         truth = self._truth
 
-        def entries(table):
+        def entries(table, conjuncts):
             source = table.db or self.db
             table_prefix = table.prefix
+            pushdown = self._payload_filter(table, conjuncts, params)
+            if pushdown is not None and type(source) is MyceliumDB:
+                after = None
+                while True:
+                    page = source.scan(
+                        prefix=table_prefix or None,
+                        where=pushdown,
+                        limit=max(1, len(source)),
+                        after=after,
+                        include_vectors=False,
+                    )
+                    for item in page.items:
+                        if not self._table_key_visible(table, item.key):
+                            continue
+                        yield item.key, item.payload
+                    if not page.has_more or page.next_after is None:
+                        break
+                    after = page.next_after
+                return
             for key, payload in source.store.iter_payloads():
                 if table_prefix and not key.startswith(table_prefix):
                     continue
@@ -7040,7 +7053,7 @@ class Engine:
             )
 
         right_counts: dict[object, int] = {}
-        for key, payload in entries(right_table):
+        for key, payload in entries(right_table, right_conjuncts):
             if not passes(key, payload, right_readers, right_filters):
                 continue
             value = right_reader(key, payload)
@@ -7051,7 +7064,7 @@ class Engine:
             item_key = value_key(value)
             right_counts[item_key] = right_counts.get(item_key, 0) + 1
         count = 0
-        for key, payload in entries(left_table):
+        for key, payload in entries(left_table, left_conjuncts):
             if not passes(key, payload, left_readers, left_filters):
                 continue
             value = left_reader(key, payload)
@@ -7844,6 +7857,17 @@ class Engine:
             }
         return None
 
+    def _payload_filter(self, table, conjuncts, params):
+        if not conjuncts:
+            return None
+        filters = []
+        for conjunct in conjuncts:
+            translated = to_json_filter(conjunct, table, params, self.adapter)
+            if translated is None:
+                return None
+            filters.append(translated)
+        return filters[0] if len(filters) == 1 else {"$and": filters}
+
     @staticmethod
     def _safe_pushdown_conjuncts(table: Table, conjuncts) -> list:
         if not conjuncts:
@@ -8196,6 +8220,36 @@ class Engine:
             return all(
                 self._eval(conjunct, probe, params) for conjunct in conjuncts
             )
+
+        pushdown = self._payload_filter(table, conjuncts, params)
+
+        if pushdown is not None and type(source) is MyceliumDB:
+            rows = []
+            after = None
+            while True:
+                page = source.scan(
+                    prefix=table.prefix or None,
+                    where=pushdown,
+                    limit=max(1, len(source)),
+                    after=after,
+                    include_vectors=include_vectors,
+                )
+                for item in page.items:
+                    if not self._table_key_visible(table, item.key):
+                        continue
+                    if not keep(item.payload):
+                        continue
+                    rows.append(
+                        build(
+                            item.payload,
+                            self._display_storage_key(table, item.key),
+                            item.vector if include_vectors else None,
+                        )
+                    )
+                if not page.has_more or page.next_after is None:
+                    break
+                after = page.next_after
+            return rows
 
         if not include_vectors:
             rows = []
