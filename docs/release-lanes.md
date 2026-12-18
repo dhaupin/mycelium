@@ -26,7 +26,7 @@ The split exists because the two halves fail differently. A publish is irreversi
 
 `verify-release` installs the served tarball and probes it, so a few things are contracts, not suggestions:
 
-- a `bin` must answer `--version` with the packaged version (the served bytes are installed and run, not just listed). A CLI that has no version output says so in `site.config.js` - `release.binProbe: false` renders `--no-bin-probe` into the verify step, and the skip is named, never silent. The knob exists because the lane is generated: adding the flag by hand is exactly what `publish declare --check` refuses. mycelium's published 0.3.0 is the case that taught it: its bin learned `--version` after the cut, so the ladder refused the old tarball by name instead of passing it.
+- a `bin` must answer `--version` with the packaged version (the served bytes are installed and run, not just listed). A CLI that has no version output says so in `site.config.js` - `release.binProbe: false` renders `--no-bin-probe` into the verify step, and the skip is named, never silent. The knob exists because the lane is generated: adding the flag by hand is exactly what `publish declare --check` refuses. mycelium's first published release is the case that taught it: its bin learned `--version` after the cut, so the ladder refused the old tarball by name instead of passing it.
 - `--name` must be the package's own name for the PyPI ladder (`--pypi <dist-dir> --name <project>`), because PyPI's project name is not always the npm name.
 - every value-taking flag refuses a flag as its value: `--pypi --name x` stops with `--pypi expects a value, got --name` instead of treating `--name` as a dist directory and reporting that it does not exist.
 
