@@ -318,7 +318,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 ## Current notes (2026-12-18)
 
 - T248/T247 merged through PR #147 (`c4b1453`); `main` and `staging` are aligned
-  at `ecdf82b` after the later SQL commits.
+  after the later SQL commits.
   The durability matrix is 23 scenarios, 0 failed. The local site pre-pilot is
   255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 211
   operations ran with WAN sockets blocked, and an 18.72 MB backup restored
