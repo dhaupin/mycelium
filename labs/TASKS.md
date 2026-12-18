@@ -4678,7 +4678,7 @@ PR #141 was merged into `staging` at `fbf242c` after its CI failures were
 repaired: the committed browser bench example and `tests/test_package_api.py`
 still expected `0.3.0`, while the branch cut `0.3.1`. The example was
 regenerated at the current package version and the API test now compares with
-`pyproject.toml` instead of a hardcoded release. Draft #140 stays untouched.
+`pyproject.toml` instead of a hardcoded release. PR #140 was still a draft then.
 
 T243 extends T241 with aggregate-local ordering for all three dialects:
 PostgreSQL `string_agg(expr, delim ORDER BY ...)`, MySQL
@@ -4718,8 +4718,16 @@ readers, and read-only WAL behavior.
 0.2 s, so a fixed 0.4 s second target could already be satisfied at resume and
 the second segment completed with no new cycles. The second target is now
 `first["cumulative_seconds"] + 0.4`, which guarantees one more cycle; 5/5 local
-runs passed. Full suite after #144: 1683 passed, 1 skipped. Draft #140 stays
-untouched.
+runs passed. Full suite after #144: 1683 passed, 1 skipped.
+
+PR #140 (`freebuff/docs-refresh-pass8`) became non-draft and was merged at
+`85d91f5` on top of T244. It aligns docs, marketing pages, onboarding, CLI help,
+and lab notes with staging through T241/T244, records the completed T228
+24-hour soak, and refreshes the CI visual baselines. Its full CI was green.
+After the squash, staging's local suite is 1683 passed, 1 skipped; docs and
+release checks agree on 0.3.1. The staging test run hit the recurring macOS
+runner-capacity failure, was rerun, and passed. No open PRs remain; work is
+paused for the other lanes to catch up.
 
 Next: keep `LIMIT` inside string aggregates as an explicit parser rejection.
 Issue #119 (T42/T52) remains open; do not invent voters.
