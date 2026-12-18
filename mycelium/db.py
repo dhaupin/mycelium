@@ -834,17 +834,7 @@ class MyceliumDB:
         if merge_payload is not _UNSET and not isinstance(merge_payload, Mapping):
             raise TypeError("merge_payload must be an object")
         predicate = compile_where(where)
-        candidate_keys = self.store.payload_candidates(where)
-        if candidate_keys is not None:
-            keys = sorted(
-                key
-                for key in candidate_keys
-                if predicate(self.store.payload_for_key(key))
-            )
-        else:
-            keys = sorted(
-                key for key, value in self.store.iter_payloads() if predicate(value)
-            )
+        keys = sorted(self._matching_keys(where, predicate))
         operations = self._payload_update_operations(keys, payload, merge_payload)
         if not operations:
             return 0
@@ -914,23 +904,27 @@ class MyceliumDB:
             return 0
         return self.delete_many(keys)
 
+    def _matching_keys(self, where, predicate) -> list[str]:
+        candidate_keys = self.store.payload_candidates(where)
+        if candidate_keys is None:
+            return [
+                key
+                for key, payload in self.store.iter_payloads()
+                if predicate(payload)
+            ]
+        return [
+            key
+            for key in candidate_keys
+            if predicate(self.store.payload_for_key(key))
+        ]
+
     def delete_where(self, where) -> int:
         """Delete records matching a payload filter through one WAL frame."""
         self._check_writable()
         if where is None:
             raise ValueError("delete_where needs a filter; use clear() to delete all")
         predicate = compile_where(where)
-        candidate_keys = self.store.payload_candidates(where)
-        if candidate_keys is not None:
-            keys = sorted(
-                key
-                for key in candidate_keys
-                if predicate(self.store.payload_for_key(key))
-            )
-        else:
-            keys = sorted(
-                key for key, payload in self.store.iter_payloads() if predicate(payload)
-            )
+        keys = sorted(self._matching_keys(where, predicate))
         if not keys:
             return 0
         return self.delete_many(keys)
@@ -982,19 +976,12 @@ class MyceliumDB:
             return self.store.nearest(vector, k=k, **kwargs)
         if not len(self):
             return []
-        candidate_keys = self.store.payload_candidates(where)
-        if candidate_keys is not None:
-            if not candidate_keys:
-                return []
-            # The candidate set is conservative. Rank every candidate before
-            # applying the full predicate so an unsupported condition cannot
-            # hide a matching record outside the first k candidates.
-            candidates = self.store.nearest(
-                vector, k=len(candidate_keys), keys=candidate_keys, **kwargs
-            )
-        else:
-            # Unsupported predicates still need a full candidate scan.
-            candidates = self.store.nearest(vector, k=len(self), **kwargs)
+        matching_keys = self._matching_keys(where, predicate)
+        if not matching_keys:
+            return []
+        candidates = self.store.nearest(
+            vector, k=k, keys=matching_keys, **kwargs
+        )
         return [match for match in candidates if predicate(match.payload)][:k]
 
     def search_batch(self, vectors, k: int = 10, **kwargs) -> list[list[Match]]:
@@ -1021,15 +1008,12 @@ class MyceliumDB:
             return self.store.nearest_batch(queries, k=k, **kwargs)
         if not len(self):
             return [[] for _ in queries]
-        candidate_keys = self.store.payload_candidates(where)
-        if candidate_keys is not None:
-            if not candidate_keys:
-                return [[] for _ in queries]
-            ranked = self.store.nearest_batch_keys(
-                queries, len(candidate_keys), candidate_keys, **kwargs
-            )
-        else:
-            ranked = self.store.nearest_batch(queries, k=len(self), **kwargs)
+        matching_keys = self._matching_keys(where, predicate)
+        if not matching_keys:
+            return [[] for _ in queries]
+        ranked = self.store.nearest_batch_keys(
+            queries, k, matching_keys, **kwargs
+        )
         return [
             [match for match in matches if predicate(match.payload)][:k]
             for matches in ranked
