@@ -3,8 +3,8 @@
 Last updated: 2026-12-18
 Task labels use `T<id> - <lane>` when an ID is contended; the lane suffix is not
 part of the ID.
-Session 2026-12-18: PR #147 merged at `c4b1453`; `main` stays there while
-`staging` carries later SQL commits (`adaea72`).
+Session 2026-12-18: PR #147 merged at `c4b1453`; `main` and `staging` are
+aligned at `ecdf82b` after the later SQL commits.
 Vant `axolotl` `8da71552` is installed at `/workspace/project/vant` with the
 Hypha brain restored 22/22 and re-anchored. Full Python suite: 1668 passed, 22
 skipped; docs check 264 files; release check 0.3.1.
