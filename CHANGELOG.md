@@ -27,6 +27,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Batched all-resident shard search (T245).** `ShardedDB.search_batch()`
+  returns one top-k list per query. `batch_queries=True` sends the whole list to
+  each shard's `nearest_batch()` once, then merges each query by
+  `(distance, key)`; the default keeps the per-query path. On true SIFT 1M,
+  8 compact graph shards, the batch path reaches 928 QPS vs 594 QPS per-query
+  at four workers and 1.000 recall@10. `experiments/product_fanout.py
+  --batch-queries` measures it. Report:
+  `labs/reports/T245_SHARDEDDB_BATCH.md`.
+
 - **MySQL multi-expression `GROUP_CONCAT` (T244).** MySQL now accepts
   `GROUP_CONCAT(expr [, expr ...])`. Each row's non-null argument values are
   concatenated with no separator, and rows are joined by `SEPARATOR` or the

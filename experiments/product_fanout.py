@@ -140,6 +140,25 @@ def _summary_batch(
 def _measure(db: ShardedDB, query, truth, args, workers: int, search_kwargs: dict):
     if args.warmup and len(query):
         db.search(query[0], k=args.k, search_workers=workers, **search_kwargs)
+    if getattr(args, "batch_queries", False):
+        gc_was_enabled = gc.isenabled()
+        gc.disable()
+        try:
+            started = time.perf_counter()
+            hits = db.search_batch(
+                query,
+                k=args.k,
+                search_workers=workers,
+                batch_queries=True,
+                **search_kwargs,
+            )
+            batch_s = time.perf_counter() - started
+        finally:
+            if gc_was_enabled:
+                gc.enable()
+        return _summary_batch(
+            query, truth, hits, args.k, workers, {"batch_s": batch_s}
+        )
     hits = []
     latencies = []
     gc_was_enabled = gc.isenabled()
@@ -246,6 +265,10 @@ def run(args) -> dict:
             and getattr(args, "batch_queries", False)
             else "bounded-batch-vectors"
             if resident_shards is not None and getattr(args, "batch_queries", False)
+            else "batch-index-only"
+            if args.index_only and getattr(args, "batch_queries", False)
+            else "batch-vectors"
+            if getattr(args, "batch_queries", False)
             else "bounded-index-only"
             if resident_shards is not None and args.index_only
             else "bounded-vectors"

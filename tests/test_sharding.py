@@ -70,6 +70,50 @@ def test_sharded_parallel_search_matches_sequential(tmp_path):
         ShardedDB(tmp_path / "bad", dim=16, shards=2, search_workers=0)
 
 
+def test_sharded_batch_search_matches_per_query(tmp_path):
+    keys, vectors = _dataset()
+    db = ShardedDB(tmp_path, dim=16, shards=4, search_workers=4)
+    db.put_many(keys, vectors)
+    queries = vectors[:6]
+    batched = db.search_batch(queries, k=7, batch_queries=True)
+    per_query = [db.search(query, k=7) for query in queries]
+    fallback = db.search_batch(queries, k=7)
+    assert len(batched) == len(queries)
+    for batch, single, default in zip(batched, per_query, fallback):
+        assert [match.key for match in batch] == [match.key for match in single]
+        assert [match.key for match in default] == [match.key for match in single]
+        assert [match.shard for match in batch] == [match.shard for match in single]
+        assert all(
+            abs(a.distance - b.distance) < 1e-9
+            for a, b in zip(batch, single)
+        )
+    assert db.search_batch([], k=7) == []
+    db.close()
+
+
+def test_sharded_batch_search_parallel_matches_sequential(tmp_path, monkeypatch):
+    monkeypatch.setattr("mycelium.store.sharding._FANOUT_MIN_WORK", 0)
+    keys, vectors = _dataset()
+    db = ShardedDB(tmp_path, dim=16, shards=4, search_workers=4)
+    db.put_many(keys, vectors)
+    queries = vectors[:6]
+    parallel = db.search_batch(queries, k=7, batch_queries=True)
+    sequential = db.search_batch(
+        queries, k=7, search_workers=1, batch_queries=True
+    )
+    assert [[match.key for match in row] for row in parallel] == [
+        [match.key for match in row] for row in sequential
+    ]
+    assert [[match.shard for match in row] for row in parallel] == [
+        [match.shard for match in row] for row in sequential
+    ]
+    with pytest.raises(ValueError, match="batch_queries"):
+        db.search_batch(queries, batch_queries=1)
+    with pytest.raises(ValueError, match="search_workers"):
+        db.search_batch(queries, search_workers=0)
+    db.close()
+
+
 def test_sharded_flush_reload_and_delete(tmp_path):
     keys, vectors = _dataset()
     db = ShardedDB(tmp_path, dim=16, shards=4)

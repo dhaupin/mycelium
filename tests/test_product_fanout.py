@@ -120,6 +120,44 @@ def test_product_fanout_bounded_batch_matches_flat_search(tmp_path):
     assert all(result["qps"] > 0 for result in receipt["results"])
 
 
+def test_product_fanout_batch_matches_flat_search(tmp_path):
+    vectors = _synthetic_block(0, 0, 200, 8)
+    db = ShardedDB(tmp_path, dim=8, shards=2)
+    try:
+        db.put_many([str(index) for index in range(len(vectors))], vectors)
+        db.flush()
+    finally:
+        db.close()
+
+    args = Namespace(
+        root=tmp_path,
+        corpus="synthetic",
+        data_dir="",
+        count=len(vectors),
+        dim=8,
+        queries=5,
+        k=5,
+        seed=0,
+        batch=50,
+        exact_chunk=1000,
+        workers=[1, 2],
+        ef_search=32,
+        nprobe=None,
+        index_only=False,
+        warmup=True,
+        max_rss_mb=0,
+        resident_shards=None,
+        no_verify_checksums=False,
+        batch_queries=True,
+    )
+    receipt = product_fanout.run(args)
+    assert receipt["mode"] == "batch-vectors"
+    assert receipt["batch_queries"] is True
+    assert all(result["recall_at_k"] == 1.0 for result in receipt["results"])
+    assert all(result["batch_ms"] >= 0 for result in receipt["results"])
+    assert all(result["qps"] > 0 for result in receipt["results"])
+
+
 def test_product_fanout_workers_parser():
     assert product_fanout._workers("1,2,4") == [1, 2, 4]
     with pytest.raises(argparse.ArgumentTypeError):
