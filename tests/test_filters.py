@@ -59,6 +59,29 @@ def test_filtered_search_keeps_filter_before_top_k(tmp_path):
         assert db.search(vectors[0], k=3, where={"bucket": 99}) == []
 
 
+def test_filtered_search_batch_forwards_kwargs(tmp_path, monkeypatch):
+    vectors = np.arange(20, dtype=float).reshape(10, 2)
+    payloads = [{"bucket": index % 2, "i": index} for index in range(10)]
+    with MyceliumDB.open(tmp_path / "db.npz", dim=2, auto_flush=False) as db:
+        db.put_many([f"k{index}" for index in range(10)], vectors, payloads)
+        seen = []
+        original = db.store.nearest_batch_keys
+
+        def spy(queries, k, keys=None, **kwargs):
+            seen.append(kwargs)
+            return original(queries, k, keys=keys)
+
+        monkeypatch.setattr(db.store, "nearest_batch_keys", spy)
+        rows = db.search_batch(
+            [vectors[0], vectors[2]], k=2, where={"bucket": 1}, ef_search=32
+        )
+        assert seen == [{"ef_search": 32}]
+        assert [[hit.key for hit in row] for row in rows] == [
+            ["k1", "k3"],
+            ["k1", "k3"],
+        ]
+
+
 def test_filtered_search_on_empty_database_returns_empty(tmp_path):
     with MyceliumDB.open(tmp_path / "db.npz", dim=2) as db:
         assert db.search([0.0, 0.0], where={"bucket": 1}) == []
