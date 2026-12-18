@@ -5,6 +5,7 @@ import pytest
 
 from experiments import vector_shard_batch
 from mycelium.vector_shard import (
+    VectorShardSpec,
     VectorShardedDB,
     partition_records,
     train_vector_shards,
@@ -36,6 +37,8 @@ def test_route_batch_matches_route_loop():
             spec.route_batch(queries, nprobe=0)
         with pytest.raises(ValueError, match="nprobe"):
             spec.route_batch(queries, nprobe=True)
+        with pytest.raises(ValueError, match="between 1 and 4"):
+            spec.route_batch(queries, nprobe=5)
         with pytest.raises(ValueError, match="shape"):
             spec.route_batch([[0.0]], nprobe=1)
         bad = np.asarray(queries).copy()
@@ -63,6 +66,56 @@ def test_partition_records_matches_individual_routing():
         partition_records(spec, [("bad", [0.0, 1.0], None)])
 
 
+def test_partition_records_spans_chunk_boundary():
+    vectors = _clustered()
+    spec = train_vector_shards(vectors, 4, seed=5)
+    records = [
+        (f"k{index}", vectors[index % len(vectors)], {"index": index})
+        for index in range(8_200)
+    ]
+    groups = partition_records(spec, records)
+    expected = [[] for _ in range(4)]
+    for record in records:
+        expected[spec.shard_for(record[1])].append(record[0])
+    assert [[record[0] for record in group] for group in groups] == expected
+    assert sum(len(group) for group in groups) == 8_200
+
+
+def test_large_offset_distances_routing_and_training_are_exact():
+    offset = 1e8
+    first = np.array([offset, 0.0, 0.0, 0.0])
+    second = np.array([offset + 1e-5, 0.0, 0.0, 0.0])
+    spec = VectorShardSpec(
+        dim=4,
+        shards=2,
+        centroids=(tuple(first), tuple(second)),
+        metric="l2",
+        seed=0,
+    )
+    query = second.copy()
+    distances = spec.distances(query)
+    expected = np.array(
+        [np.sum((query - np.asarray(center)) ** 2) for center in spec.centroids]
+    )
+    assert np.allclose(distances, expected, rtol=0.0, atol=1e-20)
+    assert distances[1] < distances[0]
+    assert spec.route(query, nprobe=1) == [1]
+    assert spec.route_batch([query], nprobe=1) == [[1]]
+    rng = np.random.default_rng(7)
+    left = first + 1e-7 * rng.normal(size=(24, 4))
+    right = second + 1e-7 * rng.normal(size=(24, 4))
+    trained = train_vector_shards(np.vstack([left, right]), 2, seed=0)
+    assert trained.shard_for(first) != trained.shard_for(second)
+    records = [("left", left[0], None), ("right", right[0], None)]
+    groups = partition_records(trained, records)
+    assert [record[0] for record in groups[trained.shard_for(left[0])]] == [
+        "left"
+    ]
+    assert [record[0] for record in groups[trained.shard_for(right[0])]] == [
+        "right"
+    ]
+
+
 def test_vector_sharded_batch_search_matches_per_query(tmp_path):
     vectors = _clustered(240, 8, 3)
     records = [
@@ -88,6 +141,9 @@ def test_vector_sharded_batch_search_matches_per_query(tmp_path):
             assert [match.shard for match in batch] == [
                 match.shard for match in single
             ]
+            assert [match.payload for match in batch] == [
+                match.payload for match in single
+            ]
             assert all(
                 abs(a.distance - b.distance) < 1e-9
                 for a, b in zip(batch, single)
@@ -102,6 +158,15 @@ def test_vector_sharded_batch_search_matches_per_query(tmp_path):
         assert db.search_batch(queries, k=0, batch_queries=True) == [
             [] for _ in queries
         ]
+        assert db.search(queries[0], k=0, search_workers=0) == []
+        assert db.search_batch(
+            [queries[0]], k=0, search_workers=0, batch_queries=True
+        ) == [[]]
+        assert db.search_batch([queries[0]], k=0, search_workers=0) == [[]]
+        assert db.search(queries[0], k=0, index_nprobe=0) == []
+        assert db.search_batch(
+            [queries[0]], k=0, index_nprobe=0, batch_queries=True
+        ) == [[]]
         with pytest.raises(ValueError, match="batch_queries"):
             db.search_batch(queries, batch_queries=1)
         with pytest.raises(ValueError, match="search_workers"):

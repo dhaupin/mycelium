@@ -93,9 +93,11 @@ def _percentiles(latencies):
 
 
 def _measure(db, query, truth, args, workers: int, nprobe: int):
-    search_kwargs = {"index_nprobe": args.index_nprobe}
-    if args.index_nprobe is None:
-        search_kwargs = {}
+    search_kwargs = (
+        {"index_nprobe": args.index_nprobe}
+        if args.index_nprobe is not None
+        else {}
+    )
     if args.warmup and len(query):
         db.search(
             query[0],
@@ -209,32 +211,36 @@ def run(args) -> dict:
         options["nlist"] = int(args.nlist)
     if args.compact:
         options["compact"] = True
-    started = time.perf_counter()
-    db = VectorShardedDB(root / "db", spec, index=args.index, **options)
     try:
-        db.put_many(
-            [record[0] for record in records],
-            vectors,
-            [record[2] for record in records],
-        )
-        db.flush()
+        started = time.perf_counter()
+        db = VectorShardedDB(root / "db", spec, index=args.index, **options)
+        try:
+            db.put_many(
+                [record[0] for record in records],
+                vectors,
+                [record[2] for record in records],
+            )
+            db.flush()
+            build_s = round(time.perf_counter() - started, 3)
+            results = []
+            for workers in args.workers:
+                for nprobe in args.nprobes:
+                    results.append(
+                        _measure(db, query, truth, args, workers, nprobe)
+                    )
+        finally:
+            db.close()
+        started = time.perf_counter()
+        loaded = VectorShardedDB.open(root / "db", readonly=True)
+        try:
+            open_s = round(time.perf_counter() - started, 3)
+            count = len(loaded)
+        finally:
+            loaded.close()
     except Exception:
-        db.close()
-        shutil.rmtree(root, ignore_errors=True)
+        if args.root is None:
+            shutil.rmtree(root, ignore_errors=True)
         raise
-    build_s = round(time.perf_counter() - started, 3)
-    results = []
-    for workers in args.workers:
-        for nprobe in args.nprobes:
-            results.append(_measure(db, query, truth, args, workers, nprobe))
-    db.close()
-    started = time.perf_counter()
-    loaded = VectorShardedDB.open(root / "db", readonly=True)
-    try:
-        open_s = round(time.perf_counter() - started, 3)
-        count = len(loaded)
-    finally:
-        loaded.close()
     receipt = {
         "schema": "mycelium-vector-shard-batch@1",
         "corpus": corpus,
