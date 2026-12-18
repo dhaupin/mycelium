@@ -4641,7 +4641,26 @@ PR #142 (`hypha/rd-pass4-review`) was merged into `staging` at `2da1f49` as
 `_string_aggregate`; the resolution keeps the PR's streaming distinct handling,
 separator aggregate guard, and text cap, and adds the T243 `ORDER BY` path.
 Full Python suite 1648 passed, 1 skipped; Node 255 passed; sidecar 29 passed;
-all 17 CI checks green. Draft #140 stays untouched.
+all 17 CI checks green.
+
+PR #143 (`lane/vant-contract`) was merged at `f7bcab0`. The sidecar directory
+is now a pytest testpath, so every Python CI job runs its 29 wire-contract
+tests. The new contract tests require every declared route to have a dispatch
+branch and role, keep `read ⊆ write ⊆ admin`, and compare both README route
+tables with `server.py`.
+
+PR #144 (`hypha/rd-pass4-fixes`) was merged at `8c7a28b`. The indexed
+`search_batch(where=...)` path now forwards `**kwargs`, `nearest_batch_keys`
+accepts the same index options as `nearest_batch`, and `docs/SHARDING.md` plus
+`docs/VECTOR_SHARDS.md` document generation files, the sidecar lock, shared
+readers, and read-only WAL behavior.
+
+`861e103` fixes a soak resume flake: the first segment can overrun its nominal
+0.2 s, so a fixed 0.4 s second target could already be satisfied at resume and
+the second segment completed with no new cycles. The second target is now
+`first["cumulative_seconds"] + 0.4`, which guarantees one more cycle; 5/5 local
+runs passed. Full suite after #144: 1683 passed, 1 skipped. Draft #140 stays
+untouched.
 
 Next: keep `LIMIT` inside string aggregates as an explicit parser rejection.
 Issue #119 (T42/T52) remains open; do not invent voters.
