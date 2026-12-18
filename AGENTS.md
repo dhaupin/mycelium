@@ -1822,10 +1822,22 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   each row. `_fast_join_count_direct()` uses the same filtered entries and no
   longer disables itself for simple equalities. 50k rows, d8: filtered join
   83.71 -> 44.76 ms (1.87x), filtered join count 141.72 -> 26.78 ms (5.29x);
-  a range matching half the table is unchanged. Join-key index lookups remain
-  open. Receipts: `labs/data/sql_join_probe_t246.json`,
-  `labs/data/sql_bench_t246.json`; report:
-  `labs/reports/T246_SQL_JOIN_INDEX.md`.
+  a range matching half the table is unchanged. Receipts:
+  `labs/data/sql_join_probe_t246.json`, `labs/data/sql_bench_t246.json`;
+  report: `labs/reports/T246_SQL_JOIN_INDEX.md`.
+- T247 - SQL: bounded left-value join-key pruning. For an inner or left join where
+  the left table is filtered to at most 10,000 rows, has at most 4,096 distinct
+  join values, and the right side has no pushed predicate, the executor adds a
+  join-key `$in` filter to the right payload-index scan before materializing
+  it. The exact join still runs. Primary-key/vector keys, CTEs, views,
+  right/full joins, non-finite or non-scalar values, and MySQL text collations
+  fall back. The fast join count uses the same prefilter, guarded by
+  `payload_candidates()` so a broad left range does not add a scan. 50k rows,
+  d8: left-filtered join 67.92 -> 7.96 ms (8.53x); left-filtered count
+  29.01 -> 5.70 ms (5.09x); right-filtered controls unchanged. Tests:
+  `tests/test_sql_c4.py`, `tests/test_sql_dialects.py`; receipts:
+  `labs/data/sql_join_probe_t247.json`, `labs/data/sql_bench_t247.json`;
+  report: `labs/reports/T247_SQL_JOIN_KEY_INDEX.md`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,

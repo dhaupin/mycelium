@@ -258,8 +258,13 @@ outside a transaction block.
 
 A single-column equality or `USING` join key uses hash buckets; other join
 conditions, cross joins, and multi-column `USING` fall back to nested loops.
-Materialized joins run in memory. A materializing join whose estimated pair
-count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a selective
+For an inner or left join, when the left side is filtered to at most 10,000
+rows and the right side has no pushed predicate, the distinct left join values
+become an `$in` candidate filter on the right side's payload index before it is
+materialized. Primary-key and vector keys, text under a non-binary collation,
+CTEs, views, right/full joins, and value sets above 4,096 fall back to the full
+side. Materialized joins run in memory. A materializing join whose estimated
+pair count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a selective
 `WHERE` or a smaller relation. Statement text is capped at 4,000,000
 characters; string and blob results at 1,000,000 units; regex patterns at
 4,096 characters and regex inputs at 1,000,000 characters; JSON containment
@@ -565,7 +570,9 @@ conditions. `EXPLAIN ANALYZE` adds the actual rows, latency, command tag, and
 `SearchExplain` record from the budgeted search. Join-side predicates that the
 planner can translate use the payload index before the join; the SQL predicate
 still runs as an exact guard, and unsupported predicates fall back to a scan.
-Join-key lookups themselves still materialize the join side.
+A bounded inner or left equi-join also uses the distinct left join values as an
+`$in` candidate filter on the right payload index; right/full joins, composite
+keys, and unsupported key types still materialize the join side.
 
 The `--budget` server flag accepts the same JSON as the Python
 `SearchBudget`. For example:

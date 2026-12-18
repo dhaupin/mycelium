@@ -157,6 +157,16 @@ def test_mysql_string_comparison_and_order_are_case_insensitive(engine):
     ).rows == (("a",), ("b",), ("d",), ("c",))
 
 
+def test_mysql_case_insensitive_join_keeps_text_fallback(engine):
+    engine.db.put(
+        "d", [0, 0, 0, 1], {"tenant": "T2", "title": "delta", "tag": "z"}
+    )
+    assert engine.execute(
+        "SELECT a.id, b.id FROM documents a JOIN documents b "
+        "ON a.tenant = b.tenant WHERE a.title = 'gamma' ORDER BY b.id"
+    ).rows == (("c", "c"), ("c", "d"))
+
+
 def test_mysql_avg_rounds_exact_integer_inputs(engine):
     for key, vector, number in (
         ("a", [1, 0, 0, 0], 1),

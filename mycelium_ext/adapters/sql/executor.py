@@ -171,6 +171,8 @@ def _ast_is_immutable(node) -> bool:
         )
     return True
 MAX_JOIN_ROWS = 1_000_000
+MAX_JOIN_INDEX_VALUES = 4096
+MAX_JOIN_INDEX_ROWS = 10_000
 MAX_RECURSIVE_ITERATIONS = 1_000
 MAX_RECURSIVE_ROWS = 100_000
 _VIRTUAL_NAMES = {
@@ -5759,6 +5761,7 @@ class Engine:
         include_vectors: bool = True,
         outer_row: dict | None = None,
         needed: dict[str, set[str]] | None = None,
+        extra_filter: dict | None = None,
     ) -> tuple[list[dict], list[SourceColumn]]:
         if isinstance(item, TableRef):
             alias = item.alias or _bare_name(item.name)
@@ -5816,6 +5819,7 @@ class Engine:
                 needed=(
                     needed.get(alias.lower()) if needed is not None else None
                 ),
+                extra_filter=extra_filter,
             )
             if conjuncts:
                 rows = [
@@ -5914,6 +5918,9 @@ class Engine:
                     if stop_after is not None and len(rows) >= stop_after:
                         break
                 return rows, left_columns + right_columns
+            right_extra = self._join_index_filter(
+                item, left_rows, left_columns, ctes, where
+            )
             right_rows, right_columns = self._relation_rows(
                 item.right,
                 ctes,
@@ -5922,6 +5929,7 @@ class Engine:
                 include_vectors=False,
                 outer_row=outer_row,
                 needed=needed,
+                extra_filter=right_extra,
             )
             if item.using:
                 names = {name.lower() for name in item.using}
@@ -6315,6 +6323,82 @@ class Engine:
             else:
                 merged[key] = value
         return merged
+
+    def _join_payload_filter(self, table, key, values):
+        field = _bare_name(key).lower()
+        column = next(
+            (item for item in table.columns if item.name.lower() == field),
+            None,
+        )
+        if column is None:
+            return None
+        if field in {name.lower() for name in table.primary_key()}:
+            return None
+        if field == "rowid":
+            return None
+        if table.vector is not None and field == table.vector.lower():
+            return None
+        if not values:
+            return None
+        if any(isinstance(value, bool) for value in values):
+            return None
+        if column.data_type == "text":
+            if not all(isinstance(value, str) for value in values):
+                return None
+            if not self.adapter.supports_text_pushdown():
+                return None
+        elif column.data_type in ("bigint", "double precision"):
+            if not all(isinstance(value, (int, float)) for value in values):
+                return None
+        else:
+            return None
+        return {column.name: {"$in": values}}
+
+    def _join_index_filter(self, join, left_rows, left_columns, ctes, where):
+        if join.kind not in ("inner", "left"):
+            return None
+        left = join.left
+        right = join.right
+        if not isinstance(left, TableRef) or not isinstance(right, TableRef):
+            return None
+        if not left_rows or len(left_rows) > MAX_JOIN_INDEX_ROWS:
+            return None
+        left_alias = left.alias or _bare_name(left.name)
+        right_alias = right.alias or _bare_name(right.name)
+        if where is None:
+            return None
+        if not self._pushdown_for_alias(where, left_alias):
+            return None
+        if self._pushdown_for_alias(where, right_alias):
+            return None
+        if right.name.lower() in ctes:
+            return None
+        if self._is_virtual(right.name) or self.catalog.has_view(right.name):
+            return None
+        table = self._table(right.name)
+        right_columns = self._table_sources(table, right_alias)
+        keys = self._equi_join_keys(join, left_columns, right_columns)
+        if keys is None:
+            return None
+        left_key, right_key = keys
+        values = []
+        seen = set()
+        for row in left_rows:
+            value = self._side_value(row, left_key)
+            if value is None:
+                continue
+            if not isinstance(value, (str, int, float, bool)):
+                return None
+            if isinstance(value, float) and not math.isfinite(value):
+                return None
+            token = self._value_key(value)
+            if token in seen:
+                continue
+            if len(values) >= MAX_JOIN_INDEX_VALUES:
+                return None
+            seen.add(token)
+            values.append(value)
+        return self._join_payload_filter(table, right_key, values)
 
     def _join_rows(
         self,
@@ -7006,10 +7090,16 @@ class Engine:
         value_key = self._value_key
         truth = self._truth
 
-        def entries(table, conjuncts):
+        def entries(table, conjuncts, extra_filter=None):
             source = table.db or self.db
             table_prefix = table.prefix
             pushdown = self._payload_filter(table, conjuncts, params)
+            if extra_filter is not None:
+                pushdown = (
+                    extra_filter
+                    if pushdown is None
+                    else {"$and": [pushdown, extra_filter]}
+                )
             if pushdown is not None and type(source) is MyceliumDB:
                 after = None
                 while True:
@@ -7052,8 +7142,60 @@ class Engine:
                 for _, predicate in filters
             )
 
+        prefilter_left = bool(left_conjuncts and not right_conjuncts)
+        if prefilter_left:
+            left_source = left_table.db or self.db
+            left_pushdown = self._payload_filter(
+                left_table, left_conjuncts, params
+            )
+            if left_pushdown is not None and type(left_source) is MyceliumDB:
+                candidates = left_source.store.payload_candidates(left_pushdown)
+                if candidates is None or len(candidates) > MAX_JOIN_INDEX_ROWS:
+                    prefilter_left = False
+            elif len(left_source) > MAX_JOIN_INDEX_ROWS:
+                prefilter_left = False
+        left_keys = None
+        right_extra = None
+        if prefilter_left:
+            left_keys = []
+            values = []
+            seen = set()
+            for key, payload in entries(left_table, left_conjuncts):
+                if not passes(key, payload, left_readers, left_filters):
+                    continue
+                value = left_reader(key, payload)
+                if value is missing:
+                    return None
+                if value is None:
+                    continue
+                left_keys.append(value_key(value))
+                if len(left_keys) > MAX_JOIN_INDEX_ROWS:
+                    left_keys = None
+                    break
+                if not isinstance(value, (str, int, float, bool)) or (
+                    isinstance(value, float) and not math.isfinite(value)
+                ):
+                    values = None
+                elif values is not None:
+                    token = value_key(value)
+                    if token not in seen:
+                        if len(values) >= MAX_JOIN_INDEX_VALUES:
+                            values = None
+                        else:
+                            seen.add(token)
+                            values.append(value)
+            if left_keys is not None:
+                if not left_keys:
+                    return 0
+                if values is not None:
+                    right_extra = self._join_payload_filter(
+                        right_table, right_key, values
+                    )
+
         right_counts: dict[object, int] = {}
-        for key, payload in entries(right_table, right_conjuncts):
+        for key, payload in entries(
+            right_table, right_conjuncts, right_extra
+        ):
             if not passes(key, payload, right_readers, right_filters):
                 continue
             value = right_reader(key, payload)
@@ -7063,6 +7205,8 @@ class Engine:
                 continue
             item_key = value_key(value)
             right_counts[item_key] = right_counts.get(item_key, 0) + 1
+        if left_keys is not None:
+            return sum(right_counts.get(item, 0) for item in left_keys)
         count = 0
         for key, payload in entries(left_table, left_conjuncts):
             if not passes(key, payload, left_readers, left_filters):
@@ -8155,6 +8299,7 @@ class Engine:
         conjuncts=None,
         params=None,
         needed: set[str] | None = None,
+        extra_filter: dict | None = None,
     ) -> list[dict]:
         source = db or table.db or self.db
         build = self._row_builder(table, alias, needed=needed)
@@ -8222,6 +8367,12 @@ class Engine:
             )
 
         pushdown = self._payload_filter(table, conjuncts, params)
+        if extra_filter is not None:
+            pushdown = (
+                extra_filter
+                if pushdown is None
+                else {"$and": [pushdown, extra_filter]}
+            )
 
         if pushdown is not None and type(source) is MyceliumDB:
             rows = []

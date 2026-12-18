@@ -27,6 +27,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Join-key payload-index pruning (T247 - SQL).** A filtered inner or left join side
+  now feeds its distinct join values to the other side as an `$in` candidate
+  filter before materializing it, while the exact join still runs. On 50k rows
+  at d8, a left-filtered join falls from 67.92 ms to 7.96 ms and its count from
+  29.01 ms to 5.70 ms; right-filtered controls stay unchanged. Primary-key and
+  vector keys, CTEs, views, right/full joins, broad value sets, and MySQL text
+  collations fall back. Report: `labs/reports/T247_SQL_JOIN_KEY_INDEX.md`.
+
 - **Join-side payload-index pushdown (T246).** SQL joins now translate the
   predicates they can push down through the payload index and read candidates
   with `db.scan(where=...)`, while the exact SQL predicate still guards every

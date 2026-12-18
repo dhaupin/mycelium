@@ -1,0 +1,57 @@
+{
+  "after": {
+    "join_filter": {
+      "best_ms": 46.25,
+      "median_ms": 47.37,
+      "name": "join_filter",
+      "rows": 100,
+      "sql": "SELECT a.id, b.id FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE b.n = 123 LIMIT 100"
+    },
+    "join_left_filter": {
+      "best_ms": 7.96,
+      "median_ms": 8.04,
+      "name": "join_left_filter",
+      "rows": 100,
+      "sql": "SELECT a.id, b.id FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n = 123 LIMIT 100"
+    },
+    "join_left_filter_count": {
+      "best_ms": 5.7,
+      "median_ms": 5.74,
+      "name": "join_left_filter_count",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n = 123"
+    }
+  },
+  "before": {
+    "join_filter": {
+      "best_ms": 45.02,
+      "median_ms": 46.18,
+      "name": "join_filter",
+      "rows": 100,
+      "sql": "SELECT a.id, b.id FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE b.n = 123 LIMIT 100"
+    },
+    "join_left_filter": {
+      "best_ms": 67.92,
+      "median_ms": 70.14,
+      "name": "join_left_filter",
+      "rows": 100,
+      "sql": "SELECT a.id, b.id FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n = 123 LIMIT 100"
+    },
+    "join_left_filter_count": {
+      "best_ms": 29.01,
+      "median_ms": 30.33,
+      "name": "join_left_filter_count",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n = 123"
+    }
+  },
+  "dim": 8,
+  "format": "mycelium-sql-join-probe@1",
+  "repeats": 5,
+  "rows": 50000,
+  "speedup": {
+    "join_filter": 0.97,
+    "join_left_filter": 8.53,
+    "join_left_filter_count": 5.09
+  }
+}
