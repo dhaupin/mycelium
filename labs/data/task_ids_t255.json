@@ -1,0 +1,21 @@
+{
+  "task_key": "T255-OPS-W4ERA",
+  "base_key": "T255-OPS",
+  "nonce": {
+    "alphabet": "0123456789ABCDEFGHJKMNPQRSTVWXYZ",
+    "generator": "secrets.choice",
+    "length": 5,
+    "space": 33554432
+  },
+  "legacy_without_nonce_through": 254,
+  "nonce_required_from": 255,
+  "checks": {
+    "duplicate_base_key": "error",
+    "duplicate_full_key": "error",
+    "legacy_key_without_nonce": "allowed",
+    "new_key_without_nonce": "error"
+  },
+  "portable_spec": "docs/TASK_IDS.md",
+  "test_file": "tests/test_task_ids.py",
+  "next_sql": "python scripts/task_ids.py next --lane SQL"
+}

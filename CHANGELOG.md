@@ -37,6 +37,16 @@ and the project uses [Semantic Versioning](https://semver.org/).
   T251), and `T253-PERF`. Report:
   `labs/reports/T254_OPS_TASK_ID_PROTOCOL.md`; receipt:
   `labs/data/task_ids_t254.json`.
+- **Five-character task key nonces (T255-OPS).** New task keys are
+  `T###-LANE-<nonce>`, with a five-character Crockford Base32 nonce generated
+  by `scripts/task_ids.py next`. Legacy T1-T254 keys without a nonce remain
+  valid. `check` rejects duplicate full keys, duplicate base keys, and new keys
+  without a nonce, and the checker now accepts `--root`, `--tasks`,
+  `--artifact-dir`, `--lane-required-from`, and `--nonce-required-from` for
+  other repositories.
+  The portable protocol is `docs/TASK_IDS.md`. Report:
+  `labs/reports/T255_OPS_TASK_ID_NONCE.md`; receipt:
+  `labs/data/task_ids_t255.json`.
 
 - **Exact payload candidates for filtered search (T253-PERF).**
   `PayloadIndex.exact_candidate_keys()` returns the exact matching key set for

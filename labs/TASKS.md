@@ -1,15 +1,16 @@
 # TASKS
 
 Last updated: 2026-12-18
-Task keys use `T<id>-<LANE>`; the lane suffix is part of the key. New keys are
+New task keys use `T<id>-<LANE>-<nonce>`; the lane and five-character nonce are
+part of the key. Legacy T1-T254 keys without a nonce stay valid. New keys are
 allocated by the main thread with `python scripts/task_ids.py next --lane <LANE>`
 and checked with `python scripts/task_ids.py check`. Do not choose your own ID.
 Next key: run the allocator; do not write a future key into this file.
 Session 2026-12-18: PR #147 merged at `c4b1453`; `main` and `staging` are
 aligned after the later SQL commits.
 Vant `axolotl` `8da71552` is installed at `/workspace/project/vant` with the
-Hypha brain restored 22/22 and re-anchored. Full Python suite: 1727 passed, 1
-skipped; docs check 270 files; release check 0.3.1.
+Hypha brain restored 22/22 and re-anchored. Full Python suite: 1732 passed, 1
+skipped; docs check 271 files; release check 0.3.1.
 
 Engine focus: T248-REL adds the durability failure matrix; T247-SITE adds the
 local site/operations pre-pilot. T251-PERF adds batched vector-shard search and
@@ -654,6 +655,7 @@ the engine gates; S1+ need the current release work to settle.
 | T252-PERF | Bulk delete with a loaded payload index | done | `PayloadIndex.remove_many()` and `MyceliumKV._delete_keys()` compact a large delete batch in one pass when it covers at least 1/32 of the store. 50k x 16D loaded index: scattered-half `delete_many` 3.8-4.8x, 10% delete 2.7-3.4x, `delete_where` 2.3-3.1x faster; WAL, order, and reopen semantics unchanged. `mycelium/payload_index.py`, `mycelium/store/kv.py`, `tests/test_payload_index.py`, `experiments/bulk_delete_bench.py`, `labs/data/bulk_delete_t252.json`, `labs/reports/T252_BULK_DELETE_PAYLOAD_INDEX.md` |
 | T253-PERF | Exact payload candidates skip redundant checks | done | `PayloadIndex.exact_candidate_keys()` returns the exact matching key set for scalar literals, `$eq`, `$ne`, `$in`, `$nin`, `$exists`, ordered scalar comparisons, and exact `$and`/`$or` trees. `MyceliumDB._matching_keys()` and `count()` use it directly; conservative plans still apply the full predicate. 50k x 64D, 16 queries: single filtered search 1.6-3.0x and batch 1.6-3.0x faster with identical digests. Tests `tests/test_payload_index.py`, `tests/test_filtered_search_prefilter.py`; receipt `labs/data/filtered_search_t253.json`; report `labs/reports/T253_FILTERED_SEARCH_EXACT_CANDIDATES.md` |
 | T254-OPS | Task key allocator and collision check | done | Canonical task keys are `T###-LANE`. `scripts/task_ids.py next --lane LANE` scans `labs/TASKS.md`, reports, receipts, and open PR titles/bodies/files; `check` rejects duplicate keys, missing lanes from T249 onward, and artifacts without a TASKS mention. The main thread allocates IDs; subagents receive one in the launch prompt. Tests `tests/test_task_ids.py`; report `labs/reports/T254_OPS_TASK_ID_PROTOCOL.md`; receipt `labs/data/task_ids_t254.json` |
+| T255-OPS-W4ERA | Five-character task-key nonces | done | New keys are `T###-LANE-<nonce>` with a 5-character Crockford Base32 nonce. Legacy T1-T254 keys without a nonce stay valid. The allocator generates the nonce, `check` rejects duplicate full keys and duplicate bases, and the portable protocol is in `docs/TASK_IDS.md`. Report `labs/reports/T255_OPS_TASK_ID_NONCE.md`; receipt `labs/data/task_ids_t255.json`; tests `tests/test_task_ids.py`. |
 | T248 | Durability failure matrix | done | 23 scenarios, 0 failed; snapshot/backup `ENOSPC` at `fsync`, read-only media, shard manifest commit failure, reader/writer lock order, and failed-backup restore; `experiments/reliability.py`, `labs/data/t248_reliability.json`, `labs/reports/T248_DURABILITY.md` |
 | S7a | Site runbook and pilot plan | done | `docs/SITE.md`: host profiles, install/init/serve/backup runbook, offline/restart/replica/backup pilot checks, and `mycelium-site-pilot@1` receipt shape; no durable-host run yet |
 | T247-SITE | Local site/operations pre-pilot | done | `experiments/site_pilot.py` + `tests/test_site_pilot.py`; 100k x 128D flat, 255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 10 s socket-blocked interval, read-only HTTP replica, 18.72 MB backup restored 100,219 records; receipt `labs/data/site_pilot_pre_t247.json`; report `labs/reports/T247_SITE_PREPILOT.md`; durable-host S7 remains open |
@@ -4966,3 +4968,17 @@ Issue #119 (T42/T52) remains open; do not invent voters.
   `tests/test_task_ids.py`; report:
   `labs/reports/T254_OPS_TASK_ID_PROTOCOL.md`; receipt:
   `labs/data/task_ids_t254.json`.
+
+## 2026-12-18 - T255-OPS-W4ERA: five-character task nonces
+
+- New keys are `T###-LANE-<nonce>` with a five-character Crockford Base32
+  nonce (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`). Legacy T1-T254 keys without a
+  nonce remain valid.
+- `scripts/task_ids.py next` now generates the nonce; `check` rejects duplicate
+  full keys, duplicate base keys, and new keys without a nonce. `--root`,
+  `--artifact-dir`, `--lane-required-from`, and `--nonce-required-from` make the
+  checker portable.
+- Portable protocol: `docs/TASK_IDS.md`. Tests: `tests/test_task_ids.py`;
+  report: `labs/reports/T255_OPS_TASK_ID_NONCE.md`; receipt:
+  `labs/data/task_ids_t255.json`.
+- Next SQL key: run the allocator after this task closes.

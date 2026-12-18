@@ -31,6 +31,7 @@ Read first:
 - [docs/FORMAT_PLAN.md](./docs/FORMAT_PLAN.md) - `MYCS4` section-directory plan
 - [docs/HOSTS.md](./docs/HOSTS.md) - canonical host, direct Pages origin, shard fallback
 - [docs/SUBAGENTS.md](./docs/SUBAGENTS.md) - parallel lane scout, break hunter, and Vant bridge agents
+- [docs/TASK_IDS.md](./docs/TASK_IDS.md) - portable task-key grammar, nonce, allocation, migration
 - [docs/NATIVE.md](./docs/NATIVE.md) - optional PyO3 codec and `MYCELIUM_NATIVE` modes
 - [docs/EXTENSIONS.md](./docs/EXTENSIONS.md) - adapter, connector, and `/srv` contracts, schemas, and gates
 
@@ -103,8 +104,8 @@ Every subagent prompt must be self-contained and include:
    commit and report the exact push/PR command.`
 6. One bounded hypothesis and one reproducible result.
 7. Local temp data only; no network beyond git/GitHub; no secrets.
-8. `Task ID: T###-LANE`, allocated by the main thread. Do not choose your own
-   ID. The PR title starts with the key.
+8. `Task ID: T###-LANE-<nonce>`, allocated by the main thread. Do not choose
+   your own ID. The PR title starts with the full key.
 
 The Cloud API form is:
 
@@ -130,8 +131,9 @@ Never print or commit `OPENHANDS_API_KEY` or `GITHUB_TOKEN`.
 
 ### Task IDs
 
-A task key is `T<number>-<LANE>`; the lane suffix is part of the key, not a
-label. Allocate before branching:
+A new task key is `T<number>-<LANE>-<nonce>`. The lane suffix is part of the
+key; the nonce is five Crockford Base32 characters. Legacy T1-T254 keys
+without a nonce stay valid. Allocate before branching:
 
 ```bash
 python scripts/task_ids.py next --lane SQL
@@ -140,12 +142,14 @@ python scripts/task_ids.py check
 
 `next` scans `labs/TASKS.md`, reports, receipts, and open PR titles, bodies, and
 changed files. It fails closed if GitHub auth is unavailable; `--offline` is the
-explicit local-only escape hatch. `check` runs in CI.
+explicit local-only escape hatch. `check` runs in CI and rejects duplicate full
+keys, duplicate base keys, and new keys without a nonce.
 
-The main thread allocates every key and puts it in the subagent prompt. A
-subagent must not choose its own ID. Add the reservation row to
-`labs/TASKS.md` before implementation, and start the PR title with the key.
-Unmerged work renumbers; merged IDs are frozen and get an alias note.
+The main thread allocates every key and puts the full key in the subagent
+prompt. A subagent must not choose its own ID. Add the reservation row to
+`labs/TASKS.md` before implementation, and start the PR title with the full key.
+Unmerged work renumbers; merged IDs are frozen and get an alias note. The
+portable protocol is in `docs/TASK_IDS.md`.
 
 ### Review and merge
 
@@ -339,8 +343,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     `labs/PRD_TEMPLATE.md` for new PRDs.
 12. **Task keys are allocated, not guessed.** The main thread runs
     `python scripts/task_ids.py next --lane <LANE>` before branching and gives
-    the `T###-LANE` key to every subagent. Do not reuse a number from staging
-    without checking open PRs. `python scripts/task_ids.py check` must pass.
+    the full `T###-LANE-<nonce>` key to every subagent. Do not reuse a base
+    key from staging without checking open PRs. `python scripts/task_ids.py
+    check` must pass.
 
 ## Current notes (2026-12-18)
 
@@ -349,7 +354,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   The durability matrix is 23 scenarios, 0 failed. The local site pre-pilot is
   255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 211
   operations ran with WAN sockets blocked, and an 18.72 MB backup restored
-  100,219 records. Full Python suite: 1727 passed, 1 skipped. Docs check: 270
+  100,219 records. Full Python suite: 1732 passed, 1 skipped. Docs check: 271
   files, 0 missing. Release check: 0.3.1.
 - Workspace restore: Vant `axolotl` `8da71552` is installed at
   `/workspace/project/vant` (0.8.6), with `/usr/local/bin/vant` linked to its
@@ -379,8 +384,17 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - T254-OPS: task keys are now `T###-LANE`, allocated by the main thread with
   `scripts/task_ids.py next --lane LANE`; CI runs `task_ids.py check`. The
   draft collisions were cleaned up as `T251-PERF` (from T249), `T250-PERF`,
-  `T252-PERF` (from T251), and `T253-PERF`. Next key: `T255-<LANE>`.
+  `T252-PERF` (from T251), and `T253-PERF`.
   Report: `labs/reports/T254_OPS_TASK_ID_PROTOCOL.md`.
+- T255-OPS-W4ERA: new task keys are `T###-LANE-<nonce>` with a five-character
+  Crockford Base32 nonce. Legacy T1-T254 keys without a nonce stay valid.
+  `next` generates the nonce; `check` rejects duplicate full keys, duplicate
+  base keys, and new keys without a nonce. The checker accepts `--root`,
+  `--tasks`, `--artifact-dir`, `--lane-required-from`, and
+  `--nonce-required-from` for other repositories. Portable protocol:
+  `docs/TASK_IDS.md`. Next key: run the
+  allocator. Report: `labs/reports/T255_OPS_TASK_ID_NONCE.md`; receipt:
+  `labs/data/task_ids_t255.json`.
 - CI note: `scale-gate` first failed on the search-perf candidate choosing a
   different plan (`nprobe=1`, 150 candidates) than the fixed baseline. A rerun
   was green; the search-perf gate remains sensitive to host timing.
