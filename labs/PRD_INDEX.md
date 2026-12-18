@@ -1,7 +1,7 @@
 # PRD index
 
 **Status:** active
-**Updated:** 2026-12-17
+**Updated:** 2026-12-18
 **Purpose:** entry point for agents and humans. Pick one PRD, respect its gates,
 and leave the repo with evidence.
 
@@ -28,7 +28,7 @@ goes into `DECISIONS.md`.
 | 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar and wire; SQLite/D1; PostgREST-style HTTP stage 2 | active; C0-C9, T230-T233, T237-T239, and T241 SQL passes done; T231 tunes the shared executor; C6 PostgREST-style read slice shipped; MySQL grammar, wire, prepared statements, metadata surface, and SQLite SQ0-SQ22 shipped | engine contract | no active SQL compatibility gate; conformance receipt `labs/data/sql_conformance.json` |
 | 2b | [PRD_CONNECTORS.md](PRD_CONNECTORS.md) | engine-level adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges | AC1-AC13 implemented; SQL adapter behavior extraction done | PRD_COMPATIBILITY + PRD_SQLITE | no active connector gate; keep schemas and the matrix receipt green |
 | 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | active; packaging, local/server, shards with parallel fanout, and remote reads shipped | engine Phase 3 | R6 writable serverless research or R7 site/operations pilot |
-| 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured, including true SIFT 10M, bounded parallel fanout (T233-T236), and bounded product search (T240) | S0-S6 | 24 h soak on a durable host; S7 pilot |
+| 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured, including true SIFT 10M, bounded parallel fanout (T233-T236), bounded product search (T240), and the T228 24-hour soak | S0-S6 | S7 site/operations pilot |
 | 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active; lane visibility, MYCS4 range reads, query budgets, branches, community dogfood, and browser arena shipped; remaining candidates open | engine Phase 2/3 | next feature review |
 | 5 | [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md) | managed single-writer serverless writes | proposed; decisions needed | runtimes + engine | S0 decisions |
 | 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, active pipeline lane | active; SQ0-SQ22 done; 56/56 corpus passes; D1 HTTP and in-process connectors live; functional PRAGMA/FK semantics and composite keys; 0 planned / 21 implemented / 5 non-goals | shared SQL core | no active SQLite gate; contract in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) |
@@ -49,15 +49,15 @@ T224 opened T42/T52 roster collection at issue #119, and T225 recorded a
 single-maintainer decision to keep 6+5. T226 adds the optional graph lane,
 batch search, and larger IVF lists. T229 measures graph efficiency profiles on
 true SIFT 10M (M8, M12, and M16). T227 adds the chained GitHub-hosted 24-hour
-soak workflow, and T228 is the in-progress 24-hour soak gate run (`49800274737`).
+soak workflow, and T228 completed the 24-hour soak gate run (`49800274737`).
 T233 - Routing rejects 32-shard vector routing on true SIFT 1M and adds
 `index_nprobe`; T234 measures bounded parallel shard fanout; T235 ships
 `search_workers` and read-only `load_vectors=False`; T236 measures the product
 `ShardedDB` path; T240 adds bounded `ShardedSearch`. T237-T239 add the SQL
 compatibility rounds, PostgreSQL table functions and LATERAL joins, and MySQL
 `JSON_TABLE`; T241 adds dialect string aggregates. No SQL compatibility gate
-is open; the next product gate is the completed 24-hour soak receipt and the S7
-site/operations pilot.
+is open; T228 completed the 24-hour soak gate (`49800274737`), and the next
+product gate is the S7 site/operations pilot.
 
 **The current release is tagged (T163).** The tag is pushed at `a92c88e`;
 release run `49229716769` is green; npm, PyPI, native PyPI (four wheels), and
@@ -66,8 +66,9 @@ confirmations, T166 closes 1M service tuning, T210 closes the D1/HTTP
 multi-table foreign-key gap, and T211 records a true SIFT 10M probe. The
 bootstrap upload stays untagged.
 
-The next product gate is the durable-host 24-hour soak; run `49800274737` is in
-progress. S3's true SIFT 10M probe and bounded fanout are measured
+The S5 24-hour soak gate is complete (T228, run `49800274737`; receipt
+`labs/data/t228_soak_24h.json`). The next product gate is the S7 site/operations
+pilot. S3's true SIFT 10M probe and bounded fanout are measured
 (T211/T213/T216/T226/T229/T234/T236); only a durable-host repeat is open. The
 S7 site runbook and pilot plan are in `docs/SITE.md`; the pilot still needs a
 durable host. T42/T52 recorded a
@@ -139,8 +140,8 @@ and planner.
 The scale contract is in [PRD_SCALE.md](PRD_SCALE.md). S0-S6 are measured, with S4
 complete, including FAISS, pgvector, and Qdrant baselines, 1M/10M receipts, and
 a true SIFT 10M probe (T211/T213/T216/T226/T229), bounded product fanout
-(T234-T236), and bounded product search (T240). The 24-hour soak is running
-(`49800274737`); S7 still needs a
+(T234-T236), bounded product search (T240), and the completed T228 24-hour soak
+(`49800274737`). S7 still needs a
 durable host and a real pilot. Do not turn a
 named-corpus receipt into a universal million-scale, competitor-parity, or
 safety-certification claim.
@@ -158,7 +159,7 @@ upload or a substitute for S1/S2.
 | Serverless writes | proposed; decisions needed | durable commit, idempotency, lease fencing, crash tests | do not ship writable serverless |
 | SQLite lane | active; SQ0-SQ22 done | documented subset passes corpus; D1 HTTP and in-process connectors; atomic batches; views, triggers, ATTACH, functional PRAGMA policy, foreign keys, multi-table storage, table/column rename, and recursive trigger control; no file-format claim | ship dialect only, or defer |
 | Packaging | passed; Rust is optional | install works without a Rust/C compiler | fix packages before release |
-| Scale claim | 1M/10M receipts exist, including true SIFT 10M; 24 h soak running and S7 pilot open | S1 report + baseline table + reliability gates | do not publish a universal million-scale or competitor claim |
+| Scale claim | 1M/10M receipts exist, including true SIFT 10M; 24 h soak complete (T228) and S7 pilot open | S1 report + baseline table + reliability gates | do not publish a universal million-scale or competitor claim |
 | Community layer | C1 done; T42/T52 maintainer decision recorded, no community vote | C1 stores the record set in MyceliumDB (roster and ballots are empty) and exports a read-only snapshot; issue #119 is the future roster path | do not launch on a second database, ad hoc KV, aliases, or same-owner accounts |
 | Browser field reports | B1 shipped | B1 is opt-in, aggregate-only, labeled `field`, and has no raw vectors, keys, IDs, IPs, or full UA | do not auto-upload or use field data as a scale claim |
 

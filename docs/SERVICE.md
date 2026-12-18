@@ -190,4 +190,5 @@ queueing without bound.
   socket-read timeouts, not server-side query cancellation.
 - The cap protects in-flight work, not every socket or thread.
 - S4 is complete: the local 100k and 1M slices record recall, p99, QPS, and
-  error behavior. The 24-hour soak gate remains open as T228.
+  error behavior. T228 completed the 24-hour soak gate (run `49800274737`, 0
+  errors, `verify_ok` true; `labs/reports/T228_SOAK_24H.md`).

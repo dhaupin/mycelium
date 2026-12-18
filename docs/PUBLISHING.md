@@ -353,8 +353,8 @@ python -m venv /tmp/native-clean
   Keep that entry in the `files` allowlist in `package.json`;
   `coreforge verify-release` compares the served and packed sets and fails if a
   file drops or appears as extra.
-- The current release is tagged and verified; the next product gate is the
-  durable-host 24-hour soak. Do not tag the next version until
+- The current release is tagged and verified. T228 completed the durable-host
+  24-hour soak (run `49800274737`, 0 errors). Do not tag the next version until
   `python scripts/check_published.py` is green.
 - A `mode: dry-run` dispatch builds and checks all four lanes without
   publishing: npm package gate and pack, PyPI build and `twine check`, four-OS

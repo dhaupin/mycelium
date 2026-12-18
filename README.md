@@ -234,8 +234,9 @@ viewers are still public.
   56/56. T234-T236 add bounded parallel shard fanout and read-only index-only
   graph handles; T240 adds bounded product `ShardedSearch`; the 32-shard vector
   routing probe is a measured negative for the next 10M build. Research fork
-  T10 remains open; T11 closed as a negative result. T228 (the 24-hour soak gate
-  run) is in progress.
+  T10 remains open; T11 closed as a negative result. T228 completed the 24-hour
+  soak gate run (`49800274737`, 86,400.048 s, 4,182,770 cycles, 403,635,305
+  operations, 0 errors).
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. The
   coreforge 1.8.1 source builds 27 routes; the live site is
@@ -256,7 +257,8 @@ viewers are still public.
   [release ledger](https://mycelium.creadev.org/releases) is generated from
   `CHANGELOG.md` and the registry APIs, so it does not repeat versions by hand;
   its `registry_checked_at` stamp moves only when registry facts change. Next:
-  finish the S5 24-hour soak gate run (`49800274737`). T42/T52 is decided
+  the S7 site/operations pilot. T228 completed the S5 24-hour soak gate run
+  (`49800274737`). T42/T52 is decided
   by the maintainer to keep 6+5; issue #119 remains the future four-seat path.
   Research fork T10 continues in parallel.
 

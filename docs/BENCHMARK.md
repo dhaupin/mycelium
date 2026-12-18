@@ -118,8 +118,9 @@ Mycelium reports the first-query `warmup_ms` separately, and an explicit
 warm-index pass as `index_warm_s`. The service rows run in local Docker
 containers; service latency includes localhost TCP/HTTP overhead. S5 adds a bounded reliability slice in
 `labs/reports/S5_RELIABILITY.md`; it is fault injection, fuzz, and a 60 s soak,
-not the 24 h gate. The 24-hour gate is tracked by T228 (`49800274737`). B1
-field reports are separate and never a scale claim.
+not the 24 h gate. T228 completed the 24-hour gate (run `49800274737`,
+`complete=true`, 0 errors); receipt `labs/data/t228_soak_24h.json`. B1 field
+reports are separate and never a scale claim.
 
 ## Official ops profiles
 

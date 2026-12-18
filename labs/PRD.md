@@ -327,8 +327,8 @@ four-seat vote. See ADR-53 and ADR-63 in [DECISIONS.md](DECISIONS.md).
 - M8 (design): runtime family extended to site/operations; scale, benchmark,
   reliability, and query-service contracts drafted in
   [PRD_SCALE.md](PRD_SCALE.md) and [PRD_RUNTIMES.md](PRD_RUNTIMES.md). No full
-  site/operations build commitment until the 24-hour soak and S7 pilot produce
-  evidence.
+  site/operations build commitment until the S7 pilot produces evidence; the
+  24-hour soak gate is complete (T228).
 
 ## Release process
 

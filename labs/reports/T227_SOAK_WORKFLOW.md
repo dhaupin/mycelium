@@ -61,7 +61,9 @@ The 16-D soak peaked at 61.3 MB RSS in the smoke run. The workflow default is
 now a 512 MB abort threshold; the earlier 12 GB value was a loose guard, not a
 memory reservation. The 16-24 GB host note belongs to the 10M SIFT gate.
 
-T228 dispatched the real 24-hour gate run (`49800274737`) on 2026-12-16; it is
-in progress. The five segments cover 27.5 active hours, so the fifth segment
-normally stops at the 24-hour target. A segment can be resumed after a reboot
-by dispatching the same workflow and keeping the artifact chain.
+T228 ran the real 24-hour gate (`49800274737`) and completed on 2026-12-17 with
+`complete=true`, 86,400.048 s cumulative, 4,182,770 cycles, 403,635,305
+operations, 0 errors, and `verify_ok` true. See `labs/reports/T228_SOAK_24H.md`.
+The five segments cover 27.5 active hours, so the fifth segment normally stops
+at the 24-hour target. A segment can be resumed after a reboot by dispatching
+the same workflow and keeping the artifact chain.
