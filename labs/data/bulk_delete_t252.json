@@ -16,25 +16,25 @@
       "case": "delete_many_half_scattered",
       "mode": "delete_many",
       "where": null,
-      "delete_ms": 165.8761,
+      "delete_ms": 200.5998,
       "deleted": 25000,
       "remaining": 25000,
       "payload_index_keys": 25000,
       "remaining_digest": "720591a14c00b926d7a933f9b5e1a9cdd9b77dc5768678935eef7f819458951d",
-      "count_g2": 0,
-      "search_g2_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "count_all": 25000,
+      "search_digest": "e339e7cf5023b8f066a3d9181ea36c2d77e243cd3c1fa0c820c98b3dfcb11d89"
     },
     {
       "case": "delete_many_10pct_scattered",
       "mode": "delete_many",
       "where": null,
-      "delete_ms": 75.1573,
+      "delete_ms": 91.9744,
       "deleted": 5000,
       "remaining": 45000,
       "payload_index_keys": 45000,
       "remaining_digest": "769ee2171af4e6586e4773cca5b7ca1c7370b1114000b34c383ae35c9685abc3",
-      "count_g2": 5000,
-      "search_g2_digest": "5486af1ba3bc28bb2f776b6a898d6ce0fdb703d3c51e5ee8d21bcf665e26781d"
+      "count_all": 45000,
+      "search_digest": "af0c12c91d29b59263f04d288f9358450b225f4dd86b54511c4cab6fe19ee538"
     },
     {
       "case": "delete_where_equality",
@@ -42,13 +42,13 @@
       "where": {
         "g": 1
       },
-      "delete_ms": 91.1463,
+      "delete_ms": 93.4301,
       "deleted": 5000,
       "remaining": 45000,
       "payload_index_keys": 45000,
       "remaining_digest": "d95e63b9d756876c6fa30d973b1defeb976d862f3988bf78f6d9cbc60752cd84",
-      "count_g2": 5000,
-      "search_g2_digest": "5486af1ba3bc28bb2f776b6a898d6ce0fdb703d3c51e5ee8d21bcf665e26781d"
+      "count_all": 45000,
+      "search_digest": "949e00fcca443d3a81c7253e730cc06ba9d24d79fe238718680454eaf8fe4d4e"
     },
     {
       "case": "delete_where_range_tail",
@@ -58,13 +58,13 @@
           "$gte": 40000
         }
       },
-      "delete_ms": 114.5304,
+      "delete_ms": 116.588,
       "deleted": 10000,
       "remaining": 40000,
       "payload_index_keys": 40000,
       "remaining_digest": "7aa923ce2f47bf8cc54497240232f146f4538911ef428fac2b6f61da0025e9a1",
-      "count_g2": 4000,
-      "search_g2_digest": "ac24dd4797479e10eebd8d53c5033f7fe88b2f420886726d669ed05a0bbf05f5"
+      "count_all": 40000,
+      "search_digest": "d6fda787d2d33a52a18ebe27973cc0d84dede54bcda1b57155b152279c957276"
     }
   ]
 }

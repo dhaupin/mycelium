@@ -13,6 +13,11 @@ from mycelium.filters import compile_where
         {"$or": [{"bucket": 0}, {"label": "x1"}]},
         {"$and": [{"bucket": 1}, {"score": {"$gte": 100}}]},
         {"bucket": {"$ne": 1}},
+        {"bucket": {"$in": [0, 2]}},
+        {"bucket": {"$nin": [1]}},
+        {"score": {"$gte": 50, "$lt": 150}},
+        {"$and": [{"bucket": 1}, {"score": {"$exists": True}}]},
+        {"$or": [{"bucket": 0}, {"bucket": 2}]},
         {"$or": [{"bucket": 1}, {"score": {"$gt": True}}]},
     ],
 )

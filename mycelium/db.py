@@ -769,6 +769,9 @@ class MyceliumDB:
                 return len(self)
             candidate_keys = self.store.payload_candidates(where)
             if candidate_keys is not None:
+                exact = self.store.exact_payload_candidates(where)
+                if exact is not None:
+                    return len(exact)
                 return sum(
                     1
                     for key in candidate_keys
@@ -789,21 +792,31 @@ class MyceliumDB:
         if predicate is None:
             return hi - lo
         candidate_keys = self.store.payload_candidates(where)
+
+        def in_range(key):
+            if prefix is not None and not key.startswith(prefix):
+                return False
+            if start is not None and key < start:
+                return False
+            if end is not None and key >= end:
+                return False
+            if after is not None and key <= after:
+                return False
+            if before is not None and key >= before:
+                return False
+            return True
+
+        exact = (
+            self.store.exact_payload_candidates(where)
+            if candidate_keys is not None
+            else None
+        )
+        if exact is not None:
+            if len(exact) * 4 < hi - lo:
+                return sum(1 for key in exact if in_range(key))
+            return sum(1 for index in range(lo, hi) if ascending[index] in exact)
         if candidate_keys is not None:
             if len(candidate_keys) * 4 < hi - lo:
-                def in_range(key):
-                    if prefix is not None and not key.startswith(prefix):
-                        return False
-                    if start is not None and key < start:
-                        return False
-                    if end is not None and key >= end:
-                        return False
-                    if after is not None and key <= after:
-                        return False
-                    if before is not None and key >= before:
-                        return False
-                    return True
-
                 return sum(
                     1
                     for key in candidate_keys
@@ -912,6 +925,9 @@ class MyceliumDB:
                 for key, payload in self.store.iter_payloads()
                 if predicate(payload)
             ]
+        exact = self.store.exact_payload_candidates(where)
+        if exact is not None:
+            return list(exact)
         return [
             key
             for key in candidate_keys

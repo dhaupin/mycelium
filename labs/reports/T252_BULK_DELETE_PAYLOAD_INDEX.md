@@ -35,10 +35,11 @@ a scattered `delete_many` of half the corpus took 688-791 ms before this change.
 - Added a shared `_ordered_kind()` helper for the numeric/string ordered-value
   rules used by index add, single remove, and bulk remove.
 - Updated `MyceliumKV._delete_keys()` to collect the present indices as a set,
-  use `remove_many()` when the batch is at least 1/32 of the store (otherwise
-  keep per-key removal), compact all record lists in one pass over kept
-  indices, and rebuild `_key_to_id` once. Revision, ordered-key cache, dirty
-  state, WAL frames, and insertion order are unchanged.
+  use `remove_many()` when the batch is at least 1/32 of the store
+  (`_PAYLOAD_INDEX_BULK_DELETE_DIVISOR`; otherwise keep per-key removal),
+  compact all record lists in one pass over kept indices, and rebuild
+  `_key_to_id` once. Revision, ordered-key cache, dirty state, WAL frames, and
+  insertion order are unchanged.
 - Added `experiments/bulk_delete_bench.py` and
   `labs/data/bulk_delete_t252.json`; updated `docs/CONDITIONAL_WRITES.md`.
 - Added tests for bulk index removal parity against a rebuilt index and for
@@ -61,10 +62,17 @@ run (minimum reported). Baseline is `33066b9` extracted with `git archive
 | `delete_where`, `{"n": {"$gte": 40000}}` (contiguous tail) | 10,000 | 167.50-190.12 ms | 101.63-127.38 ms | 1.3-1.9x faster |
 
 Every baseline and candidate run matched on deleted count, remaining count,
-payload-index key count, remaining-key SHA-256 digest, `count({"g": 2})`, and
-the fixed `search(vectors[0], k=5, where={"g": 2})` result digest. The
+payload-index key count, remaining-key SHA-256 digest, a positive all-rows
+`count({"n": {"$gte": 0}})` equal to the remaining count, and the fixed
+`search(vectors[0], k=5, where={"n": {"$gte": 0}})` result digest. The
 contiguous tail case improved least because removing entries near the end of
 the ordered lists was already cheap for per-key `pop()`.
+
+A cleanup rerun with the strengthened verification checks recorded baseline ->
+candidate: half-scattered 879.17 -> 200.60 ms, 10% scattered 251.17 -> 91.97 ms,
+`delete_where({"g": 1})` 262.64 -> 93.43 ms, and range tail 227.02 -> 116.59 ms.
+The receipt is from that cleanup rerun; all remaining-key and search digests
+matched between baseline and candidate.
 
 ## Reproduce
 

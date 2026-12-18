@@ -59,8 +59,8 @@ predicates raise `ValueError` before ranking.
 
 `count(where=None, *, prefix=None, after=None, before=None, start=None,
 end=None)` returns the number of matching records. With a filter it uses the
-payload index when possible and applies the full predicate to the conservative
-candidate set.
+payload index when possible. Exact index plans return matches directly;
+conservative plans apply the full predicate to the candidate set.
 
 `prefix`, `after`, `before`, `start`, and `end` restrict the keyspace. `after`
 is exclusive lower, `before` is exclusive upper, `start` is inclusive lower,
@@ -128,9 +128,10 @@ python -m mycelium search demo.npz --vector '[0.1, 0.2, ...]' \
   --where '{"bucket": 2}' --explain --json
 ```
 
-For the Python `MyceliumDB` path, the conservative candidate set is filtered by
-the full predicate first, and only matching keys are ranked. This keeps the
-exact top-k when a conservative plan returns extra candidates and avoids
+For the Python `MyceliumDB` path, exact index plans return matching keys
+without rechecking every payload; conservative plans filter the candidate set
+with the full predicate first, and only matching keys are ranked. This keeps
+the exact top-k when a conservative plan returns extra candidates and avoids
 ranking candidates that cannot match. Both indexed and scan filters rank
 matching keys with exact vectors, so filtered search is exact even when the
 database's normal search index is approximate. Ordered candidates use
