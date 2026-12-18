@@ -10,8 +10,9 @@ Hypha brain restored 22/22 and re-anchored. Full Python suite: 1668 passed, 22
 skipped; docs check 266 files; release check 0.3.1.
 
 Engine focus: T248 - Reliability adds the durability failure matrix; T247 adds
-the local site/operations pre-pilot. T245 - Performance adds batched all-resident
-`ShardedDB` search; T242 added batched bounded product search.
+the local site/operations pre-pilot. T251 - Performance adds batched vector-shard
+search and faster routing; T245 adds batched all-resident `ShardedDB` search;
+T242 added batched bounded product search.
 Current SQL focus: T249 - SQL is done; a filtered right side now prunes the
 left side for inner and right joins, and the fast count uses the same prefilter.
 T247 - SQL added left-value join-key pruning. T246 pushes join-side predicates
@@ -644,6 +645,7 @@ the engine gates; S1+ need the current release work to settle.
 | S6 | Cost model and CI regression gates | done | `experiments/cost_model.py`, `experiments/scale_gate.py`, `docs/COST.md`, `scale-gate` workflow; report `labs/reports/S6_COST_MODEL.md` |
 | S5 | Fault injection, fuzz, 24h soak | done | 17 fault scenarios, 600 fuzz cases, and the 24-hour gate run `49800274737` pass: 86,400.048 s, 4,182,770 cycles, 403,635,305 operations, 0 errors, `verify_ok=true`; `labs/reports/S5_RELIABILITY.md`, `labs/reports/T228_SOAK_24H.md`, receipt `labs/data/t228_soak_24h.json` |
 | S5b | Resumable long soak | done | `--soak-dir`/`--resume`/`--segment-seconds`/`--retain-cycles`; unclean segments and WAL repairs recorded; `docs/SOAK.md`; crash/resume test passes |
+| T251 | Batched vector-shard search and faster routing | done | `VectorShardedDB.search_batch(..., batch_queries=True)` routes all queries once and calls each routed shard's `nearest_batch()` once; `route_batch()`, guarded k-means training, and chunked `partition_records()` remove per-row loops. 50k x 64D clustered, 8 shards, flat: 1.2-3.0x batch search speedup at exact recall; training 2.1-2.6x, `route_batch()` 7.5-10x, partitioning 4.8-5.3x; spec hashes unchanged. Receipt `labs/data/vector_shard_batch_t251.json`; report `labs/reports/T251_VECTOR_SHARD_BATCH.md`; tests `tests/test_vector_shard_batch.py` |
 | T248 | Durability failure matrix | done | 23 scenarios, 0 failed; snapshot/backup `ENOSPC` at `fsync`, read-only media, shard manifest commit failure, reader/writer lock order, and failed-backup restore; `experiments/reliability.py`, `labs/data/t248_reliability.json`, `labs/reports/T248_DURABILITY.md` |
 | S7a | Site runbook and pilot plan | done | `docs/SITE.md`: host profiles, install/init/serve/backup runbook, offline/restart/replica/backup pilot checks, and `mycelium-site-pilot@1` receipt shape; no durable-host run yet |
 | T247 | Local site/operations pre-pilot | done | `experiments/site_pilot.py` + `tests/test_site_pilot.py`; 100k x 128D flat, 255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 10 s socket-blocked interval, read-only HTTP replica, 18.72 MB backup restored 100,219 records; receipt `labs/data/site_pilot_pre_t247.json`; report `labs/reports/T247_SITE_PREPILOT.md`; durable-host S7 remains open |
@@ -4896,3 +4898,21 @@ Issue #119 (T42/T52) remains open; do not invent voters.
   `AGENTS.md`, `CHANGELOG.md`.
 - Next SQL work: per-row join-key probes for a large filtered side, composite
   join keys, and index-aware `ORDER BY` combined with joins.
+
+## 2026-12-18 - T251: batched vector-shard search and faster routing
+
+- `VectorShardedDB.search_batch(..., batch_queries=True)` routes all queries
+  once, groups them by routed shard, calls each shard's `nearest_batch()` once,
+  and merges each query by `(distance, key)`. The default keeps the per-query
+  path.
+- `VectorShardSpec.route_batch()` returns one routed shard list per query with
+  one batched centroid pass. `partition_records()` routes in 8,192-record
+  chunks. Training uses guarded dot-product ranking with exact reranking near
+  ties or large offsets, and k-means++ uses chunked exact distances.
+- 50k x 64D clustered, 8 shards, flat, 100 queries: batch search 1.2-3.0x
+  faster than per-query at identical keys and exact recall; training 2.1-2.6x,
+  `route_batch()` 7.5-10x, partitioning 4.8-5.3x. Seeded spec hashes unchanged.
+  Receipt: `labs/data/vector_shard_batch_t251.json`; report:
+  `labs/reports/T251_VECTOR_SHARD_BATCH.md`.
+- Full Python suite on the merged staging base: 1673 passed, 32 skipped.
+  Focused vector-shard tests: 51 passed. Docs: `docs/VECTOR_SHARDS.md`.

@@ -1,4 +1,4 @@
-# T249 - Batched vector-shard search and faster routing
+# T251 - Batched vector-shard search and faster routing
 
 ## Problem
 
@@ -88,7 +88,7 @@ Gaussian spec hash is also unchanged
 
 ### Batched search
 
-Receipt: `labs/data/vector_shard_batch_t249.json`. Corpus: 50,000 clustered
+Receipt: `labs/data/vector_shard_batch_t251.json`. Corpus: 50,000 clustered
 64D vectors, 8 clusters, 8 vector shards, flat index, 100 queries, k=10,
 `nprobe` 2 or 8, workers 1/2/4. Build (put_many + flush) took 4.0 s, open
 took 0.213 s, training took 0.123 s, and 20k-record partitioning took 0.0998 s.
@@ -116,7 +116,7 @@ python -m experiments.vector_shard_batch \
   --corpus clustered --count 50000 --dim 64 --shards 8 --clusters 8 \
   --queries 100 --k 10 --seed 20261218 --spec-seed 5 \
   --workers 1,2,4 --nprobe 2,8 --index flat \
-  --out labs/data/vector_shard_batch_t249.json
+  --out labs/data/vector_shard_batch_t251.json
 ```
 
 Training, routing, and partitioning baseline comparison:
