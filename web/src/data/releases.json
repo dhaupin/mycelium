@@ -48,7 +48,7 @@
   "releases": [
     {
       "version": "0.3.1",
-      "date": "2026-12-16",
+      "date": "2026-12-18",
       "summary": "",
       "sections": [
         {
@@ -152,7 +152,7 @@
           ]
         }
       ],
-      "url": "https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md#031---2026-12-16"
+      "url": "https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md#031---2026-12-18"
     },
     {
       "version": "0.3.0",
