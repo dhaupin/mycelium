@@ -1182,29 +1182,34 @@ class MyceliumKV:
         return len(existing)
 
     def _delete_keys(self, keys) -> int:
-        """Delete present keys in descending index order and rebuild the map once."""
-        indices = sorted(
-            {
-                self._key_to_id[key]
-                for key in keys
-                if key in self._key_to_id
-            },
-            reverse=True,
-        )
+        """Delete present keys in one compaction pass and rebuild the map once."""
+        key_to_id = self._key_to_id
+        indices = {
+            key_to_id[key]
+            for key in keys
+            if key in key_to_id
+        }
         if not indices:
             return 0
-        for index in indices:
-            key = self._keys[index]
-            old_payload = self._payloads[index]
-            if self._payload_index is not None:
-                self._payload_index.remove(key, old_payload)
-            del self._keys[index]
-            del self._vectors[index]
-            del self._vector_basis[index]
-            del self._payloads[index]
-            if self.compact and self._codes is not None:
-                del self._codes[index]
-            self._key_to_id.pop(key, None)
+        old_count = len(self._keys)
+        if self._payload_index is not None:
+            if len(indices) * 32 >= old_count:
+                self._payload_index.remove_many(
+                    (self._keys[index], self._payloads[index])
+                    for index in indices
+                )
+            else:
+                for index in indices:
+                    self._payload_index.remove(
+                        self._keys[index], self._payloads[index]
+                    )
+        keep = [index for index in range(old_count) if index not in indices]
+        self._keys = [self._keys[index] for index in keep]
+        self._vectors = [self._vectors[index] for index in keep]
+        self._vector_basis = [self._vector_basis[index] for index in keep]
+        self._payloads = [self._payloads[index] for index in keep]
+        if self.compact and self._codes is not None:
+            self._codes = [self._codes[index] for index in keep]
         self._key_to_id = {item: position for position, item in enumerate(self._keys)}
         self._revision += len(indices)
         self._ordered_keys_cache = None

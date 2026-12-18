@@ -87,10 +87,10 @@ in place and saves one snapshot. See [UPDATES.md](/mycelium/updates).
 ## Search semantics
 
 Filtered search returns the nearest `k` records whose payload matches the
-predicate. With no index plan, the store scans every payload and filters before
-ranking the matching records. Flat search is exact. Approximate indexes still
-use their own candidate order on the scan path, so a filtered search there is
-only as exact as the underlying index.
+predicate. With no index plan, the store scans every payload and keeps only
+matching keys before ranking. Python ranks matching keys with exact vectors,
+even when the configured search index is approximate. The `source="codes"`
+path still ranks decoded codes and applies the predicate afterwards.
 
 `where=None` is the existing unfiltered search path.
 
@@ -128,12 +128,12 @@ python -m mycelium search demo.npz --vector '[0.1, 0.2, ...]' \
   --where '{"bucket": 2}' --explain --json
 ```
 
-For the Python `MyceliumDB` index path, the conservative candidate set is
-filtered by the full predicate first, and only matching keys are ranked. This
-keeps the exact top-k when a conservative plan returns extra candidates and
-avoids ranking candidates that cannot match. For a supported predicate the
-index path uses exact decoded vectors and is exact even when the database's
-normal search index is approximate. Ordered candidates use
+For the Python `MyceliumDB` path, the conservative candidate set is filtered by
+the full predicate first, and only matching keys are ranked. This keeps the
+exact top-k when a conservative plan returns extra candidates and avoids
+ranking candidates that cannot match. Both indexed and scan filters rank
+matching keys with exact vectors, so filtered search is exact even when the
+database's normal search index is approximate. Ordered candidates use
 the same JSON ordering as the predicate: numbers compare with numbers and
 strings with strings. Python updates a loaded index in place on writes; the
 Node CLI builds an equivalent in-memory index for `search`, `scan`, `count`,

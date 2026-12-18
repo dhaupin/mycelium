@@ -51,7 +51,8 @@ deleted = db.delete_many(["doc-1", "doc-2", "missing"])
 `delete_many` removes existing keys, ignores missing keys, deduplicates the
 input, and returns the number removed. The batch is one WAL frame
 (`delete_many`), so replay applies the whole batch or none of it. An empty list
-is a no-op and writes no frame.
+is a no-op and writes no frame. Remaining records keep their insertion order,
+and a loaded payload index updates postings in bulk for large batches.
 
 ## CLI
 

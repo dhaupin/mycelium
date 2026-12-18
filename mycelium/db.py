@@ -979,10 +979,7 @@ class MyceliumDB:
         matching_keys = self._matching_keys(where, predicate)
         if not matching_keys:
             return []
-        candidates = self.store.nearest(
-            vector, k=k, keys=matching_keys, **kwargs
-        )
-        return [match for match in candidates if predicate(match.payload)][:k]
+        return self.store.nearest(vector, k=k, keys=matching_keys, **kwargs)
 
     def search_batch(self, vectors, k: int = 10, **kwargs) -> list[list[Match]]:
         """Search several vectors against the same warmed index."""
@@ -1011,13 +1008,9 @@ class MyceliumDB:
         matching_keys = self._matching_keys(where, predicate)
         if not matching_keys:
             return [[] for _ in queries]
-        ranked = self.store.nearest_batch_keys(
+        return self.store.nearest_batch_keys(
             queries, k, matching_keys, **kwargs
         )
-        return [
-            [match for match in matches if predicate(match.payload)][:k]
-            for matches in ranked
-        ]
 
     def search_with_budget(
         self,

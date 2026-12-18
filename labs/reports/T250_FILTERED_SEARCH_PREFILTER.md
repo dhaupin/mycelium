@@ -21,12 +21,11 @@ keys before ranking, not ranking non-matching records.
   checks each candidate's payload with the compiled predicate; for an
   unplannable filter it scans `iter_payloads()` and keeps matching keys.
 - `MyceliumDB.search()` now ranks only matching keys with the requested `k`
-  instead of ranking all candidates and filtering afterwards. The final
-  predicate check remains as a guard.
+  instead of ranking all candidates and filtering afterwards.
 - `MyceliumDB.search_batch()` now passes only matching keys to
   `store.nearest_batch_keys(queries, k, matching_keys)`, so each query ranks
   matching keys with the requested `k` and reuses the batched exact subset
-  scan.
+  scan. Both paths return the ranked matches directly.
 - `delete_where()` and `update_where()` reuse `_matching_keys()` for the same
   candidate filtering without changing their behavior.
 - Added `experiments/filtered_search_bench.py` to measure filtered single and
@@ -35,10 +34,10 @@ keys before ranking, not ranking non-matching records.
 - Updated `docs/FILTERS.md` to describe prefiltering the conservative candidate
   set before ranking.
 
-Semantics are unchanged: every true match is in the payload-index candidate
-set, and the compiled predicate still filters both the candidate keys and the
-returned matches. Ties keep the same subset order, and benchmark result
-digests match the baseline for every case.
+The compiled predicate filters candidate keys before ranking; for an
+unplannable filter, the payload scan keeps matching keys before ranking. Ties
+keep the same subset order, and benchmark result digests match the baseline for
+every case.
 
 ## Measurements
 
@@ -80,14 +79,17 @@ PYTHONPATH=. python3 experiments/filtered_search_bench.py \
 - The Node filtered search path is unchanged.
 - For an unplannable filter, all payloads are scanned, as before; only matching
   records are ranked.
-- Approximate vector indexes still use their own candidate order on the
-  filtered scan path; this change does not make those indexes exact.
+- Filtered Python search ranks matching keys with exact vectors even when the
+  configured index is approximate; the approximate index still answers
+  unfiltered search. The `source="codes"` path still filters after ranking
+  decoded codes.
 
 ## Verification
 
 - `tests/test_filtered_search_prefilter.py` checks single and batch filtered
   search against brute-force expectations for equality, range, `$or`, `$and`,
-  and `$ne` filters, including empty matches and payload predicate checks.
+  `$ne`, and an unplannable `$or` scan fallback, including empty matches and
+  payload predicate checks.
 - Existing `tests/test_filters.py`, `tests/test_payload_index.py`,
   `tests/test_count_delete_where.py`, `tests/test_update_where.py`,
   `tests/test_search_budget.py`, and `tests/test_get_many.py` pass (52 focused

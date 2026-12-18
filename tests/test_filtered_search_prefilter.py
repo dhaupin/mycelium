@@ -13,6 +13,7 @@ from mycelium.filters import compile_where
         {"$or": [{"bucket": 0}, {"label": "x1"}]},
         {"$and": [{"bucket": 1}, {"score": {"$gte": 100}}]},
         {"bucket": {"$ne": 1}},
+        {"$or": [{"bucket": 1}, {"score": {"$gt": True}}]},
     ],
 )
 def test_filtered_search_matches_brute_force(tmp_path, where):
