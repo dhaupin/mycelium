@@ -5,11 +5,11 @@
     "total": 88
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "b15bec69bfec88fa739332c431ae72270e94d9a0d937d8ff48c84844529a3327",
+  "corpus_sha256": "0009270e7aef939585e06fc47b5551279a8b84a550be2aa29b110d26addc22b6",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-17T06:34:50+00:00",
+  "generated_at": "2026-12-18T15:35:34+00:00",
   "results": [
     {
       "id": "select-projection",
@@ -1346,6 +1346,12 @@
           "rows": 2,
           "sql": "SELECT tenant, string_agg(title, '|') AS titles FROM documents GROUP BY tenant ORDER BY tenant",
           "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT string_agg(title, '|' ORDER BY price DESC) AS titles FROM documents",
+          "tag": "SELECT 1"
         }
       ]
     }

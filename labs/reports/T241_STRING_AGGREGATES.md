@@ -26,8 +26,9 @@ unchanged.
 - Dialect gating is explicit: `group_concat` is a MySQL/SQLite function and
   `string_agg` is PostgreSQL-only. `SEPARATOR` is MySQL-only, and the
   two-argument `group_concat` form is SQLite-only.
-- `ORDER BY` inside the aggregate argument list is still not parsed. The parser
-  reports a syntax error rather than accepting and ignoring the clause.
+- T241 itself did not parse `ORDER BY` inside the aggregate argument list.
+  T243 later added it for all three dialects; see
+  `labs/reports/T243_ORDERED_STRING_AGGREGATES.md`.
 
 ## Implementation
 
@@ -54,8 +55,10 @@ unchanged.
 
 ## Limits
 
-- `ORDER BY` and `LIMIT` inside a string aggregate are not implemented.
+- `LIMIT` inside a string aggregate is not implemented. T243 added aggregate
+  `ORDER BY`.
 - MySQL `group_concat_max_len` is not configurable; the shared 1,000,000
   character cap applies.
-- SQLite's `group_concat` ordering remains input order, which is the engine's
-  scan order unless the query orders the source rows.
+- Without an aggregate `ORDER BY`, SQLite's `group_concat` ordering remains
+  input order, which is the engine's scan order unless the query orders the
+  source rows.

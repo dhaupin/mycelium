@@ -2398,6 +2398,20 @@
               ]
             ]
           }
+        },
+        {
+          "sql": "SELECT string_agg(title, '|' ORDER BY price DESC) AS titles FROM documents",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "titles"
+            ],
+            "rows": [
+              [
+                "gamma|beta|alpha"
+              ]
+            ]
+          }
         }
       ]
     }

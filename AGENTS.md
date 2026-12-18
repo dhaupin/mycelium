@@ -1766,10 +1766,17 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - T241: dialect string aggregates. MySQL and SQLite `group_concat`, MySQL
   `SEPARATOR`, SQLite two-argument form, and PostgreSQL `string_agg`; nulls
   skip, `DISTINCT` and window aggregates work, and the result is capped at
-  1,000,000 characters. `ORDER BY` inside the aggregate is still rejected.
-  Corpora: PostgreSQL 88/88, MySQL 88/88, SQLite 56/56. Tests:
-  `tests/test_sql_string_aggregates.py`; report:
+  1,000,000 characters. Corpora: PostgreSQL 88/88, MySQL 88/88, SQLite 56/56.
+  Tests: `tests/test_sql_string_aggregates.py`; report:
   `labs/reports/T241_STRING_AGGREGATES.md`.
+- T243: `Function.order_by` adds aggregate-local `ORDER BY` for PostgreSQL
+  `string_agg`, MySQL `GROUP_CONCAT`, and SQLite `group_concat`. `ASC`/`DESC`,
+  multiple keys, `DISTINCT`, `FILTER`, and window frames work; nested
+  aggregates in the order key raise `42803`; MySQL rejects `NULLS FIRST/LAST`.
+  The unordered path keeps its single-pass fast path. Corpora PostgreSQL 88/88,
+  MySQL 88/88, SQLite 56/56; report:
+  `labs/reports/T243_ORDERED_STRING_AGGREGATES.md`; bench receipt:
+  `labs/data/sql_bench_t243.json`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,

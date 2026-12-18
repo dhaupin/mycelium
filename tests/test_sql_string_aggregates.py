@@ -51,6 +51,13 @@ def test_postgres_string_agg(tmp_path):
             "SELECT string_agg(DISTINCT tenant, '|') FROM documents"
         ).rows == (("t1|t2",),)
         assert engine.execute(
+            "SELECT string_agg(title, '|' ORDER BY price DESC) FROM documents"
+        ).rows == (("gamma|beta|alpha",),)
+        assert engine.execute(
+            "SELECT string_agg(DISTINCT tenant, ',' ORDER BY tenant DESC) "
+            "FROM documents"
+        ).rows == (("t2,t1",),)
+        assert engine.execute(
             "SELECT tenant, string_agg(title, '|') FROM documents "
             "GROUP BY tenant ORDER BY tenant"
         ).rows == (("t1", "alpha|beta"), ("t2", "gamma"))
@@ -87,6 +94,14 @@ def test_mysql_group_concat(tmp_path):
             "SELECT group_concat(DISTINCT tenant) FROM documents"
         ).rows == (("t1,t2",),)
         assert engine.execute(
+            "SELECT group_concat(title ORDER BY price DESC SEPARATOR '|') "
+            "FROM documents"
+        ).rows == (("gamma|beta|alpha",),)
+        assert engine.execute(
+            "SELECT group_concat(DISTINCT tenant ORDER BY tenant DESC) "
+            "FROM documents"
+        ).rows == (("t2,t1",),)
+        assert engine.execute(
             "SELECT tenant, group_concat(title) FROM documents "
             "GROUP BY tenant ORDER BY tenant"
         ).rows == (("t1", "alpha,beta"), ("t2", "gamma"))
@@ -119,9 +134,32 @@ def test_sqlite_group_concat(tmp_path):
             "SELECT group_concat(title, '|') FROM documents"
         ).rows == (("alpha|beta|gamma",),)
         assert engine.execute(
+            "SELECT group_concat(title, '|' ORDER BY price DESC) FROM documents"
+        ).rows == (("gamma|beta|alpha",),)
+        assert engine.execute(
+            "SELECT group_concat(DISTINCT tenant ORDER BY tenant DESC) "
+            "FROM documents"
+        ).rows == (("t2,t1",),)
+        assert engine.execute(
             "SELECT tenant, group_concat(title) FROM documents "
             "GROUP BY tenant ORDER BY tenant"
         ).rows == (("t1", "alpha,beta"), ("t2", "gamma"))
+    finally:
+        db.close()
+
+
+def test_string_aggregate_order_by_inside_a_window(tmp_path):
+    db, engine = _engine(tmp_path, "mysql")
+    try:
+        assert engine.execute(
+            "SELECT title, group_concat(title ORDER BY price DESC SEPARATOR '|') "
+            "OVER (ORDER BY price ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) "
+            "FROM documents ORDER BY price"
+        ).rows == (
+            ("alpha", "alpha"),
+            ("beta", "beta|alpha"),
+            ("gamma", "gamma|beta|alpha"),
+        )
     finally:
         db.close()
 
@@ -140,6 +178,11 @@ def test_string_aggregates_are_dialect_gated(tmp_path):
             engine.execute("SELECT string_agg(title, ',') FROM documents")
         with pytest.raises(SQLError, match="one argument"):
             engine.execute("SELECT group_concat(title, '|') FROM documents")
+        with pytest.raises(SQLSyntaxError, match="NULLS FIRST/LAST"):
+            engine.execute(
+                "SELECT group_concat(title ORDER BY price DESC NULLS LAST) "
+                "FROM documents"
+            )
     finally:
         db.close()
 
@@ -159,6 +202,10 @@ def test_string_aggregates_reject_nested_aggregates(tmp_path):
         with pytest.raises(SQLError, match="nested"):
             engine.execute(
                 "SELECT group_concat(max(title)) FROM documents"
+            )
+        with pytest.raises(SQLError, match="nested"):
+            engine.execute(
+                "SELECT group_concat(title ORDER BY max(price)) FROM documents"
             )
     finally:
         db.close()

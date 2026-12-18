@@ -9104,10 +9104,14 @@ class Engine:
                 raise SQLError("string_agg takes two arguments", "42883")
             argument, separator_expression = expression.args
 
-        if _is_aggregate(argument):
+        if _is_aggregate(argument) or any(
+            _is_aggregate(item.expression) for item in expression.order_by
+        ):
             raise SQLError("aggregate functions cannot be nested", "42803")
         if separator_expression is not None and _is_aggregate(separator_expression):
             raise SQLError("aggregate functions cannot be nested", "42803")
+        ordered = bool(expression.order_by)
+        records = []
         values = []
         seen = set() if expression.distinct else None
         total = 0
@@ -9124,12 +9128,33 @@ class Engine:
             text = str(_unwrap_value(value))
             if total + len(text) > _MAX_TEXT_RESULT:
                 raise SQLError("string aggregate result is too large", "54000")
-            values.append(text)
             total += len(text)
             if separator_expression is not None and separator is None:
                 separator = self._eval(
                     separator_expression, row, params, aliases, group_rows
                 )
+            if not ordered:
+                values.append(text)
+                continue
+            keys = tuple(
+                self._eval(item.expression, row, params, aliases, group_rows)
+                for item in expression.order_by
+            )
+            records.append((text, keys))
+        if ordered:
+            if not records:
+                return None
+            for index in range(len(expression.order_by) - 1, -1, -1):
+                item = expression.order_by[index]
+                nulls_first = self._order_nulls_first(item)
+
+                def record_key(record, index=index, nulls_first=nulls_first, item=item):
+                    return self._sort_key(
+                        record[1][index], nulls_first, item.descending
+                    )
+
+                records.sort(key=record_key, reverse=item.descending)
+            values = [record[0] for record in records]
         if not values:
             return None
         if separator_expression is None:
