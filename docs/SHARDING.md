@@ -53,7 +53,11 @@ db/
 - storage options, including `lane_visibility`
 - per-shard file name, count, SHA-256
 
-Each shard is a normal `MyceliumKV` snapshot with its own WAL.
+Each shard is a normal `MyceliumKV` snapshot with its own WAL. One
+`<root>.lock` sidecar beside the directory holds an exclusive writer lock or
+shared reader locks, the same contract as `MyceliumDB`'s `<db>.lock`. Close a
+handle, or use `with ShardedDB(...)`, to release it. Read-only opens load shards
+with `repair_wal=False`, so a reader never truncates a shard WAL.
 
 ## Operations
 
@@ -64,7 +68,13 @@ Each shard is a normal `MyceliumKV` snapshot with its own WAL.
   Results are still sorted by `(distance, key)`, so the merge is deterministic.
 - `count(where=None, *, prefix=None, after=None, before=None)` counts across
   shards, applying the same key bounds and payload filter as `MyceliumDB`.
-- `flush` saves every shard and then writes the manifest.
+- `flush` writes only changed shards to new files: `shard-000.myc` on first
+  create, then `shard-000.g<token>.myc` on later changes. It writes
+  `manifest.json` atomically as the commit point, then removes the old
+  generation files and WALs. Unchanged shards keep their file. A failure or
+  crash before the manifest replace leaves the previous generation and its WAL
+  readable. Valid WAL frames replay even when the manifest count is from the
+  previous snapshot; the next flush updates the count.
 
 Exact sharded search currently costs one fanout plus merge. On 512 x 64D,
 4 shards: recall@10 **1.0**, 4.12 ms vs 2.30 ms flat. The first win is the
@@ -121,8 +131,9 @@ hits = search.search_batch(queries, k=10, ef_search=256)
 Every loaded shard is checked against its manifest SHA-256, count, dimension,
 codec, and key routing. `verify_checksums=False` skips the SHA-256 pass when
 the caller already verified the directory. `search()` is a one-query batch;
-`get()` loads one shard. The class is read-only; it never rewrites a shard or
-manifest. `search.last_timing` separates group load time from search time, and
+`get()` loads one shard. The class is read-only; it holds a shared
+`<root>.lock`, never rewrites a shard or manifest, and keeps shard WALs intact.
+`search.last_timing` separates group load time from search time, and
 `search.last_total_query_ms` holds per-query search latency.
 
 For throughput, pass `batch_queries=True` to `search_batch()`. Each resident
@@ -135,14 +146,16 @@ per-query p50. The benchmark flag is
 ## Guarantees
 
 - stable key-to-shard routing for a fixed `ShardSpec`
+- one writer or multiple shared readers per root lock
 - per-shard checksum verification on load
 - exact global top-k merge on local flat shards
 - deleted keys stay absent after reload
+- generation-atomic shard + manifest flush (the manifest is the commit point)
+- read-only handles never repair or truncate shard WALs
 
 ## Not guaranteed yet
 
 - cross-shard transactions
-- atomic multi-shard flush
 - online rebalancing
 - replication or consensus
 - network shard calls
