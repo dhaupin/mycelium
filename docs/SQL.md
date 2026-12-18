@@ -258,18 +258,19 @@ outside a transaction block.
 
 A single-column equality or `USING` join key uses hash buckets; other join
 conditions, cross joins, and multi-column `USING` fall back to nested loops.
-For an inner or left join, when the left side is filtered to at most 10,000
-rows and the right side has no pushed predicate, the distinct left join values
-become an `$in` candidate filter on the right side's payload index before it is
-materialized. Primary-key and vector keys, text under a non-binary collation,
-CTEs, views, right/full joins, and value sets above 4,096 fall back to the full
-side. Materialized joins run in memory. A materializing join whose estimated
-pair count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a selective
-`WHERE` or a smaller relation. Statement text is capped at 4,000,000
-characters; string and blob results at 1,000,000 units; regex patterns at
-4,096 characters and regex inputs at 1,000,000 characters; JSON containment
-depth at 100; and JSON paths at 256 components or 4,096 characters. These
-limits fail with SQLSTATE `54000` or `22023` instead of allocating without
+For an inner join, a filtered side with at most 10,000 rows and no pushed
+predicate on the other side feeds its distinct join values to the other side's
+payload index as an `$in` candidate filter before materialization. A left join
+only prunes its right side, and a right join only prunes its left side, so
+unmatched preserved rows are kept. Primary-key and vector keys, text under a
+non-binary collation, CTEs, views, full joins, and value sets above 4,096 fall
+back to the full side. Materialized joins run in memory. A materializing join
+whose estimated pair count exceeds 1,000,000 rows fails with SQLSTATE `54000`;
+add a selective `WHERE` or a smaller relation. Statement text is capped at
+4,000,000 characters; string and blob results at 1,000,000 units; regex
+patterns at 4,096 characters and regex inputs at 1,000,000 characters; JSON
+containment depth at 100; and JSON paths at 256 components or 4,096 characters.
+These limits fail with SQLSTATE `54000` or `22023` instead of allocating without
 bound. A simple inner equi-join `COUNT(*)` is
 answered from hash buckets without materializing rows, and a limited query with
 pushable predicates can stop once it has enough rows. Tables in the primary
@@ -570,9 +571,10 @@ conditions. `EXPLAIN ANALYZE` adds the actual rows, latency, command tag, and
 `SearchExplain` record from the budgeted search. Join-side predicates that the
 planner can translate use the payload index before the join; the SQL predicate
 still runs as an exact guard, and unsupported predicates fall back to a scan.
-A bounded inner or left equi-join also uses the distinct left join values as an
-`$in` candidate filter on the right payload index; right/full joins, composite
-keys, and unsupported key types still materialize the join side.
+A bounded equi-join also uses the distinct values from a filtered side as an
+`$in` candidate filter on the other side's payload index. A left join only
+prunes its right side, a right join only prunes its left side, and full joins,
+composite keys, and unsupported key types still materialize the join side.
 
 The `--budget` server flag accepts the same JSON as the Python
 `SearchBudget`. For example:
@@ -588,11 +590,14 @@ join counts and fast count, group, and join aggregate paths. Qualified columns
 resolve across joins and CTE joins; duplicate bare columns raise `42702`. In
 the T231 probe on 50k rows at d8, a 25M-match join measured about 182 ms, its
 count about 194 ms, an aggregate about 60 ms, and an ordered top-10 about
-43 ms.
+43 ms. T249 extends the join-key filter to a filtered right side: on 50k rows
+at d8, `WHERE b.n = 123` falls from 46.26 to 6.94 ms and its count from 28.47
+to 5.50 ms.
 
 Flat scans still materialize matching rows; ANN indexes avoid that for a
-bounded top-k vector query. Open planner work is join-key index lookups,
-calibrated recall, and index-aware `ORDER BY` combined with joins.
+bounded top-k vector query. Open planner work is per-row join-key probes for a
+large filtered side, composite keys, calibrated recall, and index-aware
+`ORDER BY` combined with joins.
 
 ## Tests
 

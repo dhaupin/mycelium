@@ -1838,6 +1838,18 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_c4.py`, `tests/test_sql_dialects.py`; receipts:
   `labs/data/sql_join_probe_t247.json`, `labs/data/sql_bench_t247.json`;
   report: `labs/reports/T247_SQL_JOIN_KEY_INDEX.md`.
+- T249 - SQL: filtered-right-side join-key pruning. The join-key filter is
+  symmetric now. An inner join with only the right side filtered materializes
+  the right side first, then prunes the left side through its payload index. A
+  left join prunes only its right side and a right join only its left side, so
+  unmatched preserved rows stay. The fast join count does the same for a
+  filtered right side. Primary-key/vector keys, CTEs, views, full joins,
+  non-finite or non-scalar values, and MySQL text collations fall back. 50k
+  rows, d8: right-filtered join 46.26 -> 6.94 ms (6.67x), right-filtered count
+  28.47 -> 5.50 ms (5.18x); left-filtered controls flat. Tests:
+  `tests/test_sql_c4.py`; receipts: `labs/data/sql_join_probe_t249.json`,
+  `labs/data/sql_bench_t249.json`; report:
+  `labs/reports/T249_SQL_REVERSE_JOIN_INDEX.md`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,

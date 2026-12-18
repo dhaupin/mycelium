@@ -124,6 +124,25 @@ def test_right_join_keeps_unmatched_right_side(engine):
     ) == (("a", "a"), ("a", "b"), (None, "c"))
 
 
+def test_right_filter_prunes_inner_join_left_side(engine):
+    assert rows(
+        engine,
+        "SELECT a.id AS left_id, b.id AS right_id "
+        "FROM documents a JOIN documents b ON a.tenant = b.tenant "
+        "WHERE b.price = 30 ORDER BY a.id, b.id",
+    ) == (("c", "c"),)
+    assert engine.db.payload_index_stats()["built"] is True
+
+
+def test_right_join_filter_keeps_unmatched_right_side(engine):
+    assert rows(
+        engine,
+        "SELECT a.id AS left_id, t.id AS right_id "
+        "FROM documents a RIGHT JOIN tenants t ON a.tenant = t.id "
+        "WHERE t.name = 'Tenant Three' ORDER BY t.id",
+    ) == ((None, "t3"),)
+
+
 def test_left_filter_prunes_left_join_side(engine):
     assert rows(
         engine,

@@ -5845,18 +5845,63 @@ class Engine:
         if isinstance(item, JsonTableRef):
             return self._json_table_rows(item, params, outer_row)
         if isinstance(item, Join):
-            left_rows, left_columns = self._relation_rows(
-                item.left,
-                ctes,
-                params,
-                where=where,
-                include_vectors=False,
-                outer_row=outer_row,
-                needed=needed,
-            )
-            if isinstance(item.right, JsonTableRef) or (
-                isinstance(item.right, (SubqueryRef, TableFunctionRef))
-                and item.right.lateral
+            reverse = False
+            if (
+                item.kind in ("inner", "right")
+                and isinstance(item.left, TableRef)
+                and isinstance(item.right, TableRef)
+                and where is not None
+            ):
+                left_alias = item.left.alias or _bare_name(item.left.name)
+                right_alias = item.right.alias or _bare_name(item.right.name)
+                reverse = bool(
+                    self._pushdown_for_alias(where, right_alias)
+                    and not self._pushdown_for_alias(where, left_alias)
+                )
+            if reverse:
+                right_rows, right_columns = self._relation_rows(
+                    item.right,
+                    ctes,
+                    params,
+                    where=where,
+                    include_vectors=False,
+                    outer_row=outer_row,
+                    needed=needed,
+                )
+                left_extra = self._join_index_filter(
+                    item,
+                    right_rows,
+                    right_columns,
+                    ctes,
+                    where,
+                    source_side="right",
+                )
+                left_rows, left_columns = self._relation_rows(
+                    item.left,
+                    ctes,
+                    params,
+                    where=where,
+                    include_vectors=False,
+                    outer_row=outer_row,
+                    needed=needed,
+                    extra_filter=left_extra,
+                )
+            else:
+                left_rows, left_columns = self._relation_rows(
+                    item.left,
+                    ctes,
+                    params,
+                    where=where,
+                    include_vectors=False,
+                    outer_row=outer_row,
+                    needed=needed,
+                )
+            if not reverse and (
+                isinstance(item.right, JsonTableRef)
+                or (
+                    isinstance(item.right, (SubqueryRef, TableFunctionRef))
+                    and item.right.lateral
+                )
             ):
                 if item.kind not in ("cross", "inner", "left"):
                     raise SQLError(
@@ -5918,19 +5963,20 @@ class Engine:
                     if stop_after is not None and len(rows) >= stop_after:
                         break
                 return rows, left_columns + right_columns
-            right_extra = self._join_index_filter(
-                item, left_rows, left_columns, ctes, where
-            )
-            right_rows, right_columns = self._relation_rows(
-                item.right,
-                ctes,
-                params,
-                where=where,
-                include_vectors=False,
-                outer_row=outer_row,
-                needed=needed,
-                extra_filter=right_extra,
-            )
+            if not reverse:
+                right_extra = self._join_index_filter(
+                    item, left_rows, left_columns, ctes, where
+                )
+                right_rows, right_columns = self._relation_rows(
+                    item.right,
+                    ctes,
+                    params,
+                    where=where,
+                    include_vectors=False,
+                    outer_row=outer_row,
+                    needed=needed,
+                    extra_filter=right_extra,
+                )
             if item.using:
                 names = {name.lower() for name in item.using}
                 for name in names:
@@ -6354,37 +6400,52 @@ class Engine:
             return None
         return {column.name: {"$in": values}}
 
-    def _join_index_filter(self, join, left_rows, left_columns, ctes, where):
-        if join.kind not in ("inner", "left"):
+    def _join_index_filter(
+        self, join, source_rows, source_columns, ctes, where, source_side="left"
+    ):
+        if source_side == "left":
+            if join.kind not in ("inner", "left"):
+                return None
+            source, target = join.left, join.right
+        else:
+            if join.kind not in ("inner", "right"):
+                return None
+            source, target = join.right, join.left
+        if not isinstance(source, TableRef) or not isinstance(target, TableRef):
             return None
-        left = join.left
-        right = join.right
-        if not isinstance(left, TableRef) or not isinstance(right, TableRef):
+        if not source_rows or len(source_rows) > MAX_JOIN_INDEX_ROWS:
             return None
-        if not left_rows or len(left_rows) > MAX_JOIN_INDEX_ROWS:
-            return None
-        left_alias = left.alias or _bare_name(left.name)
-        right_alias = right.alias or _bare_name(right.name)
+        source_alias = source.alias or _bare_name(source.name)
+        target_alias = target.alias or _bare_name(target.name)
         if where is None:
             return None
-        if not self._pushdown_for_alias(where, left_alias):
+        if not self._pushdown_for_alias(where, source_alias):
             return None
-        if self._pushdown_for_alias(where, right_alias):
+        if self._pushdown_for_alias(where, target_alias):
             return None
-        if right.name.lower() in ctes:
+        if target.name.lower() in ctes:
             return None
-        if self._is_virtual(right.name) or self.catalog.has_view(right.name):
+        if self._is_virtual(target.name) or self.catalog.has_view(target.name):
             return None
-        table = self._table(right.name)
-        right_columns = self._table_sources(table, right_alias)
+        table = self._table(target.name)
+        target_columns = self._table_sources(table, target_alias)
+        if source_side == "left":
+            left_columns, right_columns = source_columns, target_columns
+        else:
+            left_columns, right_columns = target_columns, source_columns
         keys = self._equi_join_keys(join, left_columns, right_columns)
         if keys is None:
             return None
         left_key, right_key = keys
+        source_key, target_key = (
+            (left_key, right_key)
+            if source_side == "left"
+            else (right_key, left_key)
+        )
         values = []
         seen = set()
-        for row in left_rows:
-            value = self._side_value(row, left_key)
+        for row in source_rows:
+            value = self._side_value(row, source_key)
             if value is None:
                 continue
             if not isinstance(value, (str, int, float, bool)):
@@ -6398,7 +6459,7 @@ class Engine:
                 return None
             seen.add(token)
             values.append(value)
-        return self._join_payload_filter(table, right_key, values)
+        return self._join_payload_filter(table, target_key, values)
 
     def _join_rows(
         self,
@@ -7143,6 +7204,7 @@ class Engine:
             )
 
         prefilter_left = bool(left_conjuncts and not right_conjuncts)
+        prefilter_right = bool(right_conjuncts and not left_conjuncts)
         if prefilter_left:
             left_source = left_table.db or self.db
             left_pushdown = self._payload_filter(
@@ -7193,6 +7255,9 @@ class Engine:
                     )
 
         right_counts: dict[object, int] = {}
+        right_values = [] if prefilter_right else None
+        right_seen = set()
+        right_rows = 0
         for key, payload in entries(
             right_table, right_conjuncts, right_extra
         ):
@@ -7205,10 +7270,34 @@ class Engine:
                 continue
             item_key = value_key(value)
             right_counts[item_key] = right_counts.get(item_key, 0) + 1
+            if right_values is not None:
+                right_rows += 1
+                if right_rows > MAX_JOIN_INDEX_ROWS:
+                    right_values = None
+                elif not isinstance(value, (str, int, float, bool)) or (
+                    isinstance(value, float) and not math.isfinite(value)
+                ):
+                    right_values = None
+                else:
+                    token = value_key(value)
+                    if token not in right_seen:
+                        if len(right_values) >= MAX_JOIN_INDEX_VALUES:
+                            right_values = None
+                        else:
+                            right_seen.add(token)
+                            right_values.append(value)
+        left_extra = None
+        if prefilter_right:
+            if not right_counts:
+                return 0
+            if right_values is not None:
+                left_extra = self._join_payload_filter(
+                    left_table, left_key, right_values
+                )
         if left_keys is not None:
             return sum(right_counts.get(item, 0) for item in left_keys)
         count = 0
-        for key, payload in entries(left_table, left_conjuncts):
+        for key, payload in entries(left_table, left_conjuncts, left_extra):
             if not passes(key, payload, left_readers, left_filters):
                 continue
             value = left_reader(key, payload)

@@ -9,7 +9,7 @@
   "dialect": "mysql",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-18T18:45:33+00:00",
+  "generated_at": "2026-12-18T19:04:33+00:00",
   "results": [
     {
       "id": "select-backticks",
