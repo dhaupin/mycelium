@@ -22,6 +22,16 @@ from typing import NamedTuple
 
 import numpy as np
 
+from .fsutil import sha256_file as _sha256_file
+from .store.sharding import (
+    _FANOUT_MIN_WORK,
+    _load_shard_manifest,
+    _run_shard_loads,
+    _safe_file_name,
+    flush_shard_generation,
+    shard_lock_path,
+)
+
 SCHEMA = "mycelium-vector-shard@1"
 
 
@@ -108,6 +118,40 @@ class VectorShardSpec:
     def shard_for(self, vector) -> int:
         return int(np.argmin(self.distances(vector)))
 
+    def distances_batch(self, vectors, *, chunk_size: int = 4096) -> np.ndarray:
+        """Compute distances for many vectors in bounded memory chunks."""
+        data = np.asarray(vectors, dtype=float)
+        if data.ndim != 2 or data.shape[1] != self.dim:
+            raise ValueError(f"vectors must have shape (n, {self.dim})")
+        if data.size and not np.all(np.isfinite(data)):
+            raise ValueError("vectors contain a non-finite value")
+        centroids = np.asarray(self.centroids, dtype=float)
+        chunks = []
+        for start in range(0, len(data), chunk_size):
+            block = data[start : start + chunk_size]
+            if self.metric == "l2":
+                distances = np.sum(
+                    (block[:, None, :] - centroids[None, :, :]) ** 2, axis=2
+                )
+            else:
+                norms = np.linalg.norm(centroids, axis=1)
+                query_norms = np.linalg.norm(block, axis=1)
+                denominator = query_norms[:, None] * norms[None, :]
+                dots = block @ centroids.T
+                distances = np.where(
+                    denominator > 0, 1.0 - dots / denominator, 1.0
+                )
+            chunks.append(distances)
+        if not chunks:
+            return np.empty((0, self.shards), dtype=float)
+        return chunks[0] if len(chunks) == 1 else np.vstack(chunks)
+
+    def shard_for_batch(self, vectors) -> np.ndarray:
+        data = np.asarray(vectors, dtype=float)
+        if len(data) == 0:
+            return np.empty(0, dtype=np.intp)
+        return np.argmin(self.distances_batch(data), axis=1)
+
     def route(self, vector, nprobe: int | None = None) -> list[int]:
         if nprobe is not None and (
             isinstance(nprobe, bool) or not isinstance(nprobe, int)
@@ -118,6 +162,23 @@ class VectorShardSpec:
             raise ValueError(f"nprobe must be between 1 and {self.shards}")
         order = np.argsort(self.distances(vector), kind="stable")
         return [int(index) for index in order[:count]]
+
+
+def _nearest_distances(data: np.ndarray, centers: np.ndarray, *, chunk_size: int = 8192):
+    """Return per-row nearest center index and squared distance in chunks."""
+    labels = np.empty(len(data), dtype=np.intp)
+    nearest = np.empty(len(data), dtype=float)
+    for start in range(0, len(data), chunk_size):
+        block = data[start : start + chunk_size]
+        distances = np.sum(
+            (block[:, None, :] - centers[None, :, :]) ** 2, axis=2
+        )
+        indices = np.argmin(distances, axis=1)
+        labels[start : start + len(block)] = indices
+        nearest[start : start + len(block)] = distances[
+            np.arange(len(block)), indices
+        ]
+    return labels, nearest
 
 
 def train_vector_shards(
@@ -143,40 +204,31 @@ def train_vector_shards(
         raise ValueError("iterations must be positive")
     rng = np.random.default_rng(seed)
     centroids = [data[int(rng.integers(len(data)))]]
+    nearest = np.sum((data - centroids[0]) ** 2, axis=1)
     for _ in range(1, shards):
-        distances = np.min(
-            np.sum((data[:, None, :] - np.asarray(centroids)[None, :, :]) ** 2, axis=2),
-            axis=1,
-        )
-        total = float(np.sum(distances))
+        total = float(np.sum(nearest))
         probabilities = (
             np.full(len(data), 1.0 / len(data))
             if total == 0
-            else distances / total
+            else nearest / total
         )
-        centroids.append(data[int(rng.choice(len(data), p=probabilities))])
+        chosen = data[int(rng.choice(len(data), p=probabilities))]
+        centroids.append(chosen)
+        if len(centroids) < shards:
+            nearest = np.minimum(
+                nearest, np.sum((data - chosen) ** 2, axis=1)
+            )
     centroids = np.asarray(centroids, dtype=float)
     for _ in range(iterations):
-        labels = np.argmin(
-            np.sum((data[:, None, :] - centroids[None, :, :]) ** 2, axis=2), axis=1
-        )
+        labels, _ = _nearest_distances(data, centroids)
         updated = centroids.copy()
         for index in range(shards):
             members = data[labels == index]
             if len(members):
                 updated[index] = members.mean(axis=0)
             else:
-                farthest = int(
-                    np.argmax(
-                        np.min(
-                            np.sum(
-                                (data[:, None, :] - updated[None, :, :]) ** 2,
-                                axis=2,
-                            ),
-                            axis=1,
-                        )
-                    )
-                )
+                _, distances = _nearest_distances(data, updated)
+                farthest = int(np.argmax(distances))
                 updated[index] = data[farthest]
         if np.allclose(updated, centroids, atol=1e-12):
             centroids = updated
@@ -209,6 +261,7 @@ def search_vector_shards(
     nprobe: int | None = None,
     index_nprobe: int | None = None,
     search_workers: int = 1,
+    _executor: ThreadPoolExecutor | None = None,
     **search_kwargs,
 ) -> list[VectorShardMatch]:
     """Search only routed shards and merge their top-k results.
@@ -242,16 +295,21 @@ def search_vector_shards(
         search_kwargs["nprobe"] = index_nprobe
     routed = spec.route(vector, nprobe)
     matches = []
-    if search_workers <= 1 or len(routed) <= 1:
+    work = sum(len(shards[number]) for number in routed) * spec.dim
+    if search_workers <= 1 or len(routed) <= 1 or work < _FANOUT_MIN_WORK:
         for number in routed:
             for match in shards[number].nearest(vector, k=k, **search_kwargs):
                 matches.append(
                     VectorShardMatch(match.key, match.distance, match.payload, number)
                 )
     else:
-        with ThreadPoolExecutor(
-            max_workers=min(search_workers, len(routed))
-        ) as pool:
+        pool = _executor
+        owned = pool is None
+        if owned:
+            pool = ThreadPoolExecutor(
+                max_workers=min(search_workers, len(routed))
+            )
+        try:
             futures = {
                 number: pool.submit(
                     shards[number].nearest, vector, k=k, **search_kwargs
@@ -265,6 +323,9 @@ def search_vector_shards(
                             match.key, match.distance, match.payload, number
                         )
                     )
+        finally:
+            if owned:
+                pool.shutdown(wait=True)
     matches.sort(key=lambda match: (match.distance, match.key))
     return matches[:k]
 
@@ -282,14 +343,6 @@ VECTOR_DB_SCHEMA = "mycelium-vector-shard-db@1"
 VECTOR_PORTABLE_SCHEMA = "mycelium-vector-shard-portable@1"
 
 
-def _safe_file_name(name) -> bool:
-    return (
-        isinstance(name, str)
-        and name not in {"", ".", ".."}
-        and Path(name).name == name
-    )
-
-
 class VectorShardedDB:
     """A local database whose shards are partitioned by vector space.
 
@@ -300,7 +353,8 @@ class VectorShardedDB:
     count without changing routing. ``search_workers`` searches routed shards
     concurrently and keeps the ``(distance, key)`` merge order. A read-only
     handle can pass ``load_vectors=False`` for graph shards; search uses the
-    persisted graph index and ``get`` fails until reopened with vectors.
+    persisted graph index and ``get`` fails until reopened with vectors. One
+    root lock sidecar allows one writer or several readers at a time.
     """
 
     def __init__(
@@ -316,6 +370,7 @@ class VectorShardedDB:
         **options,
     ):
         from .store.kv import MyceliumKV
+        from .store.locking import FileLock
 
         if (
             isinstance(search_workers, bool)
@@ -329,92 +384,95 @@ class VectorShardedDB:
         self.readonly = readonly
         self.search_workers = search_workers
         self.load_vectors = load_vectors
+        self._pools: dict[int, ThreadPoolExecutor] = {}
         self.manifest_path = self.root / "manifest.json"
         if readonly and not self.manifest_path.exists():
             raise FileNotFoundError(f"vector-sharded database does not exist: {self.root}")
         self.root.mkdir(parents=True, exist_ok=True)
-        if self.manifest_path.exists():
-            try:
-                manifest = json.loads(
-                    self.manifest_path.read_text(encoding="utf-8"),
-                    parse_constant=_reject_constant,
+        self._lock = FileLock(shard_lock_path(self.root)).acquire(shared=readonly)
+        self._closed = False
+        try:
+            if self.manifest_path.exists():
+                manifest, self.spec, self._storage, entries = _load_shard_manifest(
+                    self.root,
+                    schema=VECTOR_DB_SCHEMA,
+                    spec_type=VectorShardSpec,
+                    missing_message=(
+                        f"vector-sharded database does not exist: {self.root}"
+                    ),
+                    label="vector shard",
+                    schema_error="unsupported vector-sharded manifest schema",
+                    dim=dim,
+                    require_id=False,
+                    allow_missing_storage=True,
                 )
-            except (OSError, json.JSONDecodeError) as error:
-                raise ValueError(f"cannot read vector shard manifest: {error}") from error
-            if not isinstance(manifest, dict):
-                raise ValueError("vector shard manifest must be an object")
-            if manifest.get("schema") != VECTOR_DB_SCHEMA:
-                raise ValueError("unsupported vector-sharded manifest schema")
-            spec = manifest.get("spec")
-            if not isinstance(spec, dict):
-                raise ValueError("vector shard manifest spec must be an object")
-            self.spec = VectorShardSpec.from_dict(spec)
-            if manifest.get("spec_hash") != self.spec.spec_hash():
-                raise ValueError("vector shard spec hash mismatch")
-            if dim is not None and dim != self.spec.dim:
-                raise ValueError(f"vector shard dimension is {self.spec.dim}, not {dim}")
-            storage = manifest.get("storage") or {}
-            if not isinstance(storage, dict):
-                raise ValueError("vector shard manifest storage must be an object")
-            self._storage = dict(storage)
-            shards = manifest.get("shards")
-            if not isinstance(shards, list) or len(shards) != self.spec.shards:
-                raise ValueError("vector shard manifest has the wrong shard list")
-            self.shards = []
-            seen = set()
-            for number, entry in enumerate(shards):
-                if not isinstance(entry, dict) or "file" not in entry:
-                    raise ValueError("corrupt vector shard entry")
-                if int(entry.get("id", number)) != number:
-                    raise ValueError("vector shard ids must be contiguous")
-                name = entry["file"]
-                if not _safe_file_name(name):
-                    raise ValueError(f"unsafe vector shard file: {name!r}")
-                if name in seen:
-                    raise ValueError("duplicate vector shard file")
-                seen.add(name)
-                path = self.root / name
-                if not path.is_file():
-                    raise ValueError(f"missing vector shard file: {path}")
-                if _sha256_file(path) != entry.get("sha256"):
-                    raise ValueError(f"vector shard checksum mismatch: {path}")
-                shard = MyceliumKV.load(path, load_vectors=load_vectors)
-                shard.auto_flush = False
-                if shard.dim != self.spec.dim:
-                    raise ValueError(f"vector shard dimension mismatch: {path}")
-                if shard.index_name != self._storage.get("index", shard.index_name):
-                    raise ValueError(f"vector shard index mismatch: {path}")
-                self.shards.append(shard)
-            self._keys = {}
-            for number, shard in enumerate(self.shards):
-                for key in shard.keys():
-                    if key in self._keys:
-                        raise ValueError(f"duplicate vector shard key: {key!r}")
-                    # Compact snapshots store decoded vectors. A decoded vector
-                    # can cross a routing boundary, so the recorded shard wins.
-                    self._keys[key] = number
-        else:
-            if not load_vectors:
-                raise ValueError(
-                    "load_vectors=False requires an existing vector-sharded database"
+                self.shards = []
+                self._shard_hashes: list[str | None] = []
+
+                def load_shard(entry):
+                    path = self.root / entry["file"]
+                    digest = _sha256_file(path)
+                    if digest != entry["sha256"]:
+                        raise ValueError(f"vector shard checksum mismatch: {path}")
+                    shard = MyceliumKV.load(
+                        path,
+                        load_vectors=load_vectors,
+                        repair_wal=not readonly,
+                    )
+                    shard.auto_flush = False
+                    if shard.dim != self.spec.dim:
+                        raise ValueError(f"vector shard dimension mismatch: {path}")
+                    if shard.index_name != self._storage.get("index", shard.index_name):
+                        raise ValueError(f"vector shard index mismatch: {path}")
+                    return shard, digest
+
+                loaded = _run_shard_loads(
+                    [
+                        lambda entry=entry: load_shard(entry)
+                        for entry in entries
+                    ],
+                    work_bytes=sum(
+                        (self.root / entry["file"]).stat().st_size
+                        for entry in entries
+                    ),
                 )
-            if spec is None:
-                raise ValueError("spec is required when creating a vector-sharded database")
-            self.spec = spec if isinstance(spec, VectorShardSpec) else VectorShardSpec.from_dict(spec)
-            if dim is not None and dim != self.spec.dim:
-                raise ValueError(f"vector shard dimension is {self.spec.dim}, not {dim}")
-            self._storage = {"index": index, **options}
-            self._storage.pop("auto_flush", None)
-            self.shards = [
-                MyceliumKV(
-                    self.spec.dim,
-                    path=self.root / f"shard-{number:03d}.myc",
-                    auto_flush=False,
-                    **self._storage,
-                )
-                for number in range(self.spec.shards)
-            ]
-            self._keys = {}
+                for shard, digest in loaded:
+                    self.shards.append(shard)
+                    self._shard_hashes.append(digest)
+                self._keys = {}
+                for number, shard in enumerate(self.shards):
+                    for key in shard.keys():
+                        if key in self._keys:
+                            raise ValueError(f"duplicate vector shard key: {key!r}")
+                        # Compact snapshots store decoded vectors. A decoded vector
+                        # can cross a routing boundary, so the recorded shard wins.
+                        self._keys[key] = number
+            else:
+                if not load_vectors:
+                    raise ValueError(
+                        "load_vectors=False requires an existing vector-sharded database"
+                    )
+                if spec is None:
+                    raise ValueError("spec is required when creating a vector-sharded database")
+                self.spec = spec if isinstance(spec, VectorShardSpec) else VectorShardSpec.from_dict(spec)
+                if dim is not None and dim != self.spec.dim:
+                    raise ValueError(f"vector shard dimension is {self.spec.dim}, not {dim}")
+                self._storage = {"index": index, **options}
+                self._storage.pop("auto_flush", None)
+                self.shards = [
+                    MyceliumKV(
+                        self.spec.dim,
+                        path=self.root / f"shard-{number:03d}.myc",
+                        auto_flush=False,
+                        **self._storage,
+                    )
+                    for number in range(self.spec.shards)
+                ]
+                self._shard_hashes = [None] * self.spec.shards
+                self._keys = {}
+        except Exception:
+            self._lock.release()
+            raise
 
     @classmethod
     def create(
@@ -446,8 +504,14 @@ class VectorShardedDB:
         )
         database = cls(root, spec, index=index, **options)
         try:
+            keys: list[str] = []
+            vectors: list = []
+            payloads: list = []
             for key, vector, payload in records:
-                database.put(key, vector, payload)
+                keys.append(key)
+                vectors.append(vector)
+                payloads.append(payload)
+            database.put_many(keys, vectors, payloads)
             database.flush()
         except Exception:
             database.close()
@@ -474,6 +538,26 @@ class VectorShardedDB:
     def _check_writable(self) -> None:
         if self.readonly:
             raise PermissionError("vector-sharded database is read-only")
+        if getattr(self, "_closed", False):
+            raise RuntimeError("vector-sharded database is closed")
+
+    def _pool_for(self, workers: int) -> ThreadPoolExecutor:
+        size = min(workers, self.spec.shards)
+        pool = self._pools.get(size)
+        if pool is None:
+            pool = ThreadPoolExecutor(
+                max_workers=size, thread_name_prefix="mycelium-vshard"
+            )
+            self._pools[size] = pool
+        return pool
+
+    def _shutdown_pools(self) -> None:
+        pools = getattr(self, "_pools", None)
+        if not pools:
+            return
+        for pool in pools.values():
+            pool.shutdown(wait=True)
+        pools.clear()
 
     def put(self, key: str, vector, payload=None) -> "VectorShardedDB":
         self._check_writable()
@@ -503,8 +587,14 @@ class VectorShardedDB:
                 raise TypeError("keys must be strings")
             latest[key] = (_vector(vector, self.dim), payload)
         groups = [([], [], []) for _ in range(self.spec.shards)]
-        for key, (vector, payload) in latest.items():
-            number = self.spec.shard_for(vector)
+        entries = list(latest.items())
+        if entries:
+            matrix = np.asarray([vector for _, (vector, _) in entries])
+            numbers = self.spec.shard_for_batch(matrix)
+        else:
+            numbers = []
+        for (key, (vector, payload)), number in zip(entries, numbers):
+            number = int(number)
             previous = self._keys.get(key)
             if previous is not None and previous != number:
                 self.shards[previous].delete(key)
@@ -554,6 +644,23 @@ class VectorShardedDB:
         ``nprobe`` and ``index_nprobe`` select routing and per-shard IVF probes.
         ``search_workers`` overrides the handle default for this call.
         """
+        workers = self.search_workers if search_workers is None else search_workers
+        valid_workers = (
+            not isinstance(workers, bool)
+            and isinstance(workers, int)
+            and workers >= 1
+        )
+        work = sum(len(shard) for shard in self.shards) * self.dim
+        executor = (
+            self._pool_for(workers)
+            if (
+                valid_workers
+                and workers > 1
+                and self.spec.shards > 1
+                and work >= _FANOUT_MIN_WORK
+            )
+            else None
+        )
         return search_vector_shards(
             self.spec,
             self.shards,
@@ -561,9 +668,8 @@ class VectorShardedDB:
             k=k,
             nprobe=nprobe,
             index_nprobe=index_nprobe,
-            search_workers=(
-                self.search_workers if search_workers is None else search_workers
-            ),
+            search_workers=workers,
+            _executor=executor,
             **kwargs,
         )
 
@@ -592,11 +698,7 @@ class VectorShardedDB:
         if not self.readonly:
             self.flush()
         entries = []
-        lane = None
-        space = None
-        lane_visibility = None
-        lane_seen = False
-        space_seen = False
+        first = None
         for number, shard in enumerate(self.shards):
             target = output / f"shard-{number:03d}{suffix}"
             detail = export_snapshot(
@@ -607,20 +709,15 @@ class VectorShardedDB:
                 release_lane=release_lane,
                 format=output_format,
             )
-            if lane_visibility is None:
-                lane_visibility = detail["lane_visibility"]
-            elif lane_visibility != detail["lane_visibility"]:
-                raise ValueError("portable shard lane visibility mismatch")
-            if not lane_seen:
-                lane = detail["lane"]
-                lane_seen = True
-            elif lane != detail["lane"]:
-                raise ValueError("portable shard lane mismatch")
-            if not space_seen:
-                space = detail["space"]
-                space_seen = True
-            elif space != detail["space"]:
-                raise ValueError("portable shard space mismatch")
+            metadata = (
+                detail["lane_visibility"],
+                detail["lane"],
+                detail["space"],
+            )
+            if first is None:
+                first = metadata
+            elif metadata != first:
+                raise ValueError("portable shard lane or space mismatch")
             entries.append(
                 {
                     "id": number,
@@ -633,6 +730,7 @@ class VectorShardedDB:
                     "spec_hash": (detail["lane"] or {}).get("spec_hash"),
                 }
             )
+        lane_visibility, lane, space = first or (None, None, None)
         manifest = {
             "schema": VECTOR_PORTABLE_SCHEMA,
             "version": 1,
@@ -654,27 +752,23 @@ class VectorShardedDB:
 
     def flush(self) -> Path:
         self._check_writable()
-        entries = []
-        for number, shard in enumerate(self.shards):
-            path = shard.flush()
-            entries.append(
-                {
-                    "id": number,
-                    "file": path.name,
-                    "count": len(shard),
-                    "sha256": _sha256_file(path),
-                }
-            )
-        manifest = {
-            "schema": VECTOR_DB_SCHEMA,
-            "spec": self.spec.to_dict(),
-            "spec_hash": self.spec.spec_hash(),
-            "storage": self._storage,
-            "shards": entries,
-        }
-        temporary = self.manifest_path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-        os.replace(temporary, self.manifest_path)
+
+        def build_manifest(entries: list[dict]) -> dict:
+            return {
+                "schema": VECTOR_DB_SCHEMA,
+                "spec": self.spec.to_dict(),
+                "spec_hash": self.spec.spec_hash(),
+                "storage": self._storage,
+                "shards": entries,
+            }
+
+        flush_shard_generation(
+            self.root,
+            self.manifest_path,
+            self.shards,
+            self._shard_hashes,
+            build_manifest,
+        )
         return self.manifest_path
 
     def stats(self) -> dict:
@@ -687,10 +781,25 @@ class VectorShardedDB:
             "manifest": str(self.manifest_path),
         }
 
+    def __enter__(self) -> "VectorShardedDB":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
+
     def close(self) -> Path:
-        if self.readonly:
-            return self.manifest_path
-        return self.flush()
+        lock = getattr(self, "_lock", None)
+        closed = getattr(self, "_closed", False)
+        try:
+            if closed or self.readonly:
+                return self.manifest_path
+            return self.flush()
+        finally:
+            self._closed = True
+            self._shutdown_pools()
+            if lock is not None:
+                self._lock = None
+                lock.release()
 
 
 class VectorShardedRemote:
@@ -840,11 +949,3 @@ class VectorShardedRemote:
 
     def close(self) -> None:
         return None
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()

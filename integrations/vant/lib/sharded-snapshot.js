@@ -8,14 +8,10 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-const { MyceliumSnapshot, normalizeLaneVisibility } = require('./mycelium-snapshot');
+const { MyceliumSnapshot, normalizeLaneVisibility, compareKeys } = require('./mycelium-snapshot');
 
 function now() {
     return typeof performance !== 'undefined' ? performance.now() : Date.now();
-}
-
-function sha256(file) {
-    return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
 
 function laneOf(snapshot) {
@@ -145,10 +141,11 @@ class ShardedSnapshot {
         for (const entry of manifest.shards) {
             const file = path.join(directory, entry.file);
             if (!fs.existsSync(file)) throw new Error(`missing shard: ${file}`);
-            if (sha256(file) !== entry.sha256) {
+            const raw = fs.readFileSync(file);
+            if (crypto.createHash('sha256').update(raw).digest('hex') !== entry.sha256) {
                 throw new Error(`shard checksum mismatch: ${file}`);
             }
-            const snapshot = await MyceliumSnapshot.load(file);
+            const snapshot = MyceliumSnapshot._fromRaw(raw, file);
             if (snapshot.dim !== manifest.dim) {
                 throw new Error(`shard dimension mismatch: ${file}`);
             }
@@ -188,14 +185,30 @@ class ShardedSnapshot {
     }
 
     search(vector, topK = 5) {
-        const limit = Math.max(0, Math.floor(Number(topK) || 5));
+        const requested = topK === undefined || topK === null ? 5 : Number(topK);
+        const fallback = Number.isFinite(requested) ? requested : 5;
+        const limit = Math.max(0, Math.floor(fallback));
+        if (limit === 0) return [];
         const matches = [];
-        this.snapshots.forEach((snapshot, shard) => {
-            for (const match of snapshot.search(vector, limit)) {
-                matches.push({ ...match, shard });
+        const snapshots = this.snapshots;
+        for (let shard = 0; shard < snapshots.length; shard += 1) {
+            const found = snapshots[shard].search(vector, limit);
+            for (let index = 0; index < found.length; index += 1) {
+                const match = found[index];
+                matches.push({
+                    id: match.id,
+                    text: match.text,
+                    metadata: match.metadata,
+                    score: match.score,
+                    distance: match.distance,
+                    index: match.index,
+                    shard
+                });
             }
-        });
-        matches.sort((left, right) => left.distance - right.distance || left.id.localeCompare(right.id));
+        }
+        matches.sort(
+            (left, right) => left.distance - right.distance || compareKeys(left.id, right.id)
+        );
         return matches.slice(0, limit);
     }
 }

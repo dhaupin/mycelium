@@ -33,18 +33,44 @@ from mycelium.search_calibration import SearchCalibration
 
 from ..adapters.sql.catalog import Catalog
 from .sql.d1_http import D1Connector, D1Mixin, MAX_LIMIT
-from .values import database_bytes as _database_bytes, jsonable as _jsonable
+from .values import jsonable as _jsonable
 from ..adapters.sql.executor import Engine, SQLError
 from ..adapters.sql.parser import (
+    AlterTableStatement,
     AttachStatement,
-    DetachStatement,
+    CreateIndexStatement,
+    CreateTableStatement,
+    CreateTriggerStatement,
+    CreateViewStatement,
     DeleteStatement,
+    DetachStatement,
+    DropIndexStatement,
+    DropTableStatement,
+    DropTriggerStatement,
+    DropViewStatement,
     InsertStatement,
     PragmaStatement,
     SavepointStatement,
     TransactionStatement,
+    TruncateStatement,
     UpdateStatement,
     parse,
+)
+
+_SQL_WRITE_STATEMENTS = (
+    InsertStatement,
+    UpdateStatement,
+    DeleteStatement,
+    CreateTableStatement,
+    DropTableStatement,
+    AlterTableStatement,
+    CreateIndexStatement,
+    DropIndexStatement,
+    TruncateStatement,
+    CreateViewStatement,
+    DropViewStatement,
+    CreateTriggerStatement,
+    DropTriggerStatement,
 )
 
 MAX_BODY = 1_048_576
@@ -155,9 +181,23 @@ class HttpApiServer:
         self.calibration = calibration
         self.token = token
         self.api_keys = dict(api_keys or {})
-        for scope in self.api_keys.values():
+        self._auth_checks: list[tuple[bytes, str]] = []
+        if token:
+            self._auth_checks.append(
+                (
+                    f"Bearer {token}".encode("utf-8", "surrogateescape"),
+                    "admin",
+                )
+            )
+        for key, scope in self.api_keys.items():
             if scope not in {"read", "write", "admin"}:
                 raise ValueError(f"unknown API key scope: {scope!r}")
+            self._auth_checks.append(
+                (
+                    f"Bearer {key}".encode("utf-8", "surrogateescape"),
+                    scope,
+                )
+            )
         self.cors = cors
         if (
             isinstance(max_body, bool)
@@ -197,7 +237,7 @@ class HttpApiServer:
         )
         self.lock = threading.Lock()
         server_class = (
-            _ReusableThreadingHTTPServer if reuse_port else ThreadingHTTPServer
+            _ReusableThreadingHTTPServer if reuse_port else _ThreadingHTTPServer
         )
         self.server = server_class((host, port), _Handler)
         self.server.api = self
@@ -271,13 +311,21 @@ class HttpApiServer:
         self.stop()
 
 
-class _ReusableThreadingHTTPServer(ThreadingHTTPServer):
+class _ThreadingHTTPServer(ThreadingHTTPServer):
+    request_queue_size = 128
+
+
+class _ReusableThreadingHTTPServer(_ThreadingHTTPServer):
     allow_reuse_port = True
 
 
 class _Handler(D1Mixin, BaseHTTPRequestHandler):
     server_version = "MyceliumHTTP/1"
     protocol_version = "HTTP/1.1"
+    # Buffer the status line, headers, and body into one socket write. Without
+    # this, HTTP/1.1 keep-alive payloads incur a delayed-ACK stall per request.
+    wbufsize = 64 * 1024
+    disable_nagle_algorithm = True
 
     def setup(self):
         super().setup()
@@ -296,6 +344,8 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
         return
 
     def do_OPTIONS(self):
+        if self._request_has_body():
+            self.close_connection = True
         self._send(204, None)
 
     def do_GET(self):
@@ -310,15 +360,48 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
     def do_DELETE(self):
         self._dispatch("DELETE")
 
+    def __getattr__(self, name):
+        if name.startswith("do_"):
+            return self._reject_method
+        raise AttributeError(name)
+
+    def _reject_method(self):
+        self.close_connection = True
+        if self.command == "HEAD":
+            self.send_response(405)
+            self.send_header("Content-Length", "0")
+            self.send_header("Connection", "close")
+            self.server.api.metrics.response(405)
+            self.end_headers()
+            return
+        self._send(
+            405,
+            {"error": {"message": "method not allowed", "code": "405"}},
+            headers={"Connection": "close"},
+        )
+
+    def _content_lengths(self) -> list[str]:
+        return self.headers.get_all("Content-Length") or []
+
+    def _transfer_encodings(self) -> list[str]:
+        return self.headers.get_all("Transfer-Encoding") or []
+
+    def _request_has_body(self) -> bool:
+        if self._transfer_encodings():
+            return True
+        lengths = self._content_lengths()
+        if not lengths:
+            return False
+        if len(lengths) != 1:
+            return True
+        return lengths[0].strip() != "0"
+
     def _dispatch(self, method: str):
         api = self.server.api
         started = time.perf_counter()
         self._admission_held = False
         self._body_consumed = False
-        self._body_present = bool(
-            self.headers.get("Transfer-Encoding")
-            or (self.headers.get("Content-Length", "0") or "0").strip() != "0"
-        )
+        self._body_present = self._request_has_body()
         api.metrics.request_start()
         try:
             if not self._authorized():
@@ -376,8 +459,12 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             self._error(408, "request timeout", "57014")
         except (ValueError, TypeError, KeyError) as error:
             self._error(400, str(error), "22023")
+        except OverflowError:
+            self._error(400, "numeric value is out of range", "22003")
         except RecursionError:
             self._error(400, "request nesting is too deep", "54001")
+        except MemoryError:
+            self._error(400, "request is too large", "54000")
         except Exception as error:
             self._error(500, f"{type(error).__name__}: {error}", "XX000")
 
@@ -389,6 +476,8 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             self._rest_error(status, str(error), error.code or "PGRST100")
         except (ValueError, TypeError, KeyError) as error:
             self._rest_error(400, str(error), "PGRST100")
+        except OverflowError:
+            self._rest_error(400, "numeric value is out of range", "PGRST100")
 
     def _rest_inner(self, table_name: str, query: dict):
         api = self.server.api
@@ -480,31 +569,23 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
         )
 
     def _authorized(self) -> bool:
-        api = self.server.api
-        if not api.token and not api.api_keys:
+        checks = self.server.api._auth_checks
+        if not checks:
             self.scope = "admin"
             return True
         supplied = self.headers.get("Authorization", "").encode(
             "utf-8", "surrogateescape"
         )
-        if api.token and hmac.compare_digest(
-            supplied, f"Bearer {api.token}".encode("utf-8", "surrogateescape")
-        ):
-            self.scope = "admin"
-            return True
-        for token, scope in api.api_keys.items():
-            if hmac.compare_digest(
-                supplied, f"Bearer {token}".encode("utf-8", "surrogateescape")
-            ):
+        for expected, scope in checks:
+            if hmac.compare_digest(supplied, expected):
                 self.scope = scope
                 return True
         return False
 
     def _health(self):
         api = self.server.api
-        self._send(
-            200,
-            {
+        with api.read_lock():
+            payload = {
                 "ok": True,
                 "name": "mycelium-http",
                 "version": __version__,
@@ -528,30 +609,32 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
                     }
                 ),
                 "scope": getattr(self, "scope", "admin"),
-            },
-        )
+            }
+        self._send(200, payload)
 
     def _tables(self):
-        tables = []
-        for table in self.server.api.engine.catalog.tables.values():
-            tables.append(
-                {
-                    "name": table.name,
-                    "key": table.key,
-                    "vector": table.vector,
-                    "dim": table.dim,
-                    "metric": table.metric,
-                    "columns": [
-                        {
-                            "name": column.name,
-                            "type": column.data_type,
-                            "declared_type": column.declared_type,
-                            "nullable": column.nullable,
-                        }
-                        for column in table.columns
-                    ],
-                }
-            )
+        api = self.server.api
+        with api.read_lock():
+            tables = []
+            for table in api.engine.catalog.tables.values():
+                tables.append(
+                    {
+                        "name": table.name,
+                        "key": table.key,
+                        "vector": table.vector,
+                        "dim": table.dim,
+                        "metric": table.metric,
+                        "columns": [
+                            {
+                                "name": column.name,
+                                "type": column.data_type,
+                                "declared_type": column.declared_type,
+                                "nullable": column.nullable,
+                            }
+                            for column in table.columns
+                        ],
+                    }
+                )
         self._send(200, {"tables": tables})
 
     def _query(self):
@@ -583,9 +666,9 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             raise ValueError(
                 "ATTACH is not supported on the HTTP query endpoint"
             )
-        writes = isinstance(
-            statement, (InsertStatement, UpdateStatement, DeleteStatement)
-        ) or (isinstance(statement, PragmaStatement) and statement.setter)
+        writes = isinstance(statement, _SQL_WRITE_STATEMENTS) or (
+            isinstance(statement, PragmaStatement) and statement.setter
+        )
         if writes:
             self._writable()
         lock = (
@@ -624,7 +707,9 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
         if rest == ["transaction"] and method == "POST":
             return self._transaction()
         if rest == ["stats"] and method == "GET":
-            return self._send(200, self.server.api.db.stats())
+            with api.read_lock():
+                stats = api.db.stats()
+            return self._send(200, stats)
         if len(rest) == 2 and rest[0] == "records":
             if method == "GET":
                 return self._record(table, rest[1])
@@ -792,32 +877,38 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
 
     def _metrics(self):
         api = self.server.api
-        db = api.db
-        stats = db.stats()
-        metrics = api.metrics.snapshot()
-        wal = stats.get("wal") or {}
-        wal_path = Path(wal["path"]) if wal.get("path") else None
-        wal_bytes = wal_path.stat().st_size if wal_path and wal_path.exists() else 0
-        snapshot = Path(db.path)
+        with api.read_lock():
+            db = api.db
+            stats = db.stats()
+            metrics = api.metrics.snapshot()
+            wal = stats.get("wal") or {}
+            wal_path = Path(wal["path"]) if wal.get("path") else None
+            wal_bytes = wal_path.stat().st_size if wal_path and wal_path.exists() else 0
+            snapshot = Path(db.path)
+            snapshot_bytes = snapshot.stat().st_size if snapshot.exists() else 0
+            records = len(db)
+            dimension = db.dim
+            readonly = db.readonly
+            fit_generation = stats.get("fit_generation") or 0
         lines = [
             "# HELP mycelium_records Number of records.",
             "# TYPE mycelium_records gauge",
-            f"mycelium_records {len(db)}",
+            f"mycelium_records {records}",
             "# HELP mycelium_dim Vector dimension.",
             "# TYPE mycelium_dim gauge",
-            f"mycelium_dim {db.dim}",
+            f"mycelium_dim {dimension}",
             "# HELP mycelium_readonly Whether the database is read-only.",
             "# TYPE mycelium_readonly gauge",
-            f"mycelium_readonly {1 if db.readonly else 0}",
+            f"mycelium_readonly {1 if readonly else 0}",
             "# HELP mycelium_snapshot_bytes Snapshot file size.",
             "# TYPE mycelium_snapshot_bytes gauge",
-            f"mycelium_snapshot_bytes {snapshot.stat().st_size if snapshot.exists() else 0}",
+            f"mycelium_snapshot_bytes {snapshot_bytes}",
             "# HELP mycelium_wal_bytes Pending WAL size.",
             "# TYPE mycelium_wal_bytes gauge",
             f"mycelium_wal_bytes {wal_bytes}",
             "# HELP mycelium_fit_generation Codec fit generation.",
             "# TYPE mycelium_fit_generation gauge",
-            f"mycelium_fit_generation {stats.get('fit_generation') or 0}",
+            f"mycelium_fit_generation {fit_generation}",
             "# HELP mycelium_http_worker_id Replica worker id, or -1 for a single server.",
             "# TYPE mycelium_http_worker_id gauge",
             f"mycelium_http_worker_id {api.worker_id if api.worker_id is not None else -1}",
@@ -913,21 +1004,31 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             raise PermissionError("database is read-only")
 
     def _body(self, *, allow_list: bool = False):
-        if (self.headers.get("Transfer-Encoding") or "").lower() not in (
-            "",
-            "identity",
-        ):
+        te_headers = self._transfer_encodings()
+        if te_headers:
+            tokens = [
+                part.strip().lower()
+                for header in te_headers
+                for part in header.split(",")
+                if part.strip()
+            ]
+            if tokens != ["identity"]:
+                self.close_connection = True
+                if "chunked" in tokens:
+                    raise ValueError("chunked request bodies are not supported")
+                raise ValueError("unsupported Transfer-Encoding")
+        lengths = self._content_lengths()
+        if len(lengths) > 1:
             self.close_connection = True
-            raise ValueError("chunked request bodies are not supported")
-        raw_length = self.headers.get("Content-Length", "0") or "0"
-        try:
-            length = int(raw_length)
-        except ValueError as error:
-            self.close_connection = True
-            raise ValueError("Content-Length must be an integer") from error
-        if length < 0:
+            raise ValueError("multiple Content-Length headers are not allowed")
+        raw_length = (lengths[0].strip() if lengths else "0") or "0"
+        if raw_length.startswith("-") and raw_length[1:].isascii() and raw_length[1:].isdigit():
             self.close_connection = True
             raise ValueError("Content-Length must be non-negative")
+        if not (raw_length.isascii() and raw_length.isdigit()):
+            self.close_connection = True
+            raise ValueError("Content-Length must be an integer")
+        length = int(raw_length)
         if length > self.server.api.max_body:
             self.close_connection = True
             raise ValueError("request body is too large")
@@ -977,14 +1078,30 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Access-Control-Allow-Origin", self.server.api.cors)
+        if self.close_connection:
+            self.send_header("Connection", "close")
         self.end_headers()
         self.server.api.metrics.response(status)
         self.wfile.write(data)
 
     def _send(self, status: int, payload, headers: dict | None = None):
-        body = b"" if payload is None else json.dumps(
-            _jsonable(payload), sort_keys=True, separators=(",", ":"), allow_nan=False
-        ).encode("utf-8")
+        if payload is None:
+            body = b""
+        else:
+            try:
+                body = json.dumps(
+                    payload,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    allow_nan=False,
+                ).encode("utf-8")
+            except (TypeError, ValueError):
+                body = json.dumps(
+                    _jsonable(payload),
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    allow_nan=False,
+                ).encode("utf-8")
         self._release_admission()
         self.send_response(status)
         if self.server.api.cors:
@@ -994,8 +1111,12 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
         if payload is not None:
             self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        sent = set()
         for name, value in (headers or {}).items():
             self.send_header(name, value)
+            sent.add(name.lower())
+        if self.close_connection and "connection" not in sent:
+            self.send_header("Connection", "close")
         self.end_headers()
         self.server.api.metrics.response(status)
         if body:

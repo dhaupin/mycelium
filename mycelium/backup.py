@@ -16,6 +16,8 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .fsutil import sha256_file as _sha256_file
+
 FORMAT = "mycelium-backup@1"
 NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
@@ -51,21 +53,38 @@ class BackupStore:
         directory = self.root / "backups" / name
         if directory.exists():
             raise FileExistsError(f"backup already exists: {name}")
-        data = Path(self.db.path).read_bytes()
-        manifest = {
-            "format": FORMAT,
-            "name": name,
-            "created": datetime.now(timezone.utc).isoformat(),
-            "source": str(self.db.path),
-            "snapshot": "snapshot.myc",
-            "sha256": hashlib.sha256(data).hexdigest(),
-            "bytes": len(data),
-            "count": len(self.db),
-            "dim": self.db.dim,
-            "lane": self.db.lane,
-            "message": message,
-        }
-        self._publish(name, data, manifest)
+        source = Path(self.db.path)
+        temporary = self.root / "backups" / f".{name}.tmp-{os.getpid()}"
+        shutil.rmtree(temporary, ignore_errors=True)
+        temporary.mkdir(parents=True)
+        try:
+            digest = hashlib.sha256()
+            size = 0
+            with source.open("rb") as reader, (
+                temporary / "snapshot.myc"
+            ).open("wb") as writer:
+                for block in iter(lambda: reader.read(1024 * 1024), b""):
+                    digest.update(block)
+                    size += len(block)
+                    writer.write(block)
+            manifest = {
+                "format": FORMAT,
+                "name": name,
+                "created": datetime.now(timezone.utc).isoformat(),
+                "source": str(self.db.path),
+                "snapshot": "snapshot.myc",
+                "sha256": digest.hexdigest(),
+                "bytes": size,
+                "count": len(self.db),
+                "dim": self.db.dim,
+                "lane": self.db.lane,
+                "message": message,
+            }
+            _write_json(temporary / "backup.json", manifest)
+            os.replace(temporary, directory)
+        except Exception:
+            shutil.rmtree(temporary, ignore_errors=True)
+            raise
         return manifest
 
     def list(self):
@@ -94,7 +113,7 @@ class BackupStore:
     def verify(self, name: str):
         entry = self.get(name)
         snapshot = self.root / "backups" / name / entry["snapshot"]
-        actual = hashlib.sha256(snapshot.read_bytes()).hexdigest()
+        actual = _sha256_file(snapshot)
         return {
             "name": name,
             "ok": actual == entry["sha256"],
@@ -109,8 +128,7 @@ class BackupStore:
 
         entry = self.get(name)
         snapshot = self.root / "backups" / name / entry["snapshot"]
-        actual = hashlib.sha256(snapshot.read_bytes()).hexdigest()
-        if actual != entry.get("sha256"):
+        if _sha256_file(snapshot) != entry.get("sha256"):
             raise ValueError(f"backup {name} snapshot checksum mismatch")
         return MyceliumDB.restore(
             snapshot, target, overwrite=overwrite, dim=entry.get("dim")
@@ -134,20 +152,6 @@ class BackupStore:
             "kept": sorted(entry["name"] for entry in backups[:keep]),
             "removed": sorted(removed),
         }
-
-    def _publish(self, name: str, data: bytes, manifest: dict):
-        directory = self.root / "backups" / name
-        temporary = self.root / "backups" / f".{name}.tmp-{os.getpid()}"
-        shutil.rmtree(temporary, ignore_errors=True)
-        temporary.mkdir(parents=True)
-        try:
-            _write_bytes(temporary / "snapshot.myc", data)
-            _write_json(temporary / "backup.json", manifest)
-            os.replace(temporary, directory)
-        except Exception:
-            shutil.rmtree(temporary, ignore_errors=True)
-            raise
-        return manifest
 
     def _read(self, directory: Path):
         manifest_path = directory / "backup.json"
@@ -174,8 +178,7 @@ class BackupStore:
             raise ValueError(f"backup {directory.name} has a symlinked snapshot")
         if not snapshot.is_file():
             raise ValueError(f"backup {directory.name} is missing its snapshot")
-        actual = hashlib.sha256(snapshot.read_bytes()).hexdigest()
-        if actual != manifest.get("sha256"):
+        if _sha256_file(snapshot) != manifest.get("sha256"):
             raise ValueError(f"backup {directory.name} snapshot checksum mismatch")
         return manifest
 
@@ -183,13 +186,6 @@ class BackupStore:
     def _check_name(name: str):
         if not isinstance(name, str) or not NAME_PATTERN.fullmatch(name):
             raise ValueError(f"invalid backup name: {name!r}")
-
-
-def _write_bytes(path: Path, data: bytes):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_bytes(data)
-    os.replace(temporary, path)
 
 
 def _write_json(path: Path, data: dict):

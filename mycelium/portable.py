@@ -181,6 +181,9 @@ def export_snapshot(
             fsync=fsync,
             payload_index=payload_index_bytes,
         )
+        manifest_mb = round(
+            len(json.dumps(manifest, separators=(",", ":"))) / 1e6, 6
+        )
         info.update(
             {
                 "lane_visibility": visibility,
@@ -192,8 +195,8 @@ def export_snapshot(
                 "saturation": manifest["saturation"],
                 "reconstruction": manifest["reconstruction"],
                 "code_nbytes": manifest["code_nbytes"],
-                "manifest_mb": round(len(json.dumps(manifest, separators=(",", ":"))) / 1e6, 6),
-                "manifest_raw_mb": round(len(json.dumps(manifest, separators=(",", ":"))) / 1e6, 6),
+                "manifest_mb": manifest_mb,
+                "manifest_raw_mb": manifest_mb,
                 "codes_mb": round(sum(len(code) for code in ordered_codes) / 1e6, 6),
                 "file_mb": round(info["file_bytes"] / 1e6, 6),
             }
@@ -344,7 +347,7 @@ def read_snapshot(path) -> tuple[dict, bytes, bytes]:
         end = offset + codes_length
         _check_end(raw, end, 32)
         digest = raw[end : end + 32]
-        expected = hashlib.sha256(raw[len(magic) : end]).digest()
+        expected = hashlib.sha256(memoryview(raw)[len(magic) : end]).digest()
         if not hmac.compare_digest(digest, expected):
             raise ValueError("mycelium portable snapshot checksum mismatch")
         payload = _inflate(manifest_bytes)
@@ -378,51 +381,54 @@ def read_snapshot(path) -> tuple[dict, bytes, bytes]:
     return _validate_manifest(manifest, codes), codes, magic
 
 
+def _read_exact(handle, size: int) -> bytes:
+    data = handle.read(size)
+    if len(data) != size:
+        raise ValueError("truncated mycelium portable snapshot")
+    return data
+
+
 def read_manifest(path) -> dict:
-    raw = Path(path).read_bytes()
-    if raw.startswith(MAGIC4):
-        return portable4.read_manifest(raw)
-    if raw.startswith(MAGIC):
-        magic = MAGIC
-        offset = len(magic)
-        manifest_length = _read_uint32(raw, offset)
-        offset += 4
-        manifest_bytes = _slice(raw, offset, manifest_length)
-        offset += manifest_length
-        codes_length = _read_uint32(raw, offset)
-        offset += 4
+    """Read only the manifest; MYCS3 codes are hashed from disk, not loaded."""
+    path = Path(path)
+    with path.open("rb") as handle:
+        magic = handle.read(6)
+        if magic == MAGIC4:
+            return portable4.read_manifest(magic + handle.read())
+        if magic not in (MAGIC, MAGIC_V2, MAGIC_V1):
+            raise ValueError("not a mycelium portable snapshot")
+        manifest_length = _read_uint32(_read_exact(handle, 4), 0)
+        manifest_bytes = _read_exact(handle, manifest_length)
+        codes_length = _read_uint32(_read_exact(handle, 4), 0)
+        offset = len(magic) + 4 + manifest_length + 4
         end = offset + codes_length
-        _check_end(raw, end, 32)
-        digest = raw[end : end + 32]
-        expected = hashlib.sha256(raw[len(magic) : end]).digest()
-        if not hmac.compare_digest(digest, expected):
-            raise ValueError("mycelium portable snapshot checksum mismatch")
-        payload = _inflate(manifest_bytes)
-    elif raw.startswith(MAGIC_V2):
-        offset = len(MAGIC_V2)
-        manifest_length = _read_uint32(raw, offset)
-        offset += 4
-        manifest_bytes = _slice(raw, offset, manifest_length)
-        offset += manifest_length
-        codes_length = _read_uint32(raw, offset)
-        offset += 4
-        _slice(raw, offset, codes_length)
-        _check_end(raw, offset + codes_length, 0)
-        payload = _inflate(manifest_bytes)
-    elif raw.startswith(MAGIC_V1):
-        offset = len(MAGIC_V1)
-        manifest_length = _read_uint32(raw, offset)
-        offset += 4
-        manifest_bytes = _slice(raw, offset, manifest_length)
-        offset += manifest_length
-        codes_length = _read_uint32(raw, offset)
-        offset += 4
-        _slice(raw, offset, codes_length)
-        _check_end(raw, offset + codes_length, 0)
-        payload = manifest_bytes
-    else:
-        raise ValueError("not a mycelium portable snapshot")
-    return _validate_manifest(json.loads(payload.decode("utf-8"), parse_constant=_reject_constant))
+        size = os.fstat(handle.fileno()).st_size
+        trailing = 32 if magic == MAGIC else 0
+        if size < end + trailing:
+            raise ValueError("truncated mycelium portable snapshot")
+        if size > end + trailing:
+            raise ValueError("trailing bytes after mycelium portable snapshot")
+        if magic == MAGIC:
+            digest = hashlib.sha256()
+            remaining = end - len(magic)
+            handle.seek(len(magic))
+            while remaining:
+                chunk = handle.read(min(1024 * 1024, remaining))
+                if not chunk:
+                    raise ValueError("truncated mycelium portable snapshot")
+                digest.update(chunk)
+                remaining -= len(chunk)
+            stored = _read_exact(handle, 32)
+            if not hmac.compare_digest(stored, digest.digest()):
+                raise ValueError("mycelium portable snapshot checksum mismatch")
+            payload = _inflate(manifest_bytes)
+        elif magic == MAGIC_V2:
+            payload = _inflate(manifest_bytes)
+        else:
+            payload = manifest_bytes
+    return _validate_manifest(
+        json.loads(payload.decode("utf-8"), parse_constant=_reject_constant)
+    )
 
 
 def main() -> None:

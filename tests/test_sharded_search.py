@@ -13,8 +13,11 @@ def _build(root, shards=4, dim=8, compact=False):
     rng = np.random.default_rng(7)
     keys = [f"key-{index:03d}" for index in range(40)]
     vectors = rng.normal(size=(len(keys), dim)).astype(np.float32)
-    database.put_many(keys, vectors)
-    database.flush()
+    try:
+        database.put_many(keys, vectors)
+        database.flush()
+    finally:
+        database.close()
     return database, keys, vectors
 
 

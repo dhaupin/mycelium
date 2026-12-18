@@ -30,11 +30,16 @@ from backends import (
     normalize_top_k,
 )
 from mycelium import __version__
+from mycelium.jsonutil import PayloadNotJSONError, validate_payload
 from mycelium_ext.srv import SRV_CONTRACT_VERSION, SrvError, builtin_registry
 
 VERSION = f"mycelium-sidecar/{__version__}"
 CONTRACT = 2
 DEFAULT_MAX_BODY_BYTES = 1024 * 1024
+
+
+def _reject_json_constant(value: str):
+    raise ValueError(f"invalid JSON constant: {value}")
 
 
 def _configured_body_limit() -> int:
@@ -100,6 +105,12 @@ def _role_allows(role: str, path: str) -> bool:
     return path in allowed[role]
 
 
+class MyceliumHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+    request_queue_size = 128
+
+
 def make_server(
     backend,
     host: str = "127.0.0.1",
@@ -116,10 +127,15 @@ def make_server(
     records = _token_records(token, tokens)
     efi = builtin_registry(backend)
     denied_seen: set[tuple[str, str]] = set()
+    prepared_tokens = [
+        (record["token"].encode("utf-8"), record["role"]) for record in records
+    ]
 
     class MyceliumHandler(BaseHTTPRequestHandler):
         server_version = f"MyceliumSidecar/{__version__}"
         protocol_version = "HTTP/1.1"
+        wbufsize = 64 * 1024
+        disable_nagle_algorithm = True
 
         def _send_json(
             self,
@@ -127,14 +143,22 @@ def make_server(
             payload: dict,
             headers: dict[str, str] | None = None,
         ) -> None:
-            body = json.dumps(payload).encode("utf-8")
+            body = json.dumps(
+                payload, allow_nan=False, separators=(",", ":")
+            ).encode("utf-8")
+            headers = headers or {}
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
-            for name, value in (headers or {}).items():
+            sent = set()
+            for name, value in headers.items():
                 self.send_header(name, value)
+                sent.add(name.lower())
+            if self.close_connection and "connection" not in sent:
+                self.send_header("Connection", "close")
             self.end_headers()
             self.wfile.write(body)
+            self.wfile.flush()
 
         def _send_error(
             self,
@@ -149,22 +173,56 @@ def make_server(
                 payload["request_id"] = request_id
             self._send_json(status, payload, headers=headers)
 
+        def _framing_error(self) -> SidecarRequestError | None:
+            encodings = self.headers.get_all("Transfer-Encoding") or []
+            lengths = self.headers.get_all("Content-Length") or []
+            if encodings:
+                tokens = [
+                    part.strip().lower()
+                    for header in encodings
+                    for part in header.split(",")
+                    if part.strip()
+                ]
+                if tokens != ["identity"]:
+                    return SidecarRequestError(
+                        "framing_invalid", "unsupported Transfer-Encoding"
+                    )
+                if lengths:
+                    return SidecarRequestError(
+                        "framing_invalid", "ambiguous request framing"
+                    )
+            if len(lengths) > 1:
+                return SidecarRequestError(
+                    "length_invalid",
+                    "multiple Content-Length headers are not allowed",
+                )
+            return None
+
+        def _request_has_body(self) -> bool:
+            if self.headers.get_all("Transfer-Encoding"):
+                return True
+            lengths = self.headers.get_all("Content-Length") or []
+            if not lengths:
+                return False
+            if len(lengths) != 1:
+                return True
+            return lengths[0].strip() != "0"
+
         def _content_length(self) -> int:
-            raw = self.headers.get("Content-Length")
-            if raw is None:
+            error = self._framing_error()
+            if error is not None:
+                raise error
+            lengths = self.headers.get_all("Content-Length") or []
+            if not lengths:
                 raise SidecarRequestError(
                     "length_required", "Content-Length is required"
                 )
-            try:
-                length = int(raw)
-            except ValueError:
+            raw = lengths[0].strip()
+            if not raw or not (raw.isascii() and raw.isdigit()):
                 raise SidecarRequestError(
-                    "length_invalid", "Content-Length must be an integer"
-                ) from None
-            if length < 0:
-                raise SidecarRequestError(
-                    "length_invalid", "Content-Length must not be negative"
+                    "length_invalid", "Content-Length must be a non-negative integer"
                 )
+            length = int(raw)
             if length > body_limit:
                 raise SidecarRequestError(
                     "body_too_large",
@@ -181,11 +239,17 @@ def make_server(
                     "body_incomplete", "request body ended early"
                 )
             try:
-                body = json.loads(raw)
-            except json.JSONDecodeError as exc:
+                body = json.loads(raw, parse_constant=_reject_json_constant)
+            except (json.JSONDecodeError, RecursionError) as exc:
                 raise ValueError(f"invalid JSON: {exc}") from None
             if not isinstance(body, dict):
                 raise ValueError("body must be a JSON object")
+            try:
+                validate_payload(body, "request body")
+            except PayloadNotJSONError as exc:
+                raise ValueError(str(exc)) from None
+            except RecursionError:
+                raise ValueError("request body is nested too deeply") from None
             return body
 
         def _caller(self) -> dict | None:
@@ -196,13 +260,14 @@ def make_server(
                 auth = self.headers.get("Authorization", "")
                 if auth.startswith("Bearer "):
                     provided = auth[7:]
-            matched = None
-            for record in records:
-                if hmac.compare_digest(provided or "", record["token"]):
-                    matched = record
-            if matched is None:
+            matched_role = None
+            provided_bytes = (provided or "").encode("latin-1", "replace")
+            for token_bytes, role in prepared_tokens:
+                if hmac.compare_digest(provided_bytes, token_bytes):
+                    matched_role = role
+            if matched_role is None:
                 return None
-            return {"auth": "token", "role": matched["role"]}
+            return {"auth": "token", "role": matched_role}
 
         def _forbidden(self, role: str, path: str) -> None:
             key = (role, path)
@@ -222,6 +287,8 @@ def make_server(
             )
 
         def do_GET(self) -> None:
+            if self._request_has_body() or self._framing_error() is not None:
+                self.close_connection = True
             if self.path == "/health":
                 healthy = backend.healthy()
                 caller = self._caller() or {"auth": "token", "role": None}
@@ -266,10 +333,13 @@ def make_server(
                     "body_too_large": 413,
                     "length_required": 411,
                 }.get(exc.code, 400)
-                headers = {"Connection": "close"} if status == 413 else None
-                if status == 413:
-                    self.close_connection = True
-                return self._send_error(status, exc.code, str(exc), headers=headers)
+                self.close_connection = True
+                return self._send_error(
+                    status,
+                    exc.code,
+                    str(exc),
+                    headers={"Connection": "close"},
+                )
             except ValueError as exc:
                 return self._send_error(400, "invalid_json", str(exc))
 
@@ -279,6 +349,12 @@ def make_server(
                 if path == "/call":
                     name = body.get("function")
                     result = efi.call(name, body.get("args"))
+                    try:
+                        validate_payload(result, "result")
+                    except (PayloadNotJSONError, RecursionError) as exc:
+                        return self._send_error(
+                            500, "EFI_BAD_OUTPUT", str(exc) or "result is nested too deeply"
+                        )
                     return self._send_json(
                         200, {"ok": True, "function": name, "result": result}
                     )
@@ -456,6 +532,5 @@ def make_server(
         def log_message(self, fmt, *args) -> None:
             pass
 
-    server = ThreadingHTTPServer((host, port), MyceliumHandler)
-    server.daemon_threads = True
+    server = MyceliumHTTPServer((host, port), MyceliumHandler)
     return server

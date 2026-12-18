@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import copy
 import hashlib
-import json
 import os
 import time
+from bisect import bisect_left, bisect_right
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -22,6 +22,7 @@ import numpy as np
 
 from .changefeed import ChangeFeed
 from .filters import compile_where
+from .fsutil import fsync_directory
 from .jsonutil import validate_payload
 from .payload_index import canonical
 from .portable import export_snapshot, read_snapshot
@@ -35,6 +36,49 @@ from .store.receipt import lane_block
 
 _PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n", b"MYCS4\n")
 _UNSET = object()
+
+
+def _prefix_upper(prefix: str) -> str | None:
+    """Return the smallest string above every key that starts with ``prefix``."""
+    chars = list(prefix)
+    for index in range(len(chars) - 1, -1, -1):
+        code = ord(chars[index])
+        if code < 0x10FFFF:
+            chars[index] = chr(code + 1)
+            return "".join(chars[: index + 1])
+    return None
+
+
+def _key_range(
+    keys: list[str],
+    *,
+    prefix: str | None = None,
+    start: str | None = None,
+    end: str | None = None,
+    after: str | None = None,
+    before: str | None = None,
+    reverse: bool = False,
+) -> tuple[int, int]:
+    """Return the half-open ascending index range for scan bounds."""
+    lo = 0
+    hi = len(keys)
+    if prefix is not None:
+        lo = max(lo, bisect_left(keys, prefix))
+        upper = _prefix_upper(prefix)
+        if upper is not None:
+            hi = min(hi, bisect_left(keys, upper))
+    if start is not None:
+        lo = max(lo, bisect_left(keys, start))
+    if end is not None:
+        hi = min(hi, bisect_left(keys, end))
+    if before is not None:
+        hi = min(hi, bisect_left(keys, before))
+    if after is not None:
+        if reverse:
+            hi = min(hi, bisect_left(keys, after))
+        else:
+            lo = max(lo, bisect_right(keys, after))
+    return lo, max(lo, hi)
 
 
 class ScanItem(NamedTuple):
@@ -53,13 +97,18 @@ class ScanView:
     """Immutable key/payload view for paginated, snapshot-isolated scans."""
 
     def __init__(self, keys, payloads, vectors, reverse=False):
-        self._keys = list(keys)
+        keys = list(keys)
+        # Keep ascending keys so page bounds use bisect; ``keys`` still reports
+        # the requested scan direction.
+        self._keys = list(reversed(keys)) if reverse else keys
         self._payloads = payloads
         self._vectors = vectors
         self._reverse = reverse
 
     @property
     def keys(self) -> list[str]:
+        if self._reverse:
+            return list(reversed(self._keys))
         return list(self._keys)
 
     def page(
@@ -81,20 +130,19 @@ class ScanView:
             if value is not None and not isinstance(value, str):
                 raise ValueError(f"{name} must be a string or None")
         keys = self._keys
-        if start is not None:
-            keys = [key for key in keys if key >= start]
-        if end is not None:
-            keys = [key for key in keys if key < end]
-        if after is not None:
-            keys = [
-                key
-                for key in keys
-                if (key < after if self._reverse else key > after)
-            ]
-        if before is not None:
-            keys = [key for key in keys if key < before]
-        page_keys = keys[:limit]
-        has_more = len(keys) > limit
+        lo, hi = _key_range(
+            keys,
+            start=start,
+            end=end,
+            after=after,
+            before=before,
+            reverse=self._reverse,
+        )
+        has_more = hi - lo > limit
+        if self._reverse:
+            page_keys = list(reversed(keys[max(lo, hi - limit) : hi]))
+        else:
+            page_keys = keys[lo : min(hi, lo + limit)]
         items = [
             ScanItem(
                 key=key,
@@ -127,19 +175,6 @@ class BatchResult(NamedTuple):
     count: int
 
 
-def _fsync_directory(directory: Path) -> None:
-    try:
-        descriptor = os.open(directory, os.O_RDONLY)
-    except OSError:
-        return
-    try:
-        os.fsync(descriptor)
-    except OSError:
-        pass
-    finally:
-        os.close(descriptor)
-
-
 def _atomic_write_bytes(path: Path, data: bytes, fsync: bool = True) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -152,7 +187,7 @@ def _atomic_write_bytes(path: Path, data: bytes, fsync: bool = True) -> Path:
                 os.fsync(handle.fileno())
         os.replace(temporary, path)
         if fsync:
-            _fsync_directory(path.parent)
+            fsync_directory(path.parent)
     finally:
         temporary.unlink(missing_ok=True)
     return path
@@ -179,6 +214,8 @@ class MyceliumDB:
         self.readonly = readonly
         self._closed = False
         self.change_feed = None
+        if options.get("load_vectors") is False and not readonly:
+            raise ValueError("load_vectors=False requires readonly=True")
         if readonly and not self.path.exists():
             raise FileNotFoundError(f"database does not exist: {self.path}")
         self._lock = FileLock(Path(f"{self.path}.lock")).acquire(shared=readonly)
@@ -196,6 +233,7 @@ class MyceliumDB:
                     )
                 if space is not None and loaded.space is None:
                     loaded.space = space
+                    loaded.mark_dirty()
                 self.store = loaded
             else:
                 if dim is None:
@@ -250,6 +288,7 @@ class MyceliumDB:
         if index is not None and hasattr(index, "warm"):
             index.warm()
         if not self.readonly and not getattr(self, "portable", False):
+            self.store.mark_dirty()
             self.flush()
         return {
             "path": str(self.path),
@@ -391,7 +430,7 @@ class MyceliumDB:
                 os.replace(wal, saved_wal)
             try:
                 _atomic_write_bytes(target, data)
-            except Exception:
+            except BaseException:
                 if saved_wal is not None:
                     try:
                         os.replace(saved_wal, wal)
@@ -532,14 +571,20 @@ class MyceliumDB:
         key_list = list(keys)
         if any(not isinstance(key, str) for key in key_list):
             raise TypeError("keys must be strings")
+        records = self.store.get_many(key_list)
         items = []
-        for key in key_list:
-            try:
-                vector, payload = self.store.get(key)
-            except KeyError:
+        for key, record in zip(key_list, records):
+            if record is None:
                 items.append(GetItem(key=key, vector=None, payload=None, found=False))
             else:
-                items.append(GetItem(key=key, vector=vector, payload=payload, found=True))
+                items.append(
+                    GetItem(
+                        key=key,
+                        vector=record[0],
+                        payload=record[1],
+                        found=True,
+                    )
+                )
         return items
 
     def update(
@@ -722,28 +767,57 @@ class MyceliumDB:
             candidate_keys = self.store.payload_candidates(where)
             if candidate_keys is not None:
                 return sum(
-                    1 for key in candidate_keys if predicate(self.store.get(key)[1])
+                    1
+                    for key in candidate_keys
+                    if predicate(self.store.payload_for_key(key))
                 )
             return sum(
                 1 for _, payload in self.store.iter_payloads() if predicate(payload)
             )
-        keys = self.store.keys()
-        if prefix is not None:
-            keys = [key for key in keys if key.startswith(prefix)]
-        if start is not None:
-            keys = [key for key in keys if key >= start]
-        if end is not None:
-            keys = [key for key in keys if key < end]
-        if after is not None:
-            keys = [key for key in keys if key > after]
-        if before is not None:
-            keys = [key for key in keys if key < before]
+        ascending = self.store.ordered_keys()
+        lo, hi = _key_range(
+            ascending,
+            prefix=prefix,
+            start=start,
+            end=end,
+            after=after,
+            before=before,
+        )
         if predicate is None:
-            return len(keys)
+            return hi - lo
         candidate_keys = self.store.payload_candidates(where)
         if candidate_keys is not None:
-            keys = [key for key in keys if key in candidate_keys]
-        return sum(1 for key in keys if predicate(self.store.get(key)[1]))
+            if len(candidate_keys) * 4 < hi - lo:
+                def in_range(key):
+                    if prefix is not None and not key.startswith(prefix):
+                        return False
+                    if start is not None and key < start:
+                        return False
+                    if end is not None and key >= end:
+                        return False
+                    if after is not None and key <= after:
+                        return False
+                    if before is not None and key >= before:
+                        return False
+                    return True
+
+                return sum(
+                    1
+                    for key in candidate_keys
+                    if in_range(key)
+                    and predicate(self.store.payload_for_key(key))
+                )
+            return sum(
+                1
+                for index in range(lo, hi)
+                if (key := ascending[index]) in candidate_keys
+                and predicate(self.store.payload_for_key(key))
+            )
+        return sum(
+            1
+            for index in range(lo, hi)
+            if predicate(self.store.payload_for_key(ascending[index]))
+        )
 
     def update_where(self, where, *, payload=_UNSET, merge_payload=_UNSET) -> int:
         """Replace or shallow-merge payloads on matching records."""
@@ -760,7 +834,9 @@ class MyceliumDB:
         candidate_keys = self.store.payload_candidates(where)
         if candidate_keys is not None:
             keys = sorted(
-                key for key in candidate_keys if predicate(self.store.get(key)[1])
+                key
+                for key in candidate_keys
+                if predicate(self.store.payload_for_key(key))
             )
         else:
             keys = sorted(
@@ -810,11 +886,9 @@ class MyceliumDB:
             raise ValueError("update_range needs payload or merge_payload")
         if merge_payload is not _UNSET and not isinstance(merge_payload, Mapping):
             raise TypeError("merge_payload must be an object")
-        keys = [
-            key
-            for key in sorted(self.store.keys())
-            if (start is None or key >= start) and (end is None or key < end)
-        ]
+        ascending = self.store.ordered_keys()
+        lo, hi = _key_range(ascending, start=start, end=end)
+        keys = ascending[lo:hi]
         operations = self._payload_update_operations(keys, payload, merge_payload)
         if not operations:
             return 0
@@ -830,11 +904,9 @@ class MyceliumDB:
             raise ValueError("start must be a string or None")
         if end is not None and not isinstance(end, str):
             raise ValueError("end must be a string or None")
-        keys = [
-            key
-            for key in sorted(self.store.keys())
-            if (start is None or key >= start) and (end is None or key < end)
-        ]
+        ascending = self.store.ordered_keys()
+        lo, hi = _key_range(ascending, start=start, end=end)
+        keys = ascending[lo:hi]
         if not keys:
             return 0
         return self.delete_many(keys)
@@ -848,7 +920,9 @@ class MyceliumDB:
         candidate_keys = self.store.payload_candidates(where)
         if candidate_keys is not None:
             keys = sorted(
-                key for key in candidate_keys if predicate(self.store.get(key)[1])
+                key
+                for key in candidate_keys
+                if predicate(self.store.payload_for_key(key))
             )
         else:
             keys = sorted(
@@ -929,9 +1003,33 @@ class MyceliumDB:
         source = kwargs.pop("source", None)
         if where is None and source is None:
             return self.store.nearest_batch(vectors, k=k, **kwargs)
+        queries = list(vectors)
+        if not queries:
+            return []
+        if source not in (None, "vectors", "codes"):
+            raise ValueError("source must be 'vectors', 'codes', or None")
+        if source == "codes" or where is None:
+            return [
+                self.search(vector, k=k, where=where, source=source, **kwargs)
+                for vector in queries
+            ]
+        predicate = compile_where(where)
+        if predicate is None:
+            return self.store.nearest_batch(queries, k=k, **kwargs)
+        if not len(self):
+            return [[] for _ in queries]
+        candidate_keys = self.store.payload_candidates(where)
+        if candidate_keys is not None:
+            if not candidate_keys:
+                return [[] for _ in queries]
+            ranked = self.store.nearest_batch_keys(
+                queries, len(candidate_keys), candidate_keys
+            )
+        else:
+            ranked = self.store.nearest_batch(queries, k=len(self), **kwargs)
         return [
-            self.search(vector, k=k, where=where, source=source, **kwargs)
-            for vector in vectors
+            [match for match in matches if predicate(match.payload)][:k]
+            for matches in ranked
         ]
 
     def search_with_budget(
@@ -1152,25 +1250,36 @@ class MyceliumDB:
         if prefix is not None and not isinstance(prefix, str):
             raise ValueError("prefix must be a string or None")
         predicate = compile_where(where)
-        keys = sorted(self.store.keys(), reverse=reverse)
-        if prefix is not None:
-            keys = [key for key in keys if key.startswith(prefix)]
+        ascending = self.store.ordered_keys()
+        lo, hi = _key_range(ascending, prefix=prefix)
         candidate_keys = (
             self.store.payload_candidates(where) if predicate is not None else None
         )
         if candidate_keys is not None:
-            keys = [key for key in keys if key in candidate_keys]
+            key_list = sorted(candidate_keys)
+            clo, chi = _key_range(key_list, prefix=prefix)
+            indices = range(chi - 1, clo - 1, -1) if reverse else range(clo, chi)
+            from_candidates = True
+        else:
+            key_list = ascending
+            indices = range(hi - 1, lo - 1, -1) if reverse else range(lo, hi)
+            from_candidates = False
         selected = []
         payloads = {}
         vectors = {} if include_vectors else None
-        for key in keys:
-            vector, payload = self.store.get(key)
+        for index in indices:
+            key = key_list[index]
+            if from_candidates and key not in self.store:
+                continue
+            payload = self.store.payload_for_key(key)
             if predicate is not None and not predicate(payload):
                 continue
             selected.append(key)
             payloads[key] = copy.deepcopy(payload)
             if vectors is not None:
-                vectors[key] = np.asarray(vector, dtype=float).copy()
+                vectors[key] = np.asarray(
+                    self.store.vector_for_key(key, copy=False), dtype=float
+                ).copy()
         return ScanView(selected, payloads, vectors, reverse=reverse)
 
     def scan(
@@ -1203,26 +1312,44 @@ class MyceliumDB:
             if value is not None and not isinstance(value, str):
                 raise ValueError(f"{name} must be a string or None")
         predicate = compile_where(where)
-        keys = self.store.ordered_keys(reverse=reverse)
-        if prefix is not None:
-            keys = [key for key in keys if key.startswith(prefix)]
-        if start is not None:
-            keys = [key for key in keys if key >= start]
-        if end is not None:
-            keys = [key for key in keys if key < end]
-        if after is not None:
-            keys = [key for key in keys if key < after] if reverse else [
-                key for key in keys if key > after
-            ]
-        if before is not None:
-            keys = [key for key in keys if key < before]
+        ascending = self.store.ordered_keys()
+        lo, hi = _key_range(
+            ascending,
+            prefix=prefix,
+            start=start,
+            end=end,
+            after=after,
+            before=before,
+            reverse=reverse,
+        )
         candidate_keys = (
             self.store.payload_candidates(where) if predicate is not None else None
         )
+        if candidate_keys is not None and len(candidate_keys) * 4 < hi - lo:
+            key_list = sorted(candidate_keys)
+            clo, chi = _key_range(
+                key_list,
+                prefix=prefix,
+                start=start,
+                end=end,
+                after=after,
+                before=before,
+                reverse=reverse,
+            )
+            indices = range(chi - 1, clo - 1, -1) if reverse else range(clo, chi)
+            from_candidates = True
+        else:
+            key_list = ascending
+            indices = range(hi - 1, lo - 1, -1) if reverse else range(lo, hi)
+            from_candidates = False
         items = []
         has_more = False
-        for key in keys:
-            if candidate_keys is not None and key not in candidate_keys:
+        for index in indices:
+            key = key_list[index]
+            if from_candidates:
+                if key not in self.store:
+                    continue
+            elif candidate_keys is not None and key not in candidate_keys:
                 continue
             payload = self.store.payload_for_key(key)
             if predicate is not None and not predicate(payload):
