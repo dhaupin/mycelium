@@ -1,0 +1,54 @@
+---
+permalink: release-lanes/
+layout: default
+title: Publish and release, two lanes
+description: publish.yml publishes to the registries; release.yml mirrors what it shipped, and can be re-run without touching the publish chain.
+nav_order: 7
+version: 1.8.0
+---
+
+# Publish and release, two lanes
+
+Two workflow names, two jobs, no overlap. `publish.yml` is the only file that publishes to a registry. `release.yml` runs after it and owns everything on the GitHub side: the release object, the assets, the notes, and any other linkage a tree wants after a cut. It never publishes.
+
+The split exists because the two halves fail differently. A publish is irreversible - once a tarball is on the registry, it is there - so it gets the hard gates: OIDC only, the tag must equal the packaged version, the version must not already be served, and the contents are inspected before anything is minted. A mirror is repeatable: attach assets, rewrite notes, re-fire a downstream job. A failed mirror should never touch a registry, and a re-run mirror must never risk a second publish.
+
+## `publish.yml`
+
+- Triggered by the tag. The gate refuses a tag that disagrees with the packaged version, and refuses `0.x` only when the tree declares `release.refuseZero` - off by default, because most projects start at `0.x` and the old refusal was a family policy rather than a safety property. Every publisher is idempotent: a version the registry already serves is skipped, not republished.
+- Two properties a stamped site does not need and a real release lane cannot do without are declared, not hand-edited: `release.tagTrigger` arms the lane on `v*` tags and serializes cuts per ref (`concurrency`, never cancelled - a cut that dies halfway leaves a tag with no release object), and `release.environments` binds every publisher job to a GitHub environment (the dry-run leg rides the unprotected `dry-run` environment, so an approval rule cannot block a run that publishes nothing). The gate is named for the registry by default, and a tree whose trusted publisher is registered under another name says so with a map - `{ crates: 'crates-io' }` - because a mismatched name does not fail the render, it fails the OIDC exchange at the first cut. Both are off by default; a stamped site is `private: true` and should stay light. `coreforge publish declare --tag-trigger --environments` sets them, and a lane carrying either one is still fully rendered.
+- `npm pack --dry-run` runs before anything is minted. The battery proves the tree and `prepublishOnly` rides the publish, but neither shows the file list that is about to become immutable.
+- Every probe reads the registry's status code, not the tool's exit status: `200` means this version is already served (skip), `404` means it is new (publish), and anything else - `403`, `429`, a `5xx` - stops the job with the code. A refusal read as "not served" is how a re-cut publishes over a version that is already there, and it is the same class of bug in both directions: crates.io refuses a client it does not recognise, so the crates probe and `verify-release` both name their client in a `User-Agent` and both treat a refusal as a refusal.
+- Every artifact is uploaded under a stable name, so the mirror needs no registry poll.
+- Its verify half is registry truth: the bytes the registry serves, compared against the registry's own published digest, plus completeness of the version's file set.
+
+### What the verify leg demands of the package
+
+`verify-release` installs the served tarball and probes it, so a few things are contracts, not suggestions:
+
+- a `bin` must answer `--version` with the packaged version (the served bytes are installed and run, not just listed). A CLI that has no version output says so in `site.config.js` - `release.binProbe: false` renders `--no-bin-probe` into the verify step, and the skip is named, never silent. The knob exists because the lane is generated: adding the flag by hand is exactly what `publish declare --check` refuses. mycelium's first published release is the case that taught it: its bin learned `--version` after the cut, so the ladder refused the old tarball by name instead of passing it.
+- `--name` must be the package's own name for the PyPI ladder (`--pypi <dist-dir> --name <project>`), because PyPI's project name is not always the npm name.
+- every value-taking flag refuses a flag as its value: `--pypi --name x` stops with `--pypi expects a value, got --name` instead of treating `--name` as a dist directory and reporting that it does not exist.
+
+## `release.yml`
+
+- Triggered by `publish` completing (`workflow_run` on `publish`, reading the tag from the triggering run), and by `workflow_dispatch` for a re-run.
+- Downloads the artifacts publish uploaded, mints or updates the one GitHub release, attaches every asset, and extracts the notes from the changelog - an empty extraction refuses the cut.
+- Its verify half is release truth: the release targets the tag's commit, its source tarball diffs clean against `git archive` of that commit, and each attached asset's digest matches what the registry serves.
+- It never publishes. A mirror that publishes is a second publisher wearing the wrong name.
+
+Re-running the mirror is the point of the split: `workflow_dispatch` on `release.yml` re-attaches assets and rewrites notes without evoking the publish chain at all, and nothing in that run can mint a version. A re-run of the combined lane rewrites the notes too (`gh release edit`) - `release-notes` refuses an empty changelog section, not a wrong one, so a re-run after a changelog fix is the only way to land corrected notes.
+
+The lane on disk must be the lane the installed renderer produces. `coreforge publish declare --check` compares them and names the first differing line, so a hand-edited lane - or one rendered by an older version of the tool - cannot sit in a tree that claims to be at this version. Run it in CI after a pin bump; `publish declare` without `--check` rewrites the lane.
+
+## What the gate refuses
+
+`check-release-lane` holds both roles:
+
+- no two workflows may publish to the same registry (npm, pypi, crates.io);
+- no two workflows may mint the GitHub release;
+- `release.yml` may not publish at all - it names each registry to move.
+
+The shell's own lane is still the combined shape (publish, release, and verify in one file), and the gate's shape check assumes that today. The connector work splits it in two; when that lands, the shape check learns the split.
+
+The design and its reasoning live in `labs/prd-multi-registry-release-lanes.md`. The registry this lane publishes to is described in [connectors](/mycelium/connectors/).

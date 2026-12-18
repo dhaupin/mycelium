@@ -7,6 +7,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-18
+
 ### Fixed
 
 - **The npm tarball ships `integrations/vant/README.md` again.** `files` is an
@@ -23,7 +25,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   significant. `CAST(... AS SIGNED|UNSIGNED)` is accepted, MySQL
   string-to-integer casts truncate like the server, and PostgreSQL
   string-to-integer casts reject non-integer text. `substr` matches each
-  engine's zero/negative offset and negative-length rules; `round` handles very
+  engine's zero/negative offset and negative-length rules; `round` handles
   large values and SQLite negative precision; `power` overflow and non-finite
   `ceil`/`floor` no longer leak Python exceptions. PostgreSQL now rejects
   numeric truth values and boolean/number comparisons. `LIKE` patterns without

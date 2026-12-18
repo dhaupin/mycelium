@@ -4,7 +4,7 @@ layout: default
 title: The theme and its primitives
 description: The token scales, the primitives that consume them, and the gates that refuse a literal.
 nav_order: 3
-version: 1.8.1
+version: 1.8.0
 ---
 
 # The theme and its primitives
@@ -17,7 +17,7 @@ Every pack declares these, and `check-theme-pack` refuses a layout that reads a 
 
 | scale | examples | what it is for |
 | ----- | -------- | -------------- |
-| color | `--paper`, `--surface`, `--raised`, `--ink`, `--ink-soft`, `--accent`, `--moss`, `--err`, `--line` | nine semantic names, four schemes, two halves. Nothing names a hue. |
+| color | `--paper`, `--surface`, `--raised`, `--ink`, `--ink-soft`, `--accent`, `--moss`, `--err`, `--line` | nine semantic names, five schemes, two halves. Nothing names a hue. |
 | space | `--space-1` … `--space-27` | padding, margin, gap. A layout never writes a pixel. |
 | radius | `--radius-1` … `--radius-8` | corners. |
 | type | `--text-1` … `--text-20` | font sizes, plus `--leading-*` for the rhythm. |
@@ -76,9 +76,9 @@ The map is validated at the authoring point: keys must be CSS custom properties 
 
 ## The packs that ship
 
-Two packs ship with coreforge. `default` is the sea-ink theme the family uses, carried as the site's own `web/src/themes/default.css`. `ledger` is a print-derived theme: warm paper and graphite, a rust accent, and a compact rhythm; `coreforge create --theme ledger` vendors it under `packs/public/ledger/`. Pick one with `theme.pack` in `site.config.js`; `check-pack` validates the name, the manifest, and every shipped pack, and the shell's theme-swap test proves a swap changes rhythm as well as color.
+Two packs ship today. `default` is the sea-ink theme the family uses, carried as the site's own `web/src/themes/default.css`. `ledger` is a print-derived theme under `packs/public/ledger/`: warm paper and graphite, a rust accent, and a compact rhythm. Pick one with `theme.pack` in `site.config.js`; `check-pack` validates the name, the manifest, and every shipped pack, and `tests/theme-swap.test.cjs` proves a swap changes rhythm as well as color.
 
-In a stamped site, `packs/public/` is the site's own slot: the template ships it empty, and the pack you pick is a file the site owns, so a retune is a local edit and a rollback is a name change. To add a pack, create `packs/public/<name>/` with a `pack.json` (`schemaVersion: 1`, `name` matching the directory, `version`, `entry`) and the CSS it names. The pack must declare every color token and every scale token the layout reads, and each of its four schemes needs both halves; `node node_modules/coreforge/lib/gates/check-theme-pack.cjs --pack <name>` tells you what is missing.
+In a stamped site, `packs/public/` is the site's own slot: the template ships it empty, and the pack you pick is a file the site owns, so a retune is a local edit and a rollback is a name change. To add a pack, create `packs/public/<name>/` with a `pack.json` (`schemaVersion: 1`, `name` matching the directory, `version`, `entry`) and the CSS it names. The pack must declare every color token and every scale token the layout reads, and each of its four schemes needs both halves; `node lib/gates/check-theme-pack.cjs --pack <name>` tells you what is missing.
 
 ## Picking a pack when you stamp
 
@@ -90,8 +90,8 @@ A site changes the shell by overriding a layer, never by forking one, and the ou
 
 | layer | owner | a re-stamp replaces it |
 | --- | --- | --- |
-| the shell (`templates/site/**`: layout, includes, assets) | coreforge | yes |
-| the pack (shared tokens) | coreforge or a pack author | yes |
+| the shell (`templates/site/**`: layout, includes, assets) | the shell | yes |
+| the pack (shared tokens) | the shell or a pack author | yes |
 | `theme.overrides` (this site's token delta) | the site | no |
 | `docs/assets/site.css` (this site's own rules) | the site | no |
 | `site.config.js` (identity) | the site | no |
@@ -100,12 +100,12 @@ A site changes the shell by overriding a layer, never by forking one, and the ou
 
 To see where a tree stands, run the census:
 
-    node node_modules/coreforge/lib/gates/shell-fork.cjs --root <tree> [--json]
+    node lib/gates/shell-fork.cjs --root <tree> [--json]
 
 It classifies the tree's `docs/_layouts/default.html` as `template` (matches the shipped layout), `forked` (differs, and the report names the lines), or `absent`. It always exits 0: a fork is a fact to migrate, not a failure. The `--json` shape is what railyard's `doctor` renders.
 
 ## The paper, and the boot that paints it
 
-The pack is the only source for the color a browser paints before the app loads. `node_modules/coreforge/lib/theme-paper.mjs` resolves the effective `--paper` per scheme and per theme by walking the pack's blocks in cascade order (base, then `[data-scheme]`, then `[data-theme="light"]`), and `sync` generates two surfaces from that map: `web/src/theme-paper.js`, which the theme and scheme switches import, and `web/public/theme-boot.js`, the synchronous pre-paint script that applies the persisted theme and scheme and owns the `theme-color` meta.
+The pack is the only source for the color a browser paints before the app loads. `lib/theme-paper.mjs` resolves the effective `--paper` per scheme and per theme by walking the pack's blocks in cascade order (base, then `[data-scheme]`, then `[data-theme="light"]`), and `sync` generates two surfaces from that map: `web/src/theme-paper.js`, which the theme and scheme switches import, and `web/public/theme-boot.js`, the synchronous pre-paint script that applies the persisted theme and scheme and owns the `theme-color` meta.
 
 `web/index.html` therefore carries no paper map and no static `theme-color` meta, and `check-theme-boot` refuses both if they come back. Deriving the map caught a real bug the hand-written one had shipped: `jade` overrides no paper in the pack, so its paper is the base one, and the hand map had given it golden's for months.

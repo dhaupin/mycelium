@@ -1,0 +1,65 @@
+---
+permalink: connectors/
+layout: default
+title: Connectors, one per registry
+description: A publish endpoint is a descriptor, not a fork of the lane - the vant connector model applied to releases.
+nav_order: 8
+version: 1.8.0
+---
+
+# Connectors, one per registry
+
+**Status.** Shipped today: the registry itself (`lib/publish/`, with `npm`, `pypi`, and `crates` described), the two laws it enforces, the lane gate that requires a connector for every registry a tree publishes to, and the publish/release split described in [publish and release](/mycelium/release-lanes/). Also shipped: the `--pypi` and `--crates` verify legs in `lib/verify-release.cjs`, so each connector's proof is real rather than declared, and `lib/gates/check-version-census.cjs`, which derives one version across `package.json`, `pyproject.toml`, and `Cargo.toml` and refuses a disagreement by name (a tree with one manifest says SKIP). Also shipped: the renderer. `lib/publish/render.cjs` composes the lane from a declared set, and its acceptance test is the shipped file itself: an npm-only render reproduces `.github/workflows/publish.yml` and the stamped adopter copy byte for byte, so any later drift is a bug in the render rather than in the change. `sync` writes the lane, and the shell dogfoods it: `release: { publishers: ['npm'] }` in the shell's own `site.config.js` renders the shell's own `publish.yml`, and the first run said `up to date` because the template was split out of that file. Two guards keep it honest - the render is shell-only for now (a stamped site's lane is written by `create`/`stamp` from the adopter template) and it only rewrites a lane file that already exists, so a tree that never asked for a lane never grows one. The `pypi` and `crates` job fragments ship too, so a tree can declare all three and get three publish jobs. Each publisher proves its own bytes in its own job - a lane that can publish to PyPI without checking what PyPI serves would break the law the registry states - and each polls its index, because all three registries serve a version before the API that answers for it catches up. Two rules came out of writing them: `npm` must be declared first (the tag-equals-version gate lives in its job), and the release job attaches every artifact it finds rather than one hard-coded tarball, so it does not care how many publishers ran. The adopter flavor ships too: `pypi.adopter.yml` and `crates.adopter.yml` are the shell fragments with `npx --no-install coreforge verify-release` in place of the in-repo script, and a test pins that they stay exactly that. The stamped lane is generated as well - `npm run template` writes `templates/adopter/.github/workflows/publish.yml` from the same renderer, so the two cannot disagree. The 0.x refusal is now a declaration (`release.refuseZero`, off by default): it was a family policy for one lane, not a safety property, and most projects start at 0.x. Three things the mycelium dry run forced, all shipped: a publisher entry may carry a distribution (`pypi:native`), and a tree can own that distribution's fragment at `lib/publish/lane/jobs/<id>.<dist>.<flavor>.yml` - a maturin wheel is not a `python -m build` wheel, and the shell cannot know every build system. A crate is selected by package (`release.cratesPackage`) and its name and version come from `cargo metadata`, so a workspace member that inherits `[workspace.package]` resolves instead of being read as an empty root manifest. And `coreforge publish declare --publishes ...` is the adopter's door: it renders the lane for a tree already on the shell, without `create` and without a new project. The adopter lane carries no identity token at all now (the release title is the repo name), so declaring needs no fill. A fourth thing the dry run forced: a step that PROVES a registry serves the bytes cannot be recognised by a verb, because its command belongs to the tree, so a fragment marks it `x-proof: true` and the renderer composes the dry-run guard and strips the marker - `pypi` and `crates` carry it on their proof steps, and a tree-owned distribution marks its own. A publish CREDENTIAL counts as a publish step: `crates-io-auth-action` only exists to mint the token `cargo publish` spends, and fetching one in a dry run fails outright when the job does not declare the trusted-publishing environment.
+
+`create --publishes pypi,crates` closes the loop: it writes the declaration into the new tree's `site.config.js` and renders that tree's lane in the same step, so a stamped project cannot claim a registry its lane does not publish to. The flag refuses an uncurated registry by name, and `npm` is always first because the gate lives there. The contract below is what those implement (`labs/prd-multi-registry-release-lanes.md`).
+
+A registry is not a special case of npm. It has its own version file, its own artifacts, its own publish command, its own notion of a trusted publisher, and its own digest to compare against. The shell's answer is the same one vant uses for transports: a connector that speaks one protocol, an adapter that shapes the tree's data for it, and one door that composes them.
+
+## The contract
+
+One module per registry at `lib/publish/<id>.cjs`, exporting a descriptor:
+
+- `id` and `registry` - `npm`, `pypi`, `crates`.
+- `version(tree)` - where this ecosystem keeps its version, read from the source rather than a copied number.
+- `artifacts(tree)` - what the lane builds or expects: an npm tarball; an sdist plus wheels; a `.crate`.
+- `publish` - the steps that push to the registry. OIDC only, idempotent, and the tree's own checks must run before it can mint anything.
+- `verify` - the leg that proves the registry serves the bytes this commit built: local digest against the registry's published digest, plus completeness of the version's file set.
+- `trustedPublisher` - what a human registers on the registry's side, and against which workflow filename and environment.
+
+A connector that needs a stored token is not a connector. Trusted publishing is the price of admission.
+
+## Composing the lane
+
+`site.config.js` declares the set, and the lane is rendered from it:
+
+```js
+release: {
+  publishers: ['npm', 'pypi'],   // npm is the default; the rest are opt-in
+}
+```
+
+`coreforge sync` renders `publish.yml` from the declared connectors the way it renders the theme surfaces, so the lane is a generated file with `sync --check` proving it current and the pins-never-float guard holding every Action SHA. `coreforge create --publishes npm,pypi,crates` writes the declaration.
+
+The rendered lane keeps one stage per role: one `publish-<id>` job per connector, one `release` job for the GitHub mirror, one `verify` job running every connector's leg plus the release truth check.
+
+## Adding a language's OIDC flow
+
+Take Maven Central as the worked example, since its trusted publishing is OIDC and its artifacts are not npm's. The connector would declare:
+
+- `version` reads the version from `pom.xml` (or `gradle.properties`), and the lane refuses a cut when it disagrees with the tag.
+- `artifacts` names the jar and its sources jar, built by the tree's own build step.
+- `publish` calls the Central Portal publishing action with the OIDC token, idempotent against the version already being served.
+- `verify` fetches the version's published digest from the Central API and compares it with the local artifact, and refuses a version whose file set is incomplete.
+- `trustedPublisher` records the namespace and the workflow filename a human registers at central.sonatype.com.
+
+None of that touches the lane's stages, the release object, or another connector. That is the whole test of the design: a new ecosystem is a new module and a new declaration, not a new workflow shape.
+
+## Local connectors
+
+A tree can ship `publish/<id>.cjs` in its own repo for an ecosystem the shell does not curate. `sync` renders it like a built-in and the same gate holds it to the same contract. A connector without a verify leg is refused at render time rather than discovered on release day, because a publish without proof is the one failure a lane cannot take back.
+
+## Where the model comes from
+
+vant, the agent OS the shell's door is shaped after, separates transports (connectors) from the shape conversion that sits on top of them (adapters) and exposes one entry point. Releases have the same anatomy: the registry is the transport, the tree's manifests are the shape, and the lane is the door. Keeping the descriptor small is what makes a fourth or fifth ecosystem cheap to add - and keeping the verify leg mandatory is what keeps adding them safe.
+
+A rendered lane dispatches in three modes: `publish` (a registry cut), `dry-run` (build and check every declared registry, publish nothing), and `verify-only` (re-run the trust ladder against what is already served). A fragment marks its publish step with `inputs.mode != 'dry-run'`; the renderer composes that with whatever condition the step already carries.
