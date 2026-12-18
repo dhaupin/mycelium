@@ -434,6 +434,7 @@ class Function:
     distinct: bool = False
     filter: object | None = None
     separator: object | None = None
+    order_by: tuple[OrderItem, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -2662,12 +2663,15 @@ class Parser:
             if self.match("PUNCT", "("):
                 distinct = self.match_keyword("DISTINCT")
                 args = []
+                order_by = ()
+                separator = None
                 if not self.match("PUNCT", ")"):
                     while True:
                         args.append(self.parse_expression())
                         if not self.match("PUNCT", ","):
                             break
-                    separator = None
+                    if name.lower() in ("group_concat", "string_agg"):
+                        order_by = self.parse_order_items()
                     if (
                         name.lower() == "group_concat"
                         and self.peek().kind == "IDENT"
@@ -2680,8 +2684,6 @@ class Parser:
                             )
                         separator = self.parse_expression()
                     self.expect("PUNCT", ")")
-                else:
-                    separator = None
                 filter_expression = None
                 if self.match_keyword("FILTER"):
                     if not self.adapter.supports_aggregate_filter():
@@ -2693,7 +2695,12 @@ class Parser:
                     filter_expression = self.parse_expression()
                     self.expect("PUNCT", ")")
                 function = Function(
-                    name, tuple(args), distinct, filter_expression, separator
+                    name,
+                    tuple(args),
+                    distinct,
+                    filter_expression,
+                    separator,
+                    order_by,
                 )
                 if self.match_keyword("OVER"):
                     if not self.adapter.supports_window():

@@ -7,6 +7,16 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Ordered string aggregates (T243).** PostgreSQL `string_agg`,
+  MySQL `GROUP_CONCAT`, and SQLite `group_concat` accept an aggregate-local
+  `ORDER BY` with `ASC`/`DESC` and multiple keys. `DISTINCT`, `FILTER`, and
+  window aggregates keep working, and `NULLS FIRST`/`NULLS LAST` is accepted
+  where the dialect allows it. The parser rejects nested aggregates in the
+  order key. Corpora: PostgreSQL 88/88, MySQL 88/88, SQLite 56/56. Tests:
+  `tests/test_sql_string_aggregates.py`.
+
 ## [0.3.1] - 2026-12-18
 
 ### Fixed

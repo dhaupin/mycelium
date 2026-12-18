@@ -111,8 +111,12 @@ send the same JSON text through `$1`.
   `group_concat(expr SEPARATOR 'text')`, and SQLite accepts
   `group_concat(expr, 'text')`. PostgreSQL adds
   `string_agg(expr, 'text')`. All three skip null values, return null when no
-  value remains, and accept `DISTINCT`. The result is capped at 1,000,000
-  characters. `ORDER BY` inside a string aggregate is not parsed yet.
+  value remains, accept `DISTINCT`, and accept an aggregate-local `ORDER BY`
+  with `ASC`/`DESC` and multiple keys, for example
+  `string_agg(expr, 'text' ORDER BY expr DESC)` or
+  `group_concat(expr ORDER BY expr DESC SEPARATOR 'text')`. PostgreSQL and
+  SQLite also accept `NULLS FIRST`/`NULLS LAST` there; MySQL rejects it. The
+  result is capped at 1,000,000 characters.
 - Scalar functions `abs`, `ceil`/`ceiling`, `floor`, `round`, `sqrt`,
   `power`/`pow`, `mod`, `sign`, `substr`/`substring`, `trim`, `ltrim`,
   `rtrim`, `replace`, `concat`, `concat_ws`, `length`, `octet_length`,

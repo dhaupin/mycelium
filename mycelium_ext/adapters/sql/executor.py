@@ -7649,20 +7649,56 @@ class Engine:
                 raise SQLError("string_agg takes two arguments", "42883")
             argument, separator_expression = expression.args
 
-        if _is_aggregate(argument):
+        if _is_aggregate(argument) or any(
+            _is_aggregate(item.expression) for item in expression.order_by
+        ):
             raise SQLError("aggregate functions cannot be nested", "42803")
+        ordered = bool(expression.order_by)
+        records = []
         values = []
         separator = None
         for row in group_rows:
             value = self._eval(argument, row, params, aliases, group_rows)
             if value is None:
                 continue
-            values.append(_unwrap_value(value))
             if separator_expression is not None and separator is None:
                 separator = self._eval(
                     separator_expression, row, params, aliases, group_rows
                 )
-        if expression.distinct:
+            value = _unwrap_value(value)
+            if not ordered:
+                values.append(value)
+                continue
+            keys = tuple(
+                self._eval(item.expression, row, params, aliases, group_rows)
+                for item in expression.order_by
+            )
+            records.append((value, keys))
+        if ordered:
+            if expression.distinct:
+                seen = set()
+                unique = []
+                for record in records:
+                    key = self._value_key(record[0])
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    unique.append(record)
+                records = unique
+            if not records:
+                return None
+            for index in range(len(expression.order_by) - 1, -1, -1):
+                item = expression.order_by[index]
+                nulls_first = self._order_nulls_first(item)
+
+                def record_key(record, index=index, nulls_first=nulls_first, item=item):
+                    return self._sort_key(
+                        record[1][index], nulls_first, item.descending
+                    )
+
+                records.sort(key=record_key, reverse=item.descending)
+            values = [record[0] for record in records]
+        elif expression.distinct:
             values = self._unique_values(values)
         if not values:
             return None
