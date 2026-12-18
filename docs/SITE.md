@@ -146,9 +146,9 @@ check fails, publish the failure and keep the pilot open.
 builds a 100k x 128D flat database, runs 100 searches, simulates a `SIGKILL`
 writer restart, blocks WAN sockets for the requested interval, starts a
 read-only HTTP replica, and verifies backup/restore. The 2026-12-18 run is
-`labs/data/site_pilot_pre_t247.json`: 299 QPS at p99 4.40 ms, 8 acknowledged
-writes survived the restart, 226 operations ran while WAN sockets were blocked,
-and the 18.7 MB backup restored 100,234 records.
+`labs/data/site_pilot_pre_t247.json`: 255 QPS at p99 6.73 ms, 8 acknowledged
+writes survived the restart, 211 operations ran while WAN sockets were blocked,
+and the 18.7 MB backup restored 100,219 records.
 
 This is a sandbox pre-pilot, not the S7 gate. The offline check blocks
 `socket.connect` in-process; the real pilot needs a host firewall or network

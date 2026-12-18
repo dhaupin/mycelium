@@ -2008,7 +2008,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   a site database, searches, survives a `SIGKILL` writer restart, blocks WAN
   sockets for `--offline-seconds`, starts a read-only HTTP replica, and verifies
   backup/restore into one `mycelium-site-pilot@1` receipt. The 100k x 128D run
-  is `labs/data/site_pilot_pre_t247.json` (299 QPS, p99 4.40 ms). This is not
+  is `labs/data/site_pilot_pre_t247.json` (255 QPS, p99 6.73 ms). This is not
   the durable-host S7 gate; the offline check is in-process socket blocking.
   Report: `labs/reports/T247_SITE_PREPILOT.md`.
 - Site security boundary: `docs/SITE_SECURITY.md` has the threat model,

@@ -15,20 +15,19 @@ python -m experiments.site_pilot \
 ```
 
 Host: 4 cores, 15.6 GB RAM, 24.4 GB disk (14.8 GB free). Index: flat. The
-receipt was generated on a dirty worktree at `548f24f`; the code commit is
-recorded after the change is committed.
+receipt was generated on a clean worktree at `20d87bc`.
 
 ## Result
 
 | Check | Result |
 | --- | --- |
-| Build | 100,000 x 128D, 6.39 s, 18.68 MB snapshot, verify true |
-| Search | 100 queries, 299.15 QPS, p50 3.27 ms, p95 3.93 ms, p99 4.40 ms, max 4.86 ms |
+| Build | 100,000 x 128D, 6.67 s, 18.68 MB snapshot, verify true |
+| Search | 100 queries, 255.44 QPS, p50 3.76 ms, p95 4.47 ms, p99 6.73 ms, max 9.95 ms |
 | Writer restart | `SIGKILL` after 8 fsync'd writes; reopen count 100,008; verify true; no WAL repair |
-| WAN-blocked interval | 11.02 s, 226 get/search/put operations, no error |
+| WAN-blocked interval | 11.08 s, 211 get/search/put operations, no error |
 | Read replica | read-only HTTP `/health` and search returned 10 matches |
-| Backup/restore | 18.73 MB backup, 100,234 records, verify true |
-| Process | peak RSS 753.1 MB, 0 errors, 27.8 s wall |
+| Backup/restore | 18.72 MB backup, 100,219 records, verify true |
+| Process | peak RSS 742.5 MB, 0 errors, 28.43 s wall |
 
 The offline interval blocks `socket.socket.connect` for non-loopback addresses
 in the pilot process. It is an application-level WAN dependency check, not a
