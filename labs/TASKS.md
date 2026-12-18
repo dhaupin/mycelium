@@ -4768,8 +4768,10 @@ Issue #119 (T42/T52) remains open; do not invent voters.
   `labs/data/product_fanout_sift1m_vectors_t245.json`,
   `labs/data/product_fanout_sift1m_batch_t245.json`; report:
   `labs/reports/T245_SHARDEDDB_BATCH.md`.
-- Branch cleanup: remote now carries `main`, `staging`, and `archive/hypha`
-  only; local carries those plus `archive/hypha-old` and the T245 feature
-  branch. No exact `hypha` branch existed.
+- Branch cleanup: remote and local now carry only `main` and `staging`.
+  `archive/hypha`, `archive/hypha-old`, and the T245 feature branch were
+  removed after the PR merged.
+- PR #145 squash-merged at `5b01084`; `staging` was fast-forwarded to `main`
+  at the same commit.
 - Tests: `tests/test_sharding.py` 9 passed; `tests/test_product_fanout.py` 5
   passed; docs link check clean.
