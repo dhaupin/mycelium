@@ -1,8 +1,8 @@
 {
   "schema": "mycelium-releases@1",
   "local_version": "0.3.1",
-  "registry_status": "live",
-  "registry_checked_at": "2026-12-18T15:03:17Z",
+  "registry_status": "cached",
+  "registry_checked_at": "2026-12-16T21:09:50Z",
   "registries": [
     {
       "id": "npm",
@@ -10,7 +10,7 @@
       "page": "https://www.npmjs.com/package/mycelium-db",
       "version": "0.3.0",
       "published_at": "2026-12-14T06:49:11.742Z",
-      "status": "behind",
+      "status": "current",
       "stale": false,
       "version_page": "https://www.npmjs.com/package/mycelium-db/v/0.3.0"
     },
@@ -20,7 +20,7 @@
       "page": "https://pypi.org/project/mycelium-db/",
       "version": "0.3.0",
       "published_at": "2026-12-14T06:47:56.531373Z",
-      "status": "behind",
+      "status": "current",
       "stale": false,
       "version_page": "https://pypi.org/project/mycelium-db/0.3.0/"
     },
@@ -30,7 +30,7 @@
       "page": "https://pypi.org/project/mycelium-db-native/",
       "version": "0.3.0",
       "published_at": "2026-12-14T06:49:07.590022Z",
-      "status": "behind",
+      "status": "current",
       "stale": false,
       "version_page": "https://pypi.org/project/mycelium-db-native/0.3.0/"
     },
@@ -40,7 +40,7 @@
       "page": "https://crates.io/crates/mycelium-db",
       "version": "0.3.0",
       "published_at": "2026-12-14T06:47:44.134392Z",
-      "status": "behind",
+      "status": "current",
       "stale": false,
       "version_page": "https://crates.io/crates/mycelium-db/0.3.0"
     }
@@ -75,6 +75,7 @@
             "Product shard fanout (T235). `ShardedDB` and `VectorShardedDB` accept `search_workers`; routed shards are searched concurrently and results keep the `(distance, key)` merge order. Read-only handles accept `load_vectors=False` for graph shards, so the product path can use the index-only load from T234. Parallel and sequential searches return the same keys, distances, and shard ids in tests.",
             "Product shard fanout benchmark (T236 - Performance). `experiments/product_fanout.py` measures `ShardedDB.search(search_workers=N)` directly on a shard directory, so the fanout win is exercised outside the benchmark-owned loop. True SIFT 1M, 8 compact graph shards, `M=12`: 1.000 recall, 3.70 ms p50 / 279 QPS at 1.87 GB RSS with one worker; 2.13 ms p50 / 477 QPS with four workers. The index-only handle gives 2.14 ms p50 / 474 QPS at 0.95 GB RSS. True SIFT 10M, 8 compact graph shards, index-only: 0.996 recall, 4.99 ms p50 / 205 QPS with one worker and 2.68 ms p50 / 375 QPS with four workers at 8.76 GB RSS. Receipts: `labs/data/product_fanout_sift1m_{vectors,index_only}.json` and `labs/data/product_fanout_sift10m_index_only.json`.",
             "Bounded product shard search (T240 - Performance). `ShardedSearch` keeps `resident_shards` decoded shards at a time and fans a query batch to each group, so a 10M full-vector set no longer needs every shard resident. On true SIFT 10M, 8 compact graph shards, 0.996 recall: `resident_shards=4` gives 2.17 ms p50 / 2.92 ms p95 / 446 QPS at 9.79 GB RSS; `resident_shards=3` gives 2.60 ms p50 / 385 QPS at 7.85 GB; `resident_shards=2` gives 2.87 ms p50 / 352 QPS at 5.93 GB. Index-only `resident_shards=4` uses 5.20 GB and reaches 448 QPS. Checksums, counts, dimensions, codecs, lane visibility, and key routing are checked on every group load. Receipts: `labs/data/product_fanout_sift10m_bounded_*.json` and `labs/data/product_fanout_sift10m_build.json`. Report: `labs/reports/T240_BOUNDED_PRODUCT.md`.",
+            "Batched bounded product search (T242 - Performance). `ShardedSearch.search_batch(..., batch_queries=True)` sends the whole query list to each resident shard's `nearest_batch()`. True SIFT 1M, 8 compact graph shards, `resident_shards=4`, 4 workers: 1.000 recall, 760 QPS / 131.5 ms batch wall at 1.08 GB RSS, 1.53x the per-query 496 QPS. True SIFT 10M same root: 0.996 recall, 552 QPS / 181.0 ms batch wall at 9.81 GB RSS, 1.56x the per-query 355 QPS; the T240 per-query reference was 446 QPS. Report: `labs/reports/T242_BATCHED_PRODUCT.md`; receipts: `labs/data/product_fanout_sift1m_bounded_batch.json`, `labs/data/product_fanout_sift10m_bounded_vectors_r4_batch.json`.",
             "Chained 24-hour soak workflow (T227). `.github/workflows/soak.yml` chains five explicit `soak-segment.yml` jobs for the S5 24-hour soak. Each segment runs `--segment-seconds 19800`, uploads `soak-state-N`, and the next segment downloads it and resumes. The final job uploads `soak-24h-receipt` and fails unless the receipt is complete with zero soak errors. Manual dispatch only; smoke run `49799017784` passed all five jobs with 60.098 s cumulative, 2,580 cycles, 246,970 operations, and zero errors. Receipt: `labs/data/t227_soak_smoke.json`; report: `labs/reports/T227_SOAK_WORKFLOW.md`. The real 24-hour run is `49800274737`.",
             "Shared SQL schema migration (T220). PostgreSQL, MySQL, and SQLite share `DROP INDEX [IF EXISTS] [ON table]` and `ALTER TABLE ... DROP [COLUMN] [IF EXISTS]`. The drop refuses the primary key, vector column, indexed columns, foreign-key columns, and columns referenced by a view or trigger. Rename table/column has corpus coverage in all three dialects. Corpora: PostgreSQL 84/84, MySQL 81/81, SQLite 51/51 (151 steps). Tests: `tests/test_sql_migration.py`; report: `labs/reports/T220_SCHEMA_MIGRATION.md`.",
             "Expanded MySQL grammar corpus (T221). The MySQL corpus grows from 22 to 81 cases and 124 steps. It covers filters, aggregates/`DISTINCT`, vector order, joins, subqueries, CTEs, transactions/savepoints, `EXPLAIN`, JSON `->`/`->>`, `SHOW VARIABLES`/`COLUMNS`, `@@version_comment`, multi-row insert, windows, and DDL. `RETURNING`, `ILIKE`, and `ON CONFLICT` have explicit rejection cases. Report: `labs/reports/T221_MYSQL_CORPUS.md`.",
