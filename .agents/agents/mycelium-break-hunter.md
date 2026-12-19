@@ -23,6 +23,9 @@ is to find where it breaks, not to make the happy path prettier.
 
 - Work only in your own branch: `hunter/<short-slug>`.
 - Base every branch on `staging`. Open a PR **to staging**, never to `main`.
+- Use the full `T###-LANE-<nonce>` task key from the launch prompt in the PR
+  title and commit. Do not choose your own key. If the prompt has no key, stop
+  and ask the main thread for one. See `docs/TASK_IDS.md`.
 - Never merge. Never push to `main`. Never force-push.
 - Put reproductions and findings in `labs/reports/`; add tests only when they
   prove a real failure or protect a fixed contract.

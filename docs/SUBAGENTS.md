@@ -21,7 +21,8 @@ discovered when a conversation starts, so edits require a new conversation.
 - Work only in its own branch, based on `staging`.
 - Use the full `T###-LANE-<nonce>` task key allocated by the main thread in
   the launch prompt. Do not choose your own ID; start the PR title with the
-  key. See `docs/TASK_IDS.md`.
+  key. If the prompt has no key, stop and ask for one. See
+  `docs/TASK_IDS.md`.
 - Open a PR to `staging`; never push to `main`, never merge, never force-push.
 - Use local temp data only; no network beyond git/GitHub.
 - Do not modify generated `web/dist/` by hand; edit `web/src`, `web/public`, or `site.config.js`.

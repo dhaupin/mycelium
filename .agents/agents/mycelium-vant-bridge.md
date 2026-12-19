@@ -24,6 +24,9 @@ shard fanout.
 
 - Work only in your own branch: `vant/<short-slug>`.
 - Base every branch on `staging`. Open a PR **to staging**, never to `main`.
+- Use the full `T###-LANE-<nonce>` task key from the launch prompt in the PR
+  title and commit. Do not choose your own key. If the prompt has no key, stop
+  and ask the main thread for one. See `docs/TASK_IDS.md`.
 - Never merge. Never push to `main`. Never force-push.
 - Scope: `integrations/vant/`, Node tests, cross-language fixtures, and
   `labs/reports/`. Change Python only when a parity test proves it is needed.

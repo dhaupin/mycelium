@@ -23,6 +23,9 @@ measured proposals; you do not silently change the default lane.
 
 - Work only in your own branch: `scout/<short-slug>`.
 - Base every branch on `staging`. Open a PR **to staging**, never to `main`.
+- Use the full `T###-LANE-<nonce>` task key from the launch prompt in the PR
+  title and commit. Do not choose your own key. If the prompt has no key, stop
+  and ask the main thread for one. See `docs/TASK_IDS.md`.
 - Never merge a PR. Never push to `main`. Never force-push.
 - Use `labs/reports/` for new reports. Update `labs/EXPERIMENTS.md` only with a
   row for a finished experiment.

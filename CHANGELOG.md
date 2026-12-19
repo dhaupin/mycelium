@@ -63,6 +63,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
   Single-key controls stay flat. Tests: `tests/test_sql_c4.py`; report:
   `labs/reports/T257_SQL_TVGD4_COMPOSITE_FAST_COUNT.md`; receipt:
   `labs/data/join_count_probe_t257_tvgd4.json`.
+- **Subagent task-key contract (T258-OPS).** The lane scout, break hunter, and
+  Vant bridge contracts now require the full `T###-LANE-<nonce>` key from the
+  launch prompt in the PR title and commit, and fail closed when the prompt has
+  no key. `docs/SUBAGENTS.md` states the same rule.
 
 - **Exact payload candidates for filtered search (T253-PERF).**
   `PayloadIndex.exact_candidate_keys()` returns the exact matching key set for
