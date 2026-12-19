@@ -8,7 +8,7 @@ use flate2::Compression;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::codec::{D4Codec, E8Codec};
+use crate::codec::{D4Codec, E8BaseCodec, E8Codec};
 use crate::error::{Error, Result};
 use crate::manifest::ManifestView;
 
@@ -16,11 +16,13 @@ pub const SNAPSHOT_MAGIC: &[u8; 6] = b"MYCS3\n";
 pub const SNAPSHOT_MAGIC_V2: &[u8; 6] = b"MYCS2\n";
 pub const SNAPSHOT_MAGIC_V1: &[u8; 6] = b"MYCS1\n";
 pub const CHECKSUM_BYTES: usize = 32;
+pub const MAX_MANIFEST_BYTES: usize = 256 * 1024 * 1024;
 
 #[derive(Debug, Clone)]
 pub enum Codec {
     D4(D4Codec),
     E8(E8Codec),
+    E8Base(E8BaseCodec),
 }
 
 impl Codec {
@@ -28,6 +30,7 @@ impl Codec {
         match self {
             Self::D4(codec) => codec.code_nbytes(),
             Self::E8(codec) => codec.code_nbytes(),
+            Self::E8Base(codec) => codec.code_nbytes(),
         }
     }
 
@@ -35,6 +38,7 @@ impl Codec {
         match self {
             Self::D4(codec) => codec.dim,
             Self::E8(codec) => codec.dim,
+            Self::E8Base(codec) => codec.dim,
         }
     }
 
@@ -42,6 +46,7 @@ impl Codec {
         match self {
             Self::D4(codec) => codec.encode(vector),
             Self::E8(codec) => codec.encode(vector),
+            Self::E8Base(codec) => codec.encode(vector),
         }
     }
 
@@ -49,6 +54,7 @@ impl Codec {
         match self {
             Self::D4(codec) => codec.decode(code),
             Self::E8(codec) => codec.decode(code),
+            Self::E8Base(codec) => codec.decode(code),
         }
     }
 }
@@ -67,6 +73,7 @@ impl Snapshot {
     pub fn codec(&self) -> Result<Codec> {
         match ManifestView::new(&self.manifest).string("codec")? {
             "packed-d4" => Ok(Codec::D4(D4Codec::from_manifest(&self.manifest)?)),
+            "packed-e8" => Ok(Codec::E8Base(E8BaseCodec::from_manifest(&self.manifest)?)),
             "packed-residual-e8" => Ok(Codec::E8(E8Codec::from_manifest(&self.manifest)?)),
             other => Err(Error::new(format!("unsupported codec: {other}"))),
         }
@@ -149,9 +156,17 @@ pub fn read_snapshot(raw: &[u8]) -> Result<Snapshot> {
     let manifest_bytes = if compressed {
         let mut decoder = ZlibDecoder::new(manifest_zlib.as_slice());
         let mut output = Vec::new();
-        decoder
-            .read_to_end(&mut output)
-            .map_err(|_| Error::new("manifest is not valid zlib"))?;
+        {
+            let mut limited = (&mut decoder).take(MAX_MANIFEST_BYTES as u64 + 1);
+            limited
+                .read_to_end(&mut output)
+                .map_err(|_| Error::new("manifest is not valid zlib"))?;
+        }
+        if output.len() > MAX_MANIFEST_BYTES {
+            return Err(Error::new(
+                "manifest inflates past the 256 MiB decode limit",
+            ));
+        }
         if decoder.total_in() as usize != manifest_zlib.len() {
             return Err(Error::new(
                 "manifest has trailing bytes after the zlib stream",
@@ -173,16 +188,27 @@ pub fn read_snapshot(raw: &[u8]) -> Result<Snapshot> {
     })
 }
 
-pub fn build_snapshot_parts(manifest_zlib: &[u8], codes: &[u8]) -> Vec<u8> {
-    let mut body = Vec::with_capacity(6 + 4 + manifest_zlib.len() + 4 + codes.len() + 32);
+pub fn build_snapshot_parts(manifest_zlib: &[u8], codes: &[u8]) -> Result<Vec<u8>> {
+    let manifest_length = u32::try_from(manifest_zlib.len())
+        .map_err(|_| Error::new("manifest section is too large for a snapshot"))?;
+    let codes_length = u32::try_from(codes.len())
+        .map_err(|_| Error::new("codes section is too large for a snapshot"))?;
+    let capacity = 6usize
+        .checked_add(4)
+        .and_then(|value| value.checked_add(manifest_zlib.len()))
+        .and_then(|value| value.checked_add(4))
+        .and_then(|value| value.checked_add(codes.len()))
+        .and_then(|value| value.checked_add(32))
+        .ok_or_else(|| Error::new("snapshot length overflows usize"))?;
+    let mut body = Vec::with_capacity(capacity);
     body.extend_from_slice(SNAPSHOT_MAGIC);
-    body.extend_from_slice(&(manifest_zlib.len() as u32).to_le_bytes());
+    body.extend_from_slice(&manifest_length.to_le_bytes());
     body.extend_from_slice(manifest_zlib);
-    body.extend_from_slice(&(codes.len() as u32).to_le_bytes());
+    body.extend_from_slice(&codes_length.to_le_bytes());
     body.extend_from_slice(codes);
     let digest = Sha256::digest(&body[6..]);
     body.extend_from_slice(&digest);
-    body
+    Ok(body)
 }
 
 pub fn write_snapshot(manifest_bytes: &[u8], codes: &[u8]) -> Result<Vec<u8>> {
@@ -191,7 +217,7 @@ pub fn write_snapshot(manifest_bytes: &[u8], codes: &[u8]) -> Result<Vec<u8>> {
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
     encoder.write_all(manifest_bytes)?;
     let manifest_zlib = encoder.finish()?;
-    Ok(build_snapshot_parts(&manifest_zlib, codes))
+    build_snapshot_parts(&manifest_zlib, codes)
 }
 
 pub fn sha256_hex(data: &[u8]) -> String {

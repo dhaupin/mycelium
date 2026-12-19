@@ -20,6 +20,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .jsonutil import PayloadNotJSONError, validate_payload
+
 MANIFEST_FORMAT = "mycelium-changefeed-segments@1"
 _SEGMENT_RE = re.compile(r"\.(\d{6})$")
 _CONSUMER_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -66,13 +68,23 @@ class ChangeFeed:
             name = operation.get("op")
             if name == "put":
                 vector = np.asarray(operation.get("vector"), dtype=float).tolist()
+                try:
+                    payload = validate_payload(
+                        operation.get("payload"), f"payload for {key!r}"
+                    )
+                except PayloadNotJSONError as error:
+                    if "finite JSON number" in str(error):
+                        raise ValueError(
+                            f"payload for {key!r} is not JSON compliant: {error}"
+                        ) from error
+                    raise
                 record = {
                     "seq": seq,
                     "created": datetime.now(timezone.utc).isoformat(),
                     "op": "put",
                     "key": key,
                     "vector": vector,
-                    "payload": operation.get("payload"),
+                    "payload": payload,
                 }
             elif name == "delete":
                 record = {
@@ -95,11 +107,37 @@ class ChangeFeed:
             for record in records
         ]
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a", encoding="utf-8") as handle:
+        existed = self.path.exists()
+        original_size = self.path.stat().st_size if existed else 0
+        handle = self.path.open("a", encoding="utf-8")
+        try:
             handle.writelines(lines)
             handle.flush()
             if self.fsync:
                 os.fsync(handle.fileno())
+        except BaseException:
+            # A partial JSONL append must not poison later reads.
+            try:
+                handle.close()
+            except OSError:
+                pass
+            try:
+                if not existed and original_size == 0:
+                    self.path.unlink(missing_ok=True)
+                else:
+                    with self.path.open("r+b") as rollback:
+                        rollback.truncate(original_size)
+                        rollback.flush()
+                        if self.fsync:
+                            try:
+                                os.fsync(rollback.fileno())
+                            except OSError:
+                                pass
+            except OSError:
+                pass
+            raise
+        else:
+            handle.close()
         self._seq = seq
         self._active_records += len(records)
         stat = self.path.stat()

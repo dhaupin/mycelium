@@ -10,6 +10,53 @@ const path = require('path');
 
 const { MyceliumSnapshot, normalizeLaneVisibility, compareKeys } = require('./mycelium-snapshot');
 
+function sortedCompactJson(value) {
+    if (value === null) return 'null';
+    if (Array.isArray(value)) return `[${value.map(sortedCompactJson).join(',')}]`;
+    if (typeof value === 'object') {
+        return `{${Object.keys(value)
+            .sort()
+            .map((key) => `${JSON.stringify(key)}:${sortedCompactJson(value[key])}`)
+            .join(',')}}`;
+    }
+    return JSON.stringify(value);
+}
+
+function safeShardFile(directory, name) {
+    if (typeof name !== 'string' || name.length === 0) {
+        throw new Error('corrupt shard entry: file must be a non-empty string');
+    }
+    if (
+        name === '.' ||
+        name === '..' ||
+        name.includes('/') ||
+        name.includes('\\') ||
+        name.includes('\0') ||
+        path.isAbsolute(name) ||
+        path.basename(name) !== name
+    ) {
+        throw new Error(`unsafe shard file: ${name}`);
+    }
+    const root = path.resolve(directory);
+    const file = path.resolve(root, name);
+    if (path.dirname(file) !== root) {
+        throw new Error(`unsafe shard file: ${name}`);
+    }
+    let info;
+    try {
+        info = fs.lstatSync(file);
+    } catch (error) {
+        throw new Error(`missing shard: ${file}`);
+    }
+    if (info.isSymbolicLink()) {
+        throw new Error(`symlinked shard file: ${file}`);
+    }
+    if (!info.isFile()) {
+        throw new Error(`missing shard: ${file}`);
+    }
+    return file;
+}
+
 function now() {
     return typeof performance !== 'undefined' ? performance.now() : Date.now();
 }
@@ -126,21 +173,119 @@ class ShardedSnapshot {
 
     static async load(directory) {
         const start = now();
+        let directoryInfo;
+        try {
+            directoryInfo = fs.lstatSync(directory);
+        } catch (error) {
+            throw new Error(`missing shard directory: ${directory}`);
+        }
+        if (directoryInfo.isSymbolicLink() || !directoryInfo.isDirectory()) {
+            throw new Error(`unsafe shard directory: ${directory}`);
+        }
         const manifestPath = path.join(directory, 'manifest.json');
+        let manifestInfo;
+        try {
+            manifestInfo = fs.lstatSync(manifestPath);
+        } catch (error) {
+            throw new Error(`missing shard manifest: ${manifestPath}`);
+        }
+        if (manifestInfo.isSymbolicLink() || !manifestInfo.isFile()) {
+            throw new Error(`unsafe shard manifest: ${manifestPath}`);
+        }
         const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+        if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+            throw new Error('shard manifest must be an object');
+        }
         if (manifest.schema !== 'mycelium-shard-portable@1') {
             throw new Error(`unsupported shard manifest schema: ${manifest.schema}`);
         }
+        if (manifest.version !== undefined && Number(manifest.version) !== 1) {
+            throw new Error('unsupported shard manifest version');
+        }
+        if (!Number.isInteger(manifest.dim) || manifest.dim <= 0) {
+            throw new Error('shard manifest dim must be a positive integer');
+        }
+        if (!Number.isInteger(manifest.shard_count) || manifest.shard_count <= 0) {
+            throw new Error('shard manifest shard_count must be a positive integer');
+        }
+        if (!Array.isArray(manifest.shards)) {
+            throw new Error('shard manifest shards must be an array');
+        }
         if (manifest.shard_count !== manifest.shards.length) {
             throw new Error('shard count does not match manifest entries');
+        }
+        if (manifest.storage !== undefined && (
+            !manifest.storage ||
+            typeof manifest.storage !== 'object' ||
+            Array.isArray(manifest.storage)
+        )) {
+            throw new Error('shard manifest storage must be an object');
+        }
+        if (manifest.spec !== undefined) {
+            const spec = manifest.spec;
+            if (
+                !spec ||
+                typeof spec !== 'object' ||
+                Array.isArray(spec) ||
+                spec.schema !== 'mycelium-shard@1' ||
+                Number(spec.spec) !== 1 ||
+                (spec.key_hash !== undefined && spec.key_hash !== 'sha256') ||
+                Number(spec.dim) !== manifest.dim ||
+                Number(spec.shards) !== manifest.shard_count
+            ) {
+                throw new Error('invalid shard spec');
+            }
+            if (manifest.spec_hash !== undefined) {
+                const actual = crypto
+                    .createHash('sha256')
+                    .update(sortedCompactJson(spec), 'utf8')
+                    .digest('hex');
+                if (manifest.spec_hash !== actual) {
+                    throw new Error('shard spec hash mismatch');
+                }
+            }
+        } else if (manifest.spec_hash !== undefined) {
+            throw new Error('shard spec hash has no spec');
         }
         const snapshots = [];
         const storage = manifest.storage || {};
         const declaredVisibility = normalizeLaneVisibility(manifest.lane_visibility);
         const seenLane = {};
-        for (const entry of manifest.shards) {
-            const file = path.join(directory, entry.file);
-            if (!fs.existsSync(file)) throw new Error(`missing shard: ${file}`);
+        const seenIds = new Set();
+        const seenFiles = new Set();
+        for (let index = 0; index < manifest.shards.length; index += 1) {
+            const entry = manifest.shards[index];
+            if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+                throw new Error('corrupt shard entry');
+            }
+            if (entry.id !== undefined) {
+                if (!Number.isInteger(entry.id) || entry.id < 0 || entry.id >= manifest.shard_count) {
+                    throw new Error('shard entry id is invalid');
+                }
+                if (seenIds.has(entry.id)) {
+                    throw new Error(`duplicate shard id: ${entry.id}`);
+                }
+                seenIds.add(entry.id);
+            }
+            const file = safeShardFile(directory, entry.file);
+            if (seenFiles.has(entry.file)) {
+                throw new Error(`duplicate shard file: ${entry.file}`);
+            }
+            seenFiles.add(entry.file);
+            if (typeof entry.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(entry.sha256)) {
+                throw new Error(`shard entry has no valid sha256: ${entry.file}`);
+            }
+            if (entry.bytes !== undefined) {
+                if (!Number.isInteger(entry.bytes) || entry.bytes < 0) {
+                    throw new Error(`shard entry has an invalid byte count: ${entry.file}`);
+                }
+                if (entry.bytes !== fs.lstatSync(file).size) {
+                    throw new Error(`shard byte count mismatch: ${file}`);
+                }
+            }
+            if (entry.count !== undefined && (!Number.isInteger(entry.count) || entry.count < 0)) {
+                throw new Error(`shard entry has an invalid count: ${entry.file}`);
+            }
             const raw = fs.readFileSync(file);
             if (crypto.createHash('sha256').update(raw).digest('hex') !== entry.sha256) {
                 throw new Error(`shard checksum mismatch: ${file}`);
@@ -148,6 +293,9 @@ class ShardedSnapshot {
             const snapshot = MyceliumSnapshot._fromRaw(raw, file);
             if (snapshot.dim !== manifest.dim) {
                 throw new Error(`shard dimension mismatch: ${file}`);
+            }
+            if (entry.count !== undefined && snapshot.count !== entry.count) {
+                throw new Error(`shard count mismatch: ${file}`);
             }
             const shardVisibility = snapshot.lane_visibility;
             if (shardVisibility !== declaredVisibility) {

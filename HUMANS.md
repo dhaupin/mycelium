@@ -5,9 +5,10 @@ A human-first on-ramp for **mycelium**. The [README](README.md) is the lander,
 operator runbook. This file is the missing middle: what to read, what is real,
 what is blocked, and how to help without guessing.
 
-Mycelium is a new OSS project probing a deliberately strange question: can 4D
-geometry, lattice quantization, and portable codes become a useful database
-primitive? It is a research preview, not a drop-in vector database.
+Mycelium is a local-first vector database built on lattice quantization,
+portable codes, and one collection API across local and sharded handles. The
+geometry research stays in the repository as evidence; the installed package is
+the product.
 
 ## Read in this order
 

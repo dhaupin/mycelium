@@ -28,8 +28,9 @@ Rules:
 
 - `import mycelium` pulls no `experiments`, `web`, `functions`, `mycelium_ext`,
   or optional `plot`/`experiments` dependencies.
-- `MyceliumDB`, `MyceliumKV`, `LaneSpec`, and `SearchSpec` are the public
-  surface; research helpers stay in `experiments/`.
+- `MyceliumDB`, `MyceliumKV`, `Collection`, `LaneSpec`, and `SearchSpec` are
+  the core public surface; research helpers stay in `experiments/`. See
+  [API reference](/mycelium/api) for the full documented surface.
 - The default lane must be competitive, not merely the current Pareto winner.
   Users can choose another lane without changing the package API.
 - First compact save is measured separately from the subsequent portable export.
@@ -38,25 +39,18 @@ Rules:
 - A lane that wins a benchmark but makes the installed path slower or less
   reliable does not ship as default.
 
-## T45 result
+## Package slice
 
-`python -m experiments.package_vslice` on 512 x 64D:
-
-| metric | value |
-| --- | ---: |
-| import in a fresh process | 121.2 ms |
-| optional/research modules loaded | false |
-| open | 0.35 ms |
-| batch put | 12.0 ms |
-| search avg | 0.092 ms |
-| first compact flush | 265.9 ms |
-| portable export after flush | 37.3 ms |
-| portable file | 0.051 MB |
-| top-3 self-hit | true |
+Run `PYTHONPATH=. python -m experiments.package_vslice` from a checkout on
+512 x 64D. The current revision reports import 426.6 ms, open 0.22 ms, batch
+put 5.71 ms, average search 0.105 ms, first compact flush 11.71 ms, portable
+export 5.98 ms, and a 0.051 MB portable file. Top-3 self-hit is true and no
+optional/research module is loaded.
 
 The first flush includes fitting and encoding all vectors; it is reported
-separately so a fast export is not mistaken for a fast first write. Receipt:
-`labs/data/package_vslice_report.json`.
+separately so a fast export is not mistaken for a fast first write. The old
+T45 receipt stays in `labs/data/package_vslice_report.json` as history; rerun
+the command on your host for current numbers.
 
 ## Quickstart
 

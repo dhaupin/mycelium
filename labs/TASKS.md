@@ -9,8 +9,15 @@ Next key: run the allocator; do not write a future key into this file.
 Session 2026-12-18: PR #147 merged at `c4b1453`; `main` and `staging` are
 aligned after the later SQL commits.
 Vant `axolotl` `8da71552` is installed at `/workspace/project/vant` with the
-Hypha brain restored 22/22 and re-anchored. Full Python suite: 1735 passed, 1
-skipped; docs check 273 files; release check 0.3.1.
+Hypha brain restored 22/22 and re-anchored.
+Session 2026-12-19 (0.4.0 overhaul, branch `hypha/0.4.0-overhaul` from staging
+`1903014`): safety, performance, collection, extension, bridge, and release
+passes landed as T259-T265. Full Python suite: **1746 passed, 38 skipped**;
+Node 263 passed; sidecar 36 passed; docs check 279 files clean; task keys,
+extensions, release versions, release notes, and npm package checks clean.
+Receipt `labs/data/filtered_search_t261_mbwjj.json`; report
+`labs/reports/T259_CORE_0_4_OVERHAUL.md`. Rust was not available on the final
+runner; the bridge agent reported `cargo test --workspace` 20/20 on its runner.
 
 Engine focus: T248-REL adds the durability failure matrix; T247-SITE adds the
 local site/operations pre-pilot. T251-PERF adds batched vector-shard search and
@@ -659,6 +666,13 @@ the engine gates; S1+ need the current release work to settle.
 | T256-SQL-EVASZ | Composite equi-join keys | done | `_equi_join_keys()` collects every equality pair from an `AND` tree and supports multi-column `USING`; `_hash_join()` and the join-side `$in` filter use the tuple. `OR` subtrees stay exact and fall back to the full predicate. Tests `tests/test_sql_c4.py`; report `labs/reports/T256_SQL_EVASZ_COMPOSITE_JOIN.md`; receipt `labs/data/join_probe_t256_evasz.json`. |
 | T257-SQL-TVGD4 | Composite fast join count | done | `_fast_join_count_direct()` accepts key-column lists and hashes tuple keys; `_fast_join_count_single()` keeps the scalar path. Composite `COUNT(*)` 5k x d8: 171.91 -> 0.19 ms vs the nested-loop baseline; 50k: 205.77 -> 0.75 ms. Single-key controls unchanged. Tests `tests/test_sql_c4.py`; report `labs/reports/T257_SQL_TVGD4_COMPOSITE_FAST_COUNT.md`; receipt `labs/data/join_count_probe_t257_tvgd4.json`. |
 | T258-OPS-VQ8EJ | Subagent task-key contract | done | The three `.agents/agents/*.md` contracts now require the full `T###-LANE-<nonce>` key from the launch prompt in the PR title and commit, and fail closed if the prompt has no key. The main thread still allocates; subagents never guess. |
+| T259-CORE-HC8D5 | 0.4.0 core safety and release integration | done | Owned vectors/payloads at API boundaries, strict JSON `clone_payload`/`json_equal`, crash-safe restore marker with recovery, `load_vectors=False` guards, live payload-index verification, atomic transaction validation/savepoints, and typed exact transaction `search`. Integrated the 0.4.0 release package and docs. Report `labs/reports/T259_CORE_0_4_OVERHAUL.md`. |
+| T260-API-T4TK2 | Unified collection API and query surface | done | `mycelium/collection.py` adds `Collection`, JSON-safe `collection_capabilities()`, and `open_collection()` auto-detection. `ShardedDB`/`ShardedSearch` and `VectorShardedDB` gain filtered search/search_batch, bounded count, and merged key-ordered scan; tests `tests/test_0_4_collection.py` (8 passed). |
+| T261-PERF-MBWJJ | 0.4.0 hot-path performance | done | Owned contiguous matrix/norm cache, cached code matrix, `PayloadIndex.add_many()` batch updates, raw-code WAL replay, exact subset L2 with cached norms, and IVF batch routing/rerank. 50k x 64D filtered search 1.4-1.8x faster than `1903014` with identical digests; receipt `labs/data/filtered_search_t261_mbwjj.json`; tests `tests/test_0_4_perf_primitives.py`. |
+| T262-REL-7QSB7 | 0.4.0 durability and consistency | done | Failure-atomic delta/change-feed appends, strict portable payload validation and owned copies, JSON-semantic replication/branch comparison, branch space checks, fsync coverage, and lockless shared reads on read-only media; tests `tests/test_0_4_durability.py` (11 passed). |
+| T263-BRIDGE-1K56B | 0.4.0 cross-runtime parity | done | Node reads/writes all four codecs, normalizes MYCS4-to-MYCS3 saves, adds filtered search/searchBatch, hardens shard/remote manifests, and fixes canonical float hashing; sidecar fixes explain-without-filter, collection metadata, and adds read-role `/search-batch`; Rust caps inflate, checks lengths, and validates packed-e8 manifests. Tests `tests/0_4_bridge.test.mjs`, `tests/0_4_sidecar_connector.test.mjs`, `tests/test_0_4_bridge_parity.py`; Rust workspace 20 passed (agent runner). |
+| T264-EXT-6JWWM | 0.4.0 extension isolation and hardening | done | HTTP `/v1/collections/{name}/...` routes use per-collection key prefixes; `/srv` validates bounded strict JSON args and results; extension modules load lazily; adapter aliases and connector supported-adapters/capabilities metadata are live. Tests `tests/test_0_4_extensions.py`; `scripts/check_extensions.py` clean. |
+| T265-DOCS-NBJP3 | 0.4.0 release package and docs | done | Version 0.4.0 across Python/npm/Rust/native/locks, dated changelog, refreshed README/HUMANS/docs index, new `docs/API.md` and `docs/UPGRADING.md`, regenerated release ledger, and checked release/docs gates. |
 | T248 | Durability failure matrix | done | 23 scenarios, 0 failed; snapshot/backup `ENOSPC` at `fsync`, read-only media, shard manifest commit failure, reader/writer lock order, and failed-backup restore; `experiments/reliability.py`, `labs/data/t248_reliability.json`, `labs/reports/T248_DURABILITY.md` |
 | S7a | Site runbook and pilot plan | done | `docs/SITE.md`: host profiles, install/init/serve/backup runbook, offline/restart/replica/backup pilot checks, and `mycelium-site-pilot@1` receipt shape; no durable-host run yet |
 | T247-SITE | Local site/operations pre-pilot | done | `experiments/site_pilot.py` + `tests/test_site_pilot.py`; 100k x 128D flat, 255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 10 s socket-blocked interval, read-only HTTP replica, 18.72 MB backup restored 100,219 records; receipt `labs/data/site_pilot_pre_t247.json`; report `labs/reports/T247_SITE_PREPILOT.md`; durable-host S7 remains open |

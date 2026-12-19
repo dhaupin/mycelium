@@ -23,12 +23,17 @@ from typing import NamedTuple
 
 import numpy as np
 
+from .filters import compile_where
 from .fsutil import sha256_file as _sha256_file
 from .store.sharding import (
     _FANOUT_MIN_WORK,
+    _check_bounds,
+    _count_store,
     _load_shard_manifest,
     _run_shard_loads,
     _safe_file_name,
+    _scan_stores,
+    _store_matching_keys,
     flush_shard_generation,
     shard_lock_path,
 )
@@ -359,6 +364,7 @@ def search_vector_shards(
     nprobe: int | None = None,
     index_nprobe: int | None = None,
     search_workers: int = 1,
+    where=None,
     _executor: ThreadPoolExecutor | None = None,
     **search_kwargs,
 ) -> list[VectorShardMatch]:
@@ -367,7 +373,8 @@ def search_vector_shards(
     ``nprobe`` controls routing between shards. ``index_nprobe`` controls the
     IVF probe count inside each routed shard; without it, the shard keeps the
     probe count it was built with. ``search_workers`` searches up to that many
-    routed shards concurrently. Results keep the ``(distance, key)`` order.
+    routed shards concurrently. ``where`` filters each routed shard before
+    ranking. Results keep the ``(distance, key)`` order.
     """
     if len(shards) != spec.shards:
         raise ValueError("shard count does not match the spec")
@@ -382,12 +389,31 @@ def search_vector_shards(
     ):
         raise ValueError("search_workers must be a positive integer")
     search_kwargs = _index_search_kwargs(index_nprobe, search_kwargs)
+    predicate = compile_where(where)
     routed = spec.route(vector, nprobe)
+    filtered = None
+    if where is not None:
+        filtered = {}
+        for number in routed:
+            keys = _store_matching_keys(shards[number], where, predicate)
+            if keys:
+                filtered[number] = keys
     matches = []
+
+    def shard_nearest(number: int):
+        if filtered is None:
+            return shards[number].nearest(vector, k=k, **search_kwargs)
+        keys = filtered.get(number)
+        if not keys:
+            return []
+        return shards[number].nearest(
+            vector, k=k, keys=keys, **search_kwargs
+        )
+
     work = sum(len(shards[number]) for number in routed) * spec.dim
     if search_workers <= 1 or len(routed) <= 1 or work < _FANOUT_MIN_WORK:
         for number in routed:
-            for match in shards[number].nearest(vector, k=k, **search_kwargs):
+            for match in shard_nearest(number):
                 matches.append(
                     VectorShardMatch(match.key, match.distance, match.payload, number)
                 )
@@ -400,9 +426,7 @@ def search_vector_shards(
             )
         try:
             futures = {
-                number: pool.submit(
-                    shards[number].nearest, vector, k=k, **search_kwargs
-                )
+                number: pool.submit(shard_nearest, number)
                 for number in routed
             }
             for number, future in futures.items():
@@ -728,12 +752,14 @@ class VectorShardedDB:
         nprobe: int | None = None,
         index_nprobe: int | None = None,
         search_workers: int | None = None,
+        where=None,
         **kwargs,
     ):
         """Search routed shards and merge their top-k results.
 
         ``nprobe`` and ``index_nprobe`` select routing and per-shard IVF probes.
-        ``search_workers`` overrides the handle default for this call.
+        ``search_workers`` overrides the handle default for this call. ``where``
+        prefilters routed shards before ranking.
         """
         workers = self.search_workers if search_workers is None else search_workers
         valid_workers = (
@@ -760,6 +786,7 @@ class VectorShardedDB:
             nprobe=nprobe,
             index_nprobe=index_nprobe,
             search_workers=workers,
+            where=where,
             _executor=executor,
             **kwargs,
         )
@@ -773,14 +800,16 @@ class VectorShardedDB:
         index_nprobe: int | None = None,
         search_workers: int | None = None,
         batch_queries: bool = False,
+        where=None,
         **kwargs,
     ) -> list[list[VectorShardMatch]]:
         """Return one routed top-k list per query in input order.
 
         The default keeps the per-query ``search`` path. ``batch_queries=True``
         routes all queries with one distance pass and sends each routed shard's
-        query group to ``nearest_batch`` once. Merge order and ties follow the
-        single-query path.
+        query group to ``nearest_batch`` once. ``where`` filters each routed
+        shard once before ranking. Merge order and ties follow the single-query
+        path.
         """
         query_list = list(vectors)
         if not query_list:
@@ -808,16 +837,27 @@ class VectorShardedDB:
                     nprobe=nprobe,
                     index_nprobe=index_nprobe,
                     search_workers=workers,
+                    where=where,
                     **kwargs,
                 )
                 for query in query_list
             ]
         search_kwargs = _index_search_kwargs(index_nprobe, kwargs)
+        predicate = compile_where(where)
         routed = self.spec.route_batch(query_list, nprobe=nprobe)
         by_shard: dict[int, list[int]] = {}
         for query_index, numbers in enumerate(routed):
             for number in numbers:
                 by_shard.setdefault(number, []).append(query_index)
+        filtered = None
+        if where is not None:
+            filtered = {}
+            for number in by_shard:
+                keys = _store_matching_keys(
+                    self.shards[number], where, predicate
+                )
+                if keys:
+                    filtered[number] = keys
         results: list[list[VectorShardMatch]] = [[] for _ in query_list]
 
         def collect(number: int, indices: list[int], rows) -> None:
@@ -830,13 +870,23 @@ class VectorShardedDB:
                 )
 
         def run(number: int, indices: list[int]):
-            return self.shards[number].nearest_batch(
-                [query_list[index] for index in indices],
-                k=k,
-                **search_kwargs,
+            queries = [query_list[index] for index in indices]
+            if filtered is None:
+                return self.shards[number].nearest_batch(
+                    queries, k=k, **search_kwargs
+                )
+            keys = filtered.get(number)
+            if not keys:
+                return [[] for _ in indices]
+            return self.shards[number].nearest_batch_keys(
+                queries, k=k, keys=keys, **search_kwargs
             )
 
-        tasks = sorted(by_shard.items())
+        tasks = sorted(
+            (number, indices)
+            for number, indices in by_shard.items()
+            if filtered is None or filtered.get(number)
+        )
         work = sum(len(shard) for shard in self.shards) * self.dim
         if workers > 1 and len(tasks) > 1 and work >= _FANOUT_MIN_WORK:
             pool = self._pool_for(workers)
@@ -853,6 +903,59 @@ class VectorShardedDB:
             matches.sort(key=lambda match: (match.distance, match.key))
             del matches[k:]
         return results
+
+    def count(
+        self,
+        where=None,
+        *,
+        prefix=None,
+        after=None,
+        before=None,
+        start=None,
+        end=None,
+    ) -> int:
+        """Count records across vector shards within optional key bounds."""
+        _check_bounds(prefix, after, before, start, end)
+        predicate = compile_where(where)
+        return sum(
+            _count_store(
+                shard,
+                where,
+                predicate,
+                prefix=prefix,
+                start=start,
+                end=end,
+                after=after,
+                before=before,
+            )
+            for shard in self.shards
+        )
+
+    def scan(
+        self,
+        prefix: str | None = None,
+        where=None,
+        limit: int = 100,
+        after: str | None = None,
+        before: str | None = None,
+        reverse: bool = False,
+        include_vectors: bool = False,
+        start: str | None = None,
+        end: str | None = None,
+    ):
+        """Return one globally key-ordered page across all vector shards."""
+        return _scan_stores(
+            self.shards,
+            prefix=prefix,
+            where=where,
+            limit=limit,
+            after=after,
+            before=before,
+            reverse=reverse,
+            include_vectors=include_vectors,
+            start=start,
+            end=end,
+        )
 
     def export_portable(
         self,

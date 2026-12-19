@@ -23,6 +23,7 @@ from urllib.parse import quote
 import numpy as np
 
 from .http_util import open_url
+from .jsonutil import json_equal
 
 
 def _reject_constant(value: str):
@@ -107,7 +108,9 @@ def compare(source, target) -> ReplicationDiff:
             target_vector, target_payload = target_item[1:]
             source_count += 1
             target_count += 1
-            if _vector_equal(vector, target_vector) and payload == target_payload:
+            if _vector_equal(vector, target_vector) and json_equal(
+                payload, target_payload
+            ):
                 same += 1
             else:
                 to_write.append((key, vector, payload))
@@ -479,26 +482,34 @@ def _iter_records(db):
         return
     scan = getattr(db, "scan", None)
     if callable(scan):
-        try:
-            page = scan(limit=_REPLICATION_PAGE, include_vectors=True)
-        except TypeError:
-            page = scan(limit=max(1, len(db)), include_vectors=True)
+
+        def _page(**kwargs):
+            try:
+                return scan(include_vectors=True, **kwargs)
+            except TypeError:
+                try:
+                    return scan(**kwargs)
+                except TypeError:
+                    fallback = {
+                        key: value
+                        for key, value in kwargs.items()
+                        if key == "after"
+                    }
+                    return scan(limit=max(1, len(db)), **fallback)
+
+        page = _page(limit=_REPLICATION_PAGE)
+        while True:
             for item in page.items:
-                yield item.key, item.vector, item.payload
-            return
-        for item in page.items:
-            yield item.key, item.vector, item.payload
-        while getattr(page, "has_more", False):
+                vector = getattr(item, "vector", None)
+                if vector is None:
+                    vector, _ = db.get(item.key)
+                yield item.key, vector, item.payload
+            if not getattr(page, "has_more", False):
+                break
             next_after = getattr(page, "next_after", None)
             if next_after is None:
                 break
-            page = scan(
-                limit=_REPLICATION_PAGE,
-                after=next_after,
-                include_vectors=True,
-            )
-            for item in page.items:
-                yield item.key, item.vector, item.payload
+            page = _page(limit=_REPLICATION_PAGE, after=next_after)
         return
     records = getattr(db, "records", None)
     if callable(records):

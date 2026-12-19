@@ -49,6 +49,25 @@
     "description": {
       "type": "string",
       "minLength": 1
+    },
+    "supported_adapters": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)+$"
+      },
+      "uniqueItems": true,
+      "description": "Optional explicit adapter ids this connector supports; null keeps the legacy default-adapter rule."
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "description": "Optional stable capability flags reported by Connector.describe()."
     }
   },
   "additionalProperties": false,
@@ -70,6 +89,24 @@
       "default_port": null,
       "default_adapter": "sql.sqlite",
       "description": "Cloudflare D1-compatible JSON /query and /execute routes"
+    },
+    {
+      "id": "http.api",
+      "version": 1,
+      "family": "http",
+      "transport": "http",
+      "default_port": 8765,
+      "default_adapter": null,
+      "description": "Stage-2 JSON query and collection API; adapter-agnostic",
+      "supported_adapters": [
+        "sql.postgres",
+        "sql.mysql",
+        "sql.sqlite"
+      ],
+      "capabilities": {
+        "search_batch": true,
+        "collections": true
+      }
     }
   ]
 }

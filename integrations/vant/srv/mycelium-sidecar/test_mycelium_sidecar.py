@@ -829,6 +829,165 @@ class SidecarTest(unittest.TestCase):
                     ["match-00", "match-01", "match-02"],
                 )
 
+    def test_search_explain_without_filter(self):
+        self._reset()
+        self._index_three()
+        status, body = _request(
+            self.base + "/search",
+            "POST",
+            {
+                "vector": [1, 0, 0, 0, 0, 0, 0, 0],
+                "top_k": 2,
+                "explain": True,
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual([hit["id"] for hit in body["results"]], ["a", "b"])
+        self.assertIsInstance(body["candidates"], int)
+        self.assertIsInstance(body["searched"], int)
+        self.assertEqual(body["plan"]["mode"], "scan")
+        self.assertFalse(body["plan"]["indexed"])
+        self.assertIsInstance(body["plan"]["candidate_count"], int)
+
+    def test_search_batch_and_collection_metadata(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "batch.npz"
+            backend = MyceliumBackend(path, dim=8, compact=True)
+            server = _Server(backend)
+            vector_a = [1, 0, 0, 0, 0, 0, 0, 0]
+            vector_b = [0, 1, 0, 0, 0, 0, 0, 0]
+            try:
+                _request(
+                    server.base + "/index",
+                    "POST",
+                    {
+                        "collection": "notes",
+                        "items": [
+                            {"id": "a", "vector": vector_a, "text": "alpha"},
+                            {"id": "b", "vector": vector_b, "text": "beta"},
+                        ],
+                    },
+                )
+                _request(
+                    server.base + "/index",
+                    "POST",
+                    {
+                        "collection": "other",
+                        "items": [
+                            {"id": "c", "vector": vector_a, "text": "gamma"},
+                        ],
+                    },
+                )
+
+                status, body = _request(
+                    server.base + "/search-batch",
+                    "POST",
+                    {
+                        "collection": "notes",
+                        "vectors": [vector_a, vector_b],
+                        "top_k": 2,
+                    },
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(body["top_k"], 2)
+                self.assertEqual(
+                    [[hit["id"] for hit in hits] for hits in body["results"]],
+                    [["a", "b"], ["b", "a"]],
+                )
+                self.assertEqual(body["candidates"], [2, 2])
+                self.assertEqual(body["searched"], [2, 2])
+
+                status, body = _request(
+                    server.base + "/search-batch",
+                    "POST",
+                    {
+                        "collection": "notes",
+                        "vectors": [vector_a, vector_b],
+                        "where": {"text": "beta"},
+                        "top_k": 2,
+                        "explain": True,
+                    },
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(
+                    [[hit["id"] for hit in hits] for hits in body["results"]],
+                    [["b"], ["b"]],
+                )
+                self.assertEqual(len(body["plans"]), 2)
+                self.assertEqual(body["plans"][0]["candidate_count"], 1)
+                self.assertTrue(body["plans"][0]["indexed"])
+
+                status, body = _request(
+                    server.base + "/search",
+                    "POST",
+                    {
+                        "collection": "notes",
+                        "vector": vector_a,
+                        "top_k": 5,
+                    },
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(body["candidates"], 2)
+                self.assertEqual(body["searched"], 2)
+
+                status, body = _request(
+                    server.base + "/search",
+                    "POST",
+                    {
+                        "collection": "other",
+                        "vector": vector_a,
+                        "top_k": 5,
+                    },
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(body["candidates"], 1)
+                self.assertEqual(body["searched"], 1)
+
+                status, body = _request(
+                    server.base + "/search",
+                    "POST",
+                    {
+                        "collection": "notes",
+                        "vector": vector_a,
+                        "explain": True,
+                    },
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(body["plan"]["candidate_count"], 2)
+
+                status, body = _request_status(
+                    server.base + "/search-batch", "POST", {}
+                )
+                self.assertEqual((status, body["code"]), (400, "vectors_required"))
+                status, body = _request_status(
+                    server.base + "/search-batch",
+                    "POST",
+                    {"vectors": [vector_a, "bad"]},
+                )
+                self.assertEqual((status, body["code"]), (400, "vector_required"))
+                status, body = _request_status(
+                    server.base + "/search-batch",
+                    "POST",
+                    {"vectors": [vector_a], "top_k": 0},
+                )
+                self.assertEqual((status, body["code"]), (400, "top_k_invalid"))
+                status, body = _request_status(
+                    server.base + "/search-batch",
+                    "POST",
+                    {"vectors": [vector_a] * 65},
+                )
+                self.assertEqual((status, body["code"]), (400, "vectors_invalid"))
+                status, body = _request_status(
+                    server.base + "/search-batch",
+                    "POST",
+                    {"collection": "missing", "vectors": [vector_a]},
+                )
+                self.assertEqual(status, 404)
+                self.assertEqual(body["code"], "collection_not_found")
+            finally:
+                server.stop()
+                backend.close()
+
     def test_delete_many_and_reload(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "delete-many.npz"

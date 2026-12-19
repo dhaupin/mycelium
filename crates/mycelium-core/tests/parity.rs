@@ -132,7 +132,7 @@ fn snapshot_envelope_rebuilds_and_validates() {
         let raw = std::fs::read(&path).unwrap();
         let snapshot = read_snapshot(&raw).unwrap();
         assert_eq!(
-            build_snapshot_parts(&snapshot.manifest_zlib, &snapshot.codes),
+            build_snapshot_parts(&snapshot.manifest_zlib, &snapshot.codes).unwrap(),
             raw
         );
         let rewritten = write_snapshot(&snapshot.manifest_bytes, &snapshot.codes).unwrap();

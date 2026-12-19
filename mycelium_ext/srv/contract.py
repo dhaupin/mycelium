@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping
 
-from ..validation import json_safe
+from ..validation import MAX_JSON_DEPTH, json_safe
 
 SRV_CONTRACT_VERSION = 1
 _RESERVED = frozenset({"eval", "exec", "system", "run", "include", "require"})
 _NAME = re.compile(r"^[a-z][a-z0-9_.-]{0,63}$")
+_MAX_SCHEMA_DEPTH = 32
 
 
 class SrvError(Exception):
@@ -45,6 +47,38 @@ def _schema_error(message: str) -> SrvError:
     return SrvError("EFI_BAD_SCHEMA", message, 500)
 
 
+def _schema_limit(schema: Mapping[str, Any], name: str, path: str) -> int | None:
+    if name not in schema:
+        return None
+    value = schema[name]
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise _schema_error(f"{path} {name} must be a non-negative integer")
+    return value
+
+
+def _schema_number(schema: Mapping[str, Any], name: str, path: str):
+    if name not in schema:
+        return None
+    value = schema[name]
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise _schema_error(f"{path} {name} must be a number")
+    if isinstance(value, float) and not math.isfinite(value):
+        raise _schema_error(f"{path} {name} must be finite")
+    return value
+
+
+def _schema_pattern(schema: Mapping[str, Any], path: str):
+    if "pattern" not in schema:
+        return None
+    pattern = schema["pattern"]
+    if not isinstance(pattern, str):
+        raise _schema_error(f"{path} pattern must be a string")
+    try:
+        return re.compile(pattern)
+    except re.error as error:
+        raise _schema_error(f"{path} pattern is invalid: {error}") from None
+
+
 def _validate_value(
     value: Any,
     schema: Mapping[str, Any],
@@ -52,9 +86,15 @@ def _validate_value(
     *,
     code: str = "EFI_BAD_ARGUMENT",
     status: int = 400,
+    _depth: int = 0,
+    _seen: set[int] | None = None,
 ) -> None:
     if not isinstance(schema, Mapping):
         raise _schema_error(f"{path} schema must be an object")
+    if _depth > _MAX_SCHEMA_DEPTH:
+        raise _schema_error(f"{path} schema is nested too deeply")
+    if isinstance(value, float) and not math.isfinite(value):
+        raise SrvError(code, f"{path} must be finite", status)
     if not schema:
         return
     expected = schema.get("type")
@@ -70,47 +110,105 @@ def _validate_value(
     if "enum" in schema and value not in schema["enum"]:
         raise SrvError(code, f"{path} must be one of {schema['enum']!r}", status)
     if isinstance(value, Mapping):
-        required = schema.get("required", [])
-        if not isinstance(required, list):
-            raise _schema_error(f"{path} required must be a list")
-        for name in required:
-            if name not in value:
-                raise SrvError(code, f"{path}.{name} is required", status)
-        properties = schema.get("properties", {})
-        if not isinstance(properties, Mapping):
-            raise _schema_error(f"{path} properties must be an object")
-        for name, subschema in properties.items():
-            if name in value:
-                _validate_value(
-                    value[name], subschema, f"{path}.{name}", code=code, status=status
-                )
-        additional = schema.get("additionalProperties", True)
-        if additional is False:
-            for name in value:
-                if name not in properties:
-                    raise SrvError(code, f"{path}.{name} is not allowed", status)
-        elif isinstance(additional, Mapping):
-            for name, item in value.items():
-                if name not in properties:
+        seen = _seen if _seen is not None else set()
+        identity = id(value)
+        if identity in seen:
+            raise SrvError(code, f"{path} is circular", status)
+        seen.add(identity)
+        try:
+            required = schema.get("required", [])
+            if not isinstance(required, list) or any(
+                not isinstance(name, str) for name in required
+            ):
+                raise _schema_error(f"{path} required must be a list of strings")
+            for name in required:
+                if name not in value:
+                    raise SrvError(code, f"{path}.{name} is required", status)
+            properties = schema.get("properties", {})
+            if not isinstance(properties, Mapping):
+                raise _schema_error(f"{path} properties must be an object")
+            minimum_properties = _schema_limit(schema, "minProperties", path)
+            maximum_properties = _schema_limit(schema, "maxProperties", path)
+            if minimum_properties is not None and len(value) < minimum_properties:
+                raise SrvError(code, f"{path} has too few properties", status)
+            if maximum_properties is not None and len(value) > maximum_properties:
+                raise SrvError(code, f"{path} has too many properties", status)
+            for name, subschema in properties.items():
+                if name in value:
                     _validate_value(
-                        item, additional, f"{path}.{name}", code=code, status=status
+                        value[name],
+                        subschema,
+                        f"{path}.{name}",
+                        code=code,
+                        status=status,
+                        _depth=_depth + 1,
+                        _seen=seen,
                     )
-    if isinstance(value, (list, tuple)) and "items" in schema:
-        items = schema["items"]
-        if not isinstance(items, Mapping):
-            raise _schema_error(f"{path} items must be an object")
-        for index, item in enumerate(value):
-            _validate_value(
-                item, items, f"{path}[{index}]", code=code, status=status
-            )
+            additional = schema.get("additionalProperties", True)
+            if additional is False:
+                for name in value:
+                    if name not in properties:
+                        raise SrvError(code, f"{path}.{name} is not allowed", status)
+            elif isinstance(additional, Mapping):
+                for name, item in value.items():
+                    if name not in properties:
+                        _validate_value(
+                            item,
+                            additional,
+                            f"{path}.{name}",
+                            code=code,
+                            status=status,
+                            _depth=_depth + 1,
+                            _seen=seen,
+                        )
+        finally:
+            seen.remove(identity)
+    if isinstance(value, (list, tuple)):
+        minimum_items = _schema_limit(schema, "minItems", path)
+        maximum_items = _schema_limit(schema, "maxItems", path)
+        if minimum_items is not None and len(value) < minimum_items:
+            raise SrvError(code, f"{path} has too few items", status)
+        if maximum_items is not None and len(value) > maximum_items:
+            raise SrvError(code, f"{path} has too many items", status)
+        if "items" in schema:
+            items = schema["items"]
+            if not isinstance(items, Mapping):
+                raise _schema_error(f"{path} items must be an object")
+            seen = _seen if _seen is not None else set()
+            identity = id(value)
+            if identity in seen:
+                raise SrvError(code, f"{path} is circular", status)
+            seen.add(identity)
+            try:
+                for index, item in enumerate(value):
+                    _validate_value(
+                        item,
+                        items,
+                        f"{path}[{index}]",
+                        code=code,
+                        status=status,
+                        _depth=_depth + 1,
+                        _seen=seen,
+                    )
+            finally:
+                seen.remove(identity)
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        if "minimum" in schema and value < schema["minimum"]:
-            raise SrvError(code, f"{path} must be >= {schema['minimum']}", status)
-        if "maximum" in schema and value > schema["maximum"]:
-            raise SrvError(code, f"{path} must be <= {schema['maximum']}", status)
+        minimum = _schema_number(schema, "minimum", path)
+        maximum = _schema_number(schema, "maximum", path)
+        if minimum is not None and value < minimum:
+            raise SrvError(code, f"{path} must be >= {minimum}", status)
+        if maximum is not None and value > maximum:
+            raise SrvError(code, f"{path} must be <= {maximum}", status)
     if isinstance(value, str):
-        if "minLength" in schema and len(value) < schema["minLength"]:
+        minimum_length = _schema_limit(schema, "minLength", path)
+        maximum_length = _schema_limit(schema, "maxLength", path)
+        if minimum_length is not None and len(value) < minimum_length:
             raise SrvError(code, f"{path} is too short", status)
+        if maximum_length is not None and len(value) > maximum_length:
+            raise SrvError(code, f"{path} is too long", status)
+        pattern = _schema_pattern(schema, path)
+        if pattern is not None and pattern.search(value) is None:
+            raise SrvError(code, f"{path} does not match the required pattern", status)
 
 
 def validate_srv_function(function: "SrvFunction") -> None:
@@ -180,6 +278,10 @@ class SrvRegistry:
         if not isinstance(args, Mapping):
             raise SrvError("EFI_BAD_ARGUMENT", "args must be an object", 400)
         function = self.get(name)
+        try:
+            json_safe(args, "args", max_depth=MAX_JSON_DEPTH)
+        except ValueError as error:
+            raise SrvError("EFI_BAD_ARGUMENT", str(error), 400) from error
         _validate_value(args, function.input_schema, "args")
         try:
             result = function.handler(args)
@@ -187,6 +289,10 @@ class SrvRegistry:
             raise
         except (KeyError, TypeError, ValueError) as error:
             raise SrvError("EFI_BAD_ARGUMENT", str(error), 400) from error
+        try:
+            json_safe(result, "result", max_depth=MAX_JSON_DEPTH)
+        except ValueError as error:
+            raise SrvError("EFI_BAD_OUTPUT", str(error), 500) from error
         _validate_value(
             result,
             function.output_schema,

@@ -426,15 +426,44 @@ class D4IVFPQIndex:
             for cell in cells
         ]
 
-    def _scan_sorted(self, matrix, ranges, query, limit: int, q8=None, scale=None):
-        if q8 is not None and scale is not None:
-            ids = (
-                np.concatenate(
-                    [np.arange(start, end, dtype=np.int64) for start, end in ranges]
-                )
-                if ranges
-                else np.empty(0, dtype=np.int64)
+    @staticmethod
+    def _range_id_array(ranges, cache=None) -> np.ndarray:
+        """Return concatenated row ids for cell ranges, optionally cached."""
+        key = tuple((int(start), int(end)) for start, end in ranges)
+        if cache is not None:
+            found = cache.get(key)
+            if found is not None:
+                return found
+        ids = (
+            np.concatenate(
+                [np.arange(start, end, dtype=np.int64) for start, end in ranges]
             )
+            if ranges
+            else np.empty(0, dtype=np.int64)
+        )
+        if cache is not None:
+            cache[key] = ids
+        return ids
+
+    def _route_cells(self, centroid_distances, probes: int, nprobe) -> np.ndarray:
+        """Choose cells for one query with the same adaptive rule as search()."""
+        order = np.argsort(centroid_distances)
+        if (
+            nprobe is None
+            and self.adaptive_nprobe is not None
+            and len(order) > probes
+        ):
+            near = max(float(centroid_distances[order[0]]), 1e-12)
+            edge = float(centroid_distances[order[probes]])
+            if edge <= near * float(self.adaptive_nprobe):
+                probes = min(self.nlist, probes + self.adaptive_extra)
+        return order[:probes]
+
+    def _scan_sorted(
+        self, matrix, ranges, query, limit: int, q8=None, scale=None, ids_cache=None
+    ):
+        if q8 is not None and scale is not None:
+            ids = self._range_id_array(ranges, ids_cache)
             positions, distances = l2.nearest_subset_i8_arrays(
                 q8, scale, ids, query, limit
             )
@@ -445,13 +474,7 @@ class D4IVFPQIndex:
                 self._decoded_chunks[0], ranges, query, limit, norms
             )
             return self._range_ids(ranges, positions), distances
-        ids = (
-            np.concatenate(
-                [np.arange(start, end, dtype=np.int64) for start, end in ranges]
-            )
-            if ranges
-            else np.empty(0, dtype=np.int64)
-        )
+        ids = self._range_id_array(ranges, ids_cache)
         positions, distances = l2.nearest_subset_arrays(
             matrix, ids, query, limit
         )
@@ -540,17 +563,7 @@ class D4IVFPQIndex:
         centroid_distances = np.sum(
             (self.centroids - query_array) ** 2, axis=1
         )
-        order = np.argsort(centroid_distances)
-        if (
-            nprobe is None
-            and self.adaptive_nprobe is not None
-            and len(order) > probes
-        ):
-            near = max(float(centroid_distances[order[0]]), 1e-12)
-            edge = float(centroid_distances[order[probes]])
-            if edge <= near * float(self.adaptive_nprobe):
-                probes = min(self.nlist, probes + self.adaptive_extra)
-        cells = order[:probes]
+        cells = self._route_cells(centroid_distances, probes, nprobe)
         self._ensure_decoded_order()
         self._ensure_q8()
         ranges = self._cell_positions(cells)
@@ -571,6 +584,11 @@ class D4IVFPQIndex:
         )
         assert self._decoded_order is not None
         candidate_ids = self._decoded_order[positions]
+        return self._finish_search(query_array, candidate_ids, k, started, scan_started)
+
+    def _finish_search(
+        self, query_array, candidate_ids, k: int, started: float, scan_started: float
+    ):
         scan_ms = (time.perf_counter() - scan_started) * 1000
         self.last_candidate_count = len(candidate_ids)
         rerank_started = time.perf_counter()
@@ -585,11 +603,127 @@ class D4IVFPQIndex:
         return [int(candidate_ids[int(i)]) for i in found], distances
 
     def search_batch(self, queries, k: int = 1, nprobe=None, candidates=None):
-        """Search a batch while sharing one warmed index and centroid table."""
-        return [
-            self.search(query, k=k, nprobe=nprobe, candidates=candidates)
-            for query in queries
-        ]
+        """Search a batch with batched centroid routing and shared scan caches.
+
+        Queries that choose the same cell ranges in the exact subset range use
+        one batched L2 scan; other queries keep the single-query scan. Hit
+        order, distances, adaptive probes, and reranking stay identical to
+        calling :meth:`search` for each query.
+        """
+        query_list = list(queries)
+        if not query_list:
+            return []
+        if self.centroids is None:
+            raise RuntimeError("fit or add vectors before searching")
+        probes = self.nprobe if nprobe is None else nprobe
+        limit = self.candidates if candidates is None else candidates
+        query_arrays = [np.asarray(query, dtype=float) for query in query_list]
+        self._ensure_decoded_order()
+        self._ensure_q8()
+
+        cells_per_query: list[np.ndarray] = []
+        # Chunk the 3D centroid broadcast to keep batch memory bounded while
+        # computing the same squared distances as the single-query path.
+        chunk = max(
+            1, (8 * 1024 * 1024) // max(1, self.nlist * self.dim * 8)
+        )
+        for start in range(0, len(query_arrays), chunk):
+            block = np.asarray(query_arrays[start : start + chunk])
+            distances = np.sum(
+                (self.centroids[None, :, :] - block[:, None, :]) ** 2, axis=2
+            )
+            for centroid_distances in distances:
+                cells_per_query.append(
+                    self._route_cells(centroid_distances, probes, nprobe)
+                )
+
+        ranges_per_query = [self._cell_positions(cells) for cells in cells_per_query]
+        results: list[tuple[list[int], list[float]] | None] = [None] * len(query_arrays)
+        ids_cache: dict[tuple[tuple[int, int], ...], np.ndarray] = {}
+        last_candidate_counts = [0] * len(query_arrays)
+        last_timings: list[dict[str, float] | None] = [None] * len(query_arrays)
+
+        # Group exact-subset scans that share cell ranges and fit the subset
+        # path; one BLAS query block replaces one matrix product per query.
+        groups: dict[tuple[tuple[int, int], ...], list[int]] = {}
+        for index, ranges in enumerate(ranges_per_query):
+            total = sum(end - start for start, end in ranges)
+            if (
+                0 < total < RANGE_SCAN_MIN_ROWS
+                and self._decoded_q8 is None
+            ):
+                groups.setdefault(tuple(ranges), []).append(index)
+        scanned = [sum(end - start for start, end in ranges) for ranges in ranges_per_query]
+        grouped_results: dict[int, tuple[list[int], list[float]]] = {}
+        for ranges_key, indices in groups.items():
+            if len(indices) < 2:
+                continue
+            ranges = list(ranges_key)
+            ids = self._range_id_array(ranges, ids_cache)
+            matrix = self._decoded_chunks[0]
+            values = matrix[ids]
+            norms = self._ensure_decoded_norms()[ids]
+            batch_queries = [query_arrays[index] for index in indices]
+            batch_started = time.perf_counter()
+            matches = l2.nearest_batch_arrays(
+                values, batch_queries, limit, norms=norms
+            )
+            batch_finished = time.perf_counter()
+            elapsed_ms = (batch_finished - batch_started) * 1000
+            assert self._decoded_order is not None
+            for index, (positions, _) in zip(indices, matches):
+                candidate_ids = self._decoded_order[ids[positions]]
+                self.last_scanned = scanned[index]
+                found, distances = self._finish_search(
+                    query_arrays[index],
+                    candidate_ids,
+                    k,
+                    batch_started,
+                    batch_finished - elapsed_ms / 1000,
+                )
+                last_candidate_counts[index] = self.last_candidate_count
+                last_timings[index] = self.last_timing
+                grouped_results[index] = (found, distances)
+                results[index] = (found, distances)
+
+        for index, query_array in enumerate(query_arrays):
+            if index in grouped_results:
+                continue
+            query_started = time.perf_counter()
+            ranges = ranges_per_query[index]
+            self.last_scanned = scanned[index]
+            if scanned[index] == 0:
+                last_candidate_counts[index] = 0
+                last_timings[index] = {
+                    "total_ms": (time.perf_counter() - query_started) * 1000
+                }
+                results[index] = ([], [])
+                continue
+            scan_started = time.perf_counter()
+            positions, _ = self._scan_sorted(
+                self._decoded_chunks[0] if self._decoded_chunks else None,
+                ranges,
+                query_array,
+                limit,
+                self._decoded_q8,
+                self._decoded_scale,
+                ids_cache,
+            )
+            assert self._decoded_order is not None
+            candidate_ids = self._decoded_order[positions]
+            results[index] = self._finish_search(
+                query_array,
+                candidate_ids,
+                k,
+                query_started,
+                scan_started,
+            )
+            last_candidate_counts[index] = self.last_candidate_count
+            last_timings[index] = self.last_timing
+        self.last_scanned = scanned[-1]
+        self.last_candidate_count = last_candidate_counts[-1]
+        self.last_timing = last_timings[-1] or {"total_ms": 0.0}
+        return results
 
     def payload(self, index: int):
         return self._payloads[index]

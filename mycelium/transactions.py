@@ -13,7 +13,7 @@ import time
 import numpy as np
 
 from .filters import compile_where
-from .jsonutil import validate_payload
+from .jsonutil import clone_payload
 from .search_budget import BudgetedSearch, SearchBudget, SearchExplain
 from .store.kv import Match
 
@@ -68,26 +68,51 @@ class Transaction:
             raise RuntimeError("transaction is closed")
         self.db._check_open()
 
-    def put(self, key: str, vector, payload=None) -> "Transaction":
-        self._check_open()
+    def _prepare_put(self, key: str, vector, payload=None):
         if not isinstance(key, str):
             raise TypeError("keys must be strings")
-        array = self.db.store._vector(vector)
-        payload = validate_payload(payload, f"payload for {key!r}")
-        self._operations[key] = ("put", array, payload)
+        array = self.db.store._vector(vector, learn_dtype=False, copy=True)
+        owned_payload = clone_payload(payload, f"payload for {key!r}")
+        return array, owned_payload
+
+    def _clone_operations(self, operations):
+        cloned = {}
+        for key, operation in operations.items():
+            if operation[0] == "put":
+                cloned[key] = (
+                    "put",
+                    operation[1].copy(),
+                    clone_payload(operation[2], f"payload for {key!r}"),
+                )
+            else:
+                cloned[key] = ("delete",)
+        return cloned
+
+    def put(self, key: str, vector, payload=None) -> "Transaction":
+        self._check_open()
+        array, owned_payload = self._prepare_put(key, vector, payload)
+        self._operations[key] = ("put", array, owned_payload)
         return self
 
     def put_many(self, keys, vectors, payloads=None) -> "Transaction":
         self._check_open()
         key_list = list(keys)
-        if len(key_list) != len(vectors):
+        vector_list = list(vectors)
+        if len(key_list) != len(vector_list):
             raise ValueError("keys must match the number of vectors")
         if payloads is None:
-            payloads = [None] * len(key_list)
-        if len(payloads) != len(key_list):
-            raise ValueError("payloads must match the number of vectors")
-        for key, vector, payload in zip(key_list, vectors, payloads):
-            self.put(key, vector, payload)
+            payload_list = [None] * len(key_list)
+        else:
+            payload_list = list(payloads)
+            if len(payload_list) != len(key_list):
+                raise ValueError("payloads must match the number of vectors")
+        prepared = []
+        # Validate the whole batch before changing staged state.
+        for key, vector, payload in zip(key_list, vector_list, payload_list):
+            array, owned_payload = self._prepare_put(key, vector, payload)
+            prepared.append((key, array, owned_payload))
+        for key, array, owned_payload in prepared:
+            self._operations[key] = ("put", array, owned_payload)
         return self
 
     def delete(self, key: str) -> "Transaction":
@@ -142,7 +167,9 @@ class Transaction:
         if operation is not None:
             if operation[0] == "delete":
                 raise KeyError(key)
-            return operation[1], operation[2]
+            return operation[1].copy(), clone_payload(
+                operation[2], f"payload for {key!r}"
+            )
         return self.db.get(key)
 
     def _records(self):
@@ -211,7 +238,9 @@ class Transaction:
         items = [
             ScanItem(
                 key=key,
-                payload=records[key][1],
+                payload=clone_payload(
+                    records[key][1], f"payload for {key!r}"
+                ),
                 vector=(
                     np.asarray(records[key][0], dtype=float).copy()
                     if include_vectors
@@ -231,6 +260,57 @@ class Transaction:
             return len(self)
         predicate = compile_where(where)
         return sum(1 for _, _, payload in self._records() if predicate(payload))
+
+    def search(
+        self,
+        vector,
+        k: int = 10,
+        where=None,
+        source: str | None = None,
+        **kwargs,
+    ) -> list[Match]:
+        """Exact squared-L2 search over the transaction overlay."""
+        self._check_open()
+        if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
+            raise ValueError("k must be a positive integer")
+        if source not in (None, "vectors"):
+            raise ValueError("transactions only search staged vectors")
+        if kwargs:
+            raise TypeError(
+                "transaction search does not accept index options: "
+                + ", ".join(sorted(kwargs))
+            )
+        query = np.asarray(vector, dtype=float).reshape(-1)
+        if query.shape != (self.dim,):
+            raise ValueError(f"query must have {self.dim} dimensions")
+        if not np.all(np.isfinite(query)):
+            raise ValueError("query vector must contain finite values")
+        predicate = compile_where(where)
+        keys = []
+        payloads = []
+        vectors = []
+        for key, value, payload in self._records():
+            if predicate is not None and not predicate(payload):
+                continue
+            keys.append(key)
+            payloads.append(payload)
+            vectors.append(value)
+        if not keys:
+            return []
+        matrix = np.asarray(vectors, dtype=float)
+        distances = np.sum((matrix - query[None, :]) ** 2, axis=1)
+        order = sorted(
+            range(len(keys)),
+            key=lambda index: (float(distances[index]), keys[index]),
+        )[:k]
+        return [
+            Match(
+                keys[index],
+                float(distances[index]),
+                clone_payload(payloads[index], f"payload for {keys[index]!r}"),
+            )
+            for index in order
+        ]
 
     def search_with_budget(
         self,
@@ -274,7 +354,13 @@ class Transaction:
                 key=lambda index: (float(distances[index]), keys[index]),
             )[:k]
             matches = tuple(
-                Match(keys[index], float(distances[index]), payloads[index])
+                Match(
+                    keys[index],
+                    float(distances[index]),
+                    clone_payload(
+                        payloads[index], f"payload for {keys[index]!r}"
+                    ),
+                )
                 for index in order
             )
         latency_ms = (time.perf_counter() - started) * 1000.0
@@ -310,7 +396,7 @@ class Transaction:
         self._check_open()
         if not isinstance(name, str) or not name:
             raise ValueError("savepoint name must be a non-empty string")
-        self._savepoints.append((name, dict(self._operations)))
+        self._savepoints.append((name, self._clone_operations(self._operations)))
 
     def release_savepoint(self, name: str) -> None:
         self._check_open()
@@ -324,7 +410,9 @@ class Transaction:
         self._check_open()
         for index in range(len(self._savepoints) - 1, -1, -1):
             if self._savepoints[index][0] == name:
-                self._operations = dict(self._savepoints[index][1])
+                self._operations = self._clone_operations(
+                    self._savepoints[index][1]
+                )
                 del self._savepoints[index + 1 :]
                 return
         raise KeyError(name)

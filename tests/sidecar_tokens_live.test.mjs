@@ -100,6 +100,9 @@ test('scoped tokens gate writes, reads, and admin routes over the wire', async (
     );
     await writer.addAsync('a', 'alpha');
     assert.equal((await writer.searchAsync('alpha', { topK: 1 }))[0].id, 'a');
+    const readerBatch = await reader.searchBatchAsync(['alpha'], { topK: 1 });
+    assert.equal(Array.isArray(readerBatch), true);
+    assert.equal(readerBatch[0][0].id, 'a');
     await assert.rejects(
       () => writer.flushAsync(),
       (error) => error.code === 'MYCELIUM_FORBIDDEN'

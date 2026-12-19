@@ -7,7 +7,92 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-19
+
+### Added
+
+- **One collection contract (T260-API).** `mycelium.Collection`,
+  `collection_capabilities()`, and `open_collection()` give local, key-sharded,
+  vector-sharded, and portable handles one query surface. Sharded search,
+  batch search, count with key bounds, and merged key-ordered scan now accept
+  filters; vector-sharded search and scan do too. Capability metadata is
+  JSON-safe, and `open_collection()` detects local, sharded, vector-sharded,
+  and portable paths without a service or dynamic imports.
+- **Contiguous core search cache (T261-PERF).** `MyceliumKV` keeps one owned
+  contiguous vector matrix and cached squared norms, reuses it for exact flat
+  and filtered subset search, caches the decoded code matrix for
+  `source="codes"`, uses batch ordered payload-index updates, and skips WAL
+  base64 round-trips during replay. On 50k x 64D, filtered search is 1.4-1.8x
+  faster than the previous staging tree across equality, all-rows range, and
+  `$or` filters with identical digests. Receipt:
+  `labs/data/filtered_search_t261_mbwjj.json`.
+- **Payload-index bulk adds, IVF batch search, and subset L2 helpers
+  (T261-PERF).** `PayloadIndex.add_many()` merges ordered lists once, IVF
+  indexes batch centroid routing and grouped reranks, and `l2` exposes cached
+  norm subset top-k with exact tie order.
+- **Cross-runtime writes for all codecs (T263-BRIDGE).** Node now reads and
+  writes `packed-e8`, `packed-residual-e8`, `packed-d4`, and `scalar-int8`
+  snapshots. A snapshot loaded from `MYCS4` saves as a valid `MYCS3` manifest.
+  Node filtered search and `searchBatch()` match Python predicates, and the
+  canonical JSON encoder now matches Python half-even rounding for `MYCS4`
+  content hashes.
+- **Sidecar batch search and collection metadata (T263-BRIDGE).** The Vant
+  sidecar adds read-role `/search-batch`, returns explicit per-collection search
+  metadata, fixes `explain=true` without a filter, and the Vant connector adds
+  `searchBatchAsync()` plus snapshot `where`/batch forwarding.
+- **Lazy extension registries (T264-EXT).** Adapter and connector surfaces load
+  lazily, aliases register in process, and connector specs can carry optional
+  `supported_adapters` and `capabilities` metadata. The core import boundary is
+  unchanged.
+- **API and upgrade guides.** `docs/API.md` documents the public Python and
+  Node surfaces and collection handles; `docs/UPGRADING.md` records the
+  compatibility rules for moving from earlier releases.
+
 ### Fixed
+
+- **Owned records at every API boundary (T259-CORE).** Vectors and payloads are
+  copied on write and returned as owned copies, so caller mutation cannot
+  corrupt a store, a payload index, or a transaction savepoint. `json_equal()`
+  treats JSON booleans and numbers as distinct everywhere.
+- **Crash-safe restore (T259-CORE).** `MyceliumDB.restore()` writes and fsyncs
+  an intent marker and recovers it on the next open, so a crash between moving
+  the old WAL aside and replacing the snapshot cannot lose acknowledged writes
+  or apply stale WAL records to the restored snapshot. `verify()` now checks
+  the live payload index and accepts intentional `load_vectors=False` handles;
+  vector-requiring calls raise clear errors.
+- **Atomic journals and strict deltas (T262-REL).** Failed delta-journal or
+  change-feed appends truncate back to the previous length and fsync, leaving
+  no torn frame. Portable and delta payloads use strict JSON validation, and
+  replication and branch diff/merge use JSON-semantic payload equality.
+- **Safer branches, backups, and read-only media (T262-REL).** Branch manifests
+  record vector `space` and reject merges across mismatches. Backups and branch
+  metadata fsync files and parent directories. Shared readers can open on
+  read-only media without a writable lock sidecar instead of failing with a raw
+  permission error.
+- **HTTP collection isolation (T264-EXT).** `/v1/collections/{name}/...`
+  record, search, batch, transaction, delete, and stats routes now operate on
+  that collection's key namespace, so multi-table databases cannot leak rows
+  across collections. `/srv` validates arguments and results as strict bounded
+  JSON, including finite numbers, cycles, and depth limits.
+- **Cross-runtime hardening (T263-BRIDGE).** Node shard and remote readers
+  reject traversal, absolute paths, symlinks, bad hashes, and spec/lane/space
+  mismatches. Rust caps manifest inflation at 256 MiB, checks section lengths
+  before integer casts, and validates `packed-e8` manifests.
+- **The Vant sidecar's test suite now runs in the main suite.** `testpaths`
+  contains the sidecar directory, and wire-contract tests pin routes, role sets,
+  and both README tables.
+- **Earlier pre-release fixes** (from the previous Unreleased section) remain
+  below: sidecar contract drift coverage, task-key allocation and nonces,
+  composite SQL joins, and filtered/bulk-delete payload-index work.
+
+### Changed
+
+- **Version and package metadata.** The Python, npm, Rust, native-wheel, and
+  lockfile versions move together; the package classifier moves to Beta and the
+  description names the fast, safe, portable focus.
+- **Earlier Unreleased entries below are part of this release.**
+
+### Fixed (earlier pre-release entries)
 
 - **The Vant sidecar's test suite never ran.** `[tool.pytest.ini_options]`
   pinned `testpaths = ["tests"]`, so `python -m pytest -q` collected nothing

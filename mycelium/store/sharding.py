@@ -11,15 +11,19 @@ transactions, online rebalancing, and consistency protocols.
 
 from __future__ import annotations
 
+import copy
 import hashlib
+import heapq
 import json
 import os
 import time
+from bisect import bisect_left, bisect_right
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from ..filters import compile_where
 from ..fsutil import fsync_directory, sha256_file
 from .kv import MyceliumKV
 from .lane_scope import normalize_visibility
@@ -370,6 +374,253 @@ class ShardSpec:
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def _prefix_upper(prefix: str) -> str | None:
+    """Return the smallest string above every key that starts with ``prefix``."""
+    chars = list(prefix)
+    for index in range(len(chars) - 1, -1, -1):
+        code = ord(chars[index])
+        if code < 0x10FFFF:
+            chars[index] = chr(code + 1)
+            return "".join(chars[: index + 1])
+    return None
+
+
+def _scan_range(
+    keys: list[str],
+    *,
+    prefix: str | None = None,
+    start: str | None = None,
+    end: str | None = None,
+    after: str | None = None,
+    before: str | None = None,
+    reverse: bool = False,
+) -> tuple[int, int]:
+    """Return the half-open index range for key bounds on a sorted list."""
+    lo = 0
+    hi = len(keys)
+    if prefix is not None:
+        lo = max(lo, bisect_left(keys, prefix))
+        upper = _prefix_upper(prefix)
+        if upper is not None:
+            hi = min(hi, bisect_left(keys, upper))
+    if start is not None:
+        lo = max(lo, bisect_left(keys, start))
+    if end is not None:
+        hi = min(hi, bisect_left(keys, end))
+    if before is not None:
+        hi = min(hi, bisect_left(keys, before))
+    if after is not None:
+        if reverse:
+            hi = min(hi, bisect_left(keys, after))
+        else:
+            lo = max(lo, bisect_right(keys, after))
+    return lo, max(lo, hi)
+
+
+def _check_bounds(*values: str | None) -> None:
+    for name, value in zip(("prefix", "after", "before", "start", "end"), values):
+        if value is not None and not isinstance(value, str):
+            raise ValueError(f"{name} must be a string or None")
+
+
+def _ordered_store_keys(store) -> list[str]:
+    ordered = getattr(store, "ordered_keys", None)
+    if callable(ordered):
+        return ordered()
+    return sorted(store.keys())
+
+
+def _store_matching_keys(store, where, predicate):
+    """Return the keys matching ``where`` for one shard, or ``None``.
+
+    Exact payload-index plans return their candidate set directly. Conservative
+    plans apply the compiled predicate to every candidate, and a plan that needs
+    a full scan applies it to every payload. This mirrors ``MyceliumDB`` so
+    sharded handles keep identical filter semantics.
+    """
+    if predicate is None:
+        return None
+    candidates = None
+    payload_candidates = getattr(store, "payload_candidates", None)
+    if callable(payload_candidates):
+        candidates = payload_candidates(where)
+    if candidates is None:
+        return [
+            key for key, payload in store.iter_payloads() if predicate(payload)
+        ]
+    exact_candidates = getattr(store, "exact_payload_candidates", None)
+    exact = exact_candidates(where) if callable(exact_candidates) else None
+    if exact is not None:
+        return list(exact)
+    return [
+        key
+        for key in candidates
+        if predicate(store.payload_for_key(key))
+    ]
+
+
+def _count_store(
+    store,
+    where=None,
+    predicate=None,
+    *,
+    prefix: str | None = None,
+    start: str | None = None,
+    end: str | None = None,
+    after: str | None = None,
+    before: str | None = None,
+) -> int:
+    """Count one shard's records using its payload index and key order."""
+    bounded = any(
+        value is not None for value in (prefix, after, before, start, end)
+    )
+    if predicate is None:
+        if not bounded:
+            return len(store)
+        keys = _ordered_store_keys(store)
+        lo, hi = _scan_range(
+            keys,
+            prefix=prefix,
+            start=start,
+            end=end,
+            after=after,
+            before=before,
+        )
+        return hi - lo
+    candidates = None
+    payload_candidates = getattr(store, "payload_candidates", None)
+    if callable(payload_candidates):
+        candidates = payload_candidates(where)
+    exact = None
+    if candidates is not None:
+        exact_candidates = getattr(store, "exact_payload_candidates", None)
+        if callable(exact_candidates):
+            exact = exact_candidates(where)
+    if not bounded:
+        if exact is not None:
+            return len(exact)
+        if candidates is not None:
+            return sum(
+                1
+                for key in candidates
+                if predicate(store.payload_for_key(key))
+            )
+        return sum(1 for _, payload in store.iter_payloads() if predicate(payload))
+    ascending = _ordered_store_keys(store)
+    lo, hi = _scan_range(
+        ascending,
+        prefix=prefix,
+        start=start,
+        end=end,
+        after=after,
+        before=before,
+    )
+
+    def in_range(key: str) -> bool:
+        if prefix is not None and not key.startswith(prefix):
+            return False
+        if start is not None and key < start:
+            return False
+        if end is not None and key >= end:
+            return False
+        if after is not None and key <= after:
+            return False
+        if before is not None and key >= before:
+            return False
+        return True
+
+    if exact is not None:
+        if len(exact) * 4 < hi - lo:
+            return sum(1 for key in exact if in_range(key))
+        return sum(1 for index in range(lo, hi) if ascending[index] in exact)
+    if candidates is not None:
+        if len(candidates) * 4 < hi - lo:
+            return sum(
+                1
+                for key in candidates
+                if in_range(key)
+                and predicate(store.payload_for_key(key))
+            )
+        return sum(
+            1
+            for index in range(lo, hi)
+            if (key := ascending[index]) in candidates
+            and predicate(store.payload_for_key(key))
+        )
+    return sum(
+        1
+        for index in range(lo, hi)
+        if predicate(store.payload_for_key(ascending[index]))
+    )
+
+
+def _scan_stores(
+    stores,
+    *,
+    prefix: str | None = None,
+    where=None,
+    limit: int = 100,
+    after: str | None = None,
+    before: str | None = None,
+    reverse: bool = False,
+    include_vectors: bool = False,
+    start: str | None = None,
+    end: str | None = None,
+):
+    """Merge one key-ordered scan page across several stores."""
+    from ..db import ScanItem, ScanPage
+
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+        raise ValueError("limit must be a positive integer")
+    _check_bounds(prefix, after, before, start, end)
+    if include_vectors and any(
+        not getattr(store, "vectors_loaded", True) for store in stores
+    ):
+        raise ValueError(
+            "include_vectors requires loaded vectors; reopen with load_vectors=True"
+        )
+    predicate = compile_where(where)
+    iterables = []
+    for store_index, store in enumerate(stores):
+        if predicate is None:
+            keys = _ordered_store_keys(store)
+        else:
+            matching = _store_matching_keys(store, where, predicate)
+            keys = sorted(matching) if matching is not None else []
+        lo, hi = _scan_range(
+            keys,
+            prefix=prefix,
+            start=start,
+            end=end,
+            after=after,
+            before=before,
+            reverse=reverse,
+        )
+        segment = keys[lo:hi]
+        if reverse:
+            segment = list(reversed(segment))
+        iterables.append([(key, store_index) for key in segment])
+    merged = heapq.merge(*iterables, reverse=reverse)
+    selected: list[tuple[str, int]] = []
+    has_more = False
+    for key, store_index in merged:
+        if len(selected) >= limit:
+            has_more = True
+            break
+        selected.append((key, store_index))
+    items = []
+    for key, store_index in selected:
+        store = stores[store_index]
+        payload = copy.deepcopy(store.payload_for_key(key))
+        vector = store.vector_for_key(key) if include_vectors else None
+        items.append(ScanItem(key=key, payload=payload, vector=vector))
+    return ScanPage(
+        items=items,
+        next_after=items[-1].key if has_more and items else None,
+        has_more=has_more,
+    )
+
+
 class ShardedMatch(NamedTuple):
     key: str
     distance: float
@@ -712,47 +963,59 @@ class ShardedDB:
     def get(self, key: str):
         return self.shards[self.shard_for(key)].get(key)
 
-    def count(self, where=None, *, prefix=None, after=None, before=None) -> int:
+    def count(
+        self,
+        where=None,
+        *,
+        prefix=None,
+        after=None,
+        before=None,
+        start=None,
+        end=None,
+    ) -> int:
         """Count records across shards, optionally within key bounds."""
-        from ..filters import compile_where
-
-        if prefix is not None and not isinstance(prefix, str):
-            raise ValueError("prefix must be a string or None")
-        if after is not None and not isinstance(after, str):
-            raise ValueError("after must be a string or None")
-        if before is not None and not isinstance(before, str):
-            raise ValueError("before must be a string or None")
+        _check_bounds(prefix, after, before, start, end)
         predicate = compile_where(where)
-        count = 0
-        for shard in self.shards:
-            for key, payload in shard.iter_payloads():
-                if prefix is not None and not key.startswith(prefix):
-                    continue
-                if after is not None and key <= after:
-                    continue
-                if before is not None and key >= before:
-                    continue
-                if predicate is not None and not predicate(payload):
-                    continue
-                count += 1
-        return count
+        return sum(
+            _count_store(
+                shard,
+                where,
+                predicate,
+                prefix=prefix,
+                start=start,
+                end=end,
+                after=after,
+                before=before,
+            )
+            for shard in self.shards
+        )
 
     def delete(self, key: str) -> "ShardedDB":
         self._check_writable()
         self.shards[self.shard_for(key)].delete(key)
         return self
 
+    def _filtered_shard_keys(self, where, predicate) -> dict[int, list[str]]:
+        filtered: dict[int, list[str]] = {}
+        for number, shard in enumerate(self.shards):
+            keys = _store_matching_keys(shard, where, predicate)
+            if keys:
+                filtered[number] = keys
+        return filtered
+
     def search(
         self,
         vector,
         k: int = 10,
         search_workers: int | None = None,
+        where=None,
         **search_kwargs,
     ) -> list[ShardedMatch]:
         """Return the global top-k across shards.
 
-        ``search_workers`` overrides the handle default for this call. Parallel
-        and sequential searches keep the same ``(distance, key)`` merge order.
+        ``where`` filters each shard before ranking. ``search_workers``
+        overrides the handle default for this call. Parallel and sequential
+        searches keep the same ``(distance, key)`` merge order.
         """
         workers = self.search_workers if search_workers is None else search_workers
         if (
@@ -761,21 +1024,40 @@ class ShardedDB:
             or workers < 1
         ):
             raise ValueError("search_workers must be a positive integer")
+        predicate = compile_where(where)
+        if where is not None and (
+            isinstance(k, bool) or not isinstance(k, int) or k <= 0
+        ):
+            raise ValueError("k must be a positive integer")
+        filtered = (
+            self._filtered_shard_keys(where, predicate)
+            if where is not None
+            else None
+        )
         work = sum(len(shard) for shard in self.shards) * self.dim
         matches = []
+
+        def shard_matches(number: int, shard):
+            if filtered is None:
+                return shard.nearest(vector, k=k, **search_kwargs)
+            keys = filtered.get(number)
+            if not keys:
+                return []
+            return shard.nearest(vector, k=k, keys=keys, **search_kwargs)
+
         if workers <= 1 or len(self.shards) <= 1 or work < _FANOUT_MIN_WORK:
             for number, shard in enumerate(self.shards):
-                for match in shard.nearest(vector, k=k, **search_kwargs):
+                for match in shard_matches(number, shard):
                     matches.append(
                         ShardedMatch(match.key, match.distance, match.payload, number)
                     )
         else:
             pool = self._pool_for(workers)
             futures = [
-                pool.submit(shard.nearest, vector, k=k, **search_kwargs)
-                for shard in self.shards
+                (number, pool.submit(shard_matches, number, shard))
+                for number, shard in enumerate(self.shards)
             ]
-            for number, future in enumerate(futures):
+            for number, future in futures:
                 for match in future.result():
                     matches.append(
                         ShardedMatch(
@@ -791,13 +1073,15 @@ class ShardedDB:
         k: int = 10,
         search_workers: int | None = None,
         batch_queries: bool = False,
+        where=None,
         **search_kwargs,
     ) -> list[list[ShardedMatch]]:
         """Return the global top-k for each query in order.
 
         ``batch_queries=True`` sends the whole query list to each shard's
         ``nearest_batch`` once, which lets a graph index share one batch. The
-        default keeps the per-query ``search`` path and its timing shape.
+        default keeps the per-query path and its timing shape. ``where``
+        prefilters shards once and ranks only matching keys.
         """
         query_list = list(queries)
         if not query_list:
@@ -811,7 +1095,7 @@ class ShardedDB:
             raise ValueError("search_workers must be a positive integer")
         if not isinstance(batch_queries, bool):
             raise ValueError("batch_queries must be a boolean")
-        if not batch_queries:
+        if where is None and not batch_queries:
             return [
                 self.search(
                     query,
@@ -821,6 +1105,16 @@ class ShardedDB:
                 )
                 for query in query_list
             ]
+        predicate = compile_where(where)
+        if where is not None and (
+            isinstance(k, bool) or not isinstance(k, int) or k <= 0
+        ):
+            raise ValueError("k must be a positive integer")
+        filtered = (
+            self._filtered_shard_keys(where, predicate)
+            if where is not None
+            else None
+        )
 
         work = sum(len(shard) for shard in self.shards) * self.dim
         results: list[list[ShardedMatch]] = [[] for _ in query_list]
@@ -834,21 +1128,71 @@ class ShardedDB:
                         )
                     )
 
+        def shard_rows(number: int, shard):
+            keys = None if filtered is None else filtered.get(number)
+            if batch_queries:
+                if filtered is None:
+                    return shard.nearest_batch(
+                        query_list, k=k, **search_kwargs
+                    )
+                if not keys:
+                    return [[] for _ in query_list]
+                return shard.nearest_batch_keys(
+                    query_list, k=k, keys=keys, **search_kwargs
+                )
+            rows = []
+            for query in query_list:
+                if filtered is None:
+                    rows.append(shard.nearest(query, k=k, **search_kwargs))
+                elif keys:
+                    rows.append(
+                        shard.nearest(query, k=k, keys=keys, **search_kwargs)
+                    )
+                else:
+                    rows.append([])
+            return rows
+
         if workers <= 1 or len(self.shards) <= 1 or work < _FANOUT_MIN_WORK:
             for number, shard in enumerate(self.shards):
-                collect(number, shard.nearest_batch(query_list, k=k, **search_kwargs))
+                collect(number, shard_rows(number, shard))
         else:
             pool = self._pool_for(workers)
             futures = [
-                pool.submit(shard.nearest_batch, query_list, k=k, **search_kwargs)
-                for shard in self.shards
+                (number, pool.submit(shard_rows, number, shard))
+                for number, shard in enumerate(self.shards)
             ]
-            for number, future in enumerate(futures):
+            for number, future in futures:
                 collect(number, future.result())
         for matches in results:
             matches.sort(key=lambda match: (match.distance, match.key))
             del matches[k:]
         return results
+
+    def scan(
+        self,
+        prefix: str | None = None,
+        where=None,
+        limit: int = 100,
+        after: str | None = None,
+        before: str | None = None,
+        reverse: bool = False,
+        include_vectors: bool = False,
+        start: str | None = None,
+        end: str | None = None,
+    ):
+        """Return one globally key-ordered page across all shards."""
+        return _scan_stores(
+            self.shards,
+            prefix=prefix,
+            where=where,
+            limit=limit,
+            after=after,
+            before=before,
+            reverse=reverse,
+            include_vectors=include_vectors,
+            start=start,
+            end=end,
+        )
 
     def flush(self) -> Path:
         self._check_writable()
@@ -1132,6 +1476,18 @@ class ShardedSearch:
         number = self.spec.shard_for(key)
         return self._load(number).get(key)
 
+    def _filter_group(
+        self, stores: list[MyceliumKV], numbers: list[int], where, predicate
+    ) -> dict[int, list[str]] | None:
+        if where is None:
+            return None
+        filtered: dict[int, list[str]] = {}
+        for number, store in zip(numbers, stores):
+            keys = _store_matching_keys(store, where, predicate)
+            if keys:
+                filtered[number] = keys
+        return filtered
+
     def _search_group(
         self,
         stores: list[MyceliumKV],
@@ -1139,16 +1495,28 @@ class ShardedSearch:
         queries: list,
         k: int,
         search_kwargs: dict,
+        where=None,
     ) -> tuple[list[list[ShardedMatch]], list[float]]:
         results: list[list[ShardedMatch]] = [[] for _ in queries]
         query_ms: list[float] = []
         workers = min(self.search_workers, len(stores))
         work = sum(len(store) for store in stores) * self.dim
+        predicate = compile_where(where)
+        filtered = self._filter_group(stores, numbers, where, predicate)
+
+        def search_store(number: int, store: MyceliumKV, query):
+            if filtered is None:
+                return store.nearest(query, k=k, **search_kwargs)
+            keys = filtered.get(number)
+            if not keys:
+                return []
+            return store.nearest(query, k=k, keys=keys, **search_kwargs)
+
         if workers <= 1 or len(stores) <= 1 or work < _FANOUT_MIN_WORK:
             for query_index, query in enumerate(queries):
                 started = time.perf_counter()
                 for number, store in zip(numbers, stores):
-                    for match in store.nearest(query, k=k, **search_kwargs):
+                    for match in search_store(number, store, query):
                         results[query_index].append(
                             ShardedMatch(
                                 match.key, match.distance, match.payload, number
@@ -1161,10 +1529,10 @@ class ShardedSearch:
         for query_index, query in enumerate(queries):
             started = time.perf_counter()
             futures = [
-                pool.submit(store.nearest, query, k=k, **search_kwargs)
-                for store in stores
+                (number, pool.submit(search_store, number, store, query))
+                for number, store in zip(numbers, stores)
             ]
-            for number, future in zip(numbers, futures):
+            for number, future in futures:
                 for match in future.result():
                     results[query_index].append(
                         ShardedMatch(
@@ -1181,10 +1549,13 @@ class ShardedSearch:
         queries: list,
         k: int,
         search_kwargs: dict,
+        where=None,
     ) -> list[list[ShardedMatch]]:
         results: list[list[ShardedMatch]] = [[] for _ in queries]
         workers = min(self.search_workers, len(stores))
         work = sum(len(store) for store in stores) * self.dim
+        predicate = compile_where(where)
+        filtered = self._filter_group(stores, numbers, where, predicate)
 
         def collect(number: int, rows) -> None:
             for query_index, matches in enumerate(rows):
@@ -1195,18 +1566,26 @@ class ShardedSearch:
                         )
                     )
 
+        def batch_rows(number: int, store: MyceliumKV):
+            if filtered is None:
+                return store.nearest_batch(queries, k=k, **search_kwargs)
+            keys = filtered.get(number)
+            if not keys:
+                return [[] for _ in queries]
+            return store.nearest_batch_keys(
+                queries, k=k, keys=keys, **search_kwargs
+            )
+
         if workers <= 1 or len(stores) <= 1 or work < _FANOUT_MIN_WORK:
             for number, store in zip(numbers, stores):
-                collect(number, store.nearest_batch(queries, k=k, **search_kwargs))
+                collect(number, batch_rows(number, store))
             return results
         pool = self._pool_for(workers)
         futures = [
-            pool.submit(
-                store.nearest_batch, queries, k=k, **search_kwargs
-            )
-            for store in stores
+            (number, pool.submit(batch_rows, number, store))
+            for number, store in zip(numbers, stores)
         ]
-        for number, future in zip(numbers, futures):
+        for number, future in futures:
             collect(number, future.result())
         return results
 
@@ -1215,13 +1594,15 @@ class ShardedSearch:
         queries,
         k: int = 10,
         batch_queries: bool = False,
+        where=None,
         **search_kwargs,
     ) -> list[list[ShardedMatch]]:
         """Search a batch while keeping one resident shard group at a time.
 
         ``batch_queries=True`` sends the whole query list to each shard's
         ``nearest_batch`` once, which lets a graph index share one batch
-        search. The default keeps per-query latency measurement.
+        search. The default keeps per-query latency measurement. ``where``
+        filters each shard before ranking.
         """
         self._check_open()
         query_list = list(queries)
@@ -1260,12 +1641,12 @@ class ShardedSearch:
                 started = time.perf_counter()
                 if batch_queries:
                     group_results = self._search_group_batch(
-                        stores, numbers, query_list, k, search_kwargs
+                        stores, numbers, query_list, k, search_kwargs, where
                     )
                     group_ms = None
                 else:
                     group_results, group_ms = self._search_group(
-                        stores, numbers, query_list, k, search_kwargs
+                        stores, numbers, query_list, k, search_kwargs, where
                     )
                 search_s += time.perf_counter() - started
                 groups += 1

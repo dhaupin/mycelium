@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .jsonutil import clone_payload
 from .portable import read_snapshot
 from .store import Match
 from .store.lane_scope import normalize_visibility
@@ -48,7 +49,10 @@ class PortableSnapshot:
         self.codec = codec_from_metadata(manifest)
         self.code_nbytes = int(manifest.get("code_nbytes", self.codec.nbytes))
         self._keys = list(manifest["keys"])
-        self.payloads = list(manifest.get("payloads") or [])
+        self.payloads = [
+            clone_payload(payload)
+            for payload in (manifest.get("payloads") or [])
+        ]
         self.count = int(manifest["count"])
         if self.count != len(self._keys):
             raise ValueError("portable snapshot count mismatch")
@@ -174,7 +178,9 @@ class PortableSnapshot:
                 )
             code = bytes(self.codec.encode(source_vector))
             vector = np.asarray(self.codec.decode(code), dtype=float)
-            payload = record.payload if record.payload is not None else {}
+            payload = clone_payload(
+                record.payload if record.payload is not None else {}
+            )
             position = index.get(record.key)
             if position is None:
                 index[record.key] = len(keys)
@@ -247,7 +253,9 @@ class PortableSnapshot:
                 )
             code = bytes(self.codec.encode(record.vector))
             state[record.key] = (
-                record.payload if record.payload is not None else {},
+                clone_payload(
+                    record.payload if record.payload is not None else {}
+                ),
                 np.asarray(self.codec.decode(code), dtype=float),
                 code,
             )
@@ -271,13 +279,16 @@ class PortableSnapshot:
             key = item.get("key", item.get("id"))
             if not isinstance(key, str) or not key:
                 raise ValueError("every delta put needs a string key")
-            vector = np.asarray(item["vector"], dtype=float).reshape(-1)
+            vector = np.asarray(item["vector"], dtype=float).reshape(-1).copy()
             if vector.shape != (self.dim,):
                 raise ValueError(f"expected a {self.dim}-vector")
             if not np.all(np.isfinite(vector)):
                 raise ValueError("delta vector must contain finite values")
+            payload = clone_payload(
+                item.get("payload"), f"payload for {key!r}"
+            )
             records.append(
-                DeltaRecord(op=1, key=key, vector=vector, payload=item.get("payload"))
+                DeltaRecord(op=1, key=key, vector=vector, payload=payload)
             )
         if not records:
             return {"appended": 0, "count": self.count}
@@ -326,11 +337,13 @@ class PortableSnapshot:
             index = self._key_to_id[key]
         except KeyError:
             raise KeyError(key) from None
-        return self.vectors[index].copy(), self.payloads[index]
+        return self.vectors[index].copy(), clone_payload(
+            self.payloads[index]
+        )
 
     def items(self):
         for key, vector, payload in zip(self._keys, self.vectors, self.payloads):
-            yield key, vector.copy(), payload
+            yield key, vector.copy(), clone_payload(payload)
 
     def nearest(self, vector, k: int = 10) -> list[Match]:
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
@@ -343,9 +356,16 @@ class PortableSnapshot:
         if not np.isfinite(query).all():
             raise ValueError("query vector must contain finite values")
         distances = np.sum((self.vectors - query[None, :]) ** 2, axis=1)
-        order = np.argsort(distances, kind="stable")[:k]
+        order = sorted(
+            range(self.count),
+            key=lambda index: (float(distances[index]), self._keys[index]),
+        )[:k]
         return [
-            Match(self._keys[int(index)], float(distances[int(index)]), self.payloads[int(index)])
+            Match(
+                self._keys[int(index)],
+                float(distances[int(index)]),
+                clone_payload(self.payloads[int(index)]),
+            )
             for index in order
         ]
 
@@ -367,7 +387,7 @@ class PortableSnapshot:
         store._key_to_id = dict(self._key_to_id)
         store._vectors = [vector.copy() for vector in self.vectors]
         store._vector_basis = ["decoded"] * len(store._vectors)
-        store._payloads = list(self.payloads)
+        store._payloads = [clone_payload(payload) for payload in self.payloads]
         store._codec = self.codec
         if hasattr(self.codec, "base"):
             store.compact_bits = self.codec.base_bits

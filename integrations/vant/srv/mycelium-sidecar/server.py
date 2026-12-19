@@ -59,7 +59,16 @@ def _configured_body_limit() -> int:
     return value
 
 
-READ_ROUTES = {"/search", "/get", "/get-many", "/scan", "/count", "/verify", "/call"}
+READ_ROUTES = {
+    "/search",
+    "/search-batch",
+    "/get",
+    "/get-many",
+    "/scan",
+    "/count",
+    "/verify",
+    "/call",
+}
 WRITE_ROUTES = READ_ROUTES | {
     "/index",
     "/put",
@@ -364,9 +373,29 @@ def make_server(
                         items = [body]
                     result = backend.index(items, collection=collection)
                     return self._send_json(200, {"ok": True, **result})
+                if path == "/search-batch":
+                    top_k = normalize_top_k(
+                        body.get(
+                            "top_k",
+                            body.get("topK", body.get("k", 5)),
+                        )
+                    )
+                    result = backend.search_batch(
+                        body.get("vectors"),
+                        top_k,
+                        where=body.get("where"),
+                        prefix=body.get("prefix"),
+                        after=body.get("after"),
+                        before=body.get("before"),
+                        explain=body.get("explain", False),
+                        collection=collection,
+                    )
+                    return self._send_json(
+                        200, {"ok": True, "top_k": top_k, **result}
+                    )
                 if path == "/search":
                     top_k = normalize_top_k(
-                        body.get("top_k", body.get("topK", 5))
+                        body.get("top_k", body.get("topK", body.get("k", 5)))
                     )
                     result = backend.search(
                         body.get("vector"),
@@ -377,13 +406,16 @@ def make_server(
                         before=body.get("before"),
                         explain=body.get("explain", False),
                         collection=collection,
+                        include_metadata=True,
                     )
                     payload = {"ok": True, "top_k": top_k}
                     if isinstance(result, dict):
                         payload.update(result)
                     else:
                         payload["results"] = result
-                        payload.update(backend.last_search)
+                        lookup = getattr(backend, "last_search_for", None)
+                        if callable(lookup):
+                            payload.update(lookup(collection))
                     return self._send_json(200, payload)
                 if path == "/verify":
                     return self._send_json(

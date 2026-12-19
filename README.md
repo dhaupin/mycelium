@@ -13,13 +13,14 @@
 **[crates.io](https://crates.io/crates/mycelium-db)** ·
 **[Creadev.org](https://creadev.org)**
 
-**A database engine for geometric vector codes.**
+**A fast, safe, local-first vector database built on geometric codes.**
 
-**Research preview** · **MIT** · **[mycelium.creadev.org](https://mycelium.creadev.org)**
+**MIT** · **[mycelium.creadev.org](https://mycelium.creadev.org)**
 
 mycelium stores vectors as compact, decodable E8 and D4 codes. Python writes,
 Node reads and writes, and one checksummed portable `MYCS3` snapshot moves
-between them without a service in the middle.
+between them without a service in the middle. One collection API covers local,
+sharded, vector-sharded, and portable handles.
 
 Public package: **`mycelium-db`** on [npm](https://www.npmjs.com/package/mycelium-db),
 [PyPI](https://pypi.org/project/mycelium-db/), and
@@ -33,6 +34,16 @@ Node CLI: **`mycelium-db`**. Optional native Python wheel:
 
 ## Three properties
 
+- **Fast and safe by default.** Exact flat search keeps one owned contiguous
+  vector matrix and cached norms. Filtered search, scans, counts, and updates
+  prefilter through the payload index before ranking. Vectors and payloads are
+  copied at API boundaries, journals roll back failed appends, and restore uses
+  a crash-safe marker.
+- **One flexible collection API.** `open_collection()`, `Collection`,
+  `search`, `search_batch`, `count`, and `scan` work across local,
+  key-sharded, vector-sharded, and portable handles. Python and Node read and
+  write all four codecs, and Node saves a loaded `MYCS4` file as a valid
+  `MYCS3` manifest.
 - **Codes you can decode.** Every stored vector has a deterministic decoder and
   a measured error budget. Compact lanes are lossy: the decoder returns the
   quantized vector, not the original float32 input. No opaque embedding blob and
@@ -145,10 +156,12 @@ Node reads the same file:
 mycelium-db search notes.mycs --vector "[0.1, 0.2, ...]" --k 5 --json
 ```
 
-The installed path is deliberately small: `MyceliumDB`, `MyceliumKV`,
-`LaneSpec`, and `SearchSpec`. The frontier and browser lab stay outside it. The
-DB contract is in
-[docs/DB.md](docs/DB.md); the package bar is in [docs/PACKAGE.md](docs/PACKAGE.md).
+The core path is `MyceliumDB`, `MyceliumKV`, `Collection`, `LaneSpec`, and
+`SearchSpec`. The frontier and browser lab stay outside it. See
+[docs/API.md](docs/API.md) for the public surface and
+[docs/UPGRADING.md](docs/UPGRADING.md) for compatibility rules. The DB contract
+is in [docs/DB.md](docs/DB.md); the package bar is in
+[docs/PACKAGE.md](docs/PACKAGE.md).
 
 ## Extend
 
