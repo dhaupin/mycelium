@@ -2179,6 +2179,26 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_join_wide.py` (13); bench: `experiments/sql_vector_join_probe.py`;
   receipt: `labs/data/sql_vector_join_t276.json`; report:
   `labs/reports/T276_SQL_VECTOR_JOIN_PROBE.md`.
+- T282-SQL-AC9VH: a case-sensitive `LIKE 'literal%'` on a text key column
+  reads the same key range as T281, and a wildcard-free pattern is an exact key.
+  `_like_prefix_literal()` splits the pattern and declines `%literal`,
+  `literal%d`, `_`, and escapes; `_encode_composite_like_prefix()` ends *inside*
+  the text component (`\x1e[["s","s001`), which is why it is a separate encoder
+  from `_encode_composite_prefix()`. Only PostgreSQL qualifies: SQLite and MySQL
+  set `like_case_insensitive`, so both keep the scan, and a folding adapter
+  (`plain_compare`) declines too. A pattern has no width bound, so
+  `_key_like_rows()` counts each range with `db.count(prefix=...)` (0.003 ms, a
+  bisect) and keeps the scan past half the table (`MAX_KEY_LIKE_COVERAGE = 2`);
+  at full coverage the probe is 0.87x. 36k rows: narrow prefix 151.25 -> 0.26 ms
+  (582x), 28%-wide prefix 155.59 -> 50.22 ms (3.1x), exact 146.39 -> 0.29 ms
+  (500x); wildcard-inside, table-covering, and trailing-column controls stay at
+  scan cost. 12k single key: prefix 14.02 -> 0.32 ms (44x). Tests:
+  `tests/test_sql_key_probe.py` (34); receipt:
+  `labs/data/sql_key_probe_t282.json`; report:
+  `labs/reports/T282_SQL_LIKE_KEY_PREFIX.md`. Next: `GLOB` is SQLite's
+  case-sensitive spelling of the same range and is unsupported; a leading range
+  must still not become a key bound (the encoded array does not preserve value
+  order).
 - T281-SQL-XCHXK: a partial composite key (`WHERE sku = ?` on
   `(sku, region)`) now reads a key range. `_primary_key_rows()` counts the
   constrained leading columns; all of them keep the T280 exact-key path, some of

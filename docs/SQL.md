@@ -598,6 +598,13 @@ leaves `region` to the exact predicate. A folding adapter keeps the scan when a
 leading column is text, because the range compares bytes (MySQL text keys fall
 back; integer keys still probe).
 
+A case-sensitive `LIKE 'literal%'` on a text key column is the same range, and
+a pattern with no wildcard is an exact key. Only a literal head can be a range:
+`'%literal'`, `'literal%d'`, `_`, an `ESCAPE` clause, and every folding dialect
+(SQLite, MySQL) keep the scan. Because a pattern has no bound on its width, the
+executor counts each range with a key bisect and keeps the scan once the ranges
+cover more than half the table.
+
 The key probe is chunked at `MAX_IN_KEY_VALUES` (10,000) keys so memory stays
 bounded, and the exact SQL predicate still runs over the rows it returns, so an
 extra condition cannot be skipped. A probe costs more per value than a scan

@@ -239,6 +239,10 @@ MAX_KEY_PROBE_FRACTION = 4
 # A prefix probe reads a range per value tuple, so a tuple costs about as much
 # as scanning a dozen rows: at 36k rows the crossover is 2,600 tuples of 3,600.
 MAX_KEY_PREFIX_FRACTION = 16
+# A LIKE range has no key structure to bound its width, so a pattern that
+# covers most of the table keeps the scan: at full coverage the probe's paging
+# costs more than the scan, and the crossover is around two thirds.
+MAX_KEY_LIKE_COVERAGE = 2
 # Below these counts the probe is cheap enough to skip the row count.
 MIN_KEY_PROBE_ROW_CHECK = 1_000
 MIN_KEY_PREFIX_ROW_CHECK = 64
@@ -563,6 +567,40 @@ def _encode_composite_prefix(values) -> str:
     payload = [_encode_key_component(value) for value in values]
     encoded = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
     return COMPOSITE_KEY_PREFIX + encoded[:-1]
+
+
+def _like_prefix_literal(pattern: str, escape: str | None):
+    """Split a LIKE pattern into the literal it starts with.
+
+    Returns ``(literal, "exact")`` for a pattern without wildcards,
+    ``(literal, "prefix")`` for ``literal%``, and ``None`` for anything a byte
+    range cannot serve.
+    """
+    literal = []
+    for index, char in enumerate(pattern):
+        if escape is not None and char == escape:
+            return None
+        if char == "%":
+            if index != len(pattern) - 1 or not literal:
+                return None
+            return "".join(literal), "prefix"
+        if char == "_":
+            return None
+        literal.append(char)
+    return "".join(literal), "exact"
+
+
+def _encode_composite_like_prefix(values, literal: str) -> str:
+    """Encode a leading-component prefix that ends inside a text component."""
+    components = [_encode_key_component(value) for value in values]
+    encoded = json.dumps(
+        components, separators=(",", ":"), ensure_ascii=False
+    )[:-1]
+    escaped = json.dumps(literal, ensure_ascii=False)[1:-1]
+    tail = '["s","' + escaped
+    if components:
+        return COMPOSITE_KEY_PREFIX + encoded + "," + tail
+    return COMPOSITE_KEY_PREFIX + "[" + tail
 
 
 def _decode_composite_key(key: str):
@@ -4972,6 +5010,108 @@ class Engine:
         )
         return total * fraction > visible
 
+    def _like_key_column(self, table: Table, name: str) -> bool:
+        """True when a byte-prefix range can answer ``LIKE`` on this column."""
+        if self.dialect.like_case_insensitive:
+            return False
+        if not getattr(self.adapter, "plain_compare", True):
+            return False
+        try:
+            data_type = table.column(name).data_type.lower()
+        except KeyError:
+            return False
+        return data_type in _TEXT_DATA_TYPES
+
+    def _key_like_rows(
+        self,
+        table: Table,
+        names,
+        literal: str,
+        equal_expressions,
+        in_lists,
+        params,
+        *,
+        alias: str | None,
+        include_vectors: bool,
+        fill_columns: bool,
+        db,
+    ) -> list[dict] | None:
+        """Read the key range a leading ``LIKE 'literal%'`` names.
+
+        The literal is a byte prefix of the storage key, or of the leading
+        component inside an encoded composite key. Any trailing key column
+        stays exact because the caller applies the predicate to these rows.
+        """
+        if names:
+            columns = self._key_columns(
+                table, names, equal_expressions, in_lists, params
+            )
+            if columns is None:
+                return None
+            if not columns:
+                return []
+        else:
+            columns = []
+        total = 1
+        for column_values in columns:
+            total *= len(column_values)
+        if total > MIN_KEY_PREFIX_ROW_CHECK and self._key_probe_declines(
+            table, db, total, MAX_KEY_PREFIX_FRACTION
+        ):
+            return None
+        build = self._row_builder(table, alias, fill_columns=fill_columns)
+        composite = len(table.primary_key()) > 1
+        counted = hasattr(db, "count")
+        visible = (
+            (len(db) if not table.prefix else db.count(prefix=table.prefix))
+            if counted
+            else 0
+        )
+        found: list[tuple[str, dict]] = []
+        ranges = 0
+        matched = 0
+        for combination in itertools.product(*columns):
+            ranges += 1
+            prefix = (
+                f"{table.prefix}"
+                f"{_encode_composite_like_prefix(combination, literal)}"
+                if composite
+                else f"{table.prefix}{literal}"
+            )
+            if counted:
+                matched += db.count(prefix=prefix)
+                if matched * MAX_KEY_LIKE_COVERAGE > visible:
+                    return None
+            after = None
+            while True:
+                page = db.scan(
+                    prefix=prefix,
+                    limit=MAX_IN_KEY_VALUES,
+                    after=after,
+                    include_vectors=include_vectors,
+                )
+                for item in page.items:
+                    if not self._table_key_visible(table, item.key):
+                        continue
+                    found.append(
+                        (
+                            item.key,
+                            build(
+                                item.payload,
+                                self._display_storage_key(table, item.key),
+                                item.vector,
+                            ),
+                        )
+                    )
+                if not page.has_more:
+                    break
+                after = page.next_after
+                if after is None:
+                    break
+        if ranges > 1:
+            found.sort(key=lambda pair: pair[0])
+        return [row for _, row in found]
+
     def _key_prefix_rows(
         self,
         table: Table,
@@ -5065,6 +5205,7 @@ class Engine:
             qualifiers.add(alias.lower())
         equal_expressions: dict[str, object] = {}
         in_lists: dict[str, tuple] = {}
+        like_literals: dict[str, str] = {}
         for conjunct in self._split_conjuncts(where):
             if not isinstance(conjunct, Binary):
                 continue
@@ -5085,16 +5226,57 @@ class Engine:
                 )
                 if column is not None:
                     in_lists.setdefault(column, tuple(conjunct.right.values))
-        if not equal_expressions and not in_lists:
+            elif conjunct.op == "LIKE":
+                column = self._key_column(
+                    conjunct.left, key_names, qualifiers
+                )
+                if column is None or not self._like_key_column(table, column):
+                    continue
+                if conjunct.escape is not None:
+                    continue
+                available, pattern = self._lookup_key_value(
+                    conjunct.right, params
+                )
+                if not available or not isinstance(pattern, str):
+                    continue
+                split = _like_prefix_literal(
+                    pattern, self.dialect.like_default_escape
+                )
+                if split is None:
+                    continue
+                literal, kind = split
+                if kind == "exact":
+                    equal_expressions.setdefault(column, conjunct.right)
+                else:
+                    like_literals.setdefault(column, literal)
+        if not equal_expressions and not in_lists and not like_literals:
             return None
         leading = 0
+        like_column = None
         for name in key_names:
+            if name in like_literals:
+                like_column = name
+                leading += 1
+                break
             if name in equal_expressions or name in in_lists:
                 leading += 1
             else:
                 break
         if leading == 0:
             return None
+        if like_column is not None:
+            return self._key_like_rows(
+                table,
+                key_names[: leading - 1],
+                like_literals[like_column],
+                equal_expressions,
+                in_lists,
+                params,
+                alias=alias,
+                include_vectors=include_vectors,
+                fill_columns=fill_columns,
+                db=db,
+            )
         total = 1
         for name in key_names[:leading]:
             if name in equal_expressions:

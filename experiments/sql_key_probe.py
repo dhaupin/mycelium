@@ -253,9 +253,127 @@ def run(
                     "speedup": round(scan_ms / probe_ms, 2) if probe_ms else None,
                 }
             )
+        like_engine = Engine(db, Catalog.from_store(db), dialect="postgres")
+        like_original = like_engine._primary_key_rows
+
+        def like_forced_scan(*args, **kwargs):
+            return None
+
+        def like_probe_run(sql):
+            like_engine._primary_key_rows = like_original
+            return like_engine.execute(sql)
+
+        def like_scan_run(sql):
+            like_engine._primary_key_rows = like_forced_scan
+            return like_engine.execute(sql)
+
+        like_cases = [
+            (
+                "like_prefix_narrow",
+                "SELECT name FROM parts WHERE sku LIKE 's000500%'",
+            ),
+            (
+                "like_prefix_wide",
+                "SELECT count(*) FROM parts WHERE sku LIKE 's001%'",
+            ),
+            (
+                "like_exact",
+                "SELECT name FROM parts WHERE sku LIKE 's000500'",
+            ),
+            (
+                "like_wildcard_scan",
+                "SELECT count(*) FROM parts WHERE sku LIKE '%500%'",
+            ),
+            (
+                "like_cover_scan",
+                "SELECT count(*) FROM parts WHERE sku LIKE 's%'",
+            ),
+            (
+                "like_trailing_scan",
+                "SELECT count(*) FROM parts WHERE region LIKE 'r%'",
+            ),
+        ]
+        for name, sql in like_cases:
+            probe_ms, probe_rows, scan_ms, scan_rows = _timed_pair(
+                lambda s=sql: like_probe_run(s),
+                lambda s=sql: like_scan_run(s),
+                repeats,
+            )
+            like_engine._primary_key_rows = like_original
+            if probe_rows != scan_rows:
+                raise SystemExit(
+                    f"{name}: probe returned {probe_rows} rows, scan {scan_rows}"
+                )
+            results.append(
+                {
+                    "name": name,
+                    "sql": sql,
+                    "rows": probe_rows,
+                    "probe_ms": probe_ms,
+                    "scan_ms": scan_ms,
+                    "speedup": round(scan_ms / probe_ms, 2) if probe_ms else None,
+                }
+            )
+
+        single_like_engine = Engine(
+            single_db,
+            Catalog.from_store(
+                single_db, table="docs", key="id", vector="embedding"
+            ),
+            dialect="postgres",
+        )
+        single_like_original = single_like_engine._primary_key_rows
+
+        def single_like_forced_scan(*args, **kwargs):
+            return None
+
+        def single_like_probe_run(sql):
+            single_like_engine._primary_key_rows = single_like_original
+            return single_like_engine.execute(sql)
+
+        def single_like_scan_run(sql):
+            single_like_engine._primary_key_rows = single_like_forced_scan
+            return single_like_engine.execute(sql)
+
+        single_like_cases = [
+            (
+                "single_like_prefix",
+                "SELECT count(*) FROM docs WHERE id LIKE 'k0005%'",
+            ),
+            (
+                "single_like_exact",
+                "SELECT n FROM docs WHERE id LIKE 'k000500'",
+            ),
+            (
+                "single_like_cover_scan",
+                "SELECT count(*) FROM docs WHERE id LIKE 'k%'",
+            ),
+        ]
+        for name, sql in single_like_cases:
+            probe_ms, probe_rows, scan_ms, scan_rows = _timed_pair(
+                lambda s=sql: single_like_probe_run(s),
+                lambda s=sql: single_like_scan_run(s),
+                repeats,
+            )
+            single_like_engine._primary_key_rows = single_like_original
+            if probe_rows != scan_rows:
+                raise SystemExit(
+                    f"{name}: probe returned {probe_rows} rows, scan {scan_rows}"
+                )
+            results.append(
+                {
+                    "name": name,
+                    "sql": sql[:200],
+                    "rows": probe_rows,
+                    "probe_ms": probe_ms,
+                    "scan_ms": scan_ms,
+                    "speedup": round(scan_ms / probe_ms, 2) if probe_ms else None,
+                }
+            )
         return {
             "format": "mycelium-sql-key-probe@1",
             "dialect": "sqlite",
+            "like_dialect": "postgres",
             "rows": rows,
             "regions": REGIONS,
             "single_rows": single_rows,
