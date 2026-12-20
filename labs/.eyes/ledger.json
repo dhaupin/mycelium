@@ -176,5 +176,20 @@
     "ratified": false,
     "id": "row-0008",
     "ts": 1797760457403
+  },
+  {
+    "type": "wave",
+    "agent": "local-agent",
+    "commit": "uncommitted",
+    "artifacts": [
+      "install-theme-dark/desktop-1280/current.png",
+      "install-theme-light/desktop-1280/current.png",
+      "install-theme-dark/mobile-390/current.png",
+      "install-theme-light/mobile-390/current.png"
+    ],
+    "note": "install copy: Node reads and writes all six codecs",
+    "ratified": false,
+    "id": "row-0009",
+    "ts": 1797809722936
   }
 ]
