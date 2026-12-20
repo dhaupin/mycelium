@@ -116,8 +116,13 @@ MySQL 88/88, SQLite 56/56; shared conformance 15/15 per dialect.
 
 ## What still scans
 
-- A leading *range* (`WHERE sku < 'x'`, `BETWEEN`) is a range over the key
-  array, not a prefix; the executor does not translate it yet.
+- A leading *range* (`WHERE sku < 'x'`, `BETWEEN`) is not a prefix, and the
+  encoded array does not preserve value order in general: integer components
+  encode as `["i","10"]`, which sorts before `["i","9"]`, and `json.dumps`
+  escapes a newline to `\\n` while a literal backslash becomes `\\\\`, so
+  escaped text order differs from string order. A range bound would have to be
+  compared after decoding, which is a scan. Do not translate a range into a key
+  bound without a decoded comparison.
 - `LIKE 'abc%'` on a text key column is a prefix in disguise and is not mapped.
 - `NOT IN` over a key still scans, because it selects almost everything.
 - A folding adapter (MySQL text) keeps the scan for text keys.

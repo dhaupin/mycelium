@@ -2197,9 +2197,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   trailing-only, and range-predicate controls stay at scan cost. Tests:
   `tests/test_sql_key_probe.py` (24); receipt:
   `labs/data/sql_key_probe_t281.json`; report:
-  `labs/reports/T281_SQL_KEY_PREFIX_RANGE.md`. Next: a leading range
-  (`WHERE sku < ?`) is the same key-array range and is not translated yet;
-  `LIKE 'abc%'` on a key column is a prefix in disguise.
+  `labs/reports/T281_SQL_KEY_PREFIX_RANGE.md`. Next: `LIKE 'abc%'` on a key
+  column is a prefix in disguise. Do *not* translate a leading range
+  (`WHERE sku < ?`) into a key bound: the encoded array does not preserve value
+  order (`["i","10"]` sorts before `["i","9"]`, and JSON escaping reorders
+  text), so a range needs a decoded comparison, which is a scan.
 - T280-SQL-M6YYP: a composite primary key is the storage key, so a fully
   constrained predicate reads named keys instead of scanning; T277 did that for
   a single-column key only. `_primary_key_rows()` collects one constraint per
