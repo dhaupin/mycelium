@@ -369,12 +369,24 @@ class PortableSnapshot:
             for index in order
         ]
 
-    def to_store(self, path=None):
-        """Convert to a compact ``MyceliumKV`` (no WAL by default)."""
-        from .store import MyceliumKV
+    def to_store(self, path=None, **overrides):
+        """Convert to a compact ``MyceliumKV`` (no WAL by default).
 
+        ``index`` and index keyword options can be supplied so a portable
+        shard rebuilds its configured search index from decoded rows.
+        """
+        from .store import MyceliumKV
+        from .store.kv import INDEX_KWARG_NAMES
+
+        unknown = sorted(set(overrides) - {"index"} - INDEX_KWARG_NAMES)
+        if unknown:
+            raise TypeError(
+                "unsupported portable store options: " + ", ".join(unknown)
+            )
+        index = overrides.pop("index", "flat")
         store = MyceliumKV(
             self.dim,
+            index=index,
             compact=True,
             compact_codec=self.codec.codec_id,
             lane_visibility=self.lane_visibility,
@@ -382,6 +394,7 @@ class PortableSnapshot:
             log=False,
             auto_flush=False,
             fsync=False,
+            **overrides,
         )
         store._keys = list(self._keys)
         store._key_to_id = dict(self._key_to_id)

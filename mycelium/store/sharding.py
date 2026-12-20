@@ -25,7 +25,7 @@ from typing import Any, NamedTuple
 
 from ..filters import compile_where
 from ..fsutil import fsync_directory, sha256_file
-from .kv import MyceliumKV
+from .kv import INDEX_KWARG_NAMES, MyceliumKV
 from .lane_scope import normalize_visibility
 from .locking import FileLock
 from .receipt import RESIDUAL_CODECS, lane_block
@@ -836,7 +836,15 @@ class ShardedDB:
             digest = sha256_file(path)
             if digest != entry["sha256"]:
                 raise ValueError(f"portable shard checksum mismatch: {path}")
-            store = MyceliumKV.from_portable(path)
+            index = self._storage.get("index", "flat")
+            portable_options = {
+                key: value
+                for key, value in self._storage.items()
+                if key in INDEX_KWARG_NAMES
+            }
+            store = MyceliumKV.from_portable(
+                path, index=index, **portable_options
+            )
             store.auto_flush = False
             if store.dim != dim:
                 raise ValueError(f"portable shard dimension mismatch: {path}")

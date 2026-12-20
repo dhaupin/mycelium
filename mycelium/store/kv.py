@@ -335,7 +335,10 @@ class MyceliumKV:
             # reads the contiguous cache below, so no second matrix is built.
             self._index._vectors = self._vectors
             self._index._payloads = self._payloads
-        self._dirty = False
+        # A fresh non-flat index has no fit yet; the first search or warm
+        # builds it from the full corpus. A loaded snapshot clears this flag
+        # after its persisted index state is restored.
+        self._dirty = not isinstance(self._index, FlatIndex)
         self._payload_index: PayloadIndex | None = None
         self.wal_repair: dict | None = None
         self._revision = 0
@@ -1086,7 +1089,11 @@ class MyceliumKV:
                 ):
                     self._dirty = True
                 elif not isinstance(self._index, FlatIndex):
-                    self._index.add(array[None, :], [key])
+                    if len(self._vectors) == 1:
+                        # An index warmed on an empty store has no fit yet.
+                        self._dirty = True
+                    else:
+                        self._index.add(array[None, :], [key])
             self._append_vector_cache_row(array)
         if self._payload_index is not None and index_payload:
             if existing:
