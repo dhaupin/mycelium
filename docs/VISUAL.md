@@ -53,6 +53,17 @@ exports `FONTCONFIG_FILE` for the browser unless the caller already set one, so
 local captures and CI compare the same raster. On other platforms the host font
 stack still applies; the CI lane is Linux.
 
+The font *file* has to match too, and the page font is not the only one a
+capture uses. A `<button>` does not inherit the page font: the user-agent sheet
+gives it Arial, which fontconfig substitutes per host - DejaVu Sans on a bare
+container, Liberation Sans (Arial's metric clone) on a runner that has it. Only
+the pages with real `<button>` elements (`/lab`, `/bench`) drifted, and only at
+desktop width. `web/src/pages.css` sets `.btn { font-family: inherit; }`, so the
+element form renders with the page font on every host. Links styled as buttons
+always inherited. If you need to reproduce a runner locally, install Liberation
+Sans (`~/.local/share/fonts` + `fc-cache -f`) and confirm `fc-match Arial`
+answers `Liberation Sans`.
+
 `eyes:check` starts a short-lived local server, walks the manifest, and compares
 each fresh PNG to `labs/.eyes/<route>/<view>/current.png`. A failure prints the
 slot and leaves the candidate in `labs/.eyes-candidates/`. Open the PNG, decide

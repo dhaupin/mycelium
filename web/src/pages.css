@@ -43,3 +43,9 @@
   margin: var(--space-12) 0;
 }
 .field-row .field { min-width: 180px; }
+
+/* A `<button>` does not inherit the page font: the UA sheet gives it Arial,
+ * which fontconfig substitutes per host (DejaVu Sans here, Liberation on a CI
+ * runner), so the same button renders at two widths. Links styled as buttons
+ * already inherit; this makes the element form match. */
+.btn { font-family: inherit; }

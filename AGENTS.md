@@ -334,7 +334,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 8. **Direct branch flow.** Commit to `staging`, fast-forward `main`, push both.
    No PR unless the user asks. Subagents are the explicit exception: they open
    PRs to `staging` under the flow above; the main thread reviews and merges.
-9. **Coreforge is the site rig.** It is pinned at 1.8.1 and is a real
+9. **Coreforge is the site rig.** It is pinned at 1.9.0 and is a real
    dependency now. See `DEPLOY.md` and ADR-56 before changing the shell,
    docs lane, or deployment settings. Do not fork it casually.
 10. **Stop cleanly.** Leave a handoff in `labs/TASKS.md`; do not invent scope.
@@ -911,12 +911,15 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - T50/T51: read-only shared readers use a read-only sidecar lock and never
   repair a torn WAL; Vant rejects mixed-lane portable shards. T52: decision
   packet is decided by maintainer; default remains 6+5.
-- [Coreforge](https://github.com/dhaupin/coreforge) is pinned at 1.8.1
-  (T215). It is the React site shell and Jekyll docs rig; it explicitly has no
-  server layer. 1.7.0 moved the shell CLI reference to `shell-cli/`, added
-  `check-lock` and lock refresh on a moved pin, and pinned the docs lane to
-  freestruct 1.6.0 and poststruct to 1.6.0. The cutover is live (T150): the
-  public site and `docs.creadev.org/mycelium` both serve the new build. See
+- [Coreforge](https://github.com/dhaupin/coreforge) is pinned at 1.9.0
+  (T274-OPS-CWJ1A, verified at T279-SITE-M6YYP). It is the React site shell and
+  Jekyll docs rig; it explicitly has no server layer. 1.9.0 carries the
+  `release.tagTrigger` and `release.environments` knobs, so
+  `coreforge publish declare --check` reproduces `publish.yml` byte for byte;
+  `check`, `sync:check`, `build`, and `doctor` (40 gates, 0 failures) are green
+  on the pin. `update:check` still lists six site-owned seams it would seed
+  (`why`/`what`/`how` pages); they are not adopted. The cutover is live (T150):
+  the public site and `docs.creadev.org/mycelium` both serve the new build. See
   [DEPLOY.md](./DEPLOY.md).
 
 - S0/S1: `docs/BENCHMARK.md` is the scale contract; `experiments/corpora.json`
@@ -2158,10 +2161,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   runner-capacity flaky: on the close-out commit two attempts were cancelled
   after ~15 minutes with `runner_name: ""` and zero steps, and a third rerun
   passed. A cancelled macOS job with no runner is capacity, not the tree.
-  One hand is still on the wheel: `package.json` pins `coreforge: 1.8.1`, which
-  cannot express `tagTrigger`/`environments`, so `publish declare` from the
-  pinned tool would strip them again. Bump the pin to 1.8.4 after coreforge#240
-  ships; the lane file is already correct either way, only `declare` is not.
+  The wheel is back on: 1.9.0 carries `tagTrigger`/`environments`, and
+  `coreforge publish declare --check` PASSes against the committed lane, so a
+  re-render is a no-op instead of a strip. Both open items above still need a
+  dispatch, not a render: the lane's own dry-run run and its first real cut.
 
 - T276-SQL-XVY73: `_primary_key_probe(table, keys, tuples)` probes a single or
   composite primary-key target by storage key. The vector join probes its right

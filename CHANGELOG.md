@@ -35,6 +35,26 @@ and the project uses [Semantic Versioning](https://semver.org/).
   from 860.653 ms to 694.007 ms and parsing the same statements from 473.968 ms
   to 336.662 ms.
 
+### Fixed
+
+- **The same button rendered at two widths, so the visual gate was red in CI
+  (T279-SITE-M6YYP).** A `<button>` does not inherit the page font; the
+  user-agent sheet gives it Arial, and fontconfig substitutes that name per
+  host - DejaVu Sans on a bare container, Liberation Sans on a runner that
+  ships it. `/lab` and `/bench` are the two pages with real `<button>`
+  elements, and both drifted at desktop width in both themes while every
+  link-styled control stayed identical. `web/src/pages.css` now sets
+  `.btn { font-family: inherit; }`. Reproduced byte for byte locally by
+  installing Liberation Sans: the four slots failed at the CI sizes (98,279 /
+  98,951 / 87,485 / 87,769 bytes) before the rule and pass after it. Baselines
+  are unchanged; the committed PNGs were already the inherited-font render.
+- **`docs/PUBLISHING.md` and `AGENTS.md` described a pin the tree had left.**
+  Both said `coreforge: 1.8.1` and told the reader to wait for coreforge#240.
+  The pin moved to 1.9.0 with the 0.3.1 cut, which carries the
+  `tagTrigger`/`environments` knobs; `coreforge publish declare --check` now
+  PASSes against the committed lane, and `check`, `sync:check`, `build`, and
+  `doctor` are green on it.
+
 ## [0.3.1] - 2026-12-20
 
 ### Fixed

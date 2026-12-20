@@ -23,9 +23,10 @@ committed. Cloudflare Pages runs `npm run build` from `web`, which runs
 
 `src/styles.css` is owned by the coreforge shell. Do not put site rules there;
 `coreforge update` replaces it. Site page rules live in `src/pages.css`, which
-is site-owned and imported after the shell in `src/main.jsx`. The temporary
-`.btn { font-family: inherit; }` bridge stays in `src/pages.css` until the
-coreforge pin reaches 1.8.4.
+is site-owned and imported after the shell in `src/main.jsx`. `src/pages.css`
+also carries `.btn { font-family: inherit; }`: a `<button>` keeps the
+user-agent Arial otherwise, and fontconfig substitutes that font differently
+per host, so the same button renders at two widths.
 
 ## Routes
 
