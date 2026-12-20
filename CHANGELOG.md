@@ -239,9 +239,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `ORDER BY` forced a full scan and a sort, even when the order was the single
   primary-key column ascending, which is already the storage order. On 50,000
   rows `ORDER BY id LIMIT 10` falls from 140.78 ms to 0.09 ms and
-  `WHERE n = ? ORDER BY id LIMIT 10` from 131.97 ms to 1.28 ms. A descending,
-  multi-column, or expression order still reads every match and sorts.
-  `experiments/sql_scan_limit_bench.py`.
+  `WHERE n = ? ORDER BY id LIMIT 10` from 131.97 ms to 1.28 ms. A descending
+  key order walks the store from the end, so `ORDER BY id DESC LIMIT 10` falls
+  from 156.11 ms to 0.19 ms and its filtered form from 140.87 ms to 1.28 ms; a
+  multi-column, expression, or `NULLS FIRST/LAST` order still reads every match
+  and sorts. `experiments/sql_scan_limit_bench.py`.
 
 ### Fixed
 

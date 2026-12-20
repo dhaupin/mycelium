@@ -6430,13 +6430,14 @@ class Engine:
                         table,
                         plan,
                         not row_per_row
-                        or (statement.order and order != "asc")
+                        or (statement.order and order not in ("asc", "desc"))
                         or (statement.where is not None and plan.where is None),
                         alias,
                         db,
                         qualify=qualify,
                         include_vectors=include_vectors,
                         needed=needed_columns,
+                        reverse=key_reverse,
                     )
         elif from_item is not None:
             self._last_plan = None
@@ -9850,6 +9851,7 @@ class Engine:
         qualify: bool = True,
         include_vectors: bool = True,
         needed: set[str] | None = None,
+        reverse: bool = False,
     ) -> list[dict]:
         if scan_all or plan.limit is None:
             wanted = None
@@ -9868,6 +9870,8 @@ class Engine:
             db._check_open()
             store = db.store
             keys = store.ordered_keys()
+            if reverse:
+                keys = keys[::-1]
             if scan_prefix:
                 keys = [key for key in keys if key.startswith(scan_prefix)]
             rows = []
@@ -9886,6 +9890,7 @@ class Engine:
             return rows
         rows = []
         after = None
+        before = None
         while True:
             page_limit = (
                 max(1, len(db))
@@ -9897,6 +9902,8 @@ class Engine:
                 where=plan.where,
                 limit=page_limit,
                 after=after,
+                before=before,
+                reverse=reverse,
                 include_vectors=include_vectors,
             )
             for item in page.items:
@@ -9913,7 +9920,10 @@ class Engine:
                 break
             if not page.has_more or page.next_after is None:
                 break
-            after = page.next_after
+            if reverse:
+                before, after = page.next_after, None
+            else:
+                after, before = page.next_after, None
         return rows[:wanted] if wanted is not None else rows
 
     def _match_row(self, match, table: Table, alias: str, db) -> dict:

@@ -22,9 +22,11 @@ from mycelium_ext.adapters.sql.executor import Engine
 
 SHAPES = (
     "SELECT id FROM documents ORDER BY id LIMIT 10",
+    "SELECT id FROM documents ORDER BY id DESC LIMIT 10",
     "SELECT id FROM documents WHERE bucket <> 'b1' ORDER BY id LIMIT 10",
     "SELECT id FROM documents WHERE bucket <> 'b1' LIMIT 10",
     "SELECT id FROM documents WHERE bucket = 'b1' ORDER BY id LIMIT 10",
+    "SELECT id FROM documents WHERE bucket = 'b1' ORDER BY id DESC LIMIT 10",
     "SELECT DISTINCT bucket FROM documents LIMIT 2",
 )
 
@@ -66,6 +68,8 @@ def reference(sql: str, keys, payloads):
         picked = [key for key, row in zip(keys, payloads) if row["bucket"] == "b1"]
     else:
         picked = list(keys)
+    if "DESC" in sql:
+        picked = picked[::-1]
     return [(key,) for key in picked[:limit]]
 
 

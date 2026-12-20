@@ -637,14 +637,15 @@ aggregate can change the count after the scan, the scan reads every match and
 the count is decided afterwards, because a limited scan would hand back fewer
 rows than asked for. When the statement is a plain projection, the scan stops
 after `offset + limit` matches. The same flag decides the `ORDER BY` cost: an
-`ORDER BY` on the single primary-key column in ascending order is already the
-scan order, so the page is `offset + limit` rows and no sort, while a
-descending or multi-column order still reads every match and sorts. On 50,000
-rows `ORDER BY id LIMIT 10` is 0.09 ms instead of 140.78 ms, and
-`WHERE n = ? ORDER BY id LIMIT 10` is 1.28 ms instead of 131.97 ms
-(`experiments/sql_scan_limit_bench.py`). A `DISTINCT` with a `LIMIT` and no
-order still reads the whole table, because the scan does not stop when the
-distinct set is full.
+`ORDER BY` on the single primary-key column is the scan order in either
+direction, so the page is `offset + limit` rows walked from the start or from
+the end of the store and no sort is needed, while a multi-column, expression,
+or `NULLS FIRST/LAST` order still reads every match and sorts. On 50,000 rows
+`ORDER BY id LIMIT 10` is 0.09 ms instead of 140.78 ms, `ORDER BY id DESC LIMIT
+10` is 0.19 ms instead of 156.11 ms, and `WHERE n = ? ORDER BY id LIMIT 10` is
+1.28 ms instead of 131.97 ms (`experiments/sql_scan_limit_bench.py`). A
+`DISTINCT` with a `LIMIT` and no order still reads the whole table, because the
+scan does not stop when the distinct set is full.
 
 A case-sensitive `LIKE 'literal%'` on a text key column is the same range, and
 a pattern with no wildcard is an exact key. Only a literal head can be a range:

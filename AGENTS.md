@@ -2400,8 +2400,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   a page is `offset + limit` rows with no sort, while descending and
   multi-column orders still read every match. `DISTINCT ... LIMIT` without an
   order still reads the whole table; teaching the scan to stop when the
-  distinct set is full is an open follow-up, as is a reverse walk for
-  `ORDER BY id DESC LIMIT n`. The page reads through `db.scan`/`db.get`, so a
+  distinct set is full is an open follow-up. T295-SQL-N58QY finished the
+  reverse walk: a descending key page reads the store from the end, so
+  `ORDER BY id DESC LIMIT 10` is 0.19 ms instead of 156.11 ms; the pagination
+  continues with `before=` on a reverse walk, not `after=`, or it re-reads the
+  same top keys. The page reads through `db.scan`/`db.get`, so a
   transaction overlay stays visible; `Engine(transaction, ...)` is not a
   supported construction, use `BEGIN`/`ROLLBACK` on the engine. Report: `labs/reports/T294_SQL_SCAN_LIMIT.md`;
   receipt: `labs/data/sql_scan_limit_t294.json`.

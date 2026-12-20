@@ -193,3 +193,65 @@ def test_a_staged_row_is_visible_in_a_key_ordered_page(tmp_path, dialect):
         ).rows] == [keys[-1], keys[-2]]
     finally:
         db.close()
+
+
+@pytest.fixture()
+def counted(tmp_path):
+    """A 200-row table whose store counts the payloads it hands out."""
+    db = MyceliumDB.open(
+        tmp_path / "counted.npz",
+        dim=2,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    keys = [f"k{index:03d}" for index in range(200)]
+    db.put_many(keys, [[1.0, 0.0]] * 200, [{"n": index % 7} for index in range(200)])
+    catalog = Catalog.from_store(db, table="documents", key="id", vector="v")
+    reads = {"count": 0}
+    store = db.store
+    for name in ("_payload_ref", "payload_for_key"):
+        original = getattr(store, name)
+
+        def counting(key, _original=original):
+            reads["count"] += 1
+            return _original(key)
+
+        setattr(store, name, counting)
+    try:
+        yield db, catalog, reads, keys
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+@pytest.mark.parametrize("direction", ["", " DESC"])
+@pytest.mark.parametrize("limit,offset", [(5, 0), (4, 3), (1, 199)])
+def test_a_key_ordered_page_reads_only_the_page(
+    counted, dialect, direction, limit, offset
+):
+    db, catalog, reads, keys = counted
+    engine = Engine(db, catalog, dialect=dialect)
+    reads["count"] = 0
+    rows = engine.execute(
+        f"SELECT id FROM documents ORDER BY id{direction} LIMIT {limit} OFFSET {offset}"
+    ).rows
+    expected = keys[::-1] if direction else keys
+    assert [row[0] for row in rows] == expected[offset : offset + limit]
+    # One payload read per row handed out, plus at most one look-ahead.
+    assert reads["count"] <= offset + limit + 1
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_a_filtered_key_ordered_page_reads_only_matching_pages(counted, dialect):
+    db, catalog, reads, keys = counted
+    engine = Engine(db, catalog, dialect=dialect)
+    reads["count"] = 0
+    rows = engine.execute(
+        "SELECT id FROM documents WHERE n = 3 ORDER BY id DESC LIMIT 4"
+    ).rows
+    expected = [key for key, index in zip(keys, range(200)) if index % 7 == 3][::-1]
+    assert [row[0] for row in rows] == expected[:4]
+    # The payload index narrows the walk, so the page stays far below 200 reads.
+    assert reads["count"] <= 60
