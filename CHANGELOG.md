@@ -121,6 +121,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
   from 39.96 ms to 4.28 ms (9.3x), a 100-row page from 51.37 ms to 0.75 ms
   (68.7x), and a 25% range from 40.20 ms to 12.28 ms (3.3x) while half and full
   ranges stay at scan cost. `tests/test_sql_key_range.py` (40 tests).
+- **A key-ordered `LIMIT` read the whole range first (T287-SQL).** The key order
+  is the requested order, so `ORDER BY id LIMIT n` on a key range now reads only
+  `OFFSET + LIMIT` rows, ascending or descending, and the quarter-table guard no
+  longer applies to a bounded read. A residual predicate, `GROUP BY`,
+  `DISTINCT`, or a different order still reads the whole range so the filter runs
+  before the page. On 50,000 rows a 100-row page over a 99% range falls from
+  193.17 ms to 0.98 ms (197x), a descending page from 208.60 ms to 0.47 ms, and a
+  page at `OFFSET 500` from 195.75 ms to 2.98 ms. `tests/test_sql_key_range.py`
+  (57 tests).
 - **`LIKE 'literal%'` on a key column scanned the whole table (T282-SQL).** A
   primary key is the storage key, so the pattern's literal head is a byte prefix
   of it. A case-sensitive `LIKE 's001%'` now seeks that range (or the leading

@@ -507,31 +507,54 @@ def run(
             single_range_engine._primary_key_rows = single_range_forced_scan
             return single_range_engine.execute(sql)
 
+        def key_at(fraction: float) -> str:
+            return f"k{int(single_rows * fraction):06d}"
+
+        eighth = key_at(11 / 12)
+        low = key_at(1 / 12)
+        window = key_at(5 / 12)
+        window_end = f"k{int(single_rows * 5 / 12) + 100:06d}"
         single_range_cases = [
             (
                 "single_range_lower",
-                "SELECT count(*) FROM docs WHERE id > 'k011000'",
+                f"SELECT count(*) FROM docs WHERE id > '{eighth}'",
             ),
             (
                 "single_range_upper",
-                "SELECT count(*) FROM docs WHERE id < 'k001000'",
+                f"SELECT count(*) FROM docs WHERE id < '{low}'",
             ),
             (
                 "single_range_between",
-                "SELECT count(*) FROM docs "
-                "WHERE id BETWEEN 'k005000' AND 'k005999'",
+                f"SELECT count(*) FROM docs WHERE id BETWEEN '{window}' "
+                f"AND '{window_end}'",
             ),
             (
                 "single_range_page",
-                "SELECT n FROM docs WHERE id >= 'k000500' AND id < 'k000600'",
+                f"SELECT n FROM docs WHERE id >= '{window}' "
+                f"AND id < '{window_end}'",
+            ),
+            (
+                "single_page_wide",
+                f"SELECT id FROM docs WHERE id > '{key_at(1 / 100)}' "
+                "ORDER BY id LIMIT 100",
+            ),
+            (
+                "single_page_offset",
+                f"SELECT id FROM docs WHERE id > '{key_at(1 / 100)}' "
+                "ORDER BY id LIMIT 10 OFFSET 500",
+            ),
+            (
+                "single_page_desc",
+                f"SELECT id FROM docs WHERE id > '{key_at(1 / 100)}' "
+                "ORDER BY id DESC LIMIT 10",
             ),
             (
                 "single_range_quarter",
-                "SELECT count(*) FROM docs WHERE id > 'k009000'",
+                f"SELECT count(*) FROM docs WHERE id > '{key_at(3 / 4)}'",
             ),
             (
                 "single_range_half",
-                "SELECT count(*) FROM docs WHERE id > 'k006000'",
+                f"SELECT count(*) FROM docs WHERE id > '{key_at(1 / 2)}'",
             ),
             (
                 "single_range_cover_scan",
@@ -628,13 +651,16 @@ def run(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rows", type=int, default=36_000)
+    parser.add_argument("--single-rows", type=int, default=12_000)
     parser.add_argument("--dim", type=int, default=2)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--out")
     args = parser.parse_args()
-    receipt = run(args.rows, args.dim, args.seed, args.repeats)
+    receipt = run(
+        args.rows, args.dim, args.seed, args.repeats, args.single_rows
+    )
     text = json.dumps(receipt, indent=2, sort_keys=True)
     if args.out:
         with open(args.out, "w", encoding="utf-8") as handle:

@@ -5110,6 +5110,56 @@ class Engine:
             return bare if bare in key_names else None
         return reference if reference in key_names else None
 
+    def _key_qualifiers(self, table: Table, alias: str | None) -> set[str]:
+        """Names that may qualify a column of this table in a predicate."""
+        qualifiers = {_bare_name(table.name), table.name.lower()}
+        if alias is not None:
+            qualifiers.add(alias.lower())
+        return qualifiers
+
+    def _key_bounds_only(self, where, key_names, qualifiers) -> bool:
+        """True when the predicate is nothing but bounds on one key column."""
+        if len(key_names) != 1:
+            return False
+        conjuncts = self._split_conjuncts(where)
+        if not conjuncts:
+            return False
+        for conjunct in conjuncts:
+            if not isinstance(conjunct, Binary):
+                return False
+            if conjunct.op in _FLIPPED_COMPARISON:
+                if not any(
+                    self._key_column(side, key_names, qualifiers)
+                    == key_names[0]
+                    for side in (conjunct.left, conjunct.right)
+                ):
+                    return False
+                continue
+            if conjunct.op == "BETWEEN" and isinstance(
+                conjunct.right, TupleExpr
+            ):
+                if (
+                    self._key_column(conjunct.left, key_names, qualifiers)
+                    != key_names[0]
+                ):
+                    return False
+                continue
+            return False
+        return True
+
+    def _key_order(self, order, key_names, qualifiers) -> str | None:
+        """Return ``asc``/``desc`` when the ORDER BY is exactly the key column."""
+        if len(order) != 1 or len(key_names) != 1:
+            return None
+        item = order[0]
+        if item.nulls is not None:
+            return None
+        if self._key_column(item.expression, key_names, qualifiers) != (
+            key_names[0]
+        ):
+            return None
+        return "desc" if item.descending else "asc"
+
     def _coerce_key_value(self, table, value, column_name=None):
         try:
             column = table.column(column_name or table.primary_key()[0])
@@ -5358,6 +5408,8 @@ class Engine:
         include_vectors: bool,
         fill_columns: bool,
         db,
+        stop_after: int | None = None,
+        reverse: bool = False,
     ) -> list[dict] | None:
         """Read the storage-key range a comparison on a one-column key names.
 
@@ -5367,6 +5419,11 @@ class Engine:
         keeps value order; those keep the scan. ``start`` is inclusive and
         ``end`` exclusive, so an exclusive lower bound starts at the value
         followed by NUL, which is the smallest string greater than it.
+
+        ``stop_after`` reads only the first (or last, when ``reverse``) rows in
+        key order, which is the page an ``ORDER BY <key> LIMIT`` asks for. The
+        caller sets it only when the predicate is nothing but these bounds, so
+        no row outside the page can belong to the result.
         """
         if len(table.primary_key()) > 1:
             return None
@@ -5406,10 +5463,29 @@ class Engine:
             span = db.count(prefix=table.prefix or None, start=start, end=end)
             if span == 0:
                 return []
-            visible = db.count(prefix=table.prefix or None)
-            if span * MAX_KEY_RANGE_FRACTION > visible:
-                return None
+            if stop_after is None:
+                visible = db.count(prefix=table.prefix or None)
+                if span * MAX_KEY_RANGE_FRACTION > visible:
+                    return None
         build = self._row_builder(table, alias, fill_columns=fill_columns)
+        if stop_after is not None:
+            page = db.scan(
+                prefix=table.prefix or None,
+                start=start,
+                end=end,
+                limit=stop_after,
+                reverse=reverse,
+                include_vectors=include_vectors,
+            )
+            return [
+                build(
+                    item.payload,
+                    self._display_storage_key(table, item.key),
+                    item.vector,
+                )
+                for item in page.items
+                if self._table_key_visible(table, item.key)
+            ]
         found: list[dict] = []
         after = None
         while True:
@@ -5448,6 +5524,8 @@ class Engine:
         alias: str | None,
         include_vectors: bool,
         fill_columns: bool,
+        stop_after: int | None = None,
+        reverse: bool = False,
     ) -> list[dict] | None:
         """Read rows named by a primary-key equality or ``IN`` list.
 
@@ -5569,6 +5647,9 @@ class Engine:
             and not bounds
         ):
             return None
+        bounded = stop_after is not None and self._key_bounds_only(
+            where, key_names, qualifiers
+        )
         for name in list(bounds):
             if (
                 name in equal_expressions
@@ -5585,6 +5666,8 @@ class Engine:
                 include_vectors=include_vectors,
                 fill_columns=fill_columns,
                 db=db,
+                stop_after=stop_after if bounded else None,
+                reverse=reverse,
             )
             if rows is not None:
                 return rows
@@ -6156,6 +6239,40 @@ class Engine:
                     if qualify
                     else self._needed_columns(statement, table)
                 )
+                key_stop = None
+                key_reverse = False
+                if (
+                    limit is not None
+                    and offset + limit > 0
+                    and statement.having is None
+                    and not statement.group_by
+                    and not statement.distinct
+                    and not statement.distinct_on
+                    and not any(
+                        _is_aggregate(item.expression)
+                        for item in statement.items
+                    )
+                    and not any(
+                        window
+                        for item in statement.items
+                        for window in _iter_windows(item.expression)
+                    )
+                ):
+                    key_names = tuple(
+                        name.lower() for name in table.primary_key()
+                    )
+                    order = (
+                        self._key_order(
+                            statement.order,
+                            key_names,
+                            self._key_qualifiers(table, alias),
+                        )
+                        if statement.order
+                        else "any"
+                    )
+                    if order is not None:
+                        key_stop = offset + limit
+                        key_reverse = order == "desc"
                 key_rows = self._primary_key_rows(
                     statement.where,
                     table,
@@ -6164,6 +6281,8 @@ class Engine:
                     alias=alias if qualify else None,
                     include_vectors=include_vectors,
                     fill_columns=True,
+                    stop_after=key_stop,
+                    reverse=key_reverse,
                 )
                 if key_rows is not None:
                     rows = key_rows
