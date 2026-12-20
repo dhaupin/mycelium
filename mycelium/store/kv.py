@@ -1667,8 +1667,10 @@ class MyceliumKV:
         ]
 
     def nearest_batch_keys(self, queries, k: int, keys=None, **search_kwargs):
-        """Rank a key subset for several queries with one matrix copy.
+        """Rank a key subset for several queries without gathering candidate rows.
 
+        The native float32 batch subset scan reads candidate rows in place. The
+        non-native fallback keeps one candidate copy for the Python batch scan.
         Index search options are accepted for parity with ``nearest_batch()``;
         the subset scan is exact and does not use an index.
         """
@@ -1688,8 +1690,7 @@ class MyceliumKV:
         matrix, norms = self._vector_matrix()
         if keys is None:
             ids = None
-            submatrix = matrix
-            row_norms = norms
+            raw = l2.nearest_batch_arrays(matrix, vectors, k, norms=norms)
         else:
             id_list = sorted(
                 {self._key_to_id[key] for key in keys if key in self._key_to_id}
@@ -1697,9 +1698,9 @@ class MyceliumKV:
             if not id_list:
                 return [[] for _ in queries]
             ids = np.asarray(id_list, dtype=np.int64)
-            submatrix = matrix[ids]
-            row_norms = norms[ids]
-        raw = l2.nearest_batch_arrays(submatrix, vectors, k, norms=row_norms)
+            raw = l2.nearest_batch_subset_arrays(
+                matrix, ids, vectors, k, norms=norms
+            )
         result = []
         for positions, distances in raw:
             matches = []
