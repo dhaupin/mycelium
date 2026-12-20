@@ -8,7 +8,7 @@ use pyo3::types::PyBytes;
 use rayon::prelude::*;
 use serde_json::Value;
 
-use crate::codec::{D4Codec, E8BaseCodec, E8Codec};
+use crate::codec::{D4Codec, E8BaseCodec, E8Codec, E8E8Codec, E8HPCodec};
 use crate::delta::{encode_journal, read_delta, DeltaRecord};
 use crate::error::Error;
 use crate::format::{read_snapshot, write_snapshot};
@@ -812,6 +812,84 @@ impl NativeE8 {
     }
 }
 
+macro_rules! native_e8_high {
+    ($name:ident, $codec:ty) => {
+        #[pyclass]
+        pub struct $name {
+            codec: $codec,
+        }
+
+        #[pymethods]
+        impl $name {
+            #[new]
+            fn new(manifest_json: &str) -> PyResult<Self> {
+                let manifest = parse_manifest(manifest_json)?;
+                Ok(Self {
+                    codec: <$codec>::from_manifest(&manifest).map_err(py_error)?,
+                })
+            }
+
+            fn encode(&self, vector: PyReadonlyArray1<f64>) -> PyResult<Vec<u8>> {
+                let values = vector
+                    .as_slice()
+                    .map_err(|_| PyValueError::new_err("vector must be contiguous"))?;
+                self.codec.encode(values).map_err(py_error)
+            }
+
+            fn decode(&self, py: Python<'_>, code: &[u8]) -> PyResult<Py<PyArray1<f64>>> {
+                let values = self.codec.decode(code).map_err(py_error)?;
+                Ok(values.into_pyarray(py).unbind())
+            }
+
+            fn decode_f32(&self, py: Python<'_>, code: &[u8]) -> PyResult<Py<PyArray1<f32>>> {
+                let values = self.codec.decode_f32(code).map_err(py_error)?;
+                Ok(values.into_pyarray(py).unbind())
+            }
+
+            fn encode_batch(&self, vectors: PyReadonlyArray2<f64>) -> PyResult<Vec<Vec<u8>>> {
+                let array = vectors.as_array();
+                if array.shape()[1] != self.codec.dim() {
+                    return Err(PyValueError::new_err(
+                        "batch width does not match the codec",
+                    ));
+                }
+                let values = array
+                    .as_slice()
+                    .ok_or_else(|| PyValueError::new_err("vectors must be contiguous"))?;
+                values
+                    .chunks_exact(self.codec.dim())
+                    .map(|vector| self.codec.encode(vector).map_err(py_error))
+                    .collect()
+            }
+
+            fn decode_batch(
+                &self,
+                py: Python<'_>,
+                codes: Vec<Vec<u8>>,
+            ) -> PyResult<Py<PyArray2<f64>>> {
+                if codes.is_empty() {
+                    return Ok(PyArray2::<f64>::zeros(py, [0, self.codec.dim()], false).unbind());
+                }
+                let rows = codes
+                    .iter()
+                    .map(|code| self.codec.decode(code).map_err(py_error))
+                    .collect::<PyResult<Vec<_>>>()?;
+                PyArray2::from_vec2(py, &rows)
+                    .map(|array| array.unbind())
+                    .map_err(|error| PyValueError::new_err(error.to_string()))
+            }
+
+            #[getter]
+            fn code_nbytes(&self) -> usize {
+                self.codec.code_nbytes()
+            }
+        }
+    };
+}
+
+native_e8_high!(NativeE8HP, E8HPCodec);
+native_e8_high!(NativeE8E8, E8E8Codec);
+
 #[pymodule]
 fn mycelium_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
@@ -834,5 +912,7 @@ fn mycelium_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<NativeD4>()?;
     module.add_class::<NativeE8Base>()?;
     module.add_class::<NativeE8>()?;
+    module.add_class::<NativeE8HP>()?;
+    module.add_class::<NativeE8E8>()?;
     Ok(())
 }

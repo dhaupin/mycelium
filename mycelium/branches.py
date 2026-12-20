@@ -22,7 +22,8 @@ from pathlib import Path
 
 import numpy as np
 
-from .fsutil import sha256_file as _sha256_file
+from .fsutil import fsync_directory, sha256_file as _sha256_file
+from .jsonutil import clone_payload, json_equal
 
 FORMAT = "mycelium-branch@1"
 NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -72,6 +73,7 @@ class BranchStore:
         source = Path(self.db.path)
         count = len(self.db)
         dim = self.db.dim
+        space = getattr(self.db, "space", None)
         lane = self.db.lane
         temporary = self.root / "branches" / f".{name}.tmp-{os.getpid()}"
         shutil.rmtree(temporary, ignore_errors=True)
@@ -88,11 +90,14 @@ class BranchStore:
                 "bytes": size,
                 "count": count,
                 "dim": dim,
+                "space": space,
                 "lane": lane,
                 "message": message,
             }
             _write_json(temporary / "branch.json", manifest)
+            fsync_directory(temporary)
             os.replace(temporary, directory)
+            fsync_directory(directory.parent)
         except Exception:
             shutil.rmtree(temporary, ignore_errors=True)
             raise
@@ -153,6 +158,7 @@ class BranchStore:
         return entries
 
     def diff(self, left: str, right: str):
+        _validate_branch_space([self.get(left), self.get(right)], "diff")
         left_map = self._records(left)
         right_map = self._records(right)
         left_keys = set(left_map)
@@ -164,7 +170,7 @@ class BranchStore:
             left_vector, left_payload = left_map[key]
             right_vector, right_payload = right_map[key]
             vector_changed = left_vector != right_vector
-            payload_changed = left_payload != right_payload
+            payload_changed = not json_equal(left_payload, right_payload)
             if vector_changed or payload_changed:
                 changed.append(
                     {
@@ -208,6 +214,9 @@ class BranchStore:
         right_entry = self.get(right)
         if len({base_entry["dim"], left_entry["dim"], right_entry["dim"]}) != 1:
             raise ValueError("cannot merge branches with different dimensions")
+        merge_space = _validate_branch_space(
+            [base_entry, left_entry, right_entry], "merge"
+        )
         base_map = self._records(base)
         left_map = self._records(left)
         right_map = self._records(right)
@@ -217,13 +226,13 @@ class BranchStore:
             original = base_map.get(key)
             mine = left_map.get(key)
             theirs = right_map.get(key)
-            if mine == theirs:
+            if _record_equal(mine, theirs):
                 if mine is not None:
                     merged[key] = mine
-            elif mine == original:
+            elif _record_equal(mine, original):
                 if theirs is not None:
                     merged[key] = theirs
-            elif theirs == original:
+            elif _record_equal(theirs, original):
                 if mine is not None:
                     merged[key] = mine
             else:
@@ -260,12 +269,14 @@ class BranchStore:
                 put_vectors = []
                 put_payloads = []
                 for key, (vector_bytes, payload) in merged.items():
-                    if base_map.get(key) != (vector_bytes, payload):
+                    if not _record_equal(
+                        base_map.get(key), (vector_bytes, payload)
+                    ):
                         put_keys.append(key)
                         put_vectors.append(
                             np.frombuffer(vector_bytes, dtype=float)
                         )
-                        put_payloads.append(payload)
+                        put_payloads.append(clone_payload(payload))
                 if put_keys:
                     database.put_many(put_keys, put_vectors, put_payloads)
             finally:
@@ -286,6 +297,7 @@ class BranchStore:
                 "bytes": size,
                 "count": len(merged),
                 "dim": base_entry["dim"],
+                "space": merge_space,
                 "lane": base_entry.get("lane"),
                 "message": message,
             }
@@ -299,8 +311,11 @@ class BranchStore:
 
         entry = self.get(name)
         snapshot = self.root / "branches" / name / entry["snapshot"]
+        options = {"dim": entry.get("dim")}
+        if entry.get("space") is not None:
+            options["space"] = entry["space"]
         database = MyceliumDB.restore(
-            snapshot, target, overwrite=overwrite, dim=entry.get("dim")
+            snapshot, target, overwrite=overwrite, **options
         )
         self.set_head(name)
         return database
@@ -310,8 +325,10 @@ class BranchStore:
         if not force and self.head() == name:
             raise ValueError(f"cannot delete HEAD branch without force: {name}")
         shutil.rmtree(self.root / "branches" / name)
+        fsync_directory(self.root / "branches")
         if self.head() == name:
             (self.root / "HEAD").unlink(missing_ok=True)
+            fsync_directory(self.root)
         return entry
 
     def gc(self, keep: int = 10):
@@ -363,7 +380,9 @@ class BranchStore:
         try:
             os.replace(source, temporary / "snapshot.myc")
             _write_json(temporary / "branch.json", manifest)
+            fsync_directory(temporary)
             os.replace(temporary, directory)
+            fsync_directory(directory.parent)
         except Exception:
             shutil.rmtree(temporary, ignore_errors=True)
             raise
@@ -397,6 +416,11 @@ class BranchStore:
         if not snapshot.is_file():
             raise ValueError(f"branch {directory.name} is missing its snapshot")
         actual = _sha256_file(snapshot)
+        space = manifest.get("space")
+        if space is not None and (not isinstance(space, str) or not space):
+            raise ValueError(
+                f"branch {directory.name} has an invalid vector space"
+            )
         if actual != manifest.get("sha256"):
             raise ValueError(f"branch {directory.name} snapshot checksum mismatch")
         return manifest
@@ -415,14 +439,23 @@ def _copy_with_sha256(source: Path, target: Path) -> tuple[str, int]:
             digest.update(block)
             size += len(block)
             writer.write(block)
+        writer.flush()
+        os.fsync(writer.fileno())
     return digest.hexdigest(), size
 
 
 def _write_text(path: Path, text: str):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(text, encoding="utf-8")
-    os.replace(temporary, path)
+    try:
+        with temporary.open("w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+        fsync_directory(path.parent)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def _write_json(path: Path, data: dict):
@@ -430,3 +463,23 @@ def _write_json(path: Path, data: dict):
         path,
         json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False),
     )
+
+
+def _record_equal(left, right) -> bool:
+    if left is None or right is None:
+        return left is None and right is None
+    return left[0] == right[0] and json_equal(left[1], right[1])
+
+
+def _validate_branch_space(entries, action: str) -> str | None:
+    known = {
+        entry.get("space")
+        for entry in entries
+        if entry.get("space") is not None
+    }
+    if len(known) > 1:
+        raise ValueError(
+            f"cannot {action} branches with different vector spaces: "
+            + ", ".join(sorted(known))
+        )
+    return next(iter(known), None)

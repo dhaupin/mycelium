@@ -34,6 +34,7 @@ from mycelium.store.locking import DatabaseLockedError, FileLock
 
 MAX_TOP_K = 1000
 MAX_SCAN_LIMIT = 1000
+MAX_SEARCH_BATCH = 64
 
 
 class SidecarRequestError(ValueError):
@@ -323,17 +324,7 @@ class _SingleStoreBackend:
                 "compact": self.store.compact,
             }
 
-    def search(
-        self,
-        vector,
-        top_k: int = 5,
-        where=None,
-        prefix=None,
-        after=None,
-        before=None,
-        explain: bool = False,
-    ) -> dict:
-        top_k = normalize_top_k(top_k)
+    def _validate_search_filters(self, where, prefix, after, before):
         for name, value in (
             ("prefix", prefix),
             ("after", after),
@@ -343,51 +334,107 @@ class _SingleStoreBackend:
                 raise SidecarRequestError(
                     "search_invalid", f"{name} must be a string or null"
                 )
+        try:
+            return compile_where(where)
+        except (TypeError, ValueError) as error:
+            raise SidecarRequestError("where_invalid", str(error)) from None
+
+    def _filtered_search_keys(
+        self, where, predicate, prefix, after, before
+    ) -> tuple[list[str], set[str] | None]:
+        keys = [
+            key
+            for key in self.store._keys
+            if (prefix is None or key.startswith(prefix))
+            and (after is None or key > after)
+            and (before is None or key < before)
+        ]
+        candidate_keys = None
+        if predicate is not None:
+            candidate_keys = self.store.payload_candidates(where)
+            if candidate_keys is not None:
+                keys = [key for key in keys if key in candidate_keys]
+            if keys:
+                keys = [
+                    key
+                    for key in keys
+                    if predicate(self.store.payload_for_key(key))
+                ]
+        return keys, candidate_keys
+
+    def _format_results(self, query, matches) -> list[dict]:
+        query_norm = float(np.linalg.norm(query))
+        results = []
+        for match in matches:
+            payload = match.payload or {}
+            stored = self.store._vectors[self.store._key_to_id[match.key]]
+            denominator = query_norm * float(np.linalg.norm(stored))
+            score = (
+                float(np.dot(query, stored) / denominator)
+                if denominator
+                else 0.0
+            )
+            results.append(
+                {
+                    "id": match.key,
+                    "text": payload.get("text", ""),
+                    "metadata": payload.get("metadata") or {},
+                    "score": round(score, 6),
+                    "distance": round(1.0 - score, 6),
+                }
+            )
+        return results
+
+    def _search_kwargs(self) -> dict:
+        search_kwargs = {}
+        if self.nprobe is not None and self.index_name in {"ivf", "e8ivf"}:
+            search_kwargs["nprobe"] = self.nprobe
+        return search_kwargs
+
+    def search(
+        self,
+        vector,
+        top_k: int = 5,
+        where=None,
+        prefix=None,
+        after=None,
+        before=None,
+        explain: bool = False,
+        include_metadata: bool = False,
+    ):
+        top_k = normalize_top_k(top_k)
         if not isinstance(explain, bool):
             raise SidecarRequestError(
                 "search_invalid", "explain must be a boolean"
             )
-        try:
-            predicate = compile_where(where)
-        except (TypeError, ValueError) as error:
-            raise SidecarRequestError("where_invalid", str(error)) from None
+        predicate = self._validate_search_filters(where, prefix, after, before)
         with self._lock:
             self._require_lock()
             self._require_store()
             query = self._search_vector(vector)
             candidate_keys = None
+            keys = None
             used_index = False
-            if predicate is not None or prefix is not None or after is not None or before is not None:
-                keys = [
-                    key
-                    for key in self.store._keys
-                    if (prefix is None or key.startswith(prefix))
-                    and (after is None or key > after)
-                    and (before is None or key < before)
-                ]
-                if predicate is not None:
-                    candidate_keys = self.store.payload_candidates(where)
-                    if candidate_keys is not None:
-                        keys = [key for key in keys if key in candidate_keys]
-                    if not keys:
-                        matches = []
-                    else:
-                        matches = self.store.nearest(
-                            query, k=len(keys), keys=keys
-                        )
-                        matches = [
-                            match for match in matches if predicate(match.payload)
-                        ][:top_k]
-                elif not keys:
-                    matches = []
-                else:
-                    matches = self.store.nearest(query, k=top_k, keys=keys)
+            filtered = (
+                predicate is not None
+                or prefix is not None
+                or after is not None
+                or before is not None
+            )
+            if filtered:
+                keys, candidate_keys = self._filtered_search_keys(
+                    where, predicate, prefix, after, before
+                )
+                matches = (
+                    self.store.nearest(query, k=min(top_k, len(keys)), keys=keys)
+                    if keys
+                    else []
+                )
             else:
                 used_index = True
-                search_kwargs = {}
-                if self.nprobe is not None and self.index_name in {"ivf", "e8ivf"}:
-                    search_kwargs["nprobe"] = self.nprobe
-                matches = self.store.nearest(query, k=top_k, **search_kwargs)
+                matches = self.store.nearest(
+                    query, k=top_k, **self._search_kwargs()
+                )
             if used_index:
                 candidates = getattr(
                     self.store._index, "last_candidate_count", len(matches)
@@ -396,48 +443,146 @@ class _SingleStoreBackend:
                     self.store._index, "last_scanned", len(self.store)
                 )
             else:
-                candidates = len(keys)
-                searched = len(keys)
+                candidates = len(keys) if keys is not None else 0
+                searched = len(keys) if keys is not None else 0
             self.last_search = {
                 "candidates": candidates,
                 "searched": searched,
             }
-
-            query_norm = float(np.linalg.norm(query))
-            results = []
-            for match in matches:
-                payload = match.payload or {}
-                stored = self.store._vectors[
-                    self.store._key_to_id[match.key]
-                ]
-                denominator = query_norm * float(np.linalg.norm(stored))
-                score = (
-                    float(np.dot(query, stored) / denominator)
-                    if denominator
-                    else 0.0
-                )
-                results.append(
-                    {
-                        "id": match.key,
-                        "text": payload.get("text", ""),
-                        "metadata": payload.get("metadata") or {},
-                        "score": round(score, 6),
-                        "distance": round(1.0 - score, 6),
-                    }
-                )
-            if explain:
-                indexed = predicate is not None and candidate_keys is not None
-                return {
+            results = self._format_results(query, matches)
+            if explain or include_metadata:
+                payload = {
                     "results": results,
                     "candidates": candidates,
                     "searched": searched,
-                    "plan": {
+                }
+                if explain:
+                    indexed = predicate is not None and candidate_keys is not None
+                    payload["plan"] = {
                         "mode": "index" if indexed else "scan",
                         "indexed": indexed,
-                        "candidate_count": len(keys),
-                    },
-                }
+                        "candidate_count": (
+                            len(keys) if keys is not None else candidates
+                        ),
+                    }
+                return payload
             return results
+
+    def search_batch(
+        self,
+        vectors,
+        top_k: int = 5,
+        where=None,
+        prefix=None,
+        after=None,
+        before=None,
+        explain: bool = False,
+    ) -> dict:
+        top_k = normalize_top_k(top_k)
+        if not isinstance(vectors, list) or not vectors:
+            raise SidecarRequestError(
+                "vectors_required",
+                "search-batch requires a non-empty array of vectors",
+            )
+        if len(vectors) > MAX_SEARCH_BATCH:
+            raise SidecarRequestError(
+                "vectors_invalid",
+                f"search-batch accepts at most {MAX_SEARCH_BATCH} vectors",
+            )
+        if any(not isinstance(vector, list) for vector in vectors):
+            raise SidecarRequestError(
+                "vector_required",
+                "each search-batch entry must be a JSON array",
+            )
+        if not isinstance(explain, bool):
+            raise SidecarRequestError(
+                "search_invalid", "explain must be a boolean"
+            )
+        predicate = self._validate_search_filters(where, prefix, after, before)
+        with self._lock:
+            self._require_lock()
+            self._require_store()
+            queries = [self._search_vector(vector) for vector in vectors]
+            candidate_keys = None
+            keys = None
+            filtered = (
+                predicate is not None
+                or prefix is not None
+                or after is not None
+                or before is not None
+            )
+            if filtered:
+                keys, candidate_keys = self._filtered_search_keys(
+                    where, predicate, prefix, after, before
+                )
+                raw_matches = (
+                    self.store.nearest_batch_keys(
+                        queries, k=min(top_k, len(keys)), keys=keys
+                    )
+                    if keys
+                    else [[] for _ in queries]
+                )
+                candidates_list = [len(keys)] * len(queries)
+                searched_list = [len(keys)] * len(queries)
+            else:
+                raw_matches = self.store.nearest_batch(
+                    queries, k=top_k, **self._search_kwargs()
+                )
+                if len(raw_matches) != len(queries):
+                    raw_matches = [
+                        raw_matches[index] if index < len(raw_matches) else []
+                        for index in range(len(queries))
+                    ]
+                if self.index_name == "flat":
+                    candidates_list = [len(matches) for matches in raw_matches]
+                    searched_list = [len(matches) for matches in raw_matches]
+                else:
+                    last_candidates = getattr(
+                        self.store._index, "last_candidate_count", None
+                    )
+                    last_scanned = getattr(
+                        self.store._index, "last_scanned", None
+                    )
+                    candidates_list = [
+                        last_candidates
+                        if last_candidates is not None
+                        else len(matches)
+                        for matches in raw_matches
+                    ]
+                    searched_list = [
+                        last_scanned
+                        if last_scanned is not None
+                        else len(matches)
+                        for matches in raw_matches
+                    ]
+            results = [
+                self._format_results(query, matches)
+                for query, matches in zip(queries, raw_matches)
+            ]
+            self.last_search = {
+                "candidates": candidates_list[-1] if candidates_list else 0,
+                "searched": searched_list[-1] if searched_list else 0,
+            }
+            payload = {
+                "results": results,
+                "candidates": candidates_list,
+                "searched": searched_list,
+            }
+            if explain:
+                indexed = predicate is not None and candidate_keys is not None
+                payload["plans"] = [
+                    {
+                        "mode": "index" if indexed else "scan",
+                        "indexed": indexed,
+                        "candidate_count": (
+                            len(keys)
+                            if keys is not None
+                            else candidates_list[index]
+                        ),
+                    }
+                    for index in range(len(queries))
+                ]
+            return payload
 
     def get(self, key) -> dict:
         if not isinstance(key, str) or not key:
@@ -1193,6 +1338,9 @@ class MyceliumBackend:
     def last_search(self) -> dict:
         return self._stores[self.DEFAULT_COLLECTION].last_search
 
+    def last_search_for(self, collection="default") -> dict:
+        return self._single(collection).last_search
+
     def _collection_name(self, name) -> str:
         if not isinstance(name, str) or not COLLECTION_NAME.fullmatch(name):
             raise SidecarRequestError(
@@ -1255,9 +1403,30 @@ class MyceliumBackend:
         return self._single(collection, create=True).index(items)
 
     def search(self, vector, top_k=5, where=None, prefix=None, after=None,
-               before=None, explain=False, collection="default") -> dict:
+               before=None, explain=False, collection="default",
+               include_metadata=False):
         return self._single(collection).search(
-            vector, top_k, where, prefix, after, before, explain
+            vector,
+            top_k,
+            where,
+            prefix,
+            after,
+            before,
+            explain,
+            include_metadata,
+        )
+
+    def search_batch(self, vectors, top_k=5, where=None, prefix=None,
+                     after=None, before=None, explain=False,
+                     collection="default") -> dict:
+        return self._single(collection).search_batch(
+            vectors,
+            top_k,
+            where,
+            prefix,
+            after,
+            before,
+            explain,
         )
 
     def get(self, key, collection="default") -> dict:

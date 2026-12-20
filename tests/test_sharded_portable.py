@@ -93,6 +93,39 @@ def test_portable_manifest_records_lane_and_space(tmp_path):
     assert all(entry["spec_hash"] == manifest["lane"]["spec_hash"] for entry in manifest["shards"])
 
 
+@pytest.mark.parametrize(
+    "codec,kernel",
+    [
+        ("packed-residual-e8-hp", "e8-hp"),
+        ("packed-residual-e8-e8", "e8-e8"),
+    ],
+)
+def test_portable_manifest_records_high_precision_lane(tmp_path, codec, kernel):
+    db = ShardedDB(
+        tmp_path / "high-lane-db",
+        dim=16,
+        shards=2,
+        compact=True,
+        compact_codec=codec,
+        compact_bits=6,
+        residual_bits=10,
+    )
+    db.put_many(
+        [f"high-{i}" for i in range(8)],
+        np.random.default_rng(51).normal(size=(8, 16)),
+    )
+    output = tmp_path / "high-lane-portable"
+    manifest = db.export_portable(output)
+    assert manifest["lane"]["kernel"] == kernel
+    assert manifest["lane"]["lane_id"] == f"{kernel}.v1.d16.b8.q6.r10"
+    assert all(entry["lane_id"] == manifest["lane"]["lane_id"] for entry in manifest["shards"])
+    reopened = ShardedDB.load_portable(output)
+    assert all(
+        shard.compact_codec == codec and shard.residual_bits == 10
+        for shard in reopened.shards
+    )
+
+
 def test_portable_manifest_rejects_a_different_space(tmp_path):
     db = ShardedDB(
         tmp_path / "space-db",

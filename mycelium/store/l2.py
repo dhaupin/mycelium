@@ -210,16 +210,22 @@ def nearest_subset_i8(matrix, scales, ids, query, k: int):
     return _as_lists(*nearest_subset_i8_arrays(matrix, scales, ids, query, k))
 
 
-def nearest_subset_arrays(matrix, ids, query, k: int):
-    """Return NumPy positions into ``ids`` for the nearest rows."""
+def nearest_subset_arrays(matrix, ids, query, k: int, norms=None):
+    """Return NumPy positions into ``ids`` for the nearest rows.
+
+    ``norms`` optionally supplies squared norms for the whole contiguous
+    matrix; only the selected row norms are handed to the fast scan. Pass the
+    same ``norms`` on repeated queries to avoid recomputing them in ``kv.py``.
+    """
     result = _native.nearest_l2_subset(matrix, ids, query, k)
     if result is not None:
         return np.asarray(result[0], dtype=np.int64), np.asarray(result[1], dtype=float)
     matrix = np.asarray(matrix)
     ids = np.asarray(ids, dtype=np.int64)
-    return nearest_arrays(matrix[ids], query, k)
+    row_norms = None if norms is None else np.asarray(norms)[ids]
+    return nearest_arrays(matrix[ids], query, k, norms=row_norms)
 
 
-def nearest_subset(matrix, ids, query, k: int):
+def nearest_subset(matrix, ids, query, k: int, norms=None):
     """Return positions into ``ids`` for the nearest rows without gathering."""
-    return _as_lists(*nearest_subset_arrays(matrix, ids, query, k))
+    return _as_lists(*nearest_subset_arrays(matrix, ids, query, k, norms=norms))

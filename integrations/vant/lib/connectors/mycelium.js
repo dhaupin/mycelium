@@ -308,9 +308,77 @@ class MyceliumConnector {
         return Array.isArray(result.results) ? result.results : [];
     }
 
+    async searchBatchAsync(queries, options = {}) {
+        if (!Array.isArray(queries)) {
+            throw new MyceliumError(
+                'vector.searchBatchAsync needs an array of queries',
+                'MYCELIUM_BAD_QUERIES',
+                false
+            );
+        }
+        const topK = options.topK === undefined ? 5 : Number(options.topK);
+        if (!Number.isFinite(topK) || topK < 0) {
+            throw new MyceliumError(
+                'vector.searchBatchAsync: topK must be a non-negative number',
+                'MYCELIUM_BAD_TOP_K',
+                false
+            );
+        }
+        if (queries.length === 0) return [];
+        if (topK === 0) return queries.map(() => []);
+        const vectors = [];
+        for (const query of queries) {
+            if (Array.isArray(query)) {
+                vectors.push(query);
+            } else if (
+                query &&
+                typeof query === 'object' &&
+                Array.isArray(query.vector)
+            ) {
+                vectors.push(query.vector);
+            } else {
+                const text =
+                    query && typeof query === 'object'
+                        ? typeof query.query === 'string'
+                            ? query.query
+                            : query.text
+                        : query;
+                if (typeof text !== 'string') {
+                    throw new MyceliumError(
+                        'vector.searchBatchAsync entries must be vectors or text queries',
+                        'MYCELIUM_BAD_VECTOR',
+                        false
+                    );
+                }
+                vectors.push(await this._vectorFor(text, {}, {}));
+            }
+        }
+        const body = { vectors, top_k: Math.floor(topK) };
+        for (const field of [
+            'where',
+            'prefix',
+            'after',
+            'before',
+            'explain'
+        ]) {
+            if (options[field] !== undefined) body[field] = options[field];
+        }
+        const result = await this._request('POST', '/search-batch', body);
+        if (options.explain) return result;
+        return Array.isArray(result.results) ? result.results : [];
+    }
+
     search() {
         throw new MyceliumError(
             'vector.search: the Mycelium connector searches asynchronously - use searchAsync()',
+            'MYCELIUM_ASYNC_ONLY',
+            false
+        );
+    }
+
+    searchBatch() {
+        throw new MyceliumError(
+            'vector.searchBatch: the Mycelium connector searches asynchronously - use searchBatchAsync()',
             'MYCELIUM_ASYNC_ONLY',
             false
         );

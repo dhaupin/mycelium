@@ -12,6 +12,7 @@ const path = require('path');
 const zlib = require('zlib');
 
 const codecCore = require('../../../shared/codec-core');
+const { compileWhere } = require('./payload-filter');
 
 const MAGIC = Buffer.from('MYCS3\n');
 const MAGIC_V2 = Buffer.from('MYCS2\n');
@@ -24,12 +25,18 @@ const DELTA_MAGIC_V1 = Buffer.from('MYCD1\n');
 const MAX_MANIFEST_BYTES = 256 * 1024 * 1024;
 const MAX_DELTA_KEY_BYTES = 0xffff;
 const LANE_VISIBILITIES = new Set(['public', 'private']);
-const CODEC_ALIASES = new Map([['e8_residual', 'packed-residual-e8']]);
+const CODEC_ALIASES = new Map([
+    ['e8_residual', 'packed-residual-e8'],
+    ['e8_residual_hp', 'packed-residual-e8-hp'],
+    ['e8_residual_e8', 'packed-residual-e8-e8']
+]);
 const CODEC_IDS = new Set([
     'packed-residual-e8',
     'packed-e8',
     'packed-d4',
-    'scalar-int8'
+    'scalar-int8',
+    'packed-residual-e8-hp',
+    'packed-residual-e8-e8'
 ]);
 
 function normalizeLaneVisibility(value) {
@@ -65,15 +72,67 @@ function readUInt64(buffer, offset) {
     return Number(value);
 }
 
+function decimalDoubleParts(value) {
+    const buffer = new ArrayBuffer(8);
+    const view = new DataView(buffer);
+    view.setFloat64(0, Math.abs(value), false);
+    const high = view.getUint32(0, false);
+    const low = view.getUint32(4, false);
+    const exponentBits = (high >>> 20) & 0x7ff;
+    const fraction = (BigInt(high & 0xfffff) << 32n) | BigInt(low);
+    if (exponentBits === 0x7ff) {
+        throw new Error('canonical JSON cannot hold a non-finite number');
+    }
+    if (exponentBits === 0) {
+        return { mantissa: fraction, exponent: -1074 };
+    }
+    return {
+        mantissa: (1n << 52n) | fraction,
+        exponent: exponentBits - 1023 - 52
+    };
+}
+
+function scaledHalfEven(mantissa, exponent, decimalPower) {
+    let numerator = mantissa;
+    let denominator = 1n;
+    if (exponent >= 0) numerator <<= BigInt(exponent);
+    else denominator <<= BigInt(-exponent);
+    const shift = 17 - decimalPower;
+    if (shift >= 0) numerator *= 10n ** BigInt(shift);
+    else denominator *= 10n ** BigInt(-shift);
+    let quotient = numerator / denominator;
+    const remainder = numerator % denominator;
+    const twice = remainder * 2n;
+    if (twice > denominator || (twice === denominator && (quotient & 1n) === 1n)) {
+        quotient += 1n;
+    }
+    return quotient;
+}
+
 function canonicalNumber(value) {
     if (value === 0) return '0';
     if (!Number.isFinite(value)) {
         throw new Error('canonical JSON cannot hold a non-finite number');
     }
-    const [mantissa, exponent] = Number(value).toExponential(17).split('e');
-    const trimmed = mantissa.replace(/0+$/, '').replace(/\.$/, '');
-    const power = Number(exponent);
-    return `${trimmed}e${power >= 0 ? '+' : ''}${power}`;
+    const negative = value < 0;
+    const absolute = Math.abs(value);
+    const parts = decimalDoubleParts(absolute);
+    let power = Math.floor(Math.log10(absolute));
+    if (!Number.isFinite(power)) power = 0;
+    let digits = scaledHalfEven(parts.mantissa, parts.exponent, power);
+    while (digits >= 10n ** 18n) {
+        power += 1;
+        digits = scaledHalfEven(parts.mantissa, parts.exponent, power);
+    }
+    while (digits < 10n ** 17n) {
+        power -= 1;
+        digits = scaledHalfEven(parts.mantissa, parts.exponent, power);
+    }
+    const text = digits.toString().padStart(18, '0');
+    const mantissa = `${text[0]}.${text.slice(1)}`
+        .replace(/0+$/, '')
+        .replace(/\.$/, '');
+    return `${negative ? '-' : ''}${mantissa}e${power >= 0 ? '+' : ''}${power}`;
 }
 
 function canonicalJson(value) {
@@ -281,6 +340,15 @@ function validateCodecDescriptor(manifest) {
         ) {
             throw new Error(`codec descriptor ${field} disagrees with manifest`);
         }
+    }
+    if (
+        params.residual_mode !== undefined &&
+        params.residual_mode !== null &&
+        manifest.residual_mode !== undefined &&
+        manifest.residual_mode !== null &&
+        String(params.residual_mode) !== String(manifest.residual_mode)
+    ) {
+        throw new Error('codec descriptor residual_mode disagrees with manifest');
     }
     return descriptor;
 }
@@ -747,9 +815,16 @@ const {
     readBits,
     writeBits,
     encodeE8,
+    fitD4,
+    encodeD4,
+    fitScalarInt8,
+    encodeScalarInt8,
     d4CodecFromManifest,
     e8BaseCodecFromManifest,
-    e8CodecFromManifest
+    e8CodecFromManifest,
+    e8HPCodecFromManifest,
+    e8E8CodecFromManifest,
+    scalarInt8CodecFromManifest
 } = codecCore;
 
 function validateVector(vector, dim) {
@@ -763,9 +838,12 @@ function validateVector(vector, dim) {
     }
 }
 
+function manifestCodec(manifest) {
+    return normalizeCodecId(manifest.codec || 'packed-residual-e8');
+}
+
 function encodeVector(vector, manifest) {
-    validateVector(vector, manifest.dim);
-    return Buffer.from(encodeE8(e8CodecFromManifest(manifest), vector));
+    return encodeForManifest(vector, manifest);
 }
 
 function encodeE8BaseVector(vector, manifest) {
@@ -773,23 +851,54 @@ function encodeE8BaseVector(vector, manifest) {
     return Buffer.from(codecCore.encodeE8Base(e8BaseCodecFromManifest(manifest), vector));
 }
 
+function encodeD4Vector(vector, manifest) {
+    validateVector(vector, manifest.dim);
+    return Buffer.from(encodeD4(d4CodecFromManifest(manifest), vector));
+}
+
+function encodeScalarInt8Vector(vector, manifest) {
+    validateVector(vector, manifest.dim);
+    return Buffer.from(
+        encodeScalarInt8(scalarInt8CodecFromManifest(manifest), vector)
+    );
+}
+
 function resolveDecoder(manifest) {
-    if (manifest.codec === 'packed-d4') {
+    const id = manifestCodec(manifest);
+    if (id === 'packed-d4') {
         return {
             kind: 'packed-d4',
             codec: d4CodecFromManifest(manifest),
             decode: codecCore.decodeD4Into
         };
     }
-    if (manifest.codec === 'packed-e8') {
+    if (id === 'packed-e8') {
         return {
             kind: 'packed-e8',
             codec: e8BaseCodecFromManifest(manifest),
             decode: codecCore.decodeE8BaseInto
         };
     }
-    if (manifest.codec && manifest.codec !== 'packed-residual-e8') {
-        throw new Error(`unsupported mycelium codec: ${manifest.codec}`);
+    if (id === 'scalar-int8') {
+        return {
+            kind: 'scalar-int8',
+            codec: scalarInt8CodecFromManifest(manifest),
+            decode: codecCore.decodeScalarInt8Into
+        };
+    }
+    if (id === 'packed-residual-e8-hp') {
+        return {
+            kind: 'packed-residual-e8-hp',
+            codec: e8HPCodecFromManifest(manifest),
+            decode: codecCore.decodeE8HPInto
+        };
+    }
+    if (id === 'packed-residual-e8-e8') {
+        return {
+            kind: 'packed-residual-e8-e8',
+            codec: e8E8CodecFromManifest(manifest),
+            decode: codecCore.decodeE8E8Into
+        };
     }
     return {
         kind: 'packed-residual-e8',
@@ -799,11 +908,40 @@ function resolveDecoder(manifest) {
 }
 
 function resolveEncoder(manifest) {
-    if (manifest.codec === 'packed-e8') {
+    const id = manifestCodec(manifest);
+    if (id === 'packed-e8') {
         return {
             kind: 'packed-e8',
             codec: e8BaseCodecFromManifest(manifest),
             encode: codecCore.encodeE8Base
+        };
+    }
+    if (id === 'packed-d4') {
+        return {
+            kind: 'packed-d4',
+            codec: d4CodecFromManifest(manifest),
+            encode: encodeD4
+        };
+    }
+    if (id === 'scalar-int8') {
+        return {
+            kind: 'scalar-int8',
+            codec: scalarInt8CodecFromManifest(manifest),
+            encode: encodeScalarInt8
+        };
+    }
+    if (id === 'packed-residual-e8-hp') {
+        return {
+            kind: 'packed-residual-e8-hp',
+            codec: e8HPCodecFromManifest(manifest),
+            encode: codecCore.encodeE8HP
+        };
+    }
+    if (id === 'packed-residual-e8-e8') {
+        return {
+            kind: 'packed-residual-e8-e8',
+            codec: e8E8CodecFromManifest(manifest),
+            encode: codecCore.encodeE8E8
         };
     }
     return {
@@ -813,23 +951,37 @@ function resolveEncoder(manifest) {
     };
 }
 
-const WRITABLE_CODECS = new Set(['packed-residual-e8', 'packed-e8']);
+const WRITABLE_CODECS = new Set([
+    'packed-residual-e8',
+    'packed-e8',
+    'packed-d4',
+    'scalar-int8',
+    'packed-residual-e8-hp',
+    'packed-residual-e8-e8'
+]);
 
 function writableCodec(codec) {
-    return WRITABLE_CODECS.has(codec || 'packed-residual-e8');
+    try {
+        return WRITABLE_CODECS.has(normalizeCodecId(codec || 'packed-residual-e8'));
+    } catch (error) {
+        return false;
+    }
 }
 
 function requireWritableCodec(codec) {
     if (!writableCodec(codec)) {
         throw new Error(
-            `Node writes only packed-residual-e8 or packed-e8, not ${codec || 'unknown'}`
+            'Node writes only packed-residual-e8, packed-e8, packed-d4, scalar-int8, ' +
+                'packed-residual-e8-hp, or packed-residual-e8-e8, ' +
+                `not ${codec || 'unknown'}`
         );
     }
 }
 
 function encodeForManifest(vector, manifest) {
-    if (manifest.codec === 'packed-e8') return encodeE8BaseVector(vector, manifest);
-    return encodeVector(vector, manifest);
+    validateVector(vector, manifest.dim);
+    const encoder = resolveEncoder(manifest);
+    return Buffer.from(encoder.encode(encoder.codec, vector));
 }
 
 function decodeD4Into(code, out, offset, manifest) {
@@ -844,15 +996,39 @@ function decodeE8BaseInto(code, out, offset, manifest) {
     return codecCore.decodeE8BaseInto(e8BaseCodecFromManifest(manifest), code, out, offset);
 }
 
+function decodeE8HPInto(code, out, offset, manifest) {
+    return codecCore.decodeE8HPInto(e8HPCodecFromManifest(manifest), code, out, offset);
+}
+
+function decodeE8E8Into(code, out, offset, manifest) {
+    return codecCore.decodeE8E8Into(e8E8CodecFromManifest(manifest), code, out, offset);
+}
+
+function decodeScalarInt8Into(code, out, offset, manifest) {
+    return codecCore.decodeScalarInt8Into(
+        scalarInt8CodecFromManifest(manifest),
+        code,
+        out,
+        offset
+    );
+}
+
 function decodeInto(code, out, offset, manifest) {
-    if (manifest.codec === 'packed-d4') {
+    const id = manifestCodec(manifest);
+    if (id === 'packed-d4') {
         return decodeD4Into(code, out, offset, manifest);
     }
-    if (manifest.codec === 'packed-e8') {
+    if (id === 'packed-e8') {
         return decodeE8BaseInto(code, out, offset, manifest);
     }
-    if (manifest.codec && manifest.codec !== 'packed-residual-e8') {
-        throw new Error(`unsupported mycelium codec: ${manifest.codec}`);
+    if (id === 'scalar-int8') {
+        return decodeScalarInt8Into(code, out, offset, manifest);
+    }
+    if (id === 'packed-residual-e8-hp') {
+        return decodeE8HPInto(code, out, offset, manifest);
+    }
+    if (id === 'packed-residual-e8-e8') {
+        return decodeE8E8Into(code, out, offset, manifest);
     }
     return decodeE8Into(code, out, offset, manifest);
 }
@@ -871,7 +1047,8 @@ class MyceliumSnapshot {
         this.dim = manifest.dim;
         this.lane_visibility = normalizeLaneVisibility(manifest.lane_visibility);
         manifest.lane_visibility = this.lane_visibility;
-        this.codec = manifest.codec || 'packed-residual-e8';
+        this.codec = normalizeCodecId(manifest.codec || 'packed-residual-e8');
+        manifest.codec = this.codec;
         this.delta_compact_records = 256;
         this.delta_compact_bytes = 1000000;
         this.delta_deletes = 0;
@@ -946,86 +1123,202 @@ class MyceliumSnapshot {
         return this._encoderCache;
     }
 
-    static create(dim, records = []) {
-        if (!Number.isInteger(dim) || dim < 8 || dim % 8 !== 0) {
-            throw new Error(`dim must be a positive multiple of 8, got ${dim}`);
+    static create(dim, records = [], options = {}) {
+        if (typeof options === 'string') options = { codec: options };
+        if (!options || typeof options !== 'object' || Array.isArray(options)) {
+            throw new Error('create options must be an object');
+        }
+        const codecId = normalizeCodecId(options.codec || 'packed-residual-e8');
+        if (!writableCodec(codecId)) {
+            throw new Error(`Node cannot write codec: ${codecId}`);
+        }
+        if (!Number.isInteger(dim) || dim < 1) {
+            throw new Error(`dim must be a positive integer, got ${dim}`);
+        }
+        if (
+            (codecId === 'packed-residual-e8' ||
+                codecId === 'packed-e8' ||
+                codecId === 'packed-residual-e8-hp' ||
+                codecId === 'packed-residual-e8-e8') &&
+            (dim < 8 || dim % 8 !== 0)
+        ) {
+            throw new Error(
+                `dim must be a positive multiple of 8 for ${codecId}, got ${dim}`
+            );
+        }
+        if (codecId === 'packed-d4' && (dim < 4 || dim % 4 !== 0)) {
+            throw new Error(`dim must be a positive multiple of 4 for packed-d4, got ${dim}`);
         }
         if (!Array.isArray(records)) throw new Error('records must be an array');
-        const blocks = dim / 8;
-        const baseBits = 6;
-        const residualBits = 5;
-        const baseNbytes = Math.ceil((dim * baseBits + blocks) / 8);
-        const residualNbytes = Math.ceil((dim * residualBits) / 8);
-        const codeNbytes = baseNbytes + residualNbytes + 4;
-        const center = new Float64Array(dim);
-        const scale = new Float64Array(blocks).fill(1);
-        if (records.length > 0) {
-            for (const record of records) {
-                if (!record || !record.vector || record.vector.length !== dim) {
-                    throw new Error(`every record needs a ${dim}D vector`);
-                }
-                if (typeof record.key !== 'string' || record.key.length === 0) {
-                    throw new Error('every record needs a non-empty string key');
-                }
-                validatePayload(
-                    record.payload === undefined ? {} : record.payload,
-                    `payload for ${record.key}`
-                );
-                for (let index = 0; index < dim; index += 1) {
-                    if (!Number.isFinite(record.vector[index])) {
-                        throw new Error(`vector contains a non-finite value at ${index}`);
-                    }
-                    center[index] += record.vector[index];
+        const laneVisibility = normalizeLaneVisibility(options.lane_visibility);
+        const keys = [];
+        const payloads = [];
+        const vectors = [];
+        const seen = new Set();
+        for (const record of records) {
+            if (!record || !record.vector || record.vector.length !== dim) {
+                throw new Error(`every record needs a ${dim}D vector`);
+            }
+            const key = record.key === undefined ? record.id : record.key;
+            if (typeof key !== 'string' || key.length === 0) {
+                throw new Error('every record needs a non-empty string key');
+            }
+            if (seen.has(key)) throw new Error('every record needs a unique key');
+            seen.add(key);
+            const payload = record.payload === undefined ? {} : record.payload;
+            validatePayload(payload, `payload for ${key}`);
+            for (let index = 0; index < dim; index += 1) {
+                if (!Number.isFinite(record.vector[index])) {
+                    throw new Error(`vector contains a non-finite value at ${index}`);
                 }
             }
-            if (new Set(records.map((record) => record.key)).size !== records.length) {
-                throw new Error('every record needs a unique key');
-            }
-            for (let index = 0; index < dim; index += 1) center[index] /= records.length;
-            const maxAbs = new Float64Array(blocks);
-            for (const record of records) {
-                for (let index = 0; index < dim; index += 1) {
-                    maxAbs[Math.floor(index / 8)] = Math.max(
-                        maxAbs[Math.floor(index / 8)],
-                        Math.abs(record.vector[index] - center[index])
-                    );
-                }
-            }
-            for (let block = 0; block < blocks; block += 1) {
-                scale[block] =
-                    maxAbs[block] > 0
-                        ? maxAbs[block] / ((1 << (baseBits - 1)) - 1)
-                        : 1;
-            }
+            keys.push(key);
+            payloads.push(payload);
+            vectors.push(record.vector);
         }
-        const manifest = {
+        const base = {
             format: 'mycelium-snapshot',
             version: 2,
             created: new Date().toISOString(),
             dim,
             count: records.length,
             metric: 'l2',
-            codec: 'packed-residual-e8',
-            lane_visibility: 'public',
-            keys: records.map((record) => record.key),
-            payloads: records.map((record) => record.payload === undefined ? {} : record.payload),
-            base_bits: baseBits,
-            residual_bits: residualBits,
-            base_nbytes: baseNbytes,
-            residual_nbytes: residualNbytes,
-            code_nbytes: codeNbytes,
-            base_offset: 1 << (baseBits - 1),
-            residual_offset: 1 << (residualBits - 1),
-            base_mask: (1 << baseBits) - 1,
-            residual_mask: (1 << residualBits) - 1,
-            base_center: Array.from(center),
-            base_scale: Array.from(scale)
+            codec: codecId,
+            lane_visibility: laneVisibility,
+            keys,
+            payloads
         };
+        const blocks = dim / 8;
+        const highCodec = codecId === 'packed-residual-e8-hp' ||
+            codecId === 'packed-residual-e8-e8';
+        const baseBits = highCodec && options.base_bits !== undefined
+            ? options.base_bits
+            : 6;
+        const residualBits = highCodec && options.residual_bits !== undefined
+            ? options.residual_bits
+            : (highCodec ? 10 : 5);
+        if (highCodec) {
+            if (!Number.isInteger(baseBits) || baseBits < 2 || baseBits > 8) {
+                throw new Error('base_bits must be between 2 and 8');
+            }
+            if (!Number.isInteger(residualBits) || residualBits < 2 || residualBits > 16) {
+                throw new Error('residual_bits must be between 2 and 16');
+            }
+        }
+        const baseNbytes = Math.ceil((blocks * (baseBits * 8 + 1)) / 8);
+        const residualNbytes = codecId === 'packed-residual-e8-e8'
+            ? Math.ceil((blocks * (8 * residualBits + 1)) / 8)
+            : Math.ceil((dim * residualBits) / 8);
+        const residualCodeNbytes = baseNbytes + residualNbytes + 4;
+        let manifest;
+        let codeNbytes;
+        if (codecId === 'packed-d4') {
+            codeNbytes = Math.ceil((dim * 6) / 8);
+            const fit = vectors.length > 0
+                ? fitD4(vectors, dim, 6)
+                : {
+                    center: new Float64Array(dim),
+                    scale: new Float64Array(dim / 4).fill(1)
+                };
+            manifest = {
+                ...base,
+                bits: 6,
+                n_blocks: dim / 4,
+                offset: 32,
+                mask: 63,
+                code_nbytes: codeNbytes,
+                center: Array.from(fit.center),
+                scale: Array.from(fit.scale)
+            };
+        } else if (codecId === 'scalar-int8') {
+            codeNbytes = dim;
+            const fit = vectors.length > 0
+                ? fitScalarInt8(vectors, dim)
+                : {
+                    center: new Float64Array(dim),
+                    scale: new Float64Array(dim).fill(1)
+                };
+            manifest = {
+                ...base,
+                bits: 8,
+                n_blocks: dim,
+                code_nbytes: codeNbytes,
+                fit: 'per-dim-center-scale',
+                packing: 'byte-per-dimension',
+                center: Array.from(fit.center),
+                scale: Array.from(fit.scale)
+            };
+        } else {
+            const center = new Float64Array(dim);
+            const scale = new Float64Array(blocks).fill(1);
+            if (vectors.length > 0) {
+                for (const vector of vectors) {
+                    for (let index = 0; index < dim; index += 1) {
+                        center[index] += vector[index];
+                    }
+                }
+                for (let index = 0; index < dim; index += 1) center[index] /= vectors.length;
+                const maxAbs = new Float64Array(blocks);
+                for (const vector of vectors) {
+                    for (let index = 0; index < dim; index += 1) {
+                        maxAbs[Math.floor(index / 8)] = Math.max(
+                            maxAbs[Math.floor(index / 8)],
+                            Math.abs(vector[index] - center[index])
+                        );
+                    }
+                }
+                for (let block = 0; block < blocks; block += 1) {
+                    const baseLimit = (1 << (baseBits - 1)) - 1;
+                    scale[block] = highCodec
+                        ? Math.max(maxAbs[block] / baseLimit, 1e-9)
+                        : (maxAbs[block] > 0
+                            ? maxAbs[block] / baseLimit
+                            : 1);
+                }
+            }
+            if (codecId === 'packed-e8') {
+                codeNbytes = baseNbytes;
+                manifest = {
+                    ...base,
+                    bits: baseBits,
+                    n_blocks: blocks,
+                    offset: 1 << (baseBits - 1),
+                    mask: (1 << baseBits) - 1,
+                    code_nbytes: codeNbytes,
+                    center: Array.from(center),
+                    scale: Array.from(scale)
+                };
+            } else {
+                codeNbytes = residualCodeNbytes;
+                manifest = {
+                    ...base,
+                    base_bits: baseBits,
+                    residual_bits: residualBits,
+                    base_nbytes: baseNbytes,
+                    residual_nbytes: residualNbytes,
+                    code_nbytes: codeNbytes,
+                    base_offset: 1 << (baseBits - 1),
+                    residual_offset: 1 << (residualBits - 1),
+                    base_mask: (1 << baseBits) - 1,
+                    residual_mask: (1 << residualBits) - 1,
+                    base_center: Array.from(center),
+                    base_scale: Array.from(scale)
+                };
+                if (highCodec) {
+                    manifest.residual_mode =
+                        codecId === 'packed-residual-e8-e8' ? 'e8' : 'scalar';
+                    manifest.n_blocks = blocks;
+                }
+            }
+        }
         const codes = Buffer.allocUnsafe(records.length * codeNbytes);
         if (records.length > 0) {
-            const codec = e8CodecFromManifest(manifest);
+            const encoder = resolveEncoder(manifest);
             for (let index = 0; index < records.length; index += 1) {
-                const encoded = codecCore.encodeE8(codec, records[index].vector);
+                const encoded = Buffer.from(encoder.encode(encoder.codec, vectors[index]));
+                if (encoded.length !== codeNbytes) {
+                    throw new Error('codec emitted a code with the wrong width');
+                }
                 codes.set(encoded, index * codeNbytes);
             }
         }
@@ -1717,13 +2010,22 @@ class MyceliumSnapshot {
         );
         const durable = options.fsync !== false;
         const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
-        const manifest = {
-            ...this.manifest,
-            count: this.count,
-            keys: this.keys,
-            payloads: this.payloads,
-            updated: new Date().toISOString()
-        };
+        const manifest = { ...this.manifest };
+        // MYCS3 uses a version-2 manifest and no MYCS4 content hash or
+        // descriptor envelope. Normalize even when the source was MYCS4 so a
+        // save never writes incompatible metadata under the MYCS3 magic.
+        delete manifest.content_hash;
+        delete manifest.codec_descriptor;
+        manifest.format = 'mycelium-snapshot';
+        manifest.version = 2;
+        manifest.dim = this.dim;
+        manifest.metric = manifest.metric || 'l2';
+        manifest.codec = this.codec;
+        manifest.lane_visibility = this.lane_visibility;
+        manifest.count = this.count;
+        manifest.keys = this.keys;
+        manifest.payloads = this.payloads;
+        manifest.updated = new Date().toISOString();
         const raw = Buffer.from(JSON.stringify(manifest), 'utf8');
         const compressed = zlib.deflateSync(raw, { level: 9 });
         const header = Buffer.alloc(MAGIC.length + 4);
@@ -1760,6 +2062,9 @@ class MyceliumSnapshot {
         this._decoderCache = null;
         this._encoderCache = null;
         this.compressed = true;
+        this.format = 'MYCS3';
+        this.checksum = 'sha256';
+        this.payload_index_bytes = null;
         this.dirty = false;
         this._captureBase();
         return {
@@ -1780,12 +2085,53 @@ class MyceliumSnapshot {
         };
     }
 
-    search(vector, topK = 5, indices = null) {
+    search(vector, topK = 5, indices = null, options = {}) {
+        let selected = indices;
+        let settings = options && typeof options === 'object' ? options : {};
+        if (topK !== null && typeof topK === 'object' && !Array.isArray(topK)) {
+            settings = topK;
+            topK = settings.topK === undefined ? 5 : settings.topK;
+        }
+        if (
+            selected !== null &&
+            selected !== undefined &&
+            !Array.isArray(selected) &&
+            !ArrayBuffer.isView(selected) &&
+            typeof selected === 'object'
+        ) {
+            const optionKeys = ['where', 'topK', 'indices'];
+            if (optionKeys.some((key) => Object.prototype.hasOwnProperty.call(selected, key))) {
+                settings = selected;
+            } else {
+                settings = { ...settings, where: selected };
+            }
+            selected = null;
+        }
+        if (selected === null && settings.indices !== undefined) {
+            selected = settings.indices;
+        }
+        if (selected === undefined) selected = null;
         const requested = topK === undefined || topK === null ? 5 : Number(topK);
         const fallback = Number.isFinite(requested) ? requested : 5;
         const limit = Math.max(0, Math.min(Math.floor(fallback), this.count));
         if (limit === 0) return [];
-        const rows = indices === null ? null : Array.from(indices);
+        let rows = selected === null ? null : Array.from(selected);
+        if (settings.where !== undefined && settings.where !== null) {
+            const predicate = compileWhere(settings.where);
+            if (rows === null) {
+                rows = [];
+                for (let index = 0; index < this.count; index += 1) {
+                    if (predicate(this.payloads[index] ?? null)) rows.push(index);
+                }
+            } else {
+                rows = rows.map((index) => {
+                    if (!Number.isInteger(index) || index < 0 || index >= this.count) {
+                        throw new Error(`search row is out of range: ${index}`);
+                    }
+                    return index;
+                }).filter((index) => predicate(this.payloads[index] ?? null));
+            }
+        }
         if (rows !== null && rows.length === 0) return [];
         if (!vector || vector.length !== this.dim) {
             throw new Error(
@@ -1850,6 +2196,45 @@ class MyceliumSnapshot {
             };
         });
     }
+
+    searchBatch(queries, topK = 5, options = {}) {
+        if (!Array.isArray(queries)) {
+            throw new Error('searchBatch needs an array of query vectors');
+        }
+        let limit = topK;
+        let settings =
+            options && typeof options === 'object' && !Array.isArray(options)
+                ? options
+                : {};
+        if (topK !== null && typeof topK === 'object' && !Array.isArray(topK)) {
+            if (
+                Object.prototype.hasOwnProperty.call(topK, 'where') ||
+                Object.prototype.hasOwnProperty.call(topK, 'topK')
+            ) {
+                settings = topK;
+                limit = settings.topK === undefined ? 5 : settings.topK;
+            } else {
+                settings = { ...settings, where: topK };
+            }
+        }
+        if (
+            settings.where === undefined &&
+            settings.indices === undefined &&
+            settings.topK === undefined &&
+            Object.keys(settings).length > 0
+        ) {
+            settings = { where: settings };
+        }
+        let rows = null;
+        if (settings.where !== undefined && settings.where !== null) {
+            const predicate = compileWhere(settings.where);
+            rows = [];
+            for (let index = 0; index < this.count; index += 1) {
+                if (predicate(this.payloads[index] ?? null)) rows.push(index);
+            }
+        }
+        return queries.map((query) => this.search(query, limit, rows));
+    }
 }
 
 module.exports = {
@@ -1874,9 +2259,14 @@ module.exports = {
     decodeD4Into,
     decodeE8BaseInto,
     decodeE8Into,
+    decodeE8HPInto,
+    decodeE8E8Into,
     decodeInto,
+    decodeScalarInt8Into,
     encodeVector,
     encodeE8BaseVector,
+    encodeD4Vector,
+    encodeScalarInt8Vector,
     LANE_VISIBILITIES,
     normalizeLaneVisibility,
     readDelta,

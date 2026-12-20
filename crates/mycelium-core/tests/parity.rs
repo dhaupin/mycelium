@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use mycelium_core::codec::E8Codec;
+use mycelium_core::codec::{E8Codec, E8E8Codec, E8HPCodec};
 use mycelium_core::delta::{encode_journal, read_delta};
 use mycelium_core::format::{build_snapshot_parts, read_snapshot, write_snapshot};
 use serde_json::Value;
@@ -77,6 +77,132 @@ fn packed_e8_golden_vectors_match() {
 }
 
 #[test]
+fn packed_residual_e8_high_golden_vectors_match() {
+    for (filename, expected_codec) in [
+        ("packed_residual_e8_hp.json", "packed-residual-e8-hp"),
+        ("packed_residual_e8_e8.json", "packed-residual-e8-e8"),
+    ] {
+        let golden = read_json(root().join("labs/data/codec_golden").join(filename));
+        let cases = golden["cases"].as_array().expect("cases");
+        assert!(cases.len() >= 6);
+        for case in cases {
+            let name = case["name"].as_str().unwrap();
+            let manifest = &case["manifest"];
+            assert_eq!(manifest["codec"].as_str().unwrap(), expected_codec);
+            let vectors = case["vectors"].as_array().unwrap();
+            let codes = case["codes_hex"].as_array().unwrap();
+            let decoded = case["decoded_hex"].as_array().unwrap();
+            enum GoldenCodec {
+                Hp(E8HPCodec),
+                E8(E8E8Codec),
+            }
+            let codec = if expected_codec == "packed-residual-e8-hp" {
+                GoldenCodec::Hp(E8HPCodec::from_manifest(manifest).unwrap())
+            } else {
+                GoldenCodec::E8(E8E8Codec::from_manifest(manifest).unwrap())
+            };
+            for (index, vector) in vectors.iter().enumerate() {
+                let vector = f64s(vector);
+                let encoded = match &codec {
+                    GoldenCodec::Hp(codec) => codec.encode(&vector).unwrap(),
+                    GoldenCodec::E8(codec) => codec.encode(&vector).unwrap(),
+                };
+                assert_eq!(
+                    hex::encode(&encoded),
+                    codes[index].as_str().unwrap(),
+                    "{name} encode {index}"
+                );
+                let output = match &codec {
+                    GoldenCodec::Hp(codec) => codec.decode_f32(&encoded).unwrap(),
+                    GoldenCodec::E8(codec) => codec.decode_f32(&encoded).unwrap(),
+                };
+                let expected = hex::decode(decoded[index].as_str().unwrap()).unwrap();
+                let mut actual = Vec::new();
+                for value in output {
+                    actual.extend_from_slice(&value.to_le_bytes());
+                }
+                assert_eq!(actual, expected, "{name} decode_f32 {index}");
+                let decoded64 = match &codec {
+                    GoldenCodec::Hp(codec) => codec.decode(&encoded).unwrap(),
+                    GoldenCodec::E8(codec) => codec.decode(&encoded).unwrap(),
+                };
+                assert_eq!(decoded64.len(), vector.len());
+                assert!(decoded64.iter().all(|value| value.is_finite()));
+            }
+        }
+    }
+}
+
+#[test]
+fn packed_residual_e8_high_manifests_and_snapshots_round_trip() {
+    for filename in ["packed_residual_e8_hp.json", "packed_residual_e8_e8.json"] {
+        let golden = read_json(root().join("labs/data/codec_golden").join(filename));
+        let case = &golden["cases"][0];
+        let mut manifest = case["manifest"].clone();
+        manifest["format"] = serde_json::json!("mycelium-snapshot");
+        manifest["version"] = serde_json::json!(2);
+        manifest["metric"] = serde_json::json!("l2");
+        manifest["count"] = serde_json::json!(1);
+        manifest["keys"] = serde_json::json!(["v0"]);
+        manifest["payloads"] = serde_json::json!([{}]);
+        let vector = f64s(&case["vectors"][0]);
+        let expected_code = hex::decode(case["codes_hex"][0].as_str().unwrap()).unwrap();
+        let manifest_bytes = serde_json::to_vec(&manifest).unwrap();
+        let raw = write_snapshot(&manifest_bytes, &expected_code).unwrap();
+        let snapshot = read_snapshot(&raw).unwrap();
+        let codec = snapshot.codec().unwrap();
+        assert_eq!(codec.code_nbytes(), expected_code.len());
+        assert_eq!(codec.encode(&vector).unwrap(), expected_code);
+        let decoded = codec.decode(&expected_code).unwrap();
+        assert_eq!(decoded.len(), vector.len());
+    }
+}
+
+#[test]
+fn packed_residual_e8_high_rejects_bad_manifests_and_inputs() {
+    for (filename, codec_id, other_mode) in [
+        ("packed_residual_e8_hp.json", "packed-residual-e8-hp", "e8"),
+        (
+            "packed_residual_e8_e8.json",
+            "packed-residual-e8-e8",
+            "scalar",
+        ),
+    ] {
+        let golden = read_json(root().join("labs/data/codec_golden").join(filename));
+        let manifest = golden["cases"][0]["manifest"].clone();
+        for (field, value) in [
+            ("residual_mode", serde_json::json!(other_mode)),
+            ("residual_bits", serde_json::json!(17)),
+            ("residual_bits", serde_json::json!(1)),
+            ("base_bits", serde_json::json!(9)),
+            ("n_blocks", serde_json::json!(2)),
+            ("code_nbytes", serde_json::json!(99)),
+        ] {
+            let mut broken = manifest.clone();
+            broken[field] = value;
+            let accepted = if codec_id == "packed-residual-e8-hp" {
+                E8HPCodec::from_manifest(&broken).is_ok()
+            } else {
+                E8E8Codec::from_manifest(&broken).is_ok()
+            };
+            assert!(!accepted, "{codec_id} accepted invalid {field}");
+        }
+        let vector = f64s(&golden["cases"][0]["vectors"][0]);
+        let mut bad = vector.clone();
+        bad[0] = f64::NAN;
+        if codec_id == "packed-residual-e8-hp" {
+            let codec = E8HPCodec::from_manifest(&manifest).unwrap();
+            assert!(codec.encode(&bad).is_err());
+            assert!(codec.decode(b"short").is_err());
+        } else {
+            let codec = E8E8Codec::from_manifest(&manifest).unwrap();
+            assert!(codec.encode(&bad).is_err());
+            assert!(codec.decode(b"short").is_err());
+        }
+    }
+}
+
+#[test]
 fn conformance_lanes_match_codes_and_decoded_digest() {
     let corpus = read_json(root().join("experiments/conformance/golden/corpus.json"));
     let vectors = corpus["vectors"]
@@ -132,7 +258,7 @@ fn snapshot_envelope_rebuilds_and_validates() {
         let raw = std::fs::read(&path).unwrap();
         let snapshot = read_snapshot(&raw).unwrap();
         assert_eq!(
-            build_snapshot_parts(&snapshot.manifest_zlib, &snapshot.codes),
+            build_snapshot_parts(&snapshot.manifest_zlib, &snapshot.codes).unwrap(),
             raw
         );
         let rewritten = write_snapshot(&snapshot.manifest_bytes, &snapshot.codes).unwrap();

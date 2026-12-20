@@ -52,9 +52,9 @@ def quantize_batch(vectors) -> np.ndarray:
     if arr.ndim != 2 or arr.shape[1] != 4:
         raise ValueError("quantize_batch expects an (N, 4) array")
     points = np.rint(arr).astype(np.int64)
-    odd = points.sum(axis=1) % 2 != 0
+    odd = (points.sum(axis=1) & 1) != 0
     if odd.any():
-        rows = np.nonzero(odd)[0]
+        rows = np.flatnonzero(odd)
         deviation = np.abs(arr[rows] - points[rows])
         columns = np.argmax(deviation, axis=1)
         steps = np.where(

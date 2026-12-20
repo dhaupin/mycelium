@@ -18,6 +18,7 @@ wire.
 | `POST /update` | `{"id":"doc-1","vector?":[...],"payload?":{},"merge_payload?":{}}` | `{"ok":<bool>,"count":N}` |
 | `POST /delete-prefix` | `{"prefix":"doc-"}` | `{"ok":true,"deleted":N}` |
 | `POST /search` | `{"vector":[0.1,...],"top_k":5,"where?":{},"prefix?":"doc-","after?":null,"before?":null,"explain?":false}` | `{"ok":true,"top_k":5,"results":[{"id":"doc-1","text":"...","metadata":{},"score":0.99,"distance":0.01}],"candidates":N,"searched":N,"plan?":{"mode":"index","indexed":true,"candidate_count":1}}` |
+| `POST /search-batch` | `{"vectors":[[0.1,...],...],"top_k":5,"where?":{},"prefix?":"doc-","after?":null,"before?":null,"explain?":false}` | `{"ok":true,"top_k":5,"results":[[...],...],"candidates":[N,...],"searched":[N,...],"plans?":[...]}` |
 | `POST /get` | `{"id":"doc-1"}` | `{"ok":true,"key":"doc-1","vector":[...],"payload":{},"found":true}` |
 | `POST /get-many` | `{"ids":["doc-1","missing"]}` | `{"ok":true,"items":[{"key":"doc-1","vector":[...],"payload":{},"found":true},{"key":"missing","vector":null,"payload":null,"found":false}]}` |
 | `POST /scan` | `{"prefix?":"doc-","after?":"doc-1","before?":null,"limit?":100,"reverse?":false,"where?":{},"include_vectors?":false}` | `{"ok":true,"items":[{"key":"doc-2","payload":{},"vector":null}],"next_after":"doc-2","has_more":false}` |
@@ -53,8 +54,8 @@ is checked before the body is read; wrong or missing tokens get HTTP 401 with
 ]
 ```
 
-`read` allows `/search`, `/get`, `/get-many`, `/scan`, `/count`, `/verify`, and
-`/call`.
+`read` allows `/search`, `/search-batch`, `/get`, `/get-many`, `/scan`,
+`/count`, `/verify`, and `/call`.
 `write` adds `/index`, `/put`, `/write-batch`, `/compare-and-set`, `/update`,
 and the `/delete*` routes. `admin` adds `/reset`, `/stop`, `/backup`, and `/flush`. A refusal is
 HTTP 403 `{"ok":false,"code":"MYCELIUM_FORBIDDEN"}` with `Connection: close`
@@ -129,7 +130,11 @@ the unfiltered top hits. The filter uses the same predicates as the Python
 API. `score` is cosine similarity and `distance` is `1 - score`, computed from
 the same read. Every answer reports `candidates` (ranked candidates) and
 `searched` (rows read); `explain: true` adds the planner verdict (`mode`,
-`indexed`, `candidate_count`).
+`indexed`, `candidate_count`). `/search-batch` accepts 1-64 vectors with the
+same filters and top-k rules. It returns one hit list per input vector plus
+per-query `candidates`/`searched` lists, and `explain: true` adds a `plans`
+list. Its `results` are ranked with the same distance and tie order as single
+search.
 
 ## Collections
 

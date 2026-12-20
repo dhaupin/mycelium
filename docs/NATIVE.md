@@ -23,7 +23,8 @@ Set `MYCELIUM_NATIVE` before importing `mycelium`:
 | `shadow` | Run Python, also run native, and raise on any byte or float-bit drift. |
 
 An unknown value raises `ValueError` instead of silently falling back. The
-switch covers `PackedD4Codec`, `PackedE8Codec`, and `PackedResidualE8Codec`.
+switch covers `PackedD4Codec`, `PackedE8Codec`, `PackedResidualE8Codec`,
+`PackedResidualE8HPCodec`, and `PackedResidualE8LatticeCodec`.
 The native squared-L2 scan backs the non-graph store indexes: flat, D4, E8, and
 IVF. The optional graph lane uses faiss HNSW over float32 vectors. Fit, state
 loading, manifests, WAL, locks, and shard routing remain Python-owned.
@@ -36,6 +37,21 @@ it. Node writes both E8 codecs (`packed-residual-e8` and `packed-e8`);
 `packed-d4` is read-only there. The golden fixture
 `labs/data/codec_golden/packed_e8_base.mycs` proves a Node read of a base-E8
 `MYCS3` file.
+
+The two opt-in high-recall codecs, `packed-residual-e8-hp` and
+`packed-residual-e8-e8`, are also first-class in the Rust core and optional
+native extension. `E8HPCodec` and `E8E8Codec` implement encode, float64 decode,
+and float32-ordered decode; snapshot dispatch and manifest validation accept
+both ids. The PyO3 extension exposes `NativeE8HP` and `NativeE8E8`; the WASM
+binding exposes `encode_e8_hp`/`decode_e8_hp`, `encode_e8_e8`/`decode_e8_e8`,
+`WasmE8HP`, and `WasmE8E8`. Rust parity tests decode the committed golden
+fixtures `labs/data/codec_golden/packed_residual_e8_hp.json` and
+`packed_residual_e8_e8.json` and round-trip `MYCS3` snapshots.
+
+Both high-recall codecs are opt-in lanes with LaneSpec ids:
+`e8-hp.v1.d64.b8.q6.r10` and `e8-e8.v1.d64.b8.q6.r10` (at 64D, 6 base bits,
+10 residual bits). Snapshots record the matching lane receipt, and the default
+`packed-residual-e8` 6+5 lane is unchanged.
 
 ## Build for development
 

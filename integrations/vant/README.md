@@ -71,6 +71,7 @@ or role tokens (`MYCELIUM_SIDECAR_TOKENS`) are configured.
 | `POST /update` | `{"id","vector?","payload?","merge_payload?"}` | `{"ok":<bool>,"count":N}` |
 | `POST /delete-prefix` | `{"prefix":"doc-"}` | `{"ok":true,"deleted":N}` |
 | `POST /search` | `{"vector":[...],"top_k":5,"where?":{},"prefix?":"...","after?":null,"before?":null,"explain?":false}` | `{"ok":true,"top_k":5,"results":[...],"candidates":N,"searched":N,"plan?":{"mode":"index","indexed":true,"candidate_count":N}}` |
+| `POST /search-batch` | `{"vectors":[[...],...],"top_k":5,"where?":{},"prefix?":"...","after?":null,"before?":null,"explain?":false}` | `{"ok":true,"top_k":5,"results":[[...],...],"candidates":[N,...],"searched":[N,...],"plans?":[...]}` |
 | `POST /get` | `{"id":"doc-1"}` | `{"ok":true,"key":"doc-1","vector":[...],"payload":{},"found":true}` |
 | `POST /get-many` | `{"ids":["doc-1","missing"]}` | `{"ok":true,"items":[{"key":"doc-1","vector":[...],"payload":{},"found":true},{"key":"missing","vector":null,"payload":null,"found":false}]}` |
 | `POST /scan` | `{"prefix?":"doc-","after?":"doc-1","before?":null,"limit?":100,"reverse?":false,"where?":{},"include_vectors?":false}` | `{"ok":true,"items":[{"key":"doc-2","payload":{},"vector":null}],"next_after":"doc-2","has_more":false}` |
@@ -87,7 +88,10 @@ or role tokens (`MYCELIUM_SIDECAR_TOKENS`) are configured.
 
 `POST` read routes `/get`, `/get-many`, `/scan`, and `/count` mirror the Python
 `get`, `get_many`, `scan`, and `count` shapes, so the connector can hydrate a
-hit or enumerate keys without a vector search.
+hit or enumerate keys without a vector search. `/search-batch` accepts 1-64
+vectors with the same filters as `/search` and returns one hit list per query.
+The Vant connector exposes the read routes as `searchAsync`, `searchBatchAsync`,
+`getAsync`, `getManyAsync`, `scanAsync`, and `countAsync`.
 
 Every store request accepts `collection` (default `"default"`); each collection
 has its own width, codec, and file, and search never crosses collections. `/call`

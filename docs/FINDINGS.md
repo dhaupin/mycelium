@@ -638,6 +638,25 @@ completed the 24 h soak gate (run `49800274737`, 86,400.048 s, 4,182,770 cycles,
 SIGKILL/replay drill (T139) passes 3/3. See `labs/reports/S5_RELIABILITY.md`,
 `labs/reports/T191_RELIABILITY.md`, and `labs/reports/T228_SOAK_24H.md`.
 
+## Result 50: Precision shelf and near-exact residual E8
+
+The T266/T272 sweeps locate the precision-recall shelf on real corpora. For
+coordinate decimal rounding, recall is within `1e-3` of plateau at 3-4 decimal
+places, while zero missed top-10 queries needs 4-6 places depending on corpus.
+For squared-L2 score rounding, recall@10 is 0.9998-1.0 at 4 decimals; exact
+ordered top-10 needs 4-6. High-bit residual E8 is the compact near-exact lever:
+on 1,000/600/1,142 held-out queries, 6+10 (133 B) had zero missed top-10
+queries on all three corpora. On a 10,800-query multi-seed holdout, 6+14
+(165 B) still had zero missed top-10 queries but 6 exact-order swaps; 6+16
+(181 B scalar, 182 B E8 lattice) matched exact ordered top-10 on all 10,800
+queries. Orthogonal mixing (T270) cut MSE by 20-93% at equal bytes, but no one
+basis won everywhere, so existing opt-in Hadamard remains the shipped transform.
+Finite holdouts cannot prove a one-in-a-trillion miss rate: zero misses over
+10,800 queries bounds the rate near `3.4e-4` at 95% confidence, not `1e-12`.
+See `labs/reports/T266_PRECISION_SHELF.md`,
+`labs/reports/T272_NEAR_EXACT_HOLDOUT.md`, and
+`labs/reports/T270_ROTATION_SWEEP.md`.
+
 ## Reproduce
 
 ```bash

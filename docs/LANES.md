@@ -17,7 +17,7 @@ embedding, index, codec, and snapshot layers.
 | --- | --- | --- |
 | embedding model | any model producing a fixed-dimension vector | outside the DB; caller supplies vectors |
 | vector index | `auto`, `flat`, `d4`, `d4pq`, `e8pq`, `ivf`, `e8ivf`; optional `graph` (faiss HNSW) | resolved `index` and `index_mode` in the `.npz` manifest |
-| compact codec | `packed-residual-e8` (`base_bits`, `residual_bits`), base `packed-e8`, and `packed-d4`; `scalar-int8` is a registry pilot | `compact` metadata in `.npz`; `codec`/params in `MYCS3`; contract in [CODECS.md](/mycelium/codecs) |
+| compact codec | `packed-residual-e8` (`base_bits`, `residual_bits`), base `packed-e8`, and `packed-d4`; opt-in `packed-residual-e8-hp` and `packed-residual-e8-e8`; `scalar-int8` is a registry pilot | `compact` metadata in `.npz`; `codec`/params in `MYCS3`; contract in [CODECS.md](/mycelium/codecs) |
 | snapshot container | `MYCS3` (SHA-256, default), `MYCS4` (opt-in section directory), `MYCS2`, `MYCS1` | magic + manifest |
 
 `MyceliumKV` chooses the index and codec at creation time. `MyceliumDB` passes
@@ -50,11 +50,12 @@ they never guess a decoder. New lanes get a new codec id and a new DB/collection
 rather than silently changing an existing one. The registry and its promotion
 bar are in [CODECS.md](/mycelium/codecs); `scalar-int8` is the first pilot.
 
-The Node reader implements all four registered codecs: `packed-residual-e8`,
-`packed-e8`, `packed-d4`, and the `scalar-int8` pilot. It writes only the E8
-codecs; D4 and `scalar-int8` are read-only there. A new lane can either be
-ported to Node or read through the Python sidecar. That is a deployment choice,
-not a format lock-in.
+The Node reader implements all six registered codecs: `packed-residual-e8`,
+`packed-e8`, `packed-d4`, the `scalar-int8` pilot, and the two opt-in
+high-recall codecs `packed-residual-e8-hp` and `packed-residual-e8-e8`. It
+writes the E8 family, including both high-recall codecs; D4 and `scalar-int8`
+are read-only there. A new lane can either be ported to Node or read through
+the Python sidecar. That is a deployment choice, not a format lock-in.
 
 ## Public and private lanes
 
@@ -85,6 +86,26 @@ lane.lane_id()   # e8.v1.d64.b8.q6.r5.search-v1-ivf-c128-n8-rexact.private
 
 The default search is `flat`, and public is the default scope. Both are omitted
 from canonical JSON so every existing public codec-only hash stays stable.
+
+The two opt-in high-recall codecs have first-class lane kernels. Their ids use
+the new kernels with the same `v1`, dimension, block, base bits, and residual
+bits fields:
+
+```python
+LaneSpec("e8-hp", 64, 6, 10).lane_id()
+# e8-hp.v1.d64.b8.q6.r10
+LaneSpec("e8-e8", 64, 6, 10).lane_id()
+# e8-e8.v1.d64.b8.q6.r10
+```
+
+Both kernels accept 2-16 residual bits and map to the matching high-recall
+codec. `lane_block()` emits the same lane id, canonical spec, and `spec_hash`
+as `LaneSpec`; snapshots record that block in the `lane` manifest field, and
+sharded portable manifests propagate it to every shard. The lane edge
+validator and receipt parser accept both kernels with the same canonical
+hashing. Existing `d4` and `e8` ids, hashes, and the default lane remain
+unchanged. The built-in 56-lane sweep grid stays `d4`/`e8`; high-recall lanes
+are opt-in, not default candidates.
 
 Private is publication control, not encryption. A local private snapshot still
 contains the fitted centers, scales, and any lane parameters needed to decode
@@ -163,8 +184,13 @@ record format, but it is not part of this slice.
 
 `mycelium/lane_select.py` chooses a measured lane for a dimension and budget.
 It reads the Pareto rows from `labs/data/lane_real_report.json` by default, or a
-report passed explicitly. It does not train, benchmark, or invent metrics at
-selection time.
+report passed explicitly. It also loads opt-in high-recall rows from
+`labs/data/high_recall_lane_evidence_t278_631v2.json` when that file exists.
+Those rows stay hidden unless the caller uses `include_high_recall=True` or
+`near_exact=True`, asks for `kernel="e8-hp"`/`"e8-e8"`, or sets
+`min_recall >= 0.999`. `include_high_recall=True` chooses only high-recall
+rows, so it never returns a `d4` or `e8` row. It does not train, benchmark, or
+invent metrics at selection time.
 
 ```python
 from mycelium import select_lane
@@ -177,7 +203,13 @@ print(choice.lane_id, choice.index, choice.metrics)
 ```bash
 mycelium lane-recommend --dim 64 --min-recall 0.95 --max-bytes 80 --json
 mycelium lane-recommend --dim 64 --kernel e8 --prefer latency
+mycelium lane-recommend --dim 64 --near-exact --json
+mycelium lane-recommend --dim 64 --high-recall --json
+mycelium lane-recommend --dim 64 --high-recall --prefer recall --json
 ```
+
+See [HIGH_RECALL.md](/mycelium/high-recall) for the measured 6+10, 6+14, and
+6+16 width guide and when the extra byte for `e8-e8` is worth it.
 
 Filters:
 
@@ -185,11 +217,17 @@ Filters:
 - `min_recall`: minimum measured `recall_at_10` (or `self_hit` for the
   synthetic sweep);
 - `max_mse`: maximum reconstruction error;
-- `kernel`: `d4` or `e8`.
+- `kernel`: `d4`, `e8`, `e8-hp`, or `e8-e8`. The default measured report
+  contains `d4` and `e8` rows; opt-in high-recall rows are loaded from the T278
+  evidence report and are returned only when the caller uses `--high-recall`
+  (`include_high_recall=True`), `--near-exact`, `min_recall >= 0.999`, or an
+  explicit high-recall kernel. `--high-recall` alone picks a high-recall row.
 
 Preferences: `bytes`, `recall`, `mse`, `balanced`, and `latency`. The index
 recommendation is a heuristic: `flat` for small dimensions, `d4pq`/`e8pq` for
-larger ones, and `ivf`/`e8ivf` for `latency`. Pass `index=` to override it.
+larger ones, and `ivf`/`e8ivf` for `latency`. The E8 family (`e8`, `e8-hp`,
+and `e8-e8`) recommends `e8pq`/`e8ivf`; `d4` recommends `d4pq`/`ivf`. Pass
+`index=` to override it.
 The selected codec is always a measured lane; the index is advisory until the
 planner can measure index-specific recall on the same corpus.
 

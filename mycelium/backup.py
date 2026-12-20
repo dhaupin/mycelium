@@ -16,7 +16,7 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .fsutil import sha256_file as _sha256_file
+from .fsutil import fsync_directory, sha256_file as _sha256_file
 
 FORMAT = "mycelium-backup@1"
 NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -67,6 +67,8 @@ class BackupStore:
                     digest.update(block)
                     size += len(block)
                     writer.write(block)
+                writer.flush()
+                os.fsync(writer.fileno())
             manifest = {
                 "format": FORMAT,
                 "name": name,
@@ -81,7 +83,9 @@ class BackupStore:
                 "message": message,
             }
             _write_json(temporary / "backup.json", manifest)
+            fsync_directory(temporary)
             os.replace(temporary, directory)
+            fsync_directory(directory.parent)
         except Exception:
             shutil.rmtree(temporary, ignore_errors=True)
             raise
@@ -137,6 +141,7 @@ class BackupStore:
     def delete(self, name: str):
         entry = self.get(name)
         shutil.rmtree(self.root / "backups" / name)
+        fsync_directory(self.root / "backups")
         return entry
 
     def prune(self, keep: int = 10):
@@ -191,8 +196,19 @@ class BackupStore:
 def _write_json(path: Path, data: dict):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(
-        json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False),
-        encoding="utf-8",
-    )
-    os.replace(temporary, path)
+    try:
+        with temporary.open("w", encoding="utf-8") as handle:
+            handle.write(
+                json.dumps(
+                    data,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    allow_nan=False,
+                )
+            )
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+        fsync_directory(path.parent)
+    finally:
+        temporary.unlink(missing_ok=True)

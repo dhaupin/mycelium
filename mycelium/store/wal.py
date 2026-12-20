@@ -255,8 +255,19 @@ def encode_record(record: dict, version: int = 2) -> bytes:
     return _frame(bytes(body), version)
 
 
-def decode_record(body: bytes) -> dict:
+def decode_record(body: bytes, *, raw_codes: bool = False) -> dict:
+    """Decode one frame body.
+
+    ``raw_codes=True`` is the internal replay path: code fields stay as raw
+    bytes instead of base64 strings. The default shape and bytes are unchanged
+    for public callers and legacy JSON writers.
+    """
     reader = _Reader(body)
+
+    def decode_code() -> bytes | str:
+        raw = reader.code()
+        return raw if raw_codes else base64.b64encode(raw).decode("ascii")
+
     operation = reader.u8()
     if operation == OP_DELETE:
         return {"op": "delete", "key": reader.key()}
@@ -288,7 +299,7 @@ def decode_record(body: bytes) -> dict:
                         {
                             "op": "put_code",
                             "key": item_key,
-                            "code": base64.b64encode(reader.code()).decode("ascii"),
+                            "code": decode_code(),
                             "payload": item_payload,
                         }
                     )
@@ -312,7 +323,7 @@ def decode_record(body: bytes) -> dict:
                 items.append(
                     {
                         "key": item_key,
-                        "code": base64.b64encode(reader.code()).decode("ascii"),
+                        "code": decode_code(),
                         "payload": item_payload,
                     }
                 )
@@ -331,7 +342,7 @@ def decode_record(body: bytes) -> dict:
         return {
             "op": "put_code",
             "key": key,
-            "code": base64.b64encode(reader.code()).decode("ascii"),
+            "code": decode_code(),
             "payload": payload,
         }
     raise ValueError(f"unknown WAL operation: {operation}")
@@ -497,7 +508,11 @@ def _legacy_tail(handle) -> list[dict]:
 
 
 def read_records(
-    path, repair: bool = False, report: dict | None = None
+    path,
+    repair: bool = False,
+    report: dict | None = None,
+    *,
+    raw_codes: bool = False,
 ) -> Iterator[dict]:
     """Yield complete records, stopping at a truncated or corrupt tail.
 
@@ -578,7 +593,7 @@ def read_records(
                     repair_tail("checksum")
                     return
                 try:
-                    record = decode_record(body)
+                    record = decode_record(body, raw_codes=raw_codes)
                 except (ValueError, struct.error, json.JSONDecodeError):
                     repair_tail()
                     return
@@ -608,7 +623,7 @@ def read_records(
                 repair_tail("checksum")
                 return
             try:
-                record = decode_record(body)
+                record = decode_record(body, raw_codes=raw_codes)
             except (ValueError, struct.error, json.JSONDecodeError):
                 repair_tail()
                 return

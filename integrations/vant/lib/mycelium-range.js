@@ -6,6 +6,9 @@
  * The source fails closed when a server ignores Range or the object changes.
  */
 
+const crypto = require('crypto');
+const path = require('path');
+
 const {
     MAGIC4,
     crc32,
@@ -17,6 +20,155 @@ const {
 } = require('./mycelium-snapshot');
 
 const TEXT_DECODER = new TextDecoder();
+
+function pythonFloatString(value) {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+        throw new Error('spec contains a non-finite number');
+    }
+    if (Object.is(value, -0)) return '-0.0';
+    if (Number.isInteger(value) && Math.abs(value) < 1e16) {
+        return `${value}.0`;
+    }
+    const abs = Math.abs(value);
+    if (abs !== 0 && (abs < 1e-4 || abs >= 1e16)) {
+        let [mantissa, exponent] = value.toExponential().split('e');
+        const sign = exponent.startsWith('-') ? '-' : '+';
+        const digits = exponent.replace(/^[+-]/, '').padStart(2, '0');
+        return `${mantissa}e${sign}${digits}`;
+    }
+    return String(value);
+}
+
+function pythonCompactJson(value, floatMode = false) {
+    if (value === null) return 'null';
+    if (value === true) return 'true';
+    if (value === false) return 'false';
+    if (typeof value === 'number') {
+        if (floatMode) return pythonFloatString(value);
+        return Number.isInteger(value) ? String(value) : pythonFloatString(value);
+    }
+    if (typeof value === 'string') return JSON.stringify(value);
+    if (Array.isArray(value)) {
+        return `[${value.map((item) => pythonCompactJson(item, floatMode)).join(',')}]`;
+    }
+    if (typeof value === 'object') {
+        const fields = Object.keys(value)
+            .sort()
+            .map((key) => {
+                const childFloat = floatMode || key === 'centroids';
+                return `${JSON.stringify(key)}:${pythonCompactJson(value[key], childFloat)}`;
+            });
+        return `{${fields.join(',')}}`;
+    }
+    throw new Error(`unsupported spec value: ${typeof value}`);
+}
+
+function vectorSpecHash(spec) {
+    return crypto
+        .createHash('sha256')
+        .update(pythonCompactJson(spec), 'utf8')
+        .digest('hex');
+}
+
+function validateVectorSpec(spec, dim, shards) {
+    if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+        throw new Error('corrupt vector shard spec');
+    }
+    if (spec.schema !== 'mycelium-vector-shard@1') {
+        throw new Error('unsupported vector shard spec');
+    }
+    if (spec.spec !== undefined && Number(spec.spec) !== 1) {
+        throw new Error('unsupported vector shard spec version');
+    }
+    if (!Number.isInteger(Number(spec.dim)) || Number(spec.dim) !== dim) {
+        throw new Error('vector shard dimension does not match the spec');
+    }
+    if (!Number.isInteger(Number(spec.shards)) || Number(spec.shards) !== shards) {
+        throw new Error('vector shard count does not match the spec');
+    }
+    if (spec.metric !== undefined && !['l2', 'cosine'].includes(spec.metric)) {
+        throw new Error('unsupported vector shard metric');
+    }
+    if (!Array.isArray(spec.centroids) || spec.centroids.length !== shards) {
+        throw new Error('vector shard centroids do not match the spec');
+    }
+    for (const row of spec.centroids) {
+        if (!Array.isArray(row) || row.length !== dim) {
+            throw new Error('vector shard centroid dimension does not match the spec');
+        }
+        for (const value of row) {
+            if (typeof value !== 'number' || !Number.isFinite(value)) {
+                throw new Error('vector shard centroid has a non-finite value');
+            }
+        }
+    }
+    return spec;
+}
+
+function assertVectorLaneAgreement(manifest, entry, snapshot) {
+    const id = entry.file;
+    const shardManifest = snapshot.manifest || {};
+    const manifestLane = manifest.lane;
+    const shardLane = shardManifest.lane;
+    for (const field of ['lane_id', 'spec_hash']) {
+        if (manifestLane && manifestLane[field] !== undefined && shardLane) {
+            if (shardLane[field] !== undefined && shardLane[field] !== manifestLane[field]) {
+                throw new Error(`vector shard lane mismatch: ${id} ${field}`);
+            }
+        }
+        if (entry[field] !== undefined && shardLane && shardLane[field] !== undefined) {
+            if (entry[field] !== shardLane[field]) {
+                throw new Error(`vector shard lane mismatch: ${id} ${field}`);
+            }
+        }
+    }
+    if ('space' in manifest) {
+        const expected = manifest.space ?? null;
+        const actual = shardManifest.space ?? null;
+        if (actual !== expected) {
+            throw new Error(`vector shard space mismatch: ${id}`);
+        }
+    }
+    if (entry.space !== undefined && (shardManifest.space ?? null) !== entry.space) {
+        throw new Error(`vector shard space mismatch: ${id}`);
+    }
+    if (entry.codec !== undefined && shardManifest.codec !== undefined) {
+        if (normalizeCodecId(entry.codec) !== normalizeCodecId(shardManifest.codec)) {
+            throw new Error(`vector shard codec mismatch: ${id}`);
+        }
+    }
+    if (
+        entry.code_nbytes !== undefined &&
+        shardManifest.code_nbytes !== undefined &&
+        Number(entry.code_nbytes) !== Number(shardManifest.code_nbytes)
+    ) {
+        throw new Error(`vector shard code width mismatch: ${id}`);
+    }
+    if (manifest.lane_visibility !== undefined && shardManifest.lane_visibility !== undefined) {
+        const expected = manifest.lane_visibility ?? 'public';
+        const actual = shardManifest.lane_visibility ?? 'public';
+        if (expected !== actual) {
+            throw new Error(`vector shard visibility mismatch: ${id}`);
+        }
+    }
+}
+
+function safeVectorShardFile(name) {
+    if (typeof name !== 'string' || name.length === 0) {
+        throw new Error('corrupt vector shard entry');
+    }
+    if (
+        name === '.' ||
+        name === '..' ||
+        name.includes('/') ||
+        name.includes('\\') ||
+        name.includes('\0') ||
+        path.isAbsolute(name)
+    ) {
+        throw new Error(`unsafe vector shard file: ${name}`);
+    }
+    return name;
+}
 
 const HEADER_SIZE = 64;
 const ENTRY_SIZE = 32;
@@ -527,50 +679,100 @@ class VectorShardedRemote {
         if (manifest.format !== 'mycs4') {
             throw new Error('vector shard portable export must be MYCS4');
         }
-        const spec = manifest.spec;
-        if (!spec || spec.schema !== 'mycelium-vector-shard@1') {
-            throw new Error('unsupported vector shard spec');
-        }
         const dim = Number(manifest.dim);
         const shards = Number(manifest.shard_count);
-        if (Number(spec.dim) !== dim || Number(spec.shards) !== shards) {
-            throw new Error('vector shard dimension or count does not match the spec');
+        if (!Number.isInteger(dim) || dim <= 0) {
+            throw new Error('vector shard dimension must be a positive integer');
         }
+        if (!Number.isInteger(shards) || shards <= 0) {
+            throw new Error('vector shard count must be a positive integer');
+        }
+        const spec = validateVectorSpec(manifest.spec, dim, shards);
         if (!Array.isArray(manifest.shards) || manifest.shards.length !== shards) {
             throw new Error('vector shard manifest has the wrong shard count');
         }
-        if (typeof manifest.spec_hash !== 'string' || manifest.spec_hash.length !== 64) {
+        if (typeof manifest.spec_hash !== 'string' || !/^[0-9a-f]{64}$/.test(manifest.spec_hash)) {
             throw new Error('vector shard spec hash is missing');
+        }
+        if (vectorSpecHash(spec) !== manifest.spec_hash) {
+            throw new Error('vector shard spec hash mismatch');
         }
         const seen = new Set();
         const snapshots = [];
+        let sharedLane = null;
+        let seenLane = false;
+        let sharedSpace;
+        let seenSpace = false;
         for (let number = 0; number < manifest.shards.length; number += 1) {
             const entry = manifest.shards[number];
-            if (!entry || typeof entry.file !== 'string') {
+            if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
                 throw new Error('corrupt vector shard entry');
             }
             if (Number(entry.id) !== number) {
                 throw new Error('vector shard ids must be contiguous');
             }
-            if (
-                entry.file === '' ||
-                entry.file === '.' ||
-                entry.file === '..' ||
-                entry.file.includes('/') ||
-                entry.file.includes('\\')
-            ) {
-                throw new Error(`unsafe vector shard file: ${entry.file}`);
-            }
+            safeVectorShardFile(entry.file);
             if (seen.has(entry.file)) {
                 throw new Error(`duplicate vector shard file: ${entry.file}`);
             }
             seen.add(entry.file);
-            const snapshot = await RemoteMycs4.open(`${base}/${entry.file}`, options);
+            if (
+                entry.sha256 !== undefined &&
+                (typeof entry.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(entry.sha256))
+            ) {
+                throw new Error(`vector shard has an invalid sha256: ${entry.file}`);
+            }
+            if (
+                entry.bytes !== undefined &&
+                (!Number.isInteger(entry.bytes) || entry.bytes < 0)
+            ) {
+                throw new Error(`vector shard has an invalid byte count: ${entry.file}`);
+            }
+            const url = `${base}/${entry.file}`;
+            const snapshot = await RemoteMycs4.open(url, options);
             if (snapshot.dim !== dim) {
                 throw new Error(`vector shard dimension mismatch: ${entry.file}`);
             }
             if (entry.count !== undefined && Number(entry.count) !== snapshot.count) {
                 throw new Error(`vector shard count mismatch: ${entry.file}`);
+            }
+            if (entry.bytes !== undefined && entry.bytes !== snapshot.header.fileLength) {
+                throw new Error(`vector shard byte count mismatch: ${entry.file}`);
+            }
+            assertVectorLaneAgreement(manifest, entry, snapshot);
+            const lane = snapshot.manifest.lane || null;
+            const laneKey = lane ? JSON.stringify(lane) : null;
+            if (!seenLane) {
+                sharedLane = laneKey;
+                seenLane = true;
+            } else if (laneKey !== sharedLane) {
+                throw new Error(`vector shard lane mismatch: ${entry.file}`);
+            }
+            const space = snapshot.manifest.space ?? null;
+            if (!seenSpace) {
+                sharedSpace = space;
+                seenSpace = true;
+            } else if (space !== sharedSpace) {
+                throw new Error(`vector shard space mismatch: ${entry.file}`);
+            }
+            if (entry.sha256 !== undefined && options.verifyChecksums === true) {
+                const response = await fetchImpl(url, {
+                    method: 'GET',
+                    headers: requestHeaders(options)
+                });
+                if (!response.ok) {
+                    throw new Error(
+                        `vector shard download failed with status ${response.status}: ${entry.file}`
+                    );
+                }
+                const bytes = Buffer.from(await response.arrayBuffer());
+                if (bytes.length !== snapshot.header.fileLength) {
+                    throw new Error(`vector shard byte count mismatch: ${entry.file}`);
+                }
+                const digest = crypto.createHash('sha256').update(bytes).digest('hex');
+                if (digest !== entry.sha256) {
+                    throw new Error(`vector shard checksum mismatch: ${entry.file}`);
+                }
             }
             snapshots.push(snapshot);
         }
@@ -644,5 +846,6 @@ module.exports = {
     VectorShardedRemote,
     routeVectorShards,
     parseHeader,
-    parseDirectory
+    parseDirectory,
+    vectorSpecHash
 };

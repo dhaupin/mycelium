@@ -69,7 +69,7 @@ restore  BACKUP PATH [--force]
 verify   PATH
 lane-add ROOT --spec JSON [--metadata JSON] [--overwrite]
 lane-recommend --dim N [--report PATH] [--max-bytes N] [--min-recall F]
-               [--max-mse F] [--kernel d4|e8]
+               [--max-mse F] [--kernel d4|e8|e8-hp|e8-e8]
                [--prefer bytes|recall|mse|balanced|latency] [--index INDEX]
 vector-shard-train --input FILE --shards N [--dim N] [--metric l2|cosine]
                    [--seed N] [--iterations N] [--output FILE]

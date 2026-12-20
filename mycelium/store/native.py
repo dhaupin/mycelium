@@ -119,6 +119,10 @@ def for_codec(codec):
         cls = getattr(core, "NativeD4", None)
     elif name == "packed-residual-e8":
         cls = getattr(core, "NativeE8", None)
+    elif name == "packed-residual-e8-hp":
+        cls = getattr(core, "NativeE8HP", None)
+    elif name == "packed-residual-e8-e8":
+        cls = getattr(core, "NativeE8E8", None)
     elif name == "packed-e8":
         cls = getattr(core, "NativeE8Base", None)
     else:

@@ -1,0 +1,325 @@
+{
+  "schema": "mycelium-high-recall-indexes@1",
+  "task_key": "T274-CORE-VZSYC",
+  "report": "labs/reports/T274_CORE_VZSYC_HIGH_RECALL_INDEXES.md",
+  "environment": {
+    "python": "3.12.3",
+    "native_mode": "on",
+    "native_i8_subset": true,
+    "native_i8_quantize": true
+  },
+  "corpus": {
+    "count": 5000,
+    "dim": 64,
+    "queries": 40,
+    "k": 10,
+    "clusters": 16,
+    "seed": 11
+  },
+  "results": [
+    {
+      "codec": "packed-residual-e8-hp",
+      "index": "e8pq",
+      "options": {
+        "candidates": 250
+      },
+      "lane_id": "e8-hp.v1.d64.b8.q6.r10",
+      "spec_hash": "f4aae438088d6d769534014198323a403a013c17d4c119bdef2e1d7b3b7a3b41",
+      "code_nbytes": 133,
+      "write": {
+        "put_many_ms": 157.448,
+        "flush_ms": 134.11,
+        "warm_index_ms": 265.319,
+        "snapshot_bytes_after_flush": 694777,
+        "snapshot_bytes_after_warm": 892246
+      },
+      "search": {
+        "single_ms": 0.509,
+        "batch_ms": 18.626,
+        "codes_batch_ms": 43.423,
+        "vector_recall_at_10": 1.0,
+        "codes_recall_at_10": 1.0,
+        "index_scanned": 5000,
+        "scanned_fraction": 1.0,
+        "q8_active": false
+      },
+      "compaction": {
+        "compacted": true,
+        "wal_bytes": 188,
+        "compact_ms": 61.562,
+        "snapshot_bytes": 694799,
+        "index_persisted": false,
+        "first_search_after_ms": 160.673,
+        "post_compact_batch_ms": 31.808,
+        "post_compact_recall_at_10": 1.0
+      },
+      "reopen": {
+        "open_ms": 154.634,
+        "snapshot_bytes": 892270,
+        "index_ready_before_search": true,
+        "index_type": "E8PQIndex",
+        "q8_loaded": false,
+        "batch_ms": 23.84,
+        "codes_batch_ms": 83.909,
+        "vector_recall_at_10": 1.0,
+        "codes_recall_at_10": 1.0,
+        "key_list_mismatches_vs_preclose": 0,
+        "max_distance_delta_vs_preclose": 0.00156039
+      },
+      "shards": {
+        "write_ms": 91.701,
+        "flush_ms": 133.307,
+        "first_batch_ms": 214.414,
+        "batch_ms": 47.125,
+        "vector_recall_at_10": 1.0,
+        "reopen_open_ms": 135.868,
+        "reopen_batch_ms": 50.432,
+        "reopen_recall_at_10": 1.0,
+        "export_portable_ms": 211.76
+      },
+      "portable_shards": {
+        "open_ms": 51.808,
+        "restored_index": "e8pq",
+        "manifest_lane_id": "e8-hp.v1.d64.b8.q6.r10",
+        "manifest_storage_index": "e8pq",
+        "first_search_ms": 181.31,
+        "batch_ms": 52.515,
+        "vector_recall_at_10": 1.0,
+        "index_types": [
+          "E8PQIndex",
+          "E8PQIndex",
+          "E8PQIndex"
+        ]
+      }
+    },
+    {
+      "codec": "packed-residual-e8-hp",
+      "index": "e8ivf",
+      "options": {
+        "nlist": 16,
+        "nprobe": 6,
+        "candidates": 400
+      },
+      "lane_id": "e8-hp.v1.d64.b8.q6.r10",
+      "spec_hash": "f4aae438088d6d769534014198323a403a013c17d4c119bdef2e1d7b3b7a3b41",
+      "code_nbytes": 133,
+      "write": {
+        "put_many_ms": 42.939,
+        "flush_ms": 140.239,
+        "warm_index_ms": 236.68,
+        "snapshot_bytes_after_flush": 694817,
+        "snapshot_bytes_after_warm": 1058104
+      },
+      "search": {
+        "single_ms": 1.414,
+        "batch_ms": 21.144,
+        "codes_batch_ms": 63.108,
+        "vector_recall_at_10": 1.0,
+        "codes_recall_at_10": 1.0,
+        "index_scanned": 1942,
+        "scanned_fraction": 0.3884,
+        "q8_active": true
+      },
+      "compaction": {
+        "compacted": true,
+        "wal_bytes": 188,
+        "compact_ms": 62.212,
+        "snapshot_bytes": 694836,
+        "index_persisted": false,
+        "first_search_after_ms": 116.058,
+        "post_compact_batch_ms": 17.072,
+        "post_compact_recall_at_10": 1.0
+      },
+      "reopen": {
+        "open_ms": 26.167,
+        "snapshot_bytes": 1054341,
+        "index_ready_before_search": true,
+        "index_type": "E8IVFPQIndex",
+        "q8_loaded": true,
+        "batch_ms": 14.767,
+        "codes_batch_ms": 59.014,
+        "vector_recall_at_10": 1.0,
+        "codes_recall_at_10": 1.0,
+        "key_list_mismatches_vs_preclose": 0,
+        "max_distance_delta_vs_preclose": 0.00156039
+      },
+      "shards": {
+        "write_ms": 195.625,
+        "flush_ms": 429.426,
+        "first_batch_ms": 227.827,
+        "batch_ms": 49.039,
+        "vector_recall_at_10": 1.0,
+        "reopen_open_ms": 34.453,
+        "reopen_batch_ms": 51.115,
+        "reopen_recall_at_10": 1.0,
+        "export_portable_ms": 67.123
+      },
+      "portable_shards": {
+        "open_ms": 61.263,
+        "restored_index": "e8ivf",
+        "manifest_lane_id": "e8-hp.v1.d64.b8.q6.r10",
+        "manifest_storage_index": "e8ivf",
+        "first_search_ms": 122.449,
+        "batch_ms": 56.092,
+        "vector_recall_at_10": 1.0,
+        "index_types": [
+          "E8IVFPQIndex",
+          "E8IVFPQIndex",
+          "E8IVFPQIndex"
+        ]
+      }
+    },
+    {
+      "codec": "packed-residual-e8-e8",
+      "index": "e8pq",
+      "options": {
+        "candidates": 250
+      },
+      "lane_id": "e8-e8.v1.d64.b8.q6.r10",
+      "spec_hash": "0c3274770584f6bbca506f2c6b072d08d23387fd7ae85787e585f2bf3ba93a5f",
+      "code_nbytes": 134,
+      "write": {
+        "put_many_ms": 42.983,
+        "flush_ms": 116.23,
+        "warm_index_ms": 207.943,
+        "snapshot_bytes_after_flush": 699816,
+        "snapshot_bytes_after_warm": 897284
+      },
+      "search": {
+        "single_ms": 0.439,
+        "batch_ms": 18.275,
+        "codes_batch_ms": 67.363,
+        "vector_recall_at_10": 1.0,
+        "codes_recall_at_10": 0.9975,
+        "index_scanned": 5000,
+        "scanned_fraction": 1.0,
+        "q8_active": false
+      },
+      "compaction": {
+        "compacted": true,
+        "wal_bytes": 189,
+        "compact_ms": 67.503,
+        "snapshot_bytes": 699833,
+        "index_persisted": false,
+        "first_search_after_ms": 113.52,
+        "post_compact_batch_ms": 21.14,
+        "post_compact_recall_at_10": 1.0
+      },
+      "reopen": {
+        "open_ms": 192.439,
+        "snapshot_bytes": 897307,
+        "index_ready_before_search": true,
+        "index_type": "E8PQIndex",
+        "q8_loaded": false,
+        "batch_ms": 20.693,
+        "codes_batch_ms": 58.017,
+        "vector_recall_at_10": 0.9975,
+        "codes_recall_at_10": 0.9975,
+        "key_list_mismatches_vs_preclose": 3,
+        "max_distance_delta_vs_preclose": 0.00202612
+      },
+      "shards": {
+        "write_ms": 61.845,
+        "flush_ms": 145.072,
+        "first_batch_ms": 109.629,
+        "batch_ms": 35.286,
+        "vector_recall_at_10": 1.0,
+        "reopen_open_ms": 143.927,
+        "reopen_batch_ms": 34.513,
+        "reopen_recall_at_10": 1.0,
+        "export_portable_ms": 162.421
+      },
+      "portable_shards": {
+        "open_ms": 44.016,
+        "restored_index": "e8pq",
+        "manifest_lane_id": "e8-e8.v1.d64.b8.q6.r10",
+        "manifest_storage_index": "e8pq",
+        "first_search_ms": 149.211,
+        "batch_ms": 36.495,
+        "vector_recall_at_10": 1.0,
+        "index_types": [
+          "E8PQIndex",
+          "E8PQIndex",
+          "E8PQIndex"
+        ]
+      }
+    },
+    {
+      "codec": "packed-residual-e8-e8",
+      "index": "e8ivf",
+      "options": {
+        "nlist": 16,
+        "nprobe": 6,
+        "candidates": 400
+      },
+      "lane_id": "e8-e8.v1.d64.b8.q6.r10",
+      "spec_hash": "0c3274770584f6bbca506f2c6b072d08d23387fd7ae85787e585f2bf3ba93a5f",
+      "code_nbytes": 134,
+      "write": {
+        "put_many_ms": 42.622,
+        "flush_ms": 121.537,
+        "warm_index_ms": 206.523,
+        "snapshot_bytes_after_flush": 699852,
+        "snapshot_bytes_after_warm": 1063141
+      },
+      "search": {
+        "single_ms": 0.39,
+        "batch_ms": 16.525,
+        "codes_batch_ms": 49.371,
+        "vector_recall_at_10": 1.0,
+        "codes_recall_at_10": 0.9975,
+        "index_scanned": 1942,
+        "scanned_fraction": 0.3884,
+        "q8_active": true
+      },
+      "compaction": {
+        "compacted": true,
+        "wal_bytes": 189,
+        "compact_ms": 57.996,
+        "snapshot_bytes": 699872,
+        "index_persisted": false,
+        "first_search_after_ms": 119.229,
+        "post_compact_batch_ms": 16.062,
+        "post_compact_recall_at_10": 1.0
+      },
+      "reopen": {
+        "open_ms": 19.953,
+        "snapshot_bytes": 1059373,
+        "index_ready_before_search": true,
+        "index_type": "E8IVFPQIndex",
+        "q8_loaded": true,
+        "batch_ms": 14.999,
+        "codes_batch_ms": 80.905,
+        "vector_recall_at_10": 0.9975,
+        "codes_recall_at_10": 0.9975,
+        "key_list_mismatches_vs_preclose": 3,
+        "max_distance_delta_vs_preclose": 0.00202612
+      },
+      "shards": {
+        "write_ms": 239.817,
+        "flush_ms": 142.896,
+        "first_batch_ms": 120.755,
+        "batch_ms": 49.733,
+        "vector_recall_at_10": 1.0,
+        "reopen_open_ms": 38.521,
+        "reopen_batch_ms": 48.081,
+        "reopen_recall_at_10": 1.0,
+        "export_portable_ms": 53.461
+      },
+      "portable_shards": {
+        "open_ms": 35.442,
+        "restored_index": "e8ivf",
+        "manifest_lane_id": "e8-e8.v1.d64.b8.q6.r10",
+        "manifest_storage_index": "e8ivf",
+        "first_search_ms": 133.475,
+        "batch_ms": 49.92,
+        "vector_recall_at_10": 1.0,
+        "index_types": [
+          "E8IVFPQIndex",
+          "E8IVFPQIndex",
+          "E8IVFPQIndex"
+        ]
+      }
+    }
+  ]
+}

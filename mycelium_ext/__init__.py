@@ -2,76 +2,60 @@
 
 The core ``mycelium`` package never imports this package. Applications that
 need SQL, wire protocols, the JSON HTTP API, or typed sidecar calls import from
-``mycelium_ext`` explicitly.
+``mycelium_ext`` explicitly. Each surface loads on first attribute access so a
+custom adapter or connector family does not pay for the SQL engine up front.
 """
 
 from __future__ import annotations
 
-from .adapters import (
-    ADAPTERS,
-    Adapter,
-    adapter_manifest,
-    get_adapter,
-    get_sql_adapter,
-    register_adapter,
-    validate_adapter,
-)
-from .connectors import (
-    CONNECTORS,
-    Binding,
-    Connector,
-    ConnectorSpec,
-    Principal,
-    Session,
-    connector_matrix,
-    get_connector,
-    register_connector,
-    validate_connector,
-    validate_connector_spec,
-)
-from .connectors.http_api import HttpApiConnector
-from .connectors.http_api_server import HttpApiServer
-from .connectors.http_replicas import HttpReplicaCluster, ReplicaError
-from .srv import (
-    SRV_CONTRACT_VERSION,
-    EfiFunction,
-    EfiRegistry,
-    SrvError,
-    SrvFunction,
-    SrvRegistry,
-    builtin_registry,
-    validate_srv_function,
-)
+import importlib
 
-__all__ = [
-    "ADAPTERS",
-    "Adapter",
-    "adapter_manifest",
-    "get_adapter",
-    "get_sql_adapter",
-    "register_adapter",
-    "validate_adapter",
-    "CONNECTORS",
-    "Binding",
-    "Connector",
-    "ConnectorSpec",
-    "Principal",
-    "Session",
-    "connector_matrix",
-    "get_connector",
-    "register_connector",
-    "validate_connector",
-    "validate_connector_spec",
-    "HttpApiConnector",
-    "HttpApiServer",
-    "HttpReplicaCluster",
-    "ReplicaError",
-    "SRV_CONTRACT_VERSION",
-    "EfiFunction",
-    "EfiRegistry",
-    "SrvError",
-    "SrvFunction",
-    "SrvRegistry",
-    "builtin_registry",
-    "validate_srv_function",
-]
+_LAZY = {
+    "ADAPTERS": ".adapters",
+    "Adapter": ".adapters",
+    "adapter_manifest": ".adapters",
+    "get_adapter": ".adapters",
+    "get_sql_adapter": ".adapters",
+    "register_adapter": ".adapters",
+    "validate_adapter": ".adapters",
+    "CONNECTORS": ".connectors",
+    "Binding": ".connectors",
+    "Connector": ".connectors",
+    "ConnectorSpec": ".connectors",
+    "Principal": ".connectors",
+    "Session": ".connectors",
+    "connector_matrix": ".connectors",
+    "get_connector": ".connectors",
+    "register_connector": ".connectors",
+    "validate_connector": ".connectors",
+    "validate_connector_spec": ".connectors",
+    "HttpApiConnector": ".connectors.http_api",
+    "HttpApiServer": ".connectors.http_api",
+    "HttpReplicaCluster": ".connectors.http_replicas",
+    "ReplicaError": ".connectors.http_replicas",
+    "SRV_CONTRACT_VERSION": ".srv",
+    "EfiFunction": ".srv",
+    "EfiRegistry": ".srv",
+    "SrvError": ".srv",
+    "SrvFunction": ".srv",
+    "SrvRegistry": ".srv",
+    "builtin_registry": ".srv",
+    "validate_srv_function": ".srv",
+}
+
+
+def __getattr__(name: str):
+    module_name = _LAZY.get(name)
+    if module_name is None:
+        raise AttributeError(name)
+    module = importlib.import_module(module_name, __name__)
+    value = getattr(module, name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(__all__))
+
+
+__all__ = list(_LAZY)

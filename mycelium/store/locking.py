@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 from pathlib import Path
 
@@ -83,6 +84,7 @@ class FileLock:
         self._handle = None
         self._overlapped = None
         self.shared = False
+        self.lockless = False
 
     @property
     def held(self) -> bool:
@@ -96,12 +98,29 @@ class FileLock:
             try:
                 return open(self.path, "rb")
             except FileNotFoundError:
-                return open(self.path, "a+b")
+                try:
+                    return open(self.path, "a+b")
+                except OSError as exc:
+                    # A read-only medium may have no lock sidecar. Shared
+                    # readers can still read it safely; writers could not have
+                    # created a sidecar there either.
+                    if exc.errno in (errno.EACCES, errno.EROFS, errno.EPERM):
+                        return None
+                    raise
         return open(self.path, "a+")
 
     def acquire(self, shared: bool = False) -> "FileLock":
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            if not shared or not self.path.parent.is_dir():
+                raise
         handle = self._open_handle(shared)
+        if handle is None:
+            self.shared = True
+            self.lockless = True
+            self._handle = None
+            return self
         try:
             if fcntl is not None:
                 mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX

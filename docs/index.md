@@ -7,9 +7,10 @@ description: "The local vector database, byte formats, codec lanes, and operatio
 
 # Mycelium docs
 
-Mycelium is a research preview. It stores vectors as compact, decodable E8
-and D4 codes. Python writes, Node reads and writes, and one checksummed portable
-`MYCS3` snapshot moves between them without a service in the middle.
+Mycelium is a fast, safe, local-first vector database. It stores vectors as
+compact, decodable E8 and D4 codes. Python writes, Node reads and writes, and
+one checksummed portable `MYCS3` snapshot moves between them without a service
+in the middle.
 
 ## Quickstart
 
@@ -43,6 +44,10 @@ The exported `MYCS3` file is checksummed and readable from Node. See
 
 ## Start here
 
+- [API reference](/mycelium/api) for the public Python and Node collection,
+  search, filter, and lifecycle surfaces.
+- [Upgrading](/mycelium/upgrading) for format compatibility and behavior
+  changes in newer releases.
 - [Install and quickstart](/mycelium/install) for the npm, PyPI, and crates.io
   packages, then one local write, search, and portable export.
 - [Command-line interface](/mycelium/cli) for the installed `mycelium` and
@@ -61,7 +66,8 @@ The exported `MYCS3` file is checksummed and readable from Node. See
 ## Search and lanes
 
 - [Lanes](/mycelium/lanes) for `LaneSpec`, codec lanes, and the fit lifecycle.
-- [Codecs](/mycelium/codecs) for the registry contract and promotion bar.
+- [Codecs](/mycelium/codecs) for the registry contract, high-recall pilots, and promotion bar.
+- [Algorithm arena](/mycelium/algorithms) for the data-only community registry, deterministic corpus harness, and high-recall shelf.
 - [Filters](/mycelium/filters) and [query budgets](/mycelium/budget) for the
   search surface.
 - [Optional graph lane](/mycelium/graph) for the opt-in HNSW accelerator.

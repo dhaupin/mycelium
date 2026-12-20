@@ -1,8 +1,9 @@
 """Mycelium: compact, portable vector storage on D4/E8 lattices."""
 
-__version__ = "0.3.1"
+__version__ = "0.4.0"
 
 from .backup import BackupStore
+from .collection import Collection, collection_capabilities, open_collection
 from .branches import BranchStore
 from .changefeed import ChangeFeed
 from .db import BatchResult, GetItem, MyceliumDB, ScanItem, ScanPage, ScanView
@@ -42,6 +43,9 @@ from .transactions import Transaction
 
 __all__ = [
     "MyceliumDB",
+    "Collection",
+    "collection_capabilities",
+    "open_collection",
     "BackupStore",
     "BranchStore",
     "ChangeFeed",

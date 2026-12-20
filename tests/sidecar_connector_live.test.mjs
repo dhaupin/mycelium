@@ -82,6 +82,35 @@ test('the connector drives the real sidecar through collections and maintenance'
 
     const hits = await notes.searchAsync('alpha', { topK: 2 });
     assert.equal(hits[0].id, 'a');
+    const filtered = await notes.searchAsync('alpha', {
+      topK: 2,
+      where: { metadata: { kind: 'note' } }
+    });
+    assert.deepEqual(
+      filtered.map((hit) => hit.id).sort(),
+      ['a', 'b']
+    );
+    const explained = await notes.searchAsync('alpha', {
+      topK: 1,
+      explain: true
+    });
+    assert.equal(explained.results[0].id, 'a');
+    assert.equal(typeof explained.candidates, 'number');
+    assert.equal(typeof explained.plan.candidate_count, 'number');
+    const batch = await notes.searchBatchAsync(
+      ['alpha', [0, 1, 0, 0]],
+      { topK: 2 }
+    );
+    assert.equal(batch.length, 2);
+    assert.equal(batch[0][0].id, 'a');
+    assert.equal(batch[1][0].id, 'b');
+    const batchExplained = await notes.searchBatchAsync(['alpha'], {
+      topK: 2,
+      where: { metadata: { kind: 'note' } },
+      explain: true
+    });
+    assert.equal(batchExplained.results.length, 1);
+    assert.equal(batchExplained.plans.length, 1);
     assert.equal((await notes.getAsync('b')).payload.text, 'beta');
     assert.equal((await notes.countAsync({})), 2);
     const page = await notes.scanAsync({ prefix: 'a', limit: 1 });

@@ -29,12 +29,14 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from mycelium import __version__
 from mycelium.db import MyceliumDB
+from mycelium.search_budget import BudgetedSearch, SearchBudget, SearchExplain
 from mycelium.search_calibration import SearchCalibration
+from mycelium.store.kv import Match
 
 from ..adapters.sql.catalog import Catalog
 from .sql.d1_http import D1Connector, D1Mixin, MAX_LIMIT
 from .values import jsonable as _jsonable
-from ..adapters.sql.executor import Engine, SQLError
+from ..adapters.sql.executor import Engine, SQLError, TABLE_SEPARATOR
 from ..adapters.sql.parser import (
     AlterTableStatement,
     AttachStatement,
@@ -711,10 +713,11 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
         if rest == ["records"] and method == "POST":
             return self._put_many(table)
         if rest == ["transaction"] and method == "POST":
-            return self._transaction()
+            return self._transaction(table)
         if rest == ["stats"] and method == "GET":
             with api.read_lock():
-                stats = api.db.stats()
+                stats = dict(api.db.stats())
+                stats["count"] = self._collection_count(table)
             return self._send(200, stats)
         if len(rest) == 2 and rest[0] == "records":
             if method == "GET":
@@ -724,6 +727,185 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             if method == "DELETE":
                 return self._delete(table, rest[1])
         return self._error(405, "method not allowed", "405")
+
+    def _storage_key(self, table, key) -> str:
+        """Return the storage key for one visible collection record."""
+        if not isinstance(key, str):
+            raise ValueError("key must be a string")
+        if TABLE_SEPARATOR in key:
+            raise ValueError("key contains the reserved table separator")
+        return f"{table.prefix}{key}"
+
+    def _display_key(self, table, key: str) -> str:
+        if table.prefix and key.startswith(table.prefix):
+            return key[len(table.prefix) :]
+        return key
+
+    def _table_key_visible(self, table, key: str) -> bool:
+        if table.prefix:
+            return key.startswith(table.prefix)
+        return TABLE_SEPARATOR not in key
+
+    def _scoped_collection(self, table) -> bool:
+        """True when the served database can hold more than one table scope."""
+        return bool(table.prefix) or len(self.server.api.engine.catalog.tables) > 1
+
+    def _collection_scan(
+        self,
+        table,
+        *,
+        prefix=None,
+        after=None,
+        before=None,
+        limit: int = 100,
+        include_vectors: bool = False,
+        where=None,
+    ):
+        """Scan one collection, translating display keys to storage keys."""
+        db = self.server.api.db
+        if table.prefix:
+            storage_prefix = table.prefix + (prefix or "")
+            storage_after = (
+                f"{table.prefix}{after}" if after is not None else None
+            )
+            storage_before = (
+                f"{table.prefix}{before}" if before is not None else None
+            )
+            page = db.scan(
+                prefix=storage_prefix or None,
+                where=where,
+                limit=limit,
+                after=storage_after,
+                before=storage_before,
+                include_vectors=include_vectors,
+            )
+            items = [
+                (
+                    self._display_key(table, item.key),
+                    item.key,
+                    item.payload,
+                    item.vector,
+                )
+                for item in page.items
+            ]
+            next_after = (
+                self._display_key(table, page.next_after)
+                if page.next_after is not None
+                else None
+            )
+            return items, next_after, page.has_more
+
+        # The default collection has no prefix, so rows for prefixed tables
+        # share the same key space and must be filtered out page by page.
+        cursor = after
+        collected = []
+        while True:
+            page = db.scan(
+                prefix=prefix or None,
+                where=where,
+                limit=limit,
+                after=cursor,
+                before=before,
+                include_vectors=include_vectors,
+            )
+            for item in page.items:
+                if TABLE_SEPARATOR in item.key:
+                    continue
+                collected.append(
+                    (item.key, item.key, item.payload, item.vector)
+                )
+                if len(collected) > limit:
+                    break
+            if (
+                len(collected) > limit
+                or not page.has_more
+                or page.next_after is None
+            ):
+                break
+            cursor = page.next_after
+        has_more = len(collected) > limit
+        selected = collected[:limit]
+        next_after = selected[-1][0] if has_more and selected else None
+        return selected, next_after, has_more
+
+    def _collection_count(self, table) -> int:
+        db = self.server.api.db
+        if table.prefix:
+            return db.count(prefix=table.prefix)
+        total = len(db)
+        if not total or len(self.server.api.engine.catalog.tables) == 1:
+            return total
+        items, _, _ = self._collection_scan(table, limit=max(1, total))
+        return len(items)
+
+    def _scoped_records(self, table, where=None):
+        total = len(self.server.api.db)
+        if not total:
+            return []
+        items, _, _ = self._collection_scan(
+            table,
+            where=where,
+            limit=total,
+            include_vectors=True,
+        )
+        return items
+
+    def _scoped_search(self, table, vector, k, where, budget, source):
+        if source not in (None, "vectors", "codes"):
+            raise ValueError("source must be 'vectors', 'codes', or None")
+        budget_obj = (
+            SearchBudget.from_dict(budget) if budget is not None else SearchBudget()
+        )
+        started = time.perf_counter()
+        records = self._scoped_records(table, where=where)
+        storage_keys = [record[1] for record in records]
+        raw = (
+            self.server.api.db.store.nearest(vector, k=k, keys=storage_keys)
+            if storage_keys
+            else []
+        )
+        matches = tuple(
+            Match(
+                self._display_key(table, match.key),
+                float(match.distance),
+                match.payload,
+            )
+            for match in raw
+        )
+        latency_ms = (time.perf_counter() - started) * 1000.0
+        candidates = len(records)
+        budget_met = (
+            (
+                budget_obj.latency_budget_ms is None
+                or latency_ms <= budget_obj.latency_budget_ms
+            )
+            and (budget_obj.bytes_budget is None or budget_obj.bytes_budget >= 0)
+            and (
+                budget_obj.max_candidates is None
+                or candidates <= budget_obj.max_candidates
+            )
+        )
+        explain = SearchExplain(
+            lane=None,
+            index="flat",
+            source=source or "vectors",
+            candidates=candidates,
+            nprobe=None,
+            shards=1,
+            bytes_read=0,
+            bytes_estimated=False,
+            latency_ms=latency_ms,
+            recall_target=budget_obj.recall_target,
+            estimated_recall=(
+                1.0 if budget_obj.recall_target is not None else None
+            ),
+            recall_target_met=(
+                True if budget_obj.recall_target is not None else None
+            ),
+            budget_met=budget_met,
+            fallback="collection_scan",
+        )
+        return BudgetedSearch(matches, explain)
 
     def _search(self, table):
         body = self._body()
@@ -741,14 +923,19 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             raise ValueError("budget must be an object")
         source = body.get("source")
         with self.server.api.read_lock():
-            result = self.server.api.db.search_with_budget(
-                vector,
-                k=k,
-                where=where,
-                budget=budget,
-                source=source,
-                calibration=self.server.api.calibration,
-            )
+            if self._scoped_collection(table):
+                result = self._scoped_search(
+                    table, vector, k, where, budget, source
+                )
+            else:
+                result = self.server.api.db.search_with_budget(
+                    vector,
+                    k=k,
+                    where=where,
+                    budget=budget,
+                    source=source,
+                    calibration=self.server.api.calibration,
+                )
         self._send(
             200,
             {
@@ -780,9 +967,32 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
         if where is not None and not isinstance(where, dict):
             raise ValueError("where must be an object")
         with self.server.api.read_lock():
-            results = self.server.api.db.search_batch(
-                vectors, k=k, where=where
-            )
+            if self._scoped_collection(table):
+                records = self._scoped_records(table, where=where)
+                keys = [record[1] for record in records]
+                raw = (
+                    self.server.api.db.store.nearest_batch_keys(
+                        vectors, k=k, keys=keys
+                    )
+                    if keys
+                    else [[] for _ in vectors]
+                )
+                results = [
+                    [
+                        Match(
+                            self._display_key(table, match.key),
+                            float(match.distance),
+                            match.payload,
+                        )
+                        for match in matches
+                    ]
+                    for matches in raw
+                ]
+            else:
+                results = self.server.api.db.search_batch(
+                    vectors, k=k, where=where
+                )
+
         self._send(
             200,
             {
@@ -809,7 +1019,8 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
         prefix = _str_param(query, "prefix")
         include_vectors = _bool_param(query, "vectors", False)
         with self.server.api.read_lock():
-            page = self.server.api.db.scan(
+            items, next_after, has_more = self._collection_scan(
+                table,
                 prefix=prefix,
                 limit=limit,
                 after=after,
@@ -821,25 +1032,26 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             {
                 "records": [
                     {
-                        "key": item.key,
-                        "payload": item.payload,
+                        "key": display_key,
+                        "payload": payload,
                         **(
-                            {"vector": item.vector}
-                            if include_vectors and item.vector is not None
+                            {"vector": vector}
+                            if include_vectors and vector is not None
                             else {}
                         ),
                     }
-                    for item in page.items
+                    for display_key, _, payload, vector in items
                 ],
-                "next_after": page.next_after,
-                "has_more": page.has_more,
+                "next_after": next_after,
+                "has_more": has_more,
             },
         )
 
     def _record(self, table, key):
+        storage_key = self._storage_key(table, key)
         try:
             with self.server.api.read_lock():
-                vector, payload = self.server.api.db.get(key)
+                vector, payload = self.server.api.db.get(storage_key)
         except KeyError:
             return self._error(404, f"record not found: {key}", "02000")
         self._send(
@@ -854,8 +1066,9 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
         if not isinstance(vector, list):
             raise ValueError("vector must be an array")
         payload = body.get("payload")
+        storage_key = self._storage_key(table, key)
         with self.server.api.write_lock():
-            self.server.api.db.put(key, vector, payload)
+            self.server.api.db.put(storage_key, vector, payload)
         self._send(200, {"key": key, "written": True})
 
     def _put_many(self, table):
@@ -867,6 +1080,7 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
         if len(records) > MAX_LIMIT:
             raise ValueError(f"at most {MAX_LIMIT} records are allowed")
         keys = []
+        storage_keys = []
         vectors = []
         payloads = []
         for record in records:
@@ -875,10 +1089,11 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             if not isinstance(record.get("vector"), list):
                 raise ValueError("each record needs a vector array")
             keys.append(record["key"])
+            storage_keys.append(self._storage_key(table, record["key"]))
             vectors.append(record["vector"])
             payloads.append(record.get("payload"))
         with self.server.api.write_lock():
-            self.server.api.db.put_many(keys, vectors, payloads)
+            self.server.api.db.put_many(storage_keys, vectors, payloads)
         self._send(200, {"written": len(keys)})
 
     def _metrics(self):
@@ -955,7 +1170,7 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             lines.append(f'mycelium_http_responses_total{{status="{status}"}} {count}')
         self._send_text(200, "\n".join(lines) + "\n")
 
-    def _transaction(self):
+    def _transaction(self, table):
         self._writable()
         body = self._body()
         operations = body.get("operations")
@@ -971,36 +1186,39 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             key = operation.get("key")
             if not isinstance(key, str):
                 raise ValueError(f"operation {position} needs a string key")
+            storage_key = self._storage_key(table, key)
             if name == "put":
                 if not isinstance(operation.get("vector"), list):
                     raise ValueError(f"operation {position} needs a vector array")
                 prepared.append(
                     {
                         "op": "put",
-                        "key": key,
+                        "key": storage_key,
                         "vector": operation["vector"],
                         "payload": operation.get("payload"),
                     }
                 )
             elif name == "delete":
-                prepared.append({"op": "delete", "key": key})
+                prepared.append({"op": "delete", "key": storage_key})
             else:
                 raise ValueError(f"operation {position} has unknown op: {name!r}")
         with self.server.api.write_lock():
             result = self.server.api.db.write_batch(prepared)
+            count = self._collection_count(table)
         self._send(
             200,
             {
                 "written": result.written,
                 "deleted": result.deleted,
-                "count": result.count,
+                "count": count,
             },
         )
 
     def _delete(self, table, key):
         self._writable()
+        storage_key = self._storage_key(table, key)
         with self.server.api.write_lock():
-            self.server.api.db.delete(key)
+            self.server.api.db.delete(storage_key)
         self._send(200, {"key": key, "deleted": True})
 
     def _writable(self):

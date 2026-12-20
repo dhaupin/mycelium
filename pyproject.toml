@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mycelium-db"
-version = "0.3.1"
-description = "Compact, portable vector storage on D4/E8 lattices"
+version = "0.4.0"
+description = "Fast, safe, portable vector storage on D4/E8 lattices"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -21,7 +21,7 @@ keywords = [
   "key-value store",
 ]
 classifiers = [
-  "Development Status :: 3 - Alpha",
+  "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",

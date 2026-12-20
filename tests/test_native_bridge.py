@@ -11,6 +11,10 @@ import pytest
 
 from mycelium.portable import read_snapshot
 from mycelium.store import native
+from mycelium.store.codec_hp import (
+    PackedResidualE8HPCodec,
+    PackedResidualE8LatticeCodec,
+)
 from mycelium.store.packed import PackedE8Codec
 from mycelium.store.codecs import codec_from_metadata
 
@@ -107,6 +111,107 @@ def test_native_base_e8_matches_python(monkeypatch):
     assert np.array_equal(native_codec.decode_batch(expected_codes), expected_vectors)
     assert native_codec.encode_batch([]) == []
     assert native_codec.decode_batch([]).shape == (0, 64)
+
+
+@pytest.mark.skipif(not native.available(), reason="native extension not built")
+@pytest.mark.parametrize(
+    "filename,codec_cls",
+    [
+        ("packed_residual_e8_hp.json", PackedResidualE8HPCodec),
+        ("packed_residual_e8_e8.json", PackedResidualE8LatticeCodec),
+    ],
+)
+def test_native_high_precision_codec_matches_golden(monkeypatch, filename, codec_cls):
+    golden = json.loads(
+        (ROOT / "labs/data/codec_golden" / filename).read_text(encoding="utf-8")
+    )
+    for case in golden["cases"]:
+        manifest = dict(case["manifest"])
+        vectors = [np.asarray(vector, dtype=float) for vector in case["vectors"]]
+        expected = [bytes.fromhex(code) for code in case["codes_hex"]]
+
+        monkeypatch.setenv("MYCELIUM_NATIVE", "off")
+        python_codec = codec_from_metadata(manifest)
+        assert python_codec.encode_batch(vectors) == expected
+        python_decoded = python_codec.decode_batch(expected)
+
+        monkeypatch.setenv("MYCELIUM_NATIVE", "on")
+        native_codec = codec_from_metadata(manifest)
+        assert native_codec.encode_batch(vectors) == expected
+        assert np.array_equal(native_codec.decode_batch(expected), python_decoded)
+        for vector, code, decoded in zip(vectors, expected, python_decoded):
+            assert native_codec.encode(vector) == code
+            assert np.array_equal(native_codec.decode(code), decoded)
+
+        monkeypatch.setenv("MYCELIUM_NATIVE", "shadow")
+        shadow_codec = codec_from_metadata(manifest)
+        assert shadow_codec.encode_batch(vectors) == expected
+        assert np.array_equal(shadow_codec.decode_batch(expected), python_decoded)
+        assert shadow_codec.encode(vectors[0]) == expected[0]
+        assert np.array_equal(shadow_codec.decode(expected[0]), python_decoded[0])
+
+
+@pytest.mark.skipif(not native.available(), reason="native extension not built")
+@pytest.mark.parametrize(
+    "codec_cls,dim,residual_bits",
+    [
+        (PackedResidualE8HPCodec, 8, 2),
+        (PackedResidualE8HPCodec, 24, 9),
+        (PackedResidualE8HPCodec, 64, 16),
+        (PackedResidualE8LatticeCodec, 8, 2),
+        (PackedResidualE8LatticeCodec, 24, 9),
+        (PackedResidualE8LatticeCodec, 64, 16),
+    ],
+)
+def test_native_high_precision_codec_random_parity(
+    monkeypatch, codec_cls, dim, residual_bits
+):
+    rng = np.random.default_rng(71)
+    vectors = rng.normal(size=(19, dim))
+
+    monkeypatch.setenv("MYCELIUM_NATIVE", "off")
+    python_codec = codec_cls(dim, 6, residual_bits).fit(vectors)
+    expected_codes = python_codec.encode_batch(vectors)
+    expected_decoded = python_codec.decode_batch(expected_codes)
+
+    monkeypatch.setenv("MYCELIUM_NATIVE", "on")
+    native_codec = codec_cls(dim, 6, residual_bits).fit(vectors)
+    assert native_codec.encode_batch(vectors) == expected_codes
+    assert np.array_equal(native_codec.decode_batch(expected_codes), expected_decoded)
+    assert native_codec.encode(vectors[0]) == expected_codes[0]
+    assert np.array_equal(native_codec.decode(expected_codes[0]), expected_decoded[0])
+    assert native_codec.encode_batch(np.empty((0, dim))) == []
+    assert native_codec.decode_batch([]).shape == (0, dim)
+
+    monkeypatch.setenv("MYCELIUM_NATIVE", "shadow")
+    shadow_codec = codec_cls(dim, 6, residual_bits).fit(vectors)
+    assert shadow_codec.encode_batch(vectors) == expected_codes
+    assert np.array_equal(shadow_codec.decode_batch(expected_codes), expected_decoded)
+
+
+@pytest.mark.skipif(not native.available(), reason="native extension not built")
+@pytest.mark.parametrize(
+    "codec_cls",
+    [PackedResidualE8HPCodec, PackedResidualE8LatticeCodec],
+)
+def test_native_shadow_load_state_resets_base_cache(monkeypatch, codec_cls):
+    rng = np.random.default_rng(83)
+    first = rng.normal(size=(16, 16))
+    second = rng.normal(size=(16, 16)) + 2.0
+    monkeypatch.setenv("MYCELIUM_NATIVE", "off")
+    python_codec = codec_cls(16, 6, 10).fit(second)
+    expected = python_codec.encode_batch(second)
+
+    monkeypatch.setenv("MYCELIUM_NATIVE", "shadow")
+    codec = codec_cls(16, 6, 10).fit(first)
+    codec.encode(first[0])
+    codec.load_state(
+        {
+            "base_center": python_codec.base.center,
+            "base_scale": python_codec.base.scale,
+        }
+    )
+    assert codec.encode_batch(second) == expected
 
 
 def _parity_tie_codec():

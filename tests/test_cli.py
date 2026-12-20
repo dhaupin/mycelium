@@ -780,3 +780,37 @@ def test_cli_init_accepts_index_tuning(tmp_path):
         "init", tmp_path / "bad.npz", "--dim", 16, "--nlist", 0, expect=2, cwd=tmp_path
     )
     assert bad["error"]["code"] == "validation"
+
+
+def test_cli_init_high_recall_codecs_default_to_ten_residual_bits(tmp_path):
+    db = tmp_path / "hp.npz"
+    created = run_json(
+        "init",
+        db,
+        "--dim",
+        64,
+        "--codec",
+        "packed-residual-e8-hp",
+        cwd=tmp_path,
+    )
+    assert created["codec"] == "packed-residual-e8-hp"
+    with MyceliumDB.open(db, readonly=True) as reopened:
+        assert reopened.store.compact_codec == "packed-residual-e8-hp"
+        assert reopened.store.residual_bits == 10
+
+    lattice = tmp_path / "lattice.npz"
+    created = run_json(
+        "init",
+        lattice,
+        "--dim",
+        64,
+        "--codec",
+        "packed-residual-e8-e8",
+        "--residual-bits",
+        12,
+        cwd=tmp_path,
+    )
+    assert created["codec"] == "packed-residual-e8-e8"
+    with MyceliumDB.open(lattice, readonly=True) as reopened:
+        assert reopened.store.compact_codec == "packed-residual-e8-e8"
+        assert reopened.store.residual_bits == 12

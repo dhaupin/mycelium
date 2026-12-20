@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mycelium.creadev.org/schemas/algo_submission.schema.json",
+  "title": "Mycelium algorithm submission",
+  "description": "Data-only metadata for a proposed codec lane. Submitted values are never executed; an arena run only resolves a registered in-process codec_id.",
+  "type": "object",
+  "required": [
+    "schema",
+    "id",
+    "version",
+    "family",
+    "codec_id",
+    "params",
+    "description"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "mycelium-algo-submission@1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)+$",
+      "description": "Namespaced id: <family>.<name>."
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000
+    },
+    "family": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*$"
+    },
+    "codec_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "A codec id already registered in-process; no module paths or code."
+    },
+    "params": {
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "boolean" },
+          { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+          { "type": "number" },
+          { "type": "string", "maxLength": 64 }
+        ]
+      }
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "notes": {
+      "type": "string",
+      "maxLength": 4000
+    },
+    "bytes_formula": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "dim_multiple": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1024
+    },
+    "self_reported": {
+      "type": "object",
+      "maxProperties": 32,
+      "additionalProperties": {
+        "type": ["number", "string", "boolean", "null"]
+      },
+      "description": "Optional contributor measurements. Never trusted for ranking."
+    }
+  },
+  "examples": [
+    {
+      "schema": "mycelium-algo-submission@1",
+      "id": "e8.community-example",
+      "version": 1,
+      "family": "e8",
+      "codec_id": "packed-residual-e8",
+      "params": {
+        "base_bits": 6,
+        "residual_bits": 5
+      },
+      "bytes_formula": "ceil((dim/8)*(8*base_bits+1)/8)+ceil(dim*residual_bits/8)+4",
+      "dim_multiple": 8,
+      "description": "Example data-only proposal for the 6+5 residual E8 lane.",
+      "notes": "Use the arena command to reproduce metrics on fixed corpora.",
+      "self_reported": {
+        "bytes_per_code": 93
+      }
+    }
+  ]
+}

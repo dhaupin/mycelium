@@ -20,6 +20,7 @@ from .codec_registry import (
     validate_codec,
     validate_codec_descriptor,
 )
+from .codec_hp import PackedResidualE8HPCodec, PackedResidualE8LatticeCodec
 from .packed import PackedD4Codec, PackedE8Codec, PackedResidualE8Codec
 from .scalar import ScalarInt8Codec
 
@@ -28,6 +29,8 @@ CODECS = {
     "packed-e8": PackedE8Codec,
     "packed-d4": PackedD4Codec,
     "scalar-int8": ScalarInt8Codec,
+    "packed-residual-e8-hp": PackedResidualE8HPCodec,
+    "packed-residual-e8-e8": PackedResidualE8LatticeCodec,
 }
 
 __all__ = [

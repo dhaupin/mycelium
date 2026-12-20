@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import json
 import os
+import secrets
 import time
 from bisect import bisect_left, bisect_right
 from collections.abc import Mapping
@@ -22,17 +24,17 @@ import numpy as np
 
 from .changefeed import ChangeFeed
 from .filters import compile_where
-from .fsutil import fsync_directory
-from .jsonutil import validate_payload
-from .payload_index import canonical
+from .fsutil import fsync_directory, sha256_file
+from .jsonutil import clone_payload, validate_payload
+from .payload_index import PayloadIndex, canonical
 from .portable import export_snapshot, read_snapshot
 from .portable_reader import load_portable
 from .search_budget import BudgetedSearch, SearchBudget, SearchExplain
 from .search_calibration import SearchCalibration
 from .store import Match, MyceliumKV
-from .store.l2 import nearest as _nearest_l2
+from .store.l2 import nearest_arrays as _nearest_l2_arrays
 from .store.locking import FileLock
-from .store.receipt import lane_block
+from .store.receipt import RESIDUAL_CODECS, lane_block
 
 _PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n", b"MYCS4\n")
 _UNSET = object()
@@ -197,6 +199,81 @@ def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _restore_marker(target: Path) -> Path:
+    return target.with_name(f".{target.name}.restore")
+
+
+def _restore_sibling(target: Path, name) -> Path | None:
+    if name is None:
+        return None
+    reserved = {
+        target.name,
+        f"{target.name}.wal",
+        f".{target.name}.restore",
+    }
+    if (
+        not isinstance(name, str)
+        or not name
+        or name in {".", ".."}
+        or name in reserved
+        or Path(name).name != name
+    ):
+        raise ValueError("restore marker contains an unsafe path")
+    return target.parent / name
+
+
+def _recover_interrupted_install(target: Path) -> bool:
+    """Finish or undo an interrupted snapshot install before opening it."""
+    marker = _restore_marker(target)
+    if not marker.exists():
+        return False
+    try:
+        meta = json.loads(marker.read_text(encoding="utf-8"))
+        if not isinstance(meta, dict) or meta.get("version") != 1:
+            raise ValueError("unsupported restore marker")
+        new_sha = meta.get("new_sha256")
+        if (
+            not isinstance(new_sha, str)
+            or len(new_sha) != 64
+            or any(character not in "0123456789abcdef" for character in new_sha)
+        ):
+            raise ValueError("restore marker has an invalid target digest")
+        saved_target = _restore_sibling(target, meta.get("saved_target"))
+        saved_wal = _restore_sibling(target, meta.get("saved_wal"))
+        if saved_target is not None and saved_target == saved_wal:
+            raise ValueError("restore marker reuses one saved path")
+        pid = meta.get("pid")
+    except (OSError, ValueError, TypeError) as error:
+        raise RuntimeError(
+            f"cannot recover interrupted restore for {target}: {error}"
+        ) from error
+
+    parent = target.parent
+    installed = target.exists() and sha256_file(target) == new_sha
+    if installed:
+        if saved_target is not None:
+            saved_target.unlink(missing_ok=True)
+        if saved_wal is not None:
+            saved_wal.unlink(missing_ok=True)
+    else:
+        if saved_target is not None:
+            if saved_target.exists():
+                os.replace(saved_target, target)
+            # Otherwise the marker was written before the old target moved;
+            # the old target is still in place and must be kept.
+        elif target.exists():
+            # There was no previous target; an incomplete new file cannot be
+            # trusted. Atomic replace means this is only a fail-closed fallback.
+            target.unlink(missing_ok=True)
+        if saved_wal is not None and saved_wal.exists():
+            os.replace(saved_wal, Path(f"{target}.wal"))
+    if isinstance(pid, int) and pid > 0:
+        (parent / f".{target.name}.tmp-{pid}").unlink(missing_ok=True)
+    marker.unlink(missing_ok=True)
+    fsync_directory(parent)
+    return True
+
+
 class MyceliumDB:
     """Open or create a persistent Mycelium database."""
 
@@ -216,6 +293,12 @@ class MyceliumDB:
         self.change_feed = None
         if options.get("load_vectors") is False and not readonly:
             raise ValueError("load_vectors=False requires readonly=True")
+        if _restore_marker(self.path).exists():
+            recovery_lock = FileLock(Path(f"{self.path}.lock")).acquire()
+            try:
+                _recover_interrupted_install(self.path)
+            finally:
+                recovery_lock.release()
         if readonly and not self.path.exists():
             raise FileNotFoundError(f"database does not exist: {self.path}")
         self._lock = FileLock(Path(f"{self.path}.lock")).acquire(shared=readonly)
@@ -397,7 +480,7 @@ class MyceliumDB:
         store = snapshot.to_store()
         codec = snapshot.codec
         store.compact_codec = codec.codec_id
-        if codec.codec_id == "packed-residual-e8":
+        if codec.codec_id in RESIDUAL_CODECS:
             store.compact_bits = codec.base_bits
             store.residual_bits = codec.residual_bits
         elif codec.codec_id in {"packed-e8", "packed-d4"}:
@@ -421,27 +504,73 @@ class MyceliumDB:
         target = Path(target)
         lock = FileLock(Path(f"{target}.lock")).acquire()
         try:
+            _recover_interrupted_install(target)
             if target.exists() and not overwrite:
                 raise FileExistsError(f"target database already exists: {target}")
-            # The WAL belongs to the database being replaced. Move it aside so
-            # a failed write can put it back instead of losing acknowledged
-            # records along with the old snapshot.
+            parent = target.parent
+            parent.mkdir(parents=True, exist_ok=True)
             wal = Path(f"{target}.wal")
-            saved_wal = None
-            if wal.exists():
-                saved_wal = target.with_name(f".{target.name}.wal-restore-{os.getpid()}")
-                os.replace(wal, saved_wal)
+            had_target = target.exists()
+            had_wal = wal.exists()
+            pid = os.getpid()
+            token = secrets.token_hex(4)
+            saved_target_name = (
+                f".{target.name}.target-restore-{pid}-{token}"
+                if had_target
+                else None
+            )
+            saved_wal_name = (
+                f".{target.name}.wal-restore-{pid}-{token}" if had_wal else None
+            )
+            saved_target = (
+                parent / saved_target_name if saved_target_name else None
+            )
+            saved_wal = parent / saved_wal_name if saved_wal_name else None
+            marker = _restore_marker(target)
+            meta = {
+                "version": 1,
+                "target": target.name,
+                "new_sha256": _sha256_bytes(data),
+                "saved_target": saved_target_name,
+                "saved_wal": saved_wal_name,
+                "pid": pid,
+            }
+            # The marker is durable before either old file moves. Recovery on
+            # open can then tell a completed replace from an interrupted one.
+            _atomic_write_bytes(
+                marker,
+                json.dumps(meta, sort_keys=True, separators=(",", ":")).encode(
+                    "utf-8"
+                ),
+                fsync=True,
+            )
             try:
+                if saved_target is not None:
+                    os.replace(target, saved_target)
+                if saved_wal is not None:
+                    os.replace(wal, saved_wal)
+                fsync_directory(parent)
                 _atomic_write_bytes(target, data)
             except BaseException:
-                if saved_wal is not None:
-                    try:
+                try:
+                    if saved_target is not None and saved_target.exists():
+                        os.replace(saved_target, target)
+                    if saved_wal is not None and saved_wal.exists():
                         os.replace(saved_wal, wal)
-                    except OSError:
-                        pass
+                    marker.unlink(missing_ok=True)
+                    fsync_directory(parent)
+                except OSError:
+                    # Leave the marker for _recover_interrupted_install on the
+                    # next open rather than hiding a failed rollback.
+                    pass
                 raise
+            if saved_target is not None:
+                saved_target.unlink(missing_ok=True)
             if saved_wal is not None:
                 saved_wal.unlink(missing_ok=True)
+            fsync_directory(parent)
+            marker.unlink(missing_ok=True)
+            fsync_directory(parent)
         finally:
             lock.release()
 
@@ -544,12 +673,18 @@ class MyceliumDB:
             vectors = list(vectors)
         payloads = [None] * len(keys) if payloads is None else list(payloads)
         self.store.put_many(keys, vectors, payloads)
-        self._record_change(
-            [
-                {"op": "put", "key": key, "vector": vector, "payload": payload}
-                for key, vector, payload in zip(keys, vectors, payloads)
-            ]
-        )
+        if self.change_feed is not None:
+            self._record_change(
+                [
+                    {
+                        "op": "put",
+                        "key": key,
+                        "vector": vector,
+                        "payload": payload,
+                    }
+                    for key, vector, payload in zip(keys, vectors, payloads)
+                ]
+            )
         return self
 
     def write_batch(self, operations) -> BatchResult:
@@ -718,7 +853,10 @@ class MyceliumDB:
             raise TypeError("keys must be an iterable of strings")
         keys = list(keys)
         deleted = self.store.delete_many(keys)
-        self._record_change([{"op": "delete", "key": key} for key in keys])
+        if self.change_feed is not None:
+            self._record_change(
+                [{"op": "delete", "key": key} for key in keys]
+            )
         return deleted
 
     def delete_prefix(self, prefix: str, *, limit: int | None = None) -> int:
@@ -767,18 +905,19 @@ class MyceliumDB:
         if not bounded:
             if predicate is None:
                 return len(self)
-            candidate_keys = self.store.payload_candidates(where)
+            candidate_keys, exact = self.store.payload_plan(where)
+            if exact is not None:
+                return len(exact)
             if candidate_keys is not None:
-                exact = self.store.exact_payload_candidates(where)
-                if exact is not None:
-                    return len(exact)
                 return sum(
                     1
                     for key in candidate_keys
-                    if predicate(self.store.payload_for_key(key))
+                    if predicate(self.store._payload_ref(key))
                 )
             return sum(
-                1 for _, payload in self.store.iter_payloads() if predicate(payload)
+                1
+                for _, payload in self.store._iter_payload_refs()
+                if predicate(payload)
             )
         ascending = self.store.ordered_keys()
         lo, hi = _key_range(
@@ -791,7 +930,7 @@ class MyceliumDB:
         )
         if predicate is None:
             return hi - lo
-        candidate_keys = self.store.payload_candidates(where)
+        candidate_keys, exact = self.store.payload_plan(where)
 
         def in_range(key):
             if prefix is not None and not key.startswith(prefix):
@@ -806,11 +945,6 @@ class MyceliumDB:
                 return False
             return True
 
-        exact = (
-            self.store.exact_payload_candidates(where)
-            if candidate_keys is not None
-            else None
-        )
         if exact is not None:
             if len(exact) * 4 < hi - lo:
                 return sum(1 for key in exact if in_range(key))
@@ -821,18 +955,18 @@ class MyceliumDB:
                     1
                     for key in candidate_keys
                     if in_range(key)
-                    and predicate(self.store.payload_for_key(key))
+                    and predicate(self.store._payload_ref(key))
                 )
             return sum(
                 1
                 for index in range(lo, hi)
                 if (key := ascending[index]) in candidate_keys
-                and predicate(self.store.payload_for_key(key))
+                and predicate(self.store._payload_ref(key))
             )
         return sum(
             1
             for index in range(lo, hi)
-            if predicate(self.store.payload_for_key(ascending[index]))
+            if predicate(self.store._payload_ref(ascending[index]))
         )
 
     def update_where(self, where, *, payload=_UNSET, merge_payload=_UNSET) -> int:
@@ -857,7 +991,8 @@ class MyceliumDB:
     def _payload_update_operations(self, keys, payload, merge_payload):
         operations = []
         for key in keys:
-            vector, current = self.store.get(key)
+            vector = self.store._vector_ref(key)
+            current = self.store._payload_ref(key)
             if merge_payload is not _UNSET:
                 if not isinstance(current, Mapping):
                     raise TypeError("cannot merge payload into a non-object payload")
@@ -918,20 +1053,19 @@ class MyceliumDB:
         return self.delete_many(keys)
 
     def _matching_keys(self, where, predicate) -> list[str]:
-        candidate_keys = self.store.payload_candidates(where)
+        candidate_keys, exact = self.store.payload_plan(where)
+        if exact is not None:
+            return list(exact)
         if candidate_keys is None:
             return [
                 key
-                for key, payload in self.store.iter_payloads()
+                for key, payload in self.store._iter_payload_refs()
                 if predicate(payload)
             ]
-        exact = self.store.exact_payload_candidates(where)
-        if exact is not None:
-            return list(exact)
         return [
             key
             for key in candidate_keys
-            if predicate(self.store.payload_for_key(key))
+            if predicate(self.store._payload_ref(key))
         ]
 
     def delete_where(self, where) -> int:
@@ -1061,9 +1195,12 @@ class MyceliumDB:
         if source not in ("vectors", "codes"):
             raise ValueError("source must be 'vectors', 'codes', or None")
         index = self.store.index_name
-        keys_path = (
-            where is not None and self.store.payload_candidates(where) is not None
+        candidate_count = (
+            self.store.payload_candidate_count(where)
+            if where is not None
+            else None
         )
+        keys_path = where is not None and candidate_count is not None
         supports_candidates = (
             index in {"d4pq", "e8pq", "ivf", "e8ivf"}
             and not keys_path
@@ -1073,7 +1210,9 @@ class MyceliumDB:
             index in {"ivf", "e8ivf"} and not keys_path and source != "codes"
         )
         candidates = (
-            len(self) if source == "codes" else self._search_candidate_count(where)
+            len(self)
+            if source == "codes" or where is None or candidate_count is None
+            else candidate_count
         )
         per_candidate = self._search_bytes_per_candidate(source)
         call_kwargs = dict(kwargs)
@@ -1189,8 +1328,8 @@ class MyceliumDB:
             return 0
         if where is None:
             return len(self)
-        candidate_keys = self.store.payload_candidates(where)
-        return len(self) if candidate_keys is None else len(candidate_keys)
+        candidate_count = self.store.payload_candidate_count(where)
+        return len(self) if candidate_count is None else candidate_count
 
     def _search_bytes_per_candidate(self, source: str) -> int:
         if source == "codes":
@@ -1216,16 +1355,22 @@ class MyceliumDB:
         query = np.asarray(vector, dtype=float).reshape(-1)
         if query.shape != (self.dim,):
             raise ValueError(f"expected a {self.dim}-vector")
-        decoded = np.asarray(
-            codec.decode_batch([bytes(code) for code in codes]), dtype=float
+        decoded, norms = self.store._code_search_matrix()
+        order, distances = _nearest_l2_arrays(
+            decoded, query, len(self), norms=norms
         )
-        order, distances = _nearest_l2(decoded, query, len(self))
         hits: list[Match] = []
         for index, distance in zip(order, distances):
             payload = self.store._payloads[int(index)]
             if predicate is not None and not predicate(payload):
                 continue
-            hits.append(Match(self.store._keys[int(index)], float(distance), payload))
+            hits.append(
+                Match(
+                    self.store._keys[int(index)],
+                    float(distance),
+                    clone_payload(payload),
+                )
+            )
             if len(hits) >= k:
                 break
         return hits
@@ -1267,11 +1412,11 @@ class MyceliumDB:
             key = key_list[index]
             if from_candidates and key not in self.store:
                 continue
-            payload = self.store.payload_for_key(key)
+            payload = self.store._payload_ref(key)
             if predicate is not None and not predicate(payload):
                 continue
             selected.append(key)
-            payloads[key] = copy.deepcopy(payload)
+            payloads[key] = clone_payload(payload)
             if vectors is not None:
                 vectors[key] = np.asarray(
                     self.store.vector_for_key(key, copy=False), dtype=float
@@ -1347,7 +1492,7 @@ class MyceliumDB:
                     continue
             elif candidate_keys is not None and key not in candidate_keys:
                 continue
-            payload = self.store.payload_for_key(key)
+            payload = self.store._payload_ref(key)
             if predicate is not None and not predicate(payload):
                 continue
             if len(items) >= limit:
@@ -1356,7 +1501,7 @@ class MyceliumDB:
             items.append(
                 ScanItem(
                     key=key,
-                    payload=payload,
+                    payload=clone_payload(payload),
                     vector=(
                         self.store.vector_for_key(key)
                         if include_vectors
@@ -1546,28 +1691,54 @@ class MyceliumDB:
         keys = self.store.keys()
         if len(keys) != len(set(keys)):
             raise ValueError("database has duplicate keys")
+        vectors_loaded = bool(getattr(self.store, "vectors_loaded", True))
         vectors = self.store._vectors
         payloads = self.store._payloads
-        if not (len(keys) == len(vectors) == len(payloads)):
-            raise ValueError("database keys, vectors, and payloads disagree")
+        if vectors_loaded:
+            if not (len(keys) == len(vectors) == len(payloads)):
+                raise ValueError("database keys, vectors, and payloads disagree")
+        elif len(keys) != len(payloads):
+            raise ValueError("database keys and payloads disagree")
         if len(self.store._key_to_id) != len(keys):
             raise ValueError("database key index is inconsistent")
-        for key in keys:
-            vector, payload = self.store.get(key)
-            array = np.asarray(vector, dtype=float)
-            if array.shape != (self.dim,):
-                raise ValueError(
-                    f"vector for {key!r} has dimension {array.size}, "
-                    f"expected {self.dim}"
-                )
-            if not np.all(np.isfinite(array)):
-                raise ValueError(f"vector for {key!r} contains non-finite values")
+        for index, key in enumerate(keys):
+            if self.store._key_to_id.get(key) != index:
+                raise ValueError("database key index is inconsistent")
+            payload = payloads[index]
             try:
                 validate_payload(payload, f"payload for {key!r}")
             except ValueError as error:
                 raise ValueError(
                     f"payload for {key!r} is not JSON-serializable"
                 ) from error
+            if vectors_loaded:
+                array = np.asarray(vectors[index], dtype=float)
+                if array.shape != (self.dim,):
+                    raise ValueError(
+                        f"vector for {key!r} has dimension {array.size}, "
+                        f"expected {self.dim}"
+                    )
+                if not np.all(np.isfinite(array)):
+                    raise ValueError(
+                        f"vector for {key!r} contains non-finite values"
+                    )
+
+        issues: list[str] = []
+        payload_index_ok = None
+        if self.store._payload_index is not None:
+            try:
+                fresh = PayloadIndex(self.store._keys, self.store._payloads)
+                live = self.store._payload_index
+                payload_index_ok = (
+                    live._keys == fresh._keys
+                    and live._values == fresh._values
+                    and live._exists == fresh._exists
+                    and live._ordered == fresh._ordered
+                )
+            except Exception:
+                payload_index_ok = False
+            if not payload_index_ok:
+                issues.append("payload index is stale or inconsistent")
 
         codes_ok = None
         if self.store.compact:
@@ -1593,8 +1764,10 @@ class MyceliumDB:
         wal = self._wal_state()
         degraded = bool(wal["repaired"] and not wal["acknowledged"])
         return {
-            "ok": not degraded,
+            "ok": not degraded and not issues,
             "degraded": degraded,
+            "issues": issues,
+            "payload_index_ok": payload_index_ok,
             "path": str(self.path),
             "dim": self.dim,
             "count": len(keys),
@@ -1611,7 +1784,7 @@ class MyceliumDB:
             "fit_basis": fit["basis"] if fit else None,
             "portable": portable,
             "keys_ok": True,
-            "vectors_ok": True,
+            "vectors_ok": True if vectors_loaded else None,
             "payloads_ok": True,
             "codes_ok": codes_ok,
             "wal_pending": False if portable else self._pending_wal(),
@@ -1662,7 +1835,7 @@ class MyceliumDB:
             return None
         name = self.store.compact_codec
         residual = (
-            int(self.store.residual_bits) if name == "packed-residual-e8" else 0
+            int(self.store.residual_bits) if name in RESIDUAL_CODECS else 0
         )
         try:
             return lane_block(name, self.dim, self.store.compact_bits, residual)

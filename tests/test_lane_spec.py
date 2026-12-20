@@ -19,6 +19,41 @@ def test_lane_spec_canonical_and_codec_size():
     assert e8.to_manifest()["lane_id"] == e8.lane_id()
 
 
+@pytest.mark.parametrize(
+    "kernel,codec,nbytes,spec_hash",
+    [
+        (
+            "e8-hp",
+            "packed-residual-e8-hp",
+            133,
+            "f4aae438088d6d769534014198323a403a013c17d4c119bdef2e1d7b3b7a3b41",
+        ),
+        (
+            "e8-e8",
+            "packed-residual-e8-e8",
+            134,
+            "0c3274770584f6bbca506f2c6b072d08d23387fd7ae85787e585f2bf3ba93a5f",
+        ),
+    ],
+)
+def test_high_precision_kernel_lane_specs(kernel, codec, nbytes, spec_hash):
+    spec = LaneSpec(kernel, 64, 6, 10)
+    assert spec.lane_id() == f"{kernel}.v1.d64.b8.q6.r10"
+    assert spec.spec_hash() == spec_hash
+    assert spec.codec_name == codec
+    assert spec.make_codec().codec_id == codec
+    assert spec.make_codec().nbytes == nbytes
+    assert LaneSpec.from_dict(spec.to_dict()) == spec
+    assert LaneSpec.from_lane_id(spec.lane_id()) == spec
+    assert spec.to_manifest()["lane_id"] == spec.lane_id()
+    assert spec.to_manifest()["spec_hash"] == spec_hash
+    search = LaneSpec(kernel, 64, 6, 10, search=SearchSpec(policy="ivf", candidate_budget=32, nprobe=4))
+    assert LaneSpec.from_lane_id(search.lane_id()) == search
+    private = spec.privatize()
+    assert private.lane_id() == f"{spec.lane_id()}.private"
+    assert LaneSpec.from_lane_id(private.lane_id()) == private
+
+
 def test_lane_spec_carries_search_and_visibility_at_lane_level():
     search = SearchSpec(policy="ivf", candidate_budget=128, nprobe=8, rerank="exact")
     lane = LaneSpec("e8", 64, 6, 5, search=search)
@@ -62,6 +97,16 @@ def test_lane_spec_rejects_invalid_parameters():
         LaneSpec("d4", 64, 6, 5)
     with pytest.raises(ValueError, match="residual_bits"):
         LaneSpec("e8", 64, 6, 0)
+    with pytest.raises(ValueError, match="residual_bits"):
+        LaneSpec("e8-hp", 64, 6, 1)
+    with pytest.raises(ValueError, match="residual_bits"):
+        LaneSpec("e8-hp", 64, 6, 17)
+    with pytest.raises(ValueError, match="residual_bits"):
+        LaneSpec("e8-e8", 64, 6, 1)
+    with pytest.raises(ValueError, match="residual_bits"):
+        LaneSpec("e8-e8", 64, 6, 17)
+    with pytest.raises(ValueError, match="multiple of 8"):
+        LaneSpec("e8-e8", 12, 6, 10)
     with pytest.raises(ValueError, match="packing"):
         LaneSpec("d4", 64, 6, packing="variable-length")
 

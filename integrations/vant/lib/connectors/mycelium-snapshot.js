@@ -90,12 +90,88 @@ class MyceliumSnapshotConnector {
             }
             vector = await this.embed(query);
         }
-        return snapshot.search(vector, Math.floor(topK));
+        const settings = {};
+        if (options.where !== undefined) settings.where = options.where;
+        if (options.indices !== undefined) settings.indices = options.indices;
+        return snapshot.search(
+            vector,
+            Math.floor(topK),
+            Object.keys(settings).length > 0 ? settings : null
+        );
+    }
+
+    async searchBatchAsync(queries, options = {}) {
+        if (!Array.isArray(queries)) {
+            throw new MyceliumSnapshotError(
+                'snapshot.searchBatchAsync needs an array of queries',
+                'MYCELIUM_BAD_QUERIES'
+            );
+        }
+        const topK = options.topK === undefined ? 5 : Number(options.topK);
+        if (!Number.isFinite(topK) || topK < 0) {
+            throw new MyceliumSnapshotError(
+                'vector.searchBatchAsync: topK must be a non-negative number',
+                'MYCELIUM_BAD_TOP_K'
+            );
+        }
+        if (queries.length === 0) return [];
+        if (topK === 0) return queries.map(() => []);
+        const snapshot = await this._ensure();
+        const vectors = [];
+        for (const query of queries) {
+            if (Array.isArray(query)) {
+                vectors.push(query);
+            } else if (
+                query &&
+                typeof query === 'object' &&
+                Array.isArray(query.vector)
+            ) {
+                vectors.push(query.vector);
+            } else {
+                const text =
+                    query && typeof query === 'object'
+                        ? typeof query.query === 'string'
+                            ? query.query
+                            : query.text
+                        : query;
+                if (typeof text !== 'string') {
+                    throw new MyceliumSnapshotError(
+                        'snapshot.searchBatchAsync entries must be vectors or text queries',
+                        'MYCELIUM_BAD_VECTOR'
+                    );
+                }
+                if (typeof this.embed !== 'function') {
+                    throw new MyceliumSnapshotError(
+                        'snapshot connector needs config.embed(text) or vector queries',
+                        'MYCELIUM_NO_EMBEDDER'
+                    );
+                }
+                vectors.push(await this.embed(text));
+            }
+        }
+        const settings = {};
+        if (options.where !== undefined) settings.where = options.where;
+        if (options.indices !== undefined) settings.indices = options.indices;
+        if (typeof snapshot.searchBatch === 'function') {
+            return snapshot.searchBatch(vectors, Math.floor(topK), settings);
+        }
+        const searchArg =
+            Object.keys(settings).length > 0 ? settings : null;
+        return vectors.map((vector) =>
+            snapshot.search(vector, Math.floor(topK), searchArg)
+        );
     }
 
     search() {
         throw new MyceliumSnapshotError(
             'vector.search: use searchAsync() for a snapshot connector',
+            'MYCELIUM_ASYNC_ONLY'
+        );
+    }
+
+    searchBatch() {
+        throw new MyceliumSnapshotError(
+            'vector.searchBatch: use searchBatchAsync() for a snapshot connector',
             'MYCELIUM_ASYNC_ONLY'
         );
     }

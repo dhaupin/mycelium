@@ -7,7 +7,7 @@
  * portable shard exports through `sharded-snapshot`. Writes are single-snapshot
  * only and use a full save.
  *
- *   mycelium-db init FILE --dim N [--file BATCH] [--json]
+ *   mycelium-db init FILE --dim N [--codec CODEC] [--file BATCH] [--json]
  *   mycelium-db compact FILE [--json]
  *   mycelium-db inspect FILE [--json]
  *   mycelium-db get FILE --key KEY [--json]
@@ -62,9 +62,16 @@ const EXIT_USAGE = 2;
 const EXIT_MISSING = 3;
 const EXIT_INTEGRITY = 5;
 
-const CODECS = new Set(['packed-residual-e8', 'packed-e8', 'packed-d4']);
+const CODECS = new Set([
+    'packed-residual-e8',
+    'packed-e8',
+    'packed-d4',
+    'scalar-int8',
+    'packed-residual-e8-hp',
+    'packed-residual-e8-e8'
+]);
 const USAGE = `usage:
-  mycelium-db init FILE --dim N [--file BATCH] [--json]
+  mycelium-db init FILE --dim N [--codec CODEC] [--file BATCH] [--json]
   mycelium-db compact FILE [--json]
   mycelium-db inspect FILE [--json]
   mycelium-db get FILE --key KEY [--json]
@@ -133,6 +140,7 @@ function parseArgs(argv) {
         payload: undefined,
         file: undefined,
         dim: undefined,
+        codec: undefined,
         expectedPayload: undefined,
         expectedVector: undefined,
         mergePayload: undefined,
@@ -169,6 +177,7 @@ function parseArgs(argv) {
             arg === '--payload' ||
             arg === '--file' ||
             arg === '--dim' ||
+            arg === '--codec' ||
             arg === '--expected-payload' ||
             arg === '--expected-vector' ||
             arg === '--merge-payload' ||
@@ -213,6 +222,8 @@ function parseArgs(argv) {
             options.file = arg.slice('--file='.length);
         } else if (arg.startsWith('--dim=')) {
             options.dim = arg.slice('--dim='.length);
+        } else if (arg.startsWith('--codec=')) {
+            options.codec = arg.slice('--codec='.length);
         } else if (arg.startsWith('--expected-payload=')) {
             options.expectedPayload = arg.slice('--expected-payload='.length);
         } else if (arg.startsWith('--expected-vector=')) {
@@ -289,8 +300,8 @@ function scanOptions(options) {
 function parseDim(raw) {
     if (raw === undefined) throw usageError('init needs --dim N');
     const dim = Number(raw);
-    if (!Number.isInteger(dim) || dim < 8 || dim % 8 !== 0) {
-        throw usageError('--dim must be a positive multiple of 8');
+    if (!Number.isInteger(dim) || dim < 1) {
+        throw usageError('--dim must be a positive integer');
     }
     return dim;
 }
@@ -450,11 +461,11 @@ async function compactFile(file) {
     }));
 }
 
-async function initFile(file, dim, records) {
+async function initFile(file, dim, records, codec) {
     if (fs.existsSync(file)) throw usageError(`already exists: ${file}`);
     let snapshot;
     try {
-        snapshot = MyceliumSnapshot.create(dim, records);
+        snapshot = MyceliumSnapshot.create(dim, records, codec === undefined ? {} : { codec });
     } catch (error) {
         throw usageError(error.message);
     }
@@ -812,7 +823,8 @@ async function writeSnapshot(file, mutate) {
     validateSnapshotMetadata(snapshot, file);
     if (!writableCodec(snapshot.codec)) {
         throw usageError(
-            `Node writes only packed-residual-e8 or packed-e8, not ${snapshot.codec}`
+            'Node writes only packed-residual-e8, packed-e8, packed-d4, scalar-int8, ' +
+                `packed-residual-e8-hp, or packed-residual-e8-e8, not ${snapshot.codec}`
         );
     }
     const result = mutate(snapshot);
@@ -1927,7 +1939,7 @@ async function run(argv, io = process) {
         if (command === 'init') {
             const dim = parseDim(options.dim);
             const records = options.file === undefined ? [] : parseBatchFile(options.file);
-            const created = await initFile(target, dim, records);
+            const created = await initFile(target, dim, records, options.codec);
             result = {
                 path: target,
                 ...created.saved,

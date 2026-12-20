@@ -9,6 +9,7 @@ the common scalar cases.
 
 from __future__ import annotations
 
+import heapq
 import math
 import struct
 from bisect import bisect_left, bisect_right, insort
@@ -536,6 +537,59 @@ class PayloadIndex:
             raise ValueError(f"key already indexed: {key!r}")
         self._keys.add(key)
         self._add_payload(key, payload)
+
+    def add_many(self, keys, payloads) -> None:
+        """Index many new keys, merging each affected ordered list once.
+
+        Sequential :meth:`add` calls use ``insort`` for every numeric or string
+        value, which is quadratic for a large batch. This validates all keys
+        before mutating, updates postings/existence in one pass, then merges
+        sorted batches into the ordered views. The result is identical to
+        calling :meth:`add` in the same order.
+        """
+        key_list = list(keys)
+        payload_list = list(payloads)
+        if len(key_list) != len(payload_list):
+            raise ValueError("keys and payloads must have the same length")
+        seen: set[str] = set()
+        for key in key_list:
+            if not isinstance(key, str):
+                raise TypeError("keys must be strings")
+            if key in self._keys or key in seen:
+                raise ValueError(f"key already indexed: {key!r}")
+            seen.add(key)
+        if not key_list:
+            return
+        self._keys.update(seen)
+        new_ordered: dict[tuple[str, str], list[tuple[Any, str]]] = {}
+        for key, payload in zip(key_list, payload_list):
+            if not isinstance(payload, Mapping):
+                continue
+            for field, value in payload.items():
+                if not isinstance(field, str):
+                    continue
+                self._exists.setdefault(field, set()).add(key)
+                self._values.setdefault(field, {}).setdefault(
+                    canonical(value), set()
+                ).add(key)
+                if isinstance(value, bool) or value is None:
+                    continue
+                if isinstance(value, (int, float)):
+                    if isinstance(value, float) and math.isnan(value):
+                        continue
+                    kind = "number"
+                elif isinstance(value, str):
+                    kind = "string"
+                else:
+                    continue
+                new_ordered.setdefault((field, kind), []).append((value, key))
+        for (field, kind), entries in new_ordered.items():
+            entries.sort(key=lambda entry: (entry[0], entry[1]))
+            existing = self._ordered.setdefault(field, {}).get(kind)
+            if existing is None:
+                self._ordered[field][kind] = entries
+            else:
+                self._ordered[field][kind] = list(heapq.merge(existing, entries))
 
     def replace(self, key: str, old_payload, new_payload) -> None:
         """Replace one key's postings without rebuilding the index."""

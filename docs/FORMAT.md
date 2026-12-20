@@ -451,6 +451,26 @@ residual_nbytes = ceil(dim * residual_bits / 8)
 code_nbytes     = base_nbytes + residual_nbytes + 4
 ```
 
+### 4.2.1 High-recall residual E8 codecs
+
+Two opt-in codecs extend the same base E8 fit at 2-16 residual bits per
+coordinate:
+
+- `packed-residual-e8-hp`: scalar residual packed at `residual_bits` per
+  coordinate. `residual_nbytes = ceil(dim * residual_bits / 8)` and
+  `code_nbytes = base_nbytes + residual_nbytes + 4`, matching the layout of
+  `packed-residual-e8`. The residual scale is rounded to float32 before
+  quantization and stored as a little-endian float32 trailer.
+- `packed-residual-e8-e8`: E8 lattice residual packed per 8D block with one
+  parity/half bit. `residual_nbytes = ceil((dim / 8) * (8 * residual_bits + 1) / 8)`
+  and `code_nbytes = base_nbytes + residual_nbytes + 4`.
+
+Both manifests carry `codec`, `dim`, `base_bits`, `residual_bits`,
+`residual_mode` (`scalar` or `e8`), `n_blocks`, `base_nbytes`, `residual_nbytes`,
+`code_nbytes`, `base_offset`, `residual_offset`, `base_mask`, `residual_mask`,
+`base_center`, and `base_scale`. Invalid bit widths, mode/codec mismatches, bad
+block counts, wrong widths, or mismatched masks must fail closed.
+
 ### 4.3 Rounding and parity rules
 
 - Round-half-to-even is required for D4, D8, and residual quantization.
@@ -469,7 +489,12 @@ A lane id is one of:
 ```text
 d4.v1.d<dim>.b4.q<base_bits>
 e8.v1.d<dim>.b8.q<base_bits>.r<residual_bits>
+e8-hp.v1.d<dim>.b8.q<base_bits>.r<residual_bits>
+e8-e8.v1.d<dim>.b8.q<base_bits>.r<residual_bits>
 ```
+
+`e8` residual bits are 2-8; `e8-hp` and `e8-e8` residual bits are 2-16. All
+three residual kernels append `.r<residual_bits>` to the lane id.
 
 An experimental transform appends one versioned tag:
 
@@ -764,6 +789,8 @@ The harness should reuse these existing artifacts before adding new fixtures:
 | `labs/reports/conformance_phase0.json` | committed conformance receipt; the test fails if a live run differs |
 | `labs/data/codec_golden/packed_e8.json` | non-64D E8 residual code bytes and decoded float32 bytes |
 | `labs/data/codec_golden/packed_e8_base.json` | non-64D base-E8 code bytes and decoded float32 bytes |
+| `labs/data/codec_golden/packed_residual_e8_hp.json` | high-recall scalar-residual code bytes and decoded float32 bytes |
+| `labs/data/codec_golden/packed_residual_e8_e8.json` | high-recall E8-residual code bytes and decoded float32 bytes |
 | `labs/data/codec_golden/packed_e8_base.mycs` | a base-E8 `MYCS3` snapshot read by Node |
 | `labs/reports/e1-format-boundary-audit.md` | mutation matrix, observed reader behavior, and open gaps |
 | `labs/data/browser_receipt_example.json` | canonical receipt id `05ed38b125fee61a5fd7bd87a672714e` |
@@ -795,8 +822,8 @@ still open or explicitly out of scope:
    payload.
 4. Legacy `MYCW1` logs have no per-frame CRC; the writer rewrites them as
    `MYCW2` on the next append.
-5. Node writes `packed-residual-e8` and `packed-e8`; it reads all four
-   registered codecs but does not write `packed-d4` or `scalar-int8`.
+5. Node reads all six registered codecs and writes the E8 family, including
+   both high-recall pilots; it does not write `packed-d4` or `scalar-int8`.
 6. The Node portable shard reader does not verify key-to-shard routing; Python
    does.
 7. Canonical JSON is not one function across Python and JavaScript. Integral

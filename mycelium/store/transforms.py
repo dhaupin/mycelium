@@ -63,11 +63,11 @@ def fwht(values) -> np.ndarray:
     result = np.array(array, dtype=float, copy=True)
     step = 1
     while step < n:
-        for start in range(0, n, step * 2):
-            left = result[..., start : start + step].copy()
-            right = result[..., start + step : start + step * 2].copy()
-            result[..., start : start + step] = left + right
-            result[..., start + step : start + step * 2] = left - right
+        # Do every independent butterfly in one vectorized NumPy operation.
+        view = result.reshape(result.shape[:-1] + (n // (2 * step), 2, step))
+        left = view[..., 0, :].copy()
+        np.add(left, view[..., 1, :], out=view[..., 0, :])
+        np.subtract(left, view[..., 1, :], out=view[..., 1, :])
         step *= 2
     return result / math.sqrt(n)
 

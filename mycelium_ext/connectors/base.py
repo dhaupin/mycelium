@@ -45,6 +45,28 @@ def validate_connector_spec(spec: "ConnectorSpec") -> None:
         raise ValueError("connector default_adapter must be null or a namespaced id")
     if not isinstance(spec.description, str) or not spec.description.strip():
         raise ValueError("connector description must be a non-empty string")
+    supported = spec.supported_adapters
+    if supported is not None:
+        if not isinstance(supported, tuple) or any(
+            not isinstance(item, str) or not _ID.fullmatch(item)
+            for item in supported
+        ):
+            raise ValueError(
+                "connector supported_adapters must be null or a tuple of namespaced ids"
+            )
+        if len(set(supported)) != len(supported):
+            raise ValueError("connector supported_adapters must not contain duplicates")
+        if spec.default_adapter is not None and spec.default_adapter not in supported:
+            raise ValueError(
+                "connector default_adapter must be listed in supported_adapters"
+            )
+    capabilities = spec.capabilities
+    if not isinstance(capabilities, Mapping):
+        raise ValueError("connector capabilities must be a mapping")
+    for key, value in capabilities.items():
+        if not isinstance(key, str) or not isinstance(value, bool):
+            raise ValueError("connector capabilities must map strings to booleans")
+    json_safe(capabilities, "connector.capabilities")
 
 
 def validate_connector(connector: "Connector") -> None:
@@ -146,12 +168,20 @@ class ConnectorSpec:
     default_port: int | None
     default_adapter: str | None
     description: str
+    supported_adapters: tuple[str, ...] | None = None
+    capabilities: Mapping[str, bool] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        if isinstance(self.supported_adapters, list):
+            object.__setattr__(self, "supported_adapters", tuple(self.supported_adapters))
+        if isinstance(self.capabilities, Mapping) and not isinstance(
+            self.capabilities, dict
+        ):
+            object.__setattr__(self, "capabilities", dict(self.capabilities))
         validate_connector_spec(self)
 
     def describe(self) -> dict:
-        return {
+        payload = {
             "id": self.id,
             "version": self.version,
             "family": self.family,
@@ -160,6 +190,13 @@ class ConnectorSpec:
             "default_adapter": self.default_adapter,
             "description": self.description,
         }
+        # Keep legacy manifests byte-compatible when the optional fields are
+        # not declared; emit them only for connectors that use them.
+        if self.supported_adapters is not None:
+            payload["supported_adapters"] = list(self.supported_adapters)
+        if self.capabilities:
+            payload["capabilities"] = dict(sorted(self.capabilities.items()))
+        return payload
 
 
 class Connector:
@@ -182,6 +219,17 @@ class Connector:
     @property
     def default_port(self) -> int | None:
         return self.spec.default_port
+
+    @property
+    def supported_adapters(self) -> tuple[str, ...] | None:
+        return self.spec.supported_adapters
+
+    @property
+    def capabilities(self) -> Mapping[str, bool]:
+        return self.spec.capabilities
+
+    def supports(self, capability: str) -> bool:
+        return bool(self.spec.capabilities.get(capability, False))
 
     def describe(self) -> dict:
         return self.spec.describe()

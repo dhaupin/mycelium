@@ -1,0 +1,79 @@
+{
+  "schema": "mycelium-native-hp-lanes@1",
+  "task_key": "T273-CORE-0GTJD",
+  "date": "2026-12-20",
+  "default_lane": {
+    "codec": "packed-residual-e8",
+    "base_bits": 6,
+    "residual_bits": 5,
+    "nbytes_64d": 93,
+    "lane_id": "e8.v1.d64.b8.q6.r5",
+    "spec_hash": "b39cb4f08f02e462f4c38455750e3bfb5323805eae2677e4fcc59a9814edb574",
+    "unchanged": true
+  },
+  "codecs": [
+    {
+      "codec": "packed-residual-e8-hp",
+      "residual_mode": "scalar",
+      "residual_bits_min": 2,
+      "residual_bits_max": 16,
+      "nbytes_64d": {
+        "6+10": 133,
+        "6+12": 149,
+        "6+14": 165,
+        "6+16": 181
+      },
+      "rust_types": ["E8HPCodec", "NativeE8HP", "WasmE8HP"],
+      "golden": "labs/data/codec_golden/packed_residual_e8_hp.json"
+    },
+    {
+      "codec": "packed-residual-e8-e8",
+      "residual_mode": "e8",
+      "residual_bits_min": 2,
+      "residual_bits_max": 16,
+      "nbytes_64d": {
+        "6+10": 134,
+        "6+12": 150,
+        "6+14": 166,
+        "6+16": 182
+      },
+      "rust_types": ["E8E8Codec", "NativeE8E8", "WasmE8E8"],
+      "golden": "labs/data/codec_golden/packed_residual_e8_e8.json"
+    }
+  ],
+  "lanes_64d_q6r10": [
+    {
+      "lane_id": "e8-hp.v1.d64.b8.q6.r10",
+      "kernel": "e8-hp",
+      "codec": "packed-residual-e8-hp",
+      "nbytes": 133,
+      "spec_hash": "f4aae438088d6d769534014198323a403a013c17d4c119bdef2e1d7b3b7a3b41"
+    },
+    {
+      "lane_id": "e8-e8.v1.d64.b8.q6.r10",
+      "kernel": "e8-e8",
+      "codec": "packed-residual-e8-e8",
+      "nbytes": 134,
+      "spec_hash": "0c3274770584f6bbca506f2c6b072d08d23387fd7ae85787e585f2bf3ba93a5f"
+    }
+  ],
+  "lane_selection": {
+    "e8-hp": {"kernel_family": "e8", "index": "e8pq", "latency_index": "e8ivf"},
+    "e8-e8": {"kernel_family": "e8", "index": "e8pq", "latency_index": "e8ivf"}
+  },
+  "verification": {
+    "rust_fmt_check": "passed",
+    "rust_clippy": "passed",
+    "rust_workspace_tests": "passed",
+    "rust_wasm_feature_check": "passed",
+    "rust_python_feature_check": "passed",
+    "native_on_focused": "96 passed",
+    "native_shadow_focused": "60 passed",
+    "python_lane_selection": "passed",
+    "python_lane_spec_receipt_sharded": "passed",
+    "python_full_suite": "1885 passed, 48 skipped (ledger regenerated after changelog edit)",
+    "release_ledger_check": "passed",
+    "node_full_suite": "292 passed"
+  },
+  "report": "labs/reports/T273_CORE_0GTJD_NATIVE_LANES.md"
+}

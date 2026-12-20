@@ -30,25 +30,42 @@ class FitSaturationError(ValueError):
     """A fit policy refused a write that the current fit would clip."""
 
 
-_BLOCKS = {"packed-d4": ("d4", 4, False), "packed-e8": ("e8", 8, False),
-           "packed-residual-e8": ("e8", 8, True)}
+RESIDUAL_CODECS = frozenset(
+    {
+        "packed-residual-e8",
+        "packed-residual-e8-hp",
+        "packed-residual-e8-e8",
+    }
+)
+
+_BLOCKS = {
+    "packed-d4": ("d4", 4, 0, 0),
+    "packed-e8": ("e8", 8, 0, 0),
+    "packed-residual-e8": ("e8", 8, 2, 8),
+    "packed-residual-e8-hp": ("e8-hp", 8, 2, 16),
+    "packed-residual-e8-e8": ("e8-e8", 8, 2, 16),
+}
 
 
 def lane_block(codec: str, dim: int, bits: int, residual_bits: int = 0) -> dict:
     """Return the declared lane for a codec: id, spec, and canonical hash."""
     try:
-        kernel, block, has_residual = _BLOCKS[codec]
+        kernel, block, min_residual, max_residual = _BLOCKS[codec]
     except KeyError:
         raise ValueError(f"unknown mycelium codec: {codec}") from None
     dim = int(dim)
     bits = int(bits)
-    residual = int(residual_bits) if has_residual else 0
+    residual = int(residual_bits) if max_residual else 0
     if dim <= 0 or dim % block:
         raise ValueError(f"{codec} needs a positive multiple of {block} dimensions")
     if not 2 <= bits <= 8:
         raise ValueError("base_bits must be between 2 and 8")
-    if has_residual and not 2 <= residual <= 8:
-        raise ValueError("e8 residual_bits must be between 2 and 8")
+    if max_residual and not min_residual <= residual <= max_residual:
+        if kernel == "e8":
+            raise ValueError("e8 residual_bits must be between 2 and 8")
+        raise ValueError(
+            f"{codec} residual_bits must be between {min_residual} and {max_residual}"
+        )
     spec = {
         "spec": 1,
         "kernel": kernel,
@@ -60,7 +77,7 @@ def lane_block(codec: str, dim: int, bits: int, residual_bits: int = 0) -> dict:
         "packing": LANE_PACKING,
     }
     lane_id = f"{kernel}.v1.d{dim}.b{block}.q{bits}"
-    if kernel == "e8":
+    if kernel != "d4":
         lane_id += f".r{residual}"
     canonical = json.dumps(spec, sort_keys=True, separators=(",", ":"))
     return {

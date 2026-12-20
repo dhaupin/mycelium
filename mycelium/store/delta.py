@@ -15,6 +15,8 @@ from pathlib import Path
 
 import numpy as np
 
+from ..jsonutil import PayloadNotJSONError, validate_payload
+
 MAGIC = b"MYCD3\n"
 MAGIC_V2 = b"MYCD2\n"
 MAGIC_V1 = b"MYCD1\n"
@@ -146,8 +148,17 @@ def _encode_record(record: DeltaRecord) -> bytes:
         vector = b""
         dim = 0
     else:
+        try:
+            payload_value = validate_payload(
+                record.payload if record.payload is not None else {},
+                f"payload for {record.key!r}",
+            )
+        except PayloadNotJSONError as error:
+            raise PayloadNotJSONError(
+                f"delta payload for {record.key!r} is not JSON compliant: {error}"
+            ) from error
         payload = json.dumps(
-            record.payload if record.payload is not None else {},
+            payload_value,
             separators=(",", ":"),
             allow_nan=False,
         ).encode("utf-8")
@@ -179,6 +190,7 @@ def append_delta(path, records, fsync: bool = True) -> DeltaJournal:
     records = tuple(records)
     payloads = ([MAGIC] if created else []) + [_encode_record(record) for record in records]
     data = b"".join(payloads)
+    original_size = 0 if created else path.stat().st_size
     flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_BINARY", 0)
     descriptor = os.open(path, flags, 0o644)
     try:
@@ -190,6 +202,19 @@ def append_delta(path, records, fsync: bool = True) -> DeltaJournal:
             written += chunk
         if fsync:
             os.fsync(descriptor)
+    except BaseException:
+        # Restore the exact pre-append length so a failed write cannot leave
+        # a torn frame that blocks every later replay.
+        try:
+            os.ftruncate(descriptor, original_size)
+            if fsync:
+                try:
+                    os.fsync(descriptor)
+                except OSError:
+                    pass
+        except OSError:
+            pass
+        raise
     finally:
         os.close(descriptor)
     if fsync and created:

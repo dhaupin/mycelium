@@ -63,6 +63,47 @@ def _unpack_bits(data: np.ndarray, nbits: int) -> np.ndarray:
     return np.unpackbits(data, axis=1, bitorder="little")[:, :nbits]
 
 
+def _codes_matrix(codes, nbytes: int) -> np.ndarray:
+    """Normalize and join already validated codes into one byte matrix."""
+    if not codes:
+        return np.empty((0, nbytes), dtype=np.uint8)
+    raw = b"".join(codes)
+    return np.frombuffer(raw, dtype=np.uint8).reshape(len(codes), nbytes)
+
+
+def _pack_groups(values: np.ndarray, width: int) -> np.ndarray:
+    """Pack (N, groups, 8) non-negative integers into width bytes/group.
+
+    Eight coordinates at ``width`` bits each occupy exactly ``width`` bytes,
+    so groups stay byte aligned and can be packed with uint64 arithmetic.
+    """
+    n, groups, _ = values.shape
+    shifted = values.astype(np.uint64, copy=False)
+    code = shifted[..., 0].copy()
+    for coordinate in range(1, 8):
+        code |= shifted[..., coordinate] << np.uint64(coordinate * width)
+    raw = code.astype("<u8", copy=False).view(np.uint8).reshape(n, groups, 8)
+    if width == 8:
+        return np.ascontiguousarray(raw).reshape(n, groups * width)
+    return np.ascontiguousarray(raw[:, :, :width]).reshape(n, groups * width)
+
+
+def _unpack_groups(data: np.ndarray, width: int) -> np.ndarray:
+    """Inverse of :func:`_pack_groups`; returns signed-free int64 units."""
+    n = len(data)
+    groups = data.shape[1] // width
+    raw = data.reshape(n, groups, width)
+    if width == 8:
+        padded = np.ascontiguousarray(raw)
+    else:
+        padded = np.zeros((n, groups, 8), dtype=np.uint8)
+        padded[:, :, :width] = raw
+    codes = padded.view("<u8").reshape(n, groups)
+    shifts = (np.arange(8, dtype=np.uint64) * width)[None, None, :]
+    mask = np.uint64((1 << width) - 1)
+    return ((codes[:, :, None] >> shifts) & mask).astype(np.int64)
+
+
 class PackedD4Codec:
     """Fit per-block center/scale, then encode/decode fixed-width D4 codes."""
 
@@ -152,6 +193,73 @@ class PackedD4Codec:
             self._native_checked = True
         return self._native_codec
 
+    def _quantize_units(self, array: np.ndarray) -> np.ndarray:
+        blocks = (
+            array.reshape(len(array), self.n_blocks, 4) - self.center[None]
+        ) / self.scale[None, :, None]
+        points = d4.quantize_batch(blocks.reshape(-1, 4)).astype(np.int64)
+        points = np.clip(points, -self.limit, self.limit)
+        odd = points.sum(axis=1) % 2 != 0
+        if odd.any():
+            rows = np.nonzero(odd)[0]
+            index = np.argmax(np.abs(points[rows]), axis=1)
+            values = points[rows, index]
+            points[rows, index] += np.where(values > -self.limit, -1, 1)
+        return points.reshape(len(array), self.n_blocks, 4)
+
+    def _encode_packed(self, array: np.ndarray) -> np.ndarray:
+        if not len(array):
+            return np.empty((0, self.nbytes), dtype=np.uint8)
+        units = self._quantize_units(array)
+        if self.bits % 2 == 0:
+            shifted = (units + self.offset).astype(np.uint64)
+            code = shifted[..., 0].copy()
+            for coordinate in range(1, 4):
+                code |= shifted[..., coordinate] << np.uint64(
+                    coordinate * self.bits
+                )
+            raw = (
+                code.astype("<u4", copy=False)
+                .view(np.uint8)
+                .reshape(len(array), self.n_blocks, 4)
+            )
+            block_bytes = self.bits // 2
+            return np.ascontiguousarray(raw[:, :, :block_bytes]).reshape(
+                len(array), self.nbytes
+            )
+        packed = _pack_bits(
+            _bits_of((units + self.offset).reshape(len(array), self.dim), self.bits)
+        )
+        return np.asarray(packed, dtype=np.uint8).reshape(len(array), self.nbytes)
+
+    def _decode_packed(self, data: np.ndarray) -> np.ndarray:
+        count = len(data)
+        if not count:
+            return np.empty((0, self.dim), dtype=float)
+        if self.bits % 2 == 0:
+            block_bytes = self.bits // 2
+            raw = data.reshape(count, self.n_blocks, block_bytes)
+            if block_bytes == 4:
+                padded = np.ascontiguousarray(raw)
+            else:
+                padded = np.zeros((count, self.n_blocks, 4), dtype=np.uint8)
+                padded[:, :, :block_bytes] = raw
+            codes = padded.view("<u4").reshape(count, self.n_blocks)
+            shifts = (np.arange(4, dtype=np.uint32) * self.bits)[None, None, :]
+            values = ((codes[:, :, None] >> shifts) & self.mask).astype(
+                np.int64
+            ) - self.offset
+            result = values.astype(np.float64)
+            result *= self.scale[None, :, None]
+            result += self.center[None]
+            return result.reshape(count, self.dim)
+        bits = _unpack_bits(data, self.bits_per_vector)
+        values = _values_from_bits(
+            bits.reshape(count, self.n_blocks, 4, self.bits), self.bits
+        )
+        result = (values - self.offset) * self.scale[None, :, None] + self.center[None]
+        return result.reshape(count, self.dim)
+
     def encode(self, vector) -> bytes:
         if self.center is None:
             raise RuntimeError("fit the codec before encoding")
@@ -159,15 +267,7 @@ class PackedD4Codec:
         native = self._native()
         if native is not None and not _native.is_shadow():
             return bytes(native.encode(np.ascontiguousarray(array.reshape(-1))))
-        blocks = array.reshape(self.n_blocks, 4)
-        accumulator = 0
-        shift = 0
-        for index in range(self.n_blocks):
-            point = self._quantize_block(blocks[index], index)
-            for coordinate in point:
-                accumulator |= (int(coordinate) + self.offset) << shift
-                shift += self.bits
-        result = accumulator.to_bytes(self.nbytes, "little")
+        result = self._encode_packed(array.reshape(1, self.dim))[0].tobytes()
         if native is not None:
             _native.check(
                 "encode",
@@ -180,48 +280,22 @@ class PackedD4Codec:
     def decode(self, code: bytes) -> np.ndarray:
         if self.center is None:
             raise RuntimeError("fit the codec before decoding")
+        data = np.frombuffer(code, dtype=np.uint8)
+        if data.size != self.nbytes:
+            raise ValueError(f"packed codes must be {self.nbytes} bytes")
         native = self._native()
         if native is not None and not _native.is_shadow():
             return np.asarray(native.decode(code), dtype=float)
-        accumulator = int.from_bytes(code, "little")
-        result = np.empty((self.n_blocks, 4), dtype=float)
-        shift = 0
-        for index in range(self.n_blocks):
-            for coordinate in range(4):
-                value = (accumulator >> shift) & self.mask
-                result[index, coordinate] = value - self.offset
-                shift += self.bits
-            result[index] = result[index] * self.scale[index] + self.center[index]
-        result = result.reshape(self.dim)
+        result = self._decode_packed(data.reshape(1, self.nbytes))[0]
         if native is not None:
             _native.check("decode", result, native.decode(code), self.codec_id)
         return result
 
     def _encode_chunk(self, array: np.ndarray) -> list[bytes]:
-        blocks = (array.reshape(len(array), self.n_blocks, 4) - self.center[None]) / (
-            self.scale[None, :, None]
-        )
-        points = d4.quantize_batch(blocks.reshape(-1, 4)).astype(np.int64)
-        points = np.clip(points, -self.limit, self.limit)
-        odd = points.sum(axis=1) % 2 != 0
-        if odd.any():
-            rows = np.nonzero(odd)[0]
-            index = np.argmax(np.abs(points[rows]), axis=1)
-            values = points[rows, index]
-            points[rows, index] += np.where(values > -self.limit, -1, 1)
-        packed = _pack_bits(
-            _bits_of((points + self.offset).reshape(len(array), self.dim), self.bits)
-        )
-        return [row.tobytes() for row in packed]
+        return [row.tobytes() for row in self._encode_packed(array)]
 
     def _decode_chunk(self, codes) -> np.ndarray:
-        data = _codes_array(codes, self.nbytes)
-        bits = _unpack_bits(data, self.bits_per_vector)
-        values = _values_from_bits(
-            bits.reshape(len(codes), self.n_blocks, 4, self.bits), self.bits
-        )
-        result = (values - self.offset) * self.scale[None, :, None] + self.center[None]
-        return result.reshape(len(codes), self.dim)
+        return self._decode_packed(_codes_array(codes, self.nbytes))
 
     def encode_batch(self, vectors) -> list[bytes]:
         array = np.asarray(vectors, dtype=float)
@@ -247,7 +321,10 @@ class PackedD4Codec:
             return np.asarray(native.decode_batch(codes), dtype=float)
         if native is not None:
             return np.asarray([self.decode(code) for code in codes])
-        return np.concatenate([self._decode_chunk(chunk) for chunk in _iter_chunks(codes)])
+        data = _codes_matrix(codes, self.nbytes)
+        return np.concatenate(
+            [self._decode_packed(chunk) for chunk in _iter_chunks(data)]
+        )
 
     def reconstruction_mse(self, vectors) -> float:
         array = np.asarray(vectors, dtype=float)
@@ -427,6 +504,97 @@ class PackedE8Codec:
                     break
         return units, parity
 
+    def _quantize_units(self, array: np.ndarray):
+        blocks = (
+            array.reshape(len(array), self.n_blocks, 8) - self.center[None]
+        ) / self.scale[None, :, None]
+        points = e8.quantize_batch(blocks.reshape(-1, 8))
+        parity = np.any(points != np.rint(points), axis=1).astype(np.uint8)
+        units = np.clip(np.floor(points).astype(np.int64), -self.limit, self.limit)
+        odd = units.sum(axis=1) % 2 != 0
+        if odd.any():
+            rows = np.nonzero(odd)[0]
+            index = np.argmax(np.abs(units[rows]), axis=1)
+            values = units[rows, index]
+            units[rows, index] += np.where(values < self.limit, 1, -1)
+        return (
+            units.reshape(len(array), self.n_blocks, 8),
+            parity.reshape(len(array), self.n_blocks),
+        )
+
+    def _pack_units(self, units: np.ndarray, parity: np.ndarray) -> np.ndarray:
+        count = len(units)
+        if not count:
+            return np.empty((0, self.nbytes), dtype=np.uint8)
+        shifted = (units + self.offset).astype(np.uint64)
+        coord_code = shifted[..., 0].copy()
+        for coordinate in range(1, 8):
+            coord_code |= shifted[..., coordinate] << np.uint64(
+                coordinate * self.bits
+            )
+        if self.bits <= 7:
+            block_code = coord_code | (
+                parity.astype(np.uint64) << np.uint64(8 * self.bits)
+            )
+            block_bytes = (
+                block_code.astype("<u8", copy=False)
+                .view(np.uint8)
+                .reshape(count, self.n_blocks, 8)
+            )
+            bits = np.unpackbits(block_bytes, axis=2, bitorder="little")[
+                :, :, : self.bits_per_block
+            ]
+        else:
+            coord_bytes = (
+                coord_code.astype("<u8", copy=False)
+                .view(np.uint8)
+                .reshape(count, self.n_blocks, 8)
+            )
+            coord_bits = np.unpackbits(coord_bytes, axis=2, bitorder="little")
+            bits = np.concatenate([coord_bits, parity[:, :, None]], axis=2)
+        packed = np.packbits(
+            bits.reshape(count, -1), axis=1, bitorder="little"
+        )
+        return np.asarray(packed, dtype=np.uint8).reshape(count, self.nbytes)
+
+    def _decoded_from_units(self, units: np.ndarray, parity: np.ndarray) -> np.ndarray:
+        return (
+            (units.astype(float) + parity[:, :, None] / 2.0)
+            * self.scale[None, :, None]
+            + self.center[None]
+        ).reshape(len(units), self.dim)
+
+    def _encode_packed(self, array: np.ndarray) -> np.ndarray:
+        if not len(array):
+            return np.empty((0, self.nbytes), dtype=np.uint8)
+        units, parity = self._quantize_units(array)
+        return self._pack_units(units, parity)
+
+    def _encode_packed_with_decoded(self, array: np.ndarray):
+        units, parity = self._quantize_units(array)
+        return self._pack_units(units, parity), self._decoded_from_units(
+            units, parity
+        )
+
+    def _decode_packed(self, data: np.ndarray) -> np.ndarray:
+        count = len(data)
+        if not count:
+            return np.empty((0, self.dim), dtype=float)
+        bits = _unpack_bits(data, self.bits_per_vector)
+        blocks = bits.reshape(count, self.n_blocks, self.bits_per_block)
+        coordinate_bits = blocks[:, :, : 8 * self.bits].reshape(
+            count, self.n_blocks, 8, self.bits
+        )
+        values = np.zeros(coordinate_bits.shape[:-1], dtype=np.uint16)
+        for shift in range(self.bits):
+            values |= coordinate_bits[..., shift].astype(np.uint16) << shift
+        result = values.astype(np.float64)
+        result -= self.offset
+        result += blocks[:, :, -1].astype(np.float64)[:, :, None] * 0.5
+        result *= self.scale[None, :, None]
+        result += self.center[None]
+        return result.reshape(count, self.dim)
+
     def encode(self, vector) -> bytes:
         if self.center is None:
             raise RuntimeError("fit the codec before encoding")
@@ -434,17 +602,7 @@ class PackedE8Codec:
         native = self._native()
         if native is not None and not _native.is_shadow():
             return bytes(native.encode(np.ascontiguousarray(array.reshape(-1))))
-        blocks = array.reshape(self.n_blocks, 8)
-        accumulator = 0
-        shift = 0
-        for index in range(self.n_blocks):
-            units, parity = self._quantize_block(blocks[index], index)
-            for coordinate in units:
-                accumulator |= (int(coordinate) + self.offset) << shift
-                shift += self.bits
-            accumulator |= parity << shift
-            shift += 1
-        result = accumulator.to_bytes(self.nbytes, "little")
+        result = self._encode_packed(array.reshape(1, self.dim))[0].tobytes()
         if native is not None:
             _native.check(
                 "encode",
@@ -457,75 +615,22 @@ class PackedE8Codec:
     def decode(self, code: bytes) -> np.ndarray:
         if self.center is None:
             raise RuntimeError("fit the codec before decoding")
+        data = np.frombuffer(code, dtype=np.uint8)
+        if data.size != self.nbytes:
+            raise ValueError(f"packed codes must be {self.nbytes} bytes")
         native = self._native()
         if native is not None and not _native.is_shadow():
             return np.asarray(native.decode(code), dtype=float)
-        accumulator = int.from_bytes(code, "little")
-        result = np.empty((self.n_blocks, 8), dtype=float)
-        shift = 0
-        for index in range(self.n_blocks):
-            units = np.empty(8, dtype=float)
-            for coordinate in range(8):
-                value = (accumulator >> shift) & self.mask
-                units[coordinate] = value - self.offset
-                shift += self.bits
-            parity = (accumulator >> shift) & 1
-            shift += 1
-            result[index] = (
-                (units + parity / 2.0) * self.scale[index] + self.center[index]
-            )
-        result = result.reshape(self.dim)
+        result = self._decode_packed(data.reshape(1, self.nbytes))[0]
         if native is not None:
             _native.check("decode", result, native.decode(code), self.codec_id)
         return result
 
     def _encode_chunk(self, array: np.ndarray) -> list[bytes]:
-        blocks = (array.reshape(len(array), self.n_blocks, 8) - self.center[None]) / (
-            self.scale[None, :, None]
-        )
-        points = e8.quantize_batch(blocks.reshape(-1, 8))
-        parity = np.any(np.abs(points - np.rint(points)) > 1e-9, axis=1).astype(
-            np.int64
-        )
-        units = np.clip(
-            np.floor(points).astype(np.int64), -self.limit, self.limit
-        )
-        odd = units.sum(axis=1) % 2 != 0
-        if odd.any():
-            rows = np.nonzero(odd)[0]
-            index = np.argmax(np.abs(units[rows]), axis=1)
-            values = units[rows, index]
-            units[rows, index] += np.where(values < self.limit, 1, -1)
-        coordinate_bits = _bits_of(units + self.offset, self.bits).reshape(
-            len(array), self.n_blocks, 8, self.bits
-        )
-        parity_bits = parity.reshape(len(array), self.n_blocks, 1, 1)
-        block_bits = np.concatenate(
-            [
-                coordinate_bits.reshape(
-                    len(array), self.n_blocks, 8 * self.bits
-                ),
-                parity_bits.reshape(len(array), self.n_blocks, 1),
-            ],
-            axis=2,
-        )
-        packed = _pack_bits(block_bits)
-        return [row.tobytes() for row in packed]
+        return [row.tobytes() for row in self._encode_packed(array)]
 
     def _decode_chunk(self, codes) -> np.ndarray:
-        data = _codes_array(codes, self.nbytes)
-        bits = _unpack_bits(data, self.bits_per_vector)
-        blocks = bits.reshape(len(codes), self.n_blocks, self.bits_per_block)
-        coordinate_bits = blocks[:, :, : 8 * self.bits].reshape(
-            len(codes), self.n_blocks, 8, self.bits
-        )
-        units = _values_from_bits(coordinate_bits, self.bits) - self.offset
-        parity = blocks[:, :, -1].astype(float)
-        result = (
-            (units + parity[:, :, None] / 2.0) * self.scale[None, :, None]
-            + self.center[None]
-        )
-        return result.reshape(len(codes), self.dim)
+        return self._decode_packed(_codes_array(codes, self.nbytes))
 
     def encode_batch(self, vectors) -> list[bytes]:
         array = np.asarray(vectors, dtype=float)
@@ -554,7 +659,10 @@ class PackedE8Codec:
             return np.asarray(native.decode_batch(codes))
         if native is not None:
             return np.asarray([self.decode(code) for code in codes])
-        return np.concatenate([self._decode_chunk(chunk) for chunk in _iter_chunks(codes)])
+        data = _codes_matrix(codes, self.nbytes)
+        return np.concatenate(
+            [self._decode_packed(chunk) for chunk in _iter_chunks(data)]
+        )
 
     def reconstruction_mse(self, vectors) -> float:
         array = np.asarray(vectors, dtype=float)
@@ -714,12 +822,10 @@ class PackedResidualE8Codec:
             -self.residual_limit - 1,
             self.residual_limit,
         ).astype(np.int64)
-        accumulator = 0
-        shift = 0
-        for value in quantized:
-            accumulator |= (int(value) + self.residual_offset) << shift
-            shift += self.residual_bits
-        return accumulator.to_bytes(self.residual_nbytes, "little")
+        units = (quantized + self.residual_offset).reshape(
+            1, self.dim // 8, 8
+        )
+        return _pack_groups(units, self.residual_bits)[0].tobytes()
 
     def _native(self):
         if not self._native_checked:
@@ -727,16 +833,56 @@ class PackedResidualE8Codec:
             self._native_checked = True
         return self._native_codec
 
+    def _encode_packed(self, array: np.ndarray) -> np.ndarray:
+        if not len(array):
+            return np.empty((0, self.nbytes), dtype=np.uint8)
+        base_packed, base = self.base._encode_packed_with_decoded(array)
+        residual = array - base
+        scale = np.maximum(
+            np.abs(residual).max(axis=1) / self.residual_limit, 1e-12
+        )
+        quantized = np.clip(
+            np.rint(residual / scale[:, None]),
+            -self.residual_limit - 1,
+            self.residual_limit,
+        ).astype(np.int64)
+        groups = (quantized + self.residual_offset).reshape(
+            len(array), self.dim // 8, 8
+        )
+        residual_packed = _pack_groups(groups, self.residual_bits)
+        result = np.empty((len(array), self.nbytes), dtype=np.uint8)
+        offset = self.base.nbytes
+        result[:, :offset] = base_packed
+        result[:, offset : offset + self.residual_nbytes] = residual_packed
+        result[:, offset + self.residual_nbytes :] = (
+            np.asarray(scale, dtype=np.float32)
+            .view(np.uint8)
+            .reshape(len(array), 4)
+        )
+        return result
+
+    def _decode_packed(self, data: np.ndarray) -> np.ndarray:
+        count = len(data)
+        if not count:
+            return np.empty((0, self.dim), dtype=float)
+        offset = self.base.nbytes
+        base = self.base._decode_packed(data[:, :offset])
+        residual_bytes = data[:, offset : offset + self.residual_nbytes]
+        groups = _unpack_groups(residual_bytes, self.residual_bits)
+        residual = groups.reshape(count, self.dim).astype(np.float64)
+        residual -= self.residual_offset
+        scale_raw = np.ascontiguousarray(data[:, offset + self.residual_nbytes :])
+        scale = scale_raw.view(np.float32).reshape(count).astype(float)
+        residual *= scale[:, None]
+        residual += base
+        return residual
+
     def encode(self, vector) -> bytes:
         array = np.asarray(vector, dtype=float)
         native = self._native()
         if native is not None and not _native.is_shadow():
             return bytes(native.encode(np.ascontiguousarray(array.reshape(-1))))
-        base_code = self.base.encode(vector)
-        base = self.base.decode(base_code)
-        residual = array - base
-        scale = max(float(np.abs(residual).max()) / self.residual_limit, 1e-12)
-        result = base_code + self._pack_residual(residual, scale) + np.float32(scale).tobytes()
+        result = self._encode_packed(array.reshape(1, self.dim))[0].tobytes()
         if native is not None:
             _native.check(
                 "encode",
@@ -747,68 +893,22 @@ class PackedResidualE8Codec:
         return result
 
     def decode(self, code: bytes) -> np.ndarray:
+        data = np.frombuffer(code, dtype=np.uint8)
+        if data.size != self.nbytes:
+            raise ValueError(f"packed codes must be {self.nbytes} bytes")
         native = self._native()
         if native is not None and not _native.is_shadow():
             return np.asarray(native.decode(code), dtype=float)
-        base = self.base.decode(code[: self.base.nbytes])
-        residual_bytes = code[self.base.nbytes : self.base.nbytes + self.residual_nbytes]
-        scale = float(
-            np.frombuffer(code[self.base.nbytes + self.residual_nbytes :], dtype=np.float32)[0]
-        )
-        accumulator = int.from_bytes(residual_bytes, "little")
-        residual = np.empty(self.dim, dtype=float)
-        shift = 0
-        for index in range(self.dim):
-            value = (accumulator >> shift) & self.residual_mask
-            residual[index] = value - self.residual_offset
-            shift += self.residual_bits
-        result = base + residual * scale
+        result = self._decode_packed(data.reshape(1, self.nbytes))[0]
         if native is not None:
             _native.check("decode", result, native.decode(code), self.codec_id)
         return result
 
     def _encode_chunk(self, array: np.ndarray) -> list[bytes]:
-        base_codes = self.base.encode_batch(array)
-        base = self.base.decode_batch(base_codes)
-        residual = array - base
-        scale = np.maximum(
-            np.abs(residual).max(axis=1) / self.residual_limit, 1e-12
-        )
-        quantized = np.clip(
-            np.rint(residual / scale[:, None]),
-            -self.residual_limit - 1,
-            self.residual_limit,
-        ).astype(np.int64)
-        packed = _pack_bits(
-            _bits_of(quantized + self.residual_offset, self.residual_bits)
-        )
-        scale_bytes = np.asarray(scale, dtype=np.float32).tobytes()
-        return [
-            base_codes[index]
-            + packed[index].tobytes()
-            + scale_bytes[index * 4 : (index + 1) * 4]
-            for index in range(len(array))
-        ]
+        return [row.tobytes() for row in self._encode_packed(array)]
 
     def _decode_chunk(self, codes) -> np.ndarray:
-        data = _codes_array(codes, self.nbytes)
-        base_codes = [
-            data[index, : self.base.nbytes].tobytes() for index in range(len(codes))
-        ]
-        base = self.base.decode_batch(base_codes)
-        residual_bytes = data[
-            :, self.base.nbytes : self.base.nbytes + self.residual_nbytes
-        ]
-        bits = _unpack_bits(residual_bytes, self.dim * self.residual_bits)
-        residual = _values_from_bits(
-            bits.reshape(len(codes), self.dim, self.residual_bits),
-            self.residual_bits,
-        ) - self.residual_offset
-        scale = np.frombuffer(
-            data[:, self.base.nbytes + self.residual_nbytes :].tobytes(),
-            dtype=np.float32,
-        ).astype(float)
-        return base + residual * scale[:, None]
+        return self._decode_packed(_codes_array(codes, self.nbytes))
 
     def encode_batch(self, vectors) -> list[bytes]:
         array = np.asarray(vectors, dtype=float)
@@ -834,7 +934,10 @@ class PackedResidualE8Codec:
             return np.asarray(native.decode_batch(codes), dtype=float)
         if native is not None:
             return np.asarray([self.decode(code) for code in codes])
-        return np.concatenate([self._decode_chunk(chunk) for chunk in _iter_chunks(codes)])
+        data = _codes_matrix(codes, self.nbytes)
+        return np.concatenate(
+            [self._decode_packed(chunk) for chunk in _iter_chunks(data)]
+        )
 
     def reconstruction_mse(self, vectors) -> float:
         array = np.asarray(vectors, dtype=float)
