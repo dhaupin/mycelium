@@ -127,6 +127,12 @@
       "status": "done",
       "reason": "PRAGMA recursive_triggers is a connection-local 0/1 setting. The default 0 suppresses re-entry into an active trigger, matching SQLite; 1 allows recursive and cross-trigger re-entry up to the engine depth limit.",
       "sql": "PRAGMA recursive_triggers = ON"
+    },
+    {
+      "id": "glob-pattern",
+      "status": "done",
+      "reason": "The GLOB operator is case-sensitive and supports *, ?, and [...] classes with ranges, ^ negation, and a literal ] first. NOT GLOB and a parameterized pattern work. GLOB on a key column reads the storage-key range a literal head names. PostgreSQL and MySQL reject it.",
+      "sql": "SELECT id FROM documents WHERE title GLOB '[ab]*'"
     }
   ]
 }

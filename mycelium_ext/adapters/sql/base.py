@@ -67,6 +67,9 @@ class SqlAdapter(Adapter):
     def supports_ilike(self) -> bool:
         return False
 
+    def supports_glob(self) -> bool:
+        return False
+
     def supports_distinct_on(self) -> bool:
         return False
 

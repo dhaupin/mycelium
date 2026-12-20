@@ -334,7 +334,7 @@ A dialect changes grammar, not storage. `Engine(dialect=...)`, the
 | --- | --- |
 | `postgres` | The grammar above. `$1` parameters, `"quoted"` identifiers, `--` and `/* */` comments, `LIMIT n OFFSET m`. |
 | `mysql` | Backtick or ANSI double-quoted identifiers, `?` parameters, `#` comments, backslash string escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`, `IFNULL`, `NULLIF`, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, `GROUP_CONCAT`, and `CAST(... AS SIGNED|UNSIGNED)`. String comparison, grouping, `DISTINCT`, set operations, joins, `IN`, `BETWEEN`, `min`/`max`, and ordering use a case- and accent-insensitive PAD SPACE collation; `LIKE` folds case and accents but keeps trailing spaces significant. Ascending order puts NULL first and descending order puts NULL last; `NULLS FIRST`/`NULLS LAST` is rejected. |
-| `sqlite` | `?`, `?NNN`, `:name`, `@name`, and `$name` parameters; ANSI or backtick identifiers; `--` and `/* */` comments; `LIMIT offset, count`; ASCII case-insensitive `LIKE`; `CASE`; `typeof`; `INSERT OR REPLACE`/`IGNORE`; `ON CONFLICT`; JSON1 operators; `WITHOUT ROWID`; `AUTOINCREMENT`; savepoints; window functions; and the documented `PRAGMA` set. |
+| `sqlite` | `?`, `?NNN`, `:name`, `@name`, and `$name` parameters; ANSI or backtick identifiers; `--` and `/* */` comments; `LIMIT offset, count`; ASCII case-insensitive `LIKE`; case-sensitive `GLOB` with `*`, `?`, and `[...]` classes; `CASE`; `typeof`; `INSERT OR REPLACE`/`IGNORE`; `ON CONFLICT`; JSON1 operators; `WITHOUT ROWID`; `AUTOINCREMENT`; savepoints; window functions; and the documented `PRAGMA` set. |
 
 ```bash
 python -m mycelium_ext.connectors.sql --db ./vectors.npz --dialect mysql
@@ -531,6 +531,9 @@ different table.
   rollback after a multi-row statement has started writing. `SET autocommit` is
   accepted as a no-op; use explicit `BEGIN`/`COMMIT`/`ROLLBACK` for session
   transactions.
+- `GLOB` uses the same greedy matcher shape as `LIKE`: `*`, `?`, and `[...]`
+  classes, `^` negation, a leading `]` literal, and an unterminated class that
+  matches nothing. It is case-sensitive and ignores collations.
 - `LIKE` uses a wildcard matcher, not a backtracking regular expression. `%` and
   `_` are the only wildcards. `ESCAPE` is supported; PostgreSQL and MySQL also
   default to backslash. Literal patterns and patterns that only use `%` take a
@@ -604,6 +607,11 @@ a pattern with no wildcard is an exact key. Only a literal head can be a range:
 (SQLite, MySQL) keep the scan. Because a pattern has no bound on its width, the
 executor counts each range with a key bisect and keeps the scan once the ranges
 cover more than half the table.
+
+SQLite's case-sensitive `GLOB 'literal*'` is the same range on the dialect whose
+`LIKE` folds, and a wildcard-free `GLOB` is an exact key. `?`, `[`, or a `*`
+before the end keeps the scan. `GLOB` is SQLite-only; PostgreSQL and MySQL
+reject it with a syntax error.
 
 The key probe is chunked at `MAX_IN_KEY_VALUES` (10,000) keys so memory stays
 bounded, and the exact SQL predicate still runs over the rows it returns, so an

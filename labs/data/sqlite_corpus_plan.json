@@ -55,17 +55,18 @@
     "completion-view",
     "completion-set-ops",
     "completion-recursive-cte",
-    "group-concat"
+    "group-concat",
+    "glob-pattern"
   ],
   "cases": {
-    "steps": 164,
-    "total": 56
+    "steps": 169,
+    "total": 57
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "65c9128417456f9705aa9ee081d21a156f04049786b8960add83cbadbf904c59",
+  "corpus_sha256": "081ea6f5fb592b1eda71bd44a312673409e9af5c5d0139add91e126d10929ce2",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-18T15:35:46+00:00",
+  "generated_at": "2026-12-20T09:34:09+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [
@@ -194,11 +195,17 @@
         "reason": "PRAGMA recursive_triggers is a connection-local 0/1 setting. The default 0 suppresses re-entry into an active trigger, matching SQLite; 1 allows recursive and cross-trigger re-entry up to the engine depth limit.",
         "sql": "PRAGMA recursive_triggers = ON",
         "status": "done"
+      },
+      {
+        "id": "glob-pattern",
+        "reason": "The GLOB operator is case-sensitive and supports *, ?, and [...] classes with ranges, ^ negation, and a literal ] first. NOT GLOB and a parameterized pattern work. GLOB on a key column reads the storage-key range a literal head names. PostgreSQL and MySQL reject it.",
+        "sql": "SELECT id FROM documents WHERE title GLOB '[ab]*'",
+        "status": "done"
       }
     ],
     "path": "sql/corpus/sqlite/implemented.json",
-    "sha256": "53e243e43726079981a3a5fe2968842d35b01921163bfe6216b2d17659b950d4",
-    "total": 21
+    "sha256": "399688d652aa5136059fac15c1c92d0d0d3d554363c0b40b0f66b294282ed5c0",
+    "total": 22
   },
   "next_gate": "done",
   "notes": {
