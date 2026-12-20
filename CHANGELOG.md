@@ -106,8 +106,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `E8HighCodec::decode_into` decodes directly into one contiguous float64
   matrix, the PyO3 binding borrows input `PyBytes` without copying, and
   `_validated_codes` validates in one pass. All 12 T286 workload cases keep
-  byte-identical decoded arrays and `decoded_sha256`; native batch decode is
-  1.01x-1.14x faster than the staging code and 3.4x-5.3x faster than Python.
+  byte-identical decoded arrays and `decoded_sha256`. Alternating pinned
+  median runs (six rounds) measured the native wrapper 1.01x-1.14x faster
+  than staging (direct binding 1.02x-1.17x). The committed receipt shows 10 of
+  12 rows faster than staging (0.94x-1.39x, median 1.07x) and 3.57x-4.81x
+  faster than Python; the two receipt rows below 1.0x are shared-runner noise.
   `experiments/native_hp_decode_speed.py`; receipts
   `labs/data/native_hp_decode_baseline_t288_rgnc1.json` and
   `labs/data/native_hp_decode_speed_t288_rgnc1.json`.

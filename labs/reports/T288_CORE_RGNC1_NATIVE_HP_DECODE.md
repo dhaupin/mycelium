@@ -39,6 +39,11 @@ Does the native high-recall `decode_batch` path have the same per-row overhead, 
 | 128 | `e8-e8` | 6+14 | 328 | 5.566 | 1.463 | 1.427 | 1.297 | 1.02x | 3.90x | True |
 | 128 | `e8-e8` | 6+16 | 360 | 7.267 | 1.622 | 1.512 | 1.422 | 1.07x | 4.81x | True |
 
+Committed receipt: 10 of 12 rows are faster than staging (per-row 0.94x-1.39x, median 1.07x). Native wrapper decode is 3.57x-4.81x faster than Python.
+
+Separate alternating pinned median runs (six rounds, order reversed each round) measured every wrapper row faster at 1.01x-1.14x; the direct binding measured 1.02x-1.17x faster.
+The receipt rows below 1.0x (0.96x, 0.94x) are shared-runner noise.
+
 Checks: rows_present=True, decoded_matches_python=True, decoded_matches_direct=True, decoded_matches_t286=True, codes_match_t286=True, scalar_batch_parity=True, shape_dtype_contiguous=True, native_faster_than_python=True, baseline_median_faster=True.
 
 ## Caveats
