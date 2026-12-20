@@ -591,14 +591,24 @@ rather than 1,000 comparisons. Adapters that fold text, such as the MySQL
 collation, keep the per-candidate comparison so case-insensitive matches stay
 correct.
 
+A predicate that constrains only the *leading* key columns reads a key range
+instead. The storage key is the encoded key array, so a constrained leading
+prefix is contiguous: `WHERE sku = ?` on `(sku, region)` seeks the range and
+leaves `region` to the exact predicate. A folding adapter keeps the scan when a
+leading column is text, because the range compares bytes (MySQL text keys fall
+back; integer keys still probe).
+
 The key probe is chunked at `MAX_IN_KEY_VALUES` (10,000) keys so memory stays
 bounded, and the exact SQL predicate still runs over the rows it returns, so an
 extra condition cannot be skipped. A probe costs more per value than a scan
 costs per row, so a list that covers a large part of the table declines to the
 scan: above 1,000 values the executor compares the key count against the table's
-row count and stops probing past a quarter of it (`MAX_KEY_PROBE_FRACTION`).
-On 36,000 rows a composite equality falls from 172 ms to 0.24 ms, and a list
-covering the table stays at the scan's own cost.
+row count and stops probing past a quarter of it (`MAX_KEY_PROBE_FRACTION`). A
+prefix range costs a seek per value tuple, which is about a dozen scanned rows,
+so it declines past a sixteenth of the table (`MAX_KEY_PREFIX_FRACTION`). On
+36,000 rows a composite equality falls from 167 ms to 0.26 ms, a leading
+equality from 161 ms to 0.29 ms, and a list covering the table stays at the
+scan's own cost.
 
 Parsing a literal-heavy statement is a measurable share of a bulk load, so the
 tokenizer and the token cursor carry fast paths. Comment prefixes are checked

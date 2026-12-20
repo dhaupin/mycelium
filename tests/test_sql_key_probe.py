@@ -26,6 +26,15 @@ def create_parts(engine, dialect="sqlite"):
     )
 
 
+def open_parts(path):
+    db = MyceliumDB.open(
+        path, dim=2, compact=False, auto_flush=False, log=False, fsync=False
+    )
+    engine = Engine(db, Catalog.from_store(db), dialect="sqlite")
+    create_parts(engine)
+    return db, engine
+
+
 def fill_parts(engine, rows, dialect="sqlite"):
     for sku, region, name, qty in rows:
         if dialect == "sqlite":
@@ -141,11 +150,181 @@ def test_composite_product_over_the_cap_falls_back(tmp_path):
         db.close()
 
 
-def test_composite_partial_key_falls_back(parts, monkeypatch):
+def test_composite_partial_key_reads_a_key_range(parts, monkeypatch):
     db, engine = parts
+    calls = []
+    original = Engine._key_prefix_rows
+
+    def spy(self, table, names, *args, **kwargs):
+        calls.append(tuple(names))
+        return original(self, table, names, *args, **kwargs)
+
+    monkeypatch.setattr(Engine, "_key_prefix_rows", spy)
     assert engine.execute(
         "SELECT name FROM parts WHERE sku = 'a' ORDER BY name"
     ).rows == (("A-EU",), ("A-US",))
+    assert calls == [("sku",)]
+
+
+def test_composite_trailing_key_only_scans(parts, monkeypatch):
+    db, engine = parts
+    calls = []
+    original = Engine._key_prefix_rows
+
+    def spy(self, *args, **kwargs):
+        calls.append(True)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Engine, "_key_prefix_rows", spy)
+    assert engine.execute(
+        "SELECT name FROM parts WHERE region = 'eu' ORDER BY name"
+    ).rows == (("A-EU",), ("B-EU",))
+    assert calls == []
+
+
+def test_partial_key_prefix_pages_through_a_range(tmp_path, monkeypatch):
+    monkeypatch.setattr(executor_module, "MAX_IN_KEY_VALUES", 2)
+    db, engine = open_parts(tmp_path / "prefix.npz")
+    try:
+        rows = [(f"s{index // 4:03d}", f"r{index % 4}") for index in range(40)]
+        fill_parts(
+            engine,
+            [
+                (sku, region, f"{sku}-{region}", index)
+                for index, (sku, region) in enumerate(rows)
+            ],
+        )
+        assert engine.execute(
+            "SELECT name FROM parts WHERE sku = 's002' ORDER BY region"
+        ).rows == (("s002-r0",), ("s002-r1",), ("s002-r2",), ("s002-r3",))
+        assert engine.execute(
+            "SELECT count(*) FROM parts WHERE sku IN ('s001', 's002', 's007')"
+        ).rows == ((12,),)
+    finally:
+        db.close()
+
+
+def test_partial_key_prefix_declines_when_it_covers_the_table(tmp_path):
+    rows = 2_000
+    db, engine = open_parts(tmp_path / "dense_prefix.npz")
+    try:
+        fill_parts(
+            engine,
+            [(f"k{index:04d}", "r0", f"n{index}", index) for index in range(rows)],
+        )
+        calls = []
+        original = Engine._key_prefix_rows
+
+        def spy(self, *args, **kwargs):
+            calls.append(True)
+            return original(self, *args, **kwargs)
+
+        engine._key_prefix_rows = spy.__get__(engine)
+        wanted = [f"k{index:04d}" for index in range(1_500)]
+        listing = ", ".join(f"'{key}'" for key in wanted)
+        assert engine.execute(
+            f"SELECT count(*) FROM parts WHERE sku IN ({listing})"
+        ).rows == ((1_500,),)
+        assert calls == []
+    finally:
+        db.close()
+
+
+def test_partial_key_prefix_skips_a_null_list_entry(parts):
+    db, engine = parts
+    assert engine.execute(
+        "SELECT name FROM parts WHERE sku IN (NULL, 'a') ORDER BY region"
+    ).rows == (("A-EU",), ("A-US",))
+    assert engine.execute(
+        "SELECT name FROM parts WHERE sku IN (NULL)"
+    ).rows == ()
+
+
+def test_mysql_text_key_prefix_falls_back(tmp_path):
+    db = MyceliumDB.open(
+        tmp_path / "mysql.npz",
+        dim=2,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    try:
+        engine = Engine(db, Catalog.from_store(db), dialect="mysql")
+        engine.execute(
+            "CREATE TABLE parts (sku VARCHAR(8), region VARCHAR(8), name TEXT, "
+            "PRIMARY KEY (sku, region))"
+        )
+        for sku, region, name in (
+            ("a", "eu", "A-EU"),
+            ("a", "us", "A-US"),
+            ("b", "eu", "B-EU"),
+        ):
+            engine.execute(
+                "INSERT INTO parts (sku, region, name) VALUES "
+                f"('{sku}', '{region}', '{name}')"
+            )
+        probes = []
+        original = Engine._key_prefix_rows
+
+        def spy(self, *args, **kwargs):
+            result = original(self, *args, **kwargs)
+            probes.append(result)
+            return result
+
+        engine._key_prefix_rows = spy.__get__(engine)
+        assert engine.execute(
+            "SELECT name FROM parts WHERE sku = 'A' ORDER BY region"
+        ).rows == (("A-EU",), ("A-US",))
+        assert probes == [None]
+    finally:
+        db.close()
+
+
+def test_mysql_integer_key_prefix_still_probes(tmp_path):
+    db = MyceliumDB.open(
+        tmp_path / "mysql_int.npz",
+        dim=2,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    try:
+        engine = Engine(db, Catalog.from_store(db), dialect="mysql")
+        engine.execute(
+            "CREATE TABLE parts (tenant INTEGER, id VARCHAR(8), name TEXT, "
+            "PRIMARY KEY (tenant, id))"
+        )
+        for tenant in (1, 2, 3):
+            engine.execute(
+                "INSERT INTO parts (tenant, id, name) VALUES "
+                f"({tenant}, 'x', 'tenant{tenant}')"
+            )
+        probes = []
+        original = Engine._key_prefix_rows
+
+        def spy(self, *args, **kwargs):
+            result = original(self, *args, **kwargs)
+            probes.append(result)
+            return result
+
+        engine._key_prefix_rows = spy.__get__(engine)
+        assert engine.execute(
+            "SELECT name FROM parts WHERE tenant = 2"
+        ).rows == (("tenant2",),)
+        assert probes and probes[0] is not None
+    finally:
+        db.close()
+
+
+def test_partial_key_prefix_returns_the_vector(parts):
+    db, engine = parts
+    rows = engine.execute(
+        "SELECT sku, embedding FROM parts WHERE sku = 'a' ORDER BY region"
+    ).rows
+    assert [row[0] for row in rows] == ["a", "a"]
+    assert [list(row[1]) for row in rows] == [[1.0, 0.0], [1.0, 0.0]]
 
 
 def test_composite_null_list_entry_is_skipped(parts, monkeypatch):

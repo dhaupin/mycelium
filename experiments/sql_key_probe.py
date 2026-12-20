@@ -150,8 +150,31 @@ def run(
                 "'s000100') AND region IN ('r1', 'r3')",
             ),
             (
+                "pk_prefix_eq",
+                "SELECT name FROM parts WHERE sku = 's000500'",
+            ),
+            (
+                "pk_prefix_in",
+                "SELECT name FROM parts WHERE sku IN ('s000500', 's000700')",
+            ),
+            (
+                "pk_prefix_extra",
+                "SELECT name FROM parts WHERE sku = 's000500' "
+                "AND name = 'name5003'",
+            ),
+            (
                 "pk_partial_scan",
                 f"SELECT count(*) FROM parts WHERE sku < 's{half:06d}'",
+            ),
+            (
+                "pk_trailing_scan",
+                "SELECT count(*) FROM parts WHERE region = 'r3'",
+            ),
+            (
+                "pk_prefix_dense",
+                "SELECT count(*) FROM parts WHERE sku IN ("
+                + ", ".join(f"'s{index:06d}'" for index in range(skus))
+                + ")",
             ),
         ]
         original = engine._primary_key_rows

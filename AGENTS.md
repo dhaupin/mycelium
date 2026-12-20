@@ -2179,6 +2179,27 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_join_wide.py` (13); bench: `experiments/sql_vector_join_probe.py`;
   receipt: `labs/data/sql_vector_join_t276.json`; report:
   `labs/reports/T276_SQL_VECTOR_JOIN_PROBE.md`.
+- T281-SQL-XCHXK: a partial composite key (`WHERE sku = ?` on
+  `(sku, region)`) now reads a key range. `_primary_key_rows()` counts the
+  constrained leading columns; all of them keep the T280 exact-key path, some of
+  them call `_key_prefix_rows()`, which pages `db.scan(prefix=...)` over the
+  encoded key array. `_encode_composite_prefix()` strips only the array's
+  closing bracket, so the component's own quote and bracket stay in the prefix
+  and a value carrying `]` or `"` cannot straddle two values (pinned by tests).
+  A folding adapter declines when a leading column is text, because the range
+  compares bytes; a MySQL integer leading column still probes. A prefix tuple
+  costs about a dozen scanned rows (36k rows: 50 tuples 3.1 ms, 600 tuples
+  36.0 ms, 2,400 tuples 148.5 ms against a 162 ms scan, 3,600 tuples 228.6 ms),
+  so the prefix guard declines past a sixteenth of the table
+  (`MAX_KEY_PREFIX_FRACTION = 16`) while the full-key path keeps its factor of
+  4. Leading equality 161.12 -> 0.29 ms (558x), leading `IN` 145.27 -> 0.36 ms
+  (402x), equality plus payload predicate 165.56 -> 0.33 ms (497x); all-values,
+  trailing-only, and range-predicate controls stay at scan cost. Tests:
+  `tests/test_sql_key_probe.py` (24); receipt:
+  `labs/data/sql_key_probe_t281.json`; report:
+  `labs/reports/T281_SQL_KEY_PREFIX_RANGE.md`. Next: a leading range
+  (`WHERE sku < ?`) is the same key-array range and is not translated yet;
+  `LIKE 'abc%'` on a key column is a prefix in disguise.
 - T280-SQL-M6YYP: a composite primary key is the storage key, so a fully
   constrained predicate reads named keys instead of scanning; T277 did that for
   a single-column key only. `_primary_key_rows()` collects one constraint per

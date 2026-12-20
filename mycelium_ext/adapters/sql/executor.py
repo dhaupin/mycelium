@@ -17,6 +17,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import heapq
+import itertools
 import json
 import math
 import numbers
@@ -235,8 +236,12 @@ MAX_IN_KEY_VALUES = 10_000
 # crossover is about rows / 3 (4,000 keys: 30.6 ms probe against 30.0 ms scan);
 # 4 keeps the probe on the winning side of the noise.
 MAX_KEY_PROBE_FRACTION = 4
-# Below this many values the probe is cheap enough to skip the row count.
+# A prefix probe reads a range per value tuple, so a tuple costs about as much
+# as scanning a dozen rows: at 36k rows the crossover is 2,600 tuples of 3,600.
+MAX_KEY_PREFIX_FRACTION = 16
+# Below these counts the probe is cheap enough to skip the row count.
 MIN_KEY_PROBE_ROW_CHECK = 1_000
+MIN_KEY_PREFIX_ROW_CHECK = 64
 _KEY_MISMATCH = object()
 _TEXT_DATA_TYPES = (
     "text",
@@ -551,6 +556,13 @@ def _encode_composite_key(values) -> str:
     return COMPOSITE_KEY_PREFIX + json.dumps(
         payload, separators=(",", ":"), ensure_ascii=False
     )
+
+
+def _encode_composite_prefix(values) -> str:
+    """Encode leading key components as an open prefix of the key array."""
+    payload = [_encode_key_component(value) for value in values]
+    encoded = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
+    return COMPOSITE_KEY_PREFIX + encoded[:-1]
 
 
 def _decode_composite_key(key: str):
@@ -4912,6 +4924,119 @@ class Engine:
         except Exception:
             return _KEY_MISMATCH
 
+    def _key_columns(
+        self, table: Table, names, equal_expressions, in_lists, params
+    ) -> list[tuple] | None:
+        """Resolve one value tuple per key column.
+
+        ``None`` means the statement cannot be probed, and an empty list means
+        it matches no row.
+        """
+        columns = []
+        for name in names:
+            if name in equal_expressions:
+                available, value = self._lookup_key_value(
+                    equal_expressions[name], params
+                )
+                if not available:
+                    return None
+                if value is None:
+                    return []
+                coerced = self._coerce_key_value(table, value, name)
+                if coerced is _KEY_MISMATCH:
+                    return None
+                columns.append((coerced,))
+                continue
+            values = []
+            for expression in in_lists[name]:
+                available, value = self._lookup_key_value(expression, params)
+                if not available:
+                    return None
+                if value is None:
+                    continue
+                coerced = self._coerce_key_value(table, value, name)
+                if coerced is _KEY_MISMATCH:
+                    return None
+                values.append(coerced)
+            if not values:
+                return []
+            columns.append(tuple(values))
+        return columns
+
+    def _key_probe_declines(
+        self, table: Table, db, total: int, fraction: int
+    ) -> bool:
+        """True when the key count is too large a share of the table to probe."""
+        visible = (
+            len(db) if not table.prefix else db.count(prefix=table.prefix)
+        )
+        return total * fraction > visible
+
+    def _key_prefix_rows(
+        self,
+        table: Table,
+        names,
+        equal_expressions,
+        in_lists,
+        params,
+        *,
+        alias: str | None,
+        include_vectors: bool,
+        fill_columns: bool,
+        db,
+    ) -> list[dict] | None:
+        """Read the key ranges named by the leading columns of a composite key.
+
+        The storage key is the encoded key array, so a fully constrained leading
+        prefix is a range: one seek per value tuple instead of a table scan. A
+        trailing column that is unconstrained stays exact because the caller
+        still applies the predicate to these rows.
+        """
+        if not getattr(self.adapter, "plain_compare", True) and any(
+            table.column(name).data_type.lower() in _TEXT_DATA_TYPES
+            for name in names
+        ):
+            return None
+        columns = self._key_columns(
+            table, names, equal_expressions, in_lists, params
+        )
+        if columns is None:
+            return None
+        if not columns:
+            return []
+        build = self._row_builder(table, alias, fill_columns=fill_columns)
+        found: list[tuple[str, dict]] = []
+        for combination in itertools.product(*columns):
+            prefix = f"{table.prefix}{_encode_composite_prefix(combination)}"
+            after = None
+            while True:
+                page = db.scan(
+                    prefix=prefix,
+                    limit=MAX_IN_KEY_VALUES,
+                    after=after,
+                    include_vectors=include_vectors,
+                )
+                for item in page.items:
+                    if not self._table_key_visible(table, item.key):
+                        continue
+                    found.append(
+                        (
+                            item.key,
+                            build(
+                                item.payload,
+                                self._display_storage_key(table, item.key),
+                                item.vector,
+                            ),
+                        )
+                    )
+                if not page.has_more:
+                    break
+                after = page.next_after
+                if after is None:
+                    break
+        found.sort(key=lambda pair: pair[0])
+        return [row for _, row in found]
+
     def _primary_key_rows(
         self,
         where,
@@ -4962,53 +5087,46 @@ class Engine:
                     in_lists.setdefault(column, tuple(conjunct.right.values))
         if not equal_expressions and not in_lists:
             return None
-        if any(
-            name not in equal_expressions and name not in in_lists
-            for name in key_names
-        ):
+        leading = 0
+        for name in key_names:
+            if name in equal_expressions or name in in_lists:
+                leading += 1
+            else:
+                break
+        if leading == 0:
             return None
         total = 1
-        for name in key_names:
+        for name in key_names[:leading]:
             if name in equal_expressions:
                 continue
             total *= len(in_lists[name])
-        if total > MIN_KEY_PROBE_ROW_CHECK:
-            visible = (
-                len(db)
-                if not table.prefix
-                else db.count(prefix=table.prefix)
-            )
-            if total * MAX_KEY_PROBE_FRACTION > visible:
+        if leading < len(key_names):
+            if total > MIN_KEY_PREFIX_ROW_CHECK and self._key_probe_declines(
+                table, db, total, MAX_KEY_PREFIX_FRACTION
+            ):
                 return None
-        columns = []
-        for name in key_names:
-            if name in equal_expressions:
-                available, value = self._lookup_key_value(
-                    equal_expressions[name], params
-                )
-                if not available:
-                    return None
-                if value is None:
-                    return []
-                coerced = self._coerce_key_value(table, value, name)
-                if coerced is _KEY_MISMATCH:
-                    return None
-                columns.append((coerced,))
-                continue
-            values = []
-            for expression in in_lists[name]:
-                available, value = self._lookup_key_value(expression, params)
-                if not available:
-                    return None
-                if value is None:
-                    continue
-                coerced = self._coerce_key_value(table, value, name)
-                if coerced is _KEY_MISMATCH:
-                    return None
-                values.append(coerced)
-            if not values:
-                return []
-            columns.append(tuple(values))
+            return self._key_prefix_rows(
+                table,
+                key_names[:leading],
+                equal_expressions,
+                in_lists,
+                params,
+                alias=alias,
+                include_vectors=include_vectors,
+                fill_columns=fill_columns,
+                db=db,
+            )
+        if total > MIN_KEY_PROBE_ROW_CHECK and self._key_probe_declines(
+            table, db, total, MAX_KEY_PROBE_FRACTION
+        ):
+            return None
+        columns = self._key_columns(
+            table, key_names, equal_expressions, in_lists, params
+        )
+        if columns is None:
+            return None
+        if not columns:
+            return []
         total = 1
         for column_values in columns:
             total *= len(column_values)

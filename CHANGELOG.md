@@ -9,6 +9,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Performance
 
+- **A leading key prefix scanned the whole table (T281-SQL).** T280 read a
+  composite primary key by storage key only when every key column was
+  constrained, so `WHERE sku = ?` on `(sku, region)` still scanned. The storage
+  key is the encoded key array, so a constrained leading prefix is contiguous:
+  the executor now seeks that range, pages it in bounded steps, and leaves the
+  trailing columns to the exact predicate. A folding adapter (MySQL text) keeps
+  the scan, because the range compares bytes; integer keys still probe. On
+  36,000 rows a leading equality falls from 161.12 ms to 0.29 ms (558x), a
+  leading `IN` from 145.27 ms to 0.36 ms (402x), and a list of every leading
+  value stays at the scan's own cost. `tests/test_sql_key_probe.py` (24 tests)
+  pins the ranges, the collation gate, and the fallbacks.
 - **A composite primary key scanned the whole table (T280-SQL).** The key is
   the storage key, so a fully constrained predicate can read the named keys
   instead of scanning; T277 did that for a single-column key only. A key column
