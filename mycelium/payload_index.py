@@ -1078,6 +1078,121 @@ def is_plannable(where) -> bool:
     return checks > 0
 
 
+def _candidate_and_ne_count(where: Mapping, index: PayloadIndex):
+    """Count a same-field ``$and`` of ``$ne`` tests without a key set."""
+    if len(where) != 1:
+        return None
+    children = where.get("$and")
+    if not isinstance(children, list) or not children:
+        return None
+    field = None
+    excluded = []
+    for child in children:
+        if not isinstance(child, Mapping) or len(child) != 1:
+            return None
+        child_field, expected = next(iter(child.items()))
+        if not isinstance(child_field, str) or child_field.startswith("$"):
+            return None
+        if field is None:
+            field = child_field
+        elif field != child_field:
+            return None
+        if not isinstance(expected, Mapping) or len(expected) != 1:
+            return None
+        operator, operand = next(iter(expected.items()))
+        if operator != "$ne" or not _exact_scalar(operand):
+            return None
+        excluded.append(operand)
+    exists = len(index._exists.get(field, ()))
+    field_values = index._values.get(field)
+    seen: set[Canonical] = set()
+    total = 0
+    for operand in excluded:
+        encoded = canonical(operand)
+        if encoded in seen:
+            continue
+        seen.add(encoded)
+        posting = field_values.get(encoded) if field_values else None
+        if posting:
+            total += len(posting)
+    return exists - total
+
+
+def _candidate_or_count(where: Mapping, index: PayloadIndex):
+    """Count simple disjoint ``$or`` unions without materializing keys."""
+    if len(where) != 1:
+        return None
+    children = where.get("$or")
+    if not isinstance(children, list) or not children:
+        return None
+    shapes = []
+    for child in children:
+        if not isinstance(child, Mapping) or len(child) != 1:
+            return None
+        field, expected = next(iter(child.items()))
+        if not isinstance(field, str) or field.startswith("$"):
+            return None
+        shapes.append((field, expected))
+    fields = {field for field, _expected in shapes}
+    if len(fields) != 1:
+        return None
+    field = next(iter(fields))
+    if len(shapes) == 2:
+        kinds = []
+        for _field, expected in shapes:
+            if expected is None:
+                kinds.append("null")
+            elif (
+                isinstance(expected, Mapping)
+                and len(expected) == 1
+                and expected.get("$exists") is False
+            ):
+                kinds.append("missing")
+            else:
+                kinds.append(None)
+        if sorted(kind or "" for kind in kinds) == ["missing", "null"]:
+            exists = len(index._exists.get(field, ()))
+            posting = _posting(index, field, None)
+            return (len(posting) if posting else 0) + (
+                len(index._keys) - exists
+            )
+    if any(isinstance(expected, Mapping) for _field, expected in shapes):
+        return None
+    if not all(_exact_scalar(expected) for _field, expected in shapes):
+        return None
+    field_values = index._values.get(field)
+    if field_values is None:
+        return 0
+    seen: set[Canonical] = set()
+    total = 0
+    for _field, expected in shapes:
+        encoded = canonical(expected)
+        if encoded in seen:
+            continue
+        seen.add(encoded)
+        posting = field_values.get(encoded)
+        if posting:
+            total += len(posting)
+    return total
+
+
+def candidate_count(where: Mapping | None, index: PayloadIndex):
+    """Count conservative candidates without building a candidate key set.
+
+    Returns ``None`` for shapes this function cannot count exactly; callers
+    fall back to :func:`candidate_keys` so estimates stay unchanged.
+    """
+    if not isinstance(where, Mapping):
+        return None
+    counted = _exact_node_count(index, where)
+    if counted is not None:
+        return counted
+    counted = _candidate_and_ne_count(where, index)
+    if counted is not None:
+        return counted
+    return _candidate_or_count(where, index)
+
+
 def candidate_keys(where: Mapping | None, index: PayloadIndex):
     """Return a conservative candidate set, or ``None`` for a full scan."""
     if not isinstance(where, Mapping):
