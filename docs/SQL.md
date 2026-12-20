@@ -580,14 +580,25 @@ different table.
   reads vector payloads only when the select list, predicate, grouping, or
   ordering references the vector column.
 
-A single-column primary-key `=` or `IN` list reads the named storage keys
-instead of scanning, because the key is not in the payload and the payload index
-cannot serve it. The `IN` list is bounded by `MAX_IN_KEY_VALUES` (10,000);
-past that, or with a `NULL` candidate, the exact scan answers the query. A
-constant `IN` list is folded once per statement, so a 1,000-value list is a set
-lookup per row rather than 1,000 comparisons. Adapters that fold text, such as
-the MySQL collation, keep the per-candidate comparison so case-insensitive
-matches stay correct.
+A primary key is the storage key, so an `=` or `IN` predicate on it reads the
+named keys instead of scanning: the key is not in the payload, and the payload
+index cannot serve it. A composite key is read the same way once every key
+column is constrained by an equality or an `IN` list; the product of those lists
+is the set of keys read. A `NULL` candidate contributes no key, and a predicate
+that constrains only part of a composite key still scans. A constant `IN` list
+is folded once per statement, so a 1,000-value list is a set lookup per row
+rather than 1,000 comparisons. Adapters that fold text, such as the MySQL
+collation, keep the per-candidate comparison so case-insensitive matches stay
+correct.
+
+The key probe is chunked at `MAX_IN_KEY_VALUES` (10,000) keys so memory stays
+bounded, and the exact SQL predicate still runs over the rows it returns, so an
+extra condition cannot be skipped. A probe costs more per value than a scan
+costs per row, so a list that covers a large part of the table declines to the
+scan: above 1,000 values the executor compares the key count against the table's
+row count and stops probing past a quarter of it (`MAX_KEY_PROBE_FRACTION`).
+On 36,000 rows a composite equality falls from 172 ms to 0.24 ms, and a list
+covering the table stays at the scan's own cost.
 
 Parsing a literal-heavy statement is a measurable share of a bulk load, so the
 tokenizer and the token cursor carry fast paths. Comment prefixes are checked
