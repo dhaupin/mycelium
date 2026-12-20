@@ -102,6 +102,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Performance
 
+- **A comparison on a text key scanned the whole table (T284-SQL).** A
+  one-column text key stores the value as its own bytes, so value order is
+  storage order: `WHERE id > ?`, `>=`, `<`, `<=`, and `BETWEEN` now seek the
+  range instead of scanning, and several bounds on the same column intersect.
+  A composite key encodes a typed JSON array and a non-text key is coerced to
+  text, so neither keeps value order; those keep the scan, and so does a
+  folding dialect. A range read walks the rows it returns, so a range over more
+  than a quarter of the table keeps the scan. On 12,000 rows an 8% range falls
+  from 39.96 ms to 4.28 ms (9.3x), a 100-row page from 51.37 ms to 0.75 ms
+  (68.7x), and a 25% range from 40.20 ms to 12.28 ms (3.3x) while half and full
+  ranges stay at scan cost. `tests/test_sql_key_range.py` (40 tests).
 - **`LIKE 'literal%'` on a key column scanned the whole table (T282-SQL).** A
   primary key is the storage key, so the pattern's literal head is a byte prefix
   of it. A case-sensitive `LIKE 's001%'` now seeks that range (or the leading
