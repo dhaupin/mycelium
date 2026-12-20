@@ -243,6 +243,12 @@ MAX_KEY_PREFIX_FRACTION = 16
 # covers most of the table keeps the scan: at full coverage the probe's paging
 # costs more than the scan, and the crossover is around two thirds.
 MAX_KEY_LIKE_COVERAGE = 2
+# A range read walks the rows it returns, so it wins while the range is
+# narrower than the table and loses at full coverage, where its paging costs
+# about a quarter more than one scan pass. 4 keeps the range at or below a
+# quarter of the table: 8% coverage measured 9-11x, 25% 3.3x, 50% and full
+# coverage 0.99x once the scan is kept.
+MAX_KEY_RANGE_FRACTION = 4
 # Below these counts the probe is cheap enough to skip the row count.
 MIN_KEY_PROBE_ROW_CHECK = 1_000
 MIN_KEY_PREFIX_ROW_CHECK = 64
@@ -607,6 +613,35 @@ def _glob_prefix_literal(pattern: str):
             return None
         literal.append(char)
     return "".join(literal), "exact"
+
+
+_FLIPPED_COMPARISON = {">": "<", ">=": "<=", "<": ">", "<=": ">="}
+
+
+def _tighter_lower(current, candidate):
+    """Keep the larger lower bound; an exclusive tie beats an inclusive one."""
+    if current is None:
+        return candidate
+    value, inclusive = current
+    other, other_inclusive = candidate
+    if other > value:
+        return candidate
+    if other < value:
+        return current
+    return (value, inclusive and other_inclusive)
+
+
+def _tighter_upper(current, candidate):
+    """Keep the smaller upper bound; an exclusive tie beats an inclusive one."""
+    if current is None:
+        return candidate
+    value, inclusive = current
+    other, other_inclusive = candidate
+    if other < value:
+        return candidate
+    if other > value:
+        return current
+    return (value, inclusive and other_inclusive)
 
 
 def _encode_composite_like_prefix(values, literal: str) -> str:
@@ -5312,6 +5347,97 @@ class Engine:
         found.sort(key=lambda pair: pair[0])
         return [row for _, row in found]
 
+    def _key_range_rows(
+        self,
+        table: Table,
+        name: str,
+        bounds,
+        params,
+        *,
+        alias: str | None,
+        include_vectors: bool,
+        fill_columns: bool,
+        db,
+    ) -> list[dict] | None:
+        """Read the storage-key range a comparison on a one-column key names.
+
+        A one-column text key stores the value as its own bytes, so value order
+        is storage order and the comparison is a seek. A composite key encodes a
+        typed JSON array and any other key type is coerced to text, so neither
+        keeps value order; those keep the scan. ``start`` is inclusive and
+        ``end`` exclusive, so an exclusive lower bound starts at the value
+        followed by NUL, which is the smallest string greater than it.
+        """
+        if len(table.primary_key()) > 1:
+            return None
+        if not getattr(self.adapter, "plain_compare", True):
+            return None
+        try:
+            data_type = table.column(name).data_type.lower()
+        except KeyError:
+            return None
+        if data_type not in _TEXT_DATA_TYPES:
+            return None
+        lower = None
+        upper = None
+        for op, expression in bounds:
+            available, value = self._lookup_key_value(expression, params)
+            if not available:
+                return None
+            value = self._coerce_key_value(table, value, name)
+            if value is _KEY_MISMATCH:
+                return None
+            if value is None:
+                return []
+            if op in (">", ">="):
+                lower = _tighter_lower(lower, (value, op == ">="))
+            else:
+                upper = _tighter_upper(upper, (value, op == "<="))
+        start = end = None
+        if lower is not None:
+            value, inclusive = lower
+            start = f"{table.prefix}{value}" + ("" if inclusive else "\x00")
+        if upper is not None:
+            value, inclusive = upper
+            end = f"{table.prefix}{value}" + ("\x00" if inclusive else "")
+        if start is not None and end is not None and start >= end:
+            return []
+        if hasattr(db, "count"):
+            span = db.count(prefix=table.prefix or None, start=start, end=end)
+            if span == 0:
+                return []
+            visible = db.count(prefix=table.prefix or None)
+            if span * MAX_KEY_RANGE_FRACTION > visible:
+                return None
+        build = self._row_builder(table, alias, fill_columns=fill_columns)
+        found: list[dict] = []
+        after = None
+        while True:
+            page = db.scan(
+                prefix=table.prefix or None,
+                start=start,
+                end=end,
+                limit=MAX_IN_KEY_VALUES,
+                after=after,
+                include_vectors=include_vectors,
+            )
+            for item in page.items:
+                if not self._table_key_visible(table, item.key):
+                    continue
+                found.append(
+                    build(
+                        item.payload,
+                        self._display_storage_key(table, item.key),
+                        item.vector,
+                    )
+                )
+            if not page.has_more:
+                break
+            after = page.next_after
+            if after is None:
+                break
+        return found
+
     def _primary_key_rows(
         self,
         where,
@@ -5341,6 +5467,7 @@ class Engine:
         equal_expressions: dict[str, object] = {}
         in_lists: dict[str, tuple] = {}
         pattern_literals: dict[str, str] = {}
+        bounds: dict[str, list] = {}
         for conjunct in self._split_conjuncts(where):
             if not isinstance(conjunct, Binary):
                 continue
@@ -5407,8 +5534,60 @@ class Engine:
                     equal_expressions.setdefault(column, conjunct.right)
                 else:
                     pattern_literals.setdefault(column, literal)
-        if not equal_expressions and not in_lists and not pattern_literals:
+            elif conjunct.op in _FLIPPED_COMPARISON:
+                for column_expression, value_expression, op in (
+                    (conjunct.left, conjunct.right, conjunct.op),
+                    (
+                        conjunct.right,
+                        conjunct.left,
+                        _FLIPPED_COMPARISON[conjunct.op],
+                    ),
+                ):
+                    column = self._key_column(
+                        column_expression, key_names, qualifiers
+                    )
+                    if column is not None:
+                        bounds.setdefault(column, []).append(
+                            (op, value_expression)
+                        )
+                        break
+            elif conjunct.op == "BETWEEN" and isinstance(
+                conjunct.right, TupleExpr
+            ):
+                column = self._key_column(
+                    conjunct.left, key_names, qualifiers
+                )
+                if column is not None:
+                    low, high = conjunct.right.values
+                    bounds.setdefault(column, []).extend(
+                        [(">=", low), ("<=", high)]
+                    )
+        if (
+            not equal_expressions
+            and not in_lists
+            and not pattern_literals
+            and not bounds
+        ):
             return None
+        for name in list(bounds):
+            if (
+                name in equal_expressions
+                or name in in_lists
+                or name in pattern_literals
+            ):
+                continue
+            rows = self._key_range_rows(
+                table,
+                name,
+                bounds[name],
+                params,
+                alias=alias,
+                include_vectors=include_vectors,
+                fill_columns=fill_columns,
+                db=db,
+            )
+            if rows is not None:
+                return rows
         leading = 0
         like_column = None
         for name in key_names:

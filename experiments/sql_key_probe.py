@@ -487,6 +487,127 @@ def run(
                     "speedup": round(scan_ms / probe_ms, 2) if probe_ms else None,
                 }
             )
+        single_range_engine = Engine(
+            single_db,
+            Catalog.from_store(
+                single_db, table="docs", key="id", vector="embedding"
+            ),
+            dialect="postgres",
+        )
+        single_range_original = single_range_engine._primary_key_rows
+
+        def single_range_forced_scan(*args, **kwargs):
+            return None
+
+        def single_range_probe_run(sql):
+            single_range_engine._primary_key_rows = single_range_original
+            return single_range_engine.execute(sql)
+
+        def single_range_scan_run(sql):
+            single_range_engine._primary_key_rows = single_range_forced_scan
+            return single_range_engine.execute(sql)
+
+        single_range_cases = [
+            (
+                "single_range_lower",
+                "SELECT count(*) FROM docs WHERE id > 'k011000'",
+            ),
+            (
+                "single_range_upper",
+                "SELECT count(*) FROM docs WHERE id < 'k001000'",
+            ),
+            (
+                "single_range_between",
+                "SELECT count(*) FROM docs "
+                "WHERE id BETWEEN 'k005000' AND 'k005999'",
+            ),
+            (
+                "single_range_page",
+                "SELECT n FROM docs WHERE id >= 'k000500' AND id < 'k000600'",
+            ),
+            (
+                "single_range_quarter",
+                "SELECT count(*) FROM docs WHERE id > 'k009000'",
+            ),
+            (
+                "single_range_half",
+                "SELECT count(*) FROM docs WHERE id > 'k006000'",
+            ),
+            (
+                "single_range_cover_scan",
+                "SELECT count(*) FROM docs WHERE id >= ''",
+            ),
+        ]
+        for name, sql in single_range_cases:
+            probe_ms, probe_rows, scan_ms, scan_rows = _timed_pair(
+                lambda s=sql: single_range_probe_run(s),
+                lambda s=sql: single_range_scan_run(s),
+                repeats,
+            )
+            single_range_engine._primary_key_rows = single_range_original
+            if probe_rows != scan_rows:
+                raise SystemExit(
+                    f"{name}: probe returned {probe_rows} rows, scan {scan_rows}"
+                )
+            results.append(
+                {
+                    "name": name,
+                    "sql": sql[:200],
+                    "rows": probe_rows,
+                    "probe_ms": probe_ms,
+                    "scan_ms": scan_ms,
+                    "speedup": round(scan_ms / probe_ms, 2) if probe_ms else None,
+                }
+            )
+
+        composite_range_engine = Engine(
+            db, Catalog.from_store(db), dialect="postgres"
+        )
+        composite_range_original = composite_range_engine._primary_key_rows
+
+        def composite_range_forced_scan(*args, **kwargs):
+            return None
+
+        def composite_range_probe_run(sql):
+            composite_range_engine._primary_key_rows = composite_range_original
+            return composite_range_engine.execute(sql)
+
+        def composite_range_scan_run(sql):
+            composite_range_engine._primary_key_rows = (
+                composite_range_forced_scan
+            )
+            return composite_range_engine.execute(sql)
+
+        composite_range_cases = [
+            (
+                "pk_range_scan",
+                "SELECT count(*) FROM parts WHERE sku > 's03000'",
+            ),
+        ]
+        for name, sql in composite_range_cases:
+            probe_ms, probe_rows, scan_ms, scan_rows = _timed_pair(
+                lambda s=sql: composite_range_probe_run(s),
+                lambda s=sql: composite_range_scan_run(s),
+                repeats,
+            )
+            composite_range_engine._primary_key_rows = (
+                composite_range_original
+            )
+            if probe_rows != scan_rows:
+                raise SystemExit(
+                    f"{name}: probe returned {probe_rows} rows, scan {scan_rows}"
+                )
+            results.append(
+                {
+                    "name": name,
+                    "sql": sql[:200],
+                    "rows": probe_rows,
+                    "probe_ms": probe_ms,
+                    "scan_ms": scan_ms,
+                    "speedup": round(scan_ms / probe_ms, 2) if probe_ms else None,
+                }
+            )
+
         return {
             "format": "mycelium-sql-key-probe@1",
             "dialect": "sqlite",

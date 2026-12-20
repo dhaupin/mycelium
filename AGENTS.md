@@ -2179,6 +2179,25 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_join_wide.py` (13); bench: `experiments/sql_vector_join_probe.py`;
   receipt: `labs/data/sql_vector_join_t276.json`; report:
   `labs/reports/T276_SQL_VECTOR_JOIN_PROBE.md`.
+- T284-SQL-X99W5: a comparison on a one-column text key is a key range, and it
+  is the only case where a range bound is exact. The storage key of such a key
+  is the value's own bytes, so `>`, `>=`, `<`, `<=`, and `BETWEEN` seek through
+  `_key_range_rows()` -> `scan(start=..., end=...)`. `start` is inclusive and
+  `end` exclusive, so an exclusive lower bound is the value followed by NUL (the
+  smallest string greater than it) and an inclusive upper bound ends the same
+  way; no `end_inclusive` parameter is needed and no assumption is made about
+  which bytes a key contains. `_tighter_lower`/`_tighter_upper` intersect bounds
+  on one column (exclusive wins a tie), `_FLIPPED_COMPARISON` handles
+  `'b' < id`, and an equality, `IN`, `LIKE`, or `GLOB` on the same column keeps
+  its own tighter path. A composite key encodes a typed JSON array and a
+  non-text key is coerced to text, so neither preserves value order and both
+  keep the scan; a folding adapter does too. A range walks the rows it returns,
+  so `MAX_KEY_RANGE_FRACTION = 4` declines past a quarter of the table, counted
+  with `db.count(start=..., end=...)`. 12k rows: 8% range 39.96 -> 4.28 ms
+  (9.3x), 100-row page 51.37 -> 0.75 ms (68.7x), 25% 3.3x, 50% and full ranges
+  0.99x, composite control 0.99x. Tests: `tests/test_sql_key_range.py` (40);
+  receipt: `labs/data/sql_key_probe_t284.json`; report:
+  `labs/reports/T284_SQL_KEY_RANGE.md`.
 - T283-SQL-G7FD3: SQLite `GLOB` is the case-sensitive spelling of the T282
   range, so the primary dialect now gets it. `GLOB` is a keyword at comparison
   precedence; `supports_glob()` gates it on the adapter (SQLite true, PostgreSQL

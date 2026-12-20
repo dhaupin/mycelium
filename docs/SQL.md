@@ -613,6 +613,18 @@ SQLite's case-sensitive `GLOB 'literal*'` is the same range on the dialect whose
 before the end keeps the scan. `GLOB` is SQLite-only; PostgreSQL and MySQL
 reject it with a syntax error.
 
+A comparison on a *one-column* text key is a range too, and it is the one case
+where a range bound is exact. The storage key of such a key is the value's own
+bytes, so value order is storage order: `WHERE id > 'k500'`, `>=`, `<`, `<=`,
+and `BETWEEN` seek the range, an exclusive bound is the value followed by NUL,
+and two bounds on the same column intersect. A composite key encodes a typed
+JSON array and any other key type is coerced to text, so neither keeps value
+order; those keep the scan, which is why `WHERE sku > 's5'` on `(sku, region)`
+and `WHERE n > 10` on an integer key are scans. A folding adapter keeps the scan
+as well, because it compares text case-insensitively. A range read walks the
+rows it returns, so it declines past a quarter of the table
+(`MAX_KEY_RANGE_FRACTION`) where its paging costs more than one scan pass.
+
 The key probe is chunked at `MAX_IN_KEY_VALUES` (10,000) keys so memory stays
 bounded, and the exact SQL predicate still runs over the rows it returns, so an
 extra condition cannot be skipped. A probe costs more per value than a scan
@@ -623,7 +635,9 @@ prefix range costs a seek per value tuple, which is about a dozen scanned rows,
 so it declines past a sixteenth of the table (`MAX_KEY_PREFIX_FRACTION`). On
 36,000 rows a composite equality falls from 167 ms to 0.26 ms, a leading
 equality from 161 ms to 0.29 ms, and a list covering the table stays at the
-scan's own cost.
+scan's own cost. On a 12,000-row single text key an 8% range falls from 40 ms
+to 4.2 ms, a 100-row page from 52 ms to 0.7 ms, a 25% range from 40 ms to
+12.3 ms, and a half or full range stays at the scan's own cost.
 
 Parsing a literal-heavy statement is a measurable share of a bulk load, so the
 tokenizer and the token cursor carry fast paths. Comment prefixes are checked
