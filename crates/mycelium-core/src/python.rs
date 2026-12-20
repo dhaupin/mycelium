@@ -664,17 +664,26 @@ impl NativeD4 {
             .collect()
     }
 
-    fn decode_batch(&self, py: Python<'_>, codes: Vec<Vec<u8>>) -> PyResult<Py<PyArray2<f64>>> {
-        if codes.is_empty() {
-            return Ok(PyArray2::<f64>::zeros(py, [0, self.codec.dim], false).unbind());
+    fn decode_batch<'py>(
+        &self,
+        py: Python<'py>,
+        codes: Vec<Bound<'py, PyBytes>>,
+    ) -> PyResult<Py<PyArray2<f64>>> {
+        let rows = codes.len();
+        let dim = self.codec.dim;
+        let array = PyArray2::<f64>::zeros(py, [rows, dim], false);
+        if rows == 0 {
+            return Ok(array.unbind());
         }
-        let rows = codes
-            .iter()
-            .map(|code| self.codec.decode(code).map_err(py_error))
-            .collect::<PyResult<Vec<_>>>()?;
-        PyArray2::from_vec2(py, &rows)
-            .map(|array| array.unbind())
-            .map_err(|error| PyValueError::new_err(error.to_string()))
+        let output = unsafe { array.as_slice_mut() }
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        for (row, code) in codes.iter().enumerate() {
+            let start = row * dim;
+            self.codec
+                .decode_into(code.as_bytes(), &mut output[start..start + dim])
+                .map_err(py_error)?;
+        }
+        Ok(array.unbind())
     }
 
     #[getter]
@@ -726,17 +735,26 @@ impl NativeE8Base {
             .collect()
     }
 
-    fn decode_batch(&self, py: Python<'_>, codes: Vec<Vec<u8>>) -> PyResult<Py<PyArray2<f64>>> {
-        if codes.is_empty() {
-            return Ok(PyArray2::<f64>::zeros(py, [0, self.codec.dim], false).unbind());
+    fn decode_batch<'py>(
+        &self,
+        py: Python<'py>,
+        codes: Vec<Bound<'py, PyBytes>>,
+    ) -> PyResult<Py<PyArray2<f64>>> {
+        let rows = codes.len();
+        let dim = self.codec.dim;
+        let array = PyArray2::<f64>::zeros(py, [rows, dim], false);
+        if rows == 0 {
+            return Ok(array.unbind());
         }
-        let rows = codes
-            .iter()
-            .map(|code| self.codec.decode(code).map_err(py_error))
-            .collect::<PyResult<Vec<_>>>()?;
-        PyArray2::from_vec2(py, &rows)
-            .map(|array| array.unbind())
-            .map_err(|error| PyValueError::new_err(error.to_string()))
+        let output = unsafe { array.as_slice_mut() }
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        for (row, code) in codes.iter().enumerate() {
+            let start = row * dim;
+            self.codec
+                .decode_into(code.as_bytes(), &mut output[start..start + dim])
+                .map_err(py_error)?;
+        }
+        Ok(array.unbind())
     }
 
     #[getter]
@@ -793,17 +811,26 @@ impl NativeE8 {
             .collect()
     }
 
-    fn decode_batch(&self, py: Python<'_>, codes: Vec<Vec<u8>>) -> PyResult<Py<PyArray2<f64>>> {
-        if codes.is_empty() {
-            return Ok(PyArray2::<f64>::zeros(py, [0, self.codec.dim], false).unbind());
+    fn decode_batch<'py>(
+        &self,
+        py: Python<'py>,
+        codes: Vec<Bound<'py, PyBytes>>,
+    ) -> PyResult<Py<PyArray2<f64>>> {
+        let rows = codes.len();
+        let dim = self.codec.dim;
+        let array = PyArray2::<f64>::zeros(py, [rows, dim], false);
+        if rows == 0 {
+            return Ok(array.unbind());
         }
-        let rows = codes
-            .iter()
-            .map(|code| self.codec.decode(code).map_err(py_error))
-            .collect::<PyResult<Vec<_>>>()?;
-        PyArray2::from_vec2(py, &rows)
-            .map(|array| array.unbind())
-            .map_err(|error| PyValueError::new_err(error.to_string()))
+        let output = unsafe { array.as_slice_mut() }
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        for (row, code) in codes.iter().enumerate() {
+            let start = row * dim;
+            self.codec
+                .decode_into(code.as_bytes(), &mut output[start..start + dim])
+                .map_err(py_error)?;
+        }
+        Ok(array.unbind())
     }
 
     #[getter]

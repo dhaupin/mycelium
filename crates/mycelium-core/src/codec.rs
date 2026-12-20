@@ -276,14 +276,22 @@ impl D4Codec {
     }
 
     pub fn decode(&self, code: &[u8]) -> Result<Vec<f64>> {
+        let mut output = vec![0.0f64; self.dim];
+        self.decode_into(code, &mut output)?;
+        Ok(output)
+    }
+
+    pub fn decode_into(&self, code: &[u8], output: &mut [f64]) -> Result<()> {
         if self.center.len() != self.dim || self.scale.len() != self.blocks {
             return Err(Error::new("fit the codec before decoding"));
         }
         if code.len() < self.code_nbytes() {
             return Err(Error::new("packed-d4 code is truncated"));
         }
+        if output.len() != self.dim {
+            return Err(Error::new("output length does not match the codec"));
+        }
         let mut reader = BitReader::new(code);
-        let mut output = vec![0.0f64; self.dim];
         for block in 0..self.blocks {
             for index in 0..4 {
                 let value = reader.read(self.bits as usize)? as i64 - self.offset as i64;
@@ -291,7 +299,7 @@ impl D4Codec {
                 output[position] = value as f64 * self.scale[block] + self.center[position];
             }
         }
-        Ok(output)
+        Ok(())
     }
 }
 
@@ -477,11 +485,20 @@ impl E8Codec {
     }
 
     pub fn decode(&self, code: &[u8]) -> Result<Vec<f64>> {
+        let mut output = vec![0.0f64; self.dim];
+        self.decode_into(code, &mut output)?;
+        Ok(output)
+    }
+
+    pub fn decode_into(&self, code: &[u8], output: &mut [f64]) -> Result<()> {
         if self.base_center.len() != self.dim || self.base_scale.len() != self.blocks {
             return Err(Error::new("fit the codec before decoding"));
         }
         if code.len() < self.code_nbytes() {
             return Err(Error::new("packed-residual-e8 code is truncated"));
+        }
+        if output.len() != self.dim {
+            return Err(Error::new("output length does not match the codec"));
         }
         let scale_offset = self.base_nbytes + self.residual_nbytes;
         let scale = f32::from_le_bytes([
@@ -491,7 +508,6 @@ impl E8Codec {
             code[scale_offset + 3],
         ]) as f64;
         let mut reader = BitReader::new(code);
-        let mut output = vec![0.0f64; self.dim];
         for block in 0..self.blocks {
             let start = block * 8;
             let mut units = [0i64; 8];
@@ -507,12 +523,12 @@ impl E8Codec {
         }
         let padding = self.base_nbytes * 8 - reader.bit_offset();
         reader.skip(padding)?;
-        for slot in &mut output {
+        for slot in &mut output[..self.dim] {
             let value =
                 reader.read(self.residual_bits as usize)? as i64 - self.residual_offset as i64;
             *slot += value as f64 * scale;
         }
-        Ok(output)
+        Ok(())
     }
     /// Decode in Node's order: round the base to float32 before adding the
     /// residual. The Python product path uses [`Self::decode`] instead.
@@ -689,14 +705,22 @@ impl E8BaseCodec {
     }
 
     pub fn decode(&self, code: &[u8]) -> Result<Vec<f64>> {
+        let mut output = vec![0.0f64; self.dim];
+        self.decode_into(code, &mut output)?;
+        Ok(output)
+    }
+
+    pub fn decode_into(&self, code: &[u8], output: &mut [f64]) -> Result<()> {
         if self.center.len() != self.dim || self.scale.len() != self.blocks {
             return Err(Error::new("fit the codec before decoding"));
         }
         if code.len() < self.nbytes {
             return Err(Error::new("packed-e8 code is truncated"));
         }
+        if output.len() != self.dim {
+            return Err(Error::new("output length does not match the codec"));
+        }
         let mut reader = BitReader::new(code);
-        let mut output = vec![0.0f64; self.dim];
         for block in 0..self.blocks {
             let start = block * 8;
             let mut units = [0i64; 8];
@@ -710,7 +734,7 @@ impl E8BaseCodec {
                     + self.center[start + index];
             }
         }
-        Ok(output)
+        Ok(())
     }
 }
 
