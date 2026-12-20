@@ -368,3 +368,92 @@ def test_range_returns_no_rows_from_an_empty_store(tmp_path):
         ).rows == ((0,),)
     finally:
         db.close()
+
+
+def bounded_rows(engine, sql, monkeypatch):
+    """Rows the key path returns for ``sql``, which is the page it reads."""
+    calls = count_range_calls(engine, monkeypatch)
+    result = engine.execute(sql)
+    return result.rows, calls
+
+
+def scan_rows(engine, sql, monkeypatch):
+    """Rows the same statement returns with the key path forced off."""
+    monkeypatch.setattr(engine, "_primary_key_rows", lambda *a, **k: None)
+    try:
+        return engine.execute(sql).rows
+    finally:
+        monkeypatch.undo()
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT id FROM docs WHERE id >= '' ORDER BY id LIMIT 5",
+        "SELECT id FROM docs WHERE id >= '' ORDER BY id LIMIT 5 OFFSET 90",
+        "SELECT id FROM docs WHERE id > 'k000' ORDER BY id LIMIT 3",
+        "SELECT id FROM docs WHERE id >= '' ORDER BY id DESC LIMIT 4",
+        "SELECT id FROM docs WHERE id BETWEEN 'k010' AND 'k090' LIMIT 6",
+        "SELECT id FROM docs WHERE id >= '' ORDER BY id LIMIT 5 OFFSET 200",
+        "SELECT id FROM docs WHERE id >= '' ORDER BY id LIMIT 0",
+        "SELECT id FROM docs WHERE id >= '' LIMIT 4",
+    ],
+)
+def test_bounded_read_matches_the_scan(many, monkeypatch, sql):
+    _db, engine = many
+    page, _calls = bounded_rows(engine, sql, monkeypatch)
+    assert page == scan_rows(engine, sql, monkeypatch)
+
+
+def test_bounded_read_reads_only_the_page(many, monkeypatch):
+    _db, engine = many
+    page, calls = bounded_rows(
+        engine,
+        "SELECT id FROM docs WHERE id >= '' ORDER BY id LIMIT 5 OFFSET 10",
+        monkeypatch,
+    )
+    assert [row[0] for row in page] == ["k010", "k011", "k012", "k013", "k014"]
+    assert len(calls[-1]) == 15
+
+
+def test_bounded_read_takes_the_tail_descending(many, monkeypatch):
+    _db, engine = many
+    page, calls = bounded_rows(
+        engine,
+        "SELECT id FROM docs WHERE id > 'k000' ORDER BY id DESC LIMIT 3",
+        monkeypatch,
+    )
+    assert [row[0] for row in page] == ["k099", "k098", "k097"]
+    assert len(calls[-1]) == 3
+
+
+def test_bounded_read_keeps_a_residual_predicate(many, monkeypatch):
+    _db, engine = many
+    sql = (
+        "SELECT id FROM docs WHERE id > 'k090' AND body <> 'n95' "
+        "ORDER BY id LIMIT 3"
+    )
+    page, calls = bounded_rows(engine, sql, monkeypatch)
+    assert calls[-1] is not None
+    assert len(calls[-1]) == 9
+    assert [row[0] for row in page] == ["k091", "k092", "k093"]
+    assert page == scan_rows(engine, sql, monkeypatch)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT id FROM docs WHERE id >= '' ORDER BY body LIMIT 3",
+        "SELECT id FROM docs WHERE id >= '' ORDER BY id NULLS LAST LIMIT 3",
+        "SELECT id FROM docs WHERE id >= '' ORDER BY id LIMIT 0",
+        "SELECT body, count(*) FROM docs WHERE id >= '' "
+        "GROUP BY body ORDER BY body LIMIT 2",
+        "SELECT DISTINCT body FROM docs WHERE id >= '' ORDER BY body LIMIT 2",
+        "SELECT id FROM docs WHERE id >= '' ORDER BY id DESC, body LIMIT 3",
+    ],
+)
+def test_bounded_read_declines_without_a_key_page(many, monkeypatch, sql):
+    _db, engine = many
+    page, calls = bounded_rows(engine, sql, monkeypatch)
+    assert calls[-1] is None
+    assert page == scan_rows(engine, sql, monkeypatch)

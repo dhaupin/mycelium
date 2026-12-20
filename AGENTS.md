@@ -2179,6 +2179,20 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_join_wide.py` (13); bench: `experiments/sql_vector_join_probe.py`;
   receipt: `labs/data/sql_vector_join_t276.json`; report:
   `labs/reports/T276_SQL_VECTOR_JOIN_PROBE.md`.
+- T287-SQL-RG50M: a key-ordered `LIMIT` reads only its page. `_key_range_rows`
+  takes `stop_after`/`reverse` and reads one `scan(limit=..., reverse=...)`
+  page; `_select_impl` sets `stop_after = offset + limit` only when there is a
+  positive `LIMIT`, no `GROUP BY`/`HAVING`/`DISTINCT`/aggregate/window, the
+  `ORDER BY` is exactly the one key column (`_key_order`, or absent), and the
+  predicate is nothing but bounds on that column (`_key_bounds_only`). A
+  residual predicate reads the whole range, because the filter runs after the
+  read. The T284 quarter-table guard is skipped only for a bounded read, which
+  walks `offset + limit` rows whatever the range covers. 50k rows: 100-row page
+  193.17 -> 0.98 ms (197x), descending 208.60 -> 0.47 ms (449x), `OFFSET 500`
+  195.75 -> 2.98 ms (66x), 8% range 9.8x, 25% 3.4x; 50%/full/composite controls
+  0.95-1.01x. Tests: `tests/test_sql_key_range.py` (57); receipts:
+  `labs/data/sql_key_probe_t287.json`, `labs/data/sql_key_probe_t287_50k.json`;
+  report: `labs/reports/T287_SQL_KEY_PAGE.md`.
 - T284-SQL-X99W5: a comparison on a one-column text key is a key range, and it
   is the only case where a range bound is exact. The storage key of such a key
   is the value's own bytes, so `>`, `>=`, `<`, `<=`, and `BETWEEN` seek through

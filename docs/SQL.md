@@ -625,6 +625,17 @@ as well, because it compares text case-insensitively. A range read walks the
 rows it returns, so it declines past a quarter of the table
 (`MAX_KEY_RANGE_FRACTION`) where its paging costs more than one scan pass.
 
+`ORDER BY <key> LIMIT n` on that range reads only the page. The key order is the
+requested order, so the first `OFFSET + LIMIT` rows of the range are the page,
+and `ORDER BY <key> DESC` reads the same page from the other end. The bound
+applies only when the predicate is nothing but bounds on that key column, so no
+row outside the page can belong to the result; a residual predicate, `GROUP BY`,
+`DISTINCT`, an aggregate, or a different order reads the whole range first. A
+bounded read is not subject to the quarter-table limit, because it walks
+`OFFSET + LIMIT` rows whatever the range covers. On 50,000 rows a 100-row page
+over a 99% range falls from 194.48 ms to 0.98 ms, a descending page from
+208.60 ms to 0.47 ms, and a page at `OFFSET 500` from 195.75 ms to 2.98 ms.
+
 The key probe is chunked at `MAX_IN_KEY_VALUES` (10,000) keys so memory stays
 bounded, and the exact SQL predicate still runs over the rows it returns, so an
 extra condition cannot be skipped. A probe costs more per value than a scan
