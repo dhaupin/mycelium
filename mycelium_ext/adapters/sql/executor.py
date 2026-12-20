@@ -186,21 +186,60 @@ _QUALIFIED_PREFIX = "\x00q:"
 _MISSING = object()
 
 
+_AST_FIELD_CACHE: dict[type, tuple[bool, tuple[str, ...]]] = {}
+_AST_SCALARS = (str, bytes, bool, int, float)
+
+
+def _ast_shape(node_type: type) -> tuple[bool, tuple[str, ...]]:
+    entry = _AST_FIELD_CACHE.get(node_type)
+    if entry is None:
+        parameters = getattr(node_type, "__dataclass_params__", None)
+        if parameters is None:
+            entry = (False, ())
+        else:
+            entry = (
+                bool(parameters.frozen),
+                tuple(field.name for field in fields(node_type)),
+            )
+        _AST_FIELD_CACHE[node_type] = entry
+    return entry
+
+
 def _ast_is_immutable(node) -> bool:
-    """Return True when a parsed statement is deeply frozen and safe to cache."""
-    if isinstance(node, (list, dict, set, bytearray)):
-        return False
-    if isinstance(node, tuple):
-        return all(_ast_is_immutable(item) for item in node)
-    if hasattr(node, "__dataclass_fields__"):
-        parameters = getattr(type(node), "__dataclass_params__", None)
-        if parameters is None or not parameters.frozen:
+    """Return True when a parsed statement is deeply frozen and safe to cache.
+
+    A 1,000-row ``INSERT`` holds 5,000 literals, so this walks an explicit
+    stack and short-circuits leaves instead of recursing through generators.
+    """
+    stack = [node]
+    while stack:
+        item = stack.pop()
+        if item is None or isinstance(item, _AST_SCALARS):
+            continue
+        if isinstance(item, (list, dict, set, bytearray)):
             return False
-        return all(
-            _ast_is_immutable(getattr(node, field.name))
-            for field in fields(node)
-        )
+        if isinstance(item, tuple):
+            stack.extend(item)
+            continue
+        frozen, names = _ast_shape(type(item))
+        if not frozen:
+            return False
+        stack.extend(getattr(item, name) for name in names)
     return True
+
+
+MAX_IN_KEY_VALUES = 10_000
+_KEY_MISMATCH = object()
+_TEXT_DATA_TYPES = (
+    "text",
+    "varchar",
+    "char",
+    "character varying",
+    "character",
+    "string",
+    "clob",
+    "uuid",
+)
 MAX_JOIN_ROWS = 1_000_000
 MAX_JOIN_INDEX_VALUES = 4096
 MAX_JOIN_INDEX_ROWS = 10_000
@@ -4830,6 +4869,35 @@ class Engine:
             return True, params[name]
         return False, None
 
+    def _is_key_reference(self, expression, lowered_key, qualifiers) -> bool:
+        if not isinstance(expression, ColumnRef):
+            return False
+        reference = expression.name.lower()
+        if "." in reference:
+            qualifier, bare = reference.split(".", 1)
+            return qualifier in qualifiers and bare == lowered_key
+        return reference == lowered_key
+
+    def _coerce_key_value(self, table, value):
+        try:
+            column = table.column(table.primary_key()[0])
+        except KeyError:
+            return _KEY_MISMATCH
+        data_type = column.data_type.lower()
+        if isinstance(value, bool):
+            if data_type not in ("boolean", "bool"):
+                return _KEY_MISMATCH
+        elif data_type in ("boolean", "bool"):
+            return _KEY_MISMATCH
+        elif data_type in _TEXT_DATA_TYPES and not isinstance(value, str):
+            return _KEY_MISMATCH
+        try:
+            return self.adapter.coerce_value(
+                value, column.data_type, column.declared_type
+            )
+        except Exception:
+            return _KEY_MISMATCH
+
     def _primary_key_rows(
         self,
         where,
@@ -4841,6 +4909,12 @@ class Engine:
         include_vectors: bool,
         fill_columns: bool,
     ) -> list[dict] | None:
+        """Read rows for a single-column primary-key equality or ``IN`` list.
+
+        A primary key is the storage key, so neither form can use the payload
+        index. ``IN`` lists are common in bulk loads and app queries; reading
+        the named keys keeps the cost at O(values) instead of O(rows * values).
+        """
         if where is None:
             return None
         primary_key = table.primary_key()
@@ -4852,76 +4926,90 @@ class Engine:
         if alias is not None:
             qualifiers.add(alias.lower())
         value_expression = None
+        in_values = None
         for conjunct in self._split_conjuncts(where):
-            if not isinstance(conjunct, Binary) or conjunct.op != "=":
+            if not isinstance(conjunct, Binary):
                 continue
-            for column_expression, candidate in (
-                (conjunct.left, conjunct.right),
-                (conjunct.right, conjunct.left),
+            if conjunct.op == "=" and value_expression is None:
+                for column_expression, candidate in (
+                    (conjunct.left, conjunct.right),
+                    (conjunct.right, conjunct.left),
+                ):
+                    if self._is_key_reference(
+                        column_expression, lowered_key, qualifiers
+                    ):
+                        value_expression = candidate
+                        break
+            elif (
+                conjunct.op == "IN"
+                and in_values is None
+                and isinstance(conjunct.right, ListExpr)
+                and self._is_key_reference(conjunct.left, lowered_key, qualifiers)
             ):
-                if not isinstance(column_expression, ColumnRef):
-                    continue
-                reference = column_expression.name.lower()
-                if "." in reference:
-                    qualifier, bare = reference.split(".", 1)
-                    if qualifier not in qualifiers or bare != lowered_key:
-                        continue
-                elif reference != lowered_key:
-                    continue
-                value_expression = candidate
-                break
-            if value_expression is not None:
-                break
-        if value_expression is None:
+                in_values = conjunct.right.values
+        if value_expression is None and in_values is None:
             return None
-        available, value = self._lookup_key_value(value_expression, params)
-        if not available:
-            return None
-        if value is None:
-            return []
-        try:
-            column = table.column(key_name)
-        except KeyError:
-            return None
-        data_type = column.data_type.lower()
-        if isinstance(value, bool):
-            if data_type not in ("boolean", "bool"):
-                return None
-        elif data_type in ("boolean", "bool"):
-            return None
-        elif data_type in (
-            "text",
-            "varchar",
-            "char",
-            "character varying",
-            "character",
-            "string",
-            "clob",
-            "uuid",
-        ):
-            if not isinstance(value, str):
-                return None
-        try:
-            coerced = self.adapter.coerce_value(
-                value, column.data_type, column.declared_type
-            )
-        except Exception:
-            return None
-        key = self._key_from_values(table, (coerced,))
-        storage_key = self._storage_key(table, key)
-        if not self._table_key_visible(table, storage_key):
-            return []
-        try:
-            vector, payload = db.get(storage_key)
-        except KeyError:
-            return []
         build = self._row_builder(table, alias, fill_columns=fill_columns)
-        row = build(
-            payload,
-            self._display_storage_key(table, storage_key),
-            vector if include_vectors else None,
-        )
-        return [row]
+        if value_expression is not None:
+            available, value = self._lookup_key_value(value_expression, params)
+            if not available:
+                return None
+            if value is None:
+                return []
+            coerced = self._coerce_key_value(table, value)
+            if coerced is _KEY_MISMATCH:
+                return None
+            storage_key = self._storage_key(
+                table, self._key_from_values(table, (coerced,))
+            )
+            if not self._table_key_visible(table, storage_key):
+                return []
+            try:
+                vector, payload = db.get(storage_key)
+            except KeyError:
+                return []
+            return [
+                build(
+                    payload,
+                    self._display_storage_key(table, storage_key),
+                    vector if include_vectors else None,
+                )
+            ]
+        if len(in_values) > MAX_IN_KEY_VALUES:
+            return None
+        storage_keys = []
+        seen = set()
+        for expression in in_values:
+            available, value = self._lookup_key_value(expression, params)
+            if not available or value is None:
+                return None
+            coerced = self._coerce_key_value(table, value)
+            if coerced is _KEY_MISMATCH:
+                return None
+            storage_key = self._storage_key(
+                table, self._key_from_values(table, (coerced,))
+            )
+            if storage_key in seen or not self._table_key_visible(
+                table, storage_key
+            ):
+                continue
+            seen.add(storage_key)
+            storage_keys.append(storage_key)
+        if not storage_keys:
+            return []
+        storage_keys.sort()
+        rows = []
+        for item in db.get_many(storage_keys):
+            if not item.found:
+                continue
+            rows.append(
+                build(
+                    item.payload,
+                    self._display_storage_key(table, item.key),
+                    item.vector if include_vectors else None,
+                )
+            )
+        return rows
 
     def _compile_predicate(self, expression, params):
         if expression is None:
@@ -4931,6 +5019,47 @@ class Engine:
             return None
         truth = self._truth
         return lambda row: truth(scalar(row, None))
+
+    def _in_scalar(self, expression, left_scalar, constants):
+        """Compile a constant ``IN`` list once per statement.
+
+        The values are row-independent, so they are folded here instead of
+        re-evaluated per row. A same-typed list uses a set; anything the base
+        comparison would coerce falls back to ``_in3`` for each row.
+        """
+        present = [value for value in constants if value is not None]
+        has_null = len(present) != len(constants)
+        strings = all(isinstance(value, str) for value in present)
+        numbers = all(
+            isinstance(value, (int, float)) and not isinstance(value, bool)
+            for value in present
+        )
+        plain = getattr(self.adapter, "plain_compare", True)
+        lookup = frozenset(present) if plain and (strings or numbers) else None
+        left_expression = expression.left
+        candidate_expressions = expression.right.values
+        candidate_values = list(constants)
+
+        def in_list(row, aliases):
+            left = left_scalar(row, aliases)
+            if left is None:
+                return None
+            if lookup is not None and (
+                (strings and isinstance(left, str))
+                or (
+                    numbers
+                    and isinstance(left, (int, float))
+                    and not isinstance(left, bool)
+                )
+            ):
+                if left in lookup:
+                    return True
+                return None if has_null else False
+            return self._in3(
+                left_expression, candidate_expressions, left, candidate_values
+            )
+
+        return in_list
 
     def _compile_scalar(self, expression, params):
         """Compile common scalar expressions into row closures.
@@ -5068,6 +5197,17 @@ class Engine:
                     )
 
                 return arithmetic
+            if op == "IN" and not isinstance(expression.right, SubqueryExpr):
+                left = self._compile_scalar(expression.left, params)
+                if left is None:
+                    return None
+                constants = []
+                for value in expression.right.values:
+                    constant = _constant_value(value, params, self)
+                    if constant is _NO_CONSTANT:
+                        return None
+                    constants.append(constant)
+                return self._in_scalar(expression, left, constants)
             if op in ("LIKE", "ILIKE"):
                 left = self._compile_scalar(expression.left, params)
                 right = self._compile_scalar(expression.right, params)

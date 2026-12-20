@@ -264,6 +264,7 @@ npm ci && npm ci --prefix web && npm run build && npm run doctor
 python3 experiments/scale_contract.py manifest
 python3 experiments/scale_run.py --corpus synthetic --count 100000 --dim 64 --queries 100
 python3 experiments/scale_run.py --corpus sift1m --data-dir /tmp/sift-128-euclidean.hdf5
+python -m experiments.sql_bulk_insert --rows 12000 --chunk 1000
 python -m experiments.sql_conformance
 python -m experiments.lane_vote_packet --validate
 python -m experiments.lane_vote_collect status
@@ -2175,6 +2176,23 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_join_wide.py` (13); bench: `experiments/sql_vector_join_probe.py`;
   receipt: `labs/data/sql_vector_join_t276.json`; report:
   `labs/reports/T276_SQL_VECTOR_JOIN_PROBE.md`.
+- T277-SQL-BNCFT: a single-column primary key is the storage key, so
+  `WHERE id IN (...)` could not use the payload index and scanned with one
+  comparison per row and value. `_primary_key_rows()` now reads a bounded
+  `key IN (<list>)` with one `get_many()`, deduplicated and in key order;
+  `MAX_IN_KEY_VALUES` (10,000), a `NULL` candidate, or a non-constant value
+  falls back, and `UPDATE`/`DELETE` share the path. A constant `IN` list is
+  folded once per statement into a `frozenset` lookup; mixed types,
+  row-dependent candidates, and adapters that fold text keep the per-candidate
+  comparison (`SqlAdapter.plain_compare`, False for MySQL). Parsing got the
+  same treatment: `Parser._bare_literal()` skips the precedence ladder for a
+  literal followed by `,` or `)`, and `_ast_is_immutable()` walks a stack with a
+  per-type field cache. 12,000-row table, SQLite: `WHERE id IN (1,000 keys)`
+  41,993 -> 5.863 ms (7,163x); bulk 12k-row `INSERT` 860.653 -> 694.007 ms;
+  parse only 473.968 -> 336.662 ms. Tests: `tests/test_sql_in_list.py` (31);
+  bench: `experiments/sql_bulk_insert.py`; receipt:
+  `labs/data/sql_bulk_insert_t277.json`; report:
+  `labs/reports/T277_SQL_IN_LIST.md`.
 - T275-SQL-60JF7: `labs/data/sql_calibration_t275_60jf7.json` is a measured
   `mycelium-search-perf@1` receipt (20k x 64D clustered, `nlist` 32, 71 plans;
   chosen `nprobe` 2, 100 candidates, recall 1.0, p99 0.412 ms). `Engine`,

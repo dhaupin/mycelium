@@ -580,6 +580,15 @@ different table.
   reads vector payloads only when the select list, predicate, grouping, or
   ordering references the vector column.
 
+A single-column primary-key `=` or `IN` list reads the named storage keys
+instead of scanning, because the key is not in the payload and the payload index
+cannot serve it. The `IN` list is bounded by `MAX_IN_KEY_VALUES` (10,000);
+past that, or with a `NULL` candidate, the exact scan answers the query. A
+constant `IN` list is folded once per statement, so a 1,000-value list is a set
+lookup per row rather than 1,000 comparisons. Adapters that fold text, such as
+the MySQL collation, keep the per-candidate comparison so case-insensitive
+matches stay correct.
+
 Unsupported vector forms fail over to an exact scan and the plan records why:
 `metric_not_indexed`, `descending_vector_order`, `no_limit`, or
 `zero_limit`. A predicate that cannot be translated records
