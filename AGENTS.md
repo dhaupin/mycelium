@@ -2179,6 +2179,26 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_join_wide.py` (13); bench: `experiments/sql_vector_join_probe.py`;
   receipt: `labs/data/sql_vector_join_t276.json`; report:
   `labs/reports/T276_SQL_VECTOR_JOIN_PROBE.md`.
+- T291-SQL-WNYDQ: a residual predicate over a key range no longer reads the
+  range. `_split_key_bounds()` returns the bounds on the one key column plus the
+  residual conjuncts (`_key_bounds_only()` is now "no residual"), and
+  `_payload_filter()` turns the residual into one JSON filter.
+  `_key_range_count()` passes it to `db.count(where=..., start=..., end=...)`
+  so a count intersects the range with the payload plan, and `_key_range_rows()`
+  passes it to `db.scan(where=...)` so `limit` counts matches instead of keys.
+  A page is trusted only when the residual translated; `LIKE`, a pattern, a
+  folding dialect's text, and SQLite ordered comparisons keep the read of the
+  whole range, and the quarter-table guard stays on the unfiltered read because
+  a pushed filter is never more expensive than the read it replaces. The exact
+  SQL predicate still runs over the rows returned. 50k rows: residual count
+  201.67 -> 6.85 ms, `BETWEEN` residual count 502.36 -> 4.86 ms, residual page
+  246.20 -> 3.41 ms, at `OFFSET 100` 242.18 -> 3.91 ms, descending 234.92 ->
+  3.37 ms; composite-key and untranslatable controls 1.0x. Tests:
+  `tests/test_sql_count_plan.py` (24), `tests/test_sql_key_range.py` (60);
+  report `labs/reports/T291_SQL_RESIDUAL_PLAN.md`; receipts
+  `labs/data/sql_key_probe_t290*.json`. Remaining core-side cost:
+  `payload_plan` materializes an exact match set, and `_visible_count` scans the
+  key list for a table separator.
 - T290-SQL-09BCN: `count(*)` counts a key range or an exact payload plan
   without building rows. `_counts_rows()` is the shared shape test (one item,
   no `GROUP BY`/`HAVING`/`DISTINCT`/`ORDER BY`/`LIMIT`/`OFFSET`/CTE/set

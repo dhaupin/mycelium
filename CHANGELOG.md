@@ -133,6 +133,20 @@ and the project uses [Semantic Versioning](https://semver.org/).
   from 39.96 ms to 4.28 ms (9.3x), a 100-row page from 51.37 ms to 0.75 ms
   (68.7x), and a 25% range from 40.20 ms to 12.28 ms (3.3x) while half and full
   ranges stay at scan cost. `tests/test_sql_key_range.py` (40 tests).
+- **A residual predicate over a key range read the whole range (T291-SQL).**
+  `_split_key_bounds()` separates the bounds on the one key column from the
+  residual conjuncts, and the residual becomes one payload filter for
+  `db.count(where=..., start=..., end=...)` and for `db.scan(where=...)`. A
+  count now intersects the range with the payload plan, and a page is a page of
+  matches, so `WHERE id > ? AND n > 500 ORDER BY id LIMIT 10` stops after ten
+  matches instead of after ten keys. An untranslatable residual (`LIKE`, a
+  pattern, a folding dialect's text) keeps the read of the whole range, the
+  quarter-table guard stays on the unfiltered read, and the exact SQL predicate
+  still runs over the rows returned. On 50,000 rows a residual count falls from
+  201.67 ms to 6.85 ms, a `BETWEEN` residual count from 502.36 ms to 4.86 ms, a
+  residual page from 246.20 ms to 3.41 ms, and a descending residual page from
+  234.92 ms to 3.37 ms. `tests/test_sql_count_plan.py` (24 tests),
+  `tests/test_sql_key_range.py` (60 tests).
 - **`count(*)` built a row for every match (T290-SQL).** A statement that is one
   `count(*)`, `count(1)`, or `count(key)` now counts without building rows when
   a predicate is nothing but bounds on the one key column, or when the payload

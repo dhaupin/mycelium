@@ -579,6 +579,30 @@ def run(
                 f"SELECT count(*) FROM docs WHERE id > '{key_at(1 / 2)}' "
                 "AND n > 500",
             ),
+            (
+                "single_count_residual_wide",
+                "SELECT count(*) FROM docs WHERE id >= '' AND n > 500",
+            ),
+            (
+                "single_count_residual_between",
+                f"SELECT count(*) FROM docs WHERE id BETWEEN '{window}' "
+                f"AND '{window_end}' AND n > 500",
+            ),
+            (
+                "single_page_residual",
+                f"SELECT id FROM docs WHERE id > '{key_at(1 / 100)}' "
+                "AND n > 500 ORDER BY id LIMIT 10",
+            ),
+            (
+                "single_page_residual_offset",
+                f"SELECT id FROM docs WHERE id > '{key_at(1 / 100)}' "
+                "AND n > 500 ORDER BY id LIMIT 10 OFFSET 100",
+            ),
+            (
+                "single_page_residual_desc",
+                f"SELECT id FROM docs WHERE id < '{key_at(3 / 4)}' "
+                "AND n > 500 ORDER BY id DESC LIMIT 10",
+            ),
         ]
         for name, sql in single_range_cases:
             probe_ms, probe_rows, scan_ms, scan_rows = _timed_pair(

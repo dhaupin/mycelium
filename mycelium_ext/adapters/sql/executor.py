@@ -5120,54 +5120,67 @@ class Engine:
             qualifiers.add(alias.lower())
         return qualifiers
 
-    def _key_bound_expressions(self, where, key_names, qualifiers):
-        """Return the comparison bounds on the single key column, or None.
+    def _key_bound_conjunct(self, conjunct, key_names, qualifiers):
+        """Return the key bounds of one conjunct, or None when it has none.
 
         Only ``<``, ``<=``, ``>``, ``>=`` and ``BETWEEN`` qualify: an equality
         or ``IN`` list names keys instead of a range.
         """
-        if len(key_names) != 1:
+        if not isinstance(conjunct, Binary):
             return None
-        conjuncts = self._split_conjuncts(where)
-        if not conjuncts:
-            return None
-        found = []
-        for conjunct in conjuncts:
-            if not isinstance(conjunct, Binary):
-                return None
-            if conjunct.op in _FLIPPED_COMPARISON:
-                for column_expression, value_expression, op in (
-                    (conjunct.left, conjunct.right, conjunct.op),
-                    (
-                        conjunct.right,
-                        conjunct.left,
-                        _FLIPPED_COMPARISON[conjunct.op],
-                    ),
-                ):
-                    if (
-                        self._key_column(
-                            column_expression, key_names, qualifiers
-                        )
-                        == key_names[0]
-                    ):
-                        found.append((op, value_expression))
-                        break
-                else:
-                    return None
-                continue
-            if conjunct.op == "BETWEEN" and isinstance(
-                conjunct.right, TupleExpr
+        if conjunct.op in _FLIPPED_COMPARISON:
+            for column_expression, value_expression, op in (
+                (conjunct.left, conjunct.right, conjunct.op),
+                (
+                    conjunct.right,
+                    conjunct.left,
+                    _FLIPPED_COMPARISON[conjunct.op],
+                ),
             ):
                 if (
-                    self._key_column(conjunct.left, key_names, qualifiers)
-                    != key_names[0]
+                    self._key_column(column_expression, key_names, qualifiers)
+                    == key_names[0]
                 ):
-                    return None
-                low, high = conjunct.right.values
-                found.extend([(">=", low), ("<=", high)])
-                continue
+                    return [(op, value_expression)]
             return None
-        return found
+        if conjunct.op == "BETWEEN" and isinstance(conjunct.right, TupleExpr):
+            if (
+                self._key_column(conjunct.left, key_names, qualifiers)
+                != key_names[0]
+            ):
+                return None
+            low, high = conjunct.right.values
+            return [(">=", low), ("<=", high)]
+        return None
+
+    def _split_key_bounds(self, where, key_names, qualifiers):
+        """Split a predicate into its key bounds and the rest of the conjuncts.
+
+        Returns ``(bounds, residual)`` where ``residual`` is the list of
+        conjuncts that are not key bounds, or ``None`` when nothing is a bound.
+        """
+        if len(key_names) != 1:
+            return None, None
+        bounds = []
+        residual = []
+        for conjunct in self._split_conjuncts(where):
+            found = self._key_bound_conjunct(conjunct, key_names, qualifiers)
+            if found is None:
+                residual.append(conjunct)
+            else:
+                bounds.extend(found)
+        if not bounds:
+            return None, None
+        return bounds, residual or None
+
+    def _key_bound_expressions(self, where, key_names, qualifiers):
+        """Return the bounds when the predicate is nothing but key bounds."""
+        bounds, residual = self._split_key_bounds(
+            where, key_names, qualifiers
+        )
+        if bounds is None or residual is not None:
+            return None
+        return bounds
 
     def _key_bounds_only(self, where, key_names, qualifiers) -> bool:
         """True when the predicate is nothing but bounds on one key column."""
@@ -5439,6 +5452,7 @@ class Engine:
         db,
         stop_after: int | None = None,
         reverse: bool = False,
+        where=None,
     ) -> list[dict] | None:
         """Read the storage-key range a comparison on a one-column key names.
 
@@ -5451,13 +5465,19 @@ class Engine:
 
         ``stop_after`` reads only the first (or last, when ``reverse``) rows in
         key order, which is the page an ``ORDER BY <key> LIMIT`` asks for. The
-        caller sets it only when the predicate is nothing but these bounds, so
-        no row outside the page can belong to the result.
+        caller sets it only when no row outside the page can belong to the
+        result, which a pushed ``where`` filter makes true for a page of matches.
+
+        ``where`` is the payload filter the rest of the predicate translated to.
+        It is applied inside the scan, so a page is a page of matches and a
+        residual predicate no longer costs a read of the whole range. A pushed
+        filter is never more expensive than the unfiltered read it replaces, so
+        the quarter-table guard stays on the unfiltered read.
         """
         status, start, end = self._key_range_bounds(table, name, bounds, params)
         if status != "ok":
             return [] if status == "empty" else None
-        if hasattr(db, "count"):
+        if hasattr(db, "count") and where is None:
             span = db.count(prefix=table.prefix or None, start=start, end=end)
             if span == 0:
                 return []
@@ -5471,6 +5491,7 @@ class Engine:
                 prefix=table.prefix or None,
                 start=start,
                 end=end,
+                where=where,
                 limit=stop_after,
                 reverse=reverse,
                 include_vectors=include_vectors,
@@ -5491,6 +5512,7 @@ class Engine:
                 prefix=table.prefix or None,
                 start=start,
                 end=end,
+                where=where,
                 limit=MAX_IN_KEY_VALUES,
                 after=after,
                 include_vectors=include_vectors,
@@ -5556,11 +5578,16 @@ class Engine:
         return "ok", start, end
 
     def _key_range_count(self, where, table: Table, db, params, alias=None):
-        """Count the rows a key-only predicate names without reading them."""
+        """Count the rows a key range names without reading them.
+
+        The residual conjuncts are pushed into the count as one payload filter,
+        so ``WHERE id > ? AND n > 500`` intersects the range with the payload
+        plan instead of reading every row of the range.
+        """
         if where is None or not hasattr(db, "count"):
             return None
         key_names = tuple(name.lower() for name in table.primary_key())
-        bounds = self._key_bound_expressions(
+        bounds, residual = self._split_key_bounds(
             where, key_names, self._key_qualifiers(table, alias)
         )
         if bounds is None:
@@ -5576,7 +5603,17 @@ class Engine:
             TABLE_SEPARATOR in key for key in db.store.ordered_keys()
         ):
             return None
-        return db.count(prefix=table.prefix or None, start=start, end=end)
+        payload_filter = None
+        if residual is not None:
+            payload_filter = self._payload_filter(table, residual, params)
+            if payload_filter is None:
+                return None
+        return db.count(
+            where=payload_filter,
+            prefix=table.prefix or None,
+            start=start,
+            end=end,
+        )
 
     def _primary_key_rows(
         self,
@@ -5711,8 +5748,16 @@ class Engine:
             and not bounds
         ):
             return None
-        bounded = stop_after is not None and self._key_bounds_only(
-            where, key_names, qualifiers
+        residual = [
+            conjunct
+            for conjunct in self._split_conjuncts(where)
+            if self._key_bound_conjunct(conjunct, key_names, qualifiers) is None
+        ]
+        payload_filter = (
+            self._payload_filter(table, residual, params) if residual else None
+        )
+        bounded = stop_after is not None and (
+            payload_filter is not None or not residual
         )
         for name in list(bounds):
             if (
@@ -5732,6 +5777,7 @@ class Engine:
                 db=db,
                 stop_after=stop_after if bounded else None,
                 reverse=reverse,
+                where=payload_filter,
             )
             if rows is not None:
                 return rows

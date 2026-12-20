@@ -87,7 +87,7 @@ def test_key_range_count_reads_no_rows(many, monkeypatch, sql):
     assert calls == []
 
 
-def test_key_range_count_keeps_a_residual_predicate(many, monkeypatch):
+def test_key_range_count_intersects_a_residual(many, monkeypatch):
     _db, engine = many
     calls = []
     original = engine._key_range_rows
@@ -97,9 +97,39 @@ def test_key_range_count_keeps_a_residual_predicate(many, monkeypatch):
         return original(*args, **kwargs)
 
     monkeypatch.setattr(engine, "_key_range_rows", spy)
-    assert count(
-        "SELECT count(*) FROM docs WHERE id > 'k050' AND body = 'odd'", engine
-    ) == 25
+    for where, expected in (
+        ("id > 'k050' AND body = 'odd'", 25),
+        ("id BETWEEN 'k010' AND 'k019' AND body = 'even'", 5),
+        ("id > 'k010' AND id < 'k020' AND body <> 'odd'", 4),
+        ("id > 'k090' AND body IN ('odd', 'even')", 9),
+        ("id > 'k090' AND body = 'missing'", 0),
+    ):
+        calls.clear()
+        assert count(f"SELECT count(*) FROM docs WHERE {where}", engine) == (
+            expected
+        )
+        assert calls == []
+        assert len(engine.execute(f"SELECT id FROM docs WHERE {where}").rows) == (
+            expected
+        )
+
+
+def test_key_range_count_keeps_an_untranslatable_residual(many, monkeypatch):
+    _db, engine = many
+    calls = []
+    original = engine._key_range_rows
+
+    def spy(*args, **kwargs):
+        calls.append(args)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(engine, "_key_range_rows", spy)
+    where = "id > 'k090' AND body LIKE 'e%'"
+    rows = engine.execute(f"SELECT id FROM docs WHERE {where}").rows
+    calls.clear()
+    assert count(f"SELECT count(*) FROM docs WHERE {where}", engine) == len(
+        rows
+    )
     assert len(calls) == 1
 
 
