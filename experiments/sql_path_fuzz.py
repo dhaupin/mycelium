@@ -40,6 +40,11 @@ class Timeout(Exception):
     pass
 
 
+# The wall-clock watchdog is POSIX-only; elsewhere a hang surfaces as the
+# caller's own timeout instead of a result.
+HAS_ALARM = hasattr(signal, "SIGALRM") and hasattr(signal, "alarm")
+
+
 def _alarm(signum, frame):
     raise Timeout()
 
@@ -122,8 +127,9 @@ def _normalize(value):
 
 
 def run_statement(engine, sql: str, seconds: float = 10.0):
-    signal.signal(signal.SIGALRM, _alarm)
-    signal.alarm(int(seconds) or 1)
+    if HAS_ALARM:
+        signal.signal(signal.SIGALRM, _alarm)
+        signal.alarm(int(seconds) or 1)
     try:
         result = engine.execute(sql)
         return (
@@ -138,7 +144,8 @@ def run_statement(engine, sql: str, seconds: float = 10.0):
     except BaseException as error:  # noqa: BLE001 - the point is to catch escapes
         return ("escaped", type(error).__name__, str(error))
     finally:
-        signal.alarm(0)
+        if HAS_ALARM:
+            signal.alarm(0)
 
 
 def int_predicates(rng):
