@@ -45,9 +45,11 @@ from .receipt import (
 from .wal import append_records, code_bytes, read_records
 from ..jsonutil import clone_payload, validate_payload
 from ..payload_index import (
+    EXTREME_UNKNOWN,
     PayloadIndex,
     candidate_count,
     candidate_keys,
+    ordered_extreme,
     exact_candidate_count,
     exact_candidate_count_in_range,
     exact_candidate_keys,
@@ -1562,6 +1564,24 @@ class MyceliumKV:
         if not is_plannable(where) or self._payload_index is None:
             return None
         return exact_candidate_keys(where, self._payload_index)
+
+    def payload_extreme(self, field, highest=False, where=None):
+        """Answer ``min``/``max`` of a payload field from a loaded index.
+
+        Returns ``EXTREME_UNKNOWN`` when the index is absent, the field holds
+        mixed types, or the filter is not answered exactly, so the caller reads
+        the rows instead.
+        """
+        index = self._payload_index
+        if index is None:
+            return EXTREME_UNKNOWN
+        candidates = None
+        if where is not None:
+            _conservative, exact = self.payload_plan(where)
+            if exact is None:
+                return EXTREME_UNKNOWN
+            candidates = exact
+        return ordered_extreme(index, field, highest, candidates)
 
     def payload_plan(self, where):
         """Return ``(conservative_candidates, exact_matches)`` in one plan.

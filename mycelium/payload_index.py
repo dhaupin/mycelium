@@ -1112,6 +1112,33 @@ def _field_plannable(expected: Any) -> bool:
     return True
 
 
+# Returned when an ordered field cannot answer a min/max from the index.
+EXTREME_UNKNOWN = object()
+
+
+def ordered_extreme(index: PayloadIndex, field: str, highest: bool = False,
+                    candidates=None):
+    """Return a field's smallest or largest indexed value.
+
+    ``None`` means there is no value to return: the field has no ordered
+    entries, or no candidate key carries one. ``EXTREME_UNKNOWN`` means the
+    index cannot answer it, so the caller must read the rows.
+    """
+    kinds = index._ordered.get(field)
+    if not kinds or len(kinds) != 1:
+        # Number and string values in one field compare by dialect affinity.
+        return EXTREME_UNKNOWN
+    entries = next(iter(kinds.values()))
+    if not entries:
+        return None
+    if candidates is None:
+        return entries[-1][0] if highest else entries[0][0]
+    for value, key in (reversed(entries) if highest else entries):
+        if key in candidates:
+            return value
+    return None
+
+
 def is_plannable(where) -> bool:
     """Return whether ``candidate_keys`` can use the index for this predicate."""
     if not isinstance(where, Mapping):

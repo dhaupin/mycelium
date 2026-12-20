@@ -377,8 +377,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   Guards and numbers are in `docs/SQL.md`. T296-SQL-MYVJM adds the reverse key
   walk for a descending `ORDER BY ... LIMIT` and T297-SQL-PHASF stops a
   `DISTINCT ... LIMIT` scan once the page is full; both were on the open list.
-  Still open: `NOT IN` over a key and large key `IN` lists, the MySQL text-key
-  prefix path behind collation folding, and a `min()`/`max()` fast path.
+  T302-SQL-5APA3 answers `min(col)`/`max(col)` from the key order or the
+  payload index: 100k rows, `min(n)` 353.8 -> 0.035 ms, a filtered
+  `min(n) WHERE s = 's7'` 12.7 -> 0.107 ms. It refuses a mixed-type field, a
+  conservative candidate set, a key prefix, and a transaction overlay.
+  Still open: `NOT IN` over a key and large key `IN` lists, and the MySQL
+  text-key prefix path behind collation folding.
 - T274-SQL-X48YA: join probes for a wide filtered side use storage keys or
   chunked payload-index filters, and calibrated recall is carried on `Engine`,
   the SQL wire servers, `serve-http`, and replicas. Report:

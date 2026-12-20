@@ -837,8 +837,11 @@ on 50k x 64D with 100 tenants, the inner and left join top-10 measure about
 scan join can run, 2k/5k/10k rows measure 0.63/0.68/0.97 ms against
 33.44/83.86/171.34 ms (53x/123x/177x), with identical rows. Open SQL work is
 narrower: `NOT IN` over a key and lists over `MAX_IN_KEY_VALUES` still scan, the
-MySQL text-key prefix path waits behind collation folding, and `min()`/`max()`
-still reads every row. A descending key-ordered `LIMIT` reads one page
+MySQL text-key prefix path waits behind collation folding. `min(col)` and
+`max(col)` answer from the key order or a loaded payload index (T302-SQL-5APA3):
+on 100k rows `min(n)` falls from 353.8 ms to 0.035 ms and
+`min(n) WHERE s = 's7'` from 12.7 ms to 0.107 ms, with identical answers. A
+descending key-ordered `LIMIT` reads one page
 (T296-SQL-MYVJM) and a `DISTINCT ... LIMIT` stops once the page is full
 (T297-SQL-PHASF); both were follow-ups recorded at T294.
 

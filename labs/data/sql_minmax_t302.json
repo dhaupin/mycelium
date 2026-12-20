@@ -1,0 +1,51 @@
+{
+  "count": 100000,
+  "dim": 8,
+  "dialect": "postgres",
+  "build_s": 0.441,
+  "index_s": 1.184,
+  "cases": [
+    {
+      "sql": "SELECT min(n) FROM t",
+      "fast_ms": 0.035,
+      "fallback_ms": 353.795,
+      "speedup": 10071.03,
+      "value": 0
+    },
+    {
+      "sql": "SELECT max(n) FROM t",
+      "fast_ms": 0.035,
+      "fallback_ms": 355.809,
+      "speedup": 10065.31,
+      "value": 999
+    },
+    {
+      "sql": "SELECT min(id) FROM t",
+      "fast_ms": 0.036,
+      "fallback_ms": 357.48,
+      "speedup": 9979.9,
+      "value": "k000000"
+    },
+    {
+      "sql": "SELECT max(id) FROM t",
+      "fast_ms": 0.034,
+      "fallback_ms": 358.13,
+      "speedup": 10453.3,
+      "value": "k099999"
+    },
+    {
+      "sql": "SELECT min(n) FROM t WHERE s = 's7'",
+      "fast_ms": 0.107,
+      "fallback_ms": 12.668,
+      "speedup": 118.11,
+      "value": 9
+    },
+    {
+      "sql": "SELECT max(n) FROM t WHERE n > 500",
+      "fast_ms": 3.343,
+      "fallback_ms": 337.085,
+      "speedup": 100.83,
+      "value": 999
+    }
+  ]
+}

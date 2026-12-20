@@ -36,6 +36,7 @@ from mycelium.filters import compile_where
 from .base import numeric_value, resolve_sql_adapter
 from .errors import SQLError
 from .planner import SelectPlan, build_select_plan, find_vector_order, to_json_filter
+from mycelium.payload_index import EXTREME_UNKNOWN
 from mycelium.search_budget import SearchBudget
 from mycelium.search_calibration import SearchCalibration
 from .sqlite.affinity import affinity_for
@@ -6466,6 +6467,11 @@ class Engine:
                         return Result(
                             tuple(columns), tuple(projected), "SELECT 1"
                         )
+                    fast_extreme = self._fast_extreme(
+                        statement, table, db, plan, params
+                    )
+                    if fast_extreme is not None:
+                        return fast_extreme
                     fast_groups = self._fast_group_aggregate(
                         statement, table, db, plan, params, sources, local_ctes
                     )
@@ -9819,6 +9825,70 @@ class Engine:
             if self._table_key_visible(table, key)
             and predicate(db.store.payload_for_key(key))
         )
+
+    def _fast_extreme(self, statement, table: Table, db, plan, params):
+        """Answer ``min(col)``/``max(col)`` from the key order or the index."""
+        if (
+            statement.ctes
+            or statement.set_ops
+            or statement.group_by
+            or statement.having is not None
+            or statement.distinct
+            or statement.distinct_on
+            or statement.order
+            or statement.limit is not None
+            or statement.offset is not None
+            or len(statement.items) != 1
+            or (statement.where is not None and plan.where is None)
+            or not hasattr(db, "count")
+        ):
+            return None
+        expression = statement.items[0].expression
+        if (
+            not isinstance(expression, Function)
+            or expression.name.lower() not in ("min", "max")
+            or expression.distinct
+            or expression.filter is not None
+            or len(expression.args) != 1
+            or not isinstance(expression.args[0], ColumnRef)
+        ):
+            return None
+        try:
+            column = table.column(expression.args[0].name)
+        except (KeyError, TypeError):
+            return None
+        highest = expression.name.lower() == "max"
+        value = self._extreme_value(table, db, column, plan.where, highest)
+        if value is EXTREME_UNKNOWN:
+            return None
+        columns = self._projection_columns(
+            statement, self._table_sources(table, _bare_name(table.name))
+        )
+        projected = [(value,)]
+        self._apply_result_oids(columns, projected)
+        return Result(tuple(columns), tuple(projected), "SELECT 1")
+
+    def _extreme_value(self, table: Table, db, column, where, highest: bool):
+        """Return a column's smallest or largest value, or ``EXTREME_UNKNOWN``."""
+        store = db.store
+        primary_key = table.primary_key()
+        if len(primary_key) == 1 and column.name.lower() == primary_key[0].lower():
+            if where is not None or table.prefix or self._store_has_separator(store):
+                return EXTREME_UNKNOWN
+            keys = store.ordered_keys()
+            if not keys:
+                return None
+            if column.data_type == "bigint":
+                try:
+                    numbers = [int(key) for key in keys]
+                except (TypeError, ValueError):
+                    return EXTREME_UNKNOWN
+                return max(numbers) if highest else min(numbers)
+            return keys[-1] if highest else keys[0]
+        extreme = getattr(store, "payload_extreme", None)
+        if extreme is None:
+            return EXTREME_UNKNOWN
+        return extreme(column.name, highest, where)
 
     def _exact_payload_count(self, table: Table, db, where) -> int | None:
         """Count a payload filter with the index when it answers it exactly.

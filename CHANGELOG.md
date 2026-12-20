@@ -255,7 +255,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `x.n`, `t.n`, and `d.n` on an aliased or joined scan, `DELETE`/`UPDATE`
   predicates, and `RETURNING`, which all raised `column does not exist`
   before. The fill happens on a copy, so an update never stores a field the row
-  never had, and an unknown column still fails with `42703`.
+  never had, and an unknown column still fails with `42703`. `min(col)` and
+  `max(col)` answer from the sorted key list or the payload index instead of
+  building every row: on 100,000 rows `min(n)` falls from 353.8 ms to 0.035 ms
+  and a filtered `min(n) WHERE s = 's7'` from 12.7 ms to 0.107 ms, with
+  identical answers. A mixed-type field, a conservative filter, a key prefix,
+  or a transaction overlay still takes the row path.
 
 ### Fixed
 
