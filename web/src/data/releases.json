@@ -461,7 +461,16 @@
     "version": "Unreleased",
     "date": null,
     "summary": "",
-    "sections": []
+    "sections": [
+      {
+        "name": "Performance",
+        "notes": [
+          "A primary-key `IN` list scanned the table instead of reading keys (T277). The key is the storage key, so the payload index cannot serve it and `_primary_key_rows()` only understood `key = value`. A 1,000-key `WHERE id IN (...)` over 36,000 rows took 41,993 ms; it now reads the named keys with one `get_many()` and takes 5.863 ms. The list is bounded at 10,000 values and falls back for a `NULL` candidate, a non-constant value, or a composite key; `UPDATE` and `DELETE` share the path.",
+          "A constant `IN` list was re-evaluated for every row. It is folded once per statement into a `frozenset` lookup. Mixed types, row-dependent candidates, and adapters that fold text (MySQL collation) keep the per-candidate comparison, so case-insensitive matching is unchanged.",
+          "Literal-heavy statements parsed slower than they ran. A literal followed by `,` or `)` skips the precedence ladder, and the parse-cache safety walk uses a stack with a per-type field cache. A 12,000-row bulk `INSERT` falls from 860.653 ms to 694.007 ms and parsing the same statements from 473.968 ms to 336.662 ms."
+        ]
+      }
+    ]
   },
   "warnings": []
 }

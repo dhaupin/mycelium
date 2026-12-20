@@ -264,6 +264,7 @@ npm ci && npm ci --prefix web && npm run build && npm run doctor
 python3 experiments/scale_contract.py manifest
 python3 experiments/scale_run.py --corpus synthetic --count 100000 --dim 64 --queries 100
 python3 experiments/scale_run.py --corpus sift1m --data-dir /tmp/sift-128-euclidean.hdf5
+python -m experiments.sql_bulk_insert --rows 12000 --chunk 1000
 python -m experiments.sql_conformance
 python -m experiments.lane_vote_packet --validate
 python -m experiments.lane_vote_collect status
@@ -346,6 +347,35 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     the full `T###-LANE-<nonce>` key to every subagent. Do not reuse a base
     key from staging without checking open PRs. `python scripts/task_ids.py
     check` must pass.
+
+## Current notes (2026-12-20)
+
+- T274-SQL-X48YA: join probes for a wide filtered side. `_join_index_probe()`
+  returns a `JoinProbe` holding either chunked payload filters or storage keys.
+  A single-column primary-key join column is probed by storage key
+  (`_primary_key_probe()`), because the key is not in the payload; other join
+  columns use payload-index `$in` filters in chunks of at most 4,096 distinct
+  key tuples, and composite keys use a per-tuple `$or`. `_pushdown_chunks()`
+  scans once per chunk or `_probe_entries()` reads the keys directly. The fast
+  `COUNT(*)` path counts distinct left keys and multiplies by right matches
+  instead of enumerating left rows. 50k rows over 2,000 keys against 200k
+  tenant rows, d8: wide join 1,758.42 -> 226.46 ms, wide count 703.01 ->
+  127.73 ms, narrow join 1,547.57 -> 1.85 ms, narrow count 570.81 -> 0.74 ms,
+  all equivalent; composite controls unchanged. A chunked probe over a target
+  of at most 10,000 rows keeps the single indexed scan. `Engine(calibration=...)`,
+  `Engine.calibration_for()`, and `Engine.fork()` carry a `SearchCalibration`;
+  `--calibration` is on the SQL wire server and `sql.embedded`, and
+  `serve-http`/replica engines receive their receipt. A receipt whose index or
+  dimension disagrees with a database is ignored for that database. The vector
+  join keeps a composite primary-key target for `INNER` and `LEFT` (a partial
+  key still falls back), and `_vector_join_rows()` drops driving matches
+  outside `Table.prefix`, so a store shared by several declared tables cannot
+  leak another table's rows into the result. Tests:
+  `tests/test_sql_join_wide.py` (11), `tests/test_sql_vector_join.py` (74);
+  experiment `experiments/sql_join_wide.py`; receipt
+  `labs/data/sql_join_wide_t274.json`; report
+  `labs/reports/T274_SQL_WIDE_JOIN_PROBE.md`. Full suite 1780 passed, 38
+  skipped; corpora 88/88, 88/88, 56/56; conformance 15/15 each.
 
 ## Current notes (2026-12-18)
 
@@ -2133,6 +2163,47 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   pinned tool would strip them again. Bump the pin to 1.8.4 after coreforge#240
   ships; the lane file is already correct either way, only `declare` is not.
 
+- T276-SQL-XVY73: `_primary_key_probe(table, keys, tuples)` probes a single or
+  composite primary-key target by storage key. The vector join probes its right
+  side per deepening round (`_probe_relation_rows()`) instead of materializing
+  it: 50k x 64D over 2,000 keys against 200k tenant rows, `LIMIT 10`, 680.288 ->
+  2.976 ms (`JOIN`), 673.034 -> 2.942 ms (`LEFT JOIN`), 120.816 -> 3.113 ms
+  (composite `ON`), identical rows. A right side of at most 10,000 rows still
+  gets one indexed scan. Fixed: a plain vector `ORDER BY` over a multi-table
+  store returned another table's rows; `_visible_search()` filters with
+  `_table_key_visible()` and deepens the fetch, and the vector join uses the
+  same check. Tests: `tests/test_sql_vector_join.py` (79),
+  `tests/test_sql_join_wide.py` (13); bench: `experiments/sql_vector_join_probe.py`;
+  receipt: `labs/data/sql_vector_join_t276.json`; report:
+  `labs/reports/T276_SQL_VECTOR_JOIN_PROBE.md`.
+- T277-SQL-BNCFT: a single-column primary key is the storage key, so
+  `WHERE id IN (...)` could not use the payload index and scanned with one
+  comparison per row and value. `_primary_key_rows()` now reads a bounded
+  `key IN (<list>)` with one `get_many()`, deduplicated and in key order;
+  `MAX_IN_KEY_VALUES` (10,000), a `NULL` candidate, or a non-constant value
+  falls back, and `UPDATE`/`DELETE` share the path. A constant `IN` list is
+  folded once per statement into a `frozenset` lookup; mixed types,
+  row-dependent candidates, and adapters that fold text keep the per-candidate
+  comparison (`SqlAdapter.plain_compare`, False for MySQL). Parsing got the
+  same treatment: `Parser._bare_literal()` skips the precedence ladder for a
+  literal followed by `,` or `)`, and `_ast_is_immutable()` walks a stack with a
+  per-type field cache. 12,000-row table, SQLite: `WHERE id IN (1,000 keys)`
+  41,993 -> 5.863 ms (7,163x); bulk 12k-row `INSERT` 860.653 -> 694.007 ms;
+  parse only 473.968 -> 336.662 ms. Tests: `tests/test_sql_in_list.py` (31);
+  bench: `experiments/sql_bulk_insert.py`; receipt:
+  `labs/data/sql_bulk_insert_t277.json`; report:
+  `labs/reports/T277_SQL_IN_LIST.md`.
+- T275-SQL-60JF7: `labs/data/sql_calibration_t275_60jf7.json` is a measured
+  `mycelium-search-perf@1` receipt (20k x 64D clustered, `nlist` 32, 71 plans;
+  chosen `nprobe` 2, 100 candidates, recall 1.0, p99 0.412 ms). `Engine`,
+  `Engine.fork()`, `build_engine`, pgwire (pg8000), `/v1/query`, and
+  `sql.embedded` all apply it; `build_parser()` is now separate from `main()`.
+  A receipt for another dimension or index is ignored per database. A payload
+  key path keeps the index defaults, and a transaction reads an exact overlay
+  scan (`fallback: "transaction_scan"`, recall 1.0), so a DBAPI client with
+  autocommit off never sees the calibrated plan; pg8000 opens a transaction per
+  statement by default. Tests: `tests/test_sql_calibration.py` (9); report:
+  `labs/reports/T275_SQL_CALIBRATION.md`.
 - T248: the bounded reliability slice is 23 scenarios. It adds snapshot and
   backup `fsync` `ENOSPC`, read-only media, shard manifest commit failure,
   reader-blocks-writer, and restore-after-failed-backup checks. A failed shard

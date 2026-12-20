@@ -75,6 +75,7 @@ def _worker_main(
                 vector=config["vector"],
             ),
             dialect=config.get("dialect", "postgres"),
+            calibration=config.get("calibration"),
         )
         server = HttpApiServer(
             db,

@@ -61,6 +61,8 @@ MYSQL_VARIABLES = {
 
 
 class MySQLAdapter(SqlAdapter):
+    plain_compare = False
+
     def column_type(self, declared_type: str) -> str:
         name = declared_type.lower().split("(", 1)[0].strip()
         if name in ("signed", "unsigned"):

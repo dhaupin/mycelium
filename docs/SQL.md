@@ -258,13 +258,19 @@ outside a transaction block.
 
 A single-column equality or `USING` join key uses hash buckets; other join
 conditions, cross joins, and multi-column `USING` fall back to nested loops.
-For an inner join, a filtered side with at most 10,000 rows and no pushed
-predicate on the other side feeds its distinct join values to the other side's
-payload index as an `$in` candidate filter before materialization. A left join
-only prunes its right side, and a right join only prunes its left side, so
-unmatched preserved rows are kept. Primary-key and vector keys, text under a
-non-binary collation, CTEs, views, full joins, and value sets above 4,096 fall
-back to the full side. Materialized joins run in memory. A materializing join
+For an inner join, a filtered side with no pushed predicate on the other side
+probes the other side with its distinct join keys before materialization. A
+single-column primary-key join column is probed by storage key, because the key
+is not in the payload; other join columns use the payload index as an `$in`
+candidate filter, one bounded chunk of at most 4,096 distinct key tuples at a
+time, and composite keys use a per-tuple `$or` of their equality parts. The
+probe covers at most 262,144 distinct key tuples and keeps the same alias
+predicates on both sides. A left join only prunes its right side, and a right
+join only prunes its left side, so unmatched preserved rows are kept. Vector
+keys, text under a non-binary collation, CTEs, views, full joins, and larger key
+sets fall back to the full side, and a chunked probe over a target of at most
+10,000 rows keeps the single indexed scan instead. Materialized joins run in
+memory. A materializing join
 whose estimated pair count exceeds 1,000,000 rows fails with SQLSTATE `54000`;
 add a selective `WHERE` or a smaller relation. Statement text is capped at
 4,000,000 characters; string and blob results at 1,000,000 units; regex
@@ -542,18 +548,46 @@ different table.
 
 ## Planner and performance
 
-`mycelium_ext/adapters/sql/planner.py` chooses one of two strategies:
+`mycelium_ext/adapters/sql/planner.py` chooses one of three strategies:
 
 - **vector_search**: a single `ORDER BY embedding <-> query LIMIT n` runs
   through `MyceliumDB.search_with_budget()`, so the configured index, source
   (`vectors` or `codes`), candidate count, and budget are used. The SQL
   predicate is translated into the payload filter language and pushed into the
   search. A final SQL predicate pass guards the result.
+- **vector_join**: the same vector order combined with a two-table `INNER` or
+  `LEFT` join where the left side drives. The driving table is answered by the
+  vector index for `OFFSET + LIMIT` rows and only those rows are joined, so the
+  query never materializes both sides. The right side must be unique on its
+  join keys (its whole primary key, single or composite), which makes the
+  first `OFFSET + LIMIT` joined rows a prefix of the driving table's vector
+  order. Matches that belong to another table are dropped, because every
+  declared table shares one store; a store-wide vector search deepens until the
+  table's own top-k is complete rather than returning short. The right side is
+  probed with the driving rows' join keys instead of being materialized: a
+  primary-key join column reads storage keys, other columns use a chunked
+  `$in`/`$or` payload filter, and a right side of at most 10,000 rows is still
+  read in one indexed scan. The search deepens in doubling steps when the right
+  side has no match, so a `LEFT` join can drop rows without starving the
+  result. Predicates that reference only the driving side are pushed into the
+  search; other-side predicates stay on the right-side probe; a predicate that
+  spans both sides falls back to the scan join. Descending order, non-L2 metrics, joins over subqueries or CTEs, right
+  and full joins, join keys that cover only part of a composite primary key,
+  and non-unique right sides also fall back to the exact scan join.
 - **scan**: everything else uses `MyceliumDB.scan()`. A supported predicate is
   pushed into the payload index; otherwise the exact SQL predicate runs after
   the scan. Payload ordering and multi-key ordering stay on this path. The scan
   reads vector payloads only when the select list, predicate, grouping, or
   ordering references the vector column.
+
+A single-column primary-key `=` or `IN` list reads the named storage keys
+instead of scanning, because the key is not in the payload and the payload index
+cannot serve it. The `IN` list is bounded by `MAX_IN_KEY_VALUES` (10,000);
+past that, or with a `NULL` candidate, the exact scan answers the query. A
+constant `IN` list is folded once per statement, so a 1,000-value list is a set
+lookup per row rather than 1,000 comparisons. Adapters that fold text, such as
+the MySQL collation, keep the per-candidate comparison so case-insensitive
+matches stay correct.
 
 Unsupported vector forms fail over to an exact scan and the plan records why:
 `metric_not_indexed`, `descending_vector_order`, `no_limit`, or
@@ -567,8 +601,11 @@ approximate answer.
 offset, estimated candidates, budget, and fallback. For a join, the plan
 reports a `nested_loop` join node; the executor uses hash buckets for a
 single-column equality or `USING` join and nested loops for other join
-conditions. `EXPLAIN ANALYZE` adds the actual rows, latency, command tag, and
-`SearchExplain` record from the budgeted search. Join-side predicates that the
+conditions. A join that can use the vector index reports `vector_join` with the
+driving table, the other alias, the join kind, and `k`; `EXPLAIN QUERY PLAN`
+renders it as `SEARCH <table> USING INDEX <index>`. `EXPLAIN ANALYZE` adds the
+actual rows, latency, command tag, and `SearchExplain` record from the budgeted
+search. Join-side predicates that the
 planner can translate use the payload index before the join; the SQL predicate
 still runs as an exact guard, and unsupported predicates fall back to a scan.
 A bounded equi-join also uses the distinct values from a filtered side as an
@@ -584,6 +621,32 @@ python -m mycelium_ext.connectors.sql --db ./vectors.npz \
   --budget '{"max_candidates":256,"bytes_budget":4096,"recall_target":0.95}'
 ```
 
+The `--calibration` server flag accepts a `mycelium-search-perf@1` receipt from
+`experiments/search_perf.py`. A vector `ORDER BY` query then uses the measured
+`nprobe` and candidate count instead of the index defaults, and `EXPLAIN
+ANALYZE` reports the estimated recall. `Engine(calibration=...)` and
+`sql.embedded` accept the same receipt, and `Engine.fork()` keeps it. A receipt
+whose index or dimension does not match a database is ignored for that
+database, so one catalog may mix calibrated and uncalibrated stores; the HTTP
+server still validates its receipt against the primary database at startup.
+
+A calibrated plan needs the vector index, so it does not apply to a search that
+runs on the payload-index key path, and it does not apply inside a transaction:
+a transaction reads its staged rows through an exact overlay scan, which
+reports `fallback: "transaction_scan"` and recall `1.0`. A client that opens a
+transaction per statement, which most DBAPI drivers do by default, therefore
+sees exact scans until it commits or turns autocommit on.
+
+`labs/data/sql_calibration_t275_60jf7.json` is a measured receipt for a 20k x
+64D clustered synthetic corpus (32 clusters, noise 0.35, `nlist` 32, 71 plans,
+chosen `nprobe` 2 at recall 1.0 for a 0.99 target). It was produced by:
+
+```bash
+python -m experiments.search_perf --corpus synthetic --count 20000 --dim 64 \
+  --queries 100 --index e8ivf --recall-target 0.99 \
+  --out labs/data/sql_calibration_t275_60jf7.json
+```
+
 The executor (T231) caches table key order until the next write, builds scan
 rows from payloads, skips vector copies on join sides, and uses hash-bucket
 join counts and fast count, group, and join aggregate paths. Qualified columns
@@ -592,17 +655,25 @@ the T231 probe on 50k rows at d8, a 25M-match join measured about 182 ms, its
 count about 194 ms, an aggregate about 60 ms, and an ordered top-10 about
 43 ms. T249 extends the join-key filter to a filtered right side: on 50k rows
 at d8, `WHERE b.n = 123` falls from 46.26 to 6.94 ms and its count from 28.47
-to 5.50 ms.
+to 5.50 ms. T274 probes a primary-key join column by storage key and chunks a
+payload join column, so a wide filtered side no longer materializes the other
+side: 50k rows against 200k tenant rows, `WHERE d.n < 25000`, a materializing
+join falls from 1,758 to 226 ms and its count from 703 to 128 ms; a 100-row
+filter falls from 1,548 to 1.85 ms and its count from 571 to 0.74 ms.
 
 Flat scans still materialize matching rows; ANN indexes avoid that for a
-bounded top-k vector query. Open planner work is per-row join-key probes for a
-large filtered side, composite keys, calibrated recall, and index-aware
-`ORDER BY` combined with joins.
+bounded top-k vector query. The vector join extends that to a two-table join:
+on 50k x 64D with 100 tenants, the inner and left join top-10 measure about
+1.0 ms where the scan join exceeds the 1M-row join cap (`54000`). At sizes the
+scan join can run, 2k/5k/10k rows measure 0.63/0.68/0.97 ms against
+33.44/83.86/171.34 ms (53x/123x/177x), with identical rows. Open planner work
+is per-row join-key probes for a large filtered side, composite join keys, and
+calibrated recall.
 
 ## Tests
 
 ```bash
-python -m pytest -q tests/test_sql_engine.py tests/test_sql_c4.py tests/test_sql_corpus.py tests/test_sql_dialects.py tests/test_sql_migration.py tests/test_sql_pgwire.py tests/test_sql_planner.py tests/test_mysql_wire.py tests/test_mysql_pymysql.py
+python -m pytest -q tests/test_sql_engine.py tests/test_sql_c4.py tests/test_sql_corpus.py tests/test_sql_dialects.py tests/test_sql_migration.py tests/test_sql_pgwire.py tests/test_sql_planner.py tests/test_sql_vector_join.py tests/test_mysql_wire.py tests/test_mysql_pymysql.py
 ```
 
 The wire tests drive startup, SSL refusal, simple reads and writes, an extended

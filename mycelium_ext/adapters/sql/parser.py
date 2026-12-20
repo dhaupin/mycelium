@@ -2443,6 +2443,10 @@ class Parser:
             self._depth -= 1
 
     def _parse_expression(self, min_precedence: int = 0):
+        if min_precedence == 0:
+            literal = self._bare_literal()
+            if literal is not None:
+                return literal
         if self.match_keyword("NOT"):
             left = Unary("NOT", self.parse_expression(3))
         else:
@@ -2655,6 +2659,21 @@ class Parser:
             otherwise = self.parse_expression()
         self.expect_keyword("END")
         return CaseExpr(operand, tuple(branches), otherwise)
+
+    def _bare_literal(self):
+        """Read a literal that ends an argument list without the full ladder.
+
+        A 1,000-row ``VALUES`` clause holds 5,000 bare literals. When the token
+        after a literal is ``,`` or ``)`` no operator can follow it, so the
+        precedence chain cannot add anything.
+        """
+        token = self.peek()
+        if token.kind not in ("NUMBER", "STRING"):
+            return None
+        following = self.peek(1)
+        if following.kind != "PUNCT" or following.value not in (",", ")"):
+            return None
+        return self.parse_primary()
 
     def parse_primary(self):
         token = self.peek()
