@@ -2176,6 +2176,21 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_join_wide.py` (13); bench: `experiments/sql_vector_join_probe.py`;
   receipt: `labs/data/sql_vector_join_t276.json`; report:
   `labs/reports/T276_SQL_VECTOR_JOIN_PROBE.md`.
+- T278-SQL-4VB1D: the tokenizer was 58% of a literal-heavy parse. Comment
+  prefixes are gated on `COMMENT_STARTS`, multi-character operators dispatch by
+  first character (`MULTI_CHAR_OPERATORS`, longest first) instead of a
+  twelve-way `startswith` ladder, identifiers/numbers use `IDENT_RUN`/
+  `NUMBER_RUN`, and a string literal without `''` uses `str.find`. A character
+  that matches no operator candidate must reach the `unexpected character`
+  error, not the loop head: the first cut `continue`d without advancing
+  `index` and hung on `SELECT #c` in the PostgreSQL dialect. `Parser.peek()`
+  drops the per-read `min()` and `match()` compares before case-folding.
+  Twelve 1,000-row `INSERT` statements, SQLite: parse only 336.662 -> 227.395 ms
+  (1.48x), bulk `INSERT` 694.007 -> 594.220 ms, 1,000 single-row inserts
+  1,316.546 -> 1,231.878 ms, tokenize alone 193.426 -> 113.502 ms (1.70x).
+  Tests: `tests/test_sql_tokenizer.py` (24, including a deadline-guarded
+  no-spin test); receipt: `labs/data/sql_bulk_insert_t278.json`; report:
+  `labs/reports/T278_SQL_TOKENIZER.md`.
 - T277-SQL-BNCFT: a single-column primary key is the storage key, so
   `WHERE id IN (...)` could not use the payload index and scanned with one
   comparison per row and value. `_primary_key_rows()` now reads a bounded

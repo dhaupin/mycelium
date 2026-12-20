@@ -589,6 +589,17 @@ lookup per row rather than 1,000 comparisons. Adapters that fold text, such as
 the MySQL collation, keep the per-candidate comparison so case-insensitive
 matches stay correct.
 
+Parsing a literal-heavy statement is a measurable share of a bulk load, so the
+tokenizer and the token cursor carry fast paths. Comment prefixes are checked
+only for a character that can start one, multi-character operators are
+dispatched by their first character instead of being tried in sequence, and
+identifiers, numbers, and a string literal with no `''` escape are scanned with
+one regex or `str.find` instead of a per-character loop. A literal followed by
+`,` or `)` skips the expression precedence ladder, and a constant `IN` list is
+folded once. The token stream, the dialect differences (MySQL backslash escapes
+and `#` comments, SQLite `?` parameters), and the error for a character no
+branch consumes are pinned by `tests/test_sql_tokenizer.py`.
+
 Unsupported vector forms fail over to an exact scan and the plan records why:
 `metric_not_indexed`, `descending_vector_order`, `no_limit`, or
 `zero_limit`. A predicate that cannot be translated records
