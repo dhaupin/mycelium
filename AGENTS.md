@@ -417,7 +417,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `publish declare --check`, and `doctor` pass (40 gates, 1 skipped, 0 fail).
   The re-rendered `publish.yml` carries the 1.9.0 registry probes, npm private
   guard, prerelease dist-tag, and GitHub prerelease flag. The why/what/how
-  shared-page seams remain unseeded. Release prep: tag `v0.3.1` is at
+  shared-page seams remain unseeded. Release prep: the release tag is at
   `011b061`; run 50580601091 failed at npm because the npm OIDC exchange
   returns 404 "package not found" (the `mycelium-db` trusted publisher is
   missing/mismatched). GitHub OIDC is healthy. PyPI/native/crates/release/verify

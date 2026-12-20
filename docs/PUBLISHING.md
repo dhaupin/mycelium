@@ -203,6 +203,14 @@ publisher blocks the next release. Before the next tag, confirm that triple in
 the crates.io crate settings. `cargo publish --dry-run -p mycelium-db`
 validates packaging locally but does not exercise the OIDC exchange.
 
+Before a tag, confirm the npm triple too: repository `dhaupin/mycelium`,
+workflow `publish.yml`, environment `npm`. A failed npm job with `ENEEDAUTH`
+while GitHub OIDC itself answers 200 and the npm exchange endpoint returns 404
+`OIDC token exchange error - package not found` means the trusted publisher is
+missing or mismatched, not that the workflow lacks `id-token: write`. Re-add
+it, then rerun all jobs: the PyPI, native, crates, release, and verify lanes
+were skipped behind npm and do not rerun from a failed-job-only retry.
+
 ## Release order
 
 1. npm `mycelium-db` - manual bootstrap, then OIDC
@@ -216,12 +224,14 @@ surface is bumped and a `mode: dry-run` dispatch is green.
 
 ### Current release status
 
-The current release is tagged at `a92c88e` and all four public projects publish
-it. Release run `49229716769` is fully green. npm and both PyPI projects carry
-provenance attestations; `mycelium-db-native` has all four wheels. This was the
-first live exercise of the GitHub Release and post-publish verification jobs.
-Evidence: `labs/TASKS.md` (T163) and the
-[release run](https://github.com/dhaupin/mycelium/actions/runs/49229716769).
+The current release is tagged at `011b061`; release run 50580601091 failed at
+npm before any registry published, so all four public projects still serve the
+previous cut. The npm job reported `ENEEDAUTH`; a diagnostic proved GitHub OIDC
+returns 200, while the npm exchange endpoint returns 404 `OIDC token exchange
+error - package not found`. Re-add the npm trusted publisher for repository
+`dhaupin/mycelium`, workflow `publish.yml`, environment `npm`, then rerun all
+jobs of
+[run 50580601091](https://github.com/dhaupin/mycelium/actions/runs/50580601091).
 
 The tag lane is idempotent for an already-uploaded version: `publish-pypi`
 skips a version already on PyPI, the native PyPI job uses `skip-existing`, the
