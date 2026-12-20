@@ -311,6 +311,59 @@ def test_native_l2_subset_matches_numpy(monkeypatch):
 
 
 @pytest.mark.skipif(
+    not native.available()
+    or not hasattr(native._core, "nearest_l2_subset_batch_f32"),
+    reason="native float32 batch subset scan not built",
+)
+def test_native_l2_subset_batch_matches_single(monkeypatch):
+    monkeypatch.setenv("MYCELIUM_NATIVE", "on")
+    rng = np.random.default_rng(20)
+    matrix = rng.normal(size=(200, 8)).astype(np.float32)
+    query_batch = rng.normal(size=(6, 8)).astype(np.float32)
+    subset = np.array([3, 17, 42, 99, 150], dtype=np.int64)
+    result = native.nearest_l2_subset_batch(matrix, subset, query_batch, 2)
+    assert len(result) == len(query_batch)
+    for (positions, distances), query in zip(result, query_batch):
+        expected_positions, expected_distances = native.nearest_l2_subset(
+            matrix, subset, query, 2
+        )
+        assert positions == expected_positions
+        assert distances == expected_distances
+    assert native.nearest_l2_subset_batch(matrix, subset[:0], query_batch, 2) == [
+        ([], [])
+    ] * len(query_batch)
+    assert native.nearest_l2_subset_batch(matrix, subset, query_batch, 0) == [
+        ([], [])
+    ] * len(query_batch)
+    assert len(
+        native.nearest_l2_subset_batch(matrix, subset, query_batch, 99)[0][0]
+    ) == len(subset)
+    with pytest.raises(ValueError, match="outside"):
+        native.nearest_l2_subset_batch(
+            matrix, np.array([-1], dtype=np.int64), query_batch, 2
+        )
+    with pytest.raises(ValueError, match="width"):
+        native.nearest_l2_subset_batch(
+            matrix, subset, rng.normal(size=(2, 7)).astype(np.float32), 2
+        )
+
+
+@pytest.mark.skipif(
+    not native.available()
+    or not hasattr(native._core, "nearest_l2_subset_batch_f32"),
+    reason="native float32 batch subset scan not built",
+)
+def test_native_l2_subset_batch_respects_mode(monkeypatch):
+    matrix = np.zeros((4, 8), dtype=np.float32)
+    subset = np.array([0, 2], dtype=np.int64)
+    query_batch = np.zeros((2, 8), dtype=np.float32)
+    monkeypatch.setenv("MYCELIUM_NATIVE", "off")
+    assert native.nearest_l2_subset_batch(matrix, subset, query_batch, 1) is None
+    monkeypatch.setenv("MYCELIUM_NATIVE", "shadow")
+    assert native.nearest_l2_subset_batch(matrix, subset, query_batch, 1) is None
+
+
+@pytest.mark.skipif(
     not native.available() or not hasattr(native._core, "nearest_l2_subset_i8_f32"),
     reason="native int8 subset scan not built",
 )

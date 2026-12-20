@@ -73,3 +73,40 @@ def test_filtered_search_matches_brute_force(tmp_path, where):
         assert db.search_batch(queries, k=k, where={"bucket": 99}) == [
             [] for _ in queries
         ]
+
+
+def test_filtered_batch_uses_native_subset_without_candidate_gather(
+    tmp_path, monkeypatch
+):
+    from mycelium.store import l2, native
+
+    if not native.supports_l2_subset_batch():
+        pytest.skip("native float32 batch subset scan not built")
+    monkeypatch.setenv("MYCELIUM_NATIVE", "on")
+    rng = np.random.default_rng(23)
+    count, dim = 300, 8
+    vectors = rng.normal(size=(count, dim)).astype(np.float32)
+    keys = [f"k{index:03d}" for index in range(count)]
+    payloads = [{"bucket": index % 3, "score": index} for index in range(count)]
+    queries = rng.normal(size=(5, dim)).astype(np.float32)
+    calls = []
+    original = l2.nearest_batch_subset_arrays
+
+    def spy_subset(matrix, ids, batch, k, norms=None):
+        calls.append((len(ids), len(batch)))
+        return original(matrix, ids, batch, k, norms=norms)
+
+    def fail_batch(*args, **kwargs):
+        raise AssertionError("filtered batch search gathered candidate rows")
+
+    with MyceliumDB.open(
+        tmp_path / "db.npz", dim=dim, index="flat", auto_flush=False
+    ) as db:
+        db.put_many(keys, vectors, payloads)
+        monkeypatch.setattr(l2, "nearest_batch_subset_arrays", spy_subset)
+        monkeypatch.setattr(l2, "nearest_batch_arrays", fail_batch)
+        rows = db.search_batch(queries, k=4, where={"bucket": 1})
+        assert calls == [(100, 5)]
+        assert len(rows) == len(queries)
+        assert all(len(row) == 4 for row in rows)
+        assert all(match.payload["bucket"] == 1 for row in rows for match in row)
