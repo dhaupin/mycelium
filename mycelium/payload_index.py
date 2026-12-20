@@ -660,7 +660,7 @@ class PayloadIndex:
     def exists(self, field: str) -> set[str]:
         return set(self._exists.get(field, set()))
 
-    def ordered(self, field: str, operator: str, operand: Any):
+    def ordered_bounds(self, field: str, operator: str, operand: Any):
         if isinstance(operand, bool) or not isinstance(operand, (int, float, str)):
             return None
         if isinstance(operand, float) and math.isnan(operand):
@@ -677,6 +677,15 @@ class PayloadIndex:
             start, end = 0, bisect_right(entries, (operand, _MAX_KEY))
         else:
             return None
+        return start, end
+
+    def ordered(self, field: str, operator: str, operand: Any):
+        bounds = self.ordered_bounds(field, operator, operand)
+        if bounds is None:
+            return None
+        kind = "number" if isinstance(operand, (int, float)) else "string"
+        entries = self._ordered.get(field, {}).get(kind, [])
+        start, end = bounds
         return {key for _, key in entries[start:end]}
 
     def stats(self) -> dict:
@@ -784,6 +793,98 @@ def _exact_field_candidates(index: PayloadIndex, field: str, expected: Any):
             continue
         return None
     return _intersect(checks) if checks else None
+
+
+def _exact_set_count(index: PayloadIndex, field: str, values) -> int:
+    field_values = index._values.get(field)
+    if field_values is None:
+        return 0
+    seen: set[Canonical] = set()
+    total = 0
+    for value in values:
+        encoded = canonical(value)
+        if encoded in seen:
+            continue
+        seen.add(encoded)
+        posting = field_values.get(encoded)
+        if posting:
+            total += len(posting)
+    return total
+
+
+def _exact_field_count(index: PayloadIndex, field: str, expected: Any):
+    if not isinstance(expected, Mapping):
+        if not _exact_scalar(expected):
+            return None
+        posting = _posting(index, field, expected)
+        return len(posting) if posting else 0
+    operators = [
+        key for key in expected if isinstance(key, str) and key.startswith("$")
+    ]
+    if not operators or len(operators) != len(expected):
+        return None
+    if all(operator in {"$gt", "$gte", "$lt", "$lte"} for operator in expected):
+        intervals = []
+        kinds = set()
+        for operator, operand in expected.items():
+            if isinstance(operand, bool) or not isinstance(
+                operand, (int, float, str)
+            ):
+                return None
+            if isinstance(operand, float) and math.isnan(operand):
+                return None
+            kinds.add("number" if isinstance(operand, (int, float)) else "string")
+            bounds = index.ordered_bounds(field, operator, operand)
+            if bounds is None:
+                return None
+            intervals.append(bounds)
+        if len(kinds) > 1:
+            return 0
+        start = max(interval[0] for interval in intervals)
+        end = min(interval[1] for interval in intervals)
+        return max(0, end - start)
+    if len(operators) != 1:
+        return None
+    operator = operators[0]
+    operand = expected[operator]
+    if operator == "$exists":
+        if not isinstance(operand, bool):
+            return None
+        exists = len(index._exists.get(field, ()))
+        return exists if operand else len(index._keys) - exists
+    if operator in {"$eq", "$ne"}:
+        if not _exact_scalar(operand):
+            return None
+        posting = _posting(index, field, operand)
+        count = len(posting) if posting else 0
+        if operator == "$eq":
+            return count
+        return len(index._exists.get(field, ())) - count
+    if operator in {"$in", "$nin"}:
+        if not isinstance(operand, (list, tuple)):
+            return None
+        if not all(_exact_scalar(item) for item in operand):
+            return None
+        count = _exact_set_count(index, field, operand)
+        if operator == "$in":
+            return count
+        return len(index._exists.get(field, ())) - count
+    if operator in {"$gt", "$gte", "$lt", "$lte"}:
+        bounds = index.ordered_bounds(field, operator, operand)
+        if bounds is None:
+            return None
+        start, end = bounds
+        return end - start
+    return None
+
+
+def _exact_node_count(index: PayloadIndex, where: Mapping):
+    if not isinstance(where, Mapping) or len(where) != 1:
+        return None
+    key, value = next(iter(where.items()))
+    if not isinstance(key, str) or key.startswith("$"):
+        return None
+    return _exact_field_count(index, key, value)
 
 
 def _exact_node_candidates(index: PayloadIndex, where: Mapping):
@@ -989,3 +1090,10 @@ def exact_candidate_keys(where: Mapping | None, index: PayloadIndex):
     if not isinstance(where, Mapping):
         return None
     return _exact_node_candidates(index, where)
+
+
+def exact_candidate_count(where: Mapping | None, index: PayloadIndex):
+    """Return an exact index match count without materializing keys, or ``None``."""
+    if not isinstance(where, Mapping):
+        return None
+    return _exact_node_count(index, where)
