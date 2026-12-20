@@ -70,8 +70,8 @@ How opt-in selection works:
   report has no high-recall rows.
 - `near_exact=True` (CLI `--near-exact`) also chooses high-recall rows and
   requires `recall_at_10 >= 0.999`.
-- `min_recall >= 0.999` also unlocks the opt-in rows.
-- `kernel="e8-hp"` or `kernel="e8-e8"` explicitly unlocks its rows.
+- `min_recall >= 0.999` also allows the opt-in rows.
+- `kernel="e8-hp"` or `kernel="e8-e8"` explicitly selects its rows.
 - Unknown dimensions that have no measured rows still fail closed.
 
 ## Measured widths: 6+10, 6+14, or 6+16
