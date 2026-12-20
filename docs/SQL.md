@@ -820,9 +820,13 @@ bounded top-k vector query. The vector join extends that to a two-table join:
 on 50k x 64D with 100 tenants, the inner and left join top-10 measure about
 1.0 ms where the scan join exceeds the 1M-row join cap (`54000`). At sizes the
 scan join can run, 2k/5k/10k rows measure 0.63/0.68/0.97 ms against
-33.44/83.86/171.34 ms (53x/123x/177x), with identical rows. Open planner work
-is per-row join-key probes for a large filtered side, composite join keys, and
-calibrated recall.
+33.44/83.86/171.34 ms (53x/123x/177x), with identical rows. Open SQL work is
+narrower: `NOT IN` over a key and lists over `MAX_IN_KEY_VALUES` still scan,
+the MySQL text-key prefix path waits behind collation folding, and an exact
+payload range count would remove the remaining cost of `count(*) WHERE n > 500`.
+A `DISTINCT ... LIMIT` without an order still reads the whole table, and a
+descending key-ordered `LIMIT` still reads every match; both are open follow-ups
+in T294.
 
 ## Tests
 

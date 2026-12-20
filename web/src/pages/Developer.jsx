@@ -6,7 +6,7 @@ import releases from '../data/releases.json'
 const contract = [
   ['MYCS3', 'magic, compressed manifest, codes, and a SHA-256 trailer over the manifest and codes'],
   ['MYCD3', 'append-only puts and tombstones with a CRC32 per record'],
-  ['codec manifest', 'codec id, dimension, bits, block count, fitted center/scale, and code width'],
+  ['codec manifest', 'codec id, dimension, bit widths, block count, fitted center/scale, and code width'],
   ['portable shards', 'relative filenames, per-shard SHA-256, and a checksummed top-level manifest'],
 ]
 
@@ -68,7 +68,7 @@ const snap = await MyceliumSnapshot.load("demo.mycs");
 const hits = snap.search(query, 5);
 console.log(hits[0].id, hits[0].distance);`}</pre>
           <p className="sub">
-            The Node CLI exposes snapshot operations with stable JSON:
+            The Node CLI exposes snapshot reads, writes, and verification with stable JSON:
           </p>
           <pre className="code">{`mycelium-db inspect demo.mycs --json
 mycelium-db search demo.mycs --vector "[0.1, 0.2, ...]" --k 5 --json`}</pre>
@@ -120,7 +120,7 @@ python scripts/ops/audit.py solve --jobs 20`}</pre>
             <article className="card"><h3>Search policy</h3><p>Flat, adc, ivf, graph, or exact, with an optional reranked candidate budget. The search half is lane metadata today, not a runtime query plan; <code>MYCS3</code> stores the codec half.</p></article>
             <article className="card"><h3>Filters and ranges</h3><p>Payload predicates with a payload index or scan plan that <code>--explain</code> shows; key ranges and cursors in scan, count, and delete.</p></article>
             <article className="card"><h3>Shard fanout</h3><p>Routed shards search in parallel with <code>search_workers</code>; the <code>(distance, key)</code> merge order stays deterministic.</p></article>
-            <article className="card"><h3>Runtime</h3><p>Python and Node read the same portable file.</p></article>
+            <article className="card"><h3>Runtime</h3><p>Python and Node read and write the same portable file.</p></article>
           </div>
         </div>
       </section>

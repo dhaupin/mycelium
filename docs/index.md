@@ -66,6 +66,8 @@ The exported `MYCS3` file is checksummed and readable from Node. See
 ## Search and lanes
 
 - [Lanes](/mycelium/lanes) for `LaneSpec`, codec lanes, and the fit lifecycle.
+- [High-recall lanes](/mycelium/high-recall) for the opt-in `e8-hp` and `e8-e8`
+  codecs at 6+10, 6+14, and 6+16, and how to select them.
 - [Codecs](/mycelium/codecs) for the registry contract, high-recall pilots, and promotion bar.
 - [Algorithm arena](/mycelium/algorithms) for the data-only community registry, deterministic corpus harness, and high-recall shelf.
 - [Filters](/mycelium/filters) and [query budgets](/mycelium/budget) for the
@@ -104,6 +106,8 @@ The exported `MYCS3` file is checksummed and readable from Node. See
   for the service surfaces.
 - [Site and operations runtime](/mycelium/site) for host profiles, the local
   service runbook, and the offline pilot checks.
+- [Site security boundary](/mycelium/site-security) for the threat model,
+  authorization matrix, resource limits, and residual risks.
 - [Replication](/mycelium/replication), [change feed](/mycelium/changefeed),
   and [backups](/mycelium/backups) for local operations.
 - [Publishing](/mycelium/publishing) for the release lane and registry flow, and
@@ -119,6 +123,13 @@ The exported `MYCS3` file is checksummed and readable from Node. See
   lane solves.
 - [Visual regression](/mycelium/visual) for the committed desktop/mobile and
   dark/light eyestruct matrix.
+
+## Project
+
+- [Task IDs](/mycelium/task-ids) for task-key allocation, validation, and the
+  portable protocol.
+- [Parallel subagents](/mycelium/subagents) for the lane scout, break hunter,
+  and Vant bridge roles.
 
 ## Research
 

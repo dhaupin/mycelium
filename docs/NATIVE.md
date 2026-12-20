@@ -33,8 +33,8 @@ loading, manifests, WAL, locks, and shard routing remain Python-owned.
 
 `packed-e8` is a first-class snapshot codec alongside `packed-d4` and
 `packed-residual-e8`. Python writes and reads it; Node and the WASM binding read
-it. Node writes both E8 codecs (`packed-residual-e8` and `packed-e8`);
-`packed-d4` is read-only there. The golden fixture
+it. Node reads and writes all six registered codecs, including `packed-d4`,
+`scalar-int8`, and the two high-recall codecs. The golden fixture
 `labs/data/codec_golden/packed_e8_base.mycs` proves a Node read of a base-E8
 `MYCS3` file.
 

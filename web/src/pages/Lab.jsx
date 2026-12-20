@@ -180,7 +180,7 @@ export default function Lab() {
             <strong>What is being computed?</strong> 56 reviewed E8/D4 lane parameter combinations
             on a deterministic 192-vector corpus with 64 held-out queries. The opt-in high-recall
             checkbox adds six e8-hp/e8-e8 lanes at 6+10, 6+14, and 6+16. Each run gets a new
-            corpus seed; 100 runs is 5,600 lane evaluations. Bytes, reconstruction MSE, and exact
+            corpus seed; 100 runs is 5,600 lane evaluations, or 6,200 with high-recall lanes. Bytes, reconstruction MSE, and exact
             recall@10 are measured locally. A 100% result here is possible on this synthetic
             corpus; it is not a real-corpus claim or a promotion vote.
           </p>

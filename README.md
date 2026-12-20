@@ -42,8 +42,8 @@ Node CLI: **`mycelium-db`**. Optional native Python wheel:
 - **One flexible collection API.** `open_collection()`, `Collection`,
   `search`, `search_batch`, `count`, and `scan` work across local,
   key-sharded, vector-sharded, and portable handles. Python and Node read and
-  write all four codecs, and Node saves a loaded `MYCS4` file as a valid
-  `MYCS3` manifest.
+  write all six registered codecs, and Node saves a loaded `MYCS4` file as a
+  valid `MYCS3` manifest.
 - **Codes you can decode.** Every stored vector has a deterministic decoder and
   a measured error budget. Compact lanes are lossy: the decoder returns the
   quantized vector, not the original float32 input. No opaque embedding blob and

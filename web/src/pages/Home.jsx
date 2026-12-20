@@ -67,11 +67,11 @@ export default function Home() {
             </article>
             <article className="card">
               <h3><span className="glyph">◆</span> Portable by default</h3>
-              <p>A checksummed MYCS3 snapshot is the interchange format. Python and Node read the same bytes, with the same keys and payloads.</p>
+              <p>A checksummed MYCS3 snapshot is the interchange format. Python and Node read and write the same bytes, with the same keys and payloads.</p>
             </article>
             <article className="card">
               <h3><span className="glyph">◆</span> A measured frontier</h3>
-              <p>E8, D4, residual, and packed lanes are measured on bytes, MSE, recall, and latency. The default lane is explicit and replaceable.</p>
+              <p>E8, D4, residual, packed, and opt-in high-recall lanes are measured on bytes, MSE, recall, and latency. The default lane is explicit and replaceable.</p>
             </article>
           </div>
         </div>
@@ -109,6 +109,12 @@ export default function Home() {
               </tbody>
             </table>
           </div>
+          <p className="sub">
+            Opt-in high-recall lanes (<code>e8-hp</code> and <code>e8-e8</code> at 6+10,
+            6+14, and 6+16) are separate from the default. They are measured on real embeddings
+            and SIFT, and the default stays <code>packed-residual-e8</code> 6+5. See{' '}
+            <a href={`${site.docs.url}/high-recall`}>docs/HIGH_RECALL.md</a>.
+          </p>
         </div>
       </section>
 

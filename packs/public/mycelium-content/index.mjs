@@ -29,6 +29,9 @@ const STALE = [
   'SHA-256 checksum over the compressed body',
   'Errors are structured JSON with a code and a message',
   'Every local CLI command has a stable JSON form',
+  'Node reads the same file directly',
+  'Python and Node read the same bytes',
+  'Python and Node read the same portable file',
 ]
 
 const htmlDocs = (ctx) => (ctx.docs || []).filter((doc) => doc.kind === 'html' && doc.path !== '404.html')
