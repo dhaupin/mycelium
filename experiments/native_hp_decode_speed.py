@@ -9,6 +9,19 @@ supplies the before timings for the native path.
 
 Run:
     PYTHONPATH=. python3 experiments/native_hp_decode_speed.py
+
+Alternating pinned-round mode compares a baseline build and a candidate build
+in separate subprocesses, reverses their order each round, and reports the
+median per-case speedup for the wrapper and direct native calls:
+
+    PYTHONPATH=.:native-out python3 experiments/native_hp_decode_speed.py \
+        --alternating-median \
+        --baseline-source /path/to/pre-T288-source \
+        --baseline-native-dir /path/to/pre-T288-native-out \
+        --rounds 6 --cpu 1
+
+A baseline installed in another interpreter can use --baseline-python without
+--baseline-source or --baseline-native-dir.
 """
 
 from __future__ import annotations
@@ -20,6 +33,7 @@ import json
 import os
 import platform
 import statistics
+import subprocess
 import sys
 import time
 from contextlib import contextmanager
@@ -36,6 +50,7 @@ from mycelium.store.lane_spec import LaneSpec
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = "mycelium-native-hp-decode-speed@1"
+ALTERNATING_SCHEMA = "mycelium-native-hp-decode-alternating@1"
 TASK_KEY = "T288-CORE-RGNC1"
 DEFAULT_OUT = ROOT / "labs" / "data" / "native_hp_decode_speed_t288_rgnc1.json"
 DEFAULT_BASELINE = (
@@ -57,6 +72,8 @@ SEED = 20261220
 COUNT = 1024
 TRIALS = 7
 CALLS_PER_SAMPLE = 12
+ALTERNATING_ROUNDS = 6
+ALTERNATING_REPEATS = 5
 
 
 @contextmanager
@@ -108,6 +125,398 @@ def _timed_ms(fn, trials: int) -> tuple[float, float]:
         if enabled:
             gc.enable()
     return round(min(samples), 3), round(statistics.median(samples), 3)
+
+
+def _default_cpu() -> int | None:
+    if not hasattr(os, "sched_getaffinity"):
+        return None
+    allowed = sorted(os.sched_getaffinity(0))
+    if not allowed:
+        return None
+    return 1 if 1 in allowed else allowed[0]
+
+
+def _pin_cpu(cpu: int | None) -> int | None:
+    if cpu is None:
+        return None
+    if not hasattr(os, "sched_setaffinity"):
+        raise RuntimeError("CPU pinning is not supported on this platform")
+    allowed = sorted(os.sched_getaffinity(0))
+    if cpu not in allowed:
+        raise ValueError(f"CPU {cpu} is not allowed; available CPUs: {allowed}")
+    os.sched_setaffinity(0, {cpu})
+    return cpu
+
+
+def _alternating_timed_ms(fn, repeats: int) -> tuple[float, float]:
+    fn()
+    samples: list[float] = []
+    enabled = gc.isenabled()
+    gc.disable()
+    try:
+        for _ in range(repeats):
+            start = time.perf_counter()
+            for _ in range(CALLS_PER_SAMPLE):
+                fn()
+            samples.append(
+                (time.perf_counter() - start) * 1000.0 / CALLS_PER_SAMPLE
+            )
+    finally:
+        if enabled:
+            gc.enable()
+    return round(min(samples), 4), round(statistics.median(samples), 4)
+
+
+def _native_core_file() -> str | None:
+    core = getattr(native, "_core", None)
+    path = getattr(core, "__file__", None) if core is not None else None
+    return str(Path(path).resolve()) if path else None
+
+
+def _alternating_worker(
+    *,
+    count: int,
+    repeats: int,
+    seed: int,
+    dims: tuple[int, ...],
+    cpu: int | None,
+) -> dict[str, Any]:
+    pinned_cpu = _pin_cpu(cpu)
+    os.environ["MYCELIUM_NATIVE"] = "on"
+    cases: dict[str, dict[str, Any]] = {}
+    for dim in dims:
+        vectors = _vectors(dim, count, seed)
+        for kernel, codec_name in KERNELS:
+            for width in WIDTHS:
+                codec = make_codec(codec_name, dim, BASE_BITS, width)
+                codec.fit(vectors)
+                codes = codec.encode_batch(vectors)
+                direct = native.for_codec(codec)
+                if direct is None:
+                    raise RuntimeError("native extension is not built or disabled")
+                wrapper_ms, wrapper_median_ms = _alternating_timed_ms(
+                    lambda codec=codec, codes=codes: codec.decode_batch(codes),
+                    repeats,
+                )
+                direct_ms, direct_median_ms = _alternating_timed_ms(
+                    lambda direct=direct, codes=codes: direct.decode_batch(codes),
+                    repeats,
+                )
+                decoded = direct.decode_batch(codes)
+                key = f"{dim}/{kernel}/{width}"
+                cases[key] = {
+                    "dim": int(dim),
+                    "kernel": kernel,
+                    "width": int(width),
+                    "wrapper_min_ms": wrapper_ms,
+                    "wrapper_median_ms": wrapper_median_ms,
+                    "direct_min_ms": direct_ms,
+                    "direct_median_ms": direct_median_ms,
+                    "codes_sha256": _sha256_codes(codes),
+                    "decoded_sha256": _sha256_f64(decoded),
+                }
+    return {
+        "mycelium_file": (
+            str(Path(mycelium.__file__).resolve()) if mycelium.__file__ else None
+        ),
+        "native_core_file": _native_core_file(),
+        "pinned_cpu": pinned_cpu,
+        "cases": cases,
+    }
+
+
+def _run_alternating_child(
+    *,
+    python: str,
+    source: str | None,
+    native_dir: str | None,
+    count: int,
+    repeats: int,
+    seed: int,
+    dims: tuple[int, ...],
+    cpu: int | None,
+) -> dict[str, Any]:
+    command = [
+        str(python),
+        str(Path(__file__).resolve()),
+        "--alternating-worker",
+        "--count",
+        str(count),
+        "--trials",
+        str(repeats),
+        "--seed",
+        str(seed),
+        "--dims",
+        ",".join(str(dim) for dim in dims),
+    ]
+    if cpu is not None:
+        command += ["--cpu", str(cpu)]
+    env = os.environ.copy()
+    env["MYCELIUM_NATIVE"] = "on"
+    env.pop("PYTHONPATH", None)
+    paths = []
+    if source:
+        paths.append(str(Path(source).resolve()))
+    if native_dir:
+        paths.append(str(Path(native_dir).resolve()))
+    if paths:
+        env["PYTHONPATH"] = os.pathsep.join(paths)
+    cwd = str(Path(source).resolve()) if source else None
+    completed = subprocess.run(
+        command,
+        env=env,
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        detail = completed.stderr.strip() or completed.stdout.strip()
+        raise RuntimeError(f"alternating worker failed: {detail}")
+    try:
+        return json.loads(completed.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(
+            f"alternating worker returned invalid JSON: {completed.stdout!r}"
+        ) from exc
+
+
+def run_alternating(
+    *,
+    baseline_python: str,
+    baseline_source: str | None,
+    baseline_native_dir: str | None,
+    candidate_python: str,
+    candidate_source: str | None,
+    candidate_native_dir: str | None,
+    count: int = COUNT,
+    repeats: int = ALTERNATING_REPEATS,
+    seed: int = SEED,
+    dims: tuple[int, ...] = DIMS,
+    rounds: int = ALTERNATING_ROUNDS,
+    cpu: int | None = None,
+    out: str | None = None,
+) -> dict[str, Any]:
+    if count <= 0 or repeats <= 0 or rounds <= 0:
+        raise ValueError("count, repeats, and rounds must be positive")
+    started = time.perf_counter()
+    if cpu is None:
+        cpu = _default_cpu()
+    variants = {
+        "baseline": {
+            "python": baseline_python,
+            "source": baseline_source,
+            "native_dir": baseline_native_dir,
+        },
+        "candidate": {
+            "python": candidate_python,
+            "source": candidate_source,
+            "native_dir": candidate_native_dir,
+        },
+    }
+    runs: dict[str, list[dict[str, Any]]] = {"baseline": [], "candidate": []}
+    round_order: list[list[str]] = []
+    for round_index in range(rounds):
+        order = ["baseline", "candidate"]
+        if round_index % 2 == 1:
+            order.reverse()
+        round_order.append(order)
+        for label in order:
+            variant = variants[label]
+            runs[label].append(
+                _run_alternating_child(
+                    python=variant["python"],
+                    source=variant["source"],
+                    native_dir=variant["native_dir"],
+                    count=count,
+                    repeats=repeats,
+                    seed=seed,
+                    dims=dims,
+                    cpu=cpu,
+                )
+            )
+    baseline_info = runs["baseline"][0]
+    candidate_info = runs["candidate"][0]
+    native_distinct = (
+        baseline_info["native_core_file"] is not None
+        and candidate_info["native_core_file"] is not None
+        and baseline_info["native_core_file"]
+        != candidate_info["native_core_file"]
+    )
+    if not native_distinct:
+        raise RuntimeError(
+            "baseline and candidate loaded the same native extension; "
+            "pass a distinct --baseline-native-dir or --baseline-python"
+        )
+    rows: list[dict[str, Any]] = []
+    for dim in dims:
+        for kernel, _codec_name in KERNELS:
+            for width in WIDTHS:
+                key = f"{dim}/{kernel}/{width}"
+                baseline_cases = [run["cases"][key] for run in runs["baseline"]]
+                candidate_cases = [run["cases"][key] for run in runs["candidate"]]
+                baseline_wrapper = [case["wrapper_min_ms"] for case in baseline_cases]
+                candidate_wrapper = [
+                    case["wrapper_min_ms"] for case in candidate_cases
+                ]
+                baseline_direct = [case["direct_min_ms"] for case in baseline_cases]
+                candidate_direct = [case["direct_min_ms"] for case in candidate_cases]
+                wrapper_speedups = [
+                    baseline / candidate
+                    for baseline, candidate in zip(baseline_wrapper, candidate_wrapper)
+                ]
+                direct_speedups = [
+                    baseline / candidate
+                    for baseline, candidate in zip(baseline_direct, candidate_direct)
+                ]
+                all_cases = baseline_cases + candidate_cases
+                decoded_sha = {
+                    case["decoded_sha256"] for case in all_cases
+                }
+                codes_sha = {case["codes_sha256"] for case in all_cases}
+                rows.append(
+                    {
+                        "dim": int(dim),
+                        "kernel": kernel,
+                        "width": int(width),
+                        "key": key,
+                        "baseline_wrapper_ms": round(
+                            statistics.median(baseline_wrapper), 4
+                        ),
+                        "candidate_wrapper_ms": round(
+                            statistics.median(candidate_wrapper), 4
+                        ),
+                        "baseline_direct_ms": round(
+                            statistics.median(baseline_direct), 4
+                        ),
+                        "candidate_direct_ms": round(
+                            statistics.median(candidate_direct), 4
+                        ),
+                        "wrapper_round_speedups": [
+                            round(value, 4) for value in wrapper_speedups
+                        ],
+                        "direct_round_speedups": [
+                            round(value, 4) for value in direct_speedups
+                        ],
+                        "wrapper_median_speedup": round(
+                            statistics.median(wrapper_speedups), 3
+                        ),
+                        "direct_median_speedup": round(
+                            statistics.median(direct_speedups), 3
+                        ),
+                        "decoded_sha256": next(iter(decoded_sha)),
+                        "decoded_sha256_match": len(decoded_sha) == 1,
+                        "codes_sha256_match": len(codes_sha) == 1,
+                    }
+                )
+    wrapper_values = [row["wrapper_median_speedup"] for row in rows]
+    direct_values = [row["direct_median_speedup"] for row in rows]
+    summary = {
+        "wrapper_median_speedup_min": round(min(wrapper_values), 3),
+        "wrapper_median_speedup_max": round(max(wrapper_values), 3),
+        "wrapper_median_speedup_median": round(
+            statistics.median(wrapper_values), 3
+        ),
+        "wrapper_range": f"{min(wrapper_values):.2f}x-{max(wrapper_values):.2f}x",
+        "direct_median_speedup_min": round(min(direct_values), 3),
+        "direct_median_speedup_max": round(max(direct_values), 3),
+        "direct_median_speedup_median": round(
+            statistics.median(direct_values), 3
+        ),
+        "direct_range": f"{min(direct_values):.2f}x-{max(direct_values):.2f}x",
+    }
+    checks = {
+        "rows_present": len(rows) == len(dims) * len(KERNELS) * len(WIDTHS),
+        "decoded_sha256_match": all(
+            row["decoded_sha256_match"] for row in rows
+        ),
+        "codes_sha256_match": all(row["codes_sha256_match"] for row in rows),
+        "baseline_candidate_native_distinct": native_distinct,
+        "pinned_rounds": cpu is not None
+        and all(
+            run["pinned_cpu"] == cpu
+            for label in ("baseline", "candidate")
+            for run in runs[label]
+        ),
+        "all_wrapper_rows_faster": all(value > 1.0 for value in wrapper_values),
+        "all_direct_rows_faster": all(value > 1.0 for value in direct_values),
+    }
+    receipt: dict[str, Any] = {
+        "schema": ALTERNATING_SCHEMA,
+        "mode": "alternating-pinned-round",
+        "task_key": TASK_KEY,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "elapsed_seconds": round(time.perf_counter() - started, 3),
+        "argv": list(sys.argv),
+        "version": mycelium.__version__,
+        "python": sys.version.split()[0],
+        "platform": platform.platform(),
+        "seed": int(seed),
+        "count": int(count),
+        "dims": [int(dim) for dim in dims],
+        "widths": list(WIDTHS),
+        "rounds": int(rounds),
+        "repeats_per_round": int(repeats),
+        "calls_per_sample": CALLS_PER_SAMPLE,
+        "pinned_cpu": cpu,
+        "round_order": round_order,
+        "baseline": {
+            "python": str(baseline_python),
+            "source": str(Path(baseline_source).resolve())
+            if baseline_source
+            else None,
+            "native_dir": str(Path(baseline_native_dir).resolve())
+            if baseline_native_dir
+            else None,
+            "mycelium_file": baseline_info["mycelium_file"],
+            "native_core_file": baseline_info["native_core_file"],
+        },
+        "candidate": {
+            "python": str(candidate_python),
+            "source": str(Path(candidate_source).resolve())
+            if candidate_source
+            else None,
+            "native_dir": str(Path(candidate_native_dir).resolve())
+            if candidate_native_dir
+            else None,
+            "mycelium_file": candidate_info["mycelium_file"],
+            "native_core_file": candidate_info["native_core_file"],
+        },
+        "summary": summary,
+        "rows": rows,
+        "checks": checks,
+        "caveats": [
+            "Each round runs the baseline and candidate in separate subprocesses, pinned to one CPU, with the order reversed on odd rounds.",
+            "Each row reports the median of the per-round speedup ratios; the summary range is the min and max of those row medians.",
+            "Timings are best-of-repeats measurements on a shared runner, not production latency claims.",
+            "Decoded arrays and encoded codes are checked byte for byte between baseline and candidate.",
+        ],
+    }
+    if out is not None:
+        out_path = Path(out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(
+            json.dumps(receipt, indent=2, sort_keys=True, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
+    print(
+        json.dumps(
+            {
+                "schema": ALTERNATING_SCHEMA,
+                "task_key": TASK_KEY,
+                "mode": "alternating-pinned-round",
+                "rounds": int(rounds),
+                "pinned_cpu": cpu,
+                "summary": summary,
+                "checks": checks,
+                "rows": len(rows),
+                "out": str(out) if out is not None else None,
+            },
+            indent=2,
+            sort_keys=True,
+        )
+    )
+    return receipt
 
 
 def _rows_by_key(path: Path) -> dict[tuple[int, str, int], dict[str, Any]]:
@@ -436,6 +845,9 @@ def render_markdown(receipt: dict[str, Any]) -> str:
         "",
         "```bash",
         "PYTHONPATH=. python3 experiments/native_hp_decode_speed.py",
+        "PYTHONPATH=.:native-out python3 experiments/native_hp_decode_speed.py --alternating-median \\",
+        "  --baseline-source /path/to/pre-T288-source \\",
+        "  --baseline-native-dir /path/to/pre-T288-native-out --rounds 6 --cpu 1",
         "MYCELIUM_NATIVE=on python3 -m pytest -q tests/test_native_bridge.py tests/test_high_recall_perf.py",
         "cargo test --workspace",
         "```",
@@ -447,22 +859,110 @@ def render_markdown(receipt: dict[str, Any]) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--count", type=int, default=COUNT)
-    parser.add_argument("--trials", type=int, default=TRIALS)
+    parser.add_argument("--trials", type=int, default=None)
     parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--dims", default="64,128")
-    parser.add_argument("--out", default=str(DEFAULT_OUT))
-    parser.add_argument("--report", default=str(DEFAULT_REPORT))
+    parser.add_argument("--out", default=None)
+    parser.add_argument("--report", default=None)
     parser.add_argument("--baseline", default=str(DEFAULT_BASELINE))
     parser.add_argument("--no-report", action="store_true")
+    parser.add_argument(
+        "--alternating-median",
+        action="store_true",
+        help="run alternating pinned baseline/candidate rounds",
+    )
+    parser.add_argument("--rounds", type=int, default=ALTERNATING_ROUNDS)
+    parser.add_argument("--cpu", type=int, default=None)
+    parser.add_argument("--no-pin", action="store_true")
+    parser.add_argument("--baseline-python", default=None)
+    parser.add_argument("--baseline-source", default=None)
+    parser.add_argument("--baseline-native-dir", default=None)
+    parser.add_argument("--candidate-python", default=None)
+    parser.add_argument("--candidate-source", default=None)
+    parser.add_argument("--candidate-native-dir", default=None)
+    parser.add_argument("--alternating-worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     dims = tuple(int(item) for item in args.dims.split(",") if item.strip())
+    if args.alternating_worker:
+        if not dims or args.count <= 0 or args.trials is None or args.trials <= 0:
+            raise ValueError("dims, count, and trials must be positive")
+        result = _alternating_worker(
+            count=args.count,
+            repeats=args.trials,
+            seed=args.seed,
+            dims=dims,
+            cpu=args.cpu,
+        )
+        print(json.dumps(result, sort_keys=True))
+        return 0
+    if args.alternating_median:
+        if args.report is not None:
+            raise ValueError(
+                "--report is not used with --alternating-median; pass --out to save JSON"
+            )
+        baseline_python = (
+            args.baseline_python
+            or os.environ.get("MYCELIUM_BASELINE_PYTHON")
+            or sys.executable
+        )
+        baseline_source = args.baseline_source or os.environ.get(
+            "MYCELIUM_BASELINE_SOURCE"
+        )
+        baseline_native_dir = args.baseline_native_dir or os.environ.get(
+            "MYCELIUM_BASELINE_NATIVE_DIR"
+        )
+        candidate_python = args.candidate_python or sys.executable
+        candidate_source = (
+            args.candidate_source
+            or os.environ.get("MYCELIUM_CANDIDATE_SOURCE")
+            or str(ROOT)
+        )
+        candidate_native_dir = args.candidate_native_dir or os.environ.get(
+            "MYCELIUM_CANDIDATE_NATIVE_DIR"
+        )
+        if not candidate_native_dir:
+            core_file = _native_core_file()
+            if core_file:
+                candidate_native_dir = str(Path(core_file).parent)
+        if not baseline_source and not baseline_native_dir and baseline_python == sys.executable:
+            raise ValueError(
+                "alternating mode needs a distinct baseline: pass --baseline-source "
+                "and --baseline-native-dir, or use --baseline-python"
+            )
+        if baseline_source and not baseline_native_dir:
+            sibling = Path(baseline_source) / "native-out"
+            if sibling.is_dir():
+                baseline_native_dir = str(sibling)
+        if not candidate_native_dir:
+            raise ValueError(
+                "candidate native extension not found; set --candidate-native-dir"
+            )
+        cpu = None if args.no_pin else (args.cpu if args.cpu is not None else _default_cpu())
+        run_alternating(
+            baseline_python=baseline_python,
+            baseline_source=baseline_source,
+            baseline_native_dir=baseline_native_dir,
+            candidate_python=candidate_python,
+            candidate_source=candidate_source,
+            candidate_native_dir=candidate_native_dir,
+            count=args.count,
+            repeats=args.trials if args.trials is not None else ALTERNATING_REPEATS,
+            seed=args.seed,
+            dims=dims,
+            rounds=args.rounds,
+            cpu=cpu,
+            out=args.out,
+        )
+        return 0
     run(
         count=args.count,
-        trials=args.trials,
+        trials=args.trials if args.trials is not None else TRIALS,
         seed=args.seed,
         dims=dims,
-        out=args.out,
-        report=None if args.no_report else args.report,
+        out=args.out if args.out is not None else str(DEFAULT_OUT),
+        report=None
+        if args.no_report
+        else (args.report if args.report is not None else str(DEFAULT_REPORT)),
         baseline=args.baseline,
     )
     return 0

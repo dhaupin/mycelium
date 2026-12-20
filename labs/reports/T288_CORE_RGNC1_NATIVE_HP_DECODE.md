@@ -57,6 +57,9 @@ Checks: rows_present=True, decoded_matches_python=True, decoded_matches_direct=T
 
 ```bash
 PYTHONPATH=. python3 experiments/native_hp_decode_speed.py
+PYTHONPATH=.:native-out python3 experiments/native_hp_decode_speed.py --alternating-median \
+  --baseline-source /path/to/pre-T288-source \
+  --baseline-native-dir /path/to/pre-T288-native-out --rounds 6 --cpu 1
 MYCELIUM_NATIVE=on python3 -m pytest -q tests/test_native_bridge.py tests/test_high_recall_perf.py
 cargo test --workspace
 ```
