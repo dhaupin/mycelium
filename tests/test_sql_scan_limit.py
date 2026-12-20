@@ -1,0 +1,156 @@
+"""T294-SQL-TSXRN: a LIMIT reaches the scan only when one row is one row.
+
+``_scan_rows`` reads ``offset + limit`` rows when it is allowed to stop early.
+That is only sound when the statement projects one output row per scanned row:
+``DISTINCT``, grouping, and window frames decide the count *after* the scan, so
+a limited scan can hand back fewer rows than asked for. The same flag decides
+whether an ``ORDER BY`` needs a full read, which is why an ordered page over
+50000 rows used to cost a full scan and a sort.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from mycelium import MyceliumDB
+from mycelium_ext.adapters.sql.catalog import Catalog
+from mycelium_ext.adapters.sql.executor import Engine
+
+DIALECTS = ("postgres", "mysql", "sqlite")
+
+ROWS = [
+    {
+        "tenant": "t1" if index < 12 else "t2",
+        "bucket": index % 4,
+        "label": "z" if index < 5 else f"l{index % 3}",
+    }
+    for index in range(24)
+]
+KEYS = [f"k{index:03d}" for index in range(24)]
+
+
+@pytest.fixture()
+def engine(tmp_path):
+    db = MyceliumDB.open(
+        tmp_path / "scan-limit.npz",
+        dim=2,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    db.put_many(KEYS, [[1.0, 0.0]] * len(KEYS), ROWS)
+    catalog = Catalog.from_store(db, table="documents", key="id", vector="embedding")
+    try:
+        yield db, catalog
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_distinct_limit_returns_enough_rows(engine, dialect):
+    db, catalog = engine
+    engine_ = Engine(db, catalog, dialect=dialect)
+    # The first twelve rows share one tenant, so a limited scan that dedups
+    # afterwards would answer with a single row.
+    assert engine_.execute("SELECT DISTINCT tenant FROM documents LIMIT 2").rows == (
+        ("t1",),
+        ("t2",),
+    )
+    assert engine_.execute(
+        "SELECT DISTINCT tenant FROM documents WHERE bucket >= 0 LIMIT 2"
+    ).rows == (("t1",), ("t2",))
+    assert len(
+        engine_.execute("SELECT DISTINCT tenant FROM documents LIMIT 1").rows
+    ) == 1
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_distinct_order_limit_is_the_sorted_prefix(engine, dialect):
+    db, catalog = engine
+    engine_ = Engine(db, catalog, dialect=dialect)
+    rows = engine_.execute(
+        "SELECT DISTINCT label FROM documents ORDER BY label LIMIT 3"
+    ).rows
+    assert rows == (("l0",), ("l1",), ("l2",))
+    rows = engine_.execute(
+        "SELECT DISTINCT bucket FROM documents ORDER BY bucket DESC LIMIT 2"
+    ).rows
+    assert rows == ((3,), (2,))
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_group_by_limit_is_not_shortened(engine, dialect):
+    db, catalog = engine
+    engine_ = Engine(db, catalog, dialect=dialect)
+    rows = engine_.execute(
+        "SELECT bucket, count(*) AS n FROM documents GROUP BY bucket "
+        "ORDER BY bucket LIMIT 2"
+    ).rows
+    assert rows == ((0, 6), (1, 6))
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+@pytest.mark.parametrize("limit,offset", [(1, 0), (5, 0), (3, 5), (4, 20), (99, 0)])
+def test_key_order_page_matches_the_full_read(engine, dialect, limit, offset):
+    db, catalog = engine
+    engine_ = Engine(db, catalog, dialect=dialect)
+    full = [row[0] for row in engine_.execute(
+        "SELECT id FROM documents ORDER BY id"
+    ).rows]
+    page = engine_.execute(
+        f"SELECT id FROM documents ORDER BY id LIMIT {limit} OFFSET {offset}"
+    ).rows
+    assert [row[0] for row in page] == full[offset : offset + limit]
+    descending = engine_.execute(
+        f"SELECT id FROM documents ORDER BY id DESC LIMIT {limit} OFFSET {offset}"
+    ).rows
+    assert [row[0] for row in descending] == full[::-1][offset : offset + limit]
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_key_order_page_with_a_residual_predicate(engine, dialect):
+    db, catalog = engine
+    engine_ = Engine(db, catalog, dialect=dialect)
+    expected = [key for key, row in zip(KEYS, ROWS) if row["bucket"] == 2]
+    page = engine_.execute(
+        "SELECT id FROM documents WHERE bucket = 2 ORDER BY id LIMIT 3 OFFSET 1"
+    ).rows
+    assert [row[0] for row in page] == expected[1:4]
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_key_order_page_with_an_unpushed_predicate(engine, dialect):
+    db, catalog = engine
+    engine_ = Engine(db, catalog, dialect=dialect)
+    expected = [key for key, row in zip(KEYS, ROWS) if row["label"] == "z"]
+    page = engine_.execute(
+        "SELECT id FROM documents WHERE label LIKE 'z%' ORDER BY id LIMIT 2 OFFSET 1"
+    ).rows
+    assert [row[0] for row in page] == expected[1:3]
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_a_second_order_key_keeps_the_full_read(engine, dialect):
+    db, catalog = engine
+    engine_ = Engine(db, catalog, dialect=dialect)
+    rows = engine_.execute(
+        "SELECT id FROM documents ORDER BY bucket, id LIMIT 3"
+    ).rows
+    expected = [
+        key
+        for key, _ in sorted(
+            zip(KEYS, ROWS), key=lambda pair: (pair[1]["bucket"], pair[0])
+        )
+    ]
+    assert [row[0] for row in rows] == expected[:3]
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_a_plain_count_still_reads_every_row(engine, dialect):
+    db, catalog = engine
+    engine_ = Engine(db, catalog, dialect=dialect)
+    assert engine_.execute("SELECT count(*) FROM documents").rows == ((len(KEYS),),)
+    assert engine_.execute(
+        "SELECT count(*) FROM documents WHERE tenant = 't2'"
+    ).rows == ((12,),)

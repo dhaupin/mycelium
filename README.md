@@ -243,8 +243,8 @@ viewers are still public.
   executor, T232 adds scalar and MySQL collation parity, and T233 closes SQL
   edge and scan-cost gaps. T237-T239 add SQL compatibility rounds, PostgreSQL
   table functions and LATERAL joins, and MySQL `JSON_TABLE`; T241 adds dialect
-  string aggregates. The corpora pass PostgreSQL 88/88, MySQL 88/88, and SQLite
-  56/56. T234-T236 add bounded parallel shard fanout and read-only index-only
+  string aggregates. The corpora pass PostgreSQL 90/90, MySQL 90/90, and SQLite
+  59/59. T234-T236 add bounded parallel shard fanout and read-only index-only
   graph handles; T240 adds bounded product `ShardedSearch`; the 32-shard vector
   routing probe is a measured negative for the next 10M build. Research fork
   T10 remains open; T11 closed as a negative result. T228 completed the 24-hour

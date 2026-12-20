@@ -2525,6 +2525,140 @@
           }
         }
       ]
+    },
+    {
+      "id": "null-comparison-semantics",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents WHERE tag IS NULL ORDER BY id",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "a"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents WHERE tag IS NOT NULL ORDER BY id",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "b"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT count(*) AS n FROM documents WHERE tag <> 'x'",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "n"
+            ],
+            "rows": [
+              [
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents WHERE tag IN ('x', NULL) ORDER BY id",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "b"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT count(*) AS n FROM documents WHERE tag = NULL",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "n"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "distinct-limit",
+      "steps": [
+        {
+          "sql": "SELECT DISTINCT tenant FROM documents LIMIT 2",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "tenant"
+            ],
+            "rows": [
+              [
+                "t1"
+              ],
+              [
+                "t2"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY id LIMIT 2 OFFSET 1",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "b"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY id DESC LIMIT 2",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "c"
+              ],
+              [
+                "b"
+              ]
+            ]
+          }
+        }
+      ]
     }
   ],
   "notes": {

@@ -18,10 +18,7 @@ from dataclasses import dataclass, field, replace
 
 from .base import SqlAdapter, resolve_sql_adapter
 from .dialect import Dialect
-
-
-class SQLSyntaxError(ValueError):
-    pass
+from .errors import SQLSyntaxError
 
 
 @dataclass(frozen=True)

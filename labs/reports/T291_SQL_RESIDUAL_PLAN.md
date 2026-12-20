@@ -99,3 +99,13 @@ with the new cases; the older rows are unchanged.
 - `_visible_count` scans the store key list once (about 1.7 ms at 50,000 keys)
   to prove the `documents` namespace holds no other table's keys. A store-level
   "has prefixed keys" flag would remove it.
+
+## Correction (T293-SQL-PPM6T)
+
+This report says the pushed filter "is a narrowing hint, never the final
+answer". That is only true of the row path, which re-checks the predicate. The
+count and page paths added here read the filtered key set directly, so the
+filter has to be exact, and `to_json_filter` was not: `IS NULL` was narrower
+than SQL (a payload without the field was dropped) and `<>`, `NOT IN`, and
+`= NULL` were wider. T293 makes every translation exact or absent; see
+`labs/reports/T293_SQL_NULL_FILTER_FIDELITY.md`.

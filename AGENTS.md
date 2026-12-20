@@ -2392,6 +2392,31 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   is `labs/data/site_pilot_pre_t247.json` (255 QPS, p99 6.73 ms). This is not
   the durable-host S7 gate; the offline check is in-process socket blocking.
   Report: `labs/reports/T247_SITE_PREPILOT.md`.
+- T294-SQL-TSXRN: a `LIMIT` may only be pushed into a scan when one scanned row
+  is one output row (`row_per_row` in the executor gates both the scan limit
+  and the `_primary_key_rows` key stop); `DISTINCT` with a `LIMIT` used to
+  return fewer rows than asked for. The same flag decides the sort: an
+  ascending `ORDER BY` on the single primary-key column is the storage order, so
+  a page is `offset + limit` rows with no sort, while descending and
+  multi-column orders still read every match. `DISTINCT ... LIMIT` without an
+  order still reads the whole table; teaching the scan to stop when the
+  distinct set is full is an open follow-up, as is a reverse walk for
+  `ORDER BY id DESC LIMIT n`. Report: `labs/reports/T294_SQL_SCAN_LIMIT.md`;
+  receipt: `labs/data/sql_scan_limit_t294.json`.
+- T293-SQL-PPM6T: a pushed SQL payload filter must answer exactly what the SQL
+  predicate answers, because the exact count and the key-range page read the
+  filtered key set directly. `to_json_filter` now translates `<>` to
+  `$and` of "not null" and "not equal", drops null entries from `IN`, maps
+  `IS NULL` to present-null-or-absent, and declines `= NULL`/`<> NULL`. The old
+  `{"x": null}` for `IS NULL` dropped payloads that never carried the field
+  (data loss on the plain row path); `$ne`/`$nin` and `= NULL` overcounted.
+  `python -m experiments.sql_path_fuzz` is the differential check: every
+  shortcut against the plain row path on a table with nulls, absent fields, and
+  duplicates. `SQLSyntaxError` is now an `SQLError` with SQLSTATE `42601`, so
+  the HTTP and D1 doors stop reporting syntax errors as `22023`. Corpora are
+  PostgreSQL 90/90, MySQL 90/90, SQLite 59/59. Report:
+  `labs/reports/T293_SQL_NULL_FILTER_FIDELITY.md`; receipt:
+  `labs/data/sql_path_fuzz.json`.
 - Site security boundary: `docs/SITE_SECURITY.md` has the threat model,
   authorization matrix, limits, path rules, test map, and residual risks.
   `tests/test_site_security.py` proves health and metrics never echo a token.

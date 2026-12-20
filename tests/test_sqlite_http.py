@@ -185,6 +185,19 @@ def test_d1_meta_tracks_changes_and_ignored_inserts(server):
     assert body["result"][0]["meta"]["changed_db"] is True
 
 
+def test_d1_syntax_errors_report_a_sqlstate(server):
+    api, _ = server
+    status, body = call(api, "POST", "/query", {"sql": "SELEC 1"})
+    assert status == 400
+    assert body["success"] is False
+    assert body["errors"][0]["code"] == "42601"
+
+    # SQLite divides by zero to NULL instead of raising.
+    status, body = call(api, "POST", "/query", {"sql": "SELECT 1/0 AS x"})
+    assert status == 200
+    assert body["result"][0]["results"] == [{"x": None}]
+
+
 def test_d1_errors_and_batch(server):
     api, _ = server
     status, body = call(

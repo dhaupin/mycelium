@@ -432,7 +432,7 @@ or connect over pgwire for a multi-statement transaction.
 ## Compatibility corpus
 
 The committed PostgreSQL corpus is
-`sql/corpus/postgres/corpus.json`. It has 88 cases over one deterministic
+`sql/corpus/postgres/corpus.json`. It has 90 cases over one deterministic
 fixture plus a second `tenants` table: projection, constants, `SHOW`, filters,
 `IN`, `LIKE`, `BETWEEN`, `IS NULL`, boolean logic, ordering, `LIMIT`/`OFFSET`,
 `DISTINCT`, vector L2 and cosine order, aggregates, `GROUP BY`/`HAVING`,
@@ -444,8 +444,8 @@ correlated subqueries, `IN`/`EXISTS` subqueries, CTEs, `RETURNING`,
 views, set operations, recursive CTEs, DDL, index and column metadata, window
 functions, aggregate `FILTER`, and expected SQLSTATE failures.
 
-The MySQL corpus is `sql/corpus/mysql/corpus.json`. It has 88 cases and 138
-steps over the same fixture: backtick identifiers, `LIMIT offset, count`, `?`
+The MySQL corpus is `sql/corpus/mysql/corpus.json`. It has 90 cases over the
+same fixture: backtick identifiers, `LIMIT offset, count`, `?`
 parameters in reads and writes, `#` comments, backslash strings,
 `CONCAT`/`IFNULL`, `SHOW TABLES`/`COLUMNS`/`VARIABLES`, `@@version_comment`,
 joins, subqueries, CTEs, grouping, transactions and savepoints, `EXPLAIN`,
@@ -456,9 +456,11 @@ recursive CTEs, and explicit rejections for `RETURNING`, `ILIKE`, and
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 88/88 passed, 0 failed
+# postgres corpus: 90/90 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 88/88 passed, 0 failed
+# mysql corpus: 90/90 passed, 0 failed
+python -m experiments.sql_corpus --dialect sqlite
+# sqlite corpus: 59/59 passed, 0 failed
 ```
 
 The runner writes `labs/data/sql_corpus_receipt.json`,
@@ -488,6 +490,34 @@ savepoints, rollback, error abort status, aggregates, and vector ordering.
 `labs/data/mysql_wire_receipt.json` (9/9 cases). Unsupported SQL is part of the
 corpus, so a new grammar feature must add a passing case and a clear failure
 case.
+
+## Filter fidelity
+
+The executor pushes a `WHERE` conjunct into the payload index as a JSON filter
+so a scan visits fewer keys, and the exact and count shortcuts read that
+filtered key set directly. Those paths are only sound while the JSON filter
+answers exactly what the SQL predicate answers, so the translation is kept
+exact rather than merely narrow:
+
+| SQL | Filter |
+| --- | --- |
+| `x = 1` | `{"x": 1}` |
+| `x <> 1` | `{"$and": [{"x": {"$ne": null}}, {"x": {"$ne": 1}}]}` |
+| `x IN (1, null)` | `{"x": {"$in": [1]}}` |
+| `x IS NULL` | `{"$or": [{"x": null}, {"x": {"$exists": false}}]}` |
+| `x IS NOT NULL` | `{"x": {"$ne": null}}` |
+| `x = null`, `x <> null` | no pushdown |
+
+Two rules follow from SQL three-valued logic. A comparison with `NULL` matches
+nothing, so it is never pushed. And a payload that never carried a field reads
+as `NULL`, while the filter's equality needs the field present, so `IS NULL`
+matches both the present-null and the absent shape. Anything the translation
+cannot express exactly returns no filter and the row path answers instead.
+
+`python -m experiments.sql_path_fuzz` checks the rule directly: it generates
+statements over a table with nulls, absent fields, and duplicates, runs each one
+with every shortcut on and again on the plain row path, and reports any
+disagreement. `tests/test_sql_path_fuzz.py` runs a bounded version in CI.
 
 ## Wire behavior
 
@@ -600,6 +630,21 @@ prefix is contiguous: `WHERE sku = ?` on `(sku, region)` seeks the range and
 leaves `region` to the exact predicate. A folding adapter keeps the scan when a
 leading column is text, because the range compares bytes (MySQL text keys fall
 back; integer keys still probe).
+
+A `LIMIT` reaches the scan only when one scanned row is one output row. When
+`DISTINCT`, `GROUP BY`, `HAVING`, a window frame, a set operation, or an
+aggregate can change the count after the scan, the scan reads every match and
+the count is decided afterwards, because a limited scan would hand back fewer
+rows than asked for. When the statement is a plain projection, the scan stops
+after `offset + limit` matches. The same flag decides the `ORDER BY` cost: an
+`ORDER BY` on the single primary-key column in ascending order is already the
+scan order, so the page is `offset + limit` rows and no sort, while a
+descending or multi-column order still reads every match and sorts. On 50,000
+rows `ORDER BY id LIMIT 10` is 0.09 ms instead of 140.78 ms, and
+`WHERE n = ? ORDER BY id LIMIT 10` is 1.28 ms instead of 131.97 ms
+(`experiments/sql_scan_limit_bench.py`). A `DISTINCT` with a `LIMIT` and no
+order still reads the whole table, because the scan does not stop when the
+distinct set is full.
 
 A case-sensitive `LIKE 'literal%'` on a text key column is the same range, and
 a pattern with no wildcard is an exact key. Only a literal head can be a range:
@@ -816,7 +861,7 @@ the committed corpus:
 - `sql/corpus/sqlite/corpus.json` - 56 executable cases, 163 steps;
 - `sql/corpus/sqlite/planned.json` - no planned features;
 - `sql/corpus/sqlite/unsupported.json` - 5 explicit non-goals;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 56/56 corpus pass;
+- `labs/data/sql_corpus_sqlite_receipt.json` - 59/59 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: done`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs the corpus. A step may

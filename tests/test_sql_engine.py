@@ -684,3 +684,17 @@ def test_order_by_ordinal_with_star_expands_select_list(engine):
 def test_expression_nesting_is_bounded(engine):
     with pytest.raises(SQLSyntaxError, match="nesting is too deep"):
         engine.execute("SELECT " + "(" * 500 + "1" + ")" * 500)
+
+
+def test_syntax_errors_carry_a_sqlstate(engine):
+    with pytest.raises(SQLSyntaxError) as caught:
+        engine.execute("SELEC 1")
+    assert caught.value.code == "42601"
+    assert isinstance(caught.value, SQLError)
+    assert isinstance(caught.value, ValueError)
+    with pytest.raises(SQLError) as caught:
+        engine.execute("SELECT * FROM missing")
+    assert caught.value.code == "42P01"
+    with pytest.raises(SQLError) as caught:
+        engine.execute("SELECT 1/0")
+    assert caught.value.code == "22012"

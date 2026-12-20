@@ -1,7 +1,7 @@
 # PRD - SQLite and D1 lane
 
 **Version:** 0.5
-**Status:** active; SQ0-SQ22 done; 56/56 corpus passes; no active SQLite gate
+**Status:** active; SQ0-SQ22 done; 59/59 corpus passes; no active SQLite gate
 **Owner:** unassigned
 **Updated:** 2026-12-17
 **Related:** [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),

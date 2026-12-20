@@ -108,6 +108,21 @@ def test_stop_before_start_closes_without_waiting(tmp_path):
         db.close()
 
 
+def test_query_errors_report_a_sqlstate(server):
+    api, _ = server
+    status, body = call(api, "POST", "/v1/query", {"sql": "SELEC 1"})
+    assert status == 400
+    assert body["error"]["code"] == "42601"
+
+    status, body = call(api, "POST", "/v1/query", {"sql": "SELECT * FROM missing"})
+    assert status == 400
+    assert body["error"]["code"] == "42P01"
+
+    status, body = call(api, "POST", "/v1/query", {"sql": "SELECT 1/0"})
+    assert status == 400
+    assert body["error"]["code"] == "22012"
+
+
 def test_health_tables_and_query(server):
     api, _ = server
     status, body = call(api, "GET", "/health")

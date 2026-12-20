@@ -235,9 +235,46 @@ and the project uses [Semantic Versioning](https://semver.org/).
   uses a stack with a per-type field cache. A 12,000-row bulk `INSERT` falls
   from 860.653 ms to 694.007 ms and parsing the same statements from 473.968 ms
   to 336.662 ms.
+- **A key-ordered page no longer reads the table (T294-SQL-TSXRN).** Every
+  `ORDER BY` forced a full scan and a sort, even when the order was the single
+  primary-key column ascending, which is already the storage order. On 50,000
+  rows `ORDER BY id LIMIT 10` falls from 140.78 ms to 0.09 ms and
+  `WHERE n = ? ORDER BY id LIMIT 10` from 131.97 ms to 1.28 ms. A descending,
+  multi-column, or expression order still reads every match and sorts.
+  `experiments/sql_scan_limit_bench.py`.
 
 ### Fixed
 
+- **A pushed SQL filter now answers exactly what the predicate answers
+  (T293-SQL-PPM6T).** `planner.to_json_filter` translated `x IS NULL` to
+  `{"x": null}`, which the payload filter reads as "present and null", so a
+  payload that never carried the field was dropped before the predicate ran:
+  `WHERE s IS NULL` lost that row and the projection of the same row reported
+  NULL. It also translated `<>` and `NOT IN` to `$ne`/`$nin`, which match a
+  present null, and `x = NULL` to `{"x": null}`, which matches every null where
+  SQL matches nothing, so the exact count and key-range page shortcuts
+  overcounted and could stop on a row the predicate then rejected. The
+  translation is now exact or absent: `<>` becomes `$and` of "not null" and
+  "not equal", `IN` drops null entries, `IS NULL` matches the present-null or
+  absent shape, `= NULL` and `<> NULL` push nothing, and anything inexpressible
+  still falls back to the row path. `experiments/sql_path_fuzz.py` compares
+  every shortcut with the plain row path and reports 0 differences over 2,700
+  statements; corpora gain a `null-comparison-semantics` case in all three
+  dialects.
+- **`DISTINCT` with a `LIMIT` could return fewer rows than asked for
+  (T294-SQL-TSXRN).** The scan stopped after `offset + limit` rows whenever the
+  predicate was pushed, but `DISTINCT`, `GROUP BY`, `HAVING`, a window frame, a
+  set operation, and an aggregate decide the count after the scan.
+  `SELECT DISTINCT tenant FROM documents LIMIT 2` returned one row when the
+  first two rows shared a tenant. The scan now reads every match whenever one
+  scanned row is not one output row, and the same flag is what lets a plain
+  projection stop early.
+- **A syntax error reported the wrong SQLSTATE (T293-SQL-PPM6T).**
+  `SQLSyntaxError` was a bare `ValueError` with no code, so the HTTP API and
+  the D1 envelope reported a syntax error as `22023` (invalid parameter value).
+  It is now an `SQLError` subclass with `42601` (syntax_error), and both doors
+  report it. `tests/test_sql_engine.py`, `tests/test_http_api.py`,
+  `tests/test_sqlite_http.py`.
 - **`count(*)` inside a transaction saw only committed rows (T290-SQL).** The
   count fast paths read the store's key list and payload index, which a
   `Transaction` overlay stages rows into but does not update, so a staged

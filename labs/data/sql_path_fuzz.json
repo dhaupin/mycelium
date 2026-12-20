@@ -1,0 +1,78 @@
+{
+  "compared": 2700,
+  "dialects": [
+    "postgres",
+    "mysql",
+    "sqlite"
+  ],
+  "differences": 0,
+  "failures": [],
+  "format": "mycelium-sql-path-fuzz@1",
+  "plan_digest": "0cfa0ee47549d5f5",
+  "rows": 60,
+  "seed_reports": [
+    {
+      "dialects": {
+        "mysql": {
+          "compared": 300,
+          "differences": 0
+        },
+        "postgres": {
+          "compared": 300,
+          "differences": 0
+        },
+        "sqlite": {
+          "compared": 300,
+          "differences": 0
+        }
+      },
+      "failures": [],
+      "rows": 60,
+      "seed": 1
+    },
+    {
+      "dialects": {
+        "mysql": {
+          "compared": 300,
+          "differences": 0
+        },
+        "postgres": {
+          "compared": 300,
+          "differences": 0
+        },
+        "sqlite": {
+          "compared": 300,
+          "differences": 0
+        }
+      },
+      "failures": [],
+      "rows": 60,
+      "seed": 2
+    },
+    {
+      "dialects": {
+        "mysql": {
+          "compared": 300,
+          "differences": 0
+        },
+        "postgres": {
+          "compared": 300,
+          "differences": 0
+        },
+        "sqlite": {
+          "compared": 300,
+          "differences": 0
+        }
+      },
+      "failures": [],
+      "rows": 60,
+      "seed": 3
+    }
+  ],
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "statements_per_seed": 300
+}

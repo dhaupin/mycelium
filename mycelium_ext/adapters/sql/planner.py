@@ -216,10 +216,20 @@ def to_json_filter(expression, table, params, dialect=None):
             field, value = _field_and_value(expression, table, params, adapter)
             if field is None:
                 return None
+            if value is None:
+                # A comparison with NULL is unknown, so no row matches and no
+                # filter can stand in for it.
+                return None
             if isinstance(value, str) and not adapter.supports_text_pushdown():
                 return None
             operator = COMPARISONS[expression.op]
-            return {field: value} if operator == "$eq" else {field: {operator: value}}
+            if operator == "$eq":
+                return {field: value}
+            if operator == "$ne":
+                # SQL excludes NULL from ``<>``, but the JSON filter treats a
+                # present null as a value, so both sides are needed.
+                return {"$and": [{field: {"$ne": None}}, {field: {"$ne": value}}]}
+            return {field: {operator: value}}
         if expression.op == "IN":
             field = _payload_field(expression.left, table)
             if field is None or not isinstance(expression.right, ListExpr):
@@ -236,7 +246,9 @@ def to_json_filter(expression, table, params, dialect=None):
                 isinstance(value, str) for value in coerced
             ):
                 return None
-            return {field: {"$in": coerced}}
+            # A NULL list entry never matches and leaves every other row
+            # unknown, so the null-free list is the exact SQL answer.
+            return {field: {"$in": [value for value in coerced if value is not None]}}
         if expression.op == "BETWEEN":
             if not adapter.supports_payload_range_pushdown():
                 return None
@@ -260,7 +272,11 @@ def to_json_filter(expression, table, params, dialect=None):
         field = _payload_field(expression.operand, table)
         if field is None:
             return None
-        return {field: None} if expression.op == "IS NULL" else {field: {"$ne": None}}
+        if expression.op == "IS NOT NULL":
+            return {field: {"$ne": None}}
+        # A payload that never carried the field reads as NULL in SQL, and the
+        # filter's equality needs the field present, so match both shapes.
+        return {"$or": [{field: None}, {field: {"$exists": False}}]}
     return None
 
 

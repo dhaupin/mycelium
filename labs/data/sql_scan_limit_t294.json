@@ -1,0 +1,33 @@
+{
+  "dialect": "postgres",
+  "failures": [],
+  "format": "mycelium-sql-scan-limit@1",
+  "rows": 50000,
+  "shapes": [
+    {
+      "ms": 0.086,
+      "rows": 10,
+      "sql": "SELECT id FROM documents ORDER BY id LIMIT 10"
+    },
+    {
+      "ms": 14.922,
+      "rows": 10,
+      "sql": "SELECT id FROM documents WHERE bucket <> 'b1' ORDER BY id LIMIT 10"
+    },
+    {
+      "ms": 16.656,
+      "rows": 10,
+      "sql": "SELECT id FROM documents WHERE bucket <> 'b1' LIMIT 10"
+    },
+    {
+      "ms": 1.284,
+      "rows": 10,
+      "sql": "SELECT id FROM documents WHERE bucket = 'b1' ORDER BY id LIMIT 10"
+    },
+    {
+      "ms": 165.186,
+      "rows": 2,
+      "sql": "SELECT DISTINCT bucket FROM documents LIMIT 2"
+    }
+  ]
+}

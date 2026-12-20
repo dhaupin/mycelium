@@ -6364,13 +6364,25 @@ class Engine:
                         )
                 key_stop = None
                 key_reverse = False
-                if (
-                    limit is not None
-                    and offset + limit > 0
-                    and statement.having is None
+                key_names = tuple(name.lower() for name in table.primary_key())
+                order = (
+                    self._key_order(
+                        statement.order,
+                        key_names,
+                        self._key_qualifiers(table, alias),
+                    )
+                    if statement.order
+                    else "any"
+                )
+                # A LIMIT may only be pushed into the scan when one scanned row
+                # is one output row, because DISTINCT, grouping, and window
+                # frames decide the count after the scan.
+                row_per_row = (
+                    statement.having is None
                     and not statement.group_by
                     and not statement.distinct
                     and not statement.distinct_on
+                    and not statement.set_ops
                     and not any(
                         _is_aggregate(item.expression)
                         for item in statement.items
@@ -6380,19 +6392,8 @@ class Engine:
                         for item in statement.items
                         for window in _iter_windows(item.expression)
                     )
-                ):
-                    key_names = tuple(
-                        name.lower() for name in table.primary_key()
-                    )
-                    order = (
-                        self._key_order(
-                            statement.order,
-                            key_names,
-                            self._key_qualifiers(table, alias),
-                        )
-                        if statement.order
-                        else "any"
-                    )
+                )
+                if limit is not None and offset + limit > 0 and row_per_row:
                     if order is not None:
                         key_stop = offset + limit
                         key_reverse = order == "desc"
@@ -6428,7 +6429,8 @@ class Engine:
                     rows = self._scan_rows(
                         table,
                         plan,
-                        bool(statement.order)
+                        not row_per_row
+                        or (statement.order and order != "asc")
                         or (statement.where is not None and plan.where is None),
                         alias,
                         db,
