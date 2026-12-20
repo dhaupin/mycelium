@@ -249,6 +249,9 @@ MAX_KEY_LIKE_COVERAGE = 2
 # quarter of the table: 8% coverage measured 9-11x, 25% 3.3x, 50% and full
 # coverage 0.99x once the scan is kept.
 MAX_KEY_RANGE_FRACTION = 4
+# Above this many exact matches, one pass over the store key list is cheaper
+# than a table-visibility test per match.
+EXACT_COUNT_VISIBILITY_LIMIT = 4096
 # Below these counts the probe is cheap enough to skip the row count.
 MIN_KEY_PROBE_ROW_CHECK = 1_000
 MIN_KEY_PREFIX_ROW_CHECK = 64
@@ -5117,23 +5120,40 @@ class Engine:
             qualifiers.add(alias.lower())
         return qualifiers
 
-    def _key_bounds_only(self, where, key_names, qualifiers) -> bool:
-        """True when the predicate is nothing but bounds on one key column."""
+    def _key_bound_expressions(self, where, key_names, qualifiers):
+        """Return the comparison bounds on the single key column, or None.
+
+        Only ``<``, ``<=``, ``>``, ``>=`` and ``BETWEEN`` qualify: an equality
+        or ``IN`` list names keys instead of a range.
+        """
         if len(key_names) != 1:
-            return False
+            return None
         conjuncts = self._split_conjuncts(where)
         if not conjuncts:
-            return False
+            return None
+        found = []
         for conjunct in conjuncts:
             if not isinstance(conjunct, Binary):
-                return False
+                return None
             if conjunct.op in _FLIPPED_COMPARISON:
-                if not any(
-                    self._key_column(side, key_names, qualifiers)
-                    == key_names[0]
-                    for side in (conjunct.left, conjunct.right)
+                for column_expression, value_expression, op in (
+                    (conjunct.left, conjunct.right, conjunct.op),
+                    (
+                        conjunct.right,
+                        conjunct.left,
+                        _FLIPPED_COMPARISON[conjunct.op],
+                    ),
                 ):
-                    return False
+                    if (
+                        self._key_column(
+                            column_expression, key_names, qualifiers
+                        )
+                        == key_names[0]
+                    ):
+                        found.append((op, value_expression))
+                        break
+                else:
+                    return None
                 continue
             if conjunct.op == "BETWEEN" and isinstance(
                 conjunct.right, TupleExpr
@@ -5142,10 +5162,19 @@ class Engine:
                     self._key_column(conjunct.left, key_names, qualifiers)
                     != key_names[0]
                 ):
-                    return False
+                    return None
+                low, high = conjunct.right.values
+                found.extend([(">=", low), ("<=", high)])
                 continue
-            return False
-        return True
+            return None
+        return found
+
+    def _key_bounds_only(self, where, key_names, qualifiers) -> bool:
+        """True when the predicate is nothing but bounds on one key column."""
+        return (
+            self._key_bound_expressions(where, key_names, qualifiers)
+            is not None
+        )
 
     def _key_order(self, order, key_names, qualifiers) -> str | None:
         """Return ``asc``/``desc`` when the ORDER BY is exactly the key column."""
@@ -5425,40 +5454,9 @@ class Engine:
         caller sets it only when the predicate is nothing but these bounds, so
         no row outside the page can belong to the result.
         """
-        if len(table.primary_key()) > 1:
-            return None
-        if not getattr(self.adapter, "plain_compare", True):
-            return None
-        try:
-            data_type = table.column(name).data_type.lower()
-        except KeyError:
-            return None
-        if data_type not in _TEXT_DATA_TYPES:
-            return None
-        lower = None
-        upper = None
-        for op, expression in bounds:
-            available, value = self._lookup_key_value(expression, params)
-            if not available:
-                return None
-            value = self._coerce_key_value(table, value, name)
-            if value is _KEY_MISMATCH:
-                return None
-            if value is None:
-                return []
-            if op in (">", ">="):
-                lower = _tighter_lower(lower, (value, op == ">="))
-            else:
-                upper = _tighter_upper(upper, (value, op == "<="))
-        start = end = None
-        if lower is not None:
-            value, inclusive = lower
-            start = f"{table.prefix}{value}" + ("" if inclusive else "\x00")
-        if upper is not None:
-            value, inclusive = upper
-            end = f"{table.prefix}{value}" + ("\x00" if inclusive else "")
-        if start is not None and end is not None and start >= end:
-            return []
+        status, start, end = self._key_range_bounds(table, name, bounds, params)
+        if status != "ok":
+            return [] if status == "empty" else None
         if hasattr(db, "count"):
             span = db.count(prefix=table.prefix or None, start=start, end=end)
             if span == 0:
@@ -5513,6 +5511,72 @@ class Engine:
             if after is None:
                 break
         return found
+
+    def _key_range_bounds(self, table: Table, name: str, bounds, params):
+        """Return ``(status, start, end)`` for the storage-key range of bounds.
+
+        ``status`` is ``ok`` with the inclusive ``start`` and exclusive ``end``
+        of the range, ``empty`` when the bounds cannot match a row, or
+        ``decline`` when value order is not storage order.
+        """
+        if len(table.primary_key()) > 1:
+            return "decline", None, None
+        if not getattr(self.adapter, "plain_compare", True):
+            return "decline", None, None
+        try:
+            data_type = table.column(name).data_type.lower()
+        except KeyError:
+            return "decline", None, None
+        if data_type not in _TEXT_DATA_TYPES:
+            return "decline", None, None
+        lower = None
+        upper = None
+        for op, expression in bounds:
+            available, value = self._lookup_key_value(expression, params)
+            if not available:
+                return "decline", None, None
+            value = self._coerce_key_value(table, value, name)
+            if value is _KEY_MISMATCH:
+                return "decline", None, None
+            if value is None:
+                return "empty", None, None
+            if op in (">", ">="):
+                lower = _tighter_lower(lower, (value, op == ">="))
+            else:
+                upper = _tighter_upper(upper, (value, op == "<="))
+        start = end = None
+        if lower is not None:
+            value, inclusive = lower
+            start = f"{table.prefix}{value}" + ("" if inclusive else "\x00")
+        if upper is not None:
+            value, inclusive = upper
+            end = f"{table.prefix}{value}" + ("\x00" if inclusive else "")
+        if start is not None and end is not None and start >= end:
+            return "empty", None, None
+        return "ok", start, end
+
+    def _key_range_count(self, where, table: Table, db, params, alias=None):
+        """Count the rows a key-only predicate names without reading them."""
+        if where is None or not hasattr(db, "count"):
+            return None
+        key_names = tuple(name.lower() for name in table.primary_key())
+        bounds = self._key_bound_expressions(
+            where, key_names, self._key_qualifiers(table, alias)
+        )
+        if bounds is None:
+            return None
+        status, start, end = self._key_range_bounds(
+            table, key_names[0], bounds, params
+        )
+        if status == "empty":
+            return 0
+        if status != "ok":
+            return None
+        if not table.prefix and any(
+            TABLE_SEPARATOR in key for key in db.store.ordered_keys()
+        ):
+            return None
+        return db.count(prefix=table.prefix or None, start=start, end=end)
 
     def _primary_key_rows(
         self,
@@ -6239,6 +6303,19 @@ class Engine:
                     if qualify
                     else self._needed_columns(statement, table)
                 )
+                if self._counts_rows(statement, table):
+                    counted = self._key_range_count(
+                        statement.where, table, db, params, alias
+                    )
+                    if counted is not None:
+                        columns = self._projection_columns(
+                            statement, sources, local_ctes
+                        )
+                        projected = [(counted,)]
+                        self._apply_result_oids(columns, projected)
+                        return Result(
+                            tuple(columns), tuple(projected), "SELECT 1"
+                        )
                 key_stop = None
                 key_reverse = False
                 if (
@@ -9559,8 +9636,11 @@ class Engine:
         self._apply_result_oids(columns, output)
         return Result(tuple(columns), tuple(output), f"SELECT {len(output)}")
 
-    def _fast_count(self, statement, table: Table, db, plan) -> int | None:
-        """Count a simple unfiltered/plannable aggregate without building rows."""
+    def _counts_rows(self, statement, table: Table) -> bool:
+        """True when the statement is one ``count(*)`` no clause can change.
+
+        A primary-key column is never null, so ``count(key)`` counts rows too.
+        """
         if (
             statement.ctes
             or statement.set_ops
@@ -9573,7 +9653,7 @@ class Engine:
             or statement.offset is not None
             or len(statement.items) != 1
         ):
-            return None
+            return False
         expression = statement.items[0].expression
         if (
             not isinstance(expression, Function)
@@ -9582,21 +9662,28 @@ class Engine:
             or expression.filter is not None
             or len(expression.args) != 1
         ):
-            return None
+            return False
         argument = expression.args[0]
-        primary_keys = {name.lower() for name in table.primary_key()}
-        if not (
-            isinstance(argument, Star)
-            or (
-                isinstance(argument, Literal)
-                and not isinstance(argument.value, bool)
-                and argument.value == 1
-            )
-            or (
-                isinstance(argument, ColumnRef)
-                and argument.name.lower() in primary_keys
-            )
+        if isinstance(argument, Star):
+            return True
+        if (
+            isinstance(argument, Literal)
+            and not isinstance(argument.value, bool)
+            and argument.value == 1
         ):
+            return True
+        primary_keys = {name.lower() for name in table.primary_key()}
+        return (
+            isinstance(argument, ColumnRef)
+            and argument.name.lower() in primary_keys
+        )
+
+    def _fast_count(self, statement, table: Table, db, plan) -> int | None:
+        """Count a simple unfiltered/plannable aggregate without building rows."""
+        if not self._counts_rows(statement, table):
+            return None
+        if not hasattr(db, "count"):
+            # A transaction overlay stages rows the store key list cannot see.
             return None
         if statement.where is not None and plan.where is None:
             return None
@@ -9607,6 +9694,9 @@ class Engine:
             if not any(TABLE_SEPARATOR in key for key in keys):
                 return len(keys)
             return sum(1 for key in keys if TABLE_SEPARATOR not in key)
+        counted = self._exact_payload_count(table, db, plan.where)
+        if counted is not None:
+            return counted
         predicate = compile_where(plan.where)
         candidates = db.store.payload_candidates(plan.where)
         keys = candidates if candidates is not None else db.store.ordered_keys()
@@ -9616,6 +9706,35 @@ class Engine:
             if self._table_key_visible(table, key)
             and predicate(db.store.payload_for_key(key))
         )
+
+    def _exact_payload_count(self, table: Table, db, where) -> int | None:
+        """Count a payload filter with the index when it answers it exactly.
+
+        A transaction overlay has no ``count``: its staged rows are not in the
+        store the index describes, so the row path has to see them.
+        """
+        store = getattr(db, "store", None)
+        plan = getattr(store, "payload_plan", None)
+        if plan is None or not hasattr(db, "count"):
+            return None
+        _candidates, exact = plan(where)
+        if exact is None:
+            return None
+        return self._visible_count(table, store, exact)
+
+    def _visible_count(self, table: Table, store, keys) -> int:
+        """Count the keys of ``table`` among ``keys``.
+
+        A store that holds one table needs no per-key test: scanning its key
+        list once is cheaper than a visibility test per match above the limit.
+        """
+        if table.prefix:
+            return sum(1 for key in keys if key.startswith(table.prefix))
+        if len(keys) >= EXACT_COUNT_VISIBILITY_LIMIT and not any(
+            TABLE_SEPARATOR in key for key in store.ordered_keys()
+        ):
+            return len(keys)
+        return sum(1 for key in keys if TABLE_SEPARATOR not in key)
 
     @staticmethod
     def _contains_subquery(expression) -> bool:

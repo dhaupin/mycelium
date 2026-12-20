@@ -133,20 +133,48 @@ def test_range_reads_the_named_rows(many, monkeypatch):
     ] == [("k097", "n97"), ("k098", "n98"), ("k099", "n99")]
 
 
-def test_wide_range_keeps_the_scan(many, monkeypatch):
+def test_range_count_reads_no_rows(many, monkeypatch):
     _db, engine = many
     calls = count_range_calls(engine, monkeypatch)
     assert engine.execute(
         "SELECT count(*) FROM docs WHERE id >= ''"
     ).rows == ((100,),)
-    assert calls == [None]
     assert engine.execute(
         "SELECT count(*) FROM docs WHERE id > 'k025'"
     ).rows == ((74,),)
-    assert calls[-1] is None
     assert engine.execute(
         "SELECT count(*) FROM docs WHERE id > 'k090'"
     ).rows == ((9,),)
+    assert engine.execute(
+        "SELECT count(id) FROM docs WHERE id BETWEEN 'k010' AND 'k019'"
+    ).rows == ((10,),)
+    assert calls == []
+
+
+def test_range_count_keeps_a_residual_predicate(many, monkeypatch):
+    _db, engine = many
+    calls = count_range_calls(engine, monkeypatch)
+    assert engine.execute(
+        "SELECT count(*) FROM docs WHERE id > 'k090' AND body <> 'n95'"
+    ).rows == ((8,),)
+    assert calls[-1] is not None
+
+
+def test_wide_range_keeps_the_scan_for_rows(many, monkeypatch):
+    _db, engine = many
+    calls = count_range_calls(engine, monkeypatch)
+    assert engine.execute(
+        "SELECT id FROM docs WHERE id >= '' ORDER BY id"
+    ).rows[0] == ("k000",)
+    assert calls == [None]
+    assert len(
+        engine.execute("SELECT id FROM docs WHERE id > 'k025'").rows
+    ) == 74
+    assert calls[-1] is None
+    assert engine.execute(
+        "SELECT id FROM docs WHERE id > 'k090' ORDER BY id"
+    ).rows == (("k091",), ("k092",), ("k093",), ("k094",), ("k095",),
+               ("k096",), ("k097",), ("k098",), ("k099",))
     assert calls[-1] is not None
 
 

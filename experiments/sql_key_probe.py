@@ -495,16 +495,22 @@ def run(
             dialect="postgres",
         )
         single_range_original = single_range_engine._primary_key_rows
+        single_count_original = single_range_engine._key_range_count
+        single_payload_original = single_range_engine._exact_payload_count
 
         def single_range_forced_scan(*args, **kwargs):
             return None
 
         def single_range_probe_run(sql):
             single_range_engine._primary_key_rows = single_range_original
+            single_range_engine._key_range_count = single_count_original
+            single_range_engine._exact_payload_count = single_payload_original
             return single_range_engine.execute(sql)
 
         def single_range_scan_run(sql):
             single_range_engine._primary_key_rows = single_range_forced_scan
+            single_range_engine._key_range_count = single_range_forced_scan
+            single_range_engine._exact_payload_count = single_range_forced_scan
             return single_range_engine.execute(sql)
 
         def key_at(fraction: float) -> str:
@@ -559,6 +565,19 @@ def run(
             (
                 "single_range_cover_scan",
                 "SELECT count(*) FROM docs WHERE id >= ''",
+            ),
+            (
+                "single_count_payload",
+                "SELECT count(*) FROM docs WHERE n > 500",
+            ),
+            (
+                "single_count_payload_in",
+                "SELECT count(*) FROM docs WHERE n IN (1, 2, 3)",
+            ),
+            (
+                "single_count_residual",
+                f"SELECT count(*) FROM docs WHERE id > '{key_at(1 / 2)}' "
+                "AND n > 500",
             ),
         ]
         for name, sql in single_range_cases:

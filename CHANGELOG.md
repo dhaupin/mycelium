@@ -133,6 +133,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
   from 39.96 ms to 4.28 ms (9.3x), a 100-row page from 51.37 ms to 0.75 ms
   (68.7x), and a 25% range from 40.20 ms to 12.28 ms (3.3x) while half and full
   ranges stay at scan cost. `tests/test_sql_key_range.py` (40 tests).
+- **`count(*)` built a row for every match (T290-SQL).** A statement that is one
+  `count(*)`, `count(1)`, or `count(key)` now counts without building rows when
+  a predicate is nothing but bounds on the one key column, or when the payload
+  index answers it exactly; a conservative plan and a residual predicate keep
+  the row path, so the filter semantics do not change. Neither shortcut is
+  subject to the range quarter-table guard, because nothing walks the range.
+  On 50,000 rows a full key-range count falls from 183.80 ms to 1.83 ms, a 50%
+  range from 183.47 ms to 1.81 ms, a 4,167-row `BETWEEN` from 489.38 ms to
+  1.84 ms, and `count(*) WHERE n > 500` from 146.99 ms to 7.25 ms.
+  `tests/test_sql_count_plan.py` (22 tests), `tests/test_sql_key_range.py`
+  (59 tests).
 - **A key-ordered `LIMIT` read the whole range first (T287-SQL).** The key order
   is the requested order, so `ORDER BY id LIMIT n` on a key range now reads only
   `OFFSET + LIMIT` rows, ascending or descending, and the quarter-table guard no
@@ -204,6 +215,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **`count(*)` inside a transaction saw only committed rows (T290-SQL).** The
+  count fast paths read the store's key list and payload index, which a
+  `Transaction` overlay stages rows into but does not update, so a staged
+  `INSERT` was missing from `SELECT count(*)` until commit. The fast counts now
+  decline for an overlay and the row path answers from `db.scan`, so staged
+  rows are counted. `tests/test_sql_count_plan.py`.
 - **The same button rendered at two widths, so the visual gate was red in CI
   (T279-SITE-M6YYP).** A `<button>` does not inherit the page font; the
   user-agent sheet gives it Arial, and fontconfig substitutes that name per

@@ -1,0 +1,235 @@
+"""The count fast paths: key ranges and exact payload plans (T288-SQL)."""
+
+import pytest
+
+from mycelium import MyceliumDB
+from mycelium_ext.adapters.sql.catalog import Catalog
+from mycelium_ext.adapters.sql.executor import Engine
+
+
+def open_docs(path, rows, dim=2, dialect="postgres"):
+    db = MyceliumDB.open(path, dim=dim, compact=False, auto_flush=False)
+    db.put_many(
+        [key for key, _body in rows],
+        [[1.0, 0.0] for _ in rows],
+        [{"body": body} for _key, body in rows],
+    )
+    engine = Engine(
+        db,
+        Catalog.from_store(db, table="docs", key="id", vector="embedding"),
+        dialect=dialect,
+    )
+    return db, engine
+
+
+@pytest.fixture()
+def many(tmp_path):
+    db, engine = open_docs(
+        tmp_path / "many.npz",
+        [
+            (f"k{index:03d}", "odd" if index % 2 else "even")
+            for index in range(100)
+        ],
+    )
+    try:
+        yield db, engine
+    finally:
+        db.close()
+
+
+def count(sql, engine):
+    return engine.execute(sql).rows[0][0]
+
+
+@pytest.mark.parametrize(
+    ("where", "expected"),
+    [
+        ("id > 'k050'", 49),
+        ("id >= 'k050'", 50),
+        ("id < 'k050'", 50),
+        ("id <= 'k050'", 51),
+        ("id BETWEEN 'k010' AND 'k019'", 10),
+        ("id > 'k010' AND id < 'k020'", 9),
+        ("id >= ''", 100),
+        ("id > 'zzz'", 0),
+        ("id > 'k050' AND id > 'k060'", 39),
+        ("id BETWEEN 'k090' AND 'k010'", 0),
+    ],
+)
+def test_key_range_count_matches_the_rows(many, where, expected):
+    _db, engine = many
+    assert count(f"SELECT count(*) FROM docs WHERE {where}", engine) == expected
+    rows = engine.execute(
+        f"SELECT id FROM docs WHERE {where} ORDER BY id"
+    ).rows
+    assert len(rows) == expected
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT count(*) FROM docs WHERE id > 'k050'",
+        "SELECT count(1) FROM docs WHERE id BETWEEN 'k010' AND 'k019'",
+        "SELECT count(id) FROM docs WHERE id < 'k050'",
+    ],
+)
+def test_key_range_count_reads_no_rows(many, monkeypatch, sql):
+    _db, engine = many
+    calls = []
+    original = engine._key_range_rows
+
+    def spy(*args, **kwargs):
+        calls.append(args)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(engine, "_key_range_rows", spy)
+    engine.execute(sql)
+    assert calls == []
+
+
+def test_key_range_count_keeps_a_residual_predicate(many, monkeypatch):
+    _db, engine = many
+    calls = []
+    original = engine._key_range_rows
+
+    def spy(*args, **kwargs):
+        calls.append(args)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(engine, "_key_range_rows", spy)
+    assert count(
+        "SELECT count(*) FROM docs WHERE id > 'k050' AND body = 'odd'", engine
+    ) == 25
+    assert len(calls) == 1
+
+
+def test_exact_payload_count_matches_the_rows(many):
+    _db, engine = many
+    db = engine.db
+    db.build_payload_index()
+    for where, expected in (
+        ("body = 'odd'", 50),
+        ("body <> 'odd'", 50),
+        ("body IN ('odd', 'even')", 100),
+        ("body = 'odd' AND id > 'k050'", 25),
+        ("body = 'missing'", 0),
+    ):
+        assert count(f"SELECT count(*) FROM docs WHERE {where}", engine) == (
+            expected
+        )
+        rows = engine.execute(f"SELECT id FROM docs WHERE {where}").rows
+        assert len(rows) == expected
+
+
+def test_exact_payload_count_uses_the_index(many, monkeypatch):
+    _db, engine = many
+    engine.db.build_payload_index()
+    calls = []
+    original = engine._visible_count
+
+    def spy(table, store, keys):
+        calls.append(len(keys))
+        return original(table, store, keys)
+
+    monkeypatch.setattr(engine, "_visible_count", spy)
+    assert count("SELECT count(*) FROM docs WHERE body = 'odd'", engine) == 50
+    assert calls == [50]
+
+
+def test_exact_payload_count_declines_a_conservative_plan(many, monkeypatch):
+    _db, engine = many
+    engine.db.build_payload_index()
+    table = engine._table("docs")
+    assert engine._exact_payload_count(
+        table, engine.db, {"body": {"$regex": "^o"}}
+    ) is None
+    assert engine._exact_payload_count(
+        table, engine.db, {"body": {"$in": [{"a": 1}]}}
+    ) is None
+
+
+def test_count_keeps_a_group_by(many):
+    _db, engine = many
+    rows = engine.execute(
+        "SELECT body, count(*) FROM docs GROUP BY body ORDER BY body"
+    ).rows
+    assert rows == (("even", 50), ("odd", 50))
+
+
+def test_count_keeps_a_distinct(many):
+    _db, engine = many
+    assert count("SELECT count(DISTINCT body) FROM docs", engine) == 2
+
+
+def test_count_keeps_a_payload_column(many):
+    _db, engine = many
+    assert count("SELECT count(body) FROM docs", engine) == 100
+
+
+def test_count_respects_the_table_prefix(tmp_path):
+    db = MyceliumDB.open(tmp_path / "tables.npz", dim=2, compact=False,
+                         auto_flush=False)
+    engine = Engine(db, Catalog.from_store(db, table="docs", key="id",
+                                          vector="embedding"))
+    try:
+        engine.execute(
+            "CREATE TABLE alpha (id TEXT PRIMARY KEY, n INTEGER, "
+            "embedding BLOB)"
+        )
+        engine.execute(
+            "CREATE TABLE beta (id TEXT PRIMARY KEY, n INTEGER, "
+            "embedding BLOB)"
+        )
+        for name, size in (("alpha", 5), ("beta", 3)):
+            for index in range(size):
+                engine.execute(
+                    f"INSERT INTO {name} (id, n, embedding) "
+                    f"VALUES ('{name}{index}', {index}, '[1, 0]')"
+                )
+        assert count("SELECT count(*) FROM alpha", engine) == 5
+        assert count("SELECT count(*) FROM beta", engine) == 3
+        assert count(
+            "SELECT count(*) FROM alpha WHERE id > 'alpha1'", engine
+        ) == 3
+        assert count(
+            "SELECT count(*) FROM alpha WHERE n > 1", engine
+        ) == 3
+    finally:
+        db.close()
+
+
+def test_documents_count_ignores_prefixed_keys(tmp_path):
+    db = MyceliumDB.open(tmp_path / "mixed.npz", dim=2, compact=False,
+                         auto_flush=False)
+    db.put_many(
+        ["plain1", "plain2", "alpha\x1fone"],
+        [[1.0, 0.0]] * 3,
+        [{"body": "x"}, {"body": "y"}, {"body": "z"}],
+    )
+    engine = Engine(db, Catalog.from_store(db, table="docs", key="id",
+                                           vector="embedding"))
+    try:
+        assert count("SELECT count(*) FROM docs", engine) == 2
+        assert count("SELECT count(*) FROM docs WHERE id >= ''", engine) == 2
+        assert count("SELECT count(*) FROM docs WHERE id > 'plain1'", engine) == 1
+    finally:
+        db.close()
+
+
+def test_count_sees_staged_transaction_rows(tmp_path):
+    db = MyceliumDB.open(tmp_path / "staged.npz", dim=2, compact=False,
+                         auto_flush=False)
+    db.put_many(["a", "b"], [[1.0, 0.0]] * 2, [{"body": "x"}, {"body": "y"}])
+    catalog = Catalog.from_store(db, table="docs", key="id",
+                                 vector="embedding")
+    try:
+        db.build_payload_index()
+        transaction = db.transaction()
+        transaction.put("c", [0.0, 1.0], {"body": "x"})
+        engine = Engine(transaction, catalog)
+        assert count("SELECT count(*) FROM docs", engine) == 3
+        assert count("SELECT count(*) FROM docs WHERE body = 'x'", engine) == 2
+        assert count("SELECT count(*) FROM docs WHERE id > 'a'", engine) == 2
+        transaction.rollback()
+    finally:
+        db.close()
