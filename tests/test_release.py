@@ -133,6 +133,13 @@ def test_release_builds_native_wheels_from_the_crate():
     assert "--manifest-path crates/mycelium-core/Cargo.toml" in publish_workflow
     assert "https://pypi.org/pypi/mycelium-db-native/$V/json" in publish_workflow
     assert "inputs.mode == 'dry-run' && 'dry-run' || 'pypi'" in publish_workflow
+    native_job = publish_workflow.split("  publish-pypi-native:\n", 1)[1].split(
+        "  publish-crates:\n", 1
+    )[0]
+    assert "pypa/gh-action-pypi-publish" in native_job
+    assert "matrix.os == 'ubuntu-latest'" in native_job
+    assert "matrix.os != 'ubuntu-latest'" in native_job
+    assert "scripts/pypi_oidc_publish.py" in native_job
 
     test_workflow = (ROOT / ".github" / "workflows" / "test.yml").read_text(
         encoding="utf-8"
