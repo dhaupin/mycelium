@@ -16,20 +16,39 @@ impl BitWriter {
         }
     }
 
+    pub fn clear(&mut self) {
+        self.data.clear();
+        self.bit_len = 0;
+    }
+
+    pub fn as_slice(&self) -> &[u8] {
+        &self.data
+    }
+
     pub fn write(&mut self, value: u32, count: usize) {
         debug_assert!(count <= 32);
-        for index in 0..count {
-            if (value >> index) & 1 == 1 {
-                let bit = self.bit_len + index;
-                let byte = bit >> 3;
-                if byte >= self.data.len() {
-                    self.data.resize(byte + 1, 0);
-                }
-                self.data[byte] |= 1 << (bit & 7);
-            }
+        let needed = (self.bit_len + count).div_ceil(8);
+        if self.data.len() < needed {
+            self.data.resize(needed, 0);
+        }
+        let mask = if count == 32 {
+            u32::MAX
+        } else {
+            (1u32 << count) - 1
+        };
+        let mut value = value & mask;
+        let mut bit = self.bit_len;
+        let mut remaining = count;
+        while remaining > 0 {
+            let offset = bit & 7;
+            let take = remaining.min(8 - offset);
+            let piece = (value & ((1u32 << take) - 1)) as u8;
+            self.data[bit >> 3] |= piece << offset;
+            value >>= take;
+            bit += take;
+            remaining -= take;
         }
         self.bit_len += count;
-        self.ensure_storage();
     }
 
     pub fn pad_to(&mut self, bit_len: usize) {
@@ -75,9 +94,17 @@ impl<'a> BitReader<'a> {
             return Err(Error::new("truncated packed code"));
         }
         let mut value = 0u32;
-        for index in 0..count {
-            let bit = self.bit_offset + index;
-            value |= (((self.data[bit >> 3] >> (bit & 7)) & 1) as u32) << index;
+        let mut bit = self.bit_offset;
+        let mut shift = 0u32;
+        let mut remaining = count;
+        while remaining > 0 {
+            let offset = bit & 7;
+            let take = remaining.min(8 - offset);
+            let piece = ((self.data[bit >> 3] as u32) >> offset) & ((1u32 << take) - 1);
+            value |= piece << shift;
+            shift += take as u32;
+            bit += take;
+            remaining -= take;
         }
         self.bit_offset += count;
         Ok(value)

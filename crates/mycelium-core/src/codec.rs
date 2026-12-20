@@ -84,6 +84,25 @@ fn nearest_d8(point: &[f64; 8]) -> [f64; 8] {
     rounded
 }
 
+#[inline]
+fn repair_parity(units: &mut [i64; 8], limit: i64) {
+    // Match the stable descending-|unit| order: ties keep the lower coordinate.
+    let mut selected = 0usize;
+    let mut best = units[0].abs();
+    for (index, unit) in units.iter().enumerate().skip(1) {
+        let candidate = unit.abs();
+        if candidate > best {
+            best = candidate;
+            selected = index;
+        }
+    }
+    if units[selected] < limit {
+        units[selected] += 1;
+    } else {
+        units[selected] -= 1;
+    }
+}
+
 fn nearest_e8(point: &[f64; 8]) -> [f64; 8] {
     let integer = nearest_d8(point);
     let mut shifted = [0.0f64; 8];
@@ -418,18 +437,7 @@ impl E8Codec {
                 units[index] = (point[index].floor() as i64).clamp(-self.limit, self.limit);
             }
             if units.iter().sum::<i64>() % 2 != 0 {
-                let mut order: Vec<usize> = (0..8).collect();
-                order.sort_by(|left, right| units[*right].abs().cmp(&units[*left].abs()));
-                for index in order {
-                    if units[index] < self.limit {
-                        units[index] += 1;
-                        break;
-                    }
-                    if units[index] > -self.limit {
-                        units[index] -= 1;
-                        break;
-                    }
-                }
+                repair_parity(&mut units, self.limit);
             }
             for unit in units {
                 writer.write(
@@ -669,18 +677,7 @@ impl E8BaseCodec {
                 units[index] = (point[index].floor() as i64).clamp(-self.limit, self.limit);
             }
             if units.iter().sum::<i64>() % 2 != 0 {
-                let mut order: Vec<usize> = (0..8).collect();
-                order.sort_by(|left, right| units[*right].abs().cmp(&units[*left].abs()));
-                for index in order {
-                    if units[index] < self.limit {
-                        units[index] += 1;
-                        break;
-                    }
-                    if units[index] > -self.limit {
-                        units[index] -= 1;
-                        break;
-                    }
-                }
+                repair_parity(&mut units, self.limit);
             }
             for unit in units {
                 writer.write((unit + self.offset as i64) as u32, self.bits as usize);
@@ -732,18 +729,18 @@ impl E8ResidualMode {
     }
 }
 
-fn encode_e8_base_parts(
+fn encode_e8_base_into(
     center: &[f64],
     scale: &[f64],
     base_bits: u32,
     base_nbytes: usize,
     vector: &[f64],
-) -> Result<(Vec<u8>, Vec<f64>)> {
-    let dim = center.len();
+    writer: &mut BitWriter,
+    base: &mut [f64],
+) -> Result<()> {
     let limit = (1i64 << (base_bits - 1)) - 1;
     let base_offset = 1u32 << (base_bits - 1);
-    let mut writer = BitWriter::with_capacity(base_nbytes);
-    let mut base = vec![0.0f64; dim];
+    writer.clear();
     for (block, &block_scale) in scale.iter().enumerate() {
         let start = block * 8;
         let mut scaled = [0.0f64; 8];
@@ -765,18 +762,7 @@ fn encode_e8_base_parts(
             units[index] = (point[index].floor() as i64).clamp(-limit, limit);
         }
         if units.iter().sum::<i64>() % 2 != 0 {
-            let mut order: Vec<usize> = (0..8).collect();
-            order.sort_by(|left, right| units[*right].abs().cmp(&units[*left].abs()));
-            for index in order {
-                if units[index] < limit {
-                    units[index] += 1;
-                    break;
-                }
-                if units[index] > -limit {
-                    units[index] -= 1;
-                    break;
-                }
-            }
+            repair_parity(&mut units, limit);
         }
         for unit in units {
             writer.write((unit + base_offset as i64) as u32, base_bits as usize);
@@ -788,7 +774,25 @@ fn encode_e8_base_parts(
         }
     }
     writer.pad_to(base_nbytes * 8);
-    Ok((writer.into_bytes(), base))
+    Ok(())
+}
+
+struct E8HighScratch {
+    base_writer: BitWriter,
+    residual_writer: BitWriter,
+    base: Vec<f64>,
+    residual: Vec<f64>,
+}
+
+impl E8HighScratch {
+    fn new(codec: &E8HighCodec) -> Self {
+        Self {
+            base_writer: BitWriter::with_capacity(codec.base_nbytes),
+            residual_writer: BitWriter::with_capacity(codec.residual_nbytes),
+            base: vec![0.0f64; codec.dim],
+            residual: vec![0.0f64; codec.dim],
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -942,19 +946,23 @@ impl E8HighCodec {
         Ok(())
     }
 
-    pub fn encode(&self, vector: &[f64]) -> Result<Vec<u8>> {
-        if self.base_center.len() != self.dim || self.base_scale.len() != self.blocks {
-            return Err(Error::new("fit the codec before encoding"));
-        }
+    fn encode_into(&self, vector: &[f64], scratch: &mut E8HighScratch) -> Result<Vec<u8>> {
+        let E8HighScratch {
+            base_writer,
+            residual_writer,
+            base,
+            residual,
+        } = scratch;
         validate_vector(vector, self.dim)?;
-        let (base_code, base) = encode_e8_base_parts(
+        encode_e8_base_into(
             &self.base_center,
             &self.base_scale,
             self.base_bits,
             self.base_nbytes,
             vector,
+            base_writer,
+            base,
         )?;
-        let mut residual = vec![0.0f64; self.dim];
         let mut max_abs = 0.0f64;
         for index in 0..self.dim {
             residual[index] = vector[index] - base[index];
@@ -962,15 +970,15 @@ impl E8HighCodec {
         }
         let scale32 = (max_abs / self.residual_limit as f64).max(1e-12) as f32;
         let scale = scale32 as f64;
-        let mut writer = BitWriter::with_capacity(self.residual_nbytes);
+        residual_writer.clear();
         match self.residual_mode {
             E8ResidualMode::Scalar => {
-                for value in residual {
+                for &value in residual.iter() {
                     let quantized = round_even(value / scale).clamp(
                         -(self.residual_limit as f64) - 1.0,
                         self.residual_limit as f64,
                     ) as i64;
-                    writer.write(
+                    residual_writer.write(
                         (quantized + self.residual_offset as i64) as u32,
                         self.residual_bits as usize,
                     );
@@ -998,35 +1006,47 @@ impl E8HighCodec {
                             .clamp(-self.residual_limit, self.residual_limit);
                     }
                     if units.iter().sum::<i64>() % 2 != 0 {
-                        let mut order: Vec<usize> = (0..8).collect();
-                        order.sort_by(|left, right| units[*right].abs().cmp(&units[*left].abs()));
-                        for index in order {
-                            if units[index] < self.residual_limit {
-                                units[index] += 1;
-                                break;
-                            }
-                            if units[index] > -self.residual_limit {
-                                units[index] -= 1;
-                                break;
-                            }
-                        }
+                        repair_parity(&mut units, self.residual_limit);
                     }
                     for unit in units {
-                        writer.write(
+                        residual_writer.write(
                             (unit + self.residual_offset as i64) as u32,
                             self.residual_bits as usize,
                         );
                     }
-                    writer.write(half, 1);
+                    residual_writer.write(half, 1);
                 }
             }
         }
-        writer.pad_to(self.residual_nbytes * 8);
+        residual_writer.pad_to(self.residual_nbytes * 8);
         let mut code = Vec::with_capacity(self.code_nbytes());
-        code.extend_from_slice(&base_code);
-        code.extend_from_slice(&writer.into_bytes());
+        code.extend_from_slice(base_writer.as_slice());
+        code.extend_from_slice(residual_writer.as_slice());
         code.extend_from_slice(&scale32.to_le_bytes());
         Ok(code)
+    }
+
+    pub fn encode(&self, vector: &[f64]) -> Result<Vec<u8>> {
+        if self.base_center.len() != self.dim || self.base_scale.len() != self.blocks {
+            return Err(Error::new("fit the codec before encoding"));
+        }
+        let mut scratch = E8HighScratch::new(self);
+        self.encode_into(vector, &mut scratch)
+    }
+
+    pub fn encode_batch(&self, vectors: &[f64]) -> Result<Vec<Vec<u8>>> {
+        if vectors.is_empty() {
+            return Ok(Vec::new());
+        }
+        if self.base_center.len() != self.dim || self.base_scale.len() != self.blocks {
+            return Err(Error::new("fit the codec before encoding"));
+        }
+        let mut scratch = E8HighScratch::new(self);
+        let mut codes = Vec::with_capacity(vectors.len() / self.dim);
+        for vector in vectors.chunks_exact(self.dim) {
+            codes.push(self.encode_into(vector, &mut scratch)?);
+        }
+        Ok(codes)
     }
 
     pub fn decode(&self, code: &[u8]) -> Result<Vec<f64>> {
@@ -1183,6 +1203,10 @@ macro_rules! e8_high_wrapper {
 
             pub fn encode(&self, vector: &[f64]) -> Result<Vec<u8>> {
                 self.inner.encode(vector)
+            }
+
+            pub fn encode_batch(&self, vectors: &[f64]) -> Result<Vec<Vec<u8>>> {
+                self.inner.encode_batch(vectors)
             }
 
             pub fn decode(&self, code: &[u8]) -> Result<Vec<f64>> {
