@@ -88,7 +88,11 @@ before vector ranking, including on sharded and vector-sharded handles.
 `ivf`, `e8ivf`, and optional `graph`. `auto` stays exact below 50,000 records,
 then selects `e8ivf` for 8-aligned dimensions, `ivf` for 4-aligned dimensions,
 and `flat` otherwise. Compact stores use `packed-residual-e8` by default and
-accept `packed-d4`, `packed-e8`, and `scalar-int8` through `compact_codec`.
+accept `packed-d4`, `packed-e8`, `scalar-int8`, `packed-residual-e8-hp`, and
+`packed-residual-e8-e8` through `compact_codec`. `select_lane()` picks a
+measured lane; `include_high_recall=True`, `near_exact=True`,
+`min_recall >= 0.999`, or `kernel="e8-hp"`/`"e8-e8"` opens the opt-in
+high-recall rows. See [HIGH_RECALL.md](/mycelium/high-recall).
 
 `search()` accepts `where`, `source="vectors"|"codes"`, and index options such
 as `nprobe`, `candidates`, and `probes`. `search_with_budget()` returns matches
@@ -109,8 +113,8 @@ plus a `SearchExplain`; `plan_filter()` reports the chosen candidate plan.
 ## Node
 
 `mycelium-db` exports the writable snapshot and search library, a CLI, and
-Vant connectors. The snapshot library reads and writes all four codecs, accepts
-`where` filters, and exposes `searchBatch()`. Async connectors expose
+Vant connectors. The snapshot library reads and writes all six registered
+codecs, accepts `where` filters, and exposes `searchBatch()`. Async connectors expose
 `searchAsync`, `searchBatchAsync`, `getAsync`, `getManyAsync`, `scanAsync`,
 `countAsync`, and maintenance methods. See
 [the Vant guide](https://github.com/dhaupin/mycelium/blob/main/integrations/vant/README.md).

@@ -268,10 +268,10 @@ and Node read each other's `MYCS3` files.
 
 ### Codec lanes (T26)
 
-`MYCS3` manifests carry a `codec` id. Node dispatches `packed-e8`,
-`packed-residual-e8`, and `packed-d4`; unknown codecs fail closed. Node writes
-the E8 lanes (`packed-residual-e8` and `packed-e8`) and keeps
-`packed-residual-e8` as the default for new snapshots.
+`MYCS3` manifests carry a `codec` id. Node reads and writes all six registered
+codecs: `packed-residual-e8`, `packed-e8`, `packed-d4`, `scalar-int8`,
+`packed-residual-e8-hp`, and `packed-residual-e8-e8`. Unknown codecs fail
+closed, and `packed-residual-e8` stays the default for new snapshots.
 
 ```bash
 python -m experiments.lane_registry

@@ -236,7 +236,7 @@ export default {
       meta: {
         title: 'Lane leaderboard | mycelium',
         description:
-          'The fixed synthetic lane frontier and the real 20 Newsgroups LSA holdout, with the promotion dry run and status ladder.',
+          'The fixed synthetic lane frontier, the real 20 Newsgroups LSA holdout, opt-in high-recall lanes, and the promotion dry run.',
       },
     },
     {
@@ -276,7 +276,7 @@ export default {
       meta: {
         title: 'Browser lab | mycelium',
         description:
-          'Run a local-only E8/D4 lane sweep in a Web Worker: 56 reviewed lanes, exact recall, bytes, MSE, and no upload path.',
+          'Run a local-only E8/D4 lane sweep in a Web Worker: 56 reviewed lanes, opt-in high-recall lanes, exact recall, bytes, and no upload path.',
       },
     },
     {

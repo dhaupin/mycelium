@@ -120,7 +120,7 @@ The manifest is a JSON object. The current writer emits these fields:
 | `dim` | integer | yes | vector dimension |
 | `count` | integer | yes | record count |
 | `metric` | string | yes | `"l2"` today |
-| `codec` | string | yes | `"packed-d4"`, `"packed-e8"`, `"packed-residual-e8"`, or the pilot `"scalar-int8"` |
+| `codec` | string | yes | `"packed-d4"`, `"packed-e8"`, `"packed-residual-e8"`, or a pilot: `"scalar-int8"`, `"packed-residual-e8-hp"`, or `"packed-residual-e8-e8"` |
 | `codec_descriptor` | object | no | new `MYCS4` only: `{id, version, params, digest}`; absent in `MYCS3` and legacy `MYCS4` |
 | `lane_visibility` | string | no | `"public"` (default) or `"private"` |
 | `keys` | array of strings | yes | one key per record, in record order |
@@ -822,8 +822,8 @@ still open or explicitly out of scope:
    payload.
 4. Legacy `MYCW1` logs have no per-frame CRC; the writer rewrites them as
    `MYCW2` on the next append.
-5. Node reads all six registered codecs and writes the E8 family, including
-   both high-recall pilots; it does not write `packed-d4` or `scalar-int8`.
+5. Node reads and writes all six registered codecs. Earlier releases wrote
+   only the E8 family and kept `packed-d4` and `scalar-int8` read-only.
 6. The Node portable shard reader does not verify key-to-shard routing; Python
    does.
 7. Canonical JSON is not one function across Python and JavaScript. Integral

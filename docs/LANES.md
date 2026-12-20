@@ -50,12 +50,11 @@ they never guess a decoder. New lanes get a new codec id and a new DB/collection
 rather than silently changing an existing one. The registry and its promotion
 bar are in [CODECS.md](/mycelium/codecs); `scalar-int8` is the first pilot.
 
-The Node reader implements all six registered codecs: `packed-residual-e8`,
+Node reads and writes all six registered codecs: `packed-residual-e8`,
 `packed-e8`, `packed-d4`, the `scalar-int8` pilot, and the two opt-in
-high-recall codecs `packed-residual-e8-hp` and `packed-residual-e8-e8`. It
-writes the E8 family, including both high-recall codecs; D4 and `scalar-int8`
-are read-only there. A new lane can either be ported to Node or read through
-the Python sidecar. That is a deployment choice, not a format lock-in.
+high-recall codecs `packed-residual-e8-hp` and `packed-residual-e8-e8`. A new
+lane can either be ported to Node or read through the Python sidecar. That is
+a deployment choice, not a format lock-in.
 
 ## Public and private lanes
 
@@ -322,9 +321,8 @@ plus parameters, `lane_visibility`, and the optional lane receipt (`lane`,
 `reconstruction`). `MYCS4` is the opt-in section-directory container for ranged
 reads; see [FORMAT.md](/mycelium/format). A portable shard manifest carries the
 same `lane` and `space`, and Python and Node reject a shard whose lane hash or
-space disagrees with the top manifest or its neighbours. Node dispatches all
-four registered codecs and fails closed on an unknown id. Node writes both E8
-codecs; D4 and `scalar-int8` are read-only there.
+space disagrees with the top manifest or its neighbours. Node dispatches and
+writes all six registered codecs and fails closed on an unknown id.
 Python writes `MYCD3` puts/tombstones; Node reads and compacts them. `LaneSpec`
 identity now includes `SearchSpec` and visibility; the store still selects its
 index separately, so `SearchSpec` is not a runtime query plan yet.

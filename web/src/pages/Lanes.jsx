@@ -63,8 +63,8 @@ export default function Lanes() {
             brute force on the source vectors.
           </p>
           <p className="sub">
-            source 20newsgroups-lsa · dim 64 · train 2000 · queries 300 · pareto 22/56 · corpus
-            3ce3c1fe703ff6a8
+            recorded with an earlier code build (historical receipt) · source 20newsgroups-lsa ·
+            dim 64 · train 2000 · queries 300 · pareto 22/56 · corpus 3ce3c1fe703ff6a8
           </p>
           <LaneTable table={laneTables.real} highlight="e8.v1.d64.b8.q6.r5" />
           <p className="sub">
@@ -133,6 +133,21 @@ export default function Lanes() {
           <p className="sub">
             Decision packet: <a href={`${site.repo}/blob/main/labs/data/lane_vote_packet.json`}><code>lane_vote_packet.json</code></a>.
             Rules: <a href={`${site.repo}/blob/main/docs/VOTES.md`}>docs/VOTES.md</a>.
+          </p>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="wrap">
+          <h2 className="section-title">Opt-in high-recall lanes</h2>
+          <p className="sub">
+            Two high-recall codecs are available when the default 6+5 lane is not enough:{' '}
+            <code>packed-residual-e8-hp</code> and <code>packed-residual-e8-e8</code>, at 6+10,
+            6+14, and 6+16. They are pilots, not defaults, and existing collections do not
+            change. <code>mycelium lane-recommend --high-recall</code> or{' '}
+            <code>--near-exact</code> selects from measured rows; the browser lab has an opt-in
+            checkbox for the same lanes. See{' '}
+            <a href={`${site.docs.url}/high-recall`}>docs/HIGH_RECALL.md</a>.
           </p>
         </div>
       </section>

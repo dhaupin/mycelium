@@ -64,7 +64,7 @@ with MyceliumDB.open("notes.npz", dim=64, compact=True) as db:
           <h2 className="section-title">3. Read it anywhere</h2>
           <pre className="code">{`mycelium-db search notes.mycs --vector "[0.1, 0.2, ...]" --k 5 --json`}</pre>
           <p className="sub">
-            Node reads the same file directly. There is no Python sidecar and no conversion
+            Node reads and writes the same file directly. There is no Python sidecar and no conversion
             step.
           </p>
         </div>

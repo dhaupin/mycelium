@@ -33,7 +33,8 @@ From a checkout, use `pip install -e .` instead. Both entry points call
 mycelium [--json] COMMAND ...
 
 init     PATH --dim N [--index INDEX] [--nlist N] [--nprobe N] [--codec CODEC]
-         [--lane-visibility public|private] [--compact | --no-compact]
+         [--residual-bits N] [--lane-visibility public|private]
+         [--compact | --no-compact]
 put      PATH --key KEY --vector JSON [--payload JSON]
 put-many PATH --file BATCH
 batch    PATH (--file OPS | --ops JSON)
@@ -70,6 +71,7 @@ verify   PATH
 lane-add ROOT --spec JSON [--metadata JSON] [--overwrite]
 lane-recommend --dim N [--report PATH] [--max-bytes N] [--min-recall F]
                [--max-mse F] [--kernel d4|e8|e8-hp|e8-e8]
+               [--high-recall] [--near-exact]
                [--prefer bytes|recall|mse|balanced|latency] [--index INDEX]
 vector-shard-train --input FILE --shards N [--dim N] [--metric l2|cosine]
                    [--seed N] [--iterations N] [--output FILE]
@@ -119,7 +121,7 @@ branch-gc PATH [--keep N] [--root DIR]
 
 | Command | Meaning |
 | --- | --- |
-| `init` | Create a new local database. Refuses to overwrite an existing path. Compact storage is on by default only when `--dim` is a multiple of 8. `--codec` is `packed-residual-e8` (default for a compact multiple of 8), `packed-e8`, `packed-d4` (dimension multiple of 4; default for a compact multiple of 4 that is not a multiple of 8), or the `scalar-int8` registry pilot (any dimension; not a default lane). `--lane-visibility private` keeps the lane (index + codec) local until an export explicitly releases it. |
+| `init` | Create a new local database. Refuses to overwrite an existing path. Compact storage is on by default only when `--dim` is a multiple of 8. `--codec` is `packed-residual-e8` (default for a compact multiple of 8), `packed-e8`, `packed-d4` (dimension multiple of 4; default for a compact multiple of 4 that is not a multiple of 8), `scalar-int8` (any dimension), or the opt-in high-recall `packed-residual-e8-hp` or `packed-residual-e8-e8` (dimension multiple of 8; 10 residual bits unless `--residual-bits` sets 2-16). No pilot is a default lane. `--lane-visibility private` keeps the lane (index + codec) local until an export explicitly releases it. |
 | `put` | Write or replace one key. `--vector` is a JSON array of numbers; `--payload` is any JSON value. |
 | `put-many` | Write a JSON or JSONL batch. Each record is `{"key", "vector", "payload"}`; `id` is accepted as a key alias. |
 | `batch` | Apply ordered `put` and `delete` operations as one atomic WAL frame. See [BATCHES.md](/mycelium/batches). |
@@ -142,7 +144,7 @@ branch-gc PATH [--keep N] [--root DIR]
 | `stats` | Show path, dimension, count, index, compact codec, lane, lane visibility, fit state, WAL state, payload-index state, and snapshot size. |
 | `export` | Write a checksummed `MYCS3` or `MYCS4` portable snapshot from a local database. A private lane requires `--release-lane`; the flag publishes the codec recipe and `lane_visibility` in the exported manifest without changing the local database. `--sort-keys` writes records in key order and `--no-timestamps` omits `created` for a reproducible export. |
 | `lane-add` | Add a `LaneSpec` JSON object to a local catalog under `private/` or `public/` according to its visibility. `--metadata` stores an arbitrary JSON object. |
-| `lane-recommend` | Pick a measured Pareto lane for a dimension, bytes/recall/MSE constraints, and preference. The index is a heuristic unless `--index` overrides it. |
+| `lane-recommend` | Pick a measured Pareto lane for a dimension, bytes/recall/MSE constraints, and preference. `--high-recall` chooses only the opt-in `e8-hp`/`e8-e8` rows and `--near-exact` requires recall@10 of at least 0.999. The index is a heuristic unless `--index` overrides it. See [HIGH_RECALL.md](/mycelium/high-recall). |
 | `vector-shard-train` | Fit deterministic k-means centroids from JSONL/JSON vectors and write a vector shard spec. |
 | `vector-shard-route` | Route one vector to its nearest shard and an `nprobe` list. |
 | `changes` | Read the opt-in local change feed with an exclusive sequence cursor. |
@@ -339,8 +341,9 @@ is the on-disk snapshot size, not the WAL size.
 
 `mycelium-db` (or `npx mycelium-db`) is the Node CLI. `search`, `scan`,
 `count`, and `inspect-shards` read portable shard directories. Writes use one
-snapshot file and a full save: `packed-residual-e8` and `packed-e8` are
-writable; `packed-d4` is read-only.
+snapshot file and a full save. Node reads and writes all six registered codecs:
+`packed-residual-e8`, `packed-e8`, `packed-d4`, `scalar-int8`,
+`packed-residual-e8-hp`, and `packed-residual-e8-e8`.
 
 All commands accept `--json`. JSON results go to stdout; JSON errors go to
 stderr as `{"ok": false, "code": <exit code>, "error": "..."}`. The Python CLI

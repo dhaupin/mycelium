@@ -51,9 +51,9 @@ codes.
   `delete_if` for compare-and-set semantics.
 - No rollback of an already-written batch after a crash. Replay is the recovery
   path.
-- Node applies the same operation list to a single writable `MYCS3` snapshot
-  (`packed-residual-e8` or `packed-e8`) with one full save. It does not write a
-  Python WAL.
+- Node applies the same operation list to a single `MYCS3` snapshot in any of
+  the six registered codecs with one full save. It does not write a Python
+  WAL.
 
 ## CLI
 

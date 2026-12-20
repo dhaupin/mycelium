@@ -353,32 +353,50 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 
 ## Current notes (2026-12-20)
 
-- T274-SQL-X48YA: join probes for a wide filtered side. `_join_index_probe()`
-  returns a `JoinProbe` holding either chunked payload filters or storage keys.
-  A single-column primary-key join column is probed by storage key
-  (`_primary_key_probe()`), because the key is not in the payload; other join
-  columns use payload-index `$in` filters in chunks of at most 4,096 distinct
-  key tuples, and composite keys use a per-tuple `$or`. `_pushdown_chunks()`
-  scans once per chunk or `_probe_entries()` reads the keys directly. The fast
-  `COUNT(*)` path counts distinct left keys and multiplies by right matches
-  instead of enumerating left rows. 50k rows over 2,000 keys against 200k
-  tenant rows, d8: wide join 1,758.42 -> 226.46 ms, wide count 703.01 ->
-  127.73 ms, narrow join 1,547.57 -> 1.85 ms, narrow count 570.81 -> 0.74 ms,
-  all equivalent; composite controls unchanged. A chunked probe over a target
-  of at most 10,000 rows keeps the single indexed scan. `Engine(calibration=...)`,
-  `Engine.calibration_for()`, and `Engine.fork()` carry a `SearchCalibration`;
-  `--calibration` is on the SQL wire server and `sql.embedded`, and
-  `serve-http`/replica engines receive their receipt. A receipt whose index or
-  dimension disagrees with a database is ignored for that database. The vector
-  join keeps a composite primary-key target for `INNER` and `LEFT` (a partial
-  key still falls back), and `_vector_join_rows()` drops driving matches
-  outside `Table.prefix`, so a store shared by several declared tables cannot
-  leak another table's rows into the result. Tests:
-  `tests/test_sql_join_wide.py` (11), `tests/test_sql_vector_join.py` (74);
-  experiment `experiments/sql_join_wide.py`; receipt
-  `labs/data/sql_join_wide_t274.json`; report
-  `labs/reports/T274_SQL_WIDE_JOIN_PROBE.md`. Full suite 1780 passed, 38
-  skipped; corpora 88/88, 88/88, 56/56; conformance 15/15 each.
+- Head `4417403` includes the SQL key reads, residual key-range pushdown
+  (T291-SQL-WNYDQ), exact pushed-filter parity (T293-SQL-PPM6T), the scan
+  `LIMIT` fix (T294-SQL-TSXRN), core batch decode (T292-CORE-ZSCA2), the
+  high-recall lane work, task-key nonces, and coreforge 1.9.0.
+- Task keys from T255 onward use `T###-LANE-<nonce>`. `scripts/task_ids.py
+  next --lane LANE` allocates; `check` runs in CI and rejects duplicate keys,
+  missing lanes, and missing nonces. `--offline` is the local-only escape
+  hatch. Protocol: `docs/TASK_IDS.md`.
+- High-recall lanes (T273-T289): opt-in `e8-hp` and `e8-e8` at 6+10, 6+14,
+  and 6+16; `select_lane()` and `lane-recommend --high-recall/--near-exact`;
+  browser opt-in (`local-synthetic-62`), WASM conformance, one kernel table in
+  Python and edge JS, native encode/decode speedups, and near-tie regression
+  tests. Defaults stay `packed-residual-e8` 6+5. Docs:
+  `docs/HIGH_RECALL.md`, `docs/LANES.md`, `docs/CODECS.md`.
+- SQL key reads (T280-T290): a composite primary key or its leading prefix is
+  read by storage key or prefix range; a case-sensitive `LIKE 'literal%'` and
+  SQLite `GLOB 'literal*'` use the same range; a comparison on a one-column
+  text key is a range; a key-ordered `LIMIT` reads one page; and `count(*)`
+  over a key range or an exact payload plan skips row building. T291-SQL pushes
+  the residual predicate into the key-range read, T293 makes pushed filters
+  match SQL null semantics, and T294 gates the scan limit on one row per row.
+  Guards and numbers are in `docs/SQL.md`. Open items: `NOT IN` over a key and
+  large key `IN` lists, the MySQL text-key prefix path behind collation
+  folding, an exact payload range count, a `DISTINCT ... LIMIT` scan stop, and
+  a reverse key walk for descending `ORDER BY ... LIMIT`.
+- T274-SQL-X48YA: join probes for a wide filtered side use storage keys or
+  chunked payload-index filters, and calibrated recall is carried on `Engine`,
+  the SQL wire servers, `serve-http`, and replicas. Report:
+  `labs/reports/T274_SQL_WIDE_JOIN_PROBE.md`, `labs/reports/T275_SQL_CALIBRATION.md`.
+- T291-DOCS-D8DR8 is the ninth docs accuracy pass: Node reads and writes all
+  six registered codecs (`README.md`, `docs/API.md`, `docs/CLI.md`,
+  `docs/LANES.md`, `docs/FORMAT.md`, `integrations/vant/README.md`); CLI docs
+  cover the high-recall `init --codec` options, `--residual-bits`, and
+  `lane-recommend --high-recall/--near-exact`; `docs/index.md` links
+  high-recall, site security, task IDs, and subagents. The site copy pass
+  makes Node read/write wording consistent on Home, Hobbyist, Developer, and
+  Install (all six codecs), covers opt-in high-recall lanes on Home, Lanes,
+  Lab, and route meta, fixes the Lab evaluation count, and labels the Lanes
+  real-corpus holdout as a historical receipt. Site checks: `npm run build`
+  (27 routes, 0 poststruct warnings), `npm run doctor` (40 gates, 1 skipped,
+  0 fail), `npm run lint:packs` (1 pack), `npm run content`.
+- Local 24-hour soak state lives in untracked `.soak-24h/` and was resumed on
+  2026-12-20 from 32,602.7 s cumulative with 0 errors (target 86,400 s,
+  `--retain-cycles 100`). Do not commit or delete `.soak-24h/`.
 
 ## Current notes (2026-12-18)
 

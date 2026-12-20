@@ -103,6 +103,6 @@ node integrations/vant/bin/mycelium-db.js update demo.mycs --key doc-2 \
   --vector '[0.4,0.3,0.2,0.1]' --create --json
 ```
 
-Node follows the same merge, create, and miss rules and writes a full `MYCS3`
-snapshot for single-file `packed-residual-e8` or `packed-e8` files; D4 is
-read-only there.
+Node follows the same merge, create, and miss rules and rewrites the full
+`MYCS3` snapshot for a single-file store that uses any of the six registered
+codecs.
