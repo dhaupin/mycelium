@@ -39,9 +39,15 @@ def test_codec_primitives_have_one_source_definition():
         "function nearestE8(",
         "function fitD4(",
         "function fitE8(",
+        "function fitE8HP(",
+        "function fitE8E8(",
         "function encodeD4(",
         "function decodeD4(",
         "function encodeE8(",
         "function decodeE8(",
+        "function encodeE8HP(",
+        "function decodeE8HP(",
+        "function encodeE8E8(",
+        "function decodeE8E8(",
     ):
         assert text.count(name) == 1, f"{name} is defined more than once"

@@ -16,8 +16,8 @@ import {
   exactTopK,
   evaluateLane,
   laneId,
-  laneSpecs,
   pareto,
+  sweepSpecs,
   transformVectors,
 } from '../web/public/js/lane-codec.mjs';
 
@@ -115,9 +115,13 @@ export function verifyReceipt(receipt, options = {}) {
   if (!finite(outlierScale) || outlierScale <= 0) {
     errors.push('corpus.outlier_scale must be a positive finite number');
   }
+  if (corpus.high_recall !== undefined && typeof corpus.high_recall !== 'boolean') {
+    errors.push('corpus.high_recall must be a boolean');
+  }
   if (errors.length) return { schema: SCHEMA, verified: false, errors, warnings };
 
-  const specs = laneSpecs(dim, transform, transformSeed);
+  const highRecall = corpus.high_recall === true;
+  const specs = sweepSpecs(dim, transform, transformSeed, { highRecall });
   const byLane = new Map(specs.map((spec) => [laneId(spec), spec]));
   const submitted = new Map();
   for (const row of receipt.rows) {

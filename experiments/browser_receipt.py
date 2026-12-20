@@ -102,6 +102,13 @@ def validate(data: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
         errors.append("runs must be 1..1000")
     if receipt["network"]:
         errors.append("browser receipts must be local-only (network=false)")
+    corpus = receipt["corpus"]
+    if (
+        isinstance(corpus, dict)
+        and "high_recall" in corpus
+        and not isinstance(corpus["high_recall"], bool)
+    ):
+        errors.append("corpus.high_recall must be a boolean")
     rows = receipt["rows"]
     if not rows:
         errors.append("receipt has no rows")

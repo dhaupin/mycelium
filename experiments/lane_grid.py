@@ -19,6 +19,7 @@ from pathlib import Path
 from experiments.browser_receipt import validate
 from experiments.task_manifest import (
     CORPUS,
+    HIGH_RECALL_TASK_ID,
     MAX_RUNS,
     TASK_ID,
     build_task_manifest,
@@ -73,12 +74,24 @@ class GridStore:
 
     def _binding_errors(self, payload: dict, receipt: dict) -> list[str]:
         errors: list[str] = []
+        corpus = receipt.get("corpus")
+        corpus_high_recall = isinstance(corpus, dict) and corpus.get("high_recall") is True
+        task_id = payload.get("task_id")
         if payload.get("schema") == "mycelium-browser-job@1":
             if payload.get("network") is not False:
                 errors.append("network must be explicitly false")
-            if payload.get("task_id") != TASK_ID:
-                errors.append(f"task_id must be {TASK_ID}")
-        corpus = receipt.get("corpus")
+            if task_id not in (TASK_ID, HIGH_RECALL_TASK_ID):
+                errors.append(
+                    f"task_id must be {TASK_ID} or {HIGH_RECALL_TASK_ID}"
+                )
+            elif task_id == HIGH_RECALL_TASK_ID and not corpus_high_recall:
+                errors.append(
+                    f"task_id {HIGH_RECALL_TASK_ID} requires corpus.high_recall true"
+                )
+            elif task_id == TASK_ID and corpus_high_recall:
+                errors.append(
+                    f"task_id {TASK_ID} does not take corpus.high_recall true"
+                )
         if not isinstance(corpus, dict):
             return errors + [f"corpus must be an object for {TASK_ID}"]
         for key in ("dim", "train", "queries", "seed"):

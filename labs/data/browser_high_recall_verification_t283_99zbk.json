@@ -1,0 +1,13 @@
+{
+  "schema": "mycelium-browser-verification@1",
+  "verified": true,
+  "task_id": "local-synthetic-62",
+  "receipt_schema": "mycelium-browser-job@1",
+  "runs": 1,
+  "lanes_checked": 62,
+  "lanes_expected": 62,
+  "coverage": 1,
+  "pareto_expected": 24,
+  "errors": [],
+  "warnings": []
+}

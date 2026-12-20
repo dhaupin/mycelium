@@ -1,19 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   buildCorpus,
   decodeD4,
   decodeE8,
+  decodeE8E8,
+  decodeE8HP,
   encodeD4,
   encodeE8,
+  encodeE8E8,
+  encodeE8HP,
   evaluateLane,
   exactTopK,
   fitD4,
   fitE8,
+  fitE8HP,
+  fitE8E8,
+  e8HPCodecFromManifest,
+  e8E8CodecFromManifest,
+  highRecallLaneSpecs,
   laneId,
   laneSpecs,
   pareto,
+  sweepSpecs,
 } from '../web/public/js/lane-codec.mjs';
 
 const train = Array.from({ length: 8 }, (_, i) =>
@@ -64,15 +75,106 @@ test('Hadamard lane ids and outlier recall are exposed to the worker', () => {
   assert.ok(row.recall_at_10 >= 0.9);
 });
 
-test('browser lane evaluation fails closed on high-recall kernels', () => {
+test('high-recall lane specs are opt-in and leave the default 56 lanes unchanged', () => {
+  assert.equal(laneSpecs(64).length, 56);
+  const specs = highRecallLaneSpecs(64);
+  assert.equal(specs.length, 6);
+  const expected = {
+    'e8-hp.v1.d64.b8.q6.r10': 133,
+    'e8-e8.v1.d64.b8.q6.r10': 134,
+    'e8-hp.v1.d64.b8.q6.r14': 165,
+    'e8-e8.v1.d64.b8.q6.r14': 166,
+    'e8-hp.v1.d64.b8.q6.r16': 181,
+    'e8-e8.v1.d64.b8.q6.r16': 182,
+  };
+  assert.deepEqual(specs.map((spec) => laneId(spec)).sort(), Object.keys(expected).sort());
+  for (const spec of specs) {
+    assert.equal(spec.baseBits, 6);
+    assert.ok([10, 14, 16].includes(spec.residualBits));
+    if (spec.kernel === 'e8-hp') {
+      assert.equal(fitE8HP(train, 16, 6, spec.residualBits).nbytes, 13 + Math.ceil(16 * spec.residualBits / 8) + 4);
+    }
+  }
+  assert.equal(sweepSpecs(64).length, 56);
+  assert.equal(sweepSpecs(64, 'hadamard', 123).length, 56);
+  assert.equal(sweepSpecs(64, 'identity', 0, { highRecall: true }).length, 62);
+  assert.equal(sweepSpecs(64, 'hadamard', 123, { highRecall: true }).length, 62);
+  const transformed = highRecallLaneSpecs(64, 'hadamard', 123);
+  assert.equal(laneId(transformed[0]), 'e8-hp.v1.d64.b8.q6.r10.t1-hadamard-s123');
+});
+
+test('browser lane evaluation measures both high-recall kernels', () => {
   const queries = train.slice(0, 1);
   const truth = exactTopK(train, queries, 10);
-  for (const kernel of ['e8-hp', 'e8-e8']) {
+  for (const [kernel, bytes] of [['e8-hp', 37], ['e8-e8', 38]]) {
     const spec = { kernel, dim: 16, baseBits: 6, residualBits: 10 };
-    assert.throws(
-      () => evaluateLane(spec, train, queries, truth),
-      /does not support kernel/,
-    );
+    const row = evaluateLane(spec, train, queries, truth);
+    assert.equal(row.lane_id, `${kernel}.v1.d16.b8.q6.r10`);
+    assert.equal(row.kernel, kernel);
+    assert.equal(row.bytes, bytes);
+    assert.ok(Number.isFinite(row.mse));
+    assert.ok(row.mse < 1e-2);
+    assert.ok(row.recall_at_10 >= 0 && row.recall_at_10 <= 1);
+  }
+});
+
+test('high-recall fit validates dimensions and bit widths', () => {
+  assert.throws(() => fitE8HP(train, 12, 6, 10), /multiple of 8/);
+  assert.throws(() => fitE8HP(train, 0, 6, 10), /multiple of 8/);
+  assert.throws(() => fitE8HP(train, 16, 1, 10), /baseBits/);
+  assert.throws(() => fitE8HP(train, 16, 9, 10), /baseBits/);
+  assert.throws(() => fitE8HP(train, 16, 6, 1), /residualBits/);
+  assert.throws(() => fitE8E8(train, 16, 6, 17), /residualBits/);
+});
+
+for (const fixture of [
+  {
+    path: '../labs/data/codec_golden/packed_residual_e8_hp.json',
+    parse: e8HPCodecFromManifest,
+    encode: encodeE8HP,
+    decode: decodeE8HP,
+  },
+  {
+    path: '../labs/data/codec_golden/packed_residual_e8_e8.json',
+    parse: e8E8CodecFromManifest,
+    encode: encodeE8E8,
+    decode: decodeE8E8,
+  },
+]) {
+  test(`browser high-recall encode/decode matches Python golden ${fixture.path.split('/').pop()}`, () => {
+    const data = JSON.parse(readFileSync(new URL(fixture.path, import.meta.url), 'utf8'));
+    assert.ok(data.cases.length >= 6);
+    for (const golden of data.cases) {
+      const codec = fixture.parse(golden.manifest);
+      assert.equal(codec.nbytes, golden.manifest.code_nbytes);
+      golden.vectors.forEach((vector, index) => {
+        const code = fixture.encode(codec, Float64Array.from(vector));
+        assert.equal(hex(code), golden.codes_hex[index], golden.name);
+        const decoded = fixture.decode(codec, code);
+        assert.equal(decoded.length, golden.manifest.dim);
+        assert.ok(Array.from(decoded).every(Number.isFinite));
+        const raw = Buffer.from(golden.decoded_hex[index], 'hex');
+        for (let coordinate = 0; coordinate < decoded.length; coordinate += 1) {
+          const expected = raw.readFloatLE(coordinate * 4);
+          assert.ok(
+            Math.abs(decoded[coordinate] - expected) <= 1e-5 * Math.max(1, Math.abs(expected)),
+            `${golden.name} coordinate ${coordinate}: ${decoded[coordinate]} != ${expected}`,
+          );
+        }
+      });
+    }
+  });
+}
+
+// High-recall fits target the same E8 base bytes as Python.
+test('browser high-recall fits produce the expected code width at 64D', () => {
+  const corpus = buildCorpus({ dim: 64, train: 16, queries: 2, seed: 39 });
+  const queries = corpus.queries;
+  const truth = exactTopK(corpus.train, queries, 10);
+  for (const spec of highRecallLaneSpecs(64)) {
+    const row = evaluateLane(spec, corpus.train, queries, truth);
+    assert.ok(row.bytes >= 133 && row.bytes <= 182);
+    assert.ok(Number.isFinite(row.mse));
   }
 });
 

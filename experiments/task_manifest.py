@@ -9,6 +9,8 @@ from experiments.lane_sweep import generate_specs
 
 TASK_SCHEMA = "mycelium-lane-task@1"
 TASK_ID = "local-synthetic-56"
+HIGH_RECALL_TASK_ID = "local-synthetic-62"
+HIGH_RECALL_LANES = 62
 MANIFEST_VERSION = "1"
 CORPUS = {"dim": 64, "train": 192, "queries": 64, "seed": 39, "runs": 1}
 MAX_RUNS = 10

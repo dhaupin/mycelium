@@ -1631,6 +1631,7 @@ worker after the tab closes.</p>
       <input id="transformSeed" type="number" min="0" max="4294967295" value="123" style="width:112px;background:#0f131c;color:#e8edf7;border:1px solid #33415f;border-radius:6px;padding:5px 7px;font:inherit">
     </label>
     <label style="max-width:none"><input type="checkbox" id="outliers"> Outlier fixture</label>
+    <label style="max-width:none"><input type="checkbox" id="highRecall"> High-recall lanes (opt-in)</label>
     <button id="run" disabled>Run job</button>
     <button id="stop" disabled>Stop</button>
     <button id="export" disabled>Export JSON</button>
@@ -1648,7 +1649,8 @@ worker after the tab closes.</p>
 
 <div class="note"><b>What is being computed?</b> 56 reviewed E8/D4 lane parameter
 combinations on a deterministic 192-vector corpus with 64 held-out queries.
-Each run gets a new corpus seed; 100 runs is 5,600 lane evaluations. Bytes,
+The opt-in high-recall checkbox adds six e8-hp/e8-e8 lanes at 6+10, 6+14, and
+6+16. Each run gets a new corpus seed; 100 runs is 5,600 lane evaluations. Bytes,
 reconstruction MSE, and exact recall@10 are measured locally. A 100% result here
 is possible on this synthetic corpus; it is not a real-corpus claim or a
 promotion vote.</div>
@@ -1664,6 +1666,7 @@ const runsInput = document.getElementById('runs');
 const transformInput = document.getElementById('transform');
 const transformSeedInput = document.getElementById('transformSeed');
 const outliersInput = document.getElementById('outliers');
+const highRecallInput = document.getElementById('highRecall');
 const stopButton = document.getElementById('stop');
 const exportButton = document.getElementById('export');
 const status = document.getElementById('status');
@@ -1744,10 +1747,11 @@ function start() {
         const transformLabel = message.corpus.transform && message.corpus.transform !== 'identity'
           ? ` · ${message.corpus.transform} seed ${message.corpus.transform_seed}`
           : '';
-        corpusLabel.textContent = `${message.corpus.source}${transformLabel} · ${message.corpus.train} fit · ${message.corpus.queries} queries · ${message.corpus.dim}D · ${message.runs || 1} run${(message.runs || 1) === 1 ? '' : 's'}`;
+        const highRecallLabel = message.corpus.high_recall ? ' · high-recall opt-in' : '';
+        corpusLabel.textContent = `${message.corpus.source}${transformLabel}${highRecallLabel} · ${message.corpus.train} fit · ${message.corpus.queries} queries · ${message.corpus.dim}D · ${message.runs || 1} run${(message.runs || 1) === 1 ? '' : 's'}`;
         setBadge('pareto', paretoIds.size > 0);
         setBadge('small', rows.some((row) => row.bytes <= 32));
-        setBadge('full', rows.length === 56);
+        setBadge('full', rows.length === 56 || rows.length === 62);
         exportButton.disabled = false;
         runButton.disabled = false;
         runsInput.disabled = false;
@@ -1775,6 +1779,7 @@ function start() {
     transformSeed: Math.max(0, Math.min(4294967295, Math.floor(Number(transformSeedInput.value) || 0))),
     outlierDims: outliersInput.checked ? 8 : 0,
     outlierScale: 8,
+    highRecall: highRecallInput.checked,
   });
 }
 consent.addEventListener('change', () => {

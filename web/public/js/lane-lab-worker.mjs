@@ -3,8 +3,8 @@ import {
   buildCorpus,
   exactTopK,
   evaluateLane,
-  laneSpecs,
   pareto,
+  sweepSpecs,
   transformVectors,
 } from './lane-codec.mjs';
 
@@ -49,10 +49,12 @@ self.onmessage = (event) => {
     transformSeed = 0,
     outlierDims = 0,
     outlierScale = 1,
+    highRecall = false,
     codecVersion = 'unknown',
   } = event.data;
+  const highRecallOptIn = highRecall === true;
   const totalRuns = Math.max(1, Math.min(1000, Math.floor(Number(runs) || 1)));
-  const specs = laneSpecs(dim, transform, transformSeed);
+  const specs = sweepSpecs(dim, transform, transformSeed, { highRecall: highRecallOptIn });
   const aggregate = new Map();
   const calibration = measureCalibration();
   const started = performance.now();
@@ -128,10 +130,26 @@ self.onmessage = (event) => {
     .filter((row) => row.pareto_runs > 0)
     .map((row) => row.lane_id);
   const bestBytes = rows.reduce((best, row) => (row.bytes < best.bytes ? row : best), rows[0]);
+  const corpus = {
+    source: outlierDims
+      ? `synthetic-outlier-local-seed-${seed}`
+      : `synthetic-local-seed-${seed}`,
+    dim,
+    train,
+    queries,
+    runs: totalRuns,
+    lanes: specs.length,
+    seed,
+    transform,
+    transform_seed: transformSeed,
+    outlier_dims: outlierDims,
+    outlier_scale: outlierScale,
+  };
+  if (highRecallOptIn) corpus.high_recall = true;
   self.postMessage({
     type: 'done',
     schema: 'mycelium-browser-job@1',
-    task_id: 'local-synthetic-56',
+    task_id: highRecallOptIn ? 'local-synthetic-62' : 'local-synthetic-56',
     codec_version: String(codecVersion),
     network: false,
     verification: false,
@@ -140,21 +158,7 @@ self.onmessage = (event) => {
     rows,
     pareto_ids: paretoIds,
     elapsed_ms: performance.now() - started,
-    corpus: {
-      source: outlierDims
-        ? `synthetic-outlier-local-seed-${seed}`
-        : `synthetic-local-seed-${seed}`,
-      dim,
-      train,
-      queries,
-      runs: totalRuns,
-      lanes: specs.length,
-      seed,
-      transform,
-      transform_seed: transformSeed,
-      outlier_dims: outlierDims,
-      outlier_scale: outlierScale,
-    },
+    corpus,
     best_bytes: bestBytes,
   });
 };

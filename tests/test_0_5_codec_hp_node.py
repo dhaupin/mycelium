@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -11,6 +12,10 @@ import pytest
 
 from mycelium import MyceliumDB
 from mycelium.portable_reader import load_portable
+from mycelium.store.codec_hp import (
+    PackedResidualE8HPCodec,
+    PackedResidualE8LatticeCodec,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 CODECS = (
@@ -148,3 +153,68 @@ def test_high_precision_codecs_round_trip_between_python_and_node(tmp_path):
         assert created.manifest["residual_mode"] == _mode
         assert created.codec.residual_bits == _residual_bits
         assert created.nearest(created.vectors[0], 1)[0].key == "n0"
+
+
+FIT_PARITY_SCRIPT = r"""
+import {
+  fitE8HP, fitE8E8, encodeE8HP, decodeE8HP, encodeE8E8, decodeE8E8
+} from './web/public/js/lane-codec.mjs';
+const payload = JSON.parse(process.argv[1]);
+const { vectors, kernel, baseBits, residualBits } = payload;
+const fit = kernel === 'e8-hp' ? fitE8HP : fitE8E8;
+const encode = kernel === 'e8-hp' ? encodeE8HP : encodeE8E8;
+const decode = kernel === 'e8-hp' ? decodeE8HP : decodeE8E8;
+const codec = fit(vectors, vectors[0].length, baseBits, residualBits);
+const code = encode(codec, vectors[0]);
+const decoded = Array.from(decode(codec, code));
+console.log(JSON.stringify({
+  nbytes: codec.nbytes,
+  baseCenter: Array.from(codec.baseCenter),
+  baseScale: Array.from(codec.baseScale),
+  hex: Buffer.from(code).toString('hex'),
+  decoded,
+}));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+@pytest.mark.parametrize(
+    "codec_cls,kernel",
+    [
+        (PackedResidualE8HPCodec, "e8-hp"),
+        (PackedResidualE8LatticeCodec, "e8-e8"),
+    ],
+)
+def test_browser_high_precision_fit_matches_python(codec_cls, kernel):
+    rng = np.random.default_rng(412)
+    dim = 24
+    data = rng.normal(size=(14, dim)).astype(np.float32)
+    vectors = [[float(value) for value in row] for row in data]
+    for residual_bits in (10, 14, 16):
+        codec = codec_cls(dim, 6, residual_bits).fit(data.astype(float))
+        code = codec.encode(data[0].astype(float))
+        decoded = codec.decode(code)
+        payload = json.dumps(
+            {
+                "vectors": vectors,
+                "kernel": kernel,
+                "baseBits": 6,
+                "residualBits": residual_bits,
+            }
+        )
+        proc = subprocess.run(
+            ["node", "--input-type=module", "-e", FIT_PARITY_SCRIPT, payload],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert proc.returncode == 0, proc.stderr or proc.stdout
+        result = json.loads(proc.stdout)
+        assert result["nbytes"] == codec.nbytes
+        center = np.asarray(codec.base.center, dtype=float).reshape(-1)
+        scale = np.asarray(codec.base.scale, dtype=float).reshape(-1)
+        assert np.allclose(result["baseCenter"], center, rtol=0, atol=1e-12)
+        assert np.allclose(result["baseScale"], scale, rtol=0, atol=1e-12)
+        assert result["hex"] == code.hex()
+        assert np.allclose(result["decoded"], decoded, rtol=0, atol=1e-12)
