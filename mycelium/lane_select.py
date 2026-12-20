@@ -22,6 +22,11 @@ DEFAULT_REPORTS = (
     REPO_ROOT / "labs" / "data" / "lane_real_report.json",
     REPO_ROOT / "labs" / "data" / "lane_sweep_report.json",
 )
+HIGH_RECALL_REPORT = (
+    REPO_ROOT / "labs" / "data" / "high_recall_lane_evidence_t278_631v2.json"
+)
+HIGH_RECALL_KERNELS = ("e8-hp", "e8-e8")
+NEAR_EXACT_RECALL = 0.999
 PREFERENCES = ("bytes", "recall", "mse", "balanced", "latency")
 INDEXES = ("flat", "d4pq", "e8pq", "ivf", "e8ivf")
 
@@ -79,12 +84,36 @@ class LaneSelector:
 
     @classmethod
     def from_default(cls) -> "LaneSelector":
+        report = None
         for path in DEFAULT_REPORTS:
             if path.is_file():
-                return cls.from_file(path)
-        raise FileNotFoundError(
-            "no default lane report found; pass a report path or LaneSelector(rows)"
-        )
+                report = json.loads(path.read_text(encoding="utf-8"))
+                break
+        if report is None:
+            raise FileNotFoundError(
+                "no default lane report found; pass a report path or LaneSelector(rows)"
+            )
+        selector = cls.from_report(report)
+        if HIGH_RECALL_REPORT.is_file():
+            extra = json.loads(HIGH_RECALL_REPORT.read_text(encoding="utf-8"))
+            if isinstance(extra, dict):
+                rows = extra.get("rows")
+                if not isinstance(rows, list):
+                    rows = extra.get("pareto")
+            else:
+                rows = extra
+            if not isinstance(rows, list):
+                raise ValueError(
+                    "high-recall lane report needs a rows or pareto list"
+                )
+            merged = []
+            for row in rows:
+                if isinstance(row, dict):
+                    row = dict(row)
+                    row["opt_in"] = True
+                merged.append(row)
+            selector.rows.extend(merged)
+        return selector
 
     def candidates(
         self,
@@ -94,7 +123,23 @@ class LaneSelector:
         min_recall: float | None = None,
         max_mse: float | None = None,
         kernel: str | None = None,
+        include_high_recall: bool = False,
+        near_exact: bool = False,
     ) -> list[dict]:
+        include_opt_in = (
+            include_high_recall
+            or near_exact
+            or kernel in HIGH_RECALL_KERNELS
+            or (
+                min_recall is not None
+                and min_recall >= NEAR_EXACT_RECALL
+            )
+        )
+        effective_min_recall = (
+            max(min_recall or 0.0, NEAR_EXACT_RECALL)
+            if near_exact
+            else min_recall
+        )
         rows = []
         for row in self.rows:
             spec = _row_spec(row)
@@ -102,13 +147,17 @@ class LaneSelector:
                 continue
             if kernel is not None and spec.kernel != kernel:
                 continue
+            if row.get("opt_in") is True and not include_opt_in:
+                continue
             metrics = row.get("metrics") or {}
             size = metrics.get("bytes_per_code")
             recall = metrics.get("recall_at_10", metrics.get("self_hit"))
             mse = metrics.get("mse")
             if max_bytes is not None and (size is None or size > max_bytes):
                 continue
-            if min_recall is not None and (recall is None or recall < min_recall):
+            if effective_min_recall is not None and (
+                recall is None or recall < effective_min_recall
+            ):
                 continue
             if max_mse is not None and (mse is None or mse > max_mse):
                 continue
@@ -125,6 +174,8 @@ class LaneSelector:
         kernel: str | None = None,
         prefer: str = "balanced",
         index: str | None = None,
+        include_high_recall: bool = False,
+        near_exact: bool = False,
     ) -> LaneChoice:
         if prefer not in PREFERENCES:
             raise ValueError(f"prefer must be one of {PREFERENCES}")
@@ -134,6 +185,8 @@ class LaneSelector:
             min_recall=min_recall,
             max_mse=max_mse,
             kernel=kernel,
+            include_high_recall=include_high_recall,
+            near_exact=near_exact,
         )
         if not rows:
             raise ValueError(f"no lane satisfies the constraints for dim {dim}")

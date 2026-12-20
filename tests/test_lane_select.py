@@ -2,7 +2,62 @@ import json
 
 import pytest
 
-from mycelium.lane_select import LaneSelector
+from mycelium.lane_select import LaneSelector, NEAR_EXACT_RECALL
+
+
+def _mixed_report():
+    return {
+        "pareto": [
+            {
+                "lane_id": "d4.v1.d64.b4.q4",
+                "spec": {"kernel": "d4", "dim": 64, "base_bits": 4, "block": 4},
+                "metrics": {"bytes_per_code": 32, "recall_at_10": 0.77, "mse": 0.04},
+            },
+            {
+                "lane_id": "e8.v1.d64.b8.q6.r5",
+                "spec": {
+                    "kernel": "e8",
+                    "dim": 64,
+                    "base_bits": 6,
+                    "block": 8,
+                    "residual_bits": 5,
+                },
+                "metrics": {"bytes_per_code": 93, "recall_at_10": 0.96, "mse": 5e-6},
+            },
+            {
+                "lane_id": "e8-hp.v1.d64.b8.q6.r10",
+                "spec": {
+                    "kernel": "e8-hp",
+                    "dim": 64,
+                    "base_bits": 6,
+                    "block": 8,
+                    "residual_bits": 10,
+                },
+                "metrics": {
+                    "bytes_per_code": 133,
+                    "recall_at_10": 0.9999,
+                    "mse": 8e-7,
+                },
+                "opt_in": True,
+            },
+            {
+                "lane_id": "e8-e8.v1.d64.b8.q6.r10",
+                "spec": {
+                    "kernel": "e8-e8",
+                    "dim": 64,
+                    "base_bits": 6,
+                    "block": 8,
+                    "residual_bits": 10,
+                },
+                "metrics": {
+                    "bytes_per_code": 134,
+                    "recall_at_10": 0.99995,
+                    "mse": 7e-7,
+                },
+                "opt_in": True,
+            },
+        ]
+    }
 
 
 def test_select_bytes_and_recall_constraints():
@@ -73,7 +128,7 @@ def test_high_recall_kernels_recommend_e8_indexes():
 def test_selection_fails_closed():
     selector = LaneSelector.from_default()
     with pytest.raises(ValueError, match="no lane"):
-        selector.select(64, min_recall=0.999999)
+        selector.select(64, max_bytes=1)
     with pytest.raises(ValueError, match="prefer"):
         selector.select(64, prefer="fastest")
     with pytest.raises(ValueError, match="index"):
@@ -133,6 +188,148 @@ def test_cli_lane_recommend(tmp_path):
     assert result["lane"]["index"] in ("d4pq", "e8pq")
 
 
+def test_opt_in_rows_are_hidden_by_default():
+    selector = LaneSelector.from_report(_mixed_report())
+    choice = selector.select(64, prefer="recall")
+    assert choice.lane_id == "e8.v1.d64.b8.q6.r5"
+    assert all(
+        item["row"].get("opt_in") is not True
+        for item in selector.candidates(64)
+    )
+
+
+def test_include_high_recall_allows_opt_in_rows():
+    selector = LaneSelector.from_report(_mixed_report())
+    choice = selector.select(64, prefer="recall", include_high_recall=True)
+    assert choice.spec.kernel in ("e8-hp", "e8-e8")
+    assert choice.metrics["recall_at_10"] >= NEAR_EXACT_RECALL
+    assert any(
+        item["row"].get("opt_in") is True
+        for item in selector.candidates(64, include_high_recall=True)
+    )
+
+
+def test_near_exact_unlocks_and_enforces_near_exact_recall():
+    selector = LaneSelector.from_report(_mixed_report())
+    choice = selector.select(64, near_exact=True, prefer="recall")
+    assert choice.spec.kernel in ("e8-hp", "e8-e8")
+    assert choice.metrics["recall_at_10"] >= NEAR_EXACT_RECALL
+    low = _mixed_report()
+    for row in low["pareto"]:
+        if row.get("opt_in"):
+            row["metrics"]["recall_at_10"] = 0.998
+    with pytest.raises(ValueError, match="no lane"):
+        LaneSelector.from_report(low).select(64, near_exact=True)
+
+
+def test_min_recall_near_exact_unlocks_opt_in_rows():
+    selector = LaneSelector.from_report(_mixed_report())
+    choice = selector.select(64, min_recall=0.999, prefer="recall")
+    assert choice.spec.kernel == "e8-e8"
+    assert choice.metrics["recall_at_10"] >= 0.999
+    with pytest.raises(ValueError, match="no lane"):
+        selector.select(64, min_recall=0.999999)
+
+
+def test_explicit_high_recall_kernel_or_unmarked_rows():
+    selector = LaneSelector.from_report(_mixed_report())
+    for kernel in ("e8-hp", "e8-e8"):
+        choice = selector.select(64, kernel=kernel)
+        assert choice.spec.kernel == kernel
+    unmarked = _mixed_report()
+    for row in unmarked["pareto"]:
+        row.pop("opt_in", None)
+    choice = LaneSelector.from_report(unmarked).select(64, prefer="recall")
+    assert choice.spec.kernel == "e8-e8"
+
+
+def test_from_default_merges_optional_high_recall_report(monkeypatch, tmp_path):
+    import mycelium.lane_select as lane_select_module
+
+    high = tmp_path / "high_recall.json"
+    high.write_text(
+        json.dumps(
+            {
+                "rows": [
+                    {
+                        "lane_id": "e8-hp.v1.d64.b8.q6.r10",
+                        "spec": {
+                            "kernel": "e8-hp",
+                            "dim": 64,
+                            "base_bits": 6,
+                            "block": 8,
+                            "residual_bits": 10,
+                        },
+                        "metrics": {
+                            "bytes_per_code": 133,
+                            "recall_at_10": 1.0,
+                            "mse": 1e-9,
+                        },
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(lane_select_module, "HIGH_RECALL_REPORT", high)
+    selector = lane_select_module.LaneSelector.from_default()
+    assert all(
+        item["spec"].kernel != "e8-hp" for item in selector.candidates(64)
+    )
+    choice = selector.select(64, near_exact=True)
+    assert choice.lane_id == "e8-hp.v1.d64.b8.q6.r10"
+    assert choice.index == "e8pq"
+    monkeypatch.setattr(
+        lane_select_module, "HIGH_RECALL_REPORT", tmp_path / "missing.json"
+    )
+    base = lane_select_module.LaneSelector.from_default()
+    assert base.select(64, prefer="recall").metrics["recall_at_10"] < NEAR_EXACT_RECALL
+
+
+def test_cli_lane_recommend_high_recall_and_near_exact(tmp_path):
+    from tests.test_cli import run_json
+
+    report = tmp_path / "mixed_report.json"
+    report.write_text(json.dumps(_mixed_report()), encoding="utf-8")
+    result = run_json(
+        "lane-recommend",
+        "--dim",
+        "64",
+        "--report",
+        report,
+        "--prefer",
+        "recall",
+        "--high-recall",
+        cwd=tmp_path,
+    )
+    assert result["lane"]["spec"]["kernel"] in ("e8-hp", "e8-e8")
+    result = run_json(
+        "lane-recommend",
+        "--dim",
+        "64",
+        "--report",
+        report,
+        "--prefer",
+        "recall",
+        "--near-exact",
+        cwd=tmp_path,
+    )
+    assert result["lane"]["metrics"]["recall_at_10"] >= NEAR_EXACT_RECALL
+    result = run_json(
+        "lane-recommend",
+        "--dim",
+        "64",
+        "--report",
+        report,
+        "--prefer",
+        "recall",
+        "--min-recall",
+        "0.999",
+        cwd=tmp_path,
+    )
+    assert result["lane"]["metrics"]["recall_at_10"] >= 0.999
+
+
 def test_cli_lane_recommend_report(tmp_path):
     from tests.test_cli import run_json
 
@@ -163,3 +360,35 @@ def test_cli_lane_recommend_report(tmp_path):
         "lane-recommend", "--dim", "8", "--report", report, cwd=tmp_path
     )
     assert result["lane"]["lane_id"] == "d4.v1.d8.b4.q4"
+
+
+def test_default_report_returns_measured_high_recall_rows():
+    selector = LaneSelector.from_default()
+    near = selector.select(64, near_exact=True)
+    assert near.spec.kernel in ("e8-hp", "e8-e8")
+    assert near.metrics["bytes_per_code"] == 133
+    assert near.metrics["recall_at_10"] >= NEAR_EXACT_RECALL
+    scalar = selector.select(
+        64, kernel="e8-hp", min_recall=1.0, prefer="bytes"
+    )
+    assert scalar.lane_id == "e8-hp.v1.d64.b8.q6.r14"
+    assert scalar.metrics["bytes_per_code"] == 165
+    lattice = selector.select(
+        64, kernel="e8-e8", min_recall=1.0, prefer="bytes"
+    )
+    assert lattice.lane_id == "e8-e8.v1.d64.b8.q6.r14"
+    assert lattice.metrics["bytes_per_code"] == 166
+    sift = selector.select(128, near_exact=True)
+    assert sift.spec.dim == 128
+    assert sift.spec.kernel in ("e8-hp", "e8-e8")
+    assert sift.metrics["recall_at_10"] >= NEAR_EXACT_RECALL
+
+
+def test_cli_lane_recommend_uses_default_high_recall_report(tmp_path):
+    from tests.test_cli import run_json
+
+    result = run_json(
+        "lane-recommend", "--dim", "64", "--near-exact", cwd=tmp_path
+    )
+    assert result["lane"]["spec"]["kernel"] in ("e8-hp", "e8-e8")
+    assert result["lane"]["metrics"]["recall_at_10"] >= NEAR_EXACT_RECALL

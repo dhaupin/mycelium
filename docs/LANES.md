@@ -184,7 +184,11 @@ record format, but it is not part of this slice.
 
 `mycelium/lane_select.py` chooses a measured lane for a dimension and budget.
 It reads the Pareto rows from `labs/data/lane_real_report.json` by default, or a
-report passed explicitly. It does not train, benchmark, or invent metrics at
+report passed explicitly. It also loads opt-in high-recall rows from
+`labs/data/high_recall_lane_evidence_t278_631v2.json` when that file exists.
+Those rows stay hidden unless the caller uses `include_high_recall=True` or
+`near_exact=True`, asks for `kernel="e8-hp"`/`"e8-e8"`, or sets
+`min_recall >= 0.999`. It does not train, benchmark, or invent metrics at
 selection time.
 
 ```python
@@ -198,7 +202,12 @@ print(choice.lane_id, choice.index, choice.metrics)
 ```bash
 mycelium lane-recommend --dim 64 --min-recall 0.95 --max-bytes 80 --json
 mycelium lane-recommend --dim 64 --kernel e8 --prefer latency
+mycelium lane-recommend --dim 64 --near-exact --json
+mycelium lane-recommend --dim 64 --high-recall --prefer recall --json
 ```
+
+See [HIGH_RECALL.md](/mycelium/high-recall) for the measured 6+10, 6+14, and
+6+16 width guide and when the extra byte for `e8-e8` is worth it.
 
 Filters:
 
@@ -206,9 +215,10 @@ Filters:
 - `min_recall`: minimum measured `recall_at_10` (or `self_hit` for the
   synthetic sweep);
 - `max_mse`: maximum reconstruction error;
-- `kernel`: `d4`, `e8`, `e8-hp`, or `e8-e8`. The default measured reports
-  contain `d4` and `e8` rows; a custom report can include opt-in high-recall
-  lanes.
+- `kernel`: `d4`, `e8`, `e8-hp`, or `e8-e8`. The default measured report
+  contains `d4` and `e8` rows; opt-in high-recall rows are loaded from the T278
+  evidence report and are returned when the caller opts in or asks for
+  near-exact recall.
 
 Preferences: `bytes`, `recall`, `mse`, `balanced`, and `latency`. The index
 recommendation is a heuristic: `flat` for small dimensions, `d4pq`/`e8pq` for

@@ -1409,6 +1409,8 @@ def cmd_lane_recommend(args) -> dict:
         kernel=args.kernel,
         prefer=args.prefer,
         index=args.index,
+        include_high_recall=args.high_recall,
+        near_exact=args.near_exact,
     )
     return _result("lane-recommend", dim=args.dim, lane=choice.to_dict())
 
@@ -2144,6 +2146,16 @@ def build_parser() -> argparse.ArgumentParser:
     lane_recommend.add_argument("--max-mse", type=float, help="maximum reconstruction MSE")
     lane_recommend.add_argument(
         "--kernel", choices=("d4", "e8", "e8-hp", "e8-e8"), help="codec kernel"
+    )
+    lane_recommend.add_argument(
+        "--high-recall",
+        action="store_true",
+        help="include opt-in high-recall lanes (e8-hp, e8-e8)",
+    )
+    lane_recommend.add_argument(
+        "--near-exact",
+        action="store_true",
+        help="require near-exact recall and include opt-in high-recall lanes",
     )
     lane_recommend.add_argument(
         "--prefer", choices=("bytes", "recall", "mse", "balanced", "latency"),

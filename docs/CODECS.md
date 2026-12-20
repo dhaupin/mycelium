@@ -220,6 +220,10 @@ snapshot round trips. The two codecs have opt-in `LaneSpec` kernels (`e8-hp` and
 `e8-e8.v1.d64.b8.q6.r10`. `lane_block()` emits matching receipts in `MYCS3` and
 `MYCS4` manifests and sharded portable exports. Both codecs stay pilots: they
 are opt-in only and do not replace the default `packed-residual-e8` 6+5 lane.
+Measured real-embedding and SIFT evidence, the T278 promotion gate result, and
+the 6+10/6+14/6+16 width guide are in [HIGH_RECALL.md](/mycelium/high-recall),
+`labs/data/high_recall_lane_evidence_t278_631v2.json`, and
+`labs/data/high_recall_gate_t278_631v2.json`.
 
 ## Promotion bar
 
