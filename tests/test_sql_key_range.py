@@ -151,12 +151,12 @@ def test_range_count_reads_no_rows(many, monkeypatch):
     assert calls == []
 
 
-def test_range_count_keeps_a_residual_predicate(many, monkeypatch):
+def test_range_count_keeps_an_untranslatable_residual(many, monkeypatch):
     _db, engine = many
     calls = count_range_calls(engine, monkeypatch)
     assert engine.execute(
-        "SELECT count(*) FROM docs WHERE id > 'k090' AND body <> 'n95'"
-    ).rows == ((8,),)
+        "SELECT count(*) FROM docs WHERE id > 'k090' AND body LIKE 'n9%'"
+    ).rows == ((9,),)
     assert calls[-1] is not None
 
 
@@ -455,16 +455,28 @@ def test_bounded_read_takes_the_tail_descending(many, monkeypatch):
     assert len(calls[-1]) == 3
 
 
-def test_bounded_read_keeps_a_residual_predicate(many, monkeypatch):
+def test_bounded_read_pushes_a_residual_predicate(many, monkeypatch):
     _db, engine = many
     sql = (
-        "SELECT id FROM docs WHERE id > 'k090' AND body <> 'n95' "
+        "SELECT id FROM docs WHERE id > 'k090' AND body <> 'n91' "
+        "ORDER BY id LIMIT 3"
+    )
+    page, calls = bounded_rows(engine, sql, monkeypatch)
+    assert calls[-1] is not None
+    assert len(calls[-1]) == 3
+    assert [row[0] for row in page] == ["k092", "k093", "k094"]
+    assert page == scan_rows(engine, sql, monkeypatch)
+
+
+def test_bounded_read_keeps_an_untranslatable_residual(many, monkeypatch):
+    _db, engine = many
+    sql = (
+        "SELECT id FROM docs WHERE id > 'k090' AND body LIKE 'n9%' "
         "ORDER BY id LIMIT 3"
     )
     page, calls = bounded_rows(engine, sql, monkeypatch)
     assert calls[-1] is not None
     assert len(calls[-1]) == 9
-    assert [row[0] for row in page] == ["k091", "k092", "k093"]
     assert page == scan_rows(engine, sql, monkeypatch)
 
 
