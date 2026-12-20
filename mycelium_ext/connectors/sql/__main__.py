@@ -46,7 +46,7 @@ def build_engine(
     )
 
 
-def main(argv=None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", required=True, help="path to a Mycelium database")
     parser.add_argument("--table", default="documents", help="SQL table name")
@@ -75,6 +75,11 @@ def main(argv=None) -> int:
         choices=sorted(DIALECTS),
         help="SQL grammar dialect; defaults to --wire",
     )
+    return parser
+
+
+def main(argv=None) -> int:
+    parser = build_parser()
     args = parser.parse_args(argv)
 
     dialect = args.dialect or args.wire

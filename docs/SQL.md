@@ -617,6 +617,23 @@ whose index or dimension does not match a database is ignored for that
 database, so one catalog may mix calibrated and uncalibrated stores; the HTTP
 server still validates its receipt against the primary database at startup.
 
+A calibrated plan needs the vector index, so it does not apply to a search that
+runs on the payload-index key path, and it does not apply inside a transaction:
+a transaction reads its staged rows through an exact overlay scan, which
+reports `fallback: "transaction_scan"` and recall `1.0`. A client that opens a
+transaction per statement, which most DBAPI drivers do by default, therefore
+sees exact scans until it commits or turns autocommit on.
+
+`labs/data/sql_calibration_t275_60jf7.json` is a measured receipt for a 20k x
+64D clustered synthetic corpus (32 clusters, noise 0.35, `nlist` 32, 71 plans,
+chosen `nprobe` 2 at recall 1.0 for a 0.99 target). It was produced by:
+
+```bash
+python -m experiments.search_perf --corpus synthetic --count 20000 --dim 64 \
+  --queries 100 --index e8ivf --recall-target 0.99 \
+  --out labs/data/sql_calibration_t275_60jf7.json
+```
+
 The executor (T231) caches table key order until the next write, builds scan
 rows from payloads, skips vector copies on join sides, and uses hash-bucket
 join counts and fast count, group, and join aggregate paths. Qualified columns

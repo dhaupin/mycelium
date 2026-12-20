@@ -2162,6 +2162,17 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   pinned tool would strip them again. Bump the pin to 1.8.4 after coreforge#240
   ships; the lane file is already correct either way, only `declare` is not.
 
+- T275-SQL-60JF7: `labs/data/sql_calibration_t275_60jf7.json` is a measured
+  `mycelium-search-perf@1` receipt (20k x 64D clustered, `nlist` 32, 71 plans;
+  chosen `nprobe` 2, 100 candidates, recall 1.0, p99 0.412 ms). `Engine`,
+  `Engine.fork()`, `build_engine`, pgwire (pg8000), `/v1/query`, and
+  `sql.embedded` all apply it; `build_parser()` is now separate from `main()`.
+  A receipt for another dimension or index is ignored per database. A payload
+  key path keeps the index defaults, and a transaction reads an exact overlay
+  scan (`fallback: "transaction_scan"`, recall 1.0), so a DBAPI client with
+  autocommit off never sees the calibrated plan; pg8000 opens a transaction per
+  statement by default. Tests: `tests/test_sql_calibration.py` (9); report:
+  `labs/reports/T275_SQL_CALIBRATION.md`.
 - T248: the bounded reliability slice is 23 scenarios. It adds snapshot and
   backup `fsync` `ENOSPC`, read-only media, shard manifest commit failure,
   reader-blocks-writer, and restore-after-failed-backup checks. A failed shard
