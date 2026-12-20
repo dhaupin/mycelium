@@ -552,6 +552,13 @@ is read on the next `Catalog.from_store()` even when the collection is empty.
 The sidecar is validated and fails closed when it is malformed or names a
 different table.
 
+A declared column that a row's payload never carried reads as `NULL`, the same
+way an explicit `null` does, wherever the column is named: bare, qualified by
+an alias (`x.n`), on a join, in a `DELETE`/`UPDATE` predicate, and in
+`RETURNING`. A write stores only the fields the row already had plus the
+assignments, so an `UPDATE` never materializes a `NULL` the row never held. A
+name the catalog does not declare still fails with `42703`.
+
 ## Safety
 
 - `INSERT`, `UPDATE`, `DELETE`, and DDL are available by default; `--read-only`

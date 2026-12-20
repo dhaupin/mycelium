@@ -4337,6 +4337,35 @@ class Engine:
                 updates.append((child, child_key, row, payload))
         return updates
 
+    def _eval_row(self, table: Table, row: dict, alias: str | None = None) -> dict:
+        """Fill declared columns the payload omits, for predicate evaluation.
+
+        A missing payload key reads as NULL, so a write must not fail because
+        one row never carried the column. The stored payload is rebuilt from
+        the original row, so filling here does not materialize nulls.
+        """
+        qualified = (
+            _QUALIFIED_PREFIX + alias.lower() + "." if alias is not None else None
+        )
+        missing = [
+            column.name for column in table.columns if column.name not in row
+        ]
+        filled = None
+        for name in missing:
+            if filled is None:
+                filled = dict(row)
+            filled[name] = None
+        if qualified is not None:
+            for column in table.columns:
+                name = column.name
+                qualified_name = qualified + name.lower()
+                if qualified_name in row:
+                    continue
+                if filled is None:
+                    filled = dict(row)
+                filled[qualified_name] = None
+        return row if filled is None else filled
+
     def _update(
         self, statement: UpdateStatement, params, max_rows: int | None = None
     ) -> Result:
@@ -4386,11 +4415,15 @@ class Engine:
         else:
             rows = self._collection_rows(table, alias=_bare_name(table.name))
         for row in rows:
-            context = row
+            context = self._eval_row(table, row)
             if source_rows is not None:
                 context = None
                 for source in source_rows:
-                    merged = self._merge_rows(row, source, ())
+                    merged = self._merge_rows(
+                        self._eval_row(table, row, _bare_name(table.name)),
+                        source,
+                        (),
+                    )
                     if statement.where is None or self._truth(
                         self._eval(statement.where, merged, params)
                     ):
@@ -4400,9 +4433,11 @@ class Engine:
                     continue
             elif statement.where is not None:
                 if predicate is not None:
-                    if not predicate(row):
+                    if not predicate(context):
                         continue
-                elif not self._truth(self._eval(statement.where, row, params)):
+                elif not self._truth(
+                    self._eval(statement.where, context, params)
+                ):
                     continue
             old_key = self._row_key(table, row)
             vector = (
@@ -4631,11 +4666,15 @@ class Engine:
                 table, alias=_bare_name(table.name)
             )
         for row in candidates:
-            context = row
+            context = self._eval_row(table, row)
             if source_rows is not None:
                 context = None
                 for source in source_rows:
-                    merged = self._merge_rows(row, source, ())
+                    merged = self._merge_rows(
+                        self._eval_row(table, row, _bare_name(table.name)),
+                        source,
+                        (),
+                    )
                     if statement.where is None or self._truth(
                         self._eval(statement.where, merged, params)
                     ):
@@ -4645,9 +4684,11 @@ class Engine:
                     continue
             elif statement.where is not None:
                 if predicate is not None:
-                    if not predicate(row):
+                    if not predicate(context):
                         continue
-                elif not self._truth(self._eval(statement.where, row, params)):
+                elif not self._truth(
+                    self._eval(statement.where, context, params)
+                ):
                     continue
             rows.append(row)
             keys.append(self._row_key(table, row))
@@ -7042,6 +7083,7 @@ class Engine:
                 ),
                 extra_filter=extra_filter,
                 extra_keys=extra_keys,
+                fill_columns=True,
             )
             if conjuncts:
                 rows = [
@@ -8534,7 +8576,7 @@ class Engine:
         qualified_rows = [
             self._qualify_row(
                 {
-                    **row,
+                    **self._eval_row(table, row, alias),
                     **(
                         {"rowid": row.get(table.key)}
                         if self.adapter.has_rowid()
@@ -10491,6 +10533,10 @@ class Engine:
                 for name in columns_fill:
                     if name not in row:
                         row[name] = None
+                    if qualified is not None:
+                        qualified_name = qualified + name.lower()
+                        if qualified_name not in row:
+                            row[qualified_name] = None
             return row
 
         return build
@@ -10522,9 +10568,12 @@ class Engine:
         needed: set[str] | None = None,
         extra_filter: dict | list | None = None,
         extra_keys: list | tuple | None = None,
+        fill_columns: bool = False,
     ) -> list[dict]:
         source = db or table.db or self.db
-        build = self._row_builder(table, alias, needed=needed)
+        build = self._row_builder(
+            table, alias, needed=needed, fill_columns=fill_columns
+        )
         qualified = (
             _QUALIFIED_PREFIX + alias.lower() + "." if alias is not None else None
         )
