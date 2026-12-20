@@ -93,13 +93,16 @@ Corpora: PostgreSQL 90/90, MySQL 90/90, SQLite 59/59, with a new
 
 ## What is pinned
 
-- `tests/test_sql_scan_limit.py` (36) runs on all three dialects: `DISTINCT`
+- `tests/test_sql_scan_limit.py` (39) runs on all three dialects: `DISTINCT`
   with a `LIMIT` returns enough rows, `DISTINCT ... ORDER BY ... LIMIT` is the
   sorted prefix, `GROUP BY ... LIMIT` is not shortened, a key-ordered page
   equals the full read sliced at five `LIMIT`/`OFFSET` combinations in both
   directions, a page with a pushed residual and a page with an unpushed `LIKE`
   both match, a second order key still reads everything, and the counts are
-  unchanged.
+  unchanged. A staged `INSERT` inside `BEGIN` is visible in the ordered page,
+  in both directions and through a predicate, and `ROLLBACK` removes it: the
+  page reads through `db.scan`/`db.get`, so a transaction overlay keeps
+  working now that `LIMIT` queries take the key-order path by default.
 - `sql/corpus/{postgres,mysql,sqlite}/corpus.json` gain `distinct-limit`.
 - `experiments/sql_scan_limit_bench.py` reproduces the table above and exits
   non-zero if any shape disagrees with its reference.

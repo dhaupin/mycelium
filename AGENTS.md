@@ -2401,7 +2401,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   multi-column orders still read every match. `DISTINCT ... LIMIT` without an
   order still reads the whole table; teaching the scan to stop when the
   distinct set is full is an open follow-up, as is a reverse walk for
-  `ORDER BY id DESC LIMIT n`. Report: `labs/reports/T294_SQL_SCAN_LIMIT.md`;
+  `ORDER BY id DESC LIMIT n`. The page reads through `db.scan`/`db.get`, so a
+  transaction overlay stays visible; `Engine(transaction, ...)` is not a
+  supported construction, use `BEGIN`/`ROLLBACK` on the engine. Report: `labs/reports/T294_SQL_SCAN_LIMIT.md`;
   receipt: `labs/data/sql_scan_limit_t294.json`.
 - T293-SQL-PPM6T: a pushed SQL payload filter must answer exactly what the SQL
   predicate answers, because the exact count and the key-range page read the

@@ -154,3 +154,42 @@ def test_a_plain_count_still_reads_every_row(engine, dialect):
     assert engine_.execute(
         "SELECT count(*) FROM documents WHERE tenant = 't2'"
     ).rows == ((12,),)
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_a_staged_row_is_visible_in_a_key_ordered_page(tmp_path, dialect):
+    db = MyceliumDB.open(
+        tmp_path / "staged.npz",
+        dim=2,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    keys = [f"k{index:02d}" for index in range(6)]
+    db.put_many(keys, [[1.0, 0.0]] * 6, [{"n": index} for index in range(6)])
+    engine = Engine(
+        db,
+        Catalog.from_store(db, table="documents", key="id", vector="v"),
+        dialect=dialect,
+    )
+    try:
+        engine.execute("BEGIN")
+        engine.execute(
+            "INSERT INTO documents (id, v, n) VALUES ('k99', '[1.0, 0.0]', 99)"
+        )
+        assert [row[0] for row in engine.execute(
+            "SELECT id FROM documents ORDER BY id LIMIT 3"
+        ).rows] == keys[:3]
+        assert [row[0] for row in engine.execute(
+            "SELECT id FROM documents ORDER BY id DESC LIMIT 2"
+        ).rows] == ["k99", keys[-1]]
+        assert [row[0] for row in engine.execute(
+            "SELECT id FROM documents WHERE n >= 4 ORDER BY id LIMIT 3"
+        ).rows] == [keys[-2], keys[-1], "k99"]
+        engine.execute("ROLLBACK")
+        assert [row[0] for row in engine.execute(
+            "SELECT id FROM documents ORDER BY id DESC LIMIT 2"
+        ).rows] == [keys[-1], keys[-2]]
+    finally:
+        db.close()
