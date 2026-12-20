@@ -166,18 +166,24 @@ class HttpApiServer:
         reuse_port: bool = False,
         calibration: SearchCalibration | dict | str | Path | None = None,
     ):
-        self.db = db
-        self.engine = engine or Engine(db, Catalog.from_store(db))
-        self.d1_engine = (
-            self.engine
-            if self.engine.dialect.name == "sqlite"
-            else Engine(db, self.engine.catalog, dialect="sqlite")
-        )
         if calibration is not None and not isinstance(calibration, SearchCalibration):
             calibration = SearchCalibration.from_receipt(calibration)
         if calibration is not None:
             stats = db.stats()
             calibration.validate_for(stats["index"], stats["dim"])
+        self.db = db
+        self.engine = engine or Engine(
+            db, Catalog.from_store(db), calibration=calibration
+        )
+        if calibration is not None:
+            self.engine.calibration = calibration
+        self.d1_engine = (
+            self.engine
+            if self.engine.dialect.name == "sqlite"
+            else Engine(
+                db, self.engine.catalog, dialect="sqlite", calibration=calibration
+            )
+        )
         self.calibration = calibration
         self.token = token
         self.api_keys = dict(api_keys or {})

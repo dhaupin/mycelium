@@ -347,6 +347,35 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     key from staging without checking open PRs. `python scripts/task_ids.py
     check` must pass.
 
+## Current notes (2026-12-20)
+
+- T274-SQL-X48YA: join probes for a wide filtered side. `_join_index_probe()`
+  returns a `JoinProbe` holding either chunked payload filters or storage keys.
+  A single-column primary-key join column is probed by storage key
+  (`_primary_key_probe()`), because the key is not in the payload; other join
+  columns use payload-index `$in` filters in chunks of at most 4,096 distinct
+  key tuples, and composite keys use a per-tuple `$or`. `_pushdown_chunks()`
+  scans once per chunk or `_probe_entries()` reads the keys directly. The fast
+  `COUNT(*)` path counts distinct left keys and multiplies by right matches
+  instead of enumerating left rows. 50k rows over 2,000 keys against 200k
+  tenant rows, d8: wide join 1,758.42 -> 226.46 ms, wide count 703.01 ->
+  127.73 ms, narrow join 1,547.57 -> 1.85 ms, narrow count 570.81 -> 0.74 ms,
+  all equivalent; composite controls unchanged. A chunked probe over a target
+  of at most 10,000 rows keeps the single indexed scan. `Engine(calibration=...)`,
+  `Engine.calibration_for()`, and `Engine.fork()` carry a `SearchCalibration`;
+  `--calibration` is on the SQL wire server and `sql.embedded`, and
+  `serve-http`/replica engines receive their receipt. A receipt whose index or
+  dimension disagrees with a database is ignored for that database. The vector
+  join keeps a composite primary-key target for `INNER` and `LEFT` (a partial
+  key still falls back), and `_vector_join_rows()` drops driving matches
+  outside `Table.prefix`, so a store shared by several declared tables cannot
+  leak another table's rows into the result. Tests:
+  `tests/test_sql_join_wide.py` (11), `tests/test_sql_vector_join.py` (74);
+  experiment `experiments/sql_join_wide.py`; receipt
+  `labs/data/sql_join_wide_t274.json`; report
+  `labs/reports/T274_SQL_WIDE_JOIN_PROBE.md`. Full suite 1780 passed, 38
+  skipped; corpora 88/88, 88/88, 56/56; conformance 15/15 each.
+
 ## Current notes (2026-12-18)
 
 - T248/T247 merged through PR #147 (`c4b1453`); `main` and `staging` are aligned

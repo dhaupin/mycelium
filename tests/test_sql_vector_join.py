@@ -504,3 +504,117 @@ def test_equivalence_sweep(engine, where, kind, limit, offset):
         f"ORDER BY d.embedding <-> $1 LIMIT {limit} OFFSET {offset}",
     )
     assert optimized == scan
+
+
+def _declared_engine(tmp_path):
+    """A SQLite-dialect engine whose right table has a composite key."""
+    import numpy as np
+
+    db = MyceliumDB.open(
+        tmp_path / "declared.npz",
+        dim=4,
+        index="flat",
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    catalog = Catalog.from_store(db, table="documents", key="id", vector="embedding")
+    engine = Engine(db, catalog, dialect="sqlite")
+    engine.execute(
+        "CREATE TABLE docs (id TEXT PRIMARY KEY, grp TEXT NOT NULL, "
+        "sub TEXT NOT NULL, embedding BLOB)"
+    )
+    engine.execute(
+        "CREATE TABLE pairs (grp TEXT NOT NULL, sub TEXT NOT NULL, label TEXT, "
+        "PRIMARY KEY (grp, sub))"
+    )
+    rng = np.random.default_rng(31)
+    for index in range(40):
+        vector = ",".join(f"{value:.4f}" for value in rng.standard_normal(4))
+        engine.execute(
+            "INSERT INTO docs (id, grp, sub, embedding) VALUES "
+            f"('d{index:02d}', 'g{index % 4}', 's{index % 5}', '{vector}')"
+        )
+    for group in range(4):
+        for sub in range(5):
+            engine.execute(
+                "INSERT INTO pairs (grp, sub, label) VALUES "
+                f"('g{group}', 's{sub}', 'L{group}{sub}')"
+            )
+    return db, engine, rng
+
+
+@pytest.mark.parametrize("kind", ["JOIN", "LEFT JOIN"])
+def test_composite_primary_key_target_uses_the_vector_index(tmp_path, kind):
+    db, engine, rng = _declared_engine(tmp_path)
+    query = ",".join(f"{value:.4f}" for value in rng.standard_normal(4))
+    sql = (
+        f"SELECT d.id, p.label FROM docs d {kind} pairs p "
+        "ON d.grp = p.grp AND d.sub = p.sub "
+        f"ORDER BY d.embedding <-> '{query}' LIMIT 5"
+    )
+    try:
+        plan = json.loads(engine.execute("EXPLAIN " + sql).rows[0][0])
+        assert plan["strategy"] == "vector_join"
+        assert plan["join"]["other"] == "p"
+        optimized = engine.execute(sql).rows
+        assert len(optimized) == 5
+        scan = engine.execute(
+            f"SELECT d.id, p.label FROM (SELECT * FROM docs) d {kind} pairs p "
+            "ON d.grp = p.grp AND d.sub = p.sub "
+            f"ORDER BY d.embedding <-> '{query}' LIMIT 5"
+        ).rows
+        assert optimized == scan
+    finally:
+        db.close()
+
+
+def test_partial_composite_key_target_falls_back(tmp_path):
+    """Join keys that miss part of the primary key are not unique."""
+    db, engine, rng = _declared_engine(tmp_path)
+    query = ",".join(f"{value:.4f}" for value in rng.standard_normal(4))
+    sql = (
+        "SELECT d.id, p.label FROM docs d JOIN pairs p ON d.grp = p.grp "
+        f"ORDER BY d.embedding <-> '{query}' LIMIT 5"
+    )
+    try:
+        plan = json.loads(engine.execute("EXPLAIN " + sql).rows[0][0])
+        assert plan["strategy"] != "vector_join"
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("kind", ["JOIN", "LEFT JOIN"])
+def test_second_vector_table_in_one_store_is_filtered(tmp_path, kind):
+    """A shared store holds several tables' vectors; foreign rows are dropped."""
+    db, engine, rng = _declared_engine(tmp_path)
+    try:
+        engine.execute("CREATE TABLE extra (id TEXT PRIMARY KEY, embedding BLOB)")
+        for index in range(30):
+            vector = ",".join(
+                f"{value:.4f}" for value in rng.standard_normal(4) + 100.0
+            )
+            engine.execute(
+                f"INSERT INTO extra (id, embedding) VALUES ('x{index:02d}', "
+                f"'{vector}')"
+            )
+        query = ",".join(f"{value:.4f}" for value in rng.standard_normal(4))
+        sql = (
+            f"SELECT d.id, p.label FROM docs d {kind} pairs p "
+            "ON d.grp = p.grp AND d.sub = p.sub "
+            f"ORDER BY d.embedding <-> '{query}' LIMIT 5"
+        )
+        plan = json.loads(engine.execute("EXPLAIN " + sql).rows[0][0])
+        assert plan["strategy"] == "vector_join"
+        optimized = engine.execute(sql).rows
+        assert len(optimized) == 5
+        assert all(row[0].startswith("d") for row in optimized)
+        scan = engine.execute(
+            f"SELECT d.id, p.label FROM (SELECT * FROM docs) d {kind} pairs p "
+            "ON d.grp = p.grp AND d.sub = p.sub "
+            f"ORDER BY d.embedding <-> '{query}' LIMIT 5"
+        ).rows
+        assert optimized == scan
+    finally:
+        db.close()

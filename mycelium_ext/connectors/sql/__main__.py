@@ -34,6 +34,7 @@ def build_engine(
     readonly: bool = False,
     budget=None,
     dialect: str = "postgres",
+    calibration=None,
 ) -> Engine:
     db = MyceliumDB.open(path, readonly=readonly)
     return Engine(
@@ -41,6 +42,7 @@ def build_engine(
         Catalog.from_store(db, table=table, key=key, vector=vector),
         budget=budget,
         dialect=dialect,
+        calibration=calibration,
     )
 
 
@@ -65,6 +67,10 @@ def main(argv=None) -> int:
     )
     parser.add_argument("--budget", help="SearchBudget JSON for vector queries")
     parser.add_argument(
+        "--calibration",
+        help="search_perf calibration receipt for vector ORDER BY queries",
+    )
+    parser.add_argument(
         "--dialect",
         choices=sorted(DIALECTS),
         help="SQL grammar dialect; defaults to --wire",
@@ -88,6 +94,7 @@ def main(argv=None) -> int:
         readonly=args.read_only,
         budget=budget,
         dialect=dialect,
+        calibration=args.calibration,
     )
     server = connector.create_server(engine, args.host, port)
     print(

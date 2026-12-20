@@ -36,6 +36,7 @@ from .base import numeric_value, resolve_sql_adapter
 from .errors import SQLError
 from .planner import SelectPlan, build_select_plan, find_vector_order, to_json_filter
 from mycelium.search_budget import SearchBudget
+from mycelium.search_calibration import SearchCalibration
 from .sqlite.affinity import affinity_for
 from .catalog import (
     Catalog,
@@ -203,6 +204,7 @@ def _ast_is_immutable(node) -> bool:
 MAX_JOIN_ROWS = 1_000_000
 MAX_JOIN_INDEX_VALUES = 4096
 MAX_JOIN_INDEX_ROWS = 10_000
+MAX_JOIN_INDEX_CHUNKS = 64
 MAX_VECTOR_JOIN_FETCH = 100_000
 MAX_RECURSIVE_ITERATIONS = 1_000
 MAX_RECURSIVE_ROWS = 100_000
@@ -294,6 +296,18 @@ class SourceColumn:
 class Materialized:
     columns: tuple[ResultColumn, ...]
     rows: tuple[tuple, ...]
+
+
+@dataclass(frozen=True)
+class JoinProbe:
+    """A bounded probe of the other side of a join.
+
+    ``filters`` holds chunked payload-index filters; ``keys`` holds storage keys
+    when the join column is the primary key, which is not in the payload.
+    """
+
+    filters: tuple[dict, ...] = ()
+    keys: tuple[str, ...] = ()
 
 
 def _qualify(alias: str, name: str) -> str:
@@ -2020,6 +2034,7 @@ class Engine:
         budget=None,
         dialect=None,
         allow_unsafe_fsync: bool | None = None,
+        calibration=None,
     ):
         self._base_db = db
         self.db = db
@@ -2027,6 +2042,11 @@ class Engine:
         self.adapter = resolve_sql_adapter(dialect)
         self.dialect = self.adapter.dialect
         self.budget = SearchBudget.from_dict(budget) if budget is not None else None
+        if calibration is not None and not isinstance(
+            calibration, SearchCalibration
+        ):
+            calibration = SearchCalibration.from_receipt(calibration)
+        self.calibration = calibration
         self._synchronous = int(PRAGMA_DEFAULTS["synchronous"])
         self._foreign_keys = int(PRAGMA_DEFAULTS["foreign_keys"])
         self._legacy_alter_table = 0
@@ -2086,6 +2106,7 @@ class Engine:
             self.catalog,
             dialect=self.adapter,
             allow_unsafe_fsync=self._allow_unsafe_fsync,
+            calibration=self.calibration,
         )
         clone.budget = self.budget
         clone._synchronous = self._synchronous
@@ -2096,6 +2117,17 @@ class Engine:
             clone._synchronous
         )
         return clone
+
+    def calibration_for(self, db: MyceliumDB):
+        """Return the configured calibration when it matches this database."""
+        calibration = self.calibration
+        if calibration is None:
+            return None
+        try:
+            calibration.validate_for(db.store.index_name, db.dim)
+        except ValueError:
+            return None
+        return calibration
 
     @property
     def in_transaction(self) -> bool:
@@ -5237,6 +5269,7 @@ class Engine:
                     k=plan.k,
                     where=plan.where,
                     budget=self.budget,
+                    calibration=self.calibration_for(db),
                 )
                 self._last_explain = result.explain.to_dict()
                 rows = [
@@ -5807,7 +5840,8 @@ class Engine:
         include_vectors: bool = True,
         outer_row: dict | None = None,
         needed: dict[str, set[str]] | None = None,
-        extra_filter: dict | None = None,
+        extra_filter: dict | list | None = None,
+        extra_keys: list | tuple | None = None,
     ) -> tuple[list[dict], list[SourceColumn]]:
         if isinstance(item, TableRef):
             alias = item.alias or _bare_name(item.name)
@@ -5866,6 +5900,7 @@ class Engine:
                     needed.get(alias.lower()) if needed is not None else None
                 ),
                 extra_filter=extra_filter,
+                extra_keys=extra_keys,
             )
             if conjuncts:
                 rows = [
@@ -5914,7 +5949,7 @@ class Engine:
                     outer_row=outer_row,
                     needed=needed,
                 )
-                left_extra = self._join_index_filter(
+                left_probe = self._join_index_probe(
                     item,
                     right_rows,
                     right_columns,
@@ -5930,7 +5965,8 @@ class Engine:
                     include_vectors=include_vectors,
                     outer_row=outer_row,
                     needed=needed,
-                    extra_filter=left_extra,
+                    extra_filter=left_probe.filters if left_probe else None,
+                    extra_keys=left_probe.keys or None if left_probe else None,
                 )
             else:
                 left_rows, left_columns = self._relation_rows(
@@ -6010,7 +6046,7 @@ class Engine:
                         break
                 return rows, left_columns + right_columns
             if not reverse:
-                right_extra = self._join_index_filter(
+                right_probe = self._join_index_probe(
                     item, left_rows, left_columns, ctes, where
                 )
                 right_rows, right_columns = self._relation_rows(
@@ -6021,7 +6057,8 @@ class Engine:
                     include_vectors=include_vectors,
                     outer_row=outer_row,
                     needed=needed,
-                    extra_filter=right_extra,
+                    extra_filter=right_probe.filters if right_probe else None,
+                    extra_keys=right_probe.keys or None if right_probe else None,
                 )
             if item.using:
                 names = {name.lower() for name in item.using}
@@ -6633,12 +6670,25 @@ class Engine:
             where_predicate = self._compile_predicate(statement.where, params)
         while True:
             result = db.search_with_budget(
-                vector, k=fetch, where=plan.where, budget=self.budget
+                vector,
+                k=fetch,
+                where=plan.where,
+                budget=self.budget,
+                calibration=self.calibration_for(db),
             )
             self._last_explain = result.explain.to_dict()
+            matches = result.matches
+            if plan.table.prefix:
+                # Every declared table shares one store, so drop the rows that
+                # belong to another table under a different key prefix.
+                matches = [
+                    match
+                    for match in matches
+                    if match.key.startswith(plan.table.prefix)
+                ]
             driving_rows = [
                 self._match_row(match, plan.table, plan.driving_alias, db)
-                for match in result.matches
+                for match in matches
             ]
             if plan.driving_conjuncts:
                 driving_rows = [
@@ -6708,6 +6758,29 @@ class Engine:
             return None
         return {column.name: {"$in": values}}
 
+    def _primary_key_probe(self, table, key, values):
+        """Return storage keys for single-column primary-key join values."""
+        primary_key = {name.lower() for name in table.primary_key()}
+        if primary_key != {_bare_name(key).lower()}:
+            return None
+        try:
+            return [
+                self._storage_key(table, self._key_from_values(table, (value,)))
+                for value in values
+            ]
+        except (TypeError, ValueError):
+            return None
+
+    def _probe_entries(self, table, keys):
+        source = table.db or self.db
+        store = source.store
+        for key in keys:
+            if not self._table_key_visible(table, key):
+                continue
+            if key not in store:
+                continue
+            yield key, store.payload_for_key(key)
+
     @staticmethod
     def _combine_payload_filters(filters):
         filters = [item for item in filters if item is not None]
@@ -6715,9 +6788,37 @@ class Engine:
             return None
         return filters[0] if len(filters) == 1 else {"$and": filters}
 
-    def _join_index_filter(
+    def _pushdown_chunks(self, table, conjuncts, params, extra_filter):
+        """Combine the alias predicate with each chunked join-key filter."""
+        base = self._payload_filter(table, conjuncts, params)
+        if extra_filter is None:
+            return [base] if base is not None else []
+        chunks = (
+            list(extra_filter)
+            if isinstance(extra_filter, (list, tuple))
+            else [extra_filter]
+        )
+        combined = []
+        for chunk in chunks:
+            if chunk is None:
+                combined.append(base)
+            elif base is None:
+                combined.append(chunk)
+            else:
+                combined.append({"$and": [base, chunk]})
+        return [item for item in combined if item is not None]
+
+    def _join_index_probe(
         self, join, source_rows, source_columns, ctes, where, source_side="left"
     ):
+        """Return a bounded probe of the other side of a join, or ``None``.
+
+        A primary-key join column is probed by storage key, because the key is
+        not in the payload. Other join columns are probed through the payload
+        index in chunks of at most ``MAX_JOIN_INDEX_VALUES`` distinct key
+        tuples. Either way the probe partitions the source keys, so the caller
+        materializes only the rows that can match.
+        """
         if source_side == "left":
             if join.kind not in ("inner", "left"):
                 return None
@@ -6728,7 +6829,7 @@ class Engine:
             source, target = join.right, join.left
         if not isinstance(source, TableRef) or not isinstance(target, TableRef):
             return None
-        if not source_rows or len(source_rows) > MAX_JOIN_INDEX_ROWS:
+        if not source_rows:
             return None
         source_alias = source.alias or _bare_name(source.name)
         target_alias = target.alias or _bare_name(target.name)
@@ -6753,31 +6854,72 @@ class Engine:
             return None
         if source_side == "right":
             pairs = [(right_key, left_key) for left_key, right_key in pairs]
-        filters = []
-        for source_key, target_key in pairs:
+        keys = [target_key for _, target_key in pairs]
+        limit = MAX_JOIN_INDEX_VALUES * MAX_JOIN_INDEX_CHUNKS
+        tuples = []
+        seen = set()
+        for row in source_rows:
             values = []
-            seen = set()
-            for row in source_rows:
-                value = self._side_value(row, source_key)
+            for source_key, _target_key in pairs:
+                try:
+                    value = self._side_value(row, source_key)
+                except SQLError:
+                    return None
                 if value is None:
-                    continue
-                if not isinstance(value, (str, int, float, bool)):
+                    values = None
+                    break
+                if not isinstance(value, (str, int, float)) or isinstance(
+                    value, bool
+                ):
                     return None
                 if isinstance(value, float) and not math.isfinite(value):
                     return None
-                token = self._value_key(value)
-                if token in seen:
-                    continue
-                if len(values) >= MAX_JOIN_INDEX_VALUES:
-                    return None
-                seen.add(token)
                 values.append(value)
-            if not values:
+            if values is None:
+                continue
+            token = tuple(self._value_key(value) for value in values)
+            if token in seen:
+                continue
+            seen.add(token)
+            tuples.append(tuple(values))
+            if len(tuples) > limit:
                 return None
-            filters.append(
-                self._join_payload_filter(table, target_key, values)
+        if not tuples:
+            return None
+        target_source = table.db or self.db
+        if not isinstance(target_source, MyceliumDB):
+            return None
+        if len(keys) == 1:
+            storage_keys = self._primary_key_probe(
+                table, keys[0], [values[0] for values in tuples]
             )
-        return self._combine_payload_filters(filters)
+            if storage_keys is not None:
+                return JoinProbe(keys=tuple(sorted(set(storage_keys))))
+        chunked = len(tuples) > MAX_JOIN_INDEX_VALUES
+        if chunked and len(target_source) <= MAX_JOIN_INDEX_ROWS:
+            # One indexed scan of a small table beats several probe rounds.
+            return None
+        filters = []
+        for start in range(0, len(tuples), MAX_JOIN_INDEX_VALUES):
+            chunk = tuples[start : start + MAX_JOIN_INDEX_VALUES]
+            if len(keys) == 1:
+                filters.append(
+                    self._join_payload_filter(
+                        table, keys[0], [values[0] for values in chunk]
+                    )
+                )
+                continue
+            alternatives = []
+            for values in chunk:
+                parts = [
+                    self._join_payload_filter(table, key, [value])
+                    for key, value in zip(keys, values)
+                ]
+                alternatives.append(self._combine_payload_filters(parts))
+            filters.append({"$or": alternatives})
+        if any(item is None for item in filters):
+            return None
+        return JoinProbe(filters=tuple(filters))
 
     def _join_rows(
         self,
@@ -7494,30 +7636,27 @@ class Engine:
         def entries(table, conjuncts, extra_filter=None):
             source = table.db or self.db
             table_prefix = table.prefix
-            pushdown = self._payload_filter(table, conjuncts, params)
-            if extra_filter is not None:
-                pushdown = (
-                    extra_filter
-                    if pushdown is None
-                    else {"$and": [pushdown, extra_filter]}
-                )
-            if pushdown is not None and type(source) is MyceliumDB:
-                after = None
-                while True:
-                    page = source.scan(
-                        prefix=table_prefix or None,
-                        where=pushdown,
-                        limit=max(1, len(source)),
-                        after=after,
-                        include_vectors=False,
-                    )
-                    for item in page.items:
-                        if not self._table_key_visible(table, item.key):
-                            continue
-                        yield item.key, item.payload
-                    if not page.has_more or page.next_after is None:
-                        break
-                    after = page.next_after
+            pushdowns = self._pushdown_chunks(
+                table, conjuncts, params, extra_filter
+            )
+            if pushdowns and type(source) is MyceliumDB:
+                for pushdown in pushdowns:
+                    after = None
+                    while True:
+                        page = source.scan(
+                            prefix=table_prefix or None,
+                            where=pushdown,
+                            limit=max(1, len(source)),
+                            after=after,
+                            include_vectors=False,
+                        )
+                        for item in page.items:
+                            if not self._table_key_visible(table, item.key):
+                                continue
+                            yield item.key, item.payload
+                        if not page.has_more or page.next_after is None:
+                            break
+                        after = page.next_after
                 return
             for key, payload in source.store.iter_payloads():
                 if table_prefix and not key.startswith(table_prefix):
@@ -7545,6 +7684,7 @@ class Engine:
 
         prefilter_left = bool(left_conjuncts and not right_conjuncts)
         prefilter_right = bool(right_conjuncts and not left_conjuncts)
+        limit = MAX_JOIN_INDEX_VALUES * MAX_JOIN_INDEX_CHUNKS
         if prefilter_left:
             left_source = left_table.db or self.db
             left_pushdown = self._payload_filter(
@@ -7552,14 +7692,13 @@ class Engine:
             )
             if left_pushdown is not None and type(left_source) is MyceliumDB:
                 candidates = left_source.store.payload_candidates(left_pushdown)
-                if candidates is None or len(candidates) > MAX_JOIN_INDEX_ROWS:
+                if candidates is not None and len(candidates) > limit:
                     prefilter_left = False
-            elif len(left_source) > MAX_JOIN_INDEX_ROWS:
-                prefilter_left = False
-        left_keys = None
+        left_counts: dict[object, int] | None = None
         right_extra = None
+        right_keys = None
         if prefilter_left:
-            left_keys = []
+            left_counts = {}
             values = []
             seen = set()
             for key, payload in entries(left_table, left_conjuncts):
@@ -7570,37 +7709,52 @@ class Engine:
                     return None
                 if value is None:
                     continue
-                left_keys.append(value_key(value))
-                if len(left_keys) > MAX_JOIN_INDEX_ROWS:
-                    left_keys = None
-                    break
-                if not isinstance(value, (str, int, float, bool)) or (
-                    isinstance(value, float) and not math.isfinite(value)
-                ):
+                token = value_key(value)
+                if left_counts is not None:
+                    left_counts[token] = left_counts.get(token, 0) + 1
+                    if len(left_counts) > limit:
+                        left_counts = None
+                if not isinstance(value, (str, int, float)) or isinstance(
+                    value, bool
+                ) or (isinstance(value, float) and not math.isfinite(value)):
                     values = None
-                elif values is not None:
-                    token = value_key(value)
-                    if token not in seen:
-                        if len(values) >= MAX_JOIN_INDEX_VALUES:
-                            values = None
-                        else:
-                            seen.add(token)
-                            values.append(value)
-            if left_keys is not None:
-                if not left_keys:
+                elif values is not None and token not in seen:
+                    if len(values) > limit:
+                        values = None
+                    else:
+                        seen.add(token)
+                        values.append(value)
+            if left_counts is not None:
+                if not left_counts:
                     return 0
                 if values is not None:
-                    right_extra = self._join_payload_filter(
+                    right_keys = self._primary_key_probe(
                         right_table, right_key, values
                     )
+                    if right_keys is None:
+                        right_extra = [
+                            self._join_payload_filter(
+                                right_table,
+                                right_key,
+                                values[start : start + MAX_JOIN_INDEX_VALUES],
+                            )
+                            for start in range(
+                                0, len(values), MAX_JOIN_INDEX_VALUES
+                            )
+                        ]
+                        if any(item is None for item in right_extra):
+                            right_extra = None
 
         right_counts: dict[object, int] = {}
         right_values = [] if prefilter_right else None
         right_seen = set()
         right_rows = 0
-        for key, payload in entries(
-            right_table, right_conjuncts, right_extra
-        ):
+        right_scan = (
+            entries(right_table, right_conjuncts, right_extra)
+            if right_keys is None
+            else self._probe_entries(right_table, right_keys)
+        )
+        for key, payload in right_scan:
             if not passes(key, payload, right_readers, right_filters):
                 continue
             value = right_reader(key, payload)
@@ -7634,8 +7788,11 @@ class Engine:
                 left_extra = self._join_payload_filter(
                     left_table, left_key, right_values
                 )
-        if left_keys is not None:
-            return sum(right_counts.get(item, 0) for item in left_keys)
+        if left_counts is not None:
+            return sum(
+                right_counts.get(item, 0) * count
+                for item, count in left_counts.items()
+            )
         count = 0
         for key, payload in entries(left_table, left_conjuncts, left_extra):
             if not passes(key, payload, left_readers, left_filters):
@@ -7709,30 +7866,27 @@ class Engine:
         def entries(table, conjuncts, extra_filter=None):
             source = table.db or self.db
             table_prefix = table.prefix
-            pushdown = self._payload_filter(table, conjuncts, params)
-            if extra_filter is not None:
-                pushdown = (
-                    extra_filter
-                    if pushdown is None
-                    else {"$and": [pushdown, extra_filter]}
-                )
-            if pushdown is not None and type(source) is MyceliumDB:
-                after = None
-                while True:
-                    page = source.scan(
-                        prefix=table_prefix or None,
-                        where=pushdown,
-                        limit=max(1, len(source)),
-                        after=after,
-                        include_vectors=False,
-                    )
-                    for item in page.items:
-                        if not self._table_key_visible(table, item.key):
-                            continue
-                        yield item.key, item.payload
-                    if not page.has_more or page.next_after is None:
-                        break
-                    after = page.next_after
+            pushdowns = self._pushdown_chunks(
+                table, conjuncts, params, extra_filter
+            )
+            if pushdowns and type(source) is MyceliumDB:
+                for pushdown in pushdowns:
+                    after = None
+                    while True:
+                        page = source.scan(
+                            prefix=table_prefix or None,
+                            where=pushdown,
+                            limit=max(1, len(source)),
+                            after=after,
+                            include_vectors=False,
+                        )
+                        for item in page.items:
+                            if not self._table_key_visible(table, item.key):
+                                continue
+                            yield item.key, item.payload
+                        if not page.has_more or page.next_after is None:
+                            break
+                        after = page.next_after
                 return
             for key, payload in source.store.iter_payloads():
                 if table_prefix and not key.startswith(table_prefix):
@@ -9034,7 +9188,8 @@ class Engine:
         conjuncts=None,
         params=None,
         needed: set[str] | None = None,
-        extra_filter: dict | None = None,
+        extra_filter: dict | list | None = None,
+        extra_keys: list | tuple | None = None,
     ) -> list[dict]:
         source = db or table.db or self.db
         build = self._row_builder(table, alias, needed=needed)
@@ -9101,40 +9256,57 @@ class Engine:
                 self._eval(conjunct, probe, params) for conjunct in conjuncts
             )
 
-        pushdown = self._payload_filter(table, conjuncts, params)
-        if extra_filter is not None:
-            pushdown = (
-                extra_filter
-                if pushdown is None
-                else {"$and": [pushdown, extra_filter]}
-            )
-
-        if pushdown is not None and type(source) is MyceliumDB:
+        if extra_keys and type(source) is MyceliumDB:
+            source._check_open()
+            store = source.store
             rows = []
-            after = None
-            while True:
-                page = source.scan(
-                    prefix=table.prefix or None,
-                    where=pushdown,
-                    limit=max(1, len(source)),
-                    after=after,
-                    include_vectors=include_vectors,
-                )
-                for item in page.items:
-                    if not self._table_key_visible(table, item.key):
-                        continue
-                    if not keep(item.payload):
-                        continue
-                    rows.append(
-                        build(
-                            item.payload,
-                            self._display_storage_key(table, item.key),
-                            item.vector if include_vectors else None,
-                        )
+            for key in sorted(extra_keys):
+                if not self._table_key_visible(table, key):
+                    continue
+                if key not in store:
+                    continue
+                payload = store.payload_for_key(key)
+                if not keep(payload):
+                    continue
+                rows.append(
+                    build(
+                        payload,
+                        self._display_storage_key(table, key),
+                        store.vector_for_key(key) if include_vectors else None,
                     )
-                if not page.has_more or page.next_after is None:
-                    break
-                after = page.next_after
+                )
+            return rows
+
+        pushdowns = self._pushdown_chunks(
+            table, conjuncts, params, extra_filter
+        )
+        if pushdowns and type(source) is MyceliumDB:
+            rows = []
+            for pushdown in pushdowns:
+                after = None
+                while True:
+                    page = source.scan(
+                        prefix=table.prefix or None,
+                        where=pushdown,
+                        limit=max(1, len(source)),
+                        after=after,
+                        include_vectors=include_vectors,
+                    )
+                    for item in page.items:
+                        if not self._table_key_visible(table, item.key):
+                            continue
+                        if not keep(item.payload):
+                            continue
+                        rows.append(
+                            build(
+                                item.payload,
+                                self._display_storage_key(table, item.key),
+                                item.vector if include_vectors else None,
+                            )
+                        )
+                    if not page.has_more or page.next_after is None:
+                        break
+                    after = page.next_after
             return rows
 
         if not include_vectors:
