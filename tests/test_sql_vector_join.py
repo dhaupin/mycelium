@@ -64,6 +64,7 @@ def engine(tmp_path):
 
 
 QUERY = [0.25, -0.5, 0.75, 0.0, 0.1, -0.2, 0.3, 0.9]
+WIDE_QUERY = [0.25, -0.5, 0.75, 0.1]
 
 
 def rows(engine, sql, params=None):
@@ -616,5 +617,168 @@ def test_second_vector_table_in_one_store_is_filtered(tmp_path, kind):
             f"ORDER BY d.embedding <-> '{query}' LIMIT 5"
         ).rows
         assert optimized == scan
+    finally:
+        db.close()
+
+
+@pytest.fixture(scope="module")
+def large(tmp_path_factory):
+    """A declared right side past MAX_JOIN_INDEX_ROWS, built once."""
+    import numpy as np
+
+    path = tmp_path_factory.mktemp("large")
+    db = MyceliumDB.open(
+        path / "docs.npz",
+        dim=4,
+        index="flat",
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    catalog = Catalog.from_store(db, table="documents", key="id", vector="embedding")
+    engine = Engine(db, catalog, dialect="sqlite")
+    engine.execute(
+        "CREATE TABLE docs (id TEXT PRIMARY KEY, tenant TEXT NOT NULL, "
+        "grp TEXT NOT NULL, sub TEXT NOT NULL, n INTEGER NOT NULL, "
+        "embedding BLOB)"
+    )
+    engine.execute(
+        "CREATE TABLE dims (id TEXT PRIMARY KEY, grp TEXT NOT NULL, "
+        "sub TEXT NOT NULL, region TEXT NOT NULL, name TEXT)"
+    )
+    rng = np.random.default_rng(77)
+    for index in range(120):
+        vector = ",".join(f"{value:.4f}" for value in rng.standard_normal(4))
+        engine.execute(
+            "INSERT INTO docs (id, tenant, grp, sub, n, embedding) VALUES "
+            f"('d{index:04d}', 't{index:06d}', 'g{index % 6}', "
+            f"'s{index % 5}', {index}, '{vector}')"
+        )
+    for start in range(0, 12_000, 1_000):
+        values = ",".join(
+            f"('t{index:06d}','g{index % 6}','s{index % 5}',"
+            f"'r{index % 9}','tenant {index}')"
+            for index in range(start, min(start + 1_000, 12_000))
+        )
+        engine.execute(
+            "INSERT INTO dims (id, grp, sub, region, name) VALUES " + values
+        )
+    engine.execute(
+        "INSERT INTO docs (id, tenant, grp, sub, n, embedding) VALUES "
+        "('d9999', 'missing', 'g0', 's0', 1, '[0,0,0,0]')"
+    )
+    yield db, engine
+    db.close()
+
+
+def _reference(engine, kind, limit):
+    """Top-k docs joined to dims through two cheap primary-key reads."""
+    docs = engine.execute(
+        "SELECT id, tenant FROM docs ORDER BY embedding <-> $1 LIMIT 500",
+        [WIDE_QUERY],
+    ).rows
+    rows = []
+    for doc_id, tenant in docs:
+        name = engine.execute(
+            "SELECT name FROM dims WHERE id = ?", [tenant]
+        ).rows
+        if name:
+            rows.append((doc_id, name[0][0]))
+        elif kind == "LEFT JOIN":
+            rows.append((doc_id, None))
+        if len(rows) == limit:
+            break
+    return sorted(rows)
+
+
+@pytest.mark.parametrize("kind", ["JOIN", "LEFT JOIN"])
+def test_large_right_side_pk_join_matches_a_primary_key_reference(large, kind):
+    _, engine = large
+    sql = (
+        f"SELECT d.id, t.name FROM docs d {kind} dims t "
+        "ON d.tenant = t.id ORDER BY d.embedding <-> $1 LIMIT 12"
+    )
+    plan = json.loads(engine.execute("EXPLAIN " + sql, [WIDE_QUERY]).rows[0][0])
+    assert plan["strategy"] == "vector_join"
+    rows = engine.execute(sql, [WIDE_QUERY]).rows
+    assert sorted(rows) == _reference(engine, kind, 12)
+    if kind == "LEFT JOIN":
+        assert ("d9999", None) in rows
+    else:
+        assert ("d9999", None) not in rows
+
+
+def test_vector_join_reads_the_large_right_side_by_probe(large, monkeypatch):
+    _, engine = large
+    calls = []
+    original = Engine._relation_rows
+
+    def recording(self, *args, **kwargs):
+        calls.append((kwargs.get("extra_keys"), kwargs.get("extra_filter")))
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Engine, "_relation_rows", recording)
+    sql = (
+        "SELECT d.id, t.name FROM docs d JOIN dims t ON d.tenant = t.id "
+        "ORDER BY d.embedding <-> $1 LIMIT 7"
+    )
+    assert len(engine.execute(sql, [WIDE_QUERY]).rows) == 7
+    probed = [call for call in calls if call[0] or call[1]]
+    assert probed, "the large right side was materialized instead of probed"
+    keys, filters = probed[-1]
+    assert keys and filters is None
+    assert len(keys) <= 7
+
+
+def test_vector_search_returns_only_the_queried_table(large):
+    _, engine = large
+    rows = engine.execute(
+        "SELECT id FROM docs ORDER BY embedding <-> $1 LIMIT 20", [WIDE_QUERY]
+    ).rows
+    ids = {row[0] for row in engine.execute("SELECT id FROM docs").rows}
+    assert len(rows) == 20
+    assert {row[0] for row in rows} <= ids
+    # The same store holds 12,000 dims rows under their own key prefix.
+    assert len(ids) == 121
+
+
+def test_vector_join_driving_rows_stay_inside_the_table(tmp_path):
+    """An unprefixed table shares its store with declared tables."""
+    import numpy as np
+
+    db = MyceliumDB.open(
+        tmp_path / "shared.npz",
+        dim=4,
+        index="flat",
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    catalog = Catalog.from_store(db, table="documents", key="id", vector="embedding")
+    engine = Engine(db, catalog, dialect="sqlite")
+    engine.execute(
+        "CREATE TABLE dims (id TEXT PRIMARY KEY, tenant TEXT, embedding BLOB)"
+    )
+    rng = np.random.default_rng(11)
+    db.put_many(
+        [f"d{index:03d}" for index in range(20)],
+        rng.standard_normal((20, 4)).astype(np.float32),
+        [{"tenant": "t0"} for _ in range(20)],
+    )
+    for index in range(5):
+        engine.execute(
+            "INSERT INTO dims (id, tenant, embedding) VALUES "
+            f"('t{index}', 't0', '[0,0,0,0]')"
+        )
+    try:
+        sql = (
+            "SELECT d.id FROM documents d JOIN dims t ON d.tenant = t.id "
+            "ORDER BY d.embedding <-> '[0,0,0,0]' LIMIT 3"
+        )
+        rows = engine.execute(sql).rows
+        assert len(rows) == 3
+        assert all(row[0].startswith("d") for row in rows)
     finally:
         db.close()

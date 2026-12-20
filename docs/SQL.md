@@ -561,13 +561,17 @@ different table.
   query never materializes both sides. The right side must be unique on its
   join keys (its whole primary key, single or composite), which makes the
   first `OFFSET + LIMIT` joined rows a prefix of the driving table's vector
-  order. When a declared table drives, matches from another table's key prefix
-  are dropped, because every declared table shares one store. The search
-  deepens in doubling steps when the right side has no match, so a `LEFT` join
-  can drop rows without starving the result. Predicates that reference only the
-  driving side are pushed into the search; other-side predicates stay on the
-  right-side scan; a predicate that spans both sides falls back to the scan
-  join. Descending order, non-L2 metrics, joins over subqueries or CTEs, right
+  order. Matches that belong to another table are dropped, because every
+  declared table shares one store; a store-wide vector search deepens until the
+  table's own top-k is complete rather than returning short. The right side is
+  probed with the driving rows' join keys instead of being materialized: a
+  primary-key join column reads storage keys, other columns use a chunked
+  `$in`/`$or` payload filter, and a right side of at most 10,000 rows is still
+  read in one indexed scan. The search deepens in doubling steps when the right
+  side has no match, so a `LEFT` join can drop rows without starving the
+  result. Predicates that reference only the driving side are pushed into the
+  search; other-side predicates stay on the right-side probe; a predicate that
+  spans both sides falls back to the scan join. Descending order, non-L2 metrics, joins over subqueries or CTEs, right
   and full joins, join keys that cover only part of a composite primary key,
   and non-unique right sides also fall back to the exact scan join.
 - **scan**: everything else uses `MyceliumDB.scan()`. A supported predicate is

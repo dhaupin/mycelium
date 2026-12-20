@@ -333,3 +333,72 @@ def test_calibration_mismatch_is_ignored_per_database(tmp_path):
         assert len(result.rows) == 3
     finally:
         db.close()
+
+
+def _declared_pair_store(tmp_path, rows=400):
+    """A store whose dimension table has a composite primary key."""
+    db = _open(tmp_path / "declared.npz", 8)
+    catalog = Catalog.from_store(db, table="documents", key="id", vector="embedding")
+    engine = Engine(db, catalog, dialect="sqlite")
+    engine.execute(
+        "CREATE TABLE docs (id TEXT PRIMARY KEY, grp TEXT NOT NULL, "
+        "sub TEXT NOT NULL, n INTEGER NOT NULL, embedding BLOB)"
+    )
+    engine.execute(
+        "CREATE TABLE pairs (grp TEXT NOT NULL, sub TEXT NOT NULL, label TEXT, "
+        "PRIMARY KEY (grp, sub))"
+    )
+    rng = np.random.default_rng(5)
+    for index in range(rows):
+        vector = ",".join(f"{value:.4f}" for value in rng.standard_normal(8))
+        engine.execute(
+            "INSERT INTO docs (id, grp, sub, n, embedding) VALUES "
+            f"('d{index:04d}', 'g{index % 20}', 's{index % 7}', {index}, "
+            f"'{vector}')"
+        )
+    for group in range(20):
+        for sub in range(7):
+            engine.execute(
+                "INSERT INTO pairs (grp, sub, label) VALUES "
+                f"('g{group}', 's{sub}', 'L{group}-{sub}')"
+            )
+    return db, engine
+
+
+def test_composite_primary_key_target_is_probed_by_storage_key(tmp_path):
+    db, engine = _declared_pair_store(tmp_path)
+    try:
+        sql = (
+            "SELECT d.id, p.label FROM docs d JOIN pairs p "
+            "ON d.grp = p.grp AND d.sub = p.sub "
+            "WHERE d.n < 40 ORDER BY d.id"
+        )
+        probe = _probe(engine, sql)
+        assert isinstance(probe, JoinProbe)
+        assert probe.filters == ()
+        assert probe.keys
+        assert all(key.startswith("pairs\x1f") for key in probe.keys)
+        rows = engine.execute(sql).rows
+        assert rows == engine.execute(
+            "SELECT d.id, p.label FROM (SELECT * FROM docs) d JOIN pairs p "
+            "ON d.grp = p.grp AND d.sub = p.sub "
+            "WHERE d.n < 40 ORDER BY d.id"
+        ).rows
+        assert len(rows) == 40
+        assert rows[0][1].startswith("L")
+    finally:
+        db.close()
+
+
+def test_partial_composite_key_still_materializes(tmp_path):
+    db, engine = _declared_pair_store(tmp_path)
+    try:
+        sql = (
+            "SELECT d.id, p.label FROM docs d JOIN pairs p ON d.grp = p.grp "
+            "WHERE d.n < 40 ORDER BY d.id"
+        )
+        # One key column is not unique on the target, so the join must fan out.
+        assert _probe(engine, sql) is None
+        assert len(engine.execute(sql).rows) == 40 * 7
+    finally:
+        db.close()

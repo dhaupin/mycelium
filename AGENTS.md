@@ -2162,6 +2162,19 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   pinned tool would strip them again. Bump the pin to 1.8.4 after coreforge#240
   ships; the lane file is already correct either way, only `declare` is not.
 
+- T276-SQL-XVY73: `_primary_key_probe(table, keys, tuples)` probes a single or
+  composite primary-key target by storage key. The vector join probes its right
+  side per deepening round (`_probe_relation_rows()`) instead of materializing
+  it: 50k x 64D over 2,000 keys against 200k tenant rows, `LIMIT 10`, 680.288 ->
+  2.976 ms (`JOIN`), 673.034 -> 2.942 ms (`LEFT JOIN`), 120.816 -> 3.113 ms
+  (composite `ON`), identical rows. A right side of at most 10,000 rows still
+  gets one indexed scan. Fixed: a plain vector `ORDER BY` over a multi-table
+  store returned another table's rows; `_visible_search()` filters with
+  `_table_key_visible()` and deepens the fetch, and the vector join uses the
+  same check. Tests: `tests/test_sql_vector_join.py` (79),
+  `tests/test_sql_join_wide.py` (13); bench: `experiments/sql_vector_join_probe.py`;
+  receipt: `labs/data/sql_vector_join_t276.json`; report:
+  `labs/reports/T276_SQL_VECTOR_JOIN_PROBE.md`.
 - T275-SQL-60JF7: `labs/data/sql_calibration_t275_60jf7.json` is a measured
   `mycelium-search-perf@1` receipt (20k x 64D clustered, `nlist` 32, 71 plans;
   chosen `nprobe` 2, 100 candidates, recall 1.0, p99 0.412 ms). `Engine`,

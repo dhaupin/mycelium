@@ -5264,17 +5264,13 @@ class Engine:
                 vector = _as_vector(
                     self._eval(plan.vector_order.expression, {}, params), table.dim
                 )
-                result = db.search_with_budget(
-                    vector,
-                    k=plan.k,
-                    where=plan.where,
-                    budget=self.budget,
-                    calibration=self.calibration_for(db),
+                matches, result = self._visible_search(
+                    table, db, vector, plan
                 )
                 self._last_explain = result.explain.to_dict()
                 rows = [
                     self._match_row(match, table, alias, db)
-                    for match in result.matches
+                    for match in matches
                 ]
             else:
                 qualify = self._needs_qualified(statement)
@@ -6634,6 +6630,65 @@ class Engine:
             select_plan=select_plan,
         )
 
+    def _visible_search(self, table, db, vector, plan):
+        """Search the store and keep only the rows that belong to the table.
+
+        Every declared table shares one store, so a store-wide vector search
+        can return another table's rows. Deepen the fetch until the table's own
+        top-k is complete instead of silently returning short.
+        """
+        wanted = max(1, plan.k)
+        fetch = wanted
+        while True:
+            result = db.search_with_budget(
+                vector,
+                k=fetch,
+                where=plan.where,
+                budget=self.budget,
+                calibration=self.calibration_for(db),
+            )
+            matches = [
+                match
+                for match in result.matches
+                if self._table_key_visible(table, match.key)
+            ]
+            if (
+                len(matches) >= wanted
+                or len(result.matches) < fetch
+                or fetch >= len(db)
+            ):
+                return matches, result
+            fetch = min(len(db), max(fetch + 1, fetch * 2))
+
+    def _probe_relation_rows(
+        self, plan, driving_rows, ctes, params, where, needed
+    ):
+        """Read only the right rows that the driving rows can join to."""
+        table = self._table(plan.other_item.name)
+        target_columns = self._table_sources(table, plan.other_alias)
+        pairs = self._equi_join_keys(
+            plan.join, list(plan.driving_columns), target_columns
+        )
+        if pairs is None:
+            return None, []
+        tuples = self._join_probe_values(pairs, driving_rows)
+        if tuples is None:
+            return None, []
+        probe = self._join_probe(table, pairs, tuples, table.db or self.db)
+        if probe is None:
+            return None, []
+        rows, columns = self._relation_rows(
+            plan.other_item,
+            ctes,
+            params,
+            where=where,
+            include_vectors=False,
+            needed=needed,
+            extra_filter=list(probe.filters) or None,
+            extra_keys=probe.keys or None,
+        )
+        return rows, columns
+
     def _vector_join_rows(
         self, statement, from_item, params, ctes, limit, offset
     ):
@@ -6647,14 +6702,23 @@ class Engine:
             self._eval(plan.vector_order.expression, {}, params), plan.table.dim
         )
         needed = plan.needed
-        other_rows, other_columns = self._relation_rows(
-            plan.other_item,
-            ctes,
-            params,
-            where=statement.where,
-            include_vectors=False,
-            needed=needed,
+        other_table = self._table(plan.other_item.name)
+        other_source = other_table.db or self.db
+        probeable = (
+            type(other_source) is MyceliumDB
+            and len(other_source) > MAX_JOIN_INDEX_ROWS
         )
+        other_rows = None
+        other_columns = []
+        if not probeable:
+            other_rows, other_columns = self._relation_rows(
+                plan.other_item,
+                ctes,
+                params,
+                where=statement.where,
+                include_vectors=False,
+                needed=needed,
+            )
         if plan.join.using:
             names = {name.lower() for name in plan.join.using}
             other_columns = [
@@ -6677,15 +6741,13 @@ class Engine:
                 calibration=self.calibration_for(db),
             )
             self._last_explain = result.explain.to_dict()
-            matches = result.matches
-            if plan.table.prefix:
-                # Every declared table shares one store, so drop the rows that
-                # belong to another table under a different key prefix.
-                matches = [
-                    match
-                    for match in matches
-                    if match.key.startswith(plan.table.prefix)
-                ]
+            # Every declared table shares one store, so drop the rows that
+            # belong to another table.
+            matches = [
+                match
+                for match in result.matches
+                if self._table_key_visible(plan.table, match.key)
+            ]
             driving_rows = [
                 self._match_row(match, plan.table, plan.driving_alias, db)
                 for match in matches
@@ -6699,9 +6761,23 @@ class Engine:
                         for conjunct in plan.driving_conjuncts
                     )
                 ]
+            round_rows = other_rows
+            if round_rows is None:
+                round_rows, other_columns = self._probe_relation_rows(
+                    plan, driving_rows, ctes, params, statement.where, needed
+                )
+                if round_rows is None:
+                    round_rows, other_columns = self._relation_rows(
+                        plan.other_item,
+                        ctes,
+                        params,
+                        where=statement.where,
+                        include_vectors=False,
+                        needed=needed,
+                    )
             rows = self._join_rows(
                 driving_rows,
-                other_rows,
+                round_rows,
                 list(plan.driving_columns),
                 other_columns,
                 plan.join,
@@ -6758,15 +6834,24 @@ class Engine:
             return None
         return {column.name: {"$in": values}}
 
-    def _primary_key_probe(self, table, key, values):
-        """Return storage keys for single-column primary-key join values."""
-        primary_key = {name.lower() for name in table.primary_key()}
-        if primary_key != {_bare_name(key).lower()}:
+    def _primary_key_probe(self, table, keys, tuples):
+        """Return storage keys for primary-key join values in key order."""
+        if isinstance(keys, str):
+            keys = (keys,)
+        primary_key = tuple(name.lower() for name in table.primary_key())
+        names = tuple(_bare_name(key).lower() for key in keys)
+        if len(names) != len(primary_key) or set(names) != set(primary_key):
             return None
+        positions = [names.index(name) for name in primary_key]
         try:
             return [
-                self._storage_key(table, self._key_from_values(table, (value,)))
-                for value in values
+                self._storage_key(
+                    table,
+                    self._key_from_values(
+                        table, tuple(values[index] for index in positions)
+                    ),
+                )
+                for values in tuples
             ]
         except (TypeError, ValueError):
             return None
@@ -6854,7 +6939,16 @@ class Engine:
             return None
         if source_side == "right":
             pairs = [(right_key, left_key) for left_key, right_key in pairs]
-        keys = [target_key for _, target_key in pairs]
+        tuples = self._join_probe_values(pairs, source_rows)
+        if tuples is None:
+            return None
+        target_source = table.db or self.db
+        if not isinstance(target_source, MyceliumDB):
+            return None
+        return self._join_probe(table, pairs, tuples, target_source)
+
+    def _join_probe_values(self, pairs, source_rows):
+        """Return the distinct source key tuples, or ``None`` when unsupported."""
         limit = MAX_JOIN_INDEX_VALUES * MAX_JOIN_INDEX_CHUNKS
         tuples = []
         seen = set()
@@ -6884,17 +6978,14 @@ class Engine:
             tuples.append(tuple(values))
             if len(tuples) > limit:
                 return None
-        if not tuples:
-            return None
-        target_source = table.db or self.db
-        if not isinstance(target_source, MyceliumDB):
-            return None
-        if len(keys) == 1:
-            storage_keys = self._primary_key_probe(
-                table, keys[0], [values[0] for values in tuples]
-            )
-            if storage_keys is not None:
-                return JoinProbe(keys=tuple(sorted(set(storage_keys))))
+        return tuples or None
+
+    def _join_probe(self, table, pairs, tuples, target_source):
+        """Return the bounded probe for ordered ``(source, target)`` pairs."""
+        keys = [target_key for _, target_key in pairs]
+        storage_keys = self._primary_key_probe(table, keys, tuples)
+        if storage_keys is not None:
+            return JoinProbe(keys=tuple(sorted(set(storage_keys))))
         chunked = len(tuples) > MAX_JOIN_INDEX_VALUES
         if chunked and len(target_source) <= MAX_JOIN_INDEX_ROWS:
             # One indexed scan of a small table beats several probe rounds.
@@ -7729,7 +7820,7 @@ class Engine:
                     return 0
                 if values is not None:
                     right_keys = self._primary_key_probe(
-                        right_table, right_key, values
+                        right_table, (right_key,), [(value,) for value in values]
                     )
                     if right_keys is None:
                         right_extra = [
