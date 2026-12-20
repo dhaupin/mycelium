@@ -255,6 +255,9 @@ EXACT_COUNT_VISIBILITY_LIMIT = 4096
 # Below these counts the probe is cheap enough to skip the row count.
 MIN_KEY_PROBE_ROW_CHECK = 1_000
 MIN_KEY_PREFIX_ROW_CHECK = 64
+# A scan that can stop early reads in growing pages so a LIMIT over a
+# DISTINCT projection does not materialize the whole table.
+STOP_SCAN_CHUNK_ROWS = 256
 _KEY_MISMATCH = object()
 _TEXT_DATA_TYPES = (
     "text",
@@ -6374,14 +6377,9 @@ class Engine:
                     if statement.order
                     else "any"
                 )
-                # A LIMIT may only be pushed into the scan when one scanned row
-                # is one output row, because DISTINCT, grouping, and window
-                # frames decide the count after the scan.
-                row_per_row = (
+                plain_projection = (
                     statement.having is None
                     and not statement.group_by
-                    and not statement.distinct
-                    and not statement.distinct_on
                     and not statement.set_ops
                     and not any(
                         _is_aggregate(item.expression)
@@ -6392,6 +6390,14 @@ class Engine:
                         for item in statement.items
                         for window in _iter_windows(item.expression)
                     )
+                )
+                # A LIMIT may only be pushed into the scan when one scanned row
+                # is one output row, because DISTINCT, grouping, and window
+                # frames decide the count after the scan.
+                row_per_row = (
+                    plain_projection
+                    and not statement.distinct
+                    and not statement.distinct_on
                 )
                 if limit is not None and offset + limit > 0 and row_per_row:
                     if order is not None:
@@ -6426,6 +6432,22 @@ class Engine:
                     )
                     if fast_groups is not None:
                         return fast_groups
+                    distinct_stop = None
+                    if (
+                        plain_projection
+                        and statement.distinct
+                        and not statement.distinct_on
+                        and limit is not None
+                        and offset + limit > 0
+                        and order in ("any", "asc", "desc")
+                        # The scan may only stop when it already applies the
+                        # whole predicate; otherwise the rows it skips might
+                        # have matched.
+                        and (statement.where is None or plan.where is not None)
+                    ):
+                        distinct_stop = self._distinct_stop(
+                            statement, sources, params, offset + limit
+                        )
                     rows = self._scan_rows(
                         table,
                         plan,
@@ -6437,7 +6459,9 @@ class Engine:
                         qualify=qualify,
                         include_vectors=include_vectors,
                         needed=needed_columns,
-                        reverse=key_reverse,
+                        reverse=key_reverse
+                        or (distinct_stop is not None and order == "desc"),
+                        stop=distinct_stop,
                     )
         elif from_item is not None:
             self._last_plan = None
@@ -9854,6 +9878,27 @@ class Engine:
                 return True
         return False
 
+    def _distinct_stop(self, statement, sources, params, wanted: int):
+        """Stop a scan once ``wanted`` distinct projections have been seen.
+
+        ``SELECT DISTINCT ... LIMIT n`` only needs the first ``n`` distinct
+        projections, so the scan does not have to read every match.
+        """
+        if wanted <= 0:
+            return None
+        evaluators = self._projection_evaluators(statement, sources, params)
+        value_key = self._value_key
+        seen: set = set()
+
+        def stop(row) -> bool:
+            key = tuple(value_key(evaluate(row)) for evaluate in evaluators)
+            if key in seen:
+                return False
+            seen.add(key)
+            return len(seen) >= wanted
+
+        return stop
+
     def _scan_rows(
         self,
         table: Table,
@@ -9865,6 +9910,7 @@ class Engine:
         include_vectors: bool = True,
         needed: set[str] | None = None,
         reverse: bool = False,
+        stop=None,
     ) -> list[dict]:
         if scan_all or plan.limit is None:
             wanted = None
@@ -9900,25 +9946,30 @@ class Engine:
                 )
                 if wanted is not None and len(rows) >= wanted:
                     break
+                if stop is not None and stop(rows[-1]):
+                    break
             return rows
         rows = []
         after = None
         before = None
+        page_limit = max(1, len(db))
+        if stop is not None:
+            page_limit = min(page_limit, STOP_SCAN_CHUNK_ROWS)
         while True:
-            page_limit = (
-                max(1, len(db))
-                if wanted is None
-                else max(1, wanted - len(rows))
-            )
             page = db.scan(
                 prefix=scan_prefix,
                 where=plan.where,
-                limit=page_limit,
+                limit=(
+                    page_limit
+                    if wanted is None
+                    else max(1, wanted - len(rows))
+                ),
                 after=after,
                 before=before,
                 reverse=reverse,
                 include_vectors=include_vectors,
             )
+            stopped = False
             for item in page.items:
                 if not self._table_key_visible(table, item.key):
                     continue
@@ -9929,8 +9980,13 @@ class Engine:
                         item.vector,
                     )
                 )
-            if wanted is not None and len(rows) >= wanted:
+                if stop is not None and stop(rows[-1]):
+                    stopped = True
+                    break
+            if stopped or (wanted is not None and len(rows) >= wanted):
                 break
+            if stop is not None:
+                page_limit = min(max(1, len(db)), page_limit * 2)
             if not page.has_more or page.next_after is None:
                 break
             if reverse:

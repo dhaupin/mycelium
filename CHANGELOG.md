@@ -243,7 +243,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   key order walks the store from the end, so `ORDER BY id DESC LIMIT 10` falls
   from 156.11 ms to 0.19 ms and its filtered form from 140.87 ms to 1.28 ms; a
   multi-column, expression, or `NULLS FIRST/LAST` order still reads every match
-  and sorts. `experiments/sql_scan_limit_bench.py`.
+  and sorts. `SELECT DISTINCT ... LIMIT` stops the scan once the page holds
+  enough distinct values, in growing pages of 256 rows, so `SELECT DISTINCT
+  bucket FROM t LIMIT 2` on 50,000 rows falls from 167.49 ms to 0.06 ms; an
+  unpushable predicate or a sort on a projected column still reads every match.
+  `experiments/sql_scan_limit_bench.py`.
 
 ### Fixed
 

@@ -2404,7 +2404,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   reverse walk: a descending key page reads the store from the end, so
   `ORDER BY id DESC LIMIT 10` is 0.19 ms instead of 156.11 ms; the pagination
   continues with `before=` on a reverse walk, not `after=`, or it re-reads the
-  same top keys. The page reads through `db.scan`/`db.get`, so a
+  same top keys. T297-SQL-PHASF stops a `DISTINCT` page once it holds
+  `offset + limit` distinct projections (167.49 -> 0.06 ms at 50,000 rows), but
+  only when the scan already applies the whole predicate and the order is the
+  key order; the differential fuzz caught both a premature stop over an
+  unpushed predicate and a forward walk for `ORDER BY id DESC`. The page reads through `db.scan`/`db.get`, so a
   transaction overlay stays visible; `Engine(transaction, ...)` is not a
   supported construction, use `BEGIN`/`ROLLBACK` on the engine. Report: `labs/reports/T294_SQL_SCAN_LIMIT.md`;
   receipt: `labs/data/sql_scan_limit_t294.json`.
