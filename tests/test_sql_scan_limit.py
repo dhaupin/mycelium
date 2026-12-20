@@ -195,19 +195,22 @@ def test_a_staged_row_is_visible_in_a_key_ordered_page(tmp_path, dialect):
         db.close()
 
 
-@pytest.fixture()
-def counted(tmp_path):
-    """A 200-row table whose store counts the payloads it hands out."""
+def _counted_table(tmp_path, rows):
+    """A table whose store counts the payloads it hands out."""
     db = MyceliumDB.open(
-        tmp_path / "counted.npz",
+        tmp_path / f"counted{rows}.npz",
         dim=2,
         compact=False,
         auto_flush=False,
         log=False,
         fsync=False,
     )
-    keys = [f"k{index:03d}" for index in range(200)]
-    db.put_many(keys, [[1.0, 0.0]] * 200, [{"n": index % 7} for index in range(200)])
+    keys = [f"k{index:04d}" for index in range(rows)]
+    db.put_many(
+        keys,
+        [[1.0, 0.0]] * rows,
+        [{"n": index % 7, "m": index % 5} for index in range(rows)],
+    )
     catalog = Catalog.from_store(db, table="documents", key="id", vector="v")
     reads = {"count": 0}
     store = db.store
@@ -219,6 +222,21 @@ def counted(tmp_path):
             return _original(key)
 
         setattr(store, name, counting)
+    return db, catalog, reads, keys
+
+
+@pytest.fixture()
+def counted(tmp_path):
+    db, catalog, reads, keys = _counted_table(tmp_path, 200)
+    try:
+        yield db, catalog, reads, keys
+    finally:
+        db.close()
+
+
+@pytest.fixture()
+def counted_big(tmp_path):
+    db, catalog, reads, keys = _counted_table(tmp_path, 3000)
     try:
         yield db, catalog, reads, keys
     finally:
@@ -255,3 +273,76 @@ def test_a_filtered_key_ordered_page_reads_only_matching_pages(counted, dialect)
     assert [row[0] for row in rows] == expected[:4]
     # The payload index narrows the walk, so the page stays far below 200 reads.
     assert reads["count"] <= 60
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+@pytest.mark.parametrize("limit,offset", [(2, 0), (3, 4), (1, 6)])
+def test_a_distinct_page_stops_when_the_set_is_full(
+    counted_big, dialect, limit, offset
+):
+    db, catalog, reads, keys = counted_big
+    engine = Engine(db, catalog, dialect=dialect)
+    reads["count"] = 0
+    rows = engine.execute(
+        f"SELECT DISTINCT n FROM documents LIMIT {limit} OFFSET {offset}"
+    ).rows
+    assert [row[0] for row in rows] == list(range(7))[offset : offset + limit]
+    # The scan stops once the page holds enough distinct values, so a 3,000-row
+    # table is not read to answer a page of at most seven.
+    assert reads["count"] <= offset + limit + 1
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_a_filtered_distinct_page_reads_one_chunk(counted_big, dialect):
+    db, catalog, reads, keys = counted_big
+    engine = Engine(db, catalog, dialect=dialect)
+    reads["count"] = 0
+    rows = engine.execute(
+        "SELECT DISTINCT n FROM documents WHERE m = 3 LIMIT 2"
+    ).rows
+    assert [row[0] for row in rows] == [3, 1]
+    # One chunk of matches, not the whole table.
+    assert reads["count"] < 1500
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_a_sorted_distinct_page_still_reads_everything(counted_big, dialect):
+    db, catalog, reads, keys = counted_big
+    engine = Engine(db, catalog, dialect=dialect)
+    reads["count"] = 0
+    rows = engine.execute(
+        "SELECT DISTINCT n FROM documents ORDER BY n DESC LIMIT 2"
+    ).rows
+    assert [row[0] for row in rows] == [6, 5]
+    # A sort on a projected column needs the whole distinct set.
+    assert reads["count"] >= 2000
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+@pytest.mark.parametrize("order", ["ORDER BY id", "ORDER BY id DESC"])
+def test_a_distinct_page_needs_the_whole_predicate(counted, dialect, order):
+    """A predicate the scan cannot apply keeps it reading every match."""
+    db, catalog, reads, keys = counted
+    engine = Engine(db, catalog, dialect=dialect)
+    sql = f"SELECT DISTINCT n FROM documents WHERE n + 1 > 2 {order} LIMIT 2"
+    rows = [row[0] for row in engine.execute(sql).rows]
+    full = [
+        row[0]
+        for row in engine.execute(sql.replace(" LIMIT 2", "")).rows
+    ]
+    assert rows == full[:2]
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+@pytest.mark.parametrize("where", ["", "WHERE m = 3"])
+def test_a_descending_distinct_page_takes_the_tail(counted, dialect, where):
+    db, catalog, reads, keys = counted
+    engine = Engine(db, catalog, dialect=dialect)
+    sql = f"SELECT DISTINCT n FROM documents {where} ORDER BY id DESC LIMIT 1"
+    rows = [row[0] for row in engine.execute(sql).rows]
+    full = [
+        row[0]
+        for row in engine.execute(sql.replace(" LIMIT 1", "")).rows
+    ]
+    assert rows == full[:1]
+    assert rows == [2 if where else 3]

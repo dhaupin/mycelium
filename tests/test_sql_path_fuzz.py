@@ -1,5 +1,7 @@
 """Fast SQL paths must answer what the row path answers (T293-SQL)."""
 
+import random
+
 import pytest
 
 from experiments import sql_path_fuzz
@@ -153,3 +155,26 @@ def test_edge_statements_never_escape(nullable, dialect):
             continue
         except BaseException as error:  # noqa: BLE001 - escaping errors are the point
             raise AssertionError(f"{sql!r} raised {type(error).__name__}: {error}")
+
+
+def test_the_fuzz_covers_writes():
+    """A read-only generator would leave the write shortcuts untested."""
+    rng = random.Random(7)
+    statements = [sql_path_fuzz.make_statement(rng) for _ in range(400)]
+    assert any(sql.startswith("DELETE") for sql in statements)
+    assert any(sql.startswith("UPDATE") for sql in statements)
+
+def test_the_fuzz_sees_a_write_change_the_store():
+    """A write must reach the store the harness reads, or nothing is compared."""
+    db, engine = sql_path_fuzz.build(1, 40, "postgres")
+    table = engine.catalog.table("t")
+    column = next(
+        item.name for item in table.columns if item.name not in ("id", "v")
+    )
+    try:
+        before = sql_path_fuzz.store_state(db)
+        engine.execute(f"DELETE FROM t WHERE {column} IS NOT NULL")
+        after = sql_path_fuzz.store_state(db)
+        assert len(after) < len(before)
+    finally:
+        db.close()

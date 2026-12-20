@@ -2404,7 +2404,19 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   reverse walk: a descending key page reads the store from the end, so
   `ORDER BY id DESC LIMIT 10` is 0.19 ms instead of 156.11 ms; the pagination
   continues with `before=` on a reverse walk, not `after=`, or it re-reads the
-  same top keys. The page reads through `db.scan`/`db.get`, so a
+  same top keys. T297-SQL-PHASF stops a `DISTINCT` page once it holds
+  `offset + limit` distinct projections (167.49 -> 0.06 ms at 50,000 rows), but
+  only when the scan already applies the whole predicate and the order is the
+  key order; the differential fuzz caught both a premature stop over an
+  unpushed predicate and a forward walk for `ORDER BY id DESC`. T298-SQL-ZATFZ
+  extends that fuzz to `UPDATE`/`DELETE`: it builds two databases from one
+  seed and compares the result and the whole table after each statement, so a
+  write that visits a different row set fails immediately. It found that a
+  declared column a row never carried read as `NULL` only in an unaliased scan;
+  `x.n`, `t.n`, `d.n`, write predicates, and `RETURNING` raised `42703`
+  (T300-SQL-7BS87). The fill is on a copy: `_row_builder` fills the
+  alias-qualified name, `_collection_rows(fill_columns=True)` is what joins
+  use, and `_eval_row` is what writes use, so a payload never gains a field. The page reads through `db.scan`/`db.get`, so a
   transaction overlay stays visible; `Engine(transaction, ...)` is not a
   supported construction, use `BEGIN`/`ROLLBACK` on the engine. Report: `labs/reports/T294_SQL_SCAN_LIMIT.md`;
   receipt: `labs/data/sql_scan_limit_t294.json`.

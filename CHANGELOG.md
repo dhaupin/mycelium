@@ -243,7 +243,19 @@ and the project uses [Semantic Versioning](https://semver.org/).
   key order walks the store from the end, so `ORDER BY id DESC LIMIT 10` falls
   from 156.11 ms to 0.19 ms and its filtered form from 140.87 ms to 1.28 ms; a
   multi-column, expression, or `NULLS FIRST/LAST` order still reads every match
-  and sorts. `experiments/sql_scan_limit_bench.py`.
+  and sorts. `SELECT DISTINCT ... LIMIT` stops the scan once the page holds
+  enough distinct values, in growing pages of 256 rows, so `SELECT DISTINCT
+  bucket FROM t LIMIT 2` on 50,000 rows falls from 167.49 ms to 0.06 ms; an
+  unpushable predicate or a sort on a projected column still reads every match.
+  `experiments/sql_scan_limit_bench.py`. The differential fuzz
+  (`experiments/sql_path_fuzz.py`) now generates `UPDATE` and `DELETE` as well
+  as `SELECT`, builds two databases from one seed, and compares the result and
+  the whole table after every statement, so the write shortcuts are covered.
+  A declared column that a row never carried now reads as `NULL` everywhere:
+  `x.n`, `t.n`, and `d.n` on an aliased or joined scan, `DELETE`/`UPDATE`
+  predicates, and `RETURNING`, which all raised `column does not exist`
+  before. The fill happens on a copy, so an update never stores a field the row
+  never had, and an unknown column still fails with `42703`.
 
 ### Fixed
 

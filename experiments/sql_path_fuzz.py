@@ -27,6 +27,7 @@ import tempfile
 
 from mycelium import MyceliumDB
 from mycelium_ext.adapters.sql.catalog import Catalog
+from mycelium_ext.adapters.sql.dialect import get_dialect
 from mycelium_ext.adapters.sql.errors import SQLError
 from mycelium_ext.adapters.sql.executor import Engine
 from mycelium_ext.adapters.sql.parser import SQLSyntaxError
@@ -228,6 +229,55 @@ ORDERS = (
 LIMITS = ("", " LIMIT 1", " LIMIT 5", " LIMIT 3 OFFSET 2", " LIMIT 0", " LIMIT 100")
 
 
+ASSIGNMENTS = (
+    "n = 0",
+    "n = n + 1",
+    "n = NULL",
+    "s = 'z'",
+    "s = NULL",
+    "s = s",
+    "b = NULL",
+)
+
+
+def make_write(rng, dialect: str = "postgres"):
+    """Return an UPDATE or DELETE that shares the fast paths under test."""
+    pool = rng.choice(
+        [int_predicates(rng), text_predicates(rng), key_predicates(rng)]
+    )
+    where = rng.choice(pool)
+    if rng.random() < 0.45:
+        returning = (
+            " RETURNING id"
+            if rng.random() < 0.25 and get_dialect(dialect).returning
+            else ""
+        )
+        return f"DELETE FROM t WHERE {where}{returning}"
+    assignment = rng.choice(ASSIGNMENTS)
+    returning = (
+        " RETURNING id"
+        if rng.random() < 0.25 and get_dialect(dialect).returning
+        else ""
+    )
+    return f"UPDATE t SET {assignment} WHERE {where}{returning}"
+
+
+def make_statement(rng, dialect: str = "postgres"):
+    """Return a read three times out of four and a write otherwise."""
+    if rng.random() < 0.25:
+        return make_write(rng, dialect)
+    return make_query(rng)
+
+
+def store_state(db):
+    """Read every row straight from the store, bypassing the SQL paths."""
+    store = db.store
+    return [
+        (key, json.dumps(store.payload_for_key(key), sort_keys=True))
+        for key in store.ordered_keys()
+    ]
+
+
 def make_query(rng):
     roll = rng.random()
     if roll < 0.10:
@@ -293,36 +343,60 @@ def run_seed(seed: int, statements: int, rows: int, dialects=DIALECTS):
     """Compare the fast paths with the row path for one seed."""
     report = {"seed": seed, "rows": rows, "dialects": {}, "failures": []}
     for dialect in dialects:
-        db, engine = build(seed, rows, dialect)
+        # Two builds from the same seed hold identical rows, so one can take
+        # the fast paths and the other the plain row path, writes included.
+        fast_db, fast_engine = build(seed, rows, dialect)
+        row_db, row_engine = build(seed, rows, dialect)
         try:
-            fast, row_path = variants(engine, db)
+            fast, _ = variants(fast_engine, fast_db)
+            _, row_path = variants(row_engine, row_db)
             rng = random.Random(seed)
             compared = 0
             differences = 0
+            errors = 0
             for _ in range(statements):
-                sql = make_query(rng)
+                sql = make_statement(rng, dialect)
                 fast()
-                expected = run_statement(engine, sql)
+                expected = run_statement(fast_engine, sql)
+                fast_state = store_state(fast_db)
                 row_path()
-                actual = run_statement(engine, sql)
+                actual = run_statement(row_engine, sql)
+                row_state = store_state(row_db)
                 compared += 1
-                if expected == actual:
+                write = sql.split()[0].upper() in ("UPDATE", "DELETE")
+                errors += expected[0] != "ok"
+                # A write that fails on both paths is not agreement: the
+                # generated writes are all valid statements.
+                if (
+                    expected == actual
+                    and fast_state == row_state
+                    and not (write and expected[0] != "ok")
+                ):
                     continue
                 differences += 1
                 report["failures"].append(
                     {
                         "dialect": dialect,
                         "sql": sql,
+                        "write": write,
                         "fast": list(expected),
                         "row_path": list(actual),
+                        "state": None if fast_state == row_state else {
+                            "fast": fast_state[:5],
+                            "row_path": row_state[:5],
+                            "fast_rows": len(fast_state),
+                            "row_path_rows": len(row_state),
+                        },
                     }
                 )
             report["dialects"][dialect] = {
                 "compared": compared,
                 "differences": differences,
+                "errors": errors,
             }
         finally:
-            db.close()
+            fast_db.close()
+            row_db.close()
     return report
 
 

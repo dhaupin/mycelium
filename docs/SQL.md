@@ -552,6 +552,13 @@ is read on the next `Catalog.from_store()` even when the collection is empty.
 The sidecar is validated and fails closed when it is malformed or names a
 different table.
 
+A declared column that a row's payload never carried reads as `NULL`, the same
+way an explicit `null` does, wherever the column is named: bare, qualified by
+an alias (`x.n`), on a join, in a `DELETE`/`UPDATE` predicate, and in
+`RETURNING`. A write stores only the fields the row already had plus the
+assignments, so an `UPDATE` never materializes a `NULL` the row never held. A
+name the catalog does not declare still fails with `42703`.
+
 ## Safety
 
 - `INSERT`, `UPDATE`, `DELETE`, and DDL are available by default; `--read-only`
@@ -643,9 +650,16 @@ the end of the store and no sort is needed, while a multi-column, expression,
 or `NULLS FIRST/LAST` order still reads every match and sorts. On 50,000 rows
 `ORDER BY id LIMIT 10` is 0.09 ms instead of 140.78 ms, `ORDER BY id DESC LIMIT
 10` is 0.19 ms instead of 156.11 ms, and `WHERE n = ? ORDER BY id LIMIT 10` is
-1.28 ms instead of 131.97 ms (`experiments/sql_scan_limit_bench.py`). A
-`DISTINCT` with a `LIMIT` and no order still reads the whole table, because the
-scan does not stop when the distinct set is full.
+1.28 ms instead of 131.97 ms (`experiments/sql_scan_limit_bench.py`).
+
+`SELECT DISTINCT` also stops the scan once the page holds `offset + limit`
+distinct projections, provided the statement has no grouping, aggregate,
+window, set operation, or `DISTINCT ON`, the scan already applies the whole
+predicate, and the order is absent or the key order. The scan then reads in
+growing pages of 256 rows, so `SELECT DISTINCT bucket FROM t LIMIT 2` on 50,000
+rows is 0.06 ms instead of 167.49 ms. An unpushable predicate or a sort on a
+projected column still reads every match, because the scan cannot know which
+rows will survive.
 
 A case-sensitive `LIKE 'literal%'` on a text key column is the same range, and
 a pattern with no wildcard is an exact key. Only a literal head can be a range:

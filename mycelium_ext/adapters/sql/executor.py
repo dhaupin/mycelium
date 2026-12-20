@@ -255,6 +255,9 @@ EXACT_COUNT_VISIBILITY_LIMIT = 4096
 # Below these counts the probe is cheap enough to skip the row count.
 MIN_KEY_PROBE_ROW_CHECK = 1_000
 MIN_KEY_PREFIX_ROW_CHECK = 64
+# A scan that can stop early reads in growing pages so a LIMIT over a
+# DISTINCT projection does not materialize the whole table.
+STOP_SCAN_CHUNK_ROWS = 256
 _KEY_MISMATCH = object()
 _TEXT_DATA_TYPES = (
     "text",
@@ -4334,6 +4337,35 @@ class Engine:
                 updates.append((child, child_key, row, payload))
         return updates
 
+    def _eval_row(self, table: Table, row: dict, alias: str | None = None) -> dict:
+        """Fill declared columns the payload omits, for predicate evaluation.
+
+        A missing payload key reads as NULL, so a write must not fail because
+        one row never carried the column. The stored payload is rebuilt from
+        the original row, so filling here does not materialize nulls.
+        """
+        qualified = (
+            _QUALIFIED_PREFIX + alias.lower() + "." if alias is not None else None
+        )
+        missing = [
+            column.name for column in table.columns if column.name not in row
+        ]
+        filled = None
+        for name in missing:
+            if filled is None:
+                filled = dict(row)
+            filled[name] = None
+        if qualified is not None:
+            for column in table.columns:
+                name = column.name
+                qualified_name = qualified + name.lower()
+                if qualified_name in row:
+                    continue
+                if filled is None:
+                    filled = dict(row)
+                filled[qualified_name] = None
+        return row if filled is None else filled
+
     def _update(
         self, statement: UpdateStatement, params, max_rows: int | None = None
     ) -> Result:
@@ -4383,11 +4415,15 @@ class Engine:
         else:
             rows = self._collection_rows(table, alias=_bare_name(table.name))
         for row in rows:
-            context = row
+            context = self._eval_row(table, row)
             if source_rows is not None:
                 context = None
                 for source in source_rows:
-                    merged = self._merge_rows(row, source, ())
+                    merged = self._merge_rows(
+                        self._eval_row(table, row, _bare_name(table.name)),
+                        source,
+                        (),
+                    )
                     if statement.where is None or self._truth(
                         self._eval(statement.where, merged, params)
                     ):
@@ -4397,9 +4433,11 @@ class Engine:
                     continue
             elif statement.where is not None:
                 if predicate is not None:
-                    if not predicate(row):
+                    if not predicate(context):
                         continue
-                elif not self._truth(self._eval(statement.where, row, params)):
+                elif not self._truth(
+                    self._eval(statement.where, context, params)
+                ):
                     continue
             old_key = self._row_key(table, row)
             vector = (
@@ -4628,11 +4666,15 @@ class Engine:
                 table, alias=_bare_name(table.name)
             )
         for row in candidates:
-            context = row
+            context = self._eval_row(table, row)
             if source_rows is not None:
                 context = None
                 for source in source_rows:
-                    merged = self._merge_rows(row, source, ())
+                    merged = self._merge_rows(
+                        self._eval_row(table, row, _bare_name(table.name)),
+                        source,
+                        (),
+                    )
                     if statement.where is None or self._truth(
                         self._eval(statement.where, merged, params)
                     ):
@@ -4642,9 +4684,11 @@ class Engine:
                     continue
             elif statement.where is not None:
                 if predicate is not None:
-                    if not predicate(row):
+                    if not predicate(context):
                         continue
-                elif not self._truth(self._eval(statement.where, row, params)):
+                elif not self._truth(
+                    self._eval(statement.where, context, params)
+                ):
                     continue
             rows.append(row)
             keys.append(self._row_key(table, row))
@@ -6372,14 +6416,9 @@ class Engine:
                     if statement.order
                     else "any"
                 )
-                # A LIMIT may only be pushed into the scan when one scanned row
-                # is one output row, because DISTINCT, grouping, and window
-                # frames decide the count after the scan.
-                row_per_row = (
+                plain_projection = (
                     statement.having is None
                     and not statement.group_by
-                    and not statement.distinct
-                    and not statement.distinct_on
                     and not statement.set_ops
                     and not any(
                         _is_aggregate(item.expression)
@@ -6390,6 +6429,14 @@ class Engine:
                         for item in statement.items
                         for window in _iter_windows(item.expression)
                     )
+                )
+                # A LIMIT may only be pushed into the scan when one scanned row
+                # is one output row, because DISTINCT, grouping, and window
+                # frames decide the count after the scan.
+                row_per_row = (
+                    plain_projection
+                    and not statement.distinct
+                    and not statement.distinct_on
                 )
                 if limit is not None and offset + limit > 0 and row_per_row:
                     if order is not None:
@@ -6424,6 +6471,22 @@ class Engine:
                     )
                     if fast_groups is not None:
                         return fast_groups
+                    distinct_stop = None
+                    if (
+                        plain_projection
+                        and statement.distinct
+                        and not statement.distinct_on
+                        and limit is not None
+                        and offset + limit > 0
+                        and order in ("any", "asc", "desc")
+                        # The scan may only stop when it already applies the
+                        # whole predicate; otherwise the rows it skips might
+                        # have matched.
+                        and (statement.where is None or plan.where is not None)
+                    ):
+                        distinct_stop = self._distinct_stop(
+                            statement, sources, params, offset + limit
+                        )
                     rows = self._scan_rows(
                         table,
                         plan,
@@ -6435,7 +6498,9 @@ class Engine:
                         qualify=qualify,
                         include_vectors=include_vectors,
                         needed=needed_columns,
-                        reverse=key_reverse,
+                        reverse=key_reverse
+                        or (distinct_stop is not None and order == "desc"),
+                        stop=distinct_stop,
                     )
         elif from_item is not None:
             self._last_plan = None
@@ -7016,6 +7081,7 @@ class Engine:
                 ),
                 extra_filter=extra_filter,
                 extra_keys=extra_keys,
+                fill_columns=True,
             )
             if conjuncts:
                 rows = [
@@ -8508,7 +8574,7 @@ class Engine:
         qualified_rows = [
             self._qualify_row(
                 {
-                    **row,
+                    **self._eval_row(table, row, alias),
                     **(
                         {"rowid": row.get(table.key)}
                         if self.adapter.has_rowid()
@@ -9852,6 +9918,27 @@ class Engine:
                 return True
         return False
 
+    def _distinct_stop(self, statement, sources, params, wanted: int):
+        """Stop a scan once ``wanted`` distinct projections have been seen.
+
+        ``SELECT DISTINCT ... LIMIT n`` only needs the first ``n`` distinct
+        projections, so the scan does not have to read every match.
+        """
+        if wanted <= 0:
+            return None
+        evaluators = self._projection_evaluators(statement, sources, params)
+        value_key = self._value_key
+        seen: set = set()
+
+        def stop(row) -> bool:
+            key = tuple(value_key(evaluate(row)) for evaluate in evaluators)
+            if key in seen:
+                return False
+            seen.add(key)
+            return len(seen) >= wanted
+
+        return stop
+
     def _scan_rows(
         self,
         table: Table,
@@ -9863,6 +9950,7 @@ class Engine:
         include_vectors: bool = True,
         needed: set[str] | None = None,
         reverse: bool = False,
+        stop=None,
     ) -> list[dict]:
         if scan_all or plan.limit is None:
             wanted = None
@@ -9898,25 +9986,30 @@ class Engine:
                 )
                 if wanted is not None and len(rows) >= wanted:
                     break
+                if stop is not None and stop(rows[-1]):
+                    break
             return rows
         rows = []
         after = None
         before = None
+        page_limit = max(1, len(db))
+        if stop is not None:
+            page_limit = min(page_limit, STOP_SCAN_CHUNK_ROWS)
         while True:
-            page_limit = (
-                max(1, len(db))
-                if wanted is None
-                else max(1, wanted - len(rows))
-            )
             page = db.scan(
                 prefix=scan_prefix,
                 where=plan.where,
-                limit=page_limit,
+                limit=(
+                    page_limit
+                    if wanted is None
+                    else max(1, wanted - len(rows))
+                ),
                 after=after,
                 before=before,
                 reverse=reverse,
                 include_vectors=include_vectors,
             )
+            stopped = False
             for item in page.items:
                 if not self._table_key_visible(table, item.key):
                     continue
@@ -9927,8 +10020,13 @@ class Engine:
                         item.vector,
                     )
                 )
-            if wanted is not None and len(rows) >= wanted:
+                if stop is not None and stop(rows[-1]):
+                    stopped = True
+                    break
+            if stopped or (wanted is not None and len(rows) >= wanted):
                 break
+            if stop is not None:
+                page_limit = min(max(1, len(db)), page_limit * 2)
             if not page.has_more or page.next_after is None:
                 break
             if reverse:
@@ -10433,6 +10531,10 @@ class Engine:
                 for name in columns_fill:
                     if name not in row:
                         row[name] = None
+                    if qualified is not None:
+                        qualified_name = qualified + name.lower()
+                        if qualified_name not in row:
+                            row[qualified_name] = None
             return row
 
         return build
@@ -10464,9 +10566,12 @@ class Engine:
         needed: set[str] | None = None,
         extra_filter: dict | list | None = None,
         extra_keys: list | tuple | None = None,
+        fill_columns: bool = False,
     ) -> list[dict]:
         source = db or table.db or self.db
-        build = self._row_builder(table, alias, needed=needed)
+        build = self._row_builder(
+            table, alias, needed=needed, fill_columns=fill_columns
+        )
         qualified = (
             _QUALIFIED_PREFIX + alias.lower() + "." if alias is not None else None
         )

@@ -28,6 +28,7 @@ SHAPES = (
     "SELECT id FROM documents WHERE bucket = 'b1' ORDER BY id LIMIT 10",
     "SELECT id FROM documents WHERE bucket = 'b1' ORDER BY id DESC LIMIT 10",
     "SELECT DISTINCT bucket FROM documents LIMIT 2",
+    "SELECT DISTINCT bucket FROM documents WHERE bucket <> 'b1' LIMIT 3",
 )
 
 
@@ -53,24 +54,25 @@ def build(root: str, count: int):
 
 
 def reference(sql: str, keys, payloads):
-    if "DISTINCT" in sql:
-        seen = []
-        for payload in payloads:
-            if payload["bucket"] not in seen:
-                seen.append(payload["bucket"])
-            if len(seen) == 2:
-                break
-        return [(value,) for value in seen]
-    limit = int(sql.rsplit("LIMIT", 1)[1].split()[0])
+    """Answer one shape the plain way: filter, order, project, page."""
+    rows = list(zip(keys, payloads))
     if "bucket <> 'b1'" in sql:
-        picked = [key for key, row in zip(keys, payloads) if row["bucket"] != "b1"]
+        rows = [row for row in rows if row[1]["bucket"] != "b1"]
     elif "bucket = 'b1'" in sql:
-        picked = [key for key, row in zip(keys, payloads) if row["bucket"] == "b1"]
-    else:
-        picked = list(keys)
+        rows = [row for row in rows if row[1]["bucket"] == "b1"]
     if "DESC" in sql:
-        picked = picked[::-1]
-    return [(key,) for key in picked[:limit]]
+        rows = rows[::-1]
+    limit = int(sql.rsplit("LIMIT", 1)[1].split()[0])
+    if "DISTINCT" in sql:
+        seen: list[str] = []
+        distinct = []
+        for _, payload in rows:
+            if payload["bucket"] in seen:
+                continue
+            seen.append(payload["bucket"])
+            distinct.append((payload["bucket"],))
+        return distinct[:limit]
+    return [(key,) for key, _ in rows[:limit]]
 
 
 def main(argv=None) -> int:
