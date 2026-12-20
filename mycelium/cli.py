@@ -2150,7 +2150,7 @@ def build_parser() -> argparse.ArgumentParser:
     lane_recommend.add_argument(
         "--high-recall",
         action="store_true",
-        help="include opt-in high-recall lanes (e8-hp, e8-e8)",
+        help="pick only opt-in high-recall lanes (e8-hp, e8-e8)",
     )
     lane_recommend.add_argument(
         "--near-exact",

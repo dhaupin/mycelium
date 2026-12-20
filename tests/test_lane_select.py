@@ -198,15 +198,33 @@ def test_opt_in_rows_are_hidden_by_default():
     )
 
 
-def test_include_high_recall_allows_opt_in_rows():
+def test_include_high_recall_alone_returns_high_recall_lane():
     selector = LaneSelector.from_report(_mixed_report())
-    choice = selector.select(64, prefer="recall", include_high_recall=True)
-    assert choice.spec.kernel in ("e8-hp", "e8-e8")
+    choice = selector.select(64, include_high_recall=True)
+    assert choice.spec.kernel == "e8-hp"
+    assert choice.lane_id == "e8-hp.v1.d64.b8.q6.r10"
     assert choice.metrics["recall_at_10"] >= NEAR_EXACT_RECALL
-    assert any(
+    rows = selector.candidates(64, include_high_recall=True)
+    assert rows and all(
         item["row"].get("opt_in") is True
-        for item in selector.candidates(64, include_high_recall=True)
+        or item["spec"].kernel in ("e8-hp", "e8-e8")
+        for item in rows
     )
+    mse = selector.select(64, include_high_recall=True, prefer="mse")
+    assert mse.spec.kernel == "e8-e8"
+    recall = selector.select(64, include_high_recall=True, prefer="recall")
+    assert recall.metrics["recall_at_10"] >= choice.metrics["recall_at_10"]
+
+
+def test_include_high_recall_fails_closed_without_high_recall_rows():
+    report = _mixed_report()
+    report["pareto"] = [
+        row for row in report["pareto"] if row.get("opt_in") is not True
+    ]
+    selector = LaneSelector.from_report(report)
+    assert selector.select(64, prefer="recall").spec.kernel == "e8"
+    with pytest.raises(ValueError, match="no lane"):
+        selector.select(64, include_high_recall=True)
 
 
 def test_near_exact_unlocks_and_enforces_near_exact_recall():
@@ -297,12 +315,11 @@ def test_cli_lane_recommend_high_recall_and_near_exact(tmp_path):
         "64",
         "--report",
         report,
-        "--prefer",
-        "recall",
         "--high-recall",
         cwd=tmp_path,
     )
-    assert result["lane"]["spec"]["kernel"] in ("e8-hp", "e8-e8")
+    assert result["lane"]["lane_id"] == "e8-hp.v1.d64.b8.q6.r10"
+    assert result["lane"]["spec"]["kernel"] == "e8-hp"
     result = run_json(
         "lane-recommend",
         "--dim",
@@ -382,11 +399,22 @@ def test_default_report_returns_measured_high_recall_rows():
     assert sift.spec.dim == 128
     assert sift.spec.kernel in ("e8-hp", "e8-e8")
     assert sift.metrics["recall_at_10"] >= NEAR_EXACT_RECALL
+    high = selector.select(64, include_high_recall=True)
+    assert high.lane_id == "e8-hp.v1.d64.b8.q6.r10"
+    assert high.metrics["bytes_per_code"] == 133
+    sift_high = selector.select(128, include_high_recall=True)
+    assert sift_high.spec.dim == 128
+    assert sift_high.spec.kernel in ("e8-hp", "e8-e8")
 
 
 def test_cli_lane_recommend_uses_default_high_recall_report(tmp_path):
     from tests.test_cli import run_json
 
+    high = run_json(
+        "lane-recommend", "--dim", "64", "--high-recall", cwd=tmp_path
+    )
+    assert high["lane"]["lane_id"] == "e8-hp.v1.d64.b8.q6.r10"
+    assert high["lane"]["spec"]["kernel"] == "e8-hp"
     result = run_json(
         "lane-recommend", "--dim", "64", "--near-exact", cwd=tmp_path
     )

@@ -26,6 +26,9 @@ Python:
 ```python
 from mycelium import select_lane
 
+high = select_lane(64, include_high_recall=True)
+# e8-hp.v1.d64.b8.q6.r10, 133 B
+
 near = select_lane(64, near_exact=True)
 # e8-hp.v1.d64.b8.q6.r10, 133 B, recall@10 >= 0.999
 
@@ -49,6 +52,7 @@ sift_near = select_lane(128, near_exact=True)
 CLI:
 
 ```bash
+mycelium lane-recommend --dim 64 --high-recall --json
 mycelium lane-recommend --dim 64 --near-exact --json
 mycelium lane-recommend --dim 128 --near-exact --json
 mycelium lane-recommend --dim 64 --near-exact --prefer mse --json
@@ -58,11 +62,14 @@ mycelium lane-recommend --dim 64 --kernel e8-e8 --min-recall 1.0 --prefer bytes 
 How opt-in selection works:
 
 - Default calls still consider only the existing `d4`/`e8` rows.
-- `include_high_recall=True` (CLI `--high-recall`) adds the measured
-  high-recall rows to the candidate pool. Pair it with `prefer="recall"`,
-  `prefer="mse"`, `max_bytes`, `max_mse`, or `min_recall` to pick one.
-- `near_exact=True` (CLI `--near-exact`) adds them and requires
-  `recall_at_10 >= 0.999`.
+- `include_high_recall=True` (CLI `--high-recall`) chooses only the measured
+  high-recall rows, so it never returns a `d4` or `e8` row. With the default
+  `balanced` preference it picks `e8-hp.v1.d64.b8.q6.r10` (133 B) at 64D. Use
+  `prefer="recall"`, `prefer="mse"`, `prefer="bytes"`, `max_bytes`, `max_mse`,
+  or `min_recall` to pick another high-recall row. It fails closed when the
+  report has no high-recall rows.
+- `near_exact=True` (CLI `--near-exact`) also chooses high-recall rows and
+  requires `recall_at_10 >= 0.999`.
 - `min_recall >= 0.999` also unlocks the opt-in rows.
 - `kernel="e8-hp"` or `kernel="e8-e8"` explicitly unlocks its rows.
 - Unknown dimensions that have no measured rows still fail closed.
@@ -125,6 +132,35 @@ These are finite-holdout measurements, not a proof of zero miss rate. T277 also
 showed that seeded Hadamard mixing can change high-recall order results in a
 seed-dependent way; the selector rows use the identity transform. Use exact
 rerank when the store keeps original vectors and order or ties matter.
+
+## Scale choice and fit precision
+
+T279 checked whether the residual scale rule or lower-precision fit storage
+caps the 14-16 bit gain. It used the same fixed 64D real and 128D SIFT subset
+data as T278, and kept all lanes, defaults, codecs, and formats unchanged.
+
+- **Residual scale.** The product codecs set one scale per vector from the
+  largest residual coordinate. An experiment-only prototype tested scales
+  from the 2nd, 4th, or 8th largest coordinate, which let 1, 3, or 7 outlier
+  coordinates clip at the same code bytes. Clipping was never better: at
+  14-16 bits it raised MSE by about 78,000x to 105,000,000x, added many missed
+  queries and exact-order failures (for example, 64D 6+14 `e8-hp` went from
+  0 missed and 4 exact-order failures to 203 missed and 1,118 failures for
+  `clip1`), and the clipping error did not shrink at 16 bits. The max-error
+  scale is not the limit; keep it.
+- **Fit storage.** Rounding fitted E8 base centers and scales from float64 to
+  float32, bfloat16, or float16 changed MSE by at most about 2% at 14-16
+  bits. Float32 added no missed queries and no exact-order failures (it
+  removed 4 of the 21 baseline exact-order failures). Float16 and bfloat16
+  flipped near-tie order in both directions and added failures (float16:
+  +1 missed query, +5 exact-order failures; bfloat16: +6 exact-order
+  failures) while removing some too (float16 removed 5, bfloat16 removed 4).
+  Use float32 fit storage if a compact fit is needed; keep float64 fit
+  storage if exact-order results must match the T278 baseline at 14-16 bits.
+
+These are finite-holdout results from an experiment-only harness. Details:
+`labs/data/high_recall_scale_fit_t279_gzxbd.json` and
+`labs/reports/T279_CORE_GZXBD_SCALE_FIT_LIMITS.md`.
 
 ## Promotion evidence
 

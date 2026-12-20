@@ -147,6 +147,14 @@ class LaneSelector:
                 continue
             if kernel is not None and spec.kernel != kernel:
                 continue
+            high_recall_row = (
+                row.get("opt_in") is True
+                or spec.kernel in HIGH_RECALL_KERNELS
+            )
+            # Explicit high-recall mode chooses only high-recall rows, so
+            # include_high_recall=True alone never returns a d4/e8 row.
+            if include_high_recall and not high_recall_row:
+                continue
             if row.get("opt_in") is True and not include_opt_in:
                 continue
             metrics = row.get("metrics") or {}

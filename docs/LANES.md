@@ -188,8 +188,9 @@ report passed explicitly. It also loads opt-in high-recall rows from
 `labs/data/high_recall_lane_evidence_t278_631v2.json` when that file exists.
 Those rows stay hidden unless the caller uses `include_high_recall=True` or
 `near_exact=True`, asks for `kernel="e8-hp"`/`"e8-e8"`, or sets
-`min_recall >= 0.999`. It does not train, benchmark, or invent metrics at
-selection time.
+`min_recall >= 0.999`. `include_high_recall=True` chooses only high-recall
+rows, so it never returns a `d4` or `e8` row. It does not train, benchmark, or
+invent metrics at selection time.
 
 ```python
 from mycelium import select_lane
@@ -203,6 +204,7 @@ print(choice.lane_id, choice.index, choice.metrics)
 mycelium lane-recommend --dim 64 --min-recall 0.95 --max-bytes 80 --json
 mycelium lane-recommend --dim 64 --kernel e8 --prefer latency
 mycelium lane-recommend --dim 64 --near-exact --json
+mycelium lane-recommend --dim 64 --high-recall --json
 mycelium lane-recommend --dim 64 --high-recall --prefer recall --json
 ```
 
@@ -217,8 +219,9 @@ Filters:
 - `max_mse`: maximum reconstruction error;
 - `kernel`: `d4`, `e8`, `e8-hp`, or `e8-e8`. The default measured report
   contains `d4` and `e8` rows; opt-in high-recall rows are loaded from the T278
-  evidence report and are returned when the caller opts in or asks for
-  near-exact recall.
+  evidence report and are returned only when the caller uses `--high-recall`
+  (`include_high_recall=True`), `--near-exact`, `min_recall >= 0.999`, or an
+  explicit high-recall kernel. `--high-recall` alone picks a high-recall row.
 
 Preferences: `bytes`, `recall`, `mse`, `balanced`, and `latency`. The index
 recommendation is a heuristic: `flat` for small dimensions, `d4pq`/`e8pq` for
