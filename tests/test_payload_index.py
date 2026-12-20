@@ -12,6 +12,7 @@ from mycelium.payload_index import (
     canonical,
     candidate_keys,
     exact_candidate_count,
+    exact_candidate_count_in_range,
     exact_candidate_keys,
 )
 from mycelium.store import MyceliumKV
@@ -256,6 +257,57 @@ def test_exact_candidate_count_matches_exact_keys_or_falls_back():
             assert counted == len(expected), where
     assert exact_candidate_count({"$and": [{"n": 0}]}, index) is None
     assert exact_candidate_count({"$or": [{"n": 0}, {"n": 1}]}, index) is None
+
+
+def test_exact_candidate_count_in_range_respects_key_bounds():
+    keys = [f"k{index:02d}" for index in range(12)]
+    payloads = [
+        {"n": index % 4, "s": "ab"[index % 2], "b": index % 3 == 0}
+        for index in range(12)
+    ]
+    index = PayloadIndex(keys, payloads)
+    filters = [
+        {"n": 1},
+        {"n": {"$eq": 1}},
+        {"n": {"$ne": 1}},
+        {"n": {"$gt": 1}},
+        {"n": {"$gte": 1, "$lt": 4}},
+        {"n": {"$in": [1, 1.0, 3]}},
+        {"n": {"$nin": [1, 3]}},
+        {"s": {"$exists": True}},
+        {"s": {"$exists": False}},
+        {"missing": {"$exists": False}},
+        {"missing": {"$exists": True}},
+        {"n": {"$in": []}},
+        {"$and": [{"n": 1}]},
+        {"$and": [{"n": {"$ne": 1}}, {"n": {"$ne": 3}}]},
+        {"$and": [{"n": {"$ne": None}}, {"n": {"$ne": 1}}]},
+    ]
+    bounds = [(None, None), ("k02", "k09"), ("k05", None), (None, "k04")]
+    for where in filters:
+        for low, high in bounds:
+            expected = sum(
+                1
+                for key, payload in zip(keys, payloads)
+                if (low is None or key >= low)
+                and (high is None or key < high)
+                and matches(payload, where)
+            )
+            counted = exact_candidate_count_in_range(where, index, low, high)
+            if where == {"$and": [{"n": 1}]} or len(where) > 1:
+                assert counted is None
+            else:
+                assert counted == expected, (where, low, high)
+
+
+def test_exact_candidate_count_in_range_handles_empty_and_invalid():
+    index = PayloadIndex(["a", "b"], [{"n": 1}, {"n": 2}])
+    assert exact_candidate_count_in_range({"n": 1}, index, "b", "c") == 0
+    assert exact_candidate_count_in_range({"n": 1}, index, "b", "b") == 0
+    assert exact_candidate_count_in_range({"n": 1}, index, 1, None) is None
+    assert exact_candidate_count_in_range({"n": 1}, index, None, 1) is None
+    assert exact_candidate_count_in_range(None, index, None, None) is None
+    assert exact_candidate_count_in_range({"n": {"$bogus": 1}}, index, None, None) is None
 
 
 def test_index_assisted_search_matches_full_scan(tmp_path):
