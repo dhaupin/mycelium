@@ -7,14 +7,15 @@ allocated by the main thread with `python scripts/task_ids.py next --lane <LANE>
 and checked with `python scripts/task_ids.py check`. Do not choose your own ID.
 Next key: run the allocator; do not write a future key into this file.
 Session 2026-12-20: PR #153 squash-merged at `916e2e7` (T259-SQL-QYCFV,
-T274-SQL-X48YA, T275-SQL-60JF7, T276-SQL-XVY73, T277-SQL-BNCFT); `staging` and
-`main` are aligned there. Full Python suite on the merged tree: 1837 passed, 28
-skipped; corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; shared conformance
-15/15 per dialect; docs check 280 files, 0 missing; task keys ok (152 rows, max
-T277); release check 0.3.1. SQL join and lookup costs are now dominated by
-probe cost, not scan cost: a vector `ORDER BY` join answers through the vector
-index, join sides are probed by key or payload index in chunks, and a
-primary-key `IN` list reads named keys instead of scanning.
+T274-SQL-X48YA, T275-SQL-60JF7, T276-SQL-XVY73, T277-SQL-BNCFT) and PR #154 at
+`db48f19` (T278-SQL-4VB1D); `staging` and `main` are aligned at `db48f19`. Full
+Python suite on the merged tree: 1861 passed, 28 skipped; corpora PostgreSQL
+88/88, MySQL 88/88, SQLite 56/56; shared conformance 15/15 per dialect; docs
+check 280 files, 0 missing; task keys ok (153 rows, max T278); release check
+0.3.1. SQL join and lookup costs are now dominated by probe cost, not scan cost:
+a vector `ORDER BY` join answers through the vector index, join sides are probed
+by key or payload index in chunks, a primary-key `IN` list reads named keys
+instead of scanning, and the tokenizer no longer scans character by character.
 Handoff: the only red CI job on `main` is `web`, and it is the visual-regression
 ledger, not the engine - `eyes:check` differs on `lab` and `bench` desktop-1280
 in both themes, byte-identical to the failure on `74c6d06` before this merge.
