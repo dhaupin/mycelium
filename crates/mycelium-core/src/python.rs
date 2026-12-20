@@ -856,10 +856,7 @@ macro_rules! native_e8_high {
                 let values = array
                     .as_slice()
                     .ok_or_else(|| PyValueError::new_err("vectors must be contiguous"))?;
-                values
-                    .chunks_exact(self.codec.dim())
-                    .map(|vector| self.codec.encode(vector).map_err(py_error))
-                    .collect()
+                self.codec.encode_batch(values).map_err(py_error)
             }
 
             fn decode_batch(

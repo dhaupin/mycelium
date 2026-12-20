@@ -102,6 +102,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Performance
 
+- **Native high-recall batch encode now beats Python (T287-CORE-E0Z1G).**
+  Replaced bit-by-bit packing and per-block parity `Vec` sorts in the Rust
+  codecs with piecewise bit I/O and a single-pass stable tie-order fix, and
+  added a reusable scratch batch path for `E8HighCodec`. On the T286 workload
+  native batch encode is 1.3x-1.9x faster than pure Python and 1.7x-2.8x
+  faster than the old native path, with byte-identical `codes_sha256` for all
+  12 cases. `experiments/native_hp_encode_speed.py`; receipt
+  `labs/data/native_hp_encode_speed_t287_e0z1g.json`.
 - **`LIKE 'literal%'` on a key column scanned the whole table (T282-SQL).** A
   primary key is the storage key, so the pattern's literal head is a byte prefix
   of it. A case-sensitive `LIKE 's001%'` now seeks that range (or the leading
