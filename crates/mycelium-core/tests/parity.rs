@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use mycelium_core::codec::{E8Codec, E8E8Codec, E8HPCodec};
+use mycelium_core::codec::{D4Codec, E8BaseCodec, E8Codec, E8E8Codec, E8HPCodec};
 use mycelium_core::delta::{encode_journal, read_delta};
 use mycelium_core::format::{build_snapshot_parts, read_snapshot, write_snapshot};
 use serde_json::Value;
@@ -294,4 +294,37 @@ fn delta_golden_round_trips_byte_for_byte() {
     let mut corrupt = raw.clone();
     corrupt[6 + 11] ^= 0xff;
     assert!(read_delta(&corrupt).is_err());
+}
+
+#[test]
+fn default_codec_decode_into_matches_scalar() {
+    let vectors: Vec<Vec<f64>> = (0..10)
+        .map(|row| {
+            (0..16)
+                .map(|column| {
+                    ((row * 17 + column * 7) % 23) as f64 - 11.0 + (row + 1) as f64 * 0.125
+                })
+                .collect()
+        })
+        .collect();
+    macro_rules! check_codec {
+        ($codec:expr) => {{
+            let mut codec = $codec;
+            codec.fit(&vectors).unwrap();
+            for (index, vector) in vectors.iter().enumerate() {
+                let code = codec.encode(vector).unwrap();
+                let mut decoded = vec![0.0; codec.dim];
+                codec.decode_into(&code, &mut decoded).unwrap();
+                assert_eq!(decoded, codec.decode(&code).unwrap(), "row {index}");
+                let mut bad = vec![0.0; codec.dim];
+                assert!(codec
+                    .decode_into(&code[..code.len() - 1], &mut bad)
+                    .is_err());
+                assert!(codec.decode_into(&code, &mut bad[..codec.dim - 1]).is_err());
+            }
+        }};
+    }
+    check_codec!(D4Codec::new(16, 6).unwrap());
+    check_codec!(E8BaseCodec::new(16, 6).unwrap());
+    check_codec!(E8Codec::new(16, 6, 5).unwrap());
 }
