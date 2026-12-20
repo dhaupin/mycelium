@@ -2179,6 +2179,28 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_join_wide.py` (13); bench: `experiments/sql_vector_join_probe.py`;
   receipt: `labs/data/sql_vector_join_t276.json`; report:
   `labs/reports/T276_SQL_VECTOR_JOIN_PROBE.md`.
+- T280-SQL-M6YYP: a composite primary key is the storage key, so a fully
+  constrained predicate reads named keys instead of scanning; T277 did that for
+  a single-column key only. `_primary_key_rows()` collects one constraint per
+  key column (equality or `IN` list) and probes the product of those lists in
+  chunks of `MAX_IN_KEY_VALUES`. A partial key, a `NULL` value that does not
+  coerce, and a type mismatch fall back to the scan; the caller's exact
+  predicate still guards the rows. A probe costs more per value than a scan
+  costs per row, so above 1,000 values the executor compares the key count with
+  the table row count (`len(db)` or `db.count(prefix=...)`, 0.01-0.31 ms) and
+  declines past a quarter of it (`MAX_KEY_PROBE_FRACTION`); the measured
+  crossover is about a third of the table, and the check runs before any value
+  is resolved. 36k rows, composite `(sku, region)`: equality 171.88 -> 0.24 ms
+  (704x), trailing `IN` 170.43 -> 0.33 ms (523x), leading `IN` 157.56 ->
+  0.32 ms (495x), both-column `IN` 160.16 -> 0.38 ms (419x); a partial-key
+  control (167.97 vs 167.08 ms) and an 11k-key control (62.95 vs 62.68 ms) keep
+  scan cost. Tests: `tests/test_sql_key_probe.py` (17) patch both `db.scan` and
+  `store.ordered_keys` so a silent fallback fails; receipt:
+  `labs/data/sql_key_probe_t280.json`; report:
+  `labs/reports/T280_SQL_COMPOSITE_KEY_PROBE.md`. Next: a partial composite key
+  (`WHERE sku = ?` on `(sku, region)`) still scans; the storage key is
+  `\x1e` + compact JSON of typed components, so a truncated component array is
+  a safe prefix, with MySQL text folding to settle first.
 - T278-SQL-4VB1D: the tokenizer was 58% of a literal-heavy parse. Comment
   prefixes are gated on `COMMENT_STARTS`, multi-character operators dispatch by
   first character (`MULTI_CHAR_OPERATORS`, longest first) instead of a
