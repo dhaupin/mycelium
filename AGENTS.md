@@ -332,6 +332,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
    `mycelium.__version__`, updates `CHANGELOG.md`, and keeps the PRD/default docs
    truthful.
 8. **Direct branch flow.** Commit to `staging`, fast-forward `main`, push both.
+   The fast-forward leaves the working tree on `main`, so run
+   `git switch staging` before the next edit; a commit made on `main` first
+   pushes `main` ahead of `staging` and inverts the flow.
    No PR unless the user asks. Subagents are the explicit exception: they open
    PRs to `staging` under the flow above; the main thread reviews and merges.
 9. **Coreforge is the site rig.** It is pinned at 1.9.0 and is a real
