@@ -102,6 +102,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Performance
 
+- **The default native codecs decoded a row at a time (T292-CORE).** `D4Codec`,
+  `E8BaseCodec`, and `E8Codec` gain `decode_into`, and the PyO3
+  `decode_batch` borrows its `bytes` input, allocates one contiguous
+  `PyArray2<f64>`, and fills rows directly. Code bytes and decoded arrays are
+  unchanged, and each `decode_into` rejects a mis-sized output. Wrapper batch
+  decode is 1.09x-1.28x and direct decode 1.12x-1.43x on eight alternating
+  pinned rounds with matching SHA-256. A reusable encode scratch measured
+  0.94x-1.03x and was dropped. `experiments/native_default_batch_speed.py`;
+  receipts `labs/data/native_default_batch_speed*.json`.
 - **Native high-recall batch decode fills NumPy rows in place (T288-CORE-RGNC1).**
   `E8HighCodec::decode_into` decodes directly into one contiguous float64
   matrix, the PyO3 binding borrows input `PyBytes` without copying, and
