@@ -1,0 +1,35 @@
+{
+  "chunk": 1000,
+  "format": "mycelium-sql-bulk-insert@1",
+  "inserted": 48000,
+  "queries": [
+    {
+      "best_ms": 594.22,
+      "median_ms": 598.771,
+      "name": "bulk_insert",
+      "rows": 12000,
+      "statements": 12
+    },
+    {
+      "best_ms": 227.395,
+      "median_ms": 236.807,
+      "name": "parse_only",
+      "statements": 12
+    },
+    {
+      "best_ms": 1231.878,
+      "median_ms": 1248.661,
+      "name": "single_insert",
+      "rows": 1000
+    },
+    {
+      "best_ms": 5.993,
+      "literals": 1000,
+      "median_ms": 6.005,
+      "name": "in_list_select",
+      "rows": 1000
+    }
+  ],
+  "repeats": 3,
+  "rows": 12000
+}

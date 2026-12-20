@@ -9,6 +9,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Performance
 
+- **The tokenizer was the largest cost of a bulk load (T278).** Comment
+  prefixes were probed at every token position, twelve multi-character operators
+  were tried in sequence for every punctuation character, and identifiers,
+  numbers, and strings were scanned one character at a time. Each is a fast path
+  now. Twelve 1,000-row `INSERT` statements parse in 227.395 ms instead of
+  336.662 ms (1.48x), and a 12,000-row bulk insert falls from 694.007 ms to
+  594.220 ms. `tests/test_sql_tokenizer.py` pins the token stream, the dialect
+  differences, and the error for a character no branch consumes.
+
 - **A primary-key `IN` list scanned the table instead of reading keys
   (T277).** The key is the storage key, so the payload index cannot serve it and
   `_primary_key_rows()` only understood `key = value`. A 1,000-key
