@@ -75,8 +75,8 @@ row checks `search_batch` (public API, including payload filtering) and direct
 | `$or` pair 2% | 41.9129 -> 27.6158 ms | 1.52x (0.91-1.81x) | 39.7091 -> 23.5303 ms | 1.80x (1.17-2.05x) | match |
 | range all 100% | 2038.8095 -> 1392.0161 ms | 1.46x (1.26-1.62x) | 1543.8645 -> 987.6686 ms | 1.56x (1.45-1.83x) | match |
 
-All eight filter/corpus rows match the baseline digest exactly. The row at a
-time scan is fastest on the larger candidate sets because it avoids re-reading
+All eight filter/corpus rows match the baseline digest exactly. The row-at-a-
+time scan saves more on larger candidate sets because it avoids re-reading
 random candidate rows for each of the 16 queries. Narrow filters still spend
 most of the public `search_batch` time in Python key-set materialization and
 `Match` payload cloning; the copy removal is only part of that total.
