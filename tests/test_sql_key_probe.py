@@ -26,12 +26,25 @@ def create_parts(engine, dialect="sqlite"):
     )
 
 
-def open_parts(path):
+def open_parts(path, dialect="sqlite"):
     db = MyceliumDB.open(
         path, dim=2, compact=False, auto_flush=False, log=False, fsync=False
     )
-    engine = Engine(db, Catalog.from_store(db), dialect="sqlite")
-    create_parts(engine)
+    engine = Engine(db, Catalog.from_store(db), dialect=dialect)
+    create_parts(engine, dialect)
+    return db, engine
+
+
+def open_like_parts(path, dialect="postgres"):
+    db = MyceliumDB.open(
+        path, dim=2, compact=False, auto_flush=False, log=False, fsync=False
+    )
+    engine = Engine(db, Catalog.from_store(db), dialect=dialect)
+    engine.execute(
+        "CREATE TABLE parts ("
+        "sku TEXT, region TEXT, name TEXT, qty INTEGER, "
+        "PRIMARY KEY (sku, region))"
+    )
     return db, engine
 
 
@@ -180,6 +193,180 @@ def test_composite_trailing_key_only_scans(parts, monkeypatch):
         "SELECT name FROM parts WHERE region = 'eu' ORDER BY name"
     ).rows == (("A-EU",), ("B-EU",))
     assert calls == []
+
+
+def test_like_prefix_reads_a_key_range(tmp_path):
+    db, engine = open_like_parts(tmp_path / "like.npz")
+    try:
+        for sku, region in (
+            ("s001", "r0"),
+            ("s001", "r1"),
+            ("s002", "r0"),
+            ("t001", "r0"),
+        ):
+            engine.execute(
+                "INSERT INTO parts (sku, region, name, qty) VALUES "
+                f"('{sku}', '{region}', '{sku}-{region}', 1)"
+            )
+        calls = []
+        original = Engine._key_like_rows
+
+        def spy(self, table, names, literal, *args, **kwargs):
+            calls.append((tuple(names), literal))
+            return original(self, table, names, literal, *args, **kwargs)
+
+        engine._key_like_rows = spy.__get__(engine)
+        assert engine.execute(
+            "SELECT name FROM parts WHERE sku LIKE 's001%' ORDER BY region"
+        ).rows == (("s001-r0",), ("s001-r1",))
+        assert calls == [((), "s001")]
+    finally:
+        db.close()
+
+
+def test_like_without_a_wildcard_reads_the_exact_key(tmp_path):
+    db, engine = open_like_parts(tmp_path / "like_exact.npz")
+    try:
+        engine.execute(
+            "INSERT INTO parts (sku, region, name, qty) VALUES "
+            "('s001', 'r0', 'hit', 1)"
+        )
+        engine.execute(
+            "INSERT INTO parts (sku, region, name, qty) VALUES "
+            "('s0010', 'r0', 'other', 2)"
+        )
+        calls = []
+        original = Engine._key_like_rows
+
+        def spy(self, *args, **kwargs):
+            calls.append(True)
+            return original(self, *args, **kwargs)
+
+        engine._key_like_rows = spy.__get__(engine)
+        assert engine.execute(
+            "SELECT name FROM parts WHERE sku LIKE 's001'"
+        ).rows == (("hit",),)
+        assert calls == []
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("pattern", ["%001%", "s0_1%", "s%01", "s%1"])
+def test_like_with_a_wildcard_inside_scans(tmp_path, pattern):
+    db, engine = open_like_parts(tmp_path / "like_wild.npz")
+    try:
+        engine.execute(
+            "INSERT INTO parts (sku, region, name, qty) VALUES "
+            "('s001', 'r0', 'hit', 1)"
+        )
+        calls = []
+        original = Engine._key_like_rows
+
+        def spy(self, *args, **kwargs):
+            calls.append(True)
+            return original(self, *args, **kwargs)
+
+        engine._key_like_rows = spy.__get__(engine)
+        assert engine.execute(
+            f"SELECT count(*) FROM parts WHERE sku LIKE '{pattern}'"
+        ).rows == ((1,),)
+        assert calls == []
+    finally:
+        db.close()
+
+
+def test_like_escape_character_scans(tmp_path):
+    db, engine = open_like_parts(tmp_path / "like_escape.npz")
+    try:
+        engine.execute(
+            "INSERT INTO parts (sku, region, name, qty) VALUES "
+            "('a%b', 'r0', 'hit', 1)"
+        )
+        calls = []
+        original = Engine._key_like_rows
+
+        def spy(self, *args, **kwargs):
+            calls.append(True)
+            return original(self, *args, **kwargs)
+
+        engine._key_like_rows = spy.__get__(engine)
+        assert engine.execute(
+            r"SELECT name FROM parts WHERE sku LIKE 'a\%b'"
+        ).rows == (("hit",),)
+        assert calls == []
+    finally:
+        db.close()
+
+
+def test_like_folds_on_sqlite_so_it_scans(tmp_path):
+    db, engine = open_like_parts(tmp_path / "like_sqlite.npz", dialect="sqlite")
+    try:
+        engine.execute(
+            "INSERT INTO parts (sku, region, name, qty) VALUES "
+            "('s001', 'r0', 'hit', 1)"
+        )
+        calls = []
+        original = Engine._key_like_rows
+
+        def spy(self, *args, **kwargs):
+            calls.append(True)
+            return original(self, *args, **kwargs)
+
+        engine._key_like_rows = spy.__get__(engine)
+        assert engine.execute(
+            "SELECT name FROM parts WHERE sku LIKE 'S001%'"
+        ).rows == (("hit",),)
+        assert calls == []
+    finally:
+        db.close()
+
+
+def test_like_prefix_declines_when_it_covers_the_table(tmp_path):
+    db, engine = open_like_parts(tmp_path / "like_dense.npz")
+    try:
+        for index in range(200):
+            engine.execute(
+                "INSERT INTO parts (sku, region, name, qty) VALUES "
+                f"('s{index:04d}', 'r0', 'n{index}', {index})"
+            )
+        results = []
+        original = Engine._key_like_rows
+
+        def spy(self, *args, **kwargs):
+            result = original(self, *args, **kwargs)
+            results.append(result)
+            return result
+
+        engine._key_like_rows = spy.__get__(engine)
+        assert engine.execute(
+            "SELECT count(*) FROM parts WHERE sku LIKE 's%'"
+        ).rows == ((200,),)
+        assert results == [None]
+    finally:
+        db.close()
+
+
+def test_like_prefix_respects_the_leading_key_column(tmp_path):
+    db, engine = open_like_parts(tmp_path / "like_composite.npz")
+    try:
+        for sku, region in (
+            ("s001", "r0"),
+            ("s001", "r1"),
+            ("s002", "r0"),
+        ):
+            engine.execute(
+                "INSERT INTO parts (sku, region, name, qty) VALUES "
+                f"('{sku}', '{region}', '{sku}-{region}', 1)"
+            )
+        assert engine.execute(
+            "SELECT name FROM parts WHERE sku = 's001' AND region LIKE 'r%' "
+            "ORDER BY region"
+        ).rows == (("s001-r0",), ("s001-r1",))
+        assert engine.execute(
+            "SELECT name FROM parts WHERE region LIKE 'r%' ORDER BY name"
+        ).rows == (("s001-r0",), ("s001-r1",), ("s002-r0",))
+    finally:
+        db.close()
 
 
 def test_partial_key_prefix_pages_through_a_range(tmp_path, monkeypatch):

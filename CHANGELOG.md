@@ -57,6 +57,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Performance
 
+- **`LIKE 'literal%'` on a key column scanned the whole table (T282-SQL).** A
+  primary key is the storage key, so the pattern's literal head is a byte prefix
+  of it. A case-sensitive `LIKE 's001%'` now seeks that range (or the leading
+  component of a composite key), and a pattern with no wildcard reads the exact
+  key. `'%literal'`, `'literal%d'`, `_`, an `ESCAPE` clause, `ILIKE`, and every
+  folding dialect keep the scan; a pattern that covers more than half the table
+  keeps it too, because the probe's paging costs more than the scan at that
+  width. On 36,000 rows a narrow prefix falls from 151.25 ms to 0.26 ms (582x),
+  a wildcard-free pattern from 146.39 ms to 0.29 ms (500x), and a table-covering
+  pattern stays at the scan's own cost. `tests/test_sql_key_probe.py` (34
+  tests) pins the shapes, the escape and folding fallbacks, and the guard.
 - **A leading key prefix scanned the whole table (T281-SQL).** T280 read a
   composite primary key by storage key only when every key column was
   constrained, so `WHERE sku = ?` on `(sku, region)` still scanned. The storage
