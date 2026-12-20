@@ -163,5 +163,18 @@
     "ratified": false,
     "id": "row-0007",
     "ts": 1797607521784
+  },
+  {
+    "type": "wave",
+    "agent": "local-agent",
+    "commit": "uncommitted",
+    "artifacts": [
+      "lab-theme-dark/desktop-1280/current.png",
+      "lab-theme-light/desktop-1280/current.png"
+    ],
+    "note": "refresh Lab desktop baselines for the opt-in high-recall checkbox (T283-CORE-99ZBK)",
+    "ratified": false,
+    "id": "row-0008",
+    "ts": 1797760457403
   }
 ]

@@ -84,6 +84,7 @@ frontier lanes. `web/public/task-manifest.json` is unchanged.
 - `python3 -m pytest -q tests/test_codec_shared.py tests/test_0_5_codec_hp_node.py tests/test_browser_receipt.py tests/test_lane_grid.py tests/test_public_data.py tests/test_lab_page.py`: 32 passed.
 - `npm run build`: passed (27/27 pages rendered).
 - `npm run check`: passed (33 gates ran, 8 skipped; `DOCS STYLE` 64 files).
+- Visual baselines: `npm run eyes:check` in CI flagged the two desktop Lab slots; refreshed `lab-theme-dark/desktop-1280/current.png` and `lab-theme-light/desktop-1280/current.png` from the pinned-Chrome CI candidates and recorded adopt wave `row-0008`. Both screenshots show the unchecked `High-recall lanes (opt-in)` checkbox. `npm run eyes:gate` passed (24 artifacts, 8 ledger rows).
 - `python3 scripts/check_docs.py`: 300 markdown files, 0 missing links.
 - `python3 scripts/check_release.py` and `python3 scripts/generate_releases.py --check`: passed.
 - `python3 scripts/task_ids.py check`: passed after this task row was added.
