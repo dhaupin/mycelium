@@ -47,6 +47,7 @@ from ..jsonutil import clone_payload, validate_payload
 from ..payload_index import (
     PayloadIndex,
     candidate_keys,
+    exact_candidate_count,
     exact_candidate_keys,
     is_plannable,
 )
@@ -343,6 +344,7 @@ class MyceliumKV:
         self.wal_repair: dict | None = None
         self._revision = 0
         self._ordered_keys_cache: list[str] | None = None
+        self._separator_cache: dict[str, bool] = {}
         self._matrix_cache: np.ndarray | None = None
         self._matrix_norms: np.ndarray | None = None
         self._matrix_rows = 0
@@ -1136,6 +1138,7 @@ class MyceliumKV:
     def _bump_revision(self) -> None:
         self._revision += 1
         self._ordered_keys_cache = None
+        self._separator_cache.clear()
 
     @property
     def revision(self) -> int:
@@ -1148,6 +1151,14 @@ class MyceliumKV:
         if reverse:
             return list(reversed(self._ordered_keys_cache))
         return self._ordered_keys_cache
+
+    def has_key_separator(self, separator: str) -> bool:
+        """Return True when any key contains the separator, cached until a write."""
+        cached = self._separator_cache.get(separator)
+        if cached is None:
+            cached = any(separator in key for key in self._keys)
+            self._separator_cache[separator] = cached
+        return cached
 
     def _payload_ref(self, key: str):
         """Internal read-only payload reference; callers must not expose it."""
@@ -1494,6 +1505,7 @@ class MyceliumKV:
         self._key_to_id = {item: position for position, item in enumerate(self._keys)}
         self._revision += len(indices)
         self._ordered_keys_cache = None
+        self._separator_cache.clear()
         self._dirty = True
         self._invalidate_vector_cache()
         if self.compact:
@@ -1566,6 +1578,15 @@ class MyceliumKV:
         if exact is not None:
             return None, exact
         return candidate_keys(where, index), None
+
+    def payload_exact_count(self, where):
+        """Return an exact filter count without materializing keys, or ``None``."""
+        if not is_plannable(where):
+            return None
+        if self._payload_index is None:
+            self._payload_index = PayloadIndex(self._keys, self._payloads)
+            self.mark_dirty()
+        return exact_candidate_count(where, self._payload_index)
 
     def payload_candidate_count(self, where):
         """Count a filter's index candidates without changing store state."""

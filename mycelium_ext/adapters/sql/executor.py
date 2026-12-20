@@ -9740,7 +9740,7 @@ class Engine:
             keys = db.store.ordered_keys()
             if table.prefix:
                 return sum(1 for key in keys if key.startswith(table.prefix))
-            if not any(TABLE_SEPARATOR in key for key in keys):
+            if not self._store_has_separator(db.store):
                 return len(keys)
             return sum(1 for key in keys if TABLE_SEPARATOR not in key)
         counted = self._exact_payload_count(table, db, plan.where)
@@ -9766,6 +9766,11 @@ class Engine:
         plan = getattr(store, "payload_plan", None)
         if plan is None or not hasattr(db, "count"):
             return None
+        exact_count = getattr(store, "payload_exact_count", None)
+        if exact_count is not None and not table.prefix:
+            counted = exact_count(where)
+            if counted is not None and not self._store_has_separator(store):
+                return counted
         _candidates, exact = plan(where)
         if exact is None:
             return None
@@ -9779,11 +9784,19 @@ class Engine:
         """
         if table.prefix:
             return sum(1 for key in keys if key.startswith(table.prefix))
-        if len(keys) >= EXACT_COUNT_VISIBILITY_LIMIT and not any(
-            TABLE_SEPARATOR in key for key in store.ordered_keys()
+        if len(keys) >= EXACT_COUNT_VISIBILITY_LIMIT and not self._store_has_separator(
+            store
         ):
             return len(keys)
         return sum(1 for key in keys if TABLE_SEPARATOR not in key)
+
+    @staticmethod
+    def _store_has_separator(store) -> bool:
+        """Return True when any store key carries a table prefix separator."""
+        has_separator = getattr(store, "has_key_separator", None)
+        if has_separator is not None:
+            return has_separator(TABLE_SEPARATOR)
+        return any(TABLE_SEPARATOR in key for key in store.ordered_keys())
 
     @staticmethod
     def _contains_subquery(expression) -> bool:

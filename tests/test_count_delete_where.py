@@ -48,6 +48,37 @@ def test_count_uses_filters_and_existence(tmp_path):
         assert db.count({"kind": "drop"}) == 2
 
 
+def test_count_exact_index_path_avoids_materializing_keys(tmp_path, monkeypatch):
+    with MyceliumDB.open(tmp_path / "db.npz", dim=4, auto_flush=False) as db:
+        _seed(db)
+        db.build_payload_index()
+        store = db.store
+
+        def fail_plan(where):
+            raise AssertionError("payload_plan materialized keys")
+
+        monkeypatch.setattr(store, "payload_plan", fail_plan)
+        assert db.count({"score": {"$gte": 2}}) == 3
+        assert db.count({"score": {"$gte": 1, "$lt": 4}}) == 3
+        assert db.count({"kind": {"$in": ["drop", "drop", "keep"]}}) == 4
+        assert db.count({"kind": {"$nin": ["drop", "keep"]}}) == 0
+        assert db.count({"kind": {"$ne": "drop"}}) == 2
+        assert db.count({"kind": {"$exists": False}}) == 1
+        assert db.count({"missing": {"$exists": False}}) == 5
+        assert db.count({"score": {"$in": [2, 2.0, 3]}}) == 2
+        assert db.count({"kind": "missing"}) == 0
+
+
+def test_key_separator_cache_tracks_puts_and_deletes(tmp_path):
+    with MyceliumDB.open(tmp_path / "db.npz", dim=4, auto_flush=False) as db:
+        db.put_many(["a", "b"], [[1.0, 0.0, 0.0, 0.0]] * 2)
+        assert db.store.has_key_separator("\x1f") is False
+        db.put_many(["a\x1fhidden"], [[1.0, 0.0, 0.0, 0.0]])
+        assert db.store.has_key_separator("\x1f") is True
+        db.delete("a\x1fhidden")
+        assert db.store.has_key_separator("\x1f") is False
+
+
 def test_delete_where_removes_in_key_order_and_replays(tmp_path):
     path = tmp_path / "db.npz"
     with MyceliumDB.open(path, dim=4, auto_flush=False) as db:

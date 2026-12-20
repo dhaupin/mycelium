@@ -905,6 +905,9 @@ class MyceliumDB:
         if not bounded:
             if predicate is None:
                 return len(self)
+            exact_count = self.store.payload_exact_count(where)
+            if exact_count is not None:
+                return exact_count
             candidate_keys, exact = self.store.payload_plan(where)
             if exact is not None:
                 return len(exact)

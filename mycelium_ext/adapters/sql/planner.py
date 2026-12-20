@@ -374,5 +374,10 @@ def _coerce(value, table, field: str, dialect=None):
 def _scan_candidates(db, where) -> int:
     if where is None:
         return len(db)
+    exact_count = getattr(db.store, "payload_exact_count", None)
+    if exact_count is not None:
+        counted = exact_count(where)
+        if counted is not None:
+            return counted
     candidate_keys = db.store.payload_candidates(where)
     return len(db) if candidate_keys is None else len(candidate_keys)

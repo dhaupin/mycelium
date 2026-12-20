@@ -154,16 +154,44 @@ def test_exact_payload_count_matches_the_rows(many):
 def test_exact_payload_count_uses_the_index(many, monkeypatch):
     _db, engine = many
     engine.db.build_payload_index()
+    store = engine.db.store
     calls = []
-    original = engine._visible_count
+    original = store.payload_exact_count
+    plans = []
+    original_plan = store.payload_plan
+    original_candidates = store.payload_candidates
 
-    def spy(table, store, keys):
-        calls.append(len(keys))
-        return original(table, store, keys)
+    def spy(where):
+        result = original(where)
+        calls.append((dict(where), result))
+        return result
 
-    monkeypatch.setattr(engine, "_visible_count", spy)
+    def spy_plan(where):
+        plans.append(dict(where))
+        return original_plan(where)
+
+    candidate_calls = []
+
+    def spy_candidates(where):
+        candidate_calls.append(dict(where))
+        return original_candidates(where)
+
+    monkeypatch.setattr(store, "payload_exact_count", spy)
+    monkeypatch.setattr(store, "payload_plan", spy_plan)
+    monkeypatch.setattr(store, "payload_candidates", spy_candidates)
     assert count("SELECT count(*) FROM docs WHERE body = 'odd'", engine) == 50
-    assert calls == [50]
+    assert calls == [
+        ({"body": "odd"}, 50),
+        ({"body": "odd"}, 50),
+    ]
+    assert plans == []
+    assert candidate_calls == []
+    assert count("SELECT count(*) FROM docs WHERE body <> 'odd'", engine) == 50
+    assert count(
+        "SELECT count(*) FROM docs WHERE body IN ('odd', 'even')", engine
+    ) == 100
+    assert any(result is None for _, result in calls)
+    assert len(plans) >= 1
 
 
 def test_exact_payload_count_declines_a_conservative_plan(many, monkeypatch):

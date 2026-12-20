@@ -11,6 +11,7 @@ from mycelium.payload_index import (
     PayloadIndex,
     canonical,
     candidate_keys,
+    exact_candidate_count,
     exact_candidate_keys,
 )
 from mycelium.store import MyceliumKV
@@ -194,6 +195,67 @@ def test_exact_candidate_planner_matches_real_matches_or_falls_back():
     assert exact_candidate_keys({"bucket": {"$in": [1, [2]]}}, index) is None
     assert exact_candidate_keys({"bucket": {"$eq": {"x": 1}}}, index) is None
     assert exact_candidate_keys({"bucket": 1, "i": {"$gt": 1.5}}, index) == {"k2", "k4"}
+
+
+def test_exact_candidate_count_matches_exact_keys_or_falls_back():
+    payloads = [
+        {"n": 0, "s": "a", "flag": True, "note": None},
+        {"n": 1, "s": "b", "flag": False},
+        {"n": 1.0, "s": "a"},
+        {"n": 2.5, "s": "c", "flag": True},
+        {"n": -1, "s": "b"},
+        {"n": float("inf"), "s": "z"},
+        {"n": 0, "s": "a", "flag": True},
+        {"s": "a"},
+        {},
+        None,
+    ]
+    keys = [f"k{index}" for index in range(len(payloads))]
+    index = PayloadIndex(keys, payloads)
+    filters = [
+        {"n": 0},
+        {"n": 1.0},
+        {"s": "a"},
+        {"note": None},
+        {"n": {"$eq": 1}},
+        {"n": {"$ne": 1}},
+        {"n": {"$in": [0, 0.0, 1, 1.0, True]}},
+        {"n": {"$nin": [0, 1]}},
+        {"s": {"$in": []}},
+        {"s": {"$nin": []}},
+        {"n": {"$exists": True}},
+        {"n": {"$exists": False}},
+        {"missing": {"$exists": False}},
+        {"n": {"$gt": 0}},
+        {"n": {"$gte": 0}},
+        {"n": {"$lt": 1.0}},
+        {"n": {"$lte": 1.0}},
+        {"n": {"$gt": -2, "$lte": 2.5}},
+        {"n": {"$gte": 0, "$gte": 100}},
+        {"n": {"$gt": 0, "$lt": "z"}},
+        {"s": {"$gte": "a", "$lt": "c"}},
+        {"n": {"$gt": True}},
+        {"n": {"$gt": [1]}},
+        {"n": {"$eq": float("nan")}},
+        {"n": {"$eq": float("inf")}},
+        {"n": {"$in": [1, [2]]}},
+        {"n": {"$regex": "^1"}},
+        {"n": {}},
+        {"$and": [{"n": 0}]},
+        {"$or": [{"n": 0}, {"n": 1}]},
+        {"n": 0, "s": "a"},
+        {},
+        None,
+    ]
+    for where in filters:
+        expected = exact_candidate_keys(where, index)
+        counted = exact_candidate_count(where, index)
+        if expected is None:
+            assert counted is None, where
+        elif counted is not None:
+            assert counted == len(expected), where
+    assert exact_candidate_count({"$and": [{"n": 0}]}, index) is None
+    assert exact_candidate_count({"$or": [{"n": 0}, {"n": 1}]}, index) is None
 
 
 def test_index_assisted_search_matches_full_scan(tmp_path):
