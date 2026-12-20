@@ -1,0 +1,278 @@
+"""Composite primary-key probe benchmark.
+
+The executor reads a fully constrained primary key by storage key. This
+measures the probe against the scan it replaces by forcing the probe off for
+the same statement, so both columns come from one build.
+
+Run:
+    python -m experiments.sql_key_probe
+    python -m experiments.sql_key_probe --rows 36000 --out labs/data/sql_key_probe_t280.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import random
+import tempfile
+import time
+
+from mycelium import MyceliumDB
+from mycelium_ext.adapters.sql.catalog import Catalog
+from mycelium_ext.adapters.sql.executor import Engine
+
+REGIONS = 10
+
+
+def _timed(run, repeats=3):
+    best = None
+    rows = 0
+    for _ in range(repeats):
+        started = time.perf_counter()
+        result = run()
+        elapsed = (time.perf_counter() - started) * 1000.0
+        best = elapsed if best is None else min(best, elapsed)
+        rows = len(result.rows)
+    return round(best, 3), rows
+
+
+def _timed_pair(run_probe, run_scan, repeats=3):
+    """Time both variants alternately so neither side pays the warm-up."""
+    probe = None
+    scan = None
+    probe_rows = 0
+    scan_rows = 0
+    for _ in range(repeats):
+        for which, run in (("probe", run_probe), ("scan", run_scan)):
+            started = time.perf_counter()
+            result = run()
+            elapsed = (time.perf_counter() - started) * 1000.0
+            if which == "probe":
+                probe = elapsed if probe is None else min(probe, elapsed)
+                probe_rows = len(result.rows)
+            else:
+                scan = elapsed if scan is None else min(scan, elapsed)
+                scan_rows = len(result.rows)
+    return round(probe, 3), probe_rows, round(scan, 3), scan_rows
+
+
+def _build(directory, rows, dim=2, seed=7):
+    rng = random.Random(seed)
+    db = MyceliumDB.open(
+        os.path.join(directory, "probe.npz"),
+        dim=dim,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    engine = Engine(db, Catalog.from_store(db), dialect="sqlite")
+    engine.execute(
+        "CREATE TABLE parts (sku TEXT, region TEXT, name TEXT, embedding BLOB, "
+        "PRIMARY KEY (sku, region))"
+    )
+    table = engine.catalog.table("parts")
+    keys = []
+    vectors = []
+    payloads = []
+    for index in range(rows):
+        sku = f"s{index // REGIONS:06d}"
+        region = f"r{index % REGIONS}"
+        keys.append(
+            engine._storage_key(
+                table, engine._key_from_values(table, (sku, region))
+            )
+        )
+        vectors.append([rng.random() for _ in range(dim)])
+        payloads.append({"name": f"name{index}"})
+    db.put_many(keys, vectors, payloads)
+    return db, engine
+
+
+def _build_single(directory, rows, dim=2, seed=11):
+    rng = random.Random(seed)
+    db = MyceliumDB.open(
+        os.path.join(directory, "single.npz"),
+        dim=dim,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    keys = [f"k{index:06d}" for index in range(rows)]
+    db.put_many(
+        keys,
+        [[rng.random() for _ in range(dim)] for _ in range(rows)],
+        [{"n": index} for index in range(rows)],
+    )
+    engine = Engine(
+        db, Catalog.from_store(db, table="docs", key="id", vector="embedding")
+    )
+    return db, engine
+
+
+def run(
+    rows: int = 36_000,
+    dim: int = 2,
+    seed: int = 7,
+    repeats: int = 3,
+    single_rows: int = 12_000,
+):
+    directory = tempfile.mkdtemp(prefix="mycelium-sql-key-probe-")
+    db, engine = _build(directory, rows, dim, seed)
+    single_db, single_engine = _build_single(directory, single_rows, dim)
+    try:
+        skus = rows // REGIONS
+        half = max(1, skus // 2)
+        cases = [
+            (
+                "pk_eq",
+                "SELECT name FROM parts WHERE sku = 's000010' AND region = 'r3'",
+            ),
+            (
+                "pk_eq_reversed",
+                "SELECT name FROM parts WHERE 'r3' = region AND 's000010' = sku",
+            ),
+            (
+                "pk_in_trailing",
+                "SELECT name FROM parts WHERE sku = 's000010' "
+                "AND region IN ('r1', 'r3', 'r9')",
+            ),
+            (
+                "pk_in_leading",
+                "SELECT name FROM parts WHERE sku IN ('s000001', 's000010', "
+                "'s000100') AND region = 'r3'",
+            ),
+            (
+                "pk_in_both",
+                "SELECT name FROM parts WHERE sku IN ('s000001', 's000010', "
+                "'s000100') AND region IN ('r1', 'r3')",
+            ),
+            (
+                "pk_partial_scan",
+                f"SELECT count(*) FROM parts WHERE sku < 's{half:06d}'",
+            ),
+        ]
+        original = engine._primary_key_rows
+
+        def forced_scan(*args, **kwargs):
+            return None
+
+        results = []
+
+        def probe_run(sql):
+            engine._primary_key_rows = original
+            return engine.execute(sql)
+
+        def scan_run(sql):
+            engine._primary_key_rows = forced_scan
+            return engine.execute(sql)
+
+        for name, sql in cases:
+            probe_ms, probe_rows, scan_ms, scan_rows = _timed_pair(
+                lambda s=sql: probe_run(s), lambda s=sql: scan_run(s), repeats
+            )
+            engine._primary_key_rows = original
+            if probe_rows != scan_rows:
+                raise SystemExit(
+                    f"{name}: probe returned {probe_rows} rows, scan {scan_rows}"
+                )
+            results.append(
+                {
+                    "name": name,
+                    "sql": sql,
+                    "rows": probe_rows,
+                    "probe_ms": probe_ms,
+                    "scan_ms": scan_ms,
+                    "speedup": round(scan_ms / probe_ms, 2) if probe_ms else None,
+                }
+            )
+        single_original = single_engine._primary_key_rows
+
+        def single_forced_scan(*args, **kwargs):
+            return None
+
+        listing = ", ".join(f"'k{index:06d}'" for index in range(0, single_rows - 1_000))
+        single_cases = [
+            ("single_eq", "SELECT n FROM docs WHERE id = 'k000500'"),
+            (
+                "single_in_11k",
+                f"SELECT n FROM docs WHERE id IN ({listing}) AND n = 500",
+            ),
+        ]
+        def single_probe_run(sql):
+            single_engine._primary_key_rows = single_original
+            return single_engine.execute(sql)
+
+        def single_scan_run(sql):
+            single_engine._primary_key_rows = single_forced_scan
+            return single_engine.execute(sql)
+
+        for name, sql in single_cases:
+            probe_ms, probe_rows, scan_ms, scan_rows = _timed_pair(
+                lambda s=sql: single_probe_run(s),
+                lambda s=sql: single_scan_run(s),
+                repeats,
+            )
+            single_engine._primary_key_rows = single_original
+            if probe_rows != scan_rows:
+                raise SystemExit(
+                    f"{name}: probe returned {probe_rows} rows, scan {scan_rows}"
+                )
+            results.append(
+                {
+                    "name": name,
+                    "sql": sql[:200],
+                    "rows": probe_rows,
+                    "probe_ms": probe_ms,
+                    "scan_ms": scan_ms,
+                    "speedup": round(scan_ms / probe_ms, 2) if probe_ms else None,
+                }
+            )
+        return {
+            "format": "mycelium-sql-key-probe@1",
+            "dialect": "sqlite",
+            "rows": rows,
+            "regions": REGIONS,
+            "single_rows": single_rows,
+            "dim": dim,
+            "repeats": repeats,
+            "cases": results,
+        }
+    finally:
+        db.close()
+        single_db.close()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rows", type=int, default=36_000)
+    parser.add_argument("--dim", type=int, default=2)
+    parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--out")
+    args = parser.parse_args()
+    receipt = run(args.rows, args.dim, args.seed, args.repeats)
+    text = json.dumps(receipt, indent=2, sort_keys=True)
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as handle:
+            handle.write(text + "\n")
+    if args.json:
+        print(text)
+    else:
+        print(
+            f"mycelium SQL key probe: {receipt['rows']} rows, "
+            f"{receipt['regions']} regions"
+        )
+        for item in receipt["cases"]:
+            print(
+                f"  {item['name']:<18} probe {item['probe_ms']:>8.2f} ms  "
+                f"scan {item['scan_ms']:>8.2f} ms  x{item['speedup']}"
+            )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

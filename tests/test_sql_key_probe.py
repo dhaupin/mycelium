@@ -1,0 +1,320 @@
+"""Primary-key probe: composite keys, IN lists, and the scan fallbacks."""
+
+from __future__ import annotations
+
+import pytest
+
+from mycelium import MyceliumDB
+from mycelium_ext.adapters.sql.catalog import Catalog
+from mycelium_ext.adapters.sql import executor as executor_module
+from mycelium_ext.adapters.sql.executor import MAX_IN_KEY_VALUES, Engine
+
+
+def open_engine(path, dialect="sqlite", dim=2):
+    db = MyceliumDB.open(
+        path, dim=dim, compact=False, auto_flush=False, log=False, fsync=False
+    )
+    return db, Engine(db, Catalog.from_store(db), dialect=dialect)
+
+
+def create_parts(engine, dialect="sqlite"):
+    vector = ", embedding BLOB" if dialect == "sqlite" else ""
+    engine.execute(
+        "CREATE TABLE parts ("
+        f"sku TEXT, region TEXT, name TEXT, qty INTEGER{vector}, "
+        "PRIMARY KEY (sku, region))"
+    )
+
+
+def fill_parts(engine, rows, dialect="sqlite"):
+    for sku, region, name, qty in rows:
+        if dialect == "sqlite":
+            engine.execute(
+                "INSERT INTO parts (sku, region, name, qty, embedding) "
+                "VALUES (?, ?, ?, ?, '[1,0]')",
+                [sku, region, name, qty],
+            )
+        else:
+            engine.execute(
+                "INSERT INTO parts (sku, region, name, qty) VALUES "
+                f"('{sku}', '{region}', '{name}', {qty})"
+            )
+
+
+def no_scan(db, monkeypatch):
+    """Fail if the executor falls back to a full table scan."""
+
+    def boom(*args, **kwargs):
+        raise AssertionError("the key probe should not scan")
+
+    monkeypatch.setattr(db, "scan", boom)
+    monkeypatch.setattr(db.store, "ordered_keys", boom)
+
+
+@pytest.fixture()
+def parts(tmp_path):
+    db, engine = open_engine(tmp_path / "parts.npz")
+    create_parts(engine)
+    fill_parts(
+        engine,
+        [
+            ("a", "eu", "A-EU", 1),
+            ("a", "us", "A-US", 2),
+            ("b", "eu", "B-EU", 3),
+            ("b", "us", "B-US", 4),
+            ("c", "ap", "C-AP", 5),
+        ],
+    )
+    try:
+        yield db, engine
+    finally:
+        db.close()
+
+
+def test_composite_equality_reads_the_named_key(parts, monkeypatch):
+    db, engine = parts
+    no_scan(db, monkeypatch)
+    assert engine.execute(
+        "SELECT name, qty FROM parts WHERE sku = 'b' AND region = 'us'"
+    ).rows == (("B-US", 4),)
+    assert engine.execute(
+        "SELECT name FROM parts WHERE sku = 'b' AND region = 'zz'"
+    ).rows == ()
+
+
+def test_composite_equality_is_order_and_qualifier_independent(parts, monkeypatch):
+    db, engine = parts
+    no_scan(db, monkeypatch)
+    assert engine.execute(
+        "SELECT name FROM parts WHERE region = 'ap' AND 'c' = sku"
+    ).rows == (("C-AP",),)
+    assert engine.execute(
+        "SELECT p.name FROM parts p WHERE p.region = 'ap' AND p.sku = 'c'"
+    ).rows == (("C-AP",),)
+
+
+def test_composite_in_on_the_trailing_column(parts, monkeypatch):
+    db, engine = parts
+    no_scan(db, monkeypatch)
+    assert engine.execute(
+        "SELECT name FROM parts WHERE sku = 'b' AND region IN ('us', 'zz')"
+    ).rows == (("B-US",),)
+    assert engine.execute(
+        "SELECT name FROM parts WHERE sku = 'b' AND region IN ('us', 'eu') "
+        "ORDER BY name"
+    ).rows == (("B-EU",), ("B-US",))
+
+
+def test_composite_in_on_the_leading_column(parts, monkeypatch):
+    db, engine = parts
+    no_scan(db, monkeypatch)
+    assert engine.execute(
+        "SELECT name FROM parts WHERE sku IN ('a', 'c') AND region = 'eu' "
+        "ORDER BY name"
+    ).rows == (("A-EU",),)
+
+
+def test_composite_in_on_both_columns_is_a_bounded_product(parts, monkeypatch):
+    db, engine = parts
+    no_scan(db, monkeypatch)
+    assert engine.execute(
+        "SELECT name FROM parts WHERE sku IN ('a', 'b', 'zz') "
+        "AND region IN ('eu', 'us') ORDER BY name"
+    ).rows == (("A-EU",), ("A-US",), ("B-EU",), ("B-US",))
+
+
+def test_composite_product_over_the_cap_falls_back(tmp_path):
+    db, engine = open_engine(tmp_path / "wide.npz")
+    try:
+        engine.execute(
+            "CREATE TABLE t (a INTEGER, b INTEGER, name TEXT, "
+            "PRIMARY KEY (a, b))"
+        )
+        engine.execute("INSERT INTO t (a, b, name) VALUES (1, 1, 'one')")
+        half = MAX_IN_KEY_VALUES // 2 + 1
+        left = ", ".join(str(value) for value in range(1, half + 1))
+        right = ", ".join(str(value) for value in range(1, half + 1))
+        assert engine.execute(
+            f"SELECT name FROM t WHERE a IN ({left}) AND b IN ({right})"
+        ).rows == (("one",),)
+    finally:
+        db.close()
+
+
+def test_composite_partial_key_falls_back(parts, monkeypatch):
+    db, engine = parts
+    assert engine.execute(
+        "SELECT name FROM parts WHERE sku = 'a' ORDER BY name"
+    ).rows == (("A-EU",), ("A-US",))
+
+
+def test_composite_null_list_entry_is_skipped(parts, monkeypatch):
+    db, engine = parts
+    no_scan(db, monkeypatch)
+    assert engine.execute(
+        "SELECT name FROM parts WHERE sku = 'a' AND region IN ('eu', NULL) "
+        "ORDER BY name"
+    ).rows == (("A-EU",),)
+    assert engine.execute(
+        "SELECT name FROM parts WHERE sku = 'a' AND region IN (NULL)"
+    ).rows == ()
+
+
+def test_composite_null_equality_is_empty(parts, monkeypatch):
+    db, engine = parts
+    no_scan(db, monkeypatch)
+    assert engine.execute(
+        "SELECT name FROM parts WHERE sku = 'a' AND region = NULL"
+    ).rows == ()
+
+
+def test_composite_probe_keeps_extra_predicates(parts, monkeypatch):
+    db, engine = parts
+    no_scan(db, monkeypatch)
+    assert engine.execute(
+        "SELECT name FROM parts WHERE sku = 'a' AND region = 'eu' AND qty = 99"
+    ).rows == ()
+    assert engine.execute(
+        "SELECT name FROM parts WHERE sku IN ('a', 'b') AND region = 'eu' "
+        "AND qty > 2"
+    ).rows == (("B-EU",),)
+
+
+def test_composite_probe_takes_parameters(tmp_path):
+    db, engine = open_engine(tmp_path / "params.npz")
+    try:
+        create_parts(engine)
+        fill_parts(engine, [("a", "eu", "A-EU", 1), ("a", "us", "A-US", 2)])
+        assert engine.execute(
+            "SELECT name FROM parts WHERE sku = ? AND region IN (?, ?)",
+            ["a", "us", "ap"],
+        ).rows == (("A-US",),)
+        assert engine.execute(
+            "SELECT name FROM parts WHERE sku = :sku AND region = :region",
+            {"sku": "a", "region": "eu"},
+        ).rows == (("A-EU",),)
+    finally:
+        db.close()
+
+
+def test_composite_probe_serves_update_and_delete(parts):
+    db, engine = parts
+    probes = []
+    original = engine._primary_key_rows
+
+    def spy(*args, **kwargs):
+        rows = original(*args, **kwargs)
+        probes.append(rows)
+        return rows
+
+    engine._primary_key_rows = spy
+    assert engine.execute(
+        "UPDATE parts SET name = 'renamed' WHERE sku = 'b' AND region IN ('eu', 'us')"
+    ).tag == "UPDATE 2"
+    assert probes and probes[-1] is not None
+    assert engine.execute(
+        "SELECT name FROM parts WHERE sku = 'b' ORDER BY region"
+    ).rows == (("renamed",), ("renamed",))
+    assert engine.execute(
+        "DELETE FROM parts WHERE sku = 'b' AND region = 'eu'"
+    ).tag == "DELETE 1"
+    assert probes[-1] is not None
+    assert engine.execute("SELECT count(*) FROM parts").rows == ((4,),)
+
+
+def test_composite_type_mismatch_falls_back(parts, monkeypatch):
+    db, engine = parts
+    assert engine.execute(
+        "SELECT name FROM parts WHERE sku = 7 AND region = 'eu'"
+    ).rows == ()
+
+
+def test_single_key_equality_and_in_still_probe(tmp_path, monkeypatch):
+    db, engine = open_engine(tmp_path / "single.npz")
+    try:
+        db.put_many(
+            ["k1", "k2", "k3"],
+            [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]],
+            [{"n": 1}, {"n": 2}, {"n": 3}],
+        )
+        engine = Engine(
+            db, Catalog.from_store(db, table="docs", key="id", vector="embedding")
+        )
+        no_scan(db, monkeypatch)
+        assert engine.execute("SELECT n FROM docs WHERE id = 'k2'").rows == ((2,),)
+        assert engine.execute(
+            "SELECT n FROM docs WHERE id IN ('k1', 'k3') ORDER BY n"
+        ).rows == ((1,), (3,))
+    finally:
+        db.close()
+
+
+def test_single_key_in_is_probed_in_bounded_chunks(tmp_path, monkeypatch):
+    monkeypatch.setattr(executor_module, "MAX_IN_KEY_VALUES", 4)
+    rows = 100
+    db, engine = open_engine(tmp_path / "bulk.npz")
+    try:
+        keys = [f"k{index:06d}" for index in range(rows)]
+        db.put_many(
+            keys,
+            [[float(index % 7), 1.0] for index in range(rows)],
+            [{"n": index} for index in range(rows)],
+        )
+        engine = Engine(
+            db, Catalog.from_store(db, table="docs", key="id", vector="embedding")
+        )
+        no_scan(db, monkeypatch)
+        wanted = keys[::5]
+        listing = ", ".join(f"'{key}'" for key in wanted)
+        assert engine.execute(
+            f"SELECT count(*) FROM docs WHERE id IN ({listing})"
+        ).rows == ((len(wanted),),)
+        assert engine.execute(
+            f"SELECT n FROM docs WHERE id IN ({listing}) AND n = 5"
+        ).rows == ((5,),)
+    finally:
+        db.close()
+
+
+def test_key_list_covering_the_table_scans(tmp_path, monkeypatch):
+    rows = 4_000
+    db, engine = open_engine(tmp_path / "dense.npz")
+    try:
+        keys = [f"k{index:06d}" for index in range(rows)]
+        db.put_many(
+            keys,
+            [[float(index % 7), 1.0] for index in range(rows)],
+            [{"n": index} for index in range(rows)],
+        )
+        engine = Engine(
+            db, Catalog.from_store(db, table="docs", key="id", vector="embedding")
+        )
+        scans = []
+        ordered = db.store.ordered_keys
+
+        def counting():
+            scans.append(True)
+            return ordered()
+
+        monkeypatch.setattr(db.store, "ordered_keys", counting)
+        wanted = keys[::2][:1_500]
+        listing = ", ".join(f"'{key}'" for key in wanted)
+        assert len(
+            engine.execute(f"SELECT n FROM docs WHERE id IN ({listing})").rows
+        ) == len(wanted)
+        assert scans, "a list covering the table should scan"
+    finally:
+        db.close()
+
+
+def test_postgres_dialect_composite_probe(tmp_path, monkeypatch):
+    db, engine = open_engine(tmp_path / "pg.npz", dialect="postgres")
+    try:
+        create_parts(engine, "postgres")
+        fill_parts(engine, [("a", "eu", "A-EU", 1), ("a", "us", "A-US", 2)], "postgres")
+        no_scan(db, monkeypatch)
+        assert engine.execute(
+            "SELECT name FROM parts WHERE sku = 'a' AND region IN ('us')"
+        ).rows == (("A-US",),)
+    finally:
+        db.close()

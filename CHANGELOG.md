@@ -9,6 +9,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Performance
 
+- **A composite primary key scanned the whole table (T280-SQL).** The key is
+  the storage key, so a fully constrained predicate can read the named keys
+  instead of scanning; T277 did that for a single-column key only. A key column
+  is now served by an equality or an `IN` list, and the probe reads the product
+  of those lists in bounded chunks. On 36,000 rows a composite equality falls
+  from 171.88 ms to 0.24 ms (704x) and `region IN (...)` from 170.43 ms to
+  0.33 ms (523x). A probe costs more per value than a scan costs per row, so a
+  list covering a large part of the table declines to the scan (measured
+  crossover: about a third of the table); a predicate that constrains only part
+  of a composite key still scans. `tests/test_sql_key_probe.py` (17 tests) pins
+  the shapes, the fallbacks, and that both paths return the same rows.
+
 - **The tokenizer was the largest cost of a bulk load (T278).** Comment
   prefixes were probed at every token position, twelve multi-character operators
   were tried in sequence for every punctuation character, and identifiers,

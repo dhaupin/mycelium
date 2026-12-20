@@ -229,6 +229,14 @@ def _ast_is_immutable(node) -> bool:
 
 
 MAX_IN_KEY_VALUES = 10_000
+
+# A key probe costs more per value than a scan costs per row, so a list that
+# covers a large part of the table is a scan in disguise. At 12k rows the
+# crossover is about rows / 3 (4,000 keys: 30.6 ms probe against 30.0 ms scan);
+# 4 keeps the probe on the winning side of the noise.
+MAX_KEY_PROBE_FRACTION = 4
+# Below this many values the probe is cheap enough to skip the row count.
+MIN_KEY_PROBE_ROW_CHECK = 1_000
 _KEY_MISMATCH = object()
 _TEXT_DATA_TYPES = (
     "text",
@@ -4870,17 +4878,23 @@ class Engine:
         return False, None
 
     def _is_key_reference(self, expression, lowered_key, qualifiers) -> bool:
+        return self._key_column(expression, (lowered_key,), qualifiers) is not None
+
+    def _key_column(self, expression, key_names, qualifiers) -> str | None:
+        """Return the lowered key column this expression references, if any."""
         if not isinstance(expression, ColumnRef):
-            return False
+            return None
         reference = expression.name.lower()
         if "." in reference:
             qualifier, bare = reference.split(".", 1)
-            return qualifier in qualifiers and bare == lowered_key
-        return reference == lowered_key
+            if qualifier not in qualifiers:
+                return None
+            return bare if bare in key_names else None
+        return reference if reference in key_names else None
 
-    def _coerce_key_value(self, table, value):
+    def _coerce_key_value(self, table, value, column_name=None):
         try:
-            column = table.column(table.primary_key()[0])
+            column = table.column(column_name or table.primary_key()[0])
         except KeyError:
             return _KEY_MISMATCH
         data_type = column.data_type.lower()
@@ -4909,58 +4923,102 @@ class Engine:
         include_vectors: bool,
         fill_columns: bool,
     ) -> list[dict] | None:
-        """Read rows for a single-column primary-key equality or ``IN`` list.
+        """Read rows named by a primary-key equality or ``IN`` list.
 
         A primary key is the storage key, so neither form can use the payload
-        index. ``IN`` lists are common in bulk loads and app queries; reading
-        the named keys keeps the cost at O(values) instead of O(rows * values).
+        index. A composite key needs every column constrained: an equality per
+        column plus at most one ``IN`` list, or one list per column when the
+        product stays bounded. Reading the named keys keeps the cost at
+        O(values) instead of O(rows * values); the caller still applies the
+        exact predicate to the rows returned here.
         """
         if where is None:
             return None
-        primary_key = table.primary_key()
-        if len(primary_key) != 1:
-            return None
-        key_name = primary_key[0]
-        lowered_key = key_name.lower()
+        key_names = tuple(name.lower() for name in table.primary_key())
         qualifiers = {_bare_name(table.name), table.name.lower()}
         if alias is not None:
             qualifiers.add(alias.lower())
-        value_expression = None
-        in_values = None
+        equal_expressions: dict[str, object] = {}
+        in_lists: dict[str, tuple] = {}
         for conjunct in self._split_conjuncts(where):
             if not isinstance(conjunct, Binary):
                 continue
-            if conjunct.op == "=" and value_expression is None:
+            if conjunct.op == "=":
                 for column_expression, candidate in (
                     (conjunct.left, conjunct.right),
                     (conjunct.right, conjunct.left),
                 ):
-                    if self._is_key_reference(
-                        column_expression, lowered_key, qualifiers
-                    ):
-                        value_expression = candidate
+                    column = self._key_column(
+                        column_expression, key_names, qualifiers
+                    )
+                    if column is not None:
+                        equal_expressions.setdefault(column, candidate)
                         break
-            elif (
-                conjunct.op == "IN"
-                and in_values is None
-                and isinstance(conjunct.right, ListExpr)
-                and self._is_key_reference(conjunct.left, lowered_key, qualifiers)
-            ):
-                in_values = conjunct.right.values
-        if value_expression is None and in_values is None:
+            elif conjunct.op == "IN" and isinstance(conjunct.right, ListExpr):
+                column = self._key_column(
+                    conjunct.left, key_names, qualifiers
+                )
+                if column is not None:
+                    in_lists.setdefault(column, tuple(conjunct.right.values))
+        if not equal_expressions and not in_lists:
             return None
-        build = self._row_builder(table, alias, fill_columns=fill_columns)
-        if value_expression is not None:
-            available, value = self._lookup_key_value(value_expression, params)
-            if not available:
+        if any(
+            name not in equal_expressions and name not in in_lists
+            for name in key_names
+        ):
+            return None
+        total = 1
+        for name in key_names:
+            if name in equal_expressions:
+                continue
+            total *= len(in_lists[name])
+        if total > MIN_KEY_PROBE_ROW_CHECK:
+            visible = (
+                len(db)
+                if not table.prefix
+                else db.count(prefix=table.prefix)
+            )
+            if total * MAX_KEY_PROBE_FRACTION > visible:
                 return None
-            if value is None:
+        columns = []
+        for name in key_names:
+            if name in equal_expressions:
+                available, value = self._lookup_key_value(
+                    equal_expressions[name], params
+                )
+                if not available:
+                    return None
+                if value is None:
+                    return []
+                coerced = self._coerce_key_value(table, value, name)
+                if coerced is _KEY_MISMATCH:
+                    return None
+                columns.append((coerced,))
+                continue
+            values = []
+            for expression in in_lists[name]:
+                available, value = self._lookup_key_value(expression, params)
+                if not available:
+                    return None
+                if value is None:
+                    continue
+                coerced = self._coerce_key_value(table, value, name)
+                if coerced is _KEY_MISMATCH:
+                    return None
+                values.append(coerced)
+            if not values:
                 return []
-            coerced = self._coerce_key_value(table, value)
-            if coerced is _KEY_MISMATCH:
-                return None
+            columns.append(tuple(values))
+        total = 1
+        for column_values in columns:
+            total *= len(column_values)
+        if total == 0:
+            return []
+        build = self._row_builder(table, alias, fill_columns=fill_columns)
+        if total == 1:
             storage_key = self._storage_key(
-                table, self._key_from_values(table, (coerced,))
+                table,
+                self._key_from_values(table, tuple(item[0] for item in columns)),
             )
             if not self._table_key_visible(table, storage_key):
                 return []
@@ -4975,29 +5033,37 @@ class Engine:
                     vector if include_vectors else None,
                 )
             ]
-        if len(in_values) > MAX_IN_KEY_VALUES:
-            return None
-        storage_keys = []
-        seen = set()
-        for expression in in_values:
-            available, value = self._lookup_key_value(expression, params)
-            if not available or value is None:
-                return None
-            coerced = self._coerce_key_value(table, value)
-            if coerced is _KEY_MISMATCH:
-                return None
+        rows = []
+        pending: list[str] = []
+        seen: set[str] = set()
+        combinations = [()]
+        for column_values in columns:
+            combinations = [
+                prefix + (value,)
+                for prefix in combinations
+                for value in column_values
+            ]
+        for combination in combinations:
             storage_key = self._storage_key(
-                table, self._key_from_values(table, (coerced,))
+                table, self._key_from_values(table, combination)
             )
             if storage_key in seen or not self._table_key_visible(
                 table, storage_key
             ):
                 continue
             seen.add(storage_key)
-            storage_keys.append(storage_key)
-        if not storage_keys:
-            return []
-        storage_keys.sort()
+            pending.append(storage_key)
+            if len(pending) < MAX_IN_KEY_VALUES:
+                continue
+            rows.extend(self._probe_key_rows(table, db, pending, build, include_vectors))
+            pending = []
+        if pending:
+            rows.extend(self._probe_key_rows(table, db, pending, build, include_vectors))
+        return rows
+
+    def _probe_key_rows(self, table, db, storage_keys, build, include_vectors):
+        """Read one bounded batch of storage keys in key order."""
+        storage_keys = sorted(storage_keys)
         rows = []
         for item in db.get_many(storage_keys):
             if not item.found:
