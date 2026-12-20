@@ -31,6 +31,22 @@ def test_catalog_lists_private_then_public_and_reads_private_first(tmp_path):
     assert catalog.list("private") == [private]
 
 
+def test_catalog_accepts_high_precision_opt_in_lanes(tmp_path):
+    catalog = LaneCatalog(tmp_path / "lanes")
+    for kernel, codec in (
+        ("e8-hp", "packed-residual-e8-hp"),
+        ("e8-e8", "packed-residual-e8-e8"),
+    ):
+        spec = LaneSpec(kernel=kernel, dim=64, base_bits=6, residual_bits=10)
+        entry = catalog.add(spec, {"owner": "opt-in"})
+        assert entry.lane_id == f"{kernel}.v1.d64.b8.q6.r10"
+        assert entry.spec_hash == spec.spec_hash()
+        restored = catalog.get(entry.lane_id)
+        assert restored.spec == spec
+        assert restored.spec.codec_name == codec
+    assert len(catalog.list()) == 2
+
+
 def test_release_moves_private_to_public_without_touching_the_spec_source(tmp_path):
     catalog = LaneCatalog(tmp_path / "lanes")
     original = private_spec()

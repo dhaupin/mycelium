@@ -66,7 +66,8 @@ The exported `MYCS3` file is checksummed and readable from Node. See
 ## Search and lanes
 
 - [Lanes](/mycelium/lanes) for `LaneSpec`, codec lanes, and the fit lifecycle.
-- [Codecs](/mycelium/codecs) for the registry contract and promotion bar.
+- [Codecs](/mycelium/codecs) for the registry contract, high-recall pilots, and promotion bar.
+- [Algorithm arena](/mycelium/algorithms) for the data-only community registry, deterministic corpus harness, and high-recall shelf.
 - [Filters](/mycelium/filters) and [query budgets](/mycelium/budget) for the
   search surface.
 - [Optional graph lane](/mycelium/graph) for the opt-in HNSW accelerator.

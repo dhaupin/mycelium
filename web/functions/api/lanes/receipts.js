@@ -21,7 +21,7 @@ const MAX_CALIBRATION_KIND = 64;
 const MAX_CALIBRATION_OPS = 100000;
 const MAX_CALIBRATION_DIM = 4096;
 const MAX_CALIBRATION_MS = 60000;
-const KERNEL_BLOCKS = { d4: 4, e8: 8 };
+const KERNEL_BLOCKS = { d4: 4, e8: 8, "e8-hp": 8, "e8-e8": 8 };
 const RECEIPT_ID_PATTERN = new RegExp(`^[0-9a-f]{${RECEIPT_ID_LENGTH}}$`);
 
 // Public, stateless store. The canonical host and the direct Pages origin may
@@ -118,6 +118,12 @@ export function parseLaneId(value) {
   if (!safeInteger(base) || base < 2 || base > 8) return null;
   if (kernel === "d4" && residualPart !== undefined) return null;
   if (kernel === "e8" && (!safeInteger(residual) || residual < 2 || residual > 8)) return null;
+  if (
+    (kernel === "e8-hp" || kernel === "e8-e8") &&
+    (!safeInteger(residual) || residual < 2 || residual > 16)
+  ) {
+    return null;
+  }
   if (transform !== null) {
     if (transform !== "hadamard" || transformSpec !== 1) return null;
     if ((dim & -dim) < 2) return null;

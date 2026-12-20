@@ -14,7 +14,7 @@ pub mod error;
 pub mod format;
 pub mod manifest;
 
-pub use codec::{D4Codec, E8BaseCodec, E8Codec};
+pub use codec::{D4Codec, E8BaseCodec, E8Codec, E8E8Codec, E8HPCodec};
 pub use error::{Error, Result};
 #[cfg(feature = "format")]
 pub use format::{read_snapshot, write_snapshot, Snapshot};

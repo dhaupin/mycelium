@@ -2,18 +2,19 @@
 permalink: codecs
 layout: default
 title: "Codec contract and registry"
-description: "The codec registry contract, the scalar-int8 pilot, and the promotion bar a lane must clear before it becomes a default."
+description: "The codec registry contract, scalar-int8 and high-recall pilots, and the promotion bar a lane must clear before it becomes a default."
 ---
 
 # Codec contract and registry
 
-Status: active contract with one pilot codec. The D4/E8 codecs remain the
-default. `scalar-int8` is registered but not a default lane.
+Status: active contract with three pilot codecs (`scalar-int8`,
+`packed-residual-e8-hp`, and `packed-residual-e8-e8`). The D4/E8 codecs remain
+the default; no pilot is a default lane.
 
 Mycelium stores compact vector codes with a fixed byte width. The manifest names
 the codec, and the reader dispatches through a registry instead of guessing
 from the file name. This document defines the small contract a codec must meet
-before it can be registered, and records the first non-lattice pilot.
+before it can be registered, and records the current pilots.
 
 ## Registry
 
@@ -26,8 +27,12 @@ historical import names.
 | `packed-e8` | stable | E8 base units plus parity, packed |
 | `packed-residual-e8` | stable | E8 base plus packed residual; default for dimensions that are a multiple of 8 |
 | `scalar-int8` | pilot | one signed int8 per dimension, per-dimension center/scale |
+| `packed-residual-e8-hp` | pilot | E8 base plus packed scalar residual at 2-16 bits per coordinate |
+| `packed-residual-e8-e8` | pilot | E8 base plus packed E8 lattice residual at 2-16 bits per coordinate |
 
 `e8_residual` is an alias for `packed-residual-e8` for old snapshots.
+`e8_residual_hp` and `e8_residual_e8` are aliases for the two high-recall
+pilots.
 
 When `compact=True` and no codec is named, a dimension that is a multiple of 8
 uses `packed-residual-e8`; other dimensions that are a multiple of 4 use
@@ -128,6 +133,94 @@ Parity evidence:
 The fixture pins exact code bytes and decoded float32 bytes for 8D and 64D.
 Python and Node must produce the same bytes before the codec can be promoted.
 
+## Pilot: high-recall residual E8
+
+The default residual lane stops at 8 residual bits. The precision shelf on real
+corpora (20 Newsgroups LSA, sklearn digits, repository text) shows that the
+next few bits are what move code-only ranking into the near-exact regime
+without changing any existing codec or snapshot byte. Two opt-in codecs cover
+that range:
+
+| codec | residual | bytes at 64D | notes |
+| --- | --- | ---: | --- |
+| `packed-residual-e8-hp` | packed scalar, 2-16 bits | 133 B (6+10), 165 B (6+14), 181 B (6+16) | same layout family as `packed-residual-e8`: base code, packed residual, float32 per-vector residual scale trailer |
+| `packed-residual-e8-e8` | packed E8 lattice, 2-16 bits | 134 B (6+10), 150 B (6+12), 182 B (6+16) | adds one parity bit per 8D residual block; about 10% lower MSE than the scalar residual at +1 B per 64D vector |
+
+Widths are
+`base_nbytes + ceil(dim * residual_bits / 8) + 4` for `packed-residual-e8-hp`
+and
+`base_nbytes + ceil((dim / 8) * (8 * residual_bits + 1) / 8) + 4` for
+`packed-residual-e8-e8`. Both use the same E8 base fit (`base_center`,
+`base_scale`) as the default lane. `describe()` also records `base_bits`,
+`residual_bits`, `residual_mode`, `n_blocks`, `base_nbytes`, `residual_nbytes`,
+`code_nbytes`, offsets, and masks.
+
+They are opt-in only. Keep the existing default lane and existing snapshot
+bytes unchanged:
+
+```python
+from mycelium import MyceliumDB
+
+with MyceliumDB.open(
+    "near.npz",
+    dim=64,
+    compact=True,
+    compact_codec="packed-residual-e8-hp",
+    residual_bits=10,
+) as db:
+    db.put("doc", vector)
+```
+
+```bash
+mycelium init near.npz --dim 64 --codec packed-residual-e8-hp --residual-bits 10
+```
+
+Python CLI defaults the two high-recall codecs to 10 residual bits when
+`--residual-bits` is omitted. Node CLI `init` accepts both codec ids and uses
+the same 6+10 preset. In Python API calls, pass `residual_bits` explicitly so
+the width is clear.
+
+Measured shelf (full receipts in `labs/data/precision_shelf_t266_m7wwc.json`,
+`labs/data/near_exact_holdout_t272_ca4bf.json`, and
+`labs/data/algo_arena_t269_8atsd.json`):
+
+- On 1,000 / 600 / 1,142 held-out queries from 20 Newsgroups, digits, and repo
+text, 6+10 (133 B) had zero missed top-10 queries and recall@1 = 1.0 on all
+three splits. 6+14 (165 B) also gave 100% exact ordered top-10 on those splits.
+- On the larger 10,800-query multi-seed holdout, 6+14 (165 B) had zero missed
+top-10 queries (10,800/10,800) but 6 exact-order swaps; 6+16 (181 B scalar,
+182 B lattice) matched exact ordered top-10 on all 10,800 queries.
+- Finite holdouts cannot prove a one-in-a-trillion miss rate. Zero misses over
+10,800 queries has a 95% upper bound of about `3.4e-4`; code-only ranking also
+cannot resolve exact score ties. Use exact rerank against original vectors
+when the store keeps them.
+
+Parity evidence:
+
+- Python fixtures: `labs/data/codec_golden/packed_residual_e8_hp.json` and
+  `labs/data/codec_golden/packed_residual_e8_e8.json`
+- Node/browser implementation: `shared/codec-core.js` and
+  `integrations/vant/lib/mycelium-snapshot.js`
+- Rust implementation: `crates/mycelium-core/src/codec.rs` (`E8HPCodec`,
+  `E8E8Codec`), snapshot dispatch in `format.rs`, manifest validation in
+  `manifest.rs`, and WASM exports in `wasm.rs`. Golden and snapshot tests are in
+  `crates/mycelium-core/tests/parity.rs`.
+- Native PyO3 classes: `NativeE8HP` and `NativeE8E8` in
+  `crates/mycelium-core/src/python.rs`; `mycelium/store/native.py` selects them
+  and `mycelium/store/codec_hp.py` uses them in `auto`/`on`/`shadow` modes.
+- Tests: `tests/test_0_5_codec_hp.py`, `tests/codec_hp.test.mjs`,
+  `tests/test_0_5_codec_hp_node.py`, `tests/test_native_bridge.py`
+- Snapshot round-trip: `MyceliumDB(..., compact_codec=..., residual_bits=...)`
+  across Python, Node, Rust, and native in `MYCS3` and `MYCS4` reads, with Node
+  writing `MYCS3`.
+
+Python, Node, Rust, and native agree byte-for-byte on golden vectors and
+snapshot round trips. The two codecs have opt-in `LaneSpec` kernels (`e8-hp` and
+`e8-e8`) with lane ids such as `e8-hp.v1.d64.b8.q6.r10` and
+`e8-e8.v1.d64.b8.q6.r10`. `lane_block()` emits matching receipts in `MYCS3` and
+`MYCS4` manifests and sharded portable exports. Both codecs stay pilots: they
+are opt-in only and do not replace the default `packed-residual-e8` 6+5 lane.
+
 ## Promotion bar
 
 A pilot becomes a default only when all of these hold:
@@ -141,12 +234,18 @@ A pilot becomes a default only when all of these hold:
 5. `docs/FORMAT.md` names the manifest fields and the code width rule.
 6. The promotion is recorded in the brain and the changelog.
 
-`scalar-int8` does not meet the default bar yet. It is a registry pilot.
+`scalar-int8` and both high-recall codecs do not meet the default bar yet.
+They are registry pilots; the default lane stays `packed-residual-e8` 6+5.
+The high-recall codecs now have Rust/native parity and first-class opt-in lane
+identities, but they still need promotion review before they can become a
+default.
 
 ## What is not here
 
-- A curated third-party codec registry. The in-tree registry is the skeleton;
-  an external package registry needs signing and a compatibility policy first.
+- A curated, signed external codec registry. The data-only proposal schema and
+  deterministic arena in [Algorithm arena](/mycelium/algorithms) cover fair
+  evaluation of ideas; executable third-party plugins and signing are still out
+  of scope.
 - Vector transforms. Hadamard and other pre-rotations are lane properties, not
   codecs. See `docs/LANES.md` and `docs/FORMAT.md`.
 

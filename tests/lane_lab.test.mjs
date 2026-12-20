@@ -64,6 +64,18 @@ test('Hadamard lane ids and outlier recall are exposed to the worker', () => {
   assert.ok(row.recall_at_10 >= 0.9);
 });
 
+test('browser lane evaluation fails closed on high-recall kernels', () => {
+  const queries = train.slice(0, 1);
+  const truth = exactTopK(train, queries, 10);
+  for (const kernel of ['e8-hp', 'e8-e8']) {
+    const spec = { kernel, dim: 16, baseBits: 6, residualBits: 10 };
+    assert.throws(
+      () => evaluateLane(spec, train, queries, truth),
+      /does not support kernel/,
+    );
+  }
+});
+
 test('browser worker emits a device calibration object', async () => {
   const messages = [];
   globalThis.self = { postMessage: (message) => messages.push(message) };

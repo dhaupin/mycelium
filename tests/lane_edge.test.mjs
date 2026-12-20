@@ -81,6 +81,36 @@ test("edge canonical hash matches Python search and private lane specs", async (
   assert.equal(receipt.lane_id, laneId(privateSpec));
 });
 
+test("edge supports high-precision lane kernels and matches Python hashes", async () => {
+  const cases = [
+    ["e8-hp", 10, "f4aae438088d6d769534014198323a403a013c17d4c119bdef2e1d7b3b7a3b41"],
+    ["e8-e8", 10, "0c3274770584f6bbca506f2c6b072d08d23387fd7ae85787e585f2bf3ba93a5f"],
+  ];
+  for (const [kernel, residualBits, expectedHash] of cases) {
+    const normalized = {
+      spec: 1,
+      kernel,
+      dim: 64,
+      block: 8,
+      base_bits: 6,
+      residual_bits: residualBits,
+      fit: "per-block-center-scale",
+      packing: "little-endian-contiguous",
+    };
+    assert.equal(await specHash(normalized), expectedHash);
+    assert.equal(laneId(normalized), `${kernel}.v1.d64.b8.q6.r${residualBits}`);
+    const payload = structuredClone(submission);
+    payload.spec = normalized;
+    payload.spec_hash = expectedHash;
+    const receipt = await validatePayload(payload);
+    assert.equal(receipt.valid, true);
+    assert.equal(receipt.lane_id, `${kernel}.v1.d64.b8.q6.r${residualBits}`);
+  }
+  const tooWide = structuredClone(submission);
+  tooWide.spec = { ...submission.spec, kernel: "e8-hp", block: 8, residual_bits: 17 };
+  assert.equal((await validatePayload(tooWide)).valid, false);
+});
+
 test("edge validator accepts a data-only submission", async () => {
   const receipt = await validatePayload(submission);
   assert.equal(receipt.valid, true);

@@ -533,6 +533,331 @@
         return decodeE8Into(codec, code, new Float64Array(codec.dim), 0);
     }
 
+    function validateFiniteVector(vector, dim, label) {
+        if (!vector || vector.length !== dim) {
+            throw new Error(`${label} expects a ${dim}D vector`);
+        }
+        for (let index = 0; index < dim; index += 1) {
+            if (!Number.isFinite(Number(vector[index]))) {
+                throw new Error(`${label} input must be finite`);
+            }
+        }
+    }
+
+    function encodeE8BaseParts(codec, vector, code, base) {
+        const dim = codec.dim;
+        const limit = codec.limit;
+        const baseBits = codec.baseBits;
+        const baseOffset = codec.baseOffset;
+        const baseCenter = codec.baseCenter;
+        const baseScale = codec.baseScale;
+        const units = new Int32Array(8);
+        const scaled = new Float64Array(8);
+        const point = new Float64Array(8);
+        const scratch = {
+            integer: new Float64Array(8),
+            shifted: new Float64Array(8),
+            halfRaw: new Float64Array(8),
+        };
+        let bit = 0;
+        for (let block = 0; block < codec.blocks; block += 1) {
+            const start = block * 8;
+            const blockScale = baseScale[block];
+            for (let index = 0; index < 8; index += 1) {
+                scaled[index] = (vector[start + index] - baseCenter[start + index]) / blockScale;
+            }
+            nearestE8Into(scaled, point, scratch);
+            let parity = 0;
+            for (let index = 0; index < 8; index += 1) {
+                if (Math.abs(point[index] - roundEven(point[index])) > 1e-9) parity = 1;
+                units[index] = Math.max(-limit, Math.min(limit, Math.floor(point[index])));
+            }
+            let sum = 0;
+            for (let index = 0; index < 8; index += 1) sum += units[index];
+            if (sum % 2 !== 0) adjustParity(units, limit);
+            for (let index = 0; index < 8; index += 1) {
+                writeBits(code, bit, units[index] + baseOffset, baseBits);
+                bit += baseBits;
+            }
+            writeBits(code, bit, parity, 1);
+            bit += 1;
+            const half = parity * 0.5;
+            for (let index = 0; index < 8; index += 1) {
+                base[start + index] =
+                    (units[index] + half) * blockScale + baseCenter[start + index];
+            }
+        }
+        if (bit > codec.baseNbytes * 8) throw new Error('E8 base bit packing mismatch');
+    }
+
+    function decodeE8BasePartsInto(codec, code, out, offset = 0) {
+        const units = new Float64Array(8);
+        const baseBits = codec.baseBits;
+        const baseOffset = codec.baseOffset;
+        const baseScale = codec.baseScale;
+        const baseCenter = codec.baseCenter;
+        let bit = 0;
+        for (let block = 0; block < codec.blocks; block += 1) {
+            for (let index = 0; index < 8; index += 1) {
+                units[index] = readBits(code, bit, baseBits) - baseOffset;
+                bit += baseBits;
+            }
+            const parity = readBits(code, bit, 1);
+            bit += 1;
+            const half = parity * 0.5;
+            const blockScale = baseScale[block];
+            const start = block * 8;
+            for (let index = 0; index < 8; index += 1) {
+                out[offset + start + index] =
+                    (units[index] + half) * blockScale + baseCenter[start + index];
+            }
+        }
+        return out;
+    }
+
+    function e8HighCodecFromManifest(manifest, expectedId, expectedMode) {
+        const dim = manifest.dim;
+        const baseBits = manifest.base_bits;
+        const residualBits = manifest.residual_bits;
+        const baseNbytes = manifest.base_nbytes;
+        const residualNbytes = manifest.residual_nbytes;
+        if (manifest.residual_mode !== expectedMode) {
+            throw new Error(`${expectedId} manifest has an invalid residual_mode`);
+        }
+        if (!Array.isArray(manifest.base_center) || !Array.isArray(manifest.base_scale)) {
+            if (
+                !manifest.base_center ||
+                typeof manifest.base_center.length !== 'number' ||
+                !manifest.base_scale ||
+                typeof manifest.base_scale.length !== 'number'
+            ) {
+                throw new Error(`${expectedId} manifest is missing decode parameters`);
+            }
+        }
+        if (!Number.isInteger(dim) || dim <= 0 || dim % 8 !== 0) {
+            throw new Error(`${expectedId} manifest has an invalid dim`);
+        }
+        if (
+            !Number.isInteger(baseBits) || baseBits < 2 || baseBits > 8 ||
+            !Number.isInteger(residualBits) || residualBits < 2 || residualBits > 16
+        ) {
+            throw new Error(`${expectedId} manifest has invalid bits`);
+        }
+        const blocks = dim / 8;
+        if (manifest.n_blocks != null && manifest.n_blocks !== blocks) {
+            throw new Error(`${expectedId} manifest n_blocks does not match dim`);
+        }
+        const expectedBaseNbytes = Math.ceil((blocks * (baseBits * 8 + 1)) / 8);
+        const expectedResidualNbytes = expectedMode === 'e8'
+            ? Math.ceil((blocks * (8 * residualBits + 1)) / 8)
+            : Math.ceil((dim * residualBits) / 8);
+        if (
+            !Number.isInteger(baseNbytes) || baseNbytes !== expectedBaseNbytes ||
+            !Number.isInteger(residualNbytes) || residualNbytes !== expectedResidualNbytes
+        ) {
+            throw new Error(`${expectedId} manifest has an invalid code width`);
+        }
+        const baseLimit = (1 << (baseBits - 1)) - 1;
+        const residualOffset = 1 << (residualBits - 1);
+        const residualLimit = residualOffset - 1;
+        const baseOffset = 1 << (baseBits - 1);
+        if (
+            manifest.base_offset !== baseOffset ||
+            manifest.residual_offset !== residualOffset
+        ) {
+            throw new Error(`${expectedId} manifest has invalid offsets`);
+        }
+        if (
+            (manifest.base_mask != null && manifest.base_mask !== (1 << baseBits) - 1) ||
+            (manifest.residual_mask != null && manifest.residual_mask !== (1 << residualBits) - 1)
+        ) {
+            throw new Error(`${expectedId} manifest has invalid masks`);
+        }
+        if (
+            manifest.base_center.length !== dim ||
+            manifest.base_scale.length !== blocks
+        ) {
+            throw new Error(`${expectedId} manifest has invalid decode parameters`);
+        }
+        const baseCenter = new Float64Array(dim);
+        for (let index = 0; index < dim; index += 1) {
+            const value = manifest.base_center[index];
+            if (typeof value !== 'number' || !Number.isFinite(value)) {
+                throw new Error(`${expectedId} manifest base_center must be finite`);
+            }
+            baseCenter[index] = value;
+        }
+        const baseScale = new Float64Array(blocks);
+        for (let index = 0; index < blocks; index += 1) {
+            const value = manifest.base_scale[index];
+            if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+                throw new Error(`${expectedId} manifest base_scale is invalid`);
+            }
+            baseScale[index] = value;
+        }
+        const nbytes = baseNbytes + residualNbytes + 4;
+        if (manifest.code_nbytes != null && manifest.code_nbytes !== nbytes) {
+            throw new Error(
+                `${expectedId} manifest declares code_nbytes=${manifest.code_nbytes} but encodes ${nbytes}`
+            );
+        }
+        return {
+            codec: expectedId, residualMode: expectedMode, dim, blocks,
+            baseBits, residualBits, baseNbytes, residualNbytes, nbytes,
+            baseOffset, residualOffset, limit: baseLimit, residualLimit,
+            baseMask: (1 << baseBits) - 1, residualMask: (1 << residualBits) - 1,
+            baseCenter, baseScale,
+        };
+    }
+
+    function e8HPCodecFromManifest(manifest) {
+        return e8HighCodecFromManifest(manifest, 'packed-residual-e8-hp', 'scalar');
+    }
+
+    function e8E8CodecFromManifest(manifest) {
+        return e8HighCodecFromManifest(manifest, 'packed-residual-e8-e8', 'e8');
+    }
+
+    function encodeE8HighBase(codec, vector) {
+        validateFiniteVector(vector, codec.dim, codec.codec);
+        const code = new Uint8Array(codec.nbytes);
+        const base = new Float64Array(codec.dim);
+        encodeE8BaseParts(codec, vector, code, base);
+        const residual = new Float64Array(codec.dim);
+        let maxAbs = 0;
+        for (let index = 0; index < codec.dim; index += 1) {
+            const value = vector[index] - base[index];
+            residual[index] = value;
+            maxAbs = Math.max(maxAbs, Math.abs(value));
+        }
+        const scale = Math.fround(Math.max(maxAbs / codec.residualLimit, 1e-12));
+        return { code, residual, scale };
+    }
+
+    function encodeE8HP(codec, vector) {
+        const state = encodeE8HighBase(codec, vector);
+        const code = state.code;
+        const residual = state.residual;
+        const scale = state.scale;
+        const residualBits = codec.residualBits;
+        const residualOffset = codec.residualOffset;
+        const residualLimit = codec.residualLimit;
+        let residualBit = codec.baseNbytes * 8;
+        for (let index = 0; index < codec.dim; index += 1) {
+            const value = Math.max(
+                -residualOffset,
+                Math.min(residualLimit, roundEven(residual[index] / scale))
+            );
+            writeBits(code, residualBit, value + residualOffset, residualBits);
+            residualBit += residualBits;
+        }
+        new DataView(code.buffer, code.byteOffset, code.byteLength).setFloat32(
+            codec.baseNbytes + codec.residualNbytes,
+            scale,
+            true
+        );
+        return code;
+    }
+
+    function decodeE8HPInto(codec, code, out, offset = 0) {
+        if (code.length !== codec.nbytes) {
+            throw new Error(`${codec.codec} code must be ${codec.nbytes} bytes`);
+        }
+        const view = new DataView(code.buffer, code.byteOffset, code.byteLength);
+        const scale = view.getFloat32(codec.baseNbytes + codec.residualNbytes, true);
+        decodeE8BasePartsInto(codec, code, out, offset);
+        let residualBit = codec.baseNbytes * 8;
+        const residualBits = codec.residualBits;
+        const residualOffset = codec.residualOffset;
+        for (let index = 0; index < codec.dim; index += 1) {
+            const value = readBits(code, residualBit, residualBits) - residualOffset;
+            residualBit += residualBits;
+            out[offset + index] += value * scale;
+        }
+        return out;
+    }
+
+    function decodeE8HP(codec, code) {
+        return decodeE8HPInto(codec, code, new Float64Array(codec.dim), 0);
+    }
+
+    function encodeE8E8(codec, vector) {
+        const state = encodeE8HighBase(codec, vector);
+        const code = state.code;
+        const residual = state.residual;
+        const scale = state.scale;
+        const residualBits = codec.residualBits;
+        const residualOffset = codec.residualOffset;
+        const residualLimit = codec.residualLimit;
+        const units = new Int32Array(8);
+        const scaled = new Float64Array(8);
+        const point = new Float64Array(8);
+        const scratch = {
+            integer: new Float64Array(8),
+            shifted: new Float64Array(8),
+            halfRaw: new Float64Array(8),
+        };
+        let bit = codec.baseNbytes * 8;
+        for (let block = 0; block < codec.blocks; block += 1) {
+            const start = block * 8;
+            for (let index = 0; index < 8; index += 1) {
+                scaled[index] = residual[start + index] / scale;
+            }
+            nearestE8Into(scaled, point, scratch);
+            let half = 0;
+            for (let index = 0; index < 8; index += 1) {
+                if (Math.abs(point[index] - roundEven(point[index])) > 1e-9) half = 1;
+                units[index] = Math.max(-residualLimit, Math.min(residualLimit, Math.floor(point[index])));
+            }
+            let sum = 0;
+            for (let index = 0; index < 8; index += 1) sum += units[index];
+            if (sum % 2 !== 0) adjustParity(units, residualLimit);
+            for (let index = 0; index < 8; index += 1) {
+                writeBits(code, bit, units[index] + residualOffset, residualBits);
+                bit += residualBits;
+            }
+            writeBits(code, bit, half, 1);
+            bit += 1;
+        }
+        new DataView(code.buffer, code.byteOffset, code.byteLength).setFloat32(
+            codec.baseNbytes + codec.residualNbytes,
+            scale,
+            true
+        );
+        return code;
+    }
+
+    function decodeE8E8Into(codec, code, out, offset = 0) {
+        if (code.length !== codec.nbytes) {
+            throw new Error(`${codec.codec} code must be ${codec.nbytes} bytes`);
+        }
+        const view = new DataView(code.buffer, code.byteOffset, code.byteLength);
+        const scale = view.getFloat32(codec.baseNbytes + codec.residualNbytes, true);
+        decodeE8BasePartsInto(codec, code, out, offset);
+        const units = new Float64Array(8);
+        const residualBits = codec.residualBits;
+        const residualOffset = codec.residualOffset;
+        let bit = codec.baseNbytes * 8;
+        for (let block = 0; block < codec.blocks; block += 1) {
+            for (let index = 0; index < 8; index += 1) {
+                units[index] = readBits(code, bit, residualBits) - residualOffset;
+                bit += residualBits;
+            }
+            const half = readBits(code, bit, 1);
+            bit += 1;
+            const halfValue = half * 0.5;
+            const start = block * 8;
+            for (let index = 0; index < 8; index += 1) {
+                out[offset + start + index] += (units[index] + halfValue) * scale;
+            }
+        }
+        return out;
+    }
+
+    function decodeE8E8(codec, code) {
+        return decodeE8E8Into(codec, code, new Float64Array(codec.dim), 0);
+    }
+
     function e8BaseCodecFromManifest(manifest) {
         const dim = manifest.dim;
         const bits = manifest.bits;
@@ -832,5 +1157,13 @@
         encodeE8Base,
         decodeE8Base,
         decodeE8BaseInto,
+        e8HPCodecFromManifest,
+        e8E8CodecFromManifest,
+        encodeE8HP,
+        decodeE8HP,
+        decodeE8HPInto,
+        encodeE8E8,
+        decodeE8E8,
+        decodeE8E8Into,
     };
 });

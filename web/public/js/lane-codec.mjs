@@ -105,9 +105,9 @@ export function laneSpecs(dim = DIM_DEFAULT, transform = 'identity', transformSe
 }
 
 export function laneId(spec) {
-  const base = spec.kernel === 'd4'
-    ? `d4.v1.d${spec.dim}.b4.q${spec.baseBits}`
-    : `e8.v1.d${spec.dim}.b8.q${spec.baseBits}.r${spec.residualBits}`;
+  const block = spec.kernel === 'd4' ? 4 : 8;
+  const suffix = spec.kernel === 'd4' ? '' : `.r${spec.residualBits}`;
+  const base = `${spec.kernel}.v1.d${spec.dim}.b${block}.q${spec.baseBits}${suffix}`;
   if (!spec.transform || spec.transform === 'identity') return base;
   return `${base}.t${spec.transformSpec || 1}-${spec.transform}-s${spec.transformSeed || 0}`;
 }
@@ -149,10 +149,12 @@ export function evaluateLane(spec, train, queries, truth) {
     codec = fitD4(fittedTrain, spec.dim, spec.baseBits);
     codes = fittedTrain.map((vector) => encodeD4(codec, vector));
     decoded = codes.map((code) => decodeD4(codec, code));
-  } else {
+  } else if (spec.kernel === 'e8') {
     codec = fitE8(fittedTrain, spec.dim, spec.baseBits, spec.residualBits);
     codes = fittedTrain.map((vector) => encodeE8(codec, vector));
     decoded = codes.map((code) => decodeE8(codec, code));
+  } else {
+    throw new Error(`browser lane evaluation does not support kernel: ${spec.kernel}`);
   }
   const fitMs = performance.now() - start;
   let mse = 0;

@@ -45,12 +45,31 @@ def test_lane_block_agrees_with_lane_spec():
     # packed-e8 is the base codec with no residual; LaneSpec refuses r0.
     assert lane_block("packed-e8", 8, 6)["lane_id"] == "e8.v1.d8.b8.q6.r0"
 
+    for kernel, codec in (
+        ("e8-hp", "packed-residual-e8-hp"),
+        ("e8-e8", "packed-residual-e8-e8"),
+    ):
+        high = LaneSpec(kernel=kernel, dim=64, base_bits=6, residual_bits=10)
+        high_block = lane_block(codec, 64, 6, 10)
+        assert high_block["kernel"] == kernel
+        assert high_block["lane_id"] == high.lane_id()
+        assert high_block["spec_hash"] == high.spec_hash()
+        assert lane_block(codec, 64, 6, 2)["lane_id"].endswith(".r2")
+        assert lane_block(codec, 64, 6, 16)["lane_id"].endswith(".r16")
+
 
 def test_lane_block_refuses_a_width_the_kernel_cannot_take():
     with pytest.raises(ValueError, match="multiple of 8"):
         lane_block("packed-residual-e8", 12, 6, 5)
     with pytest.raises(ValueError, match="unknown mycelium codec"):
         lane_block("packed-h16", 16, 6)
+    for codec in ("packed-residual-e8-hp", "packed-residual-e8-e8"):
+        with pytest.raises(ValueError, match="multiple of 8"):
+            lane_block(codec, 12, 6, 10)
+        with pytest.raises(ValueError, match="between 2 and 16"):
+            lane_block(codec, 8, 6, 1)
+        with pytest.raises(ValueError, match="between 2 and 16"):
+            lane_block(codec, 8, 6, 17)
 
 
 def test_snapshot_declares_lane_space_and_saturation(tmp_path):
@@ -81,6 +100,47 @@ def test_snapshot_declares_lane_space_and_saturation(tmp_path):
     assert stats["lane"]["lane_id"] == "d4.v1.d4.b4.q6"
     assert stats["space"] == "skills@abc123"
     assert stats["scanned"] == "codes"
+    reopened.close()
+
+
+@pytest.mark.parametrize(
+    "codec,kernel",
+    [
+        ("packed-residual-e8-hp", "e8-hp"),
+        ("packed-residual-e8-e8", "e8-e8"),
+    ],
+)
+def test_high_precision_snapshot_declares_lane_receipt(tmp_path, codec, kernel):
+    matrix = _corpus(n=16, dim=8, seed=7)
+    db = MyceliumDB.open(
+        tmp_path / "high.myc",
+        dim=8,
+        compact=True,
+        auto_flush=False,
+        compact_codec=codec,
+        compact_bits=6,
+        residual_bits=10,
+    )
+    _put(db, matrix)
+    db.flush()
+    spec = LaneSpec(kernel=kernel, dim=8, base_bits=6, residual_bits=10)
+    expected = lane_block(codec, 8, 6, 10)
+    assert db.lane == expected
+    snapshot = tmp_path / "high.mycs"
+    snapshot4 = tmp_path / "high.mycs4"
+    db.export_portable(snapshot)
+    db.export_portable(snapshot4, format="mycs4")
+    db.close()
+
+    for path in (snapshot, snapshot4):
+        manifest = read_manifest(path)
+        assert manifest["codec"] == codec
+        assert manifest["lane"]["kernel"] == kernel
+        assert manifest["lane"]["lane_id"] == spec.lane_id()
+        assert manifest["lane"]["spec_hash"] == spec.spec_hash()
+        assert manifest["lane"] == expected
+    reopened = MyceliumDB.open_portable(snapshot)
+    assert reopened.stats()["lane"] == expected
     reopened.close()
 
 

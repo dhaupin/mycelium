@@ -22,8 +22,8 @@ impl BitWriter {
             if (value >> index) & 1 == 1 {
                 let bit = self.bit_len + index;
                 let byte = bit >> 3;
-                if byte == self.data.len() {
-                    self.data.push(0);
+                if byte >= self.data.len() {
+                    self.data.resize(byte + 1, 0);
                 }
                 self.data[byte] |= 1 << (bit & 7);
             }

@@ -15,11 +15,14 @@ from .d4 import _pair, _unpair, _unzigzag, _zigzag
 def _nearest_d8_batch(points: np.ndarray) -> np.ndarray:
     rounded = np.rint(points)
     deviation = points - rounded
-    rows = np.arange(len(points))
     index = np.argmax(np.abs(deviation), axis=1)
-    odd = rounded.sum(axis=1) % 2 != 0
-    step = np.where(deviation[rows, index] >= 0, 1.0, -1.0)
-    rounded[rows[odd], index[odd]] += step[odd]
+    rows = np.arange(len(points))
+    picked = deviation[rows, index]
+    step = np.where(picked >= 0, 1.0, -1.0)
+    # Rounded coordinates are integral; int64 parity is faster than float mod.
+    odd = (rounded.sum(axis=1).astype(np.int64) & 1) != 0
+    # Add 0.0 on even rows and +/-1.0 on odd rows in one fancy-index write.
+    rounded[rows, index] += step * odd
     return rounded
 
 

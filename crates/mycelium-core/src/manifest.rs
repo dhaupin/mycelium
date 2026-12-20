@@ -131,7 +131,11 @@ impl<'a> ManifestView<'a> {
             )));
         }
         match self.string("codec")? {
-            "packed-d4" | "packed-e8" | "packed-residual-e8" => Ok(()),
+            "packed-d4"
+            | "packed-e8"
+            | "packed-residual-e8"
+            | "packed-residual-e8-hp"
+            | "packed-residual-e8-e8" => Ok(()),
             other => Err(Error::new(format!("unsupported codec: {other}"))),
         }
     }

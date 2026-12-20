@@ -34,7 +34,7 @@ from .search_calibration import SearchCalibration
 from .store import Match, MyceliumKV
 from .store.l2 import nearest_arrays as _nearest_l2_arrays
 from .store.locking import FileLock
-from .store.receipt import lane_block
+from .store.receipt import RESIDUAL_CODECS, lane_block
 
 _PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n", b"MYCS4\n")
 _UNSET = object()
@@ -480,7 +480,7 @@ class MyceliumDB:
         store = snapshot.to_store()
         codec = snapshot.codec
         store.compact_codec = codec.codec_id
-        if codec.codec_id == "packed-residual-e8":
+        if codec.codec_id in RESIDUAL_CODECS:
             store.compact_bits = codec.base_bits
             store.residual_bits = codec.residual_bits
         elif codec.codec_id in {"packed-e8", "packed-d4"}:
@@ -1835,7 +1835,7 @@ class MyceliumDB:
             return None
         name = self.store.compact_codec
         residual = (
-            int(self.store.residual_bits) if name == "packed-residual-e8" else 0
+            int(self.store.residual_bits) if name in RESIDUAL_CODECS else 0
         )
         try:
             return lane_block(name, self.dim, self.store.compact_bits, residual)

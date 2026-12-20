@@ -21,6 +21,41 @@ behavior changes to check when moving an existing project to a newer release.
 - `import mycelium` stays free of `mycelium_ext`, research code, and optional
   extras.
 
+## Additive opt-in high-recall codecs
+
+After the 0.4 release, two opt-in codecs were added without changing any
+existing format or the default lane:
+
+- `packed-residual-e8-hp` stores an E8 base code plus a packed scalar residual
+  at 2-16 bits per coordinate.
+- `packed-residual-e8-e8` stores an E8 base code plus a packed E8 lattice
+  residual at 2-16 bits per coordinate, with about 10% lower MSE at one extra
+  byte per 64D vector.
+
+Use `compact_codec=...` and `residual_bits=...` in Python, or `--codec ...` and
+`--residual-bits ...` in the CLI. Python CLI defaults these two codecs to 10
+residual bits; Python API callers should pass `residual_bits` explicitly. Node
+reads and writes both codecs and round-trips `MYCS3`/`MYCS4` with Python; the
+Rust core, PyO3 native extension, and WASM exports read and write both ids.
+Existing snapshots do not need migration, and the default lane remains
+`packed-residual-e8` 6+5.
+
+The two codecs are opt-in `LaneSpec` kernels with canonical ids:
+
+- `e8-hp.v1.d64.b8.q6.r10` for `packed-residual-e8-hp` at 64D, 6 base bits,
+  10 residual bits;
+- `e8-e8.v1.d64.b8.q6.r10` for `packed-residual-e8-e8` at the same width.
+
+`LaneSpec`, `lane_block()`, `MYCS3`/`MYCS4` manifest receipts, sharded portable
+manifests, and the lane edge validator/parser accept both kernels. Residual
+bits are 2-16 for these kernels; existing `d4` and `e8` ids and hashes are
+unchanged. Do not move a production lane until the promotion gates and
+rollback path are satisfied.
+
+The deterministic algorithm arena (`experiments/algo_arena.py`, schema
+`schemas/algo_submission.schema.json`) is data-only tooling for comparing
+proposals. It does not execute submitted code and does not change defaults.
+
 ## What changed in the latest overhaul
 
 1. **Records are owned copies.** Vectors are copied when stored, and payloads

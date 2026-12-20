@@ -7,6 +7,54 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Opt-in high-recall residual E8 codecs (T267-CORE-84WKW,
+  T271-BRIDGE-1E9W9).** `packed-residual-e8-hp` adds a 2-16 bit packed scalar
+  residual to the E8 base code; `packed-residual-e8-e8` adds a packed E8
+  lattice residual with about 10% lower MSE at one extra byte per 64D vector.
+  Existing codec bytes, snapshot formats, and the 6+5 default lane are
+  unchanged.   Python and Node read/write both pilots, round-trip `MYCS3` and
+  `MYCS4` reads with Node `MYCS3` writes, and match golden bytes; Python and
+  Node CLIs accept both codecs.
+- **Rust/native parity and opt-in high-recall lanes (T273-CORE-0GTJD).**
+  Rust `E8HPCodec`/`E8E8Codec`, manifest validation, snapshot dispatch, PyO3
+  `NativeE8HP`/`NativeE8E8`, and WASM exports match the golden fixtures and
+  snapshot round-trips. `LaneSpec` adds opt-in `e8-hp` and `e8-e8` kernels with
+  ids `e8-hp.v1.d64.b8.q6.r10` and `e8-e8.v1.d64.b8.q6.r10` at 64D, 6 base
+  bits, and 10 residual bits (2-16 residual bits accepted). `lane_block()`,
+  `MYCS3`/`MYCS4` lane receipts, sharded portable receipts, and the edge lane
+  validator/parser agree on the ids and hashes. Existing `d4`/`e8` ids and
+  hashes and the default `packed-residual-e8` 6+5 lane are unchanged.
+  `select_lane()` treats both new kernels as E8 family and recommends
+  `e8pq`/`e8ivf`.
+- **Precision shelf and near-exact holdout evidence (T266-PERF-M7WWC,
+  T272-PERF-CA4BF).** Decimal coordinate rounding reaches the recall shelf at
+  3-4 places; score rounding reaches recall@10 0.9998-1.0 at 4 decimals.
+  High-bit residual E8 6+10 (133 B) had zero missed top-10 queries on three real
+  splits; across a 10,800-query multi-seed holdout, 6+14 (165 B) had zero
+  missed top-10 queries but 6 exact-order swaps, while 6+16 (181/182 B) matched
+  exact ordered top-10 on all 10,800 queries. Receipts:
+  `labs/data/precision_shelf_t266_m7wwc.json`,
+  `labs/data/near_exact_holdout_t272_ca4bf.json`.
+- **Community algorithm arena (T269-API-8ATSD).** A data-only algorithm
+  registry, JSON submission schema, and deterministic four-corpus arena report
+  Pareto fronts and high-recall shelves without executing submitted code. See
+  `docs/ALGORITHMS.md` and `labs/data/algo_arena_t269_8atsd.json`.
+- **Rotation and 4D+ block study (T270-CORE-ZYMF3).** Seeded Hadamard, DCT,
+  dense QR, and permutation sweeps show orthogonal mixing lowers reconstruction
+  MSE by 20-93% at equal bytes, while no single basis wins everywhere. Existing
+  opt-in Hadamard stays the shipped transform, and FWHT is now vectorized
+  bitwise-identically.
+
+### Changed
+
+- **Faster packed codec batch encode/decode (T268-CORE-NCYBP).** Vectorized
+  D4/E8/residual batch packing, unpacking, and lattice parity keep encoded
+  bytes unchanged. On 20k x 64D, residual E8 batch encode drops from 116.85 to
+  65.67 ms and decode from 32.74 to 19.45 ms; scalar encode is about 4x faster.
+  Benchmark: `experiments/codec_speed_bench.py`.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added

@@ -37,6 +37,39 @@ def test_latency_preference_uses_ivf_and_index_override():
     assert selector.select(64, index="flat").index == "flat"
 
 
+def test_high_recall_kernels_recommend_e8_indexes():
+    rows = []
+    for kernel, codec in (
+        ("e8-hp", "packed-residual-e8-hp"),
+        ("e8-e8", "packed-residual-e8-e8"),
+    ):
+        rows.append(
+            {
+                "lane_id": f"{kernel}.v1.d64.b8.q6.r10",
+                "spec": {
+                    "kernel": kernel,
+                    "dim": 64,
+                    "base_bits": 6,
+                    "block": 8,
+                    "residual_bits": 10,
+                },
+                "metrics": {
+                    "bytes_per_code": 133,
+                    "recall_at_10": 0.999,
+                    "mse": 1e-8,
+                },
+                "codec": codec,
+            }
+        )
+    selector = LaneSelector.from_report({"pareto": rows})
+    for kernel in ("e8-hp", "e8-e8"):
+        choice = selector.select(64, kernel=kernel)
+        assert choice.spec.kernel == kernel
+        assert choice.index == "e8pq"
+        latency = selector.select(64, kernel=kernel, prefer="latency")
+        assert latency.index == "e8ivf"
+
+
 def test_selection_fails_closed():
     selector = LaneSelector.from_default()
     with pytest.raises(ValueError, match="no lane"):

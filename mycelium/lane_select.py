@@ -193,8 +193,8 @@ def _recommend_index(spec: LaneSpec, prefer: str, requested: str | None) -> str:
     if spec.dim <= 16:
         return "flat"
     if prefer == "latency":
-        return "e8ivf" if spec.kernel == "e8" else "ivf"
-    return "e8pq" if spec.kernel == "e8" else "d4pq"
+        return "e8ivf" if spec.kernel_family == "e8" else "ivf"
+    return "e8pq" if spec.kernel_family == "e8" else "d4pq"
 
 
 def _reason(item: dict, prefer: str, count: int) -> str:

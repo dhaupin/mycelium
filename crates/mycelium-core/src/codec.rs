@@ -716,3 +716,485 @@ impl E8BaseCodec {
         Ok(output)
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum E8ResidualMode {
+    Scalar,
+    E8,
+}
+
+impl E8ResidualMode {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Scalar => "scalar",
+            Self::E8 => "e8",
+        }
+    }
+}
+
+fn encode_e8_base_parts(
+    center: &[f64],
+    scale: &[f64],
+    base_bits: u32,
+    base_nbytes: usize,
+    vector: &[f64],
+) -> Result<(Vec<u8>, Vec<f64>)> {
+    let dim = center.len();
+    let limit = (1i64 << (base_bits - 1)) - 1;
+    let base_offset = 1u32 << (base_bits - 1);
+    let mut writer = BitWriter::with_capacity(base_nbytes);
+    let mut base = vec![0.0f64; dim];
+    for (block, &block_scale) in scale.iter().enumerate() {
+        let start = block * 8;
+        let mut scaled = [0.0f64; 8];
+        for index in 0..8 {
+            scaled[index] = (vector[start + index] - center[start + index]) / block_scale;
+        }
+        validate_scaled(&scaled)?;
+        let point = nearest_e8(&scaled);
+        let parity = if point
+            .iter()
+            .any(|value| (*value - round_even(*value)).abs() > 1e-9)
+        {
+            1u32
+        } else {
+            0u32
+        };
+        let mut units = [0i64; 8];
+        for index in 0..8 {
+            units[index] = (point[index].floor() as i64).clamp(-limit, limit);
+        }
+        if units.iter().sum::<i64>() % 2 != 0 {
+            let mut order: Vec<usize> = (0..8).collect();
+            order.sort_by(|left, right| units[*right].abs().cmp(&units[*left].abs()));
+            for index in order {
+                if units[index] < limit {
+                    units[index] += 1;
+                    break;
+                }
+                if units[index] > -limit {
+                    units[index] -= 1;
+                    break;
+                }
+            }
+        }
+        for unit in units {
+            writer.write((unit + base_offset as i64) as u32, base_bits as usize);
+        }
+        writer.write(parity, 1);
+        for index in 0..8 {
+            base[start + index] =
+                (units[index] as f64 + parity as f64 * 0.5) * block_scale + center[start + index];
+        }
+    }
+    writer.pad_to(base_nbytes * 8);
+    Ok((writer.into_bytes(), base))
+}
+
+#[derive(Debug, Clone)]
+pub struct E8HighCodec {
+    pub dim: usize,
+    pub base_bits: u32,
+    pub residual_bits: u32,
+    pub residual_mode: E8ResidualMode,
+    pub blocks: usize,
+    pub limit: i64,
+    pub residual_limit: i64,
+    pub base_offset: u32,
+    pub residual_offset: u32,
+    pub base_nbytes: usize,
+    pub residual_nbytes: usize,
+    pub base_center: Vec<f64>,
+    pub base_scale: Vec<f64>,
+}
+
+impl E8HighCodec {
+    fn new(
+        dim: usize,
+        base_bits: u32,
+        residual_bits: u32,
+        residual_mode: E8ResidualMode,
+    ) -> Result<Self> {
+        if dim == 0 || dim % 8 != 0 {
+            return Err(Error::new("dim must be a positive multiple of 8"));
+        }
+        checked_mask(base_bits as u64)?;
+        if !(2..=16).contains(&residual_bits) {
+            return Err(Error::new("residual_bits must be between 2 and 16"));
+        }
+        let blocks = dim / 8;
+        let base_nbytes = ceil_div(blocks * (8 * base_bits as usize + 1), 8);
+        let residual_nbytes = match residual_mode {
+            E8ResidualMode::Scalar => ceil_div(dim * residual_bits as usize, 8),
+            E8ResidualMode::E8 => ceil_div(blocks * (8 * residual_bits as usize + 1), 8),
+        };
+        Ok(Self {
+            dim,
+            base_bits,
+            residual_bits,
+            residual_mode,
+            blocks,
+            limit: (1i64 << (base_bits - 1)) - 1,
+            residual_limit: (1i64 << (residual_bits - 1)) - 1,
+            base_offset: 1u32 << (base_bits - 1),
+            residual_offset: 1u32 << (residual_bits - 1),
+            base_nbytes,
+            residual_nbytes,
+            base_center: Vec::new(),
+            base_scale: Vec::new(),
+        })
+    }
+
+    pub fn codec_id(&self) -> &'static str {
+        match self.residual_mode {
+            E8ResidualMode::Scalar => "packed-residual-e8-hp",
+            E8ResidualMode::E8 => "packed-residual-e8-e8",
+        }
+    }
+
+    fn from_manifest_with(
+        value: &Value,
+        codec_id: &str,
+        residual_mode: E8ResidualMode,
+    ) -> Result<Self> {
+        let view = ManifestView::new(value);
+        if view.string("codec")? != codec_id {
+            return Err(Error::new(format!("manifest codec is not {codec_id}")));
+        }
+        if view.string("residual_mode")? != residual_mode.name() {
+            return Err(Error::new(format!("{codec_id} residual_mode is invalid")));
+        }
+        let dim = view.usize("dim")?;
+        let base_bits = u32::try_from(view.u64("base_bits")?)
+            .map_err(|_| Error::new("base_bits does not fit in u32"))?;
+        let residual_bits = u32::try_from(view.u64("residual_bits")?)
+            .map_err(|_| Error::new("residual_bits does not fit in u32"))?;
+        let mut codec = Self::new(dim, base_bits, residual_bits, residual_mode)?;
+        if view.usize("n_blocks")? != codec.blocks {
+            return Err(Error::new(format!(
+                "{codec_id} n_blocks does not match dim"
+            )));
+        }
+        if view.usize("base_nbytes")? != codec.base_nbytes {
+            return Err(Error::new(format!(
+                "{codec_id} base_nbytes is inconsistent"
+            )));
+        }
+        if view.usize("residual_nbytes")? != codec.residual_nbytes {
+            return Err(Error::new(format!(
+                "{codec_id} residual_nbytes is inconsistent"
+            )));
+        }
+        if view.usize("code_nbytes")? != codec.code_nbytes() {
+            return Err(Error::new(format!(
+                "{codec_id} code_nbytes is inconsistent"
+            )));
+        }
+        if view.u64("base_offset")? != 1u64 << (base_bits - 1)
+            || view.u64("residual_offset")? != 1u64 << (residual_bits - 1)
+        {
+            return Err(Error::new(format!("{codec_id} offsets are inconsistent")));
+        }
+        let residual_mask = (1u64 << residual_bits) - 1;
+        if view.u64("base_mask")? != checked_mask(base_bits as u64)?
+            || view.u64("residual_mask")? != residual_mask
+        {
+            return Err(Error::new(format!("{codec_id} masks are inconsistent")));
+        }
+        codec.base_center = view.f64_array("base_center", dim)?;
+        codec.base_scale = view.f64_array("base_scale", codec.blocks)?;
+        Ok(codec)
+    }
+
+    pub fn code_nbytes(&self) -> usize {
+        self.base_nbytes + self.residual_nbytes + 4
+    }
+
+    pub fn fit(&mut self, vectors: &[Vec<f64>]) -> Result<()> {
+        if vectors.is_empty() {
+            return Err(Error::new("cannot fit an empty vector set"));
+        }
+        for vector in vectors {
+            validate_vector(vector, self.dim)?;
+        }
+        let mut center = vec![0.0f64; self.dim];
+        for vector in vectors {
+            for index in 0..self.dim {
+                center[index] += vector[index];
+            }
+        }
+        for value in &mut center {
+            *value /= vectors.len() as f64;
+        }
+        let mut scale = vec![0.0f64; self.blocks];
+        for (block, slot) in scale.iter_mut().enumerate() {
+            let start = block * 8;
+            let mut max_abs = 0.0f64;
+            for vector in vectors {
+                for index in 0..8 {
+                    max_abs = max_abs.max((vector[start + index] - center[start + index]).abs());
+                }
+            }
+            *slot = (max_abs / self.limit as f64).max(1e-9);
+        }
+        self.base_center = center;
+        self.base_scale = scale;
+        Ok(())
+    }
+
+    pub fn encode(&self, vector: &[f64]) -> Result<Vec<u8>> {
+        if self.base_center.len() != self.dim || self.base_scale.len() != self.blocks {
+            return Err(Error::new("fit the codec before encoding"));
+        }
+        validate_vector(vector, self.dim)?;
+        let (base_code, base) = encode_e8_base_parts(
+            &self.base_center,
+            &self.base_scale,
+            self.base_bits,
+            self.base_nbytes,
+            vector,
+        )?;
+        let mut residual = vec![0.0f64; self.dim];
+        let mut max_abs = 0.0f64;
+        for index in 0..self.dim {
+            residual[index] = vector[index] - base[index];
+            max_abs = max_abs.max(residual[index].abs());
+        }
+        let scale32 = (max_abs / self.residual_limit as f64).max(1e-12) as f32;
+        let scale = scale32 as f64;
+        let mut writer = BitWriter::with_capacity(self.residual_nbytes);
+        match self.residual_mode {
+            E8ResidualMode::Scalar => {
+                for value in residual {
+                    let quantized = round_even(value / scale).clamp(
+                        -(self.residual_limit as f64) - 1.0,
+                        self.residual_limit as f64,
+                    ) as i64;
+                    writer.write(
+                        (quantized + self.residual_offset as i64) as u32,
+                        self.residual_bits as usize,
+                    );
+                }
+            }
+            E8ResidualMode::E8 => {
+                for block in 0..self.blocks {
+                    let start = block * 8;
+                    let mut scaled = [0.0f64; 8];
+                    for index in 0..8 {
+                        scaled[index] = residual[start + index] / scale;
+                    }
+                    let point = nearest_e8(&scaled);
+                    let half = if point
+                        .iter()
+                        .any(|value| (*value - round_even(*value)).abs() > 1e-9)
+                    {
+                        1u32
+                    } else {
+                        0u32
+                    };
+                    let mut units = [0i64; 8];
+                    for index in 0..8 {
+                        units[index] = (point[index].floor() as i64)
+                            .clamp(-self.residual_limit, self.residual_limit);
+                    }
+                    if units.iter().sum::<i64>() % 2 != 0 {
+                        let mut order: Vec<usize> = (0..8).collect();
+                        order.sort_by(|left, right| units[*right].abs().cmp(&units[*left].abs()));
+                        for index in order {
+                            if units[index] < self.residual_limit {
+                                units[index] += 1;
+                                break;
+                            }
+                            if units[index] > -self.residual_limit {
+                                units[index] -= 1;
+                                break;
+                            }
+                        }
+                    }
+                    for unit in units {
+                        writer.write(
+                            (unit + self.residual_offset as i64) as u32,
+                            self.residual_bits as usize,
+                        );
+                    }
+                    writer.write(half, 1);
+                }
+            }
+        }
+        writer.pad_to(self.residual_nbytes * 8);
+        let mut code = Vec::with_capacity(self.code_nbytes());
+        code.extend_from_slice(&base_code);
+        code.extend_from_slice(&writer.into_bytes());
+        code.extend_from_slice(&scale32.to_le_bytes());
+        Ok(code)
+    }
+
+    pub fn decode(&self, code: &[u8]) -> Result<Vec<f64>> {
+        if self.base_center.len() != self.dim || self.base_scale.len() != self.blocks {
+            return Err(Error::new("fit the codec before decoding"));
+        }
+        if code.len() < self.code_nbytes() {
+            return Err(Error::new(format!("{} code is truncated", self.codec_id())));
+        }
+        let scale_offset = self.base_nbytes + self.residual_nbytes;
+        let scale = f32::from_le_bytes([
+            code[scale_offset],
+            code[scale_offset + 1],
+            code[scale_offset + 2],
+            code[scale_offset + 3],
+        ]) as f64;
+        let mut reader = BitReader::new(code);
+        let mut output = vec![0.0f64; self.dim];
+        for block in 0..self.blocks {
+            let start = block * 8;
+            let mut units = [0i64; 8];
+            for unit in &mut units {
+                *unit = reader.read(self.base_bits as usize)? as i64 - self.base_offset as i64;
+            }
+            let parity = reader.read(1)?;
+            for index in 0..8 {
+                output[start + index] = (units[index] as f64 + parity as f64 * 0.5)
+                    * self.base_scale[block]
+                    + self.base_center[start + index];
+            }
+        }
+        let padding = self.base_nbytes * 8 - reader.bit_offset();
+        reader.skip(padding)?;
+        match self.residual_mode {
+            E8ResidualMode::Scalar => {
+                for slot in &mut output {
+                    let value = reader.read(self.residual_bits as usize)? as i64
+                        - self.residual_offset as i64;
+                    *slot += value as f64 * scale;
+                }
+            }
+            E8ResidualMode::E8 => {
+                for block in 0..self.blocks {
+                    let start = block * 8;
+                    let mut units = [0i64; 8];
+                    for unit in &mut units {
+                        *unit = reader.read(self.residual_bits as usize)? as i64
+                            - self.residual_offset as i64;
+                    }
+                    let half = reader.read(1)?;
+                    for index in 0..8 {
+                        let point = units[index] as f64 + half as f64 * 0.5;
+                        output[start + index] += point * scale;
+                    }
+                }
+            }
+        }
+        Ok(output)
+    }
+
+    /// Decode in Node's order: round the base to float32 before adding the
+    /// residual. The Python product path uses [`Self::decode`] instead.
+    pub fn decode_f32(&self, code: &[u8]) -> Result<Vec<f32>> {
+        if self.base_center.len() != self.dim || self.base_scale.len() != self.blocks {
+            return Err(Error::new("fit the codec before decoding"));
+        }
+        if code.len() < self.code_nbytes() {
+            return Err(Error::new(format!("{} code is truncated", self.codec_id())));
+        }
+        let scale_offset = self.base_nbytes + self.residual_nbytes;
+        let scale = f32::from_le_bytes([
+            code[scale_offset],
+            code[scale_offset + 1],
+            code[scale_offset + 2],
+            code[scale_offset + 3],
+        ]) as f64;
+        let mut reader = BitReader::new(code);
+        let mut output = vec![0.0f32; self.dim];
+        for block in 0..self.blocks {
+            let start = block * 8;
+            let mut units = [0i64; 8];
+            for unit in &mut units {
+                *unit = reader.read(self.base_bits as usize)? as i64 - self.base_offset as i64;
+            }
+            let parity = reader.read(1)?;
+            for index in 0..8 {
+                output[start + index] =
+                    ((units[index] as f64 + parity as f64 * 0.5) * self.base_scale[block]
+                        + self.base_center[start + index]) as f32;
+            }
+        }
+        let padding = self.base_nbytes * 8 - reader.bit_offset();
+        reader.skip(padding)?;
+        match self.residual_mode {
+            E8ResidualMode::Scalar => {
+                for slot in &mut output {
+                    let value = reader.read(self.residual_bits as usize)? as i64
+                        - self.residual_offset as i64;
+                    *slot = (*slot as f64 + value as f64 * scale) as f32;
+                }
+            }
+            E8ResidualMode::E8 => {
+                for block in 0..self.blocks {
+                    let start = block * 8;
+                    let mut units = [0i64; 8];
+                    for unit in &mut units {
+                        *unit = reader.read(self.residual_bits as usize)? as i64
+                            - self.residual_offset as i64;
+                    }
+                    let half = reader.read(1)?;
+                    for index in 0..8 {
+                        let point = units[index] as f64 + half as f64 * 0.5;
+                        output[start + index] =
+                            (output[start + index] as f64 + point * scale) as f32;
+                    }
+                }
+            }
+        }
+        Ok(output)
+    }
+}
+
+macro_rules! e8_high_wrapper {
+    ($name:ident, $codec_id:literal, $mode:expr) => {
+        #[derive(Debug, Clone)]
+        pub struct $name {
+            inner: E8HighCodec,
+        }
+
+        impl $name {
+            pub fn new(dim: usize, base_bits: u32, residual_bits: u32) -> Result<Self> {
+                Ok(Self {
+                    inner: E8HighCodec::new(dim, base_bits, residual_bits, $mode)?,
+                })
+            }
+
+            pub fn from_manifest(value: &Value) -> Result<Self> {
+                Ok(Self {
+                    inner: E8HighCodec::from_manifest_with(value, $codec_id, $mode)?,
+                })
+            }
+
+            pub fn dim(&self) -> usize {
+                self.inner.dim
+            }
+
+            pub fn code_nbytes(&self) -> usize {
+                self.inner.code_nbytes()
+            }
+
+            pub fn fit(&mut self, vectors: &[Vec<f64>]) -> Result<()> {
+                self.inner.fit(vectors)
+            }
+
+            pub fn encode(&self, vector: &[f64]) -> Result<Vec<u8>> {
+                self.inner.encode(vector)
+            }
+
+            pub fn decode(&self, code: &[u8]) -> Result<Vec<f64>> {
+                self.inner.decode(code)
+            }
+
+            pub fn decode_f32(&self, code: &[u8]) -> Result<Vec<f32>> {
+                self.inner.decode_f32(code)
+            }
+        }
+    };
+}
+
+e8_high_wrapper!(E8HPCodec, "packed-residual-e8-hp", E8ResidualMode::Scalar);
+e8_high_wrapper!(E8E8Codec, "packed-residual-e8-e8", E8ResidualMode::E8);

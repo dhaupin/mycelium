@@ -16,6 +16,7 @@ from typing import Callable
 import numpy as np
 
 from ..portable4 import canonical_json
+from .codec_hp import PackedResidualE8HPCodec, PackedResidualE8LatticeCodec
 from .packed import PackedD4Codec, PackedE8Codec, PackedResidualE8Codec
 from .scalar import ScalarInt8Codec
 
@@ -48,6 +49,14 @@ def _residual(dim: int, base_bits: int, residual_bits: int):
     return PackedResidualE8Codec(dim, base_bits, residual_bits)
 
 
+def _residual_hp(dim: int, base_bits: int, residual_bits: int):
+    return PackedResidualE8HPCodec(dim, base_bits, residual_bits)
+
+
+def _residual_e8(dim: int, base_bits: int, residual_bits: int):
+    return PackedResidualE8LatticeCodec(dim, base_bits, residual_bits)
+
+
 def _int8(dim: int, _base_bits: int, _residual_bits: int):
     return ScalarInt8Codec(dim)
 
@@ -71,6 +80,20 @@ ENTRIES: dict[str, CodecEntry] = {
         _int8,
         "pilot",
         notes="Per-dimension int8 pilot; not a default lane",
+    ),
+    "packed-residual-e8-hp": CodecEntry(
+        "packed-residual-e8-hp",
+        _residual_hp,
+        "pilot",
+        aliases=("e8_residual_hp",),
+        notes="E8 base plus 2-16 bit scalar residual; opt-in high-recall lane",
+    ),
+    "packed-residual-e8-e8": CodecEntry(
+        "packed-residual-e8-e8",
+        _residual_e8,
+        "pilot",
+        aliases=("e8_residual_e8",),
+        notes="E8 base plus 2-16 bit E8 lattice residual; opt-in high-recall lane",
     ),
 }
 

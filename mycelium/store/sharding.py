@@ -28,7 +28,7 @@ from ..fsutil import fsync_directory, sha256_file
 from .kv import MyceliumKV
 from .lane_scope import normalize_visibility
 from .locking import FileLock
-from .receipt import lane_block
+from .receipt import RESIDUAL_CODECS, lane_block
 
 MANIFEST_SCHEMA = "mycelium-shard-manifest@1"
 PORTABLE_MANIFEST_SCHEMA = "mycelium-shard-portable@1"
@@ -856,7 +856,7 @@ class ShardedDB:
                 if store.compact:
                     residual = (
                         int(store.residual_bits)
-                        if store.compact_codec == "packed-residual-e8"
+                        if store.compact_codec in RESIDUAL_CODECS
                         else 0
                     )
                     try:

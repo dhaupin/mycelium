@@ -7,7 +7,7 @@ export const COOLDOWN_SECONDS = 60;
 export const FAILURE_LIMIT = 3;
 export const DENY_SECONDS = 600;
 
-const KERNEL_BLOCKS = { d4: 4, e8: 8 };
+const KERNEL_BLOCKS = { d4: 4, e8: 8, "e8-hp": 8, "e8-e8": 8 };
 const SEARCH_POLICIES = new Set(["flat", "adc", "ivf", "graph", "exact"]);
 const RERANK_MODES = new Set(["none", "decoded", "exact"]);
 const REQUIRED_METRICS = [
@@ -70,6 +70,12 @@ function normalizeSpec(raw) {
   if (kernel === "e8" && (!Number.isInteger(residualBits) || residualBits < 2 || residualBits > 8)) {
     throw new Error("e8 residual_bits must be between 2 and 8");
   }
+  if (
+    (kernel === "e8-hp" || kernel === "e8-e8") &&
+    (!Number.isInteger(residualBits) || residualBits < 2 || residualBits > 16)
+  ) {
+    throw new Error(`${kernel} residual_bits must be between 2 and 16`);
+  }
   const spec = Number(raw.spec ?? 1);
   if (spec !== 1) throw new Error("unsupported lane spec version");
   const fit = raw.fit ?? "per-block-center-scale";
@@ -115,7 +121,7 @@ function normalizeSpec(raw) {
 }
 
 export function laneId(spec) {
-  const suffix = spec.kernel === "e8" ? `.r${spec.residual_bits}` : "";
+  const suffix = spec.kernel === "d4" ? "" : `.r${spec.residual_bits}`;
   let lane = `${spec.kernel}.v${spec.spec}.d${spec.dim}.b${spec.block}.q${spec.base_bits}${suffix}`;
   if (spec.transform && spec.transform !== "identity") {
     lane += `.t${spec.transform_spec || 1}-${spec.transform}-s${spec.transform_seed || 0}`;

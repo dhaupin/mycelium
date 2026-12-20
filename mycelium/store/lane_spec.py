@@ -17,7 +17,14 @@ from .lane_scope import PUBLIC, normalize_visibility
 from .codecs import make_codec
 from .transforms import IDENTITY, SUPPORTED_TRANSFORMS, make_transform
 
-KERNEL_BLOCKS = {"d4": 4, "e8": 8}
+KERNEL_BLOCKS = {"d4": 4, "e8": 8, "e8-hp": 8, "e8-e8": 8}
+KERNEL_FAMILIES = {kernel: kernel.split("-", 1)[0] for kernel in KERNEL_BLOCKS}
+KERNEL_CODECS = {
+    "d4": "packed-d4",
+    "e8": "packed-residual-e8",
+    "e8-hp": "packed-residual-e8-hp",
+    "e8-e8": "packed-residual-e8-e8",
+}
 SUPPORTED_FITS = {"per-block-center-scale"}
 SUPPORTED_PACKING = {"little-endian-contiguous"}
 SEARCH_POLICIES = {"flat", "adc", "ivf", "graph", "exact"}
@@ -120,8 +127,11 @@ class LaneSpec:
             if self.residual_bits not in (0, None):
                 raise ValueError("packed-d4 does not support residual bits")
             object.__setattr__(self, "residual_bits", 0)
-        elif not 2 <= int(self.residual_bits) <= 8:
-            raise ValueError("e8 residual_bits must be between 2 and 8")
+        elif kernel == "e8":
+            if not 2 <= int(self.residual_bits) <= 8:
+                raise ValueError("e8 residual_bits must be between 2 and 8")
+        elif not 2 <= int(self.residual_bits) <= 16:
+            raise ValueError(f"{kernel} residual_bits must be between 2 and 16")
         if self.fit not in SUPPORTED_FITS:
             raise ValueError(f"unsupported fit: {self.fit}")
         if self.packing not in SUPPORTED_PACKING:
@@ -148,8 +158,12 @@ class LaneSpec:
         object.__setattr__(self, "visibility", normalize_visibility(self.visibility))
 
     @property
+    def kernel_family(self) -> str:
+        return KERNEL_FAMILIES[self.kernel]
+
+    @property
     def codec_name(self) -> str:
-        return "packed-d4" if self.kernel == "d4" else "packed-residual-e8"
+        return KERNEL_CODECS[self.kernel]
 
     @property
     def codec_id(self) -> str:
@@ -272,7 +286,7 @@ class LaneSpec:
         return hashlib.sha256(self.canonical_json().encode("utf-8")).hexdigest()
 
     def lane_id(self) -> str:
-        suffix = f".r{self.residual_bits}" if self.kernel == "e8" else ""
+        suffix = f".r{self.residual_bits}" if self.kernel != "d4" else ""
         lane = (
             f"{self.kernel}.v{self.spec}.d{self.dim}.b{self.block}"
             f".q{self.base_bits}{suffix}"

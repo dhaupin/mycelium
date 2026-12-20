@@ -62,7 +62,14 @@ const EXIT_USAGE = 2;
 const EXIT_MISSING = 3;
 const EXIT_INTEGRITY = 5;
 
-const CODECS = new Set(['packed-residual-e8', 'packed-e8', 'packed-d4', 'scalar-int8']);
+const CODECS = new Set([
+    'packed-residual-e8',
+    'packed-e8',
+    'packed-d4',
+    'scalar-int8',
+    'packed-residual-e8-hp',
+    'packed-residual-e8-e8'
+]);
 const USAGE = `usage:
   mycelium-db init FILE --dim N [--codec CODEC] [--file BATCH] [--json]
   mycelium-db compact FILE [--json]
@@ -816,7 +823,8 @@ async function writeSnapshot(file, mutate) {
     validateSnapshotMetadata(snapshot, file);
     if (!writableCodec(snapshot.codec)) {
         throw usageError(
-            `Node writes only packed-residual-e8, packed-e8, packed-d4, or scalar-int8, not ${snapshot.codec}`
+            'Node writes only packed-residual-e8, packed-e8, packed-d4, scalar-int8, ' +
+                `packed-residual-e8-hp, or packed-residual-e8-e8, not ${snapshot.codec}`
         );
     }
     const result = mutate(snapshot);

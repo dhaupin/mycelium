@@ -25,12 +25,18 @@ const DELTA_MAGIC_V1 = Buffer.from('MYCD1\n');
 const MAX_MANIFEST_BYTES = 256 * 1024 * 1024;
 const MAX_DELTA_KEY_BYTES = 0xffff;
 const LANE_VISIBILITIES = new Set(['public', 'private']);
-const CODEC_ALIASES = new Map([['e8_residual', 'packed-residual-e8']]);
+const CODEC_ALIASES = new Map([
+    ['e8_residual', 'packed-residual-e8'],
+    ['e8_residual_hp', 'packed-residual-e8-hp'],
+    ['e8_residual_e8', 'packed-residual-e8-e8']
+]);
 const CODEC_IDS = new Set([
     'packed-residual-e8',
     'packed-e8',
     'packed-d4',
-    'scalar-int8'
+    'scalar-int8',
+    'packed-residual-e8-hp',
+    'packed-residual-e8-e8'
 ]);
 
 function normalizeLaneVisibility(value) {
@@ -334,6 +340,15 @@ function validateCodecDescriptor(manifest) {
         ) {
             throw new Error(`codec descriptor ${field} disagrees with manifest`);
         }
+    }
+    if (
+        params.residual_mode !== undefined &&
+        params.residual_mode !== null &&
+        manifest.residual_mode !== undefined &&
+        manifest.residual_mode !== null &&
+        String(params.residual_mode) !== String(manifest.residual_mode)
+    ) {
+        throw new Error('codec descriptor residual_mode disagrees with manifest');
     }
     return descriptor;
 }
@@ -807,6 +822,8 @@ const {
     d4CodecFromManifest,
     e8BaseCodecFromManifest,
     e8CodecFromManifest,
+    e8HPCodecFromManifest,
+    e8E8CodecFromManifest,
     scalarInt8CodecFromManifest
 } = codecCore;
 
@@ -869,6 +886,20 @@ function resolveDecoder(manifest) {
             decode: codecCore.decodeScalarInt8Into
         };
     }
+    if (id === 'packed-residual-e8-hp') {
+        return {
+            kind: 'packed-residual-e8-hp',
+            codec: e8HPCodecFromManifest(manifest),
+            decode: codecCore.decodeE8HPInto
+        };
+    }
+    if (id === 'packed-residual-e8-e8') {
+        return {
+            kind: 'packed-residual-e8-e8',
+            codec: e8E8CodecFromManifest(manifest),
+            decode: codecCore.decodeE8E8Into
+        };
+    }
     return {
         kind: 'packed-residual-e8',
         codec: e8CodecFromManifest(manifest),
@@ -899,6 +930,20 @@ function resolveEncoder(manifest) {
             encode: encodeScalarInt8
         };
     }
+    if (id === 'packed-residual-e8-hp') {
+        return {
+            kind: 'packed-residual-e8-hp',
+            codec: e8HPCodecFromManifest(manifest),
+            encode: codecCore.encodeE8HP
+        };
+    }
+    if (id === 'packed-residual-e8-e8') {
+        return {
+            kind: 'packed-residual-e8-e8',
+            codec: e8E8CodecFromManifest(manifest),
+            encode: codecCore.encodeE8E8
+        };
+    }
     return {
         kind: 'packed-residual-e8',
         codec: e8CodecFromManifest(manifest),
@@ -910,7 +955,9 @@ const WRITABLE_CODECS = new Set([
     'packed-residual-e8',
     'packed-e8',
     'packed-d4',
-    'scalar-int8'
+    'scalar-int8',
+    'packed-residual-e8-hp',
+    'packed-residual-e8-e8'
 ]);
 
 function writableCodec(codec) {
@@ -924,7 +971,8 @@ function writableCodec(codec) {
 function requireWritableCodec(codec) {
     if (!writableCodec(codec)) {
         throw new Error(
-            'Node writes only packed-residual-e8, packed-e8, packed-d4, or scalar-int8, ' +
+            'Node writes only packed-residual-e8, packed-e8, packed-d4, scalar-int8, ' +
+                'packed-residual-e8-hp, or packed-residual-e8-e8, ' +
                 `not ${codec || 'unknown'}`
         );
     }
@@ -948,6 +996,14 @@ function decodeE8BaseInto(code, out, offset, manifest) {
     return codecCore.decodeE8BaseInto(e8BaseCodecFromManifest(manifest), code, out, offset);
 }
 
+function decodeE8HPInto(code, out, offset, manifest) {
+    return codecCore.decodeE8HPInto(e8HPCodecFromManifest(manifest), code, out, offset);
+}
+
+function decodeE8E8Into(code, out, offset, manifest) {
+    return codecCore.decodeE8E8Into(e8E8CodecFromManifest(manifest), code, out, offset);
+}
+
 function decodeScalarInt8Into(code, out, offset, manifest) {
     return codecCore.decodeScalarInt8Into(
         scalarInt8CodecFromManifest(manifest),
@@ -967,6 +1023,12 @@ function decodeInto(code, out, offset, manifest) {
     }
     if (id === 'scalar-int8') {
         return decodeScalarInt8Into(code, out, offset, manifest);
+    }
+    if (id === 'packed-residual-e8-hp') {
+        return decodeE8HPInto(code, out, offset, manifest);
+    }
+    if (id === 'packed-residual-e8-e8') {
+        return decodeE8E8Into(code, out, offset, manifest);
     }
     return decodeE8Into(code, out, offset, manifest);
 }
@@ -1074,7 +1136,10 @@ class MyceliumSnapshot {
             throw new Error(`dim must be a positive integer, got ${dim}`);
         }
         if (
-            (codecId === 'packed-residual-e8' || codecId === 'packed-e8') &&
+            (codecId === 'packed-residual-e8' ||
+                codecId === 'packed-e8' ||
+                codecId === 'packed-residual-e8-hp' ||
+                codecId === 'packed-residual-e8-e8') &&
             (dim < 8 || dim % 8 !== 0)
         ) {
             throw new Error(
@@ -1124,10 +1189,26 @@ class MyceliumSnapshot {
             payloads
         };
         const blocks = dim / 8;
-        const baseBits = 6;
-        const residualBits = 5;
-        const baseNbytes = Math.ceil((dim * baseBits + blocks) / 8);
-        const residualNbytes = Math.ceil((dim * residualBits) / 8);
+        const highCodec = codecId === 'packed-residual-e8-hp' ||
+            codecId === 'packed-residual-e8-e8';
+        const baseBits = highCodec && options.base_bits !== undefined
+            ? options.base_bits
+            : 6;
+        const residualBits = highCodec && options.residual_bits !== undefined
+            ? options.residual_bits
+            : (highCodec ? 10 : 5);
+        if (highCodec) {
+            if (!Number.isInteger(baseBits) || baseBits < 2 || baseBits > 8) {
+                throw new Error('base_bits must be between 2 and 8');
+            }
+            if (!Number.isInteger(residualBits) || residualBits < 2 || residualBits > 16) {
+                throw new Error('residual_bits must be between 2 and 16');
+            }
+        }
+        const baseNbytes = Math.ceil((blocks * (baseBits * 8 + 1)) / 8);
+        const residualNbytes = codecId === 'packed-residual-e8-e8'
+            ? Math.ceil((blocks * (8 * residualBits + 1)) / 8)
+            : Math.ceil((dim * residualBits) / 8);
         const residualCodeNbytes = baseNbytes + residualNbytes + 4;
         let manifest;
         let codeNbytes;
@@ -1187,10 +1268,12 @@ class MyceliumSnapshot {
                     }
                 }
                 for (let block = 0; block < blocks; block += 1) {
-                    scale[block] =
-                        maxAbs[block] > 0
-                            ? maxAbs[block] / ((1 << (baseBits - 1)) - 1)
-                            : 1;
+                    const baseLimit = (1 << (baseBits - 1)) - 1;
+                    scale[block] = highCodec
+                        ? Math.max(maxAbs[block] / baseLimit, 1e-9)
+                        : (maxAbs[block] > 0
+                            ? maxAbs[block] / baseLimit
+                            : 1);
                 }
             }
             if (codecId === 'packed-e8') {
@@ -1221,6 +1304,11 @@ class MyceliumSnapshot {
                     base_center: Array.from(center),
                     base_scale: Array.from(scale)
                 };
+                if (highCodec) {
+                    manifest.residual_mode =
+                        codecId === 'packed-residual-e8-e8' ? 'e8' : 'scalar';
+                    manifest.n_blocks = blocks;
+                }
             }
         }
         const codes = Buffer.allocUnsafe(records.length * codeNbytes);
@@ -2171,6 +2259,8 @@ module.exports = {
     decodeD4Into,
     decodeE8BaseInto,
     decodeE8Into,
+    decodeE8HPInto,
+    decodeE8E8Into,
     decodeInto,
     decodeScalarInt8Into,
     encodeVector,

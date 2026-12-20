@@ -8,7 +8,7 @@ use flate2::Compression;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::codec::{D4Codec, E8BaseCodec, E8Codec};
+use crate::codec::{D4Codec, E8BaseCodec, E8Codec, E8E8Codec, E8HPCodec};
 use crate::error::{Error, Result};
 use crate::manifest::ManifestView;
 
@@ -23,6 +23,8 @@ pub enum Codec {
     D4(D4Codec),
     E8(E8Codec),
     E8Base(E8BaseCodec),
+    E8HP(E8HPCodec),
+    E8E8(E8E8Codec),
 }
 
 impl Codec {
@@ -31,6 +33,8 @@ impl Codec {
             Self::D4(codec) => codec.code_nbytes(),
             Self::E8(codec) => codec.code_nbytes(),
             Self::E8Base(codec) => codec.code_nbytes(),
+            Self::E8HP(codec) => codec.code_nbytes(),
+            Self::E8E8(codec) => codec.code_nbytes(),
         }
     }
 
@@ -39,6 +43,8 @@ impl Codec {
             Self::D4(codec) => codec.dim,
             Self::E8(codec) => codec.dim,
             Self::E8Base(codec) => codec.dim,
+            Self::E8HP(codec) => codec.dim(),
+            Self::E8E8(codec) => codec.dim(),
         }
     }
 
@@ -47,6 +53,8 @@ impl Codec {
             Self::D4(codec) => codec.encode(vector),
             Self::E8(codec) => codec.encode(vector),
             Self::E8Base(codec) => codec.encode(vector),
+            Self::E8HP(codec) => codec.encode(vector),
+            Self::E8E8(codec) => codec.encode(vector),
         }
     }
 
@@ -55,6 +63,8 @@ impl Codec {
             Self::D4(codec) => codec.decode(code),
             Self::E8(codec) => codec.decode(code),
             Self::E8Base(codec) => codec.decode(code),
+            Self::E8HP(codec) => codec.decode(code),
+            Self::E8E8(codec) => codec.decode(code),
         }
     }
 }
@@ -75,6 +85,8 @@ impl Snapshot {
             "packed-d4" => Ok(Codec::D4(D4Codec::from_manifest(&self.manifest)?)),
             "packed-e8" => Ok(Codec::E8Base(E8BaseCodec::from_manifest(&self.manifest)?)),
             "packed-residual-e8" => Ok(Codec::E8(E8Codec::from_manifest(&self.manifest)?)),
+            "packed-residual-e8-hp" => Ok(Codec::E8HP(E8HPCodec::from_manifest(&self.manifest)?)),
+            "packed-residual-e8-e8" => Ok(Codec::E8E8(E8E8Codec::from_manifest(&self.manifest)?)),
             other => Err(Error::new(format!("unsupported codec: {other}"))),
         }
     }

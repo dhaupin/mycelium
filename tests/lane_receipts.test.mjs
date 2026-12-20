@@ -115,6 +115,25 @@ test("lane ids accept search and private suffixes", () => {
   assert.equal(parseLaneId("e8.v1.d64.b8.q6.r5.search-v1-ivf-c128-n8-rexact.private.extra"), null);
 });
 
+test("lane ids accept high-precision kernels", () => {
+  for (const kernel of ["e8-hp", "e8-e8"]) {
+    const parsed = parseLaneId(`${kernel}.v1.d64.b8.q6.r10`);
+    assert.equal(parsed.lane_id, `${kernel}.v1.d64.b8.q6.r10`);
+    assert.equal(parsed.kernel, kernel);
+    assert.equal(parsed.residual_bits, 10);
+    assert.equal(parseLaneId(`${kernel}.v1.d64.b8.q6.r2`).residual_bits, 2);
+    assert.equal(parseLaneId(`${kernel}.v1.d64.b8.q6.r16`).residual_bits, 16);
+    assert.equal(parseLaneId(`${kernel}.v1.d64.b8.q6.r1`), null);
+    assert.equal(parseLaneId(`${kernel}.v1.d64.b8.q6.r17`), null);
+    assert.equal(parseLaneId(`${kernel}.v1.d64.b8.q6.r010`), null);
+    assert.equal(parseLaneId(`${kernel}.v1.d60.b8.q6.r10`), null);
+    assert.equal(parseLaneId(`${kernel}.v1.d64.b4.q6.r10`), null);
+  }
+  const searched = parseLaneId("e8-e8.v1.d64.b8.q6.r10.search-v1-ivf-c64-n8-rexact");
+  assert.equal(searched.kernel, "e8-e8");
+  assert.equal(searched.search.policy, "ivf");
+});
+
 test("receipt normalization keeps transform and outlier corpus metadata", () => {
   const transformed = structuredClone(example);
   const suffix = ".t1-hadamard-s123";

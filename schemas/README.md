@@ -1,14 +1,16 @@
 # Extension schemas
 
-These schemas define the JSON manifests returned by the three extension
-surfaces. They are the machine-readable half of the contracts in
-[`docs/EXTENSIONS.md`](../docs/EXTENSIONS.md).
+These schemas define the JSON manifests returned by the extension surfaces
+and the data-only algorithm proposal shape. They are the machine-readable half
+of the contracts in [`docs/EXTENSIONS.md`](../docs/EXTENSIONS.md) and
+[`docs/ALGORITHMS.md`](../docs/ALGORITHMS.md).
 
 | Schema | Validates | Python producer |
 | --- | --- | --- |
 | `adapter.schema.json` | `Adapter.describe()` | `adapter_manifest()` |
 | `connector.schema.json` | `Connector.describe()` | `connector_manifest()` |
 | `srv.schema.json` | `/health` function manifest | `SrvRegistry.manifest()` |
+| `algo_submission.schema.json` | data-only codec algorithm proposal | `mycelium/store/algo_registry.py` |
 
 Run the gate from the repository root:
 
@@ -25,3 +27,4 @@ bad port, a missing field, and an unexpected connector field.
 - [Adapter contract](../docs/ADAPTERS.md)
 - [Connector contract](../docs/CONNECTORS.md)
 - [`/srv` and EFI](../docs/SRV.md)
+- [Algorithm arena](../docs/ALGORITHMS.md)
