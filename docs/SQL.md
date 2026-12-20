@@ -636,6 +636,24 @@ bounded read is not subject to the quarter-table limit, because it walks
 over a 99% range falls from 194.48 ms to 0.98 ms, a descending page from
 208.60 ms to 0.47 ms, and a page at `OFFSET 500` from 195.75 ms to 2.98 ms.
 
+`SELECT count(*)` never needs the rows. Two shortcuts cover it, both only when
+the statement is one `count` with no `GROUP BY`, `HAVING`, `DISTINCT`,
+`ORDER BY`, `LIMIT`, `OFFSET`, CTE, or set operation, and the argument is `*`, a
+literal `1`, or a primary-key column, which is never null. A predicate that is
+nothing but bounds on the one key column counts the key range directly, and the
+quarter-table limit does not apply because the range is never walked. A payload
+predicate counts the payload index's match set when that plan is exact, and a
+conservative plan keeps the candidate loop, so the filter semantics do not
+change. Both count only the queried table's keys; a `documents` namespace that
+shares its store with prefixed tables keeps the row path when it cannot exclude
+them from a range. On 50,000 rows `count(*)` over a full key range falls from
+183.80 ms to 1.83 ms, a 50% range from 183.47 ms to 1.81 ms, a 4,167-row
+`BETWEEN` from 489.38 ms to 1.84 ms, and `count(*) WHERE n > 500` from
+146.99 ms to 7.25 ms. A residual predicate or a conservative plan stays at the
+row path's own cost. Inside a transaction both shortcuts decline, because a
+staged row is not in the store key list or the payload index yet, so
+`count(*)` sees the rows the transaction has written.
+
 The key probe is chunked at `MAX_IN_KEY_VALUES` (10,000) keys so memory stays
 bounded, and the exact SQL predicate still runs over the rows it returns, so an
 extra condition cannot be skipped. A probe costs more per value than a scan

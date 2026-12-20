@@ -2179,6 +2179,26 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_join_wide.py` (13); bench: `experiments/sql_vector_join_probe.py`;
   receipt: `labs/data/sql_vector_join_t276.json`; report:
   `labs/reports/T276_SQL_VECTOR_JOIN_PROBE.md`.
+- T290-SQL-09BCN: `count(*)` counts a key range or an exact payload plan
+  without building rows. `_counts_rows()` is the shared shape test (one item,
+  no `GROUP BY`/`HAVING`/`DISTINCT`/`ORDER BY`/`LIMIT`/`OFFSET`/CTE/set
+  operation, argument `*`, `1`, or a primary-key column).
+  `_key_bound_expressions()` returns the comparison bounds on the one key
+  column and `_key_bounds_only()` is its `is not None`;
+  `_key_range_count()` reuses `_key_range_bounds()` (factored out of
+  `_key_range_rows()`) and counts instead of reading, so the quarter-table
+  guard no longer applies to a count. `_exact_payload_count()` counts
+  `store.payload_plan()`'s exact match set and leaves conservative plans on the
+  candidate loop, so filter semantics are unchanged. `_visible_count()` keeps
+  both inside the queried table: a prefixed table filters by prefix, and the
+  `documents` namespace scans the key list once above
+  `EXACT_COUNT_VISIBILITY_LIMIT` or declines a key range when the store holds
+  other tables' keys. 50k rows: full range count 183.80 -> 1.83 ms, 50% 183.47
+  -> 1.81 ms, 4,167-row `BETWEEN` 489.38 -> 1.84 ms, `n > 500` 146.99 ->
+  7.25 ms; residual, three-value `IN`, and composite controls 1.0x. Tests:
+  `tests/test_sql_count_plan.py` (22), `tests/test_sql_key_range.py` (59);
+  report `labs/reports/T290_SQL_COUNT_PLAN.md`; receipts
+  `labs/data/sql_key_probe_t290*.json`.
 - T287-SQL-RG50M: a key-ordered `LIMIT` reads only its page. `_key_range_rows`
   takes `stop_after`/`reverse` and reads one `scan(limit=..., reverse=...)`
   page; `_select_impl` sets `stop_after = offset + limit` only when there is a
