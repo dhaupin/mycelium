@@ -1,6 +1,6 @@
 # TASKS
 
-Last updated: 2026-12-18
+Last updated: 2026-12-20
 New task keys use `T<id>-<LANE>-<nonce>`; the lane and five-character nonce are
 part of the key. Legacy T1-T254 keys without a nonce stay valid. New keys are
 allocated by the main thread with `python scripts/task_ids.py next --lane <LANE>`
@@ -9,8 +9,9 @@ Next key: run the allocator; do not write a future key into this file.
 Session 2026-12-18: PR #147 merged at `c4b1453`; `main` and `staging` are
 aligned after the later SQL commits.
 Vant `axolotl` `8da71552` is installed at `/workspace/project/vant` with the
-Hypha brain restored 22/22 and re-anchored. Full Python suite: 1735 passed, 1
-skipped; docs check 273 files; release check 0.3.1.
+Hypha brain restored 22/22 and re-anchored. Full Python suite: 1713 passed, 22
+skipped; Node 255 passed; docs check 275 files; release check 0.3.1;
+`coreforge doctor` 40 gates, 1 skipped, 0 failures.
 
 Engine focus: T248-REL adds the durability failure matrix; T247-SITE adds the
 local site/operations pre-pilot. T251-PERF adds batched vector-shard search and
@@ -659,6 +660,7 @@ the engine gates; S1+ need the current release work to settle.
 | T256-SQL-EVASZ | Composite equi-join keys | done | `_equi_join_keys()` collects every equality pair from an `AND` tree and supports multi-column `USING`; `_hash_join()` and the join-side `$in` filter use the tuple. `OR` subtrees stay exact and fall back to the full predicate. Tests `tests/test_sql_c4.py`; report `labs/reports/T256_SQL_EVASZ_COMPOSITE_JOIN.md`; receipt `labs/data/join_probe_t256_evasz.json`. |
 | T257-SQL-TVGD4 | Composite fast join count | done | `_fast_join_count_direct()` accepts key-column lists and hashes tuple keys; `_fast_join_count_single()` keeps the scalar path. Composite `COUNT(*)` 5k x d8: 171.91 -> 0.19 ms vs the nested-loop baseline; 50k: 205.77 -> 0.75 ms. Single-key controls unchanged. Tests `tests/test_sql_c4.py`; report `labs/reports/T257_SQL_TVGD4_COMPOSITE_FAST_COUNT.md`; receipt `labs/data/join_count_probe_t257_tvgd4.json`. |
 | T258-OPS-VQ8EJ | Subagent task-key contract | done | The three `.agents/agents/*.md` contracts now require the full `T###-LANE-<nonce>` key from the launch prompt in the PR title and commit, and fail closed if the prompt has no key. The main thread still allocates; subagents never guess. |
+| T274-OPS-CWJ1A | Coreforge 1.9.0 and the 0.3.1 release lane | done | Exact `coreforge` 1.9.0 in `package.json`, `package-lock.json`, and `.coreforge/stamp.json`; `update`, `sync`, `publish declare --check`, and `doctor` pass (40 gates, 1 skipped, 0 fail). The rendered `publish.yml` carries the 1.9.0 registry probes, npm private guard, prerelease dist-tag, and GitHub prerelease flag; light-default manifest and update receipt are corrected; the site `.btn` override is removed. Why/what/how shared-page seams remain unseeded. Docs `DEPLOY.md`, `docs/PUBLISHING.md`. |
 | T248 | Durability failure matrix | done | 23 scenarios, 0 failed; snapshot/backup `ENOSPC` at `fsync`, read-only media, shard manifest commit failure, reader/writer lock order, and failed-backup restore; `experiments/reliability.py`, `labs/data/t248_reliability.json`, `labs/reports/T248_DURABILITY.md` |
 | S7a | Site runbook and pilot plan | done | `docs/SITE.md`: host profiles, install/init/serve/backup runbook, offline/restart/replica/backup pilot checks, and `mycelium-site-pilot@1` receipt shape; no durable-host run yet |
 | T247-SITE | Local site/operations pre-pilot | done | `experiments/site_pilot.py` + `tests/test_site_pilot.py`; 100k x 128D flat, 255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 10 s socket-blocked interval, read-only HTTP replica, 18.72 MB backup restored 100,219 records; receipt `labs/data/site_pilot_pre_t247.json`; report `labs/reports/T247_SITE_PREPILOT.md`; durable-host S7 remains open |
@@ -5028,3 +5030,20 @@ Issue #119 (T42/T52) remains open; do not invent voters.
   `labs/reports/T257_SQL_TVGD4_COMPOSITE_FAST_COUNT.md`.
 - Next SQL work: per-row probes above the 10k bound and index-aware `ORDER BY`
   with joins.
+
+## 2026-12-20 - T274-OPS-CWJ1A: coreforge 1.9.0 and 0.3.1 release
+
+- `coreforge` moves from exact 1.8.3 to exact 1.9.0. `coreforge update`,
+  `sync`, `publish declare --check`, and `doctor` pass; `doctor` reports 40
+  gates, 1 skipped, 0 failures. `publish declare` re-rendered the lane from
+  `site.config.js`; `publish declare --check` now matches the installed
+  renderer.
+- 1.9.0 brings the npm E404/registry-failure probe, PyPI/crates 30s bounds,
+  npm `private` refusal, prerelease `next` dist-tag, GitHub prerelease flag,
+  light-default manifest fix, update fixed point, and adopter CI guards. The
+  site-owned `.btn` font override is removed now that the shell ships it.
+- The six why/what/how shared-page seams remain unseeded; the current 27-route
+  site is unchanged. `coreforge update --check` reports them as `needs` but
+  exits 0.
+- Release prep for 0.3.1: registries still serve 0.3.0; tag `v0.3.1` will run
+  the npm, PyPI, native PyPI, crates.io, GitHub Release, and verify lanes.

@@ -128,7 +128,7 @@ Start here:
   verify-release`; `scripts/verify_release.py` remains a manual check. The
   24-hour soak gate is complete (T228, run `49800274737`, receipt
   `labs/data/t228_soak_24h.json`); the S7 site/operations pilot remains open.
-- Site/docs: coreforge 1.8.1 builds 27 routes from `site.config.js` +
+- Site/docs: coreforge 1.9.0 builds 27 routes from `site.config.js` +
   `web/src` + `web/public`; `web/dist` is generated and ignored. Docs deploy to
   `https://docs.creadev.org/mycelium`.
 - DB contract: one writer lock, context close, iteration, closed errors.

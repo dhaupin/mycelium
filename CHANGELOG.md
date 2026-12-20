@@ -7,6 +7,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-20
+
 ### Fixed
 
 - **The Vant sidecar's test suite never ran.** `[tool.pytest.ini_options]`
@@ -24,6 +26,42 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - **The shipped Vant README's contract table was missing four routes** the
   server serves and the sidecar README documents: `/get`, `/get-many`, `/scan`,
   and `/count`.
+
+- **The npm tarball ships `integrations/vant/README.md` again.** `files` is an
+  allowlist and it named `integrations/vant/lib/`, the bin, and the nested
+  `package.json` but not the README, so the next cut would have dropped a file
+  the published 0.3.0 carries. Found by `coreforge verify-release --npm
+  --version 0.3.0`, whose set comparison reads `extra:
+  ["integrations/vant/README.md"]`; with the entry back the served set and the
+  packed set agree again (16 files).
+- **SQL dialect edge and hardening pass (T233).** MySQL comparisons now use a
+  case- and accent-insensitive PAD SPACE collation across equality, `IN`,
+  `BETWEEN`, joins, grouping, `DISTINCT`, set operations, `min`/`max`, and
+  ordering; `LIKE` folds case and accents while keeping trailing spaces
+  significant. `CAST(... AS SIGNED|UNSIGNED)` is accepted, MySQL
+  string-to-integer casts truncate like the server, and PostgreSQL
+  string-to-integer casts reject non-integer text. `substr` matches each
+  engine's zero/negative offset and negative-length rules; `round` handles
+  large values and SQLite negative precision; `power` overflow and non-finite
+  `ceil`/`floor` no longer leak Python exceptions. PostgreSQL now rejects
+  numeric truth values and boolean/number comparisons. `LIKE` patterns without
+  `_` or escapes take a string-search fast path, and scans stop reading vector
+  payloads when no expression references the vector column. On the 50k-row d8
+  probe, `LIKE 'name1%'` fell from about 324 ms to 255 ms and ordered top-10
+  from about 233 ms to 181 ms. Receipt: `labs/data/sql_bench_t233.json`;
+  report: `labs/reports/T233_SQL_EDGE_PERF.md`. Tests:
+  `tests/test_sql_scalar_functions.py`, `tests/test_sql_dialects.py`.
+- **Site CSS ownership.** `web/src/styles.css` is shell-owned, and the tree had
+  grown two site blocks inside it - the geometry viewers and the field row -
+  plus a hand-applied copy of coreforge 1.8.4's `.btn` font fix. The cost was
+  structural, not cosmetic: every `coreforge update` reported `conflicts:
+  web/src/styles.css`, and no shell CSS fix could ever land, because the tree's
+  copy differed from the shell's. The site blocks moved to `web/src/pages.css`
+  (site-owned, imported after the shell), where they belong; `web/src/styles.css`
+  is the pinned coreforge's copy again, so updates flow. The `.btn` override
+  stays in `pages.css` with a note to drop it at the 1.8.4 bump, which is where
+  that fix ships. `coreforge update --check` now reports `updated:
+  web/src/styles.css` (the shell file moving, as designed) and no conflicts.
 
 ### Added
 
@@ -184,48 +222,16 @@ and the project uses [Semantic Versioning](https://semver.org/).
   every admin route with a write token, and every read route with a read token,
   so a route added later cannot ship with the wrong floor.
 
-## [0.3.1] - 2026-12-18
-
-### Fixed
-
-- **The npm tarball ships `integrations/vant/README.md` again.** `files` is an
-  allowlist and it named `integrations/vant/lib/`, the bin, and the nested
-  `package.json` but not the README, so the next cut would have dropped a file
-  the published 0.3.0 carries. Found by `coreforge verify-release --npm
-  --version 0.3.0`, whose set comparison reads `extra:
-  ["integrations/vant/README.md"]`; with the entry back the served set and the
-  packed set agree again (16 files).
-- **SQL dialect edge and hardening pass (T233).** MySQL comparisons now use a
-  case- and accent-insensitive PAD SPACE collation across equality, `IN`,
-  `BETWEEN`, joins, grouping, `DISTINCT`, set operations, `min`/`max`, and
-  ordering; `LIKE` folds case and accents while keeping trailing spaces
-  significant. `CAST(... AS SIGNED|UNSIGNED)` is accepted, MySQL
-  string-to-integer casts truncate like the server, and PostgreSQL
-  string-to-integer casts reject non-integer text. `substr` matches each
-  engine's zero/negative offset and negative-length rules; `round` handles
-  large values and SQLite negative precision; `power` overflow and non-finite
-  `ceil`/`floor` no longer leak Python exceptions. PostgreSQL now rejects
-  numeric truth values and boolean/number comparisons. `LIKE` patterns without
-  `_` or escapes take a string-search fast path, and scans stop reading vector
-  payloads when no expression references the vector column. On the 50k-row d8
-  probe, `LIKE 'name1%'` fell from about 324 ms to 255 ms and ordered top-10
-  from about 233 ms to 181 ms. Receipt: `labs/data/sql_bench_t233.json`;
-  report: `labs/reports/T233_SQL_EDGE_PERF.md`. Tests:
-  `tests/test_sql_scalar_functions.py`, `tests/test_sql_dialects.py`.
-- **Site CSS ownership.** `web/src/styles.css` is shell-owned, and the tree had
-  grown two site blocks inside it - the geometry viewers and the field row -
-  plus a hand-applied copy of coreforge 1.8.4's `.btn` font fix. The cost was
-  structural, not cosmetic: every `coreforge update` reported `conflicts:
-  web/src/styles.css`, and no shell CSS fix could ever land, because the tree's
-  copy differed from the shell's. The site blocks moved to `web/src/pages.css`
-  (site-owned, imported after the shell), where they belong; `web/src/styles.css`
-  is the pinned coreforge's copy again, so updates flow. The `.btn` override
-  stays in `pages.css` with a note to drop it at the 1.8.4 bump, which is where
-  that fix ships. `coreforge update --check` now reports `updated:
-  web/src/styles.css` (the shell file moving, as designed) and no conflicts.
-
-### Added
-
+- **Coreforge 1.9.0 site rig (T274-OPS-CWJ1A).** The site pin moves from
+  1.8.3 to exact 1.9.0 in `package.json`, `package-lock.json`, and
+  `.coreforge/stamp.json`. `coreforge update`, `sync`, `publish declare`, and
+  `doctor` are clean: 40 gates, 1 skipped, 0 failures. The re-rendered
+  `publish.yml` carries 1.9.0's registry probes (npm E404 vs a failed query,
+  PyPI/crates 30s bounds), npm `private` refusal, prerelease `next` dist-tag,
+  and GitHub prerelease flag. The light-default manifest and update receipt
+  are corrected, and the site-owned `.btn` font override is removed now that
+  the shell ships the fix. The why/what/how shared-page seams remain unseeded;
+  the current routes are unchanged. Docs: `DEPLOY.md`, `docs/PUBLISHING.md`.
 - **Dialect string aggregates (T241).** MySQL and SQLite gain
   `group_concat(expr)`. MySQL accepts `GROUP_CONCAT(expr SEPARATOR 'text')`
   and SQLite accepts `group_concat(expr, 'text')`; PostgreSQL gains

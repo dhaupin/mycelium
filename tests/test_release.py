@@ -266,7 +266,9 @@ def _publish_gate_script():
             script.append("")
         else:
             break
-    return "\n".join(script) + "\n"
+    # The workflow substitutes this expression before bash sees it; the local
+    # harness runs the extracted script directly.
+    return "\n".join(script).replace("${{ inputs.mode }}", "publish") + "\n"
 
 
 def _run_gate(tmp_path, version, ref, event):

@@ -43,9 +43,3 @@
   margin: var(--space-12) 0;
 }
 .field-row .field { min-width: 180px; }
-
-/* The shell's `.btn` did not inherit the page font until coreforge 1.8.4. The
-   tree applied it by hand inside web/src/styles.css, which is shell-owned - so
-   every update conflicted and no shell CSS fix could ever land. It lives here
-   until the pin reaches 1.8.4, then it can go. */
-.btn { font-family: inherit; }

@@ -82,6 +82,8 @@ def version_drift(files: list[Path]) -> list[tuple[str, list[str]]]:
     drift = []
     for path in candidates:
         text = path.read_text(encoding="utf-8", errors="replace")
+        # Docs frontmatter `version:` is the site version, not a release claim.
+        text = re.sub(r"^version:\s*[^\n]*$", "", text, flags=re.M)
         found = [
             label
             for label, pattern in patterns

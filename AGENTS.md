@@ -354,8 +354,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   The durability matrix is 23 scenarios, 0 failed. The local site pre-pilot is
   255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 211
   operations ran with WAN sockets blocked, and an 18.72 MB backup restored
-  100,219 records. Full Python suite: 1735 passed, 1 skipped. Docs check: 273
-  files, 0 missing. Release check: 0.3.1.
+  100,219 records. Full Python suite: 1713 passed, 22 skipped; Node 255
+  passed. Docs check: 275 files, 0 missing. Release check: green.
+  `coreforge doctor`: 40 gates, 1 skipped, 0 failures.
 - Workspace restore: Vant `axolotl` `8da71552` is installed at
   `/workspace/project/vant` (0.8.6), with `/usr/local/bin/vant` linked to its
   CLI. The Hypha brain was restored 22/22 from
@@ -412,6 +413,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_c4.py`; report:
   `labs/reports/T257_SQL_TVGD4_COMPOSITE_FAST_COUNT.md`; receipt:
   `labs/data/join_count_probe_t257_tvgd4.json`.
+- T274-OPS-CWJ1A: coreforge moves to exact 1.9.0; `update`, `sync`,
+  `publish declare --check`, and `doctor` pass (40 gates, 1 skipped, 0 fail).
+  The re-rendered `publish.yml` carries the 1.9.0 registry probes, npm private
+  guard, prerelease dist-tag, and GitHub prerelease flag. The why/what/how
+  shared-page seams remain unseeded. Release prep: the current release is in the tree, the
+  registries still serve the previous cut, and the current version tag drives the publish ladder.
 - CI note: `scale-gate` first failed on the search-perf candidate choosing a
   different plan (`nprobe=1`, 150 candidates) than the fixed baseline. A rerun
   was green; the search-perf gate remains sensitive to host timing.

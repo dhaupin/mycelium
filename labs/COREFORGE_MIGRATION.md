@@ -1,10 +1,10 @@
 # Coreforge migration plan
 
-**Status:** complete 2026-12-13; source is on coreforge 1.8.1, and the
+**Status:** complete 2026-12-13; source is on coreforge 1.9.0, and the
 production Pages cutover is live.
 **Owner:** main thread
 **Branch:** `staging` / `main`
-**Upstream:** coreforge `v1.8.1`
+**Upstream:** coreforge `v1.9.0`
 
 This is the working checklist for replacing the Python-generated
 `web/dist/` site with the coreforge React shell and Jekyll docs rig. It records
