@@ -159,6 +159,7 @@ class EmbeddedSqlConnector(Connector):
         budget=None,
         dialect: str = "sqlite",
         schema_path=None,
+        calibration=None,
         **options,
     ) -> EmbeddedSqlSession:
         if dialect not in ("sqlite", "sqlite3"):
@@ -172,7 +173,13 @@ class EmbeddedSqlConnector(Connector):
                 vector=vector,
                 schema_path=schema_path,
             )
-            engine = Engine(db, catalog, budget=budget, dialect="sqlite")
+            engine = Engine(
+                db,
+                catalog,
+                budget=budget,
+                dialect="sqlite",
+                calibration=calibration,
+            )
         except Exception:
             db.close()
             raise

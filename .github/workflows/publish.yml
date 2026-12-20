@@ -98,7 +98,6 @@ jobs:
 
       - name: npm floor for trusted publishing (11.5.1+)
         run: npm install -g npm@^11
-
       - id: gate
         name: the gate - tag == packaged version
         env:
@@ -108,6 +107,15 @@ jobs:
           set -e
           V="$(node -p "require('./package.json').version")"
           # 0.x is allowed: release.refuseZero is false (the default).
+          # A stamped site is `private: true` on purpose (a website is not a
+          # library), and npm refuses to publish one - but only after the tag is
+          # already cut, with the other registries waiting behind this job. The
+          # refusal belongs here, named, and it skips a dry run: that mode
+          # publishes nothing and is how a tree checks its shape before asking.
+          if [ "${{ inputs.mode }}" != "dry-run" ] && [ "$(node -p "require('./package.json').private === true")" = "true" ]; then
+            echo 'publish gate: refusing - package.json is "private": true, and npm is declared in every lane (the tag gate lives in this job); a private package cannot cut - remove "private" (DEPLOY.md)'
+            exit 1
+          fi
           REF="$TAG_REF"
           EVENT="$EVENT_NAME"
           if [ "$EVENT" = "push" ] && [ "$REF" != "v$V" ]; then
@@ -131,12 +139,33 @@ jobs:
         run: |
           LOCAL=$(node -p "require('./package.json').version")
           NAME=$(node -p "require('./package.json').name")
-          REMOTE=$(npm view "$NAME@$LOCAL" version 2>/dev/null || true)
+          # npm view exits 1 both for "no such version" (a new cut) and for
+          # "the index did not answer" (auth, network, a registry 5xx), so the
+          # reason is read rather than the status: swallowing it published on
+          # top of a version that may already be there, and a registry hiccup
+          # became a red cut with a misleading E403.
+          if OUT=$(npm view "$NAME@$LOCAL" version 2>&1); then
+            REMOTE="$OUT"
+          else
+            case "$OUT" in
+              *E404*) REMOTE='' ;;
+              *) echo "npm: the registry did not answer for $NAME@$LOCAL - refusing rather than publishing blind:"
+                 echo "$OUT" | head -3
+                 exit 1 ;;
+            esac
+          fi
+          # A prerelease (1.2.0-alpha.1) published without --tag lands on
+          # `latest`, so every plain `npm install` would serve an alpha. The
+          # dist-tag is derived from the version, never defaulted silently, and
+          # verify-release reads the same tag back.
+          DIST_TAG=latest
+          case "$LOCAL" in *-*) DIST_TAG=next ;; esac
           if [ "$REMOTE" = "$LOCAL" ]; then
             echo "$NAME@$LOCAL already on the registry -- skipping publish"
           else
-            npm publish --provenance
+            npm publish --provenance --tag "$DIST_TAG"
           fi
+          echo "npm: $NAME@$LOCAL -> dist-tag $DIST_TAG"
 
       # The tarball this job minted, captured once so the release job attaches
       # it with no registry poll (a five-minute poll can still miss a
@@ -187,7 +216,7 @@ jobs:
           # declining to answer), and a refusal read as "not served" publishes
           # over a version that is already there.
           UA='coreforge-lane (+https://github.com/dhaupin/coreforge)'
-          CODE=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "https://pypi.org/pypi/$NAME/$VERSION/json")
+          CODE=$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' -A "$UA" "https://pypi.org/pypi/$NAME/$VERSION/json" || echo 000)
           case "$CODE" in
             200) echo "pypi: $NAME $VERSION is already served -- skipping publish"
                  echo "skip=true" >> "$GITHUB_OUTPUT" ;;
@@ -264,16 +293,24 @@ jobs:
             manylinux: auto
         - name: smoke install the wheel
           run: python -m pip install --find-links dist mycelium-db-native
-        - name: publish the wheels (skip a version that is already served)
-          if: inputs.mode != 'dry-run'
+        - name: publish the wheels (Linux x86_64, OIDC action)
+          if: matrix.os == 'ubuntu-latest' && inputs.mode != 'dry-run'
           uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
           with:
             packages-dir: dist
             skip-existing: true
+        - name: publish the wheels from this runner (skip a version that is already served)
+          # the PyPI action is a Linux-only Docker action; macOS, Windows, and
+          # the arm runner use the same OIDC exchange directly, then twine.
+          if: matrix.os != 'ubuntu-latest' && inputs.mode != 'dry-run'
+          run: |
+            python -m pip install --quiet twine
+            python scripts/pypi_oidc_publish.py "dist/*.whl"
         - name: prove the version is served
           if: inputs.mode != 'dry-run'
           # a proof asserts what a registry serves, so it is meaningless in a
           # dry-run: the renderer composes the mode guard from this marker.
+          shell: bash
           run: |
             set -e
             # The version is the NATIVE project's, not the root python package's:
@@ -325,7 +362,7 @@ jobs:
           # status: a 403 is a refusal to answer, not a version that is missing,
           # and reading it as "not served" would publish over a served version.
           UA='coreforge-lane (+https://github.com/dhaupin/coreforge)'
-          CODE=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "https://crates.io/api/v1/crates/$NAME/$VERSION")
+          CODE=$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' -A "$UA" "https://crates.io/api/v1/crates/$NAME/$VERSION" || echo 000)
           case "$CODE" in
             200) echo "crates: $NAME $VERSION is already served -- skipping publish"
                  echo "skip=true" >> "$GITHUB_OUTPUT" ;;
@@ -412,7 +449,11 @@ jobs:
             # changelog fix is the only way to land corrected notes.
             gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
           else
-            gh release create "$TAG" --verify-tag --title "${{ github.event.repository.name }} $BLOCK_VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+            # A prerelease is marked as one, or GitHub serves the alpha as the
+            # repository's Latest release. Derived from the version, the same
+            # way the npm dist-tag and the docker `latest` guard are.
+            case "$BLOCK_VERSION" in *-*) PRE=--prerelease ;; *) PRE= ;; esac
+            gh release create "$TAG" --verify-tag --title "${{ github.event.repository.name }} $BLOCK_VERSION" --notes-file "$RUNNER_TEMP/notes.md" ${PRE:+$PRE}
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

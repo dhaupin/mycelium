@@ -264,6 +264,7 @@ npm ci && npm ci --prefix web && npm run build && npm run doctor
 python3 experiments/scale_contract.py manifest
 python3 experiments/scale_run.py --corpus synthetic --count 100000 --dim 64 --queries 100
 python3 experiments/scale_run.py --corpus sift1m --data-dir /tmp/sift-128-euclidean.hdf5
+python -m experiments.sql_bulk_insert --rows 12000 --chunk 1000
 python -m experiments.sql_conformance
 python -m experiments.lane_vote_packet --validate
 python -m experiments.lane_vote_collect status
@@ -333,7 +334,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 8. **Direct branch flow.** Commit to `staging`, fast-forward `main`, push both.
    No PR unless the user asks. Subagents are the explicit exception: they open
    PRs to `staging` under the flow above; the main thread reviews and merges.
-9. **Coreforge is the site rig.** It is pinned at 1.8.1 and is a real
+9. **Coreforge is the site rig.** It is pinned at 1.9.0 and is a real
    dependency now. See `DEPLOY.md` and ADR-56 before changing the shell,
    docs lane, or deployment settings. Do not fork it casually.
 10. **Stop cleanly.** Leave a handoff in `labs/TASKS.md`; do not invent scope.
@@ -347,6 +348,35 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     key from staging without checking open PRs. `python scripts/task_ids.py
     check` must pass.
 
+## Current notes (2026-12-20)
+
+- T274-SQL-X48YA: join probes for a wide filtered side. `_join_index_probe()`
+  returns a `JoinProbe` holding either chunked payload filters or storage keys.
+  A single-column primary-key join column is probed by storage key
+  (`_primary_key_probe()`), because the key is not in the payload; other join
+  columns use payload-index `$in` filters in chunks of at most 4,096 distinct
+  key tuples, and composite keys use a per-tuple `$or`. `_pushdown_chunks()`
+  scans once per chunk or `_probe_entries()` reads the keys directly. The fast
+  `COUNT(*)` path counts distinct left keys and multiplies by right matches
+  instead of enumerating left rows. 50k rows over 2,000 keys against 200k
+  tenant rows, d8: wide join 1,758.42 -> 226.46 ms, wide count 703.01 ->
+  127.73 ms, narrow join 1,547.57 -> 1.85 ms, narrow count 570.81 -> 0.74 ms,
+  all equivalent; composite controls unchanged. A chunked probe over a target
+  of at most 10,000 rows keeps the single indexed scan. `Engine(calibration=...)`,
+  `Engine.calibration_for()`, and `Engine.fork()` carry a `SearchCalibration`;
+  `--calibration` is on the SQL wire server and `sql.embedded`, and
+  `serve-http`/replica engines receive their receipt. A receipt whose index or
+  dimension disagrees with a database is ignored for that database. The vector
+  join keeps a composite primary-key target for `INNER` and `LEFT` (a partial
+  key still falls back), and `_vector_join_rows()` drops driving matches
+  outside `Table.prefix`, so a store shared by several declared tables cannot
+  leak another table's rows into the result. Tests:
+  `tests/test_sql_join_wide.py` (11), `tests/test_sql_vector_join.py` (74);
+  experiment `experiments/sql_join_wide.py`; receipt
+  `labs/data/sql_join_wide_t274.json`; report
+  `labs/reports/T274_SQL_WIDE_JOIN_PROBE.md`. Full suite 1780 passed, 38
+  skipped; corpora 88/88, 88/88, 56/56; conformance 15/15 each.
+
 ## Current notes (2026-12-18)
 
 - T248/T247 merged through PR #147 (`c4b1453`); `main` and `staging` are aligned
@@ -354,8 +384,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   The durability matrix is 23 scenarios, 0 failed. The local site pre-pilot is
   255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 211
   operations ran with WAN sockets blocked, and an 18.72 MB backup restored
-  100,219 records. Full Python suite: 1735 passed, 1 skipped. Docs check: 273
-  files, 0 missing. Release check: 0.3.1.
+  100,219 records. Full Python suite: 1713 passed, 22 skipped; Node 255
+  passed. Docs check: 275 files, 0 missing. Release check: green.
+  `coreforge doctor`: 40 gates, 1 skipped, 0 failures.
 - Workspace restore: Vant `axolotl` `8da71552` is installed at
   `/workspace/project/vant` (0.8.6), with `/usr/local/bin/vant` linked to its
   CLI. The Hypha brain was restored 22/22 from
@@ -412,6 +443,16 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_c4.py`; report:
   `labs/reports/T257_SQL_TVGD4_COMPOSITE_FAST_COUNT.md`; receipt:
   `labs/data/join_count_probe_t257_tvgd4.json`.
+- T274-OPS-CWJ1A: coreforge moves to exact 1.9.0; `update`, `sync`,
+  `publish declare --check`, and `doctor` pass (40 gates, 1 skipped, 0 fail).
+  The re-rendered `publish.yml` carries the 1.9.0 registry probes, npm private
+  guard, prerelease dist-tag, and GitHub prerelease flag. The why/what/how
+  shared-page seams remain unseeded. The release lane is live: tag `011b061`,
+  run 50582793223 green. npm, PyPI, native PyPI, crates.io, the GitHub Release,
+  and verify all pass; native PyPI serves four wheels. The native fragment uses
+  the PyPI action on Linux x86_64 and `scripts/pypi_oidc_publish.py` on
+  arm/macOS/Windows because the action is Linux-only; the proof runs under
+  bash.
 - CI note: `scale-gate` first failed on the search-perf candidate choosing a
   different plan (`nprobe=1`, 150 candidates) than the fixed baseline. A rerun
   was green; the search-perf gate remains sensitive to host timing.
@@ -870,12 +911,15 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - T50/T51: read-only shared readers use a read-only sidecar lock and never
   repair a torn WAL; Vant rejects mixed-lane portable shards. T52: decision
   packet is decided by maintainer; default remains 6+5.
-- [Coreforge](https://github.com/dhaupin/coreforge) is pinned at 1.8.1
-  (T215). It is the React site shell and Jekyll docs rig; it explicitly has no
-  server layer. 1.7.0 moved the shell CLI reference to `shell-cli/`, added
-  `check-lock` and lock refresh on a moved pin, and pinned the docs lane to
-  freestruct 1.6.0 and poststruct to 1.6.0. The cutover is live (T150): the
-  public site and `docs.creadev.org/mycelium` both serve the new build. See
+- [Coreforge](https://github.com/dhaupin/coreforge) is pinned at 1.9.0
+  (T274-OPS-CWJ1A, verified at T279-SITE-M6YYP). It is the React site shell and
+  Jekyll docs rig; it explicitly has no server layer. 1.9.0 carries the
+  `release.tagTrigger` and `release.environments` knobs, so
+  `coreforge publish declare --check` reproduces `publish.yml` byte for byte;
+  `check`, `sync:check`, `build`, and `doctor` (40 gates, 0 failures) are green
+  on the pin. `update:check` still lists six site-owned seams it would seed
+  (`why`/`what`/`how` pages); they are not adopted. The cutover is live (T150):
+  the public site and `docs.creadev.org/mycelium` both serve the new build. See
   [DEPLOY.md](./DEPLOY.md).
 
 - S0/S1: `docs/BENCHMARK.md` is the scale contract; `experiments/corpora.json`
@@ -2117,11 +2161,112 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   runner-capacity flaky: on the close-out commit two attempts were cancelled
   after ~15 minutes with `runner_name: ""` and zero steps, and a third rerun
   passed. A cancelled macOS job with no runner is capacity, not the tree.
-  One hand is still on the wheel: `package.json` pins `coreforge: 1.8.1`, which
-  cannot express `tagTrigger`/`environments`, so `publish declare` from the
-  pinned tool would strip them again. Bump the pin to 1.8.4 after coreforge#240
-  ships; the lane file is already correct either way, only `declare` is not.
+  The wheel is back on: 1.9.0 carries `tagTrigger`/`environments`, and
+  `coreforge publish declare --check` PASSes against the committed lane, so a
+  re-render is a no-op instead of a strip. Both open items above still need a
+  dispatch, not a render: the lane's own dry-run run and its first real cut.
 
+- T276-SQL-XVY73: `_primary_key_probe(table, keys, tuples)` probes a single or
+  composite primary-key target by storage key. The vector join probes its right
+  side per deepening round (`_probe_relation_rows()`) instead of materializing
+  it: 50k x 64D over 2,000 keys against 200k tenant rows, `LIMIT 10`, 680.288 ->
+  2.976 ms (`JOIN`), 673.034 -> 2.942 ms (`LEFT JOIN`), 120.816 -> 3.113 ms
+  (composite `ON`), identical rows. A right side of at most 10,000 rows still
+  gets one indexed scan. Fixed: a plain vector `ORDER BY` over a multi-table
+  store returned another table's rows; `_visible_search()` filters with
+  `_table_key_visible()` and deepens the fetch, and the vector join uses the
+  same check. Tests: `tests/test_sql_vector_join.py` (79),
+  `tests/test_sql_join_wide.py` (13); bench: `experiments/sql_vector_join_probe.py`;
+  receipt: `labs/data/sql_vector_join_t276.json`; report:
+  `labs/reports/T276_SQL_VECTOR_JOIN_PROBE.md`.
+- T281-SQL-XCHXK: a partial composite key (`WHERE sku = ?` on
+  `(sku, region)`) now reads a key range. `_primary_key_rows()` counts the
+  constrained leading columns; all of them keep the T280 exact-key path, some of
+  them call `_key_prefix_rows()`, which pages `db.scan(prefix=...)` over the
+  encoded key array. `_encode_composite_prefix()` strips only the array's
+  closing bracket, so the component's own quote and bracket stay in the prefix
+  and a value carrying `]` or `"` cannot straddle two values (pinned by tests).
+  A folding adapter declines when a leading column is text, because the range
+  compares bytes; a MySQL integer leading column still probes. A prefix tuple
+  costs about a dozen scanned rows (36k rows: 50 tuples 3.1 ms, 600 tuples
+  36.0 ms, 2,400 tuples 148.5 ms against a 162 ms scan, 3,600 tuples 228.6 ms),
+  so the prefix guard declines past a sixteenth of the table
+  (`MAX_KEY_PREFIX_FRACTION = 16`) while the full-key path keeps its factor of
+  4. Leading equality 161.12 -> 0.29 ms (558x), leading `IN` 145.27 -> 0.36 ms
+  (402x), equality plus payload predicate 165.56 -> 0.33 ms (497x); all-values,
+  trailing-only, and range-predicate controls stay at scan cost. Tests:
+  `tests/test_sql_key_probe.py` (24); receipt:
+  `labs/data/sql_key_probe_t281.json`; report:
+  `labs/reports/T281_SQL_KEY_PREFIX_RANGE.md`. Next: `LIKE 'abc%'` on a key
+  column is a prefix in disguise. Do *not* translate a leading range
+  (`WHERE sku < ?`) into a key bound: the encoded array does not preserve value
+  order (`["i","10"]` sorts before `["i","9"]`, and JSON escaping reorders
+  text), so a range needs a decoded comparison, which is a scan.
+- T280-SQL-M6YYP: a composite primary key is the storage key, so a fully
+  constrained predicate reads named keys instead of scanning; T277 did that for
+  a single-column key only. `_primary_key_rows()` collects one constraint per
+  key column (equality or `IN` list) and probes the product of those lists in
+  chunks of `MAX_IN_KEY_VALUES`. A partial key, a `NULL` value that does not
+  coerce, and a type mismatch fall back to the scan; the caller's exact
+  predicate still guards the rows. A probe costs more per value than a scan
+  costs per row, so above 1,000 values the executor compares the key count with
+  the table row count (`len(db)` or `db.count(prefix=...)`, 0.01-0.31 ms) and
+  declines past a quarter of it (`MAX_KEY_PROBE_FRACTION`); the measured
+  crossover is about a third of the table, and the check runs before any value
+  is resolved. 36k rows, composite `(sku, region)`: equality 171.88 -> 0.24 ms
+  (704x), trailing `IN` 170.43 -> 0.33 ms (523x), leading `IN` 157.56 ->
+  0.32 ms (495x), both-column `IN` 160.16 -> 0.38 ms (419x); a partial-key
+  control (167.97 vs 167.08 ms) and an 11k-key control (62.95 vs 62.68 ms) keep
+  scan cost. Tests: `tests/test_sql_key_probe.py` (17) patch both `db.scan` and
+  `store.ordered_keys` so a silent fallback fails; receipt:
+  `labs/data/sql_key_probe_t280.json`; report:
+  `labs/reports/T280_SQL_COMPOSITE_KEY_PROBE.md`. Next: a partial composite key
+  (`WHERE sku = ?` on `(sku, region)`) still scans; the storage key is
+  `\x1e` + compact JSON of typed components, so a truncated component array is
+  a safe prefix, with MySQL text folding to settle first.
+- T278-SQL-4VB1D: the tokenizer was 58% of a literal-heavy parse. Comment
+  prefixes are gated on `COMMENT_STARTS`, multi-character operators dispatch by
+  first character (`MULTI_CHAR_OPERATORS`, longest first) instead of a
+  twelve-way `startswith` ladder, identifiers/numbers use `IDENT_RUN`/
+  `NUMBER_RUN`, and a string literal without `''` uses `str.find`. A character
+  that matches no operator candidate must reach the `unexpected character`
+  error, not the loop head: the first cut `continue`d without advancing
+  `index` and hung on `SELECT #c` in the PostgreSQL dialect. `Parser.peek()`
+  drops the per-read `min()` and `match()` compares before case-folding.
+  Twelve 1,000-row `INSERT` statements, SQLite: parse only 336.662 -> 227.395 ms
+  (1.48x), bulk `INSERT` 694.007 -> 594.220 ms, 1,000 single-row inserts
+  1,316.546 -> 1,231.878 ms, tokenize alone 193.426 -> 113.502 ms (1.70x).
+  Tests: `tests/test_sql_tokenizer.py` (24, including a deadline-guarded
+  no-spin test); receipt: `labs/data/sql_bulk_insert_t278.json`; report:
+  `labs/reports/T278_SQL_TOKENIZER.md`.
+- T277-SQL-BNCFT: a single-column primary key is the storage key, so
+  `WHERE id IN (...)` could not use the payload index and scanned with one
+  comparison per row and value. `_primary_key_rows()` now reads a bounded
+  `key IN (<list>)` with one `get_many()`, deduplicated and in key order;
+  `MAX_IN_KEY_VALUES` (10,000), a `NULL` candidate, or a non-constant value
+  falls back, and `UPDATE`/`DELETE` share the path. A constant `IN` list is
+  folded once per statement into a `frozenset` lookup; mixed types,
+  row-dependent candidates, and adapters that fold text keep the per-candidate
+  comparison (`SqlAdapter.plain_compare`, False for MySQL). Parsing got the
+  same treatment: `Parser._bare_literal()` skips the precedence ladder for a
+  literal followed by `,` or `)`, and `_ast_is_immutable()` walks a stack with a
+  per-type field cache. 12,000-row table, SQLite: `WHERE id IN (1,000 keys)`
+  41,993 -> 5.863 ms (7,163x); bulk 12k-row `INSERT` 860.653 -> 694.007 ms;
+  parse only 473.968 -> 336.662 ms. Tests: `tests/test_sql_in_list.py` (31);
+  bench: `experiments/sql_bulk_insert.py`; receipt:
+  `labs/data/sql_bulk_insert_t277.json`; report:
+  `labs/reports/T277_SQL_IN_LIST.md`.
+- T275-SQL-60JF7: `labs/data/sql_calibration_t275_60jf7.json` is a measured
+  `mycelium-search-perf@1` receipt (20k x 64D clustered, `nlist` 32, 71 plans;
+  chosen `nprobe` 2, 100 candidates, recall 1.0, p99 0.412 ms). `Engine`,
+  `Engine.fork()`, `build_engine`, pgwire (pg8000), `/v1/query`, and
+  `sql.embedded` all apply it; `build_parser()` is now separate from `main()`.
+  A receipt for another dimension or index is ignored per database. A payload
+  key path keeps the index defaults, and a transaction reads an exact overlay
+  scan (`fallback: "transaction_scan"`, recall 1.0), so a DBAPI client with
+  autocommit off never sees the calibrated plan; pg8000 opens a transaction per
+  statement by default. Tests: `tests/test_sql_calibration.py` (9); report:
+  `labs/reports/T275_SQL_CALIBRATION.md`.
 - T248: the bounded reliability slice is 23 scenarios. It adds snapshot and
   backup `fsync` `ENOSPC`, read-only media, shard manifest commit failure,
   reader-blocks-writer, and restore-after-failed-backup checks. A failed shard

@@ -1,0 +1,75 @@
+{
+  "cases": [
+    {
+      "name": "pk_eq",
+      "probe_ms": 0.244,
+      "rows": 1,
+      "scan_ms": 171.878,
+      "speedup": 704.42,
+      "sql": "SELECT name FROM parts WHERE sku = 's000010' AND region = 'r3'"
+    },
+    {
+      "name": "pk_eq_reversed",
+      "probe_ms": 0.253,
+      "rows": 1,
+      "scan_ms": 171.517,
+      "speedup": 677.93,
+      "sql": "SELECT name FROM parts WHERE 'r3' = region AND 's000010' = sku"
+    },
+    {
+      "name": "pk_in_trailing",
+      "probe_ms": 0.326,
+      "rows": 3,
+      "scan_ms": 170.425,
+      "speedup": 522.78,
+      "sql": "SELECT name FROM parts WHERE sku = 's000010' AND region IN ('r1', 'r3', 'r9')"
+    },
+    {
+      "name": "pk_in_leading",
+      "probe_ms": 0.318,
+      "rows": 3,
+      "scan_ms": 157.555,
+      "speedup": 495.46,
+      "sql": "SELECT name FROM parts WHERE sku IN ('s000001', 's000010', 's000100') AND region = 'r3'"
+    },
+    {
+      "name": "pk_in_both",
+      "probe_ms": 0.382,
+      "rows": 6,
+      "scan_ms": 160.157,
+      "speedup": 419.26,
+      "sql": "SELECT name FROM parts WHERE sku IN ('s000001', 's000010', 's000100') AND region IN ('r1', 'r3')"
+    },
+    {
+      "name": "pk_partial_scan",
+      "probe_ms": 167.965,
+      "rows": 1,
+      "scan_ms": 167.082,
+      "speedup": 0.99,
+      "sql": "SELECT count(*) FROM parts WHERE sku < 's001800'"
+    },
+    {
+      "name": "single_eq",
+      "probe_ms": 0.113,
+      "rows": 1,
+      "scan_ms": 19.367,
+      "speedup": 171.39,
+      "sql": "SELECT n FROM docs WHERE id = 'k000500'"
+    },
+    {
+      "name": "single_in_11k",
+      "probe_ms": 62.948,
+      "rows": 1,
+      "scan_ms": 62.678,
+      "speedup": 1.0,
+      "sql": "SELECT n FROM docs WHERE id IN ('k000000', 'k000001', 'k000002', 'k000003', 'k000004', 'k000005', 'k000006', 'k000007', 'k000008', 'k000009', 'k000010', 'k000011', 'k000012', 'k000013', 'k000014', 'k0"
+    }
+  ],
+  "dialect": "sqlite",
+  "dim": 2,
+  "format": "mycelium-sql-key-probe@1",
+  "regions": 10,
+  "repeats": 3,
+  "rows": 36000,
+  "single_rows": 12000
+}

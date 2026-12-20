@@ -147,7 +147,12 @@ def build_select_plan(
     )
 
 
-def find_vector_order(statement: SelectStatement, vector_column: str):
+def find_vector_order(
+    statement: SelectStatement,
+    vector_column: str,
+    alias: str | None = None,
+    qualified_only: bool = False,
+):
     if vector_column is None or len(statement.order) != 1:
         return None
     item = statement.order[0]
@@ -162,14 +167,16 @@ def find_vector_order(statement: SelectStatement, vector_column: str):
     else:
         expression = resolve_alias(statement, expression)
     if isinstance(expression, Binary) and expression.op == "<->":
-        if _is_column(expression.left, vector_column):
+        if _is_column(expression.left, vector_column, alias, qualified_only):
             return VectorOrder(expression.right, "l2", item.descending)
-        if _is_column(expression.right, vector_column):
+        if _is_column(expression.right, vector_column, alias, qualified_only):
             return VectorOrder(expression.left, "l2", item.descending)
     if isinstance(expression, Function):
         name = expression.name.lower().split(".")[-1]
         if name == "vector_distance" and len(expression.args) in (2, 3):
-            if _is_column(expression.args[0], vector_column):
+            if _is_column(
+                expression.args[0], vector_column, alias, qualified_only
+            ):
                 metric = "l2"
                 if len(expression.args) == 3 and isinstance(expression.args[2], Literal):
                     metric = str(expression.args[2].value).lower()
@@ -296,10 +303,19 @@ def _payload_field(expression, table) -> str | None:
         return None
 
 
-def _is_column(expression, name: str) -> bool:
-    return isinstance(expression, ColumnRef) and (
-        expression.name.split(".")[-1].lower() == name.lower()
-    )
+def _is_column(
+    expression, name: str, alias: str | None = None, qualified_only: bool = False
+) -> bool:
+    if not isinstance(expression, ColumnRef):
+        return False
+    parts = expression.name.split(".")
+    if parts[-1].lower() != name.lower():
+        return False
+    if qualified_only and len(parts) == 1:
+        return False
+    if alias is not None and len(parts) > 1 and parts[0].lower() != alias.lower():
+        return False
+    return True
 
 
 class _Unsupported:

@@ -415,7 +415,7 @@ benchmark reproducible.
 Consequences: T35 can ship an edge receipt API and a batch worker independently.
 Coreforge adoption is explicit, not implicit.
 
-Status: superseded by ADR-56 (coreforge 1.4.1 adopted; now 1.8.1).
+Status: superseded by ADR-56 (coreforge 1.4.1 adopted; now 1.9.0).
 
 ## ADR-37 - One command, two lanes: batch reproduces, edge measures
 
@@ -790,7 +790,7 @@ remain separate products.
 
 Decision: adopt coreforge 1.4.1 as the site rig. `site.config.js` is the identity
 file; React pages live in `web/src`; static inputs live in `web/public`; Jekyll
-sources live in `docs`. Update (2026-12-16): the rig is now coreforge 1.8.1;
+sources live in `docs`. Update (2026-12-20): the rig is now coreforge 1.9.0;
 the decision and ownership model are unchanged. `npm run build` produces `web/dist`, which is generated
 in CI and on Pages and is no longer committed. Cloudflare Pages keeps root
 `web`, build command `npm run build`, output `dist`, and `web/functions` stays

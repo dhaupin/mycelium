@@ -1,0 +1,58 @@
+{
+  "dim": 64,
+  "equivalence": {
+    "filtered": {
+      "equivalent": true,
+      "rows": 10
+    },
+    "inner": {
+      "equivalent": true,
+      "rows": 10
+    },
+    "left": {
+      "equivalent": true,
+      "rows": 10
+    }
+  },
+  "format": "mycelium-sql-vector-join@1",
+  "queries": [
+    {
+      "best_ms": 1.035,
+      "median_ms": 1.042,
+      "name": "inner",
+      "p99_ms": 1.59,
+      "rows": 10,
+      "strategy": "vector_join"
+    },
+    {
+      "error": "54000",
+      "name": "inner_scan_baseline",
+      "rows": 0
+    },
+    {
+      "best_ms": 20.056,
+      "median_ms": 20.374,
+      "name": "filtered",
+      "p99_ms": 20.949,
+      "rows": 10,
+      "strategy": "vector_join"
+    },
+    {
+      "error": "54000",
+      "name": "filtered_scan_baseline",
+      "rows": 0
+    },
+    {
+      "best_ms": 0.999,
+      "median_ms": 1.073,
+      "name": "left",
+      "p99_ms": 1.142,
+      "rows": 10,
+      "strategy": "vector_join"
+    }
+  ],
+  "repeats": 5,
+  "rows": 50000,
+  "seed": 259,
+  "tenants": 100
+}

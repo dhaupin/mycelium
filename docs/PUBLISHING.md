@@ -203,6 +203,14 @@ publisher blocks the next release. Before the next tag, confirm that triple in
 the crates.io crate settings. `cargo publish --dry-run -p mycelium-db`
 validates packaging locally but does not exercise the OIDC exchange.
 
+Before a tag, confirm the npm triple too: repository `dhaupin/mycelium`,
+workflow `publish.yml`, environment `npm`. A failed npm job with `ENEEDAUTH`
+while GitHub OIDC itself answers 200 and the npm exchange endpoint returns 404
+`OIDC token exchange error - package not found` means the trusted publisher is
+missing or mismatched, not that the workflow lacks `id-token: write`. Re-add
+it, then rerun all jobs: the PyPI, native, crates, release, and verify lanes
+were skipped behind npm and do not rerun from a failed-job-only retry.
+
 ## Release order
 
 1. npm `mycelium-db` - manual bootstrap, then OIDC
@@ -216,12 +224,13 @@ surface is bumped and a `mode: dry-run` dispatch is green.
 
 ### Current release status
 
-The current release is tagged at `a92c88e` and all four public projects publish
-it. Release run `49229716769` is fully green. npm and both PyPI projects carry
-provenance attestations; `mycelium-db-native` has all four wheels. This was the
-first live exercise of the GitHub Release and post-publish verification jobs.
-Evidence: `labs/TASKS.md` (T163) and the
-[release run](https://github.com/dhaupin/mycelium/actions/runs/49229716769).
+The current release is live; run 50582793223 is green. npm, PyPI, native PyPI,
+crates.io, the GitHub Release, and the post-publish verify all pass. Native PyPI
+serves the Linux x86_64 and aarch64, macOS arm64, and Windows x86_64 wheels. The
+native lane uses `pypa/gh-action-pypi-publish` on Linux x86_64 and
+`scripts/pypi_oidc_publish.py` on the other runners because the action is a
+Linux-only Docker action; the script performs the same OIDC exchange and then
+calls twine.
 
 The tag lane is idempotent for an already-uploaded version: `publish-pypi`
 skips a version already on PyPI, the native PyPI job uses `skip-existing`, the
@@ -246,11 +255,11 @@ native wheels is this tree's own fragment,
 `lib/publish/lane/jobs/pypi.native.adopter.yml`, which the renderer prefers
 over the shell's.
 
-The tree still pins `coreforge: 1.8.1`, which predates the `tagTrigger` and
-`environments` knobs. The committed lane already carries them, but running
-`coreforge publish declare` from that pinned tool would strip them. Wait for a
-coreforge release with those knobs (open coreforge#240), bump the pin, then
-re-render.
+The tree pins `coreforge: 1.9.0`, which carries the `tagTrigger` and
+`environments` knobs (coreforge#240). `coreforge publish declare` therefore
+reproduces this lane byte for byte: `coreforge publish declare --check` reports
+PASS against the committed file, so a re-render cannot silently strip the tag
+trigger or the environment names.
 
 The environment names are the registry ids unless `release.environments` says
 otherwise. It is a map here because the trusted publishers are registered on

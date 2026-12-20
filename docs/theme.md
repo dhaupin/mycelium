@@ -4,7 +4,7 @@ layout: default
 title: The theme and its primitives
 description: The token scales, the primitives that consume them, and the gates that refuse a literal.
 nav_order: 3
-version: 1.8.0
+version: 0.3.1
 ---
 
 # The theme and its primitives
@@ -72,17 +72,17 @@ The map is validated at the authoring point: keys must be CSS custom properties 
 
 ## Where a pack lives
 
-`site.config.theme.pack` is a name, and `check-pack` (first in `theme:check`) refuses one that resolves to nothing. The resolver looks in four places, in order: the site's own `web/src/themes/<name>.css`, then a pack the tree carries (`packs/public/<name>/`, then `packs/public/themes/<name>/`), then an installed `node_modules/<name>/`, then - for `default` only - the shell's own palette in `templates/site/web/src/themes/default.css`. That last stop is what lets a docs-only tree, which has no `web/src` at all, still render the family look instead of unstyled docs. A pack directory may carry a `pack.json` (`schemaVersion`, `name` matching the directory, `version`, `entry`), and a pack without a manifest is read as `theme.css`. `layout.kit` resolves the same way under `packs/public/layouts/`; `default` means the shell's own layout, so it needs no pack.
+`site.config.theme.pack` is a name, and `check-pack` (first in `theme:check`) refuses one that resolves to nothing. The resolver looks in four places, in order: the site's own `web/src/themes/<name>.css`, then a pack the tree carries (`packs/public/<name>/`, then `packs/public/themes/<name>/`), then an installed `node_modules/<name>/`, then - for `default` only - the shell's own palette in `templates/site/web/src/themes/default.css`. That last stop is what lets a docs-only tree, which has no `web/src` at all, still render the family look instead of unstyled docs. A pack directory may carry a `pack.json` (`schemaVersion`, `name` matching the directory, `version`, `entry`), and a pack without a manifest is read as `theme.css`. `layout.kit` is the same idea one axis over: a kit is a pack too, so it resolves at `packs/public/<name>/` and must carry a `layout.jsx`; `default` means the shell's own layout, so it needs no pack. There is no `layouts/` wrapper, deliberately - a nested directory under the pack root is refused by `lint:packs` (`VIOLATION layouts [manifest-missing]`), and a flat namespaced name (`coreforge-layout-<kit>`) is the same rule packs follow for everything else.
 
 ## The packs that ship
 
-Two packs ship today. `default` is the sea-ink theme the family uses, carried as the site's own `web/src/themes/default.css`. `ledger` is a print-derived theme under `packs/public/ledger/`: warm paper and graphite, a rust accent, and a compact rhythm. Pick one with `theme.pack` in `site.config.js`; `check-pack` validates the name, the manifest, and every shipped pack, and `tests/theme-swap.test.cjs` proves a swap changes rhythm as well as color.
+Two packs ship today. `default` is the sea-ink theme the family uses, carried as the site's own `web/src/themes/default.css`. `coreforge-ledger` is a print-derived theme under `packs/public/coreforge-ledger/`: warm paper and graphite, a rust accent, and a compact rhythm. Pack names carry the project that owns them (`<project>-<pack>`), so two trees can never collide on a bare `ledger` - the rule the family is moving to, and the reason the shell renamed its own pack (the manifest keeps `renamedFrom: ["ledger"]` as the record). Pick one with `theme.pack` in `site.config.js`; `check-pack` validates the name, the manifest, and every shipped pack, and `tests/theme-swap.test.cjs` proves a swap changes rhythm as well as color.
 
 In a stamped site, `packs/public/` is the site's own slot: the template ships it empty, and the pack you pick is a file the site owns, so a retune is a local edit and a rollback is a name change. To add a pack, create `packs/public/<name>/` with a `pack.json` (`schemaVersion: 1`, `name` matching the directory, `version`, `entry`) and the CSS it names. The pack must declare every color token and every scale token the layout reads, and each of its four schemes needs both halves; `node lib/gates/check-theme-pack.cjs --pack <name>` tells you what is missing.
 
 ## Picking a pack when you stamp
 
-`coreforge create <dir> --theme ledger` vendors the chosen pack into the site's own `packs/public/ledger/` and writes `theme.pack: 'ledger'`, so the first `sync` renders `active.css` and the docs theme from it. The same run accepts `--layout <kit>` (a directory under `packs/public/layouts/`) and `--profile <name>`. A name that resolves to nothing refuses before a single file is written, and `--profile` is checked against the route set the template actually ships, so a profile the shell cannot satisfy refuses now instead of failing `profile:check` later.
+`coreforge create <dir> --theme coreforge-ledger` vendors the chosen pack into the site's own `packs/public/coreforge-ledger/` and writes `theme.pack: 'coreforge-ledger'`, so the first `sync` renders `active.css` and the docs theme from it. The pre-rename name `--theme ledger` refuses, and the refusal names the new one (`it was renamed "coreforge-ledger" - pass --theme coreforge-ledger`): a rename is recorded, never aliased, because an alias that outlives its rename is a permanent second name for a pack that no longer has that name. The same run accepts `--layout <pack>` (a pack at `packs/public/<name>/` with a `layout.jsx`) and `--profile <name>`. A name that resolves to nothing refuses before a single file is written, and `--profile` is checked against the route set the template actually ships, so a profile the shell cannot satisfy refuses now instead of failing `profile:check` later.
 
 ## The cascade: shell, pack, overrides, site files
 

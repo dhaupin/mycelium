@@ -13,6 +13,7 @@ clear error instead of being silently rewritten.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field, replace
 
 from .base import SqlAdapter, resolve_sql_adapter
@@ -205,6 +206,23 @@ _BACKSLASH_ESCAPES = {
 }
 
 
+#: Multi-character operators keyed by their first character, longest first so
+#: ``<=>`` wins over ``<=`` and ``->>`` over ``->``.
+MULTI_CHAR_OPERATORS = {
+    "#": ("#>>", "#>"),
+    "<": ("<->", "<=>", "<=", "<>", "<@"),
+    "-": ("->>", "->"),
+    ">": (">=",),
+    "!": ("!=",),
+    "@": ("@>",),
+    "|": ("||",),
+}
+PUNCTUATION = frozenset("(),;.*+-/=<>@%")
+IDENT_RUN = re.compile(r"[\w$]+")
+NUMBER_RUN = re.compile(r"[\d.]+")
+COMMENT_STARTS = frozenset("/-#")
+
+
 def tokenize(
     sql: str, dialect: str | Dialect | SqlAdapter | None = None
 ) -> list[Token]:
@@ -214,26 +232,43 @@ def tokenize(
     index = 0
     length = len(sql)
     param_index = 0
+    hash_comments = dialect.hash_comments
+    question_params = dialect.question_params
+    identifier_quotes = dialect.identifier_quotes
+    backslash_escapes = dialect.backslash_escapes
+    at_params = adapter.supports_named_parameter("@")
+    colon_params = adapter.supports_named_parameter(":")
+    dollar_params = adapter.supports_named_parameter("$")
+    keywords = KEYWORDS
     while index < length:
         char = sql[index]
         if char.isspace():
             index += 1
             continue
-        if sql.startswith("/*", index):
-            close = sql.find("*/", index + 2)
-            if close < 0:
-                raise SQLSyntaxError("unterminated block comment")
-            index = close + 2
-            continue
-        if sql.startswith("--", index) or (char == "#" and dialect.hash_comments):
-            newline = sql.find("\n", index)
-            index = length if newline < 0 else newline + 1
-            continue
+        if char in COMMENT_STARTS:
+            if char == "/" and sql.startswith("/*", index):
+                close = sql.find("*/", index + 2)
+                if close < 0:
+                    raise SQLSyntaxError("unterminated block comment")
+                index = close + 2
+                continue
+            if sql.startswith("--", index) or (char == "#" and hash_comments):
+                newline = sql.find("\n", index)
+                index = length if newline < 0 else newline + 1
+                continue
         if char == "'":
             index += 1
+            if not backslash_escapes:
+                close = sql.find("'", index)
+                if close < 0:
+                    raise SQLSyntaxError("unterminated string literal")
+                if close + 1 >= length or sql[close + 1] != "'":
+                    tokens.append(Token("STRING", sql[index:close]))
+                    index = close + 1
+                    continue
             value = []
             while index < length:
-                if dialect.backslash_escapes and sql[index] == "\\":
+                if backslash_escapes and sql[index] == "\\":
                     index += 1
                     if index >= length:
                         raise SQLSyntaxError("unterminated string literal")
@@ -257,7 +292,7 @@ def tokenize(
                 raise SQLSyntaxError("unterminated string literal")
             tokens.append(Token("STRING", "".join(value)))
             continue
-        if char in dialect.identifier_quotes:
+        if char in identifier_quotes:
             quote = char
             index += 1
             value = []
@@ -275,12 +310,12 @@ def tokenize(
                 raise SQLSyntaxError("unterminated quoted identifier")
             tokens.append(Token("IDENT", "".join(value), quoted=True))
             continue
-        if char == "?" and not dialect.question_params:
+        if char == "?" and not question_params:
             operator = "?&" if sql.startswith("?&", index) else "?|" if sql.startswith("?|", index) else "?"
             tokens.append(Token("OP", operator))
             index += len(operator)
             continue
-        if char == "?" and dialect.question_params:
+        if char == "?" and question_params:
             start = index + 1
             index = start
             while index < length and sql[index].isdigit():
@@ -303,7 +338,7 @@ def tokenize(
             if index > start:
                 tokens.append(Token("PARAM", sql[start:index]))
                 continue
-            if adapter.supports_named_parameter("$") and index < length and (
+            if dollar_params and index < length and (
                 sql[index].isalpha() or sql[index] == "_"
             ):
                 index += 1
@@ -312,7 +347,7 @@ def tokenize(
                 tokens.append(Token("NAMED_PARAM", sql[start:index]))
                 continue
             raise SQLSyntaxError("expected a positional parameter after $")
-        if char == "@" and adapter.supports_named_parameter("@"):
+        if char == "@" and at_params:
             start = index + 1
             index = start
             while index < length and (sql[index].isalnum() or sql[index] == "_"):
@@ -321,7 +356,7 @@ def tokenize(
                 raise SQLSyntaxError("expected a named parameter after @")
             tokens.append(Token("NAMED_PARAM", sql[start:index]))
             continue
-        if char == ":" and adapter.supports_named_parameter(":"):
+        if char == ":" and colon_params:
             start = index + 1
             index = start
             while index < length and (sql[index].isalnum() or sql[index] == "_"):
@@ -334,8 +369,8 @@ def tokenize(
             char == "." and index + 1 < length and sql[index + 1].isdigit()
         ):
             start = index
-            while index < length and (sql[index].isdigit() or sql[index] == "."):
-                index += 1
+            match = NUMBER_RUN.match(sql, index)
+            index = match.end() if match is not None else index + 1
             if index < length and sql[index] in "eE":
                 index += 1
                 if index < length and sql[index] in "+-":
@@ -346,36 +381,27 @@ def tokenize(
             continue
         if char.isalpha() or char == "_":
             start = index
-            while index < length and (sql[index].isalnum() or sql[index] in "_$"):
-                index += 1
+            match = IDENT_RUN.match(sql, index)
+            index = match.end() if match is not None else index + 1
             value = sql[start:index]
             upper = value.upper()
-            tokens.append(Token("KEYWORD" if upper in KEYWORDS else "IDENT", upper if upper in KEYWORDS else value))
+            if upper in keywords:
+                tokens.append(Token("KEYWORD", upper))
+            else:
+                tokens.append(Token("IDENT", value))
             continue
-        matched = False
-        for operator in (
-            "#>>",
-            "#>",
-            "<->",
-            "->>",
-            "<=>",
-            "<=",
-            ">=",
-            "<>",
-            "!=",
-            "@>",
-            "<@",
-            "->",
-            "||",
-        ):
-            if sql.startswith(operator, index):
-                tokens.append(Token("OP", operator))
-                index += len(operator)
-                matched = True
-                break
-        if matched:
-            continue
-        if char in "(),;.*+-/=<>@%":
+        candidates = MULTI_CHAR_OPERATORS.get(char)
+        if candidates is not None:
+            for operator in candidates:
+                if sql.startswith(operator, index):
+                    tokens.append(Token("OP", operator))
+                    index += len(operator)
+                    break
+            else:
+                operator = None
+            if operator is not None:
+                continue
+        if char in PUNCTUATION:
             tokens.append(Token("PUNCT", char))
             index += 1
             continue
@@ -808,7 +834,10 @@ class Parser:
         self._depth = 0
 
     def peek(self, offset: int = 0) -> Token:
-        return self.tokens[min(self.index + offset, len(self.tokens) - 1)]
+        tokens = self.tokens
+        last = len(tokens) - 1
+        index = self.index + offset
+        return tokens[index] if index < last else tokens[last]
 
     def advance(self) -> Token:
         token = self.peek()
@@ -820,9 +849,13 @@ class Parser:
 
     def match(self, kind: str, value: str | None = None) -> Token | None:
         token = self.peek()
-        if token.kind == kind and (value is None or token.value.upper() == value.upper()):
-            return self.advance()
-        return None
+        if token.kind != kind:
+            return None
+        if value is not None and token.value != value:
+            if token.value.upper() != value.upper():
+                return None
+        self.index += 1
+        return token
 
     def match_keyword(self, value: str) -> bool:
         return self.match("KEYWORD", value) is not None
@@ -2443,6 +2476,10 @@ class Parser:
             self._depth -= 1
 
     def _parse_expression(self, min_precedence: int = 0):
+        if min_precedence == 0:
+            literal = self._bare_literal()
+            if literal is not None:
+                return literal
         if self.match_keyword("NOT"):
             left = Unary("NOT", self.parse_expression(3))
         else:
@@ -2655,6 +2692,21 @@ class Parser:
             otherwise = self.parse_expression()
         self.expect_keyword("END")
         return CaseExpr(operand, tuple(branches), otherwise)
+
+    def _bare_literal(self):
+        """Read a literal that ends an argument list without the full ladder.
+
+        A 1,000-row ``VALUES`` clause holds 5,000 bare literals. When the token
+        after a literal is ``,`` or ``)`` no operator can follow it, so the
+        precedence chain cannot add anything.
+        """
+        token = self.peek()
+        if token.kind not in ("NUMBER", "STRING"):
+            return None
+        following = self.peek(1)
+        if following.kind != "PUNCT" or following.value not in (",", ")"):
+            return None
+        return self.parse_primary()
 
     def parse_primary(self):
         token = self.peek()

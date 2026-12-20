@@ -1,0 +1,93 @@
+{
+  "dim": 8,
+  "dimension": 200000,
+  "equivalence": {
+    "count": {
+      "equivalent": true,
+      "rows": 1
+    },
+    "count_narrow": {
+      "equivalent": true,
+      "rows": 1
+    },
+    "join": {
+      "equivalent": true,
+      "rows": 1000
+    },
+    "join_narrow": {
+      "equivalent": true,
+      "rows": 100
+    }
+  },
+  "format": "mycelium-sql-join-wide@1",
+  "keys": 2000,
+  "queries": [
+    {
+      "best_ms": 226.457,
+      "median_ms": 227.415,
+      "name": "wide_join",
+      "p99_ms": 229.939,
+      "rows": 1000,
+      "sql": "SELECT d.id, t.name FROM docs d JOIN tenants t ON d.tenant = t.id WHERE d.n < 25000 LIMIT 1000"
+    },
+    {
+      "best_ms": 1758.421,
+      "median_ms": 1771.654,
+      "name": "wide_join_fallback",
+      "p99_ms": 1827.206,
+      "rows": 1000,
+      "sql": "SELECT d.id, t.name FROM docs d JOIN tenants t ON d.tenant = t.id WHERE d.n < 25000 AND t.name LIKE '%' LIMIT 1000"
+    },
+    {
+      "best_ms": 127.732,
+      "median_ms": 128.216,
+      "name": "wide_join_count",
+      "p99_ms": 172.794,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs d JOIN tenants t ON d.tenant = t.id WHERE d.n < 25000"
+    },
+    {
+      "best_ms": 703.009,
+      "median_ms": 707.784,
+      "name": "wide_join_count_fallback",
+      "p99_ms": 734.637,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs d JOIN tenants t ON d.tenant = t.id WHERE d.n < 25000 AND t.name LIKE '%'"
+    },
+    {
+      "best_ms": 1.851,
+      "median_ms": 1.869,
+      "name": "narrow_join",
+      "p99_ms": 1.869,
+      "rows": 100,
+      "sql": "SELECT d.id, t.name FROM docs d JOIN tenants t ON d.tenant = t.id WHERE d.n < 100 LIMIT 1000"
+    },
+    {
+      "best_ms": 1547.571,
+      "median_ms": 1582.654,
+      "name": "narrow_join_fallback",
+      "p99_ms": 1645.253,
+      "rows": 100,
+      "sql": "SELECT d.id, t.name FROM docs d JOIN tenants t ON d.tenant = t.id WHERE d.n < 100 AND t.name LIKE '%' LIMIT 1000"
+    },
+    {
+      "best_ms": 0.743,
+      "median_ms": 0.747,
+      "name": "narrow_join_count",
+      "p99_ms": 0.775,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs d JOIN tenants t ON d.tenant = t.id WHERE d.n < 100"
+    },
+    {
+      "best_ms": 570.811,
+      "median_ms": 593.375,
+      "name": "narrow_join_count_fallback",
+      "p99_ms": 596.429,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs d JOIN tenants t ON d.tenant = t.id WHERE d.n < 100 AND t.name LIKE '%'"
+    }
+  ],
+  "repeats": 3,
+  "rows": 50000,
+  "seed": 274
+}

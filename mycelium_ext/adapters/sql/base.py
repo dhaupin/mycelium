@@ -249,6 +249,11 @@ class SqlAdapter(Adapter):
     def like_collation_key(self, value: str) -> str:
         return value
 
+    #: True when ``compare_values`` keeps the operands, so a same-typed set is
+    #: an exact membership test. Adapters that fold text (collation, case) set
+    #: this to False and keep the per-candidate comparison.
+    plain_compare = True
+
     def compare_values(
         self,
         left_expr: Any,

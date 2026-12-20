@@ -131,7 +131,7 @@ setters; SQ13-SQ16 make
 multi-table storage for foreign keys. The plan carries 0 planned features, 21
 implemented features, and 5 non-goals.
 
-The site and docs cutover is complete: coreforge 1.8.1 builds 27 routes from
+The site and docs cutover is complete: coreforge 1.9.0 builds 27 routes from
 `site.config.js` + `web/src` + `web/public`, and docs deploy to
 `https://docs.creadev.org/mycelium`. R0, R1, R4, and R5 are done. R2 (Node
 workspace) and the `mycelium-sql` crate are structural items, not missing Node
