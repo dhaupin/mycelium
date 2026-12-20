@@ -82,6 +82,28 @@ def test_filtered_vector_plan_matches_exact_order(engine):
     assert limited.tag == "SELECT 2"
 
 
+def test_explain_counts_compound_filter_without_materializing_candidates(
+    engine, monkeypatch
+):
+    store = engine.db.store
+
+    def fail(where):
+        raise AssertionError("payload_candidates materialized a key set")
+
+    monkeypatch.setattr(store, "payload_candidates", fail)
+    plan = explain(
+        engine,
+        "EXPLAIN SELECT id FROM documents WHERE tenant <> 't1' LIMIT 2",
+    )
+    assert plan["strategy"] == "scan"
+    assert plan["where_pushdown"] is True
+    assert plan["estimated_candidates"] == 1
+    rows = engine.execute(
+        "SELECT id FROM documents WHERE tenant <> 't1' LIMIT 2"
+    ).rows
+    assert [row[0] for row in rows] == ["c"]
+
+
 def test_string_parameter_is_coerced_for_filter_pushdown(engine):
     plan = explain(
         engine,

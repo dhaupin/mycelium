@@ -1428,9 +1428,16 @@ class MyceliumDB:
         predicate = compile_where(where)
         ascending = self.store.ordered_keys()
         lo, hi = _key_range(ascending, prefix=prefix)
-        candidate_keys = (
-            self.store.payload_candidates(where) if predicate is not None else None
-        )
+        candidate_keys = None
+        from_candidates = False
+        if predicate is not None:
+            candidate_count = self.store.payload_candidate_count(where)
+            if candidate_count == 0:
+                return ScanView(
+                    [], {}, {} if include_vectors else None, reverse=reverse
+                )
+            if candidate_count is not None and candidate_count * 4 < hi - lo:
+                candidate_keys = self.store.payload_candidates(where)
         if candidate_keys is not None:
             key_list = sorted(candidate_keys)
             clo, chi = _key_range(key_list, prefix=prefix)
@@ -1498,10 +1505,15 @@ class MyceliumDB:
             before=before,
             reverse=reverse,
         )
-        candidate_keys = (
-            self.store.payload_candidates(where) if predicate is not None else None
-        )
-        if candidate_keys is not None and len(candidate_keys) * 4 < hi - lo:
+        candidate_keys = None
+        from_candidates = False
+        if predicate is not None:
+            candidate_count = self.store.payload_candidate_count(where)
+            if candidate_count == 0:
+                return ScanPage(items=[], next_after=None, has_more=False)
+            if candidate_count is not None and candidate_count * 4 < hi - lo:
+                candidate_keys = self.store.payload_candidates(where)
+        if candidate_keys is not None:
             key_list = sorted(candidate_keys)
             clo, chi = _key_range(
                 key_list,
@@ -1522,10 +1534,7 @@ class MyceliumDB:
         has_more = False
         for index in indices:
             key = key_list[index]
-            if from_candidates:
-                if key not in self.store:
-                    continue
-            elif candidate_keys is not None and key not in candidate_keys:
+            if from_candidates and key not in self.store:
                 continue
             payload = self.store._payload_ref(key)
             if predicate is not None and not predicate(payload):

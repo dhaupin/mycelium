@@ -46,6 +46,7 @@ from .wal import append_records, code_bytes, read_records
 from ..jsonutil import clone_payload, validate_payload
 from ..payload_index import (
     PayloadIndex,
+    candidate_count,
     candidate_keys,
     exact_candidate_count,
     exact_candidate_count_in_range,
@@ -1601,12 +1602,17 @@ class MyceliumKV:
         )
 
     def payload_candidate_count(self, where):
-        """Count a filter's index candidates without changing store state."""
+        """Count a filter's index candidates without building a key set."""
         if not is_plannable(where):
             return None
         index = self._payload_index
         if index is None:
             index = PayloadIndex(self._keys, self._payloads)
+        counted = candidate_count(where, index)
+        if counted is not None:
+            if self._payload_index is None:
+                self._payload_index = index
+            return counted
         candidates = candidate_keys(where, index)
         if candidates is None:
             return None

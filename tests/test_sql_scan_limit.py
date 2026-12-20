@@ -334,6 +334,28 @@ def test_a_distinct_page_needs_the_whole_predicate(counted, dialect, order):
 
 
 @pytest.mark.parametrize("dialect", DIALECTS)
+@pytest.mark.parametrize("suffix", ["", " ORDER BY id", " ORDER BY id DESC"])
+def test_a_compound_filter_page_does_not_build_a_candidate_set(
+    counted, dialect, suffix, monkeypatch
+):
+    db, catalog, reads, keys = counted
+    engine = Engine(db, catalog, dialect=dialect)
+
+    def fail(where):
+        raise AssertionError("payload_candidates materialized a key set")
+
+    monkeypatch.setattr(db.store, "payload_candidates", fail)
+    reads["count"] = 0
+    rows = engine.execute(
+        f"SELECT id FROM documents WHERE n <> 3{suffix} LIMIT 4"
+    ).rows
+    matched = [key for index, key in enumerate(keys) if index % 7 != 3]
+    expected = matched[::-1][:4] if "DESC" in suffix else matched[:4]
+    assert [row[0] for row in rows] == expected
+    assert reads["count"] <= 6
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
 @pytest.mark.parametrize("where", ["", "WHERE m = 3"])
 def test_a_descending_distinct_page_takes_the_tail(counted, dialect, where):
     db, catalog, reads, keys = counted

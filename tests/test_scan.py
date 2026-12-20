@@ -64,6 +64,23 @@ def test_scan_prefix_and_filter(tmp_path):
         assert page.has_more is False
 
 
+def test_scan_view_large_compound_filter_never_builds_candidate_set(
+    tmp_path, monkeypatch
+):
+    with _open(tmp_path) as db:
+        _fill(db)
+
+        def fail(where):
+            raise AssertionError("payload_candidates materialized a key set")
+
+        monkeypatch.setattr(db.store, "payload_candidates", fail)
+        view = db.scan_view(
+            where={"$and": [{"g": {"$ne": None}}, {"g": {"$ne": 1}}]}
+        )
+        assert view.keys == ["a", "aa"]
+        assert [item.key for item in view.page(limit=1).items] == ["a"]
+
+
 def test_scan_explicit_half_open_key_range(tmp_path):
     with _open(tmp_path) as db:
         _fill(db)

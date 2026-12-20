@@ -379,5 +379,9 @@ def _scan_candidates(db, where) -> int:
         counted = exact_count(where)
         if counted is not None:
             return counted
+    candidate_count = getattr(db.store, "payload_candidate_count", None)
+    if candidate_count is not None:
+        counted = candidate_count(where)
+        return len(db) if counted is None else counted
     candidate_keys = db.store.payload_candidates(where)
     return len(db) if candidate_keys is None else len(candidate_keys)

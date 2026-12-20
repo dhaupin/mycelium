@@ -10,6 +10,7 @@ from mycelium.filters import matches
 from mycelium.payload_index import (
     PayloadIndex,
     canonical,
+    candidate_count,
     candidate_keys,
     exact_candidate_count,
     exact_candidate_count_in_range,
@@ -196,6 +197,81 @@ def test_exact_candidate_planner_matches_real_matches_or_falls_back():
     assert exact_candidate_keys({"bucket": {"$in": [1, [2]]}}, index) is None
     assert exact_candidate_keys({"bucket": {"$eq": {"x": 1}}}, index) is None
     assert exact_candidate_keys({"bucket": 1, "i": {"$gt": 1.5}}, index) == {"k2", "k4"}
+
+
+def test_candidate_count_matches_candidate_keys_for_counted_shapes():
+    keys = [f"k{index}" for index in range(8)]
+    payloads = [
+        {"n": 0, "s": "a"},
+        {"n": 1, "s": "b"},
+        {"n": 1.0, "s": None},
+        {"n": 2},
+        {"n": None, "s": "a"},
+        {"s": "b"},
+        {},
+        {"n": 3, "s": "a"},
+    ]
+    index = PayloadIndex(keys, payloads)
+    filters = [
+        {"n": 1},
+        {"n": {"$eq": 1}},
+        {"n": {"$ne": 1}},
+        {"n": {"$gt": 1}},
+        {"n": {"$gte": 1, "$lt": 4}},
+        {"n": {"$in": [1, 1.0, 3]}},
+        {"n": {"$nin": [1, 3]}},
+        {"s": {"$exists": True}},
+        {"s": {"$exists": False}},
+        {"$and": [{"n": {"$ne": None}}, {"n": {"$ne": 1}}]},
+        {"$and": [{"n": {"$ne": 1}}, {"n": {"$ne": 3}}]},
+        {"$or": [{"n": None}, {"n": {"$exists": False}}]},
+        {"$or": [{"n": 0}, {"n": 1}]},
+        {"$or": [{"n": 0}, {"n": 0}]},
+    ]
+    for where in filters:
+        expected = candidate_keys(where, index)
+        counted = candidate_count(where, index)
+        assert counted is not None, where
+        assert expected is not None, where
+        assert counted == len(expected), where
+    assert candidate_count(
+        {"$and": [{"n": {"$ne": None}}, {"n": {"$ne": 1}}]}, index
+    ) == 3
+    assert candidate_count(
+        {"$or": [{"n": None}, {"n": {"$exists": False}}]}, index
+    ) == 3
+    assert candidate_count({"$and": [{"n": 1}, {"s": "a"}]}, index) is None
+    assert candidate_count({"$or": [{"n": 0}, {"s": "a"}]}, index) is None
+    assert candidate_count({"$and": [{"n": 1}]}, index) is None
+    assert candidate_count(None, index) is None
+
+
+def test_payload_candidate_count_avoids_compound_candidate_sets(
+    tmp_path, monkeypatch
+):
+    import mycelium.store.kv as kv
+
+    with MyceliumDB.open(
+        tmp_path / "count.npz", dim=2, auto_flush=False
+    ) as db:
+        db.put_many(
+            ["a", "b", "c", "d"],
+            [[1.0, 0.0]] * 4,
+            [{"bucket": 1}, {"bucket": 2}, {"bucket": None}, {}],
+        )
+        store = db.store
+
+        def fail_keys(where):
+            raise AssertionError("candidate_keys materialized a key set")
+
+        monkeypatch.setattr(kv, "candidate_keys", fail_keys)
+        assert store.payload_candidate_count(
+            {"$and": [{"bucket": {"$ne": None}}, {"bucket": {"$ne": 1}}]}
+        ) == 1
+        assert store.payload_candidate_count(
+            {"$or": [{"bucket": None}, {"bucket": {"$exists": False}}]}
+        ) == 2
+        assert store.payload_index_stats()["built"] is True
 
 
 def test_exact_candidate_count_matches_exact_keys_or_falls_back():
