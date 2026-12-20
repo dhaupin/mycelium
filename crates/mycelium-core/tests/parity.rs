@@ -320,9 +320,7 @@ fn default_codec_decode_into_matches_scalar() {
                 assert!(codec
                     .decode_into(&code[..code.len() - 1], &mut bad)
                     .is_err());
-                assert!(codec
-                    .decode_into(&code, &mut bad[..codec.dim - 1])
-                    .is_err());
+                assert!(codec.decode_into(&code, &mut bad[..codec.dim - 1]).is_err());
             }
         }};
     }
