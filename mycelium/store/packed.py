@@ -280,12 +280,12 @@ class PackedD4Codec:
     def decode(self, code: bytes) -> np.ndarray:
         if self.center is None:
             raise RuntimeError("fit the codec before decoding")
-        native = self._native()
-        if native is not None and not _native.is_shadow():
-            return np.asarray(native.decode(code), dtype=float)
         data = np.frombuffer(code, dtype=np.uint8)
         if data.size != self.nbytes:
             raise ValueError(f"packed codes must be {self.nbytes} bytes")
+        native = self._native()
+        if native is not None and not _native.is_shadow():
+            return np.asarray(native.decode(code), dtype=float)
         result = self._decode_packed(data.reshape(1, self.nbytes))[0]
         if native is not None:
             _native.check("decode", result, native.decode(code), self.codec_id)
@@ -615,12 +615,12 @@ class PackedE8Codec:
     def decode(self, code: bytes) -> np.ndarray:
         if self.center is None:
             raise RuntimeError("fit the codec before decoding")
-        native = self._native()
-        if native is not None and not _native.is_shadow():
-            return np.asarray(native.decode(code), dtype=float)
         data = np.frombuffer(code, dtype=np.uint8)
         if data.size != self.nbytes:
             raise ValueError(f"packed codes must be {self.nbytes} bytes")
+        native = self._native()
+        if native is not None and not _native.is_shadow():
+            return np.asarray(native.decode(code), dtype=float)
         result = self._decode_packed(data.reshape(1, self.nbytes))[0]
         if native is not None:
             _native.check("decode", result, native.decode(code), self.codec_id)
@@ -893,12 +893,12 @@ class PackedResidualE8Codec:
         return result
 
     def decode(self, code: bytes) -> np.ndarray:
-        native = self._native()
-        if native is not None and not _native.is_shadow():
-            return np.asarray(native.decode(code), dtype=float)
         data = np.frombuffer(code, dtype=np.uint8)
         if data.size != self.nbytes:
             raise ValueError(f"packed codes must be {self.nbytes} bytes")
+        native = self._native()
+        if native is not None and not _native.is_shadow():
+            return np.asarray(native.decode(code), dtype=float)
         result = self._decode_packed(data.reshape(1, self.nbytes))[0]
         if native is not None:
             _native.check("decode", result, native.decode(code), self.codec_id)
