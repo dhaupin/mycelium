@@ -542,13 +542,26 @@ different table.
 
 ## Planner and performance
 
-`mycelium_ext/adapters/sql/planner.py` chooses one of two strategies:
+`mycelium_ext/adapters/sql/planner.py` chooses one of three strategies:
 
 - **vector_search**: a single `ORDER BY embedding <-> query LIMIT n` runs
   through `MyceliumDB.search_with_budget()`, so the configured index, source
   (`vectors` or `codes`), candidate count, and budget are used. The SQL
   predicate is translated into the payload filter language and pushed into the
   search. A final SQL predicate pass guards the result.
+- **vector_join**: the same vector order combined with a two-table `INNER` or
+  `LEFT` join where the left side drives. The driving table is answered by the
+  vector index for `OFFSET + LIMIT` rows and only those rows are joined, so the
+  query never materializes both sides. The right side must be unique on its
+  join keys (a primary key or a subset of it), which makes the first
+  `OFFSET + LIMIT` joined rows a prefix of the driving table's vector order.
+  The search deepens in doubling steps when the right side has no match, so a
+  `LEFT` join can drop rows without starving the result. Predicates that
+  reference only the driving side are pushed into the search; other-side
+  predicates stay on the right-side scan; a predicate that spans both sides
+  falls back to the scan join. Descending order, non-L2 metrics, joins over
+  subqueries or CTEs, right and full joins, composite-key targets, and
+  non-unique right sides also fall back to the exact scan join.
 - **scan**: everything else uses `MyceliumDB.scan()`. A supported predicate is
   pushed into the payload index; otherwise the exact SQL predicate runs after
   the scan. Payload ordering and multi-key ordering stay on this path. The scan
@@ -567,8 +580,11 @@ approximate answer.
 offset, estimated candidates, budget, and fallback. For a join, the plan
 reports a `nested_loop` join node; the executor uses hash buckets for a
 single-column equality or `USING` join and nested loops for other join
-conditions. `EXPLAIN ANALYZE` adds the actual rows, latency, command tag, and
-`SearchExplain` record from the budgeted search. Join-side predicates that the
+conditions. A join that can use the vector index reports `vector_join` with the
+driving table, the other alias, the join kind, and `k`; `EXPLAIN QUERY PLAN`
+renders it as `SEARCH <table> USING INDEX <index>`. `EXPLAIN ANALYZE` adds the
+actual rows, latency, command tag, and `SearchExplain` record from the budgeted
+search. Join-side predicates that the
 planner can translate use the payload index before the join; the SQL predicate
 still runs as an exact guard, and unsupported predicates fall back to a scan.
 A bounded equi-join also uses the distinct values from a filtered side as an
@@ -595,14 +611,18 @@ at d8, `WHERE b.n = 123` falls from 46.26 to 6.94 ms and its count from 28.47
 to 5.50 ms.
 
 Flat scans still materialize matching rows; ANN indexes avoid that for a
-bounded top-k vector query. Open planner work is per-row join-key probes for a
-large filtered side, composite keys, calibrated recall, and index-aware
-`ORDER BY` combined with joins.
+bounded top-k vector query. The vector join extends that to a two-table join:
+on 50k x 64D with 100 tenants, the inner and left join top-10 measure about
+1.0 ms where the scan join exceeds the 1M-row join cap (`54000`). At sizes the
+scan join can run, 2k/5k/10k rows measure 0.63/0.68/0.97 ms against
+33.44/83.86/171.34 ms (53x/123x/177x), with identical rows. Open planner work
+is per-row join-key probes for a large filtered side, composite join keys, and
+calibrated recall.
 
 ## Tests
 
 ```bash
-python -m pytest -q tests/test_sql_engine.py tests/test_sql_c4.py tests/test_sql_corpus.py tests/test_sql_dialects.py tests/test_sql_migration.py tests/test_sql_pgwire.py tests/test_sql_planner.py tests/test_mysql_wire.py tests/test_mysql_pymysql.py
+python -m pytest -q tests/test_sql_engine.py tests/test_sql_c4.py tests/test_sql_corpus.py tests/test_sql_dialects.py tests/test_sql_migration.py tests/test_sql_pgwire.py tests/test_sql_planner.py tests/test_sql_vector_join.py tests/test_mysql_wire.py tests/test_mysql_pymysql.py
 ```
 
 The wire tests drive startup, SSL refusal, simple reads and writes, an extended

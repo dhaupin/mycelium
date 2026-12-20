@@ -19,7 +19,9 @@ faster routing; T250-PERF adds filtered-search prefiltering; T252-PERF adds
 bulk delete with a loaded payload index; T253-PERF skips redundant predicate
 checks on exact payload-index plans; T245 adds batched all-resident `ShardedDB`
 search; T242 adds batched bounded product search.
-Current SQL focus: T249-SQL is done; a filtered right side now prunes the
+Current SQL focus: T259-SQL is done; a vector `ORDER BY` over an `INNER` or
+`LEFT` join now answers the driving table through the vector index and joins
+only the top `OFFSET + LIMIT` rows. T249-SQL is done; a filtered right side now prunes the
 left side for inner and right joins, and the fast count uses the same prefilter.
 T247-SQL added left-value join-key pruning. T246-SQL pushes join-side predicates
 into the payload index and restores the simple-equality fast join count;
@@ -661,6 +663,7 @@ the engine gates; S1+ need the current release work to settle.
 | T257-SQL-TVGD4 | Composite fast join count | done | `_fast_join_count_direct()` accepts key-column lists and hashes tuple keys; `_fast_join_count_single()` keeps the scalar path. Composite `COUNT(*)` 5k x d8: 171.91 -> 0.19 ms vs the nested-loop baseline; 50k: 205.77 -> 0.75 ms. Single-key controls unchanged. Tests `tests/test_sql_c4.py`; report `labs/reports/T257_SQL_TVGD4_COMPOSITE_FAST_COUNT.md`; receipt `labs/data/join_count_probe_t257_tvgd4.json`. |
 | T258-OPS-VQ8EJ | Subagent task-key contract | done | The three `.agents/agents/*.md` contracts now require the full `T###-LANE-<nonce>` key from the launch prompt in the PR title and commit, and fail closed if the prompt has no key. The main thread still allocates; subagents never guess. |
 | T274-OPS-CWJ1A | Coreforge 1.9.0 and the 0.3.1 release lane | done | Exact `coreforge` 1.9.0 in `package.json`, `package-lock.json`, and `.coreforge/stamp.json`; `update`, `sync`, `publish declare --check`, and `doctor` pass (40 gates, 1 skipped, 0 fail). The rendered `publish.yml` carries the 1.9.0 registry probes, npm private guard, prerelease dist-tag, and GitHub prerelease flag; light-default manifest and update receipt are corrected; the site `.btn` override is removed. Why/what/how shared-page seams remain unseeded. Release: tag `v0.3.1` at `011b061`; run 50582793223 is green; npm, PyPI, native PyPI, crates.io, GitHub Release, and verify all pass; all four native wheels are served. The native lane now uses the PyPI action on Linux x86_64 and `scripts/pypi_oidc_publish.py` on arm/macOS/Windows; the proof runs under bash. Docs `DEPLOY.md`, `docs/PUBLISHING.md`. |
+| T259-SQL-QYCFV | Vector index for `ORDER BY` with a join | done | `_vector_join_plan()` / `_vector_join_rows()` answer an `INNER` or `LEFT` join's driving table through `search_with_budget()` for `OFFSET + LIMIT` rows and join only those, deepening in doubling steps when the right side has no match. The right side must be unique on its join keys; driving-side predicates are pushed; cross-side predicates, `RIGHT`/`FULL` joins, descending or non-L2 order, subqueries, CTEs, and non-unique right sides fall back. `_join_order_needs_vector()` also fixes the scan fallback for vector `ORDER BY` over joins. 50k x 64D, 100 tenants: inner 1.03 ms and left 1.00 ms where the scan join raises `54000`; 2k/5k/10k inner 0.63/0.68/0.97 ms against 33.44/83.86/171.34 ms with identical rows. Tests `tests/test_sql_vector_join.py` (69); receipt `labs/data/sql_vector_join_t259.json`; report `labs/reports/T259_SQL_VECTOR_JOIN.md` |
 | T248 | Durability failure matrix | done | 23 scenarios, 0 failed; snapshot/backup `ENOSPC` at `fsync`, read-only media, shard manifest commit failure, reader/writer lock order, and failed-backup restore; `experiments/reliability.py`, `labs/data/t248_reliability.json`, `labs/reports/T248_DURABILITY.md` |
 | S7a | Site runbook and pilot plan | done | `docs/SITE.md`: host profiles, install/init/serve/backup runbook, offline/restart/replica/backup pilot checks, and `mycelium-site-pilot@1` receipt shape; no durable-host run yet |
 | T247-SITE | Local site/operations pre-pilot | done | `experiments/site_pilot.py` + `tests/test_site_pilot.py`; 100k x 128D flat, 255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 10 s socket-blocked interval, read-only HTTP replica, 18.72 MB backup restored 100,219 records; receipt `labs/data/site_pilot_pre_t247.json`; report `labs/reports/T247_SITE_PREPILOT.md`; durable-host S7 remains open |
@@ -5065,3 +5068,38 @@ Issue #119 (T42/T52) remains open; do not invent voters.
   first cut still uploads it from the lane.
 - `python scripts/check_published.py` reports all four registries at 0.3.1.
   The release ledger was regenerated and the site was rebuilt.
+## 2026-12-20 - T259-SQL-QYCFV: vector index for `ORDER BY` with a join
+
+- `ORDER BY d.embedding <-> $1 LIMIT n` over an `INNER` or `LEFT` join now
+  searches the driving table through the vector index for `OFFSET + LIMIT`
+  rows and joins only those rows. Before, the executor materialized both
+  sides and sorted every joined row, so a large pair failed the 1M-row join
+  cap with `54000`.
+- `planner.find_vector_order()` takes the driving alias and an optional
+  `qualified_only` flag. `executor._VectorJoinPlan` and `_vector_join_plan()`
+  describe the plan; `_vector_join_rows()` runs it before `_fast_join_count()`.
+- The right side must be unique on its join keys (a primary key or a subset of
+  it). The search deepens in doubling steps when the right side has no match,
+  up to 100,000 rows. Driving-side predicates are pushed into the search;
+  other-side predicates stay on the right scan; a cross-side predicate falls
+  back. Descending order, non-L2 metrics, `RIGHT`/`FULL` joins, subqueries,
+  CTEs, and non-unique right sides also fall back.
+- `_join_order_needs_vector()` loads leaf vectors for the scan fallback when an
+  `ORDER BY` reads a vector column. Before this, a descending or non-L2 vector
+  order over a join failed with `column does not exist`.
+- `EXPLAIN` reports `strategy: vector_join`; `EXPLAIN QUERY PLAN` renders
+  `SEARCH <table> USING INDEX <index>`.
+- 50k x 64D, 100 tenants, best of 5: inner 1.03 ms and left 1.00 ms where the
+  scan join raises `54000`; filtered inner 20.06 ms. Below the cap, inner
+  2k/5k/10k is 0.63/0.68/0.97 ms against 33.44/83.86/171.34 ms
+  (53x/123x/177x), filtered 1.23/1.96/3.57 ms against 27.17/66.25/137.21 ms,
+  with identical rows. The outer `WHERE` runs inside the deepening loop, so a
+  right-side predicate on a left join (which drops the NULL side) keeps the
+  search going until enough rows survive; a randomized 1,755-case sweep over
+  dims 4/8/16, 3-60 tenants, offsets, and filters matches the scan join.
+- Tests `tests/test_sql_vector_join.py` (69), full suite 1764 passed, 38
+  skipped; corpora PostgreSQL 88/88, MySQL 88/88, SQLite 56/56; shared
+  conformance 15/15. Receipt `labs/data/sql_vector_join_t259.json`; report
+  `labs/reports/T259_SQL_VECTOR_JOIN.md`.
+- Next SQL work: per-row probes above the 10k bound, composite join keys for
+  the vector join, and calibrated recall.

@@ -34,7 +34,7 @@ from mycelium.db import MyceliumDB
 from mycelium.filters import compile_where
 from .base import numeric_value, resolve_sql_adapter
 from .errors import SQLError
-from .planner import build_select_plan, to_json_filter
+from .planner import SelectPlan, build_select_plan, find_vector_order, to_json_filter
 from mycelium.search_budget import SearchBudget
 from .sqlite.affinity import affinity_for
 from .catalog import (
@@ -151,6 +151,36 @@ class Result:
     tag: str
 
 
+@dataclass(frozen=True)
+class _VectorJoinPlan:
+    """A join whose driving side is answered by the vector index."""
+
+    join: Join
+    table: Table
+    db: object
+    driving_alias: str
+    driving_columns: tuple
+    other_item: TableRef
+    other_alias: str
+    vector_order: object
+    where: dict | None
+    driving_conjuncts: tuple
+    k: int
+    needed: dict | None
+    select_plan: SelectPlan
+
+    def to_dict(self) -> dict:
+        plan = self.select_plan.to_dict()
+        plan["strategy"] = "vector_join"
+        plan["join"] = {
+            "kind": self.join.kind,
+            "driving": self.driving_alias,
+            "other": self.other_alias,
+            "k": self.k,
+        }
+        return plan
+
+
 _QUALIFIED_PREFIX = "\x00q:"
 _MISSING = object()
 
@@ -173,6 +203,7 @@ def _ast_is_immutable(node) -> bool:
 MAX_JOIN_ROWS = 1_000_000
 MAX_JOIN_INDEX_VALUES = 4096
 MAX_JOIN_INDEX_ROWS = 10_000
+MAX_VECTOR_JOIN_FETCH = 100_000
 MAX_RECURSIVE_ITERATIONS = 1_000
 MAX_RECURSIVE_ROWS = 100_000
 _VIRTUAL_NAMES = {
@@ -4262,7 +4293,9 @@ class Engine:
         if statement.using:
             source_rows = [{}]
             for item in statement.using:
-                item_rows, _ = self._relation_rows(item, self._cte_scope, params)
+                item_rows, _ = self._relation_rows(
+                    item, self._cte_scope, params, include_vectors=False
+                )
                 if len(source_rows) * len(item_rows) > MAX_JOIN_ROWS:
                     raise SQLError(
                         "DELETE ... USING would exceed 1000000 rows; add a WHERE",
@@ -5257,43 +5290,56 @@ class Engine:
                         needed=needed_columns,
                     )
         elif from_item is not None:
-            fast_join_count = self._fast_join_count(
-                statement, from_item, local_ctes, params
+            self._last_plan = None
+            vector_join = self._vector_join_rows(
+                statement, from_item, params, local_ctes, limit, offset
             )
-            if fast_join_count is not None:
-                return fast_join_count
-            stop_after = None
-            if (
-                limit is not None
-                and not statement.order
-                and not statement.group_by
-                and not statement.distinct
-                and not statement.distinct_on
-                and not statement.set_ops
-                and not any(
-                    _is_aggregate(item.expression) for item in statement.items
+            if vector_join is not None:
+                rows, sources, plan, vector_plan = vector_join
+                self._last_plan = vector_plan.to_dict()
+            else:
+                fast_join_count = self._fast_join_count(
+                    statement, from_item, local_ctes, params
                 )
-                and not any(
-                    window
-                    for item in statement.items
-                    for window in _iter_windows(item.expression)
+                if fast_join_count is not None:
+                    self._last_plan = None
+                    return fast_join_count
+                stop_after = None
+                if (
+                    limit is not None
+                    and not statement.order
+                    and not statement.group_by
+                    and not statement.distinct
+                    and not statement.distinct_on
+                    and not statement.set_ops
+                    and not any(
+                        _is_aggregate(item.expression) for item in statement.items
+                    )
+                    and not any(
+                        window
+                        for item in statement.items
+                        for window in _iter_windows(item.expression)
+                    )
+                    and self._where_fully_pushable(statement.where, from_item)
+                ):
+                    stop_after = offset + limit
+                needed_aliases = None
+                if isinstance(from_item, Join):
+                    needed_aliases = self._join_needed_columns(
+                        statement, from_item, local_ctes
+                    )
+                rows, sources = self._relation_rows(
+                    from_item,
+                    local_ctes,
+                    params,
+                    where=statement.where,
+                    stop_after=stop_after,
+                    needed=needed_aliases,
+                    include_vectors=self._join_order_needs_vector(
+                        statement, from_item, local_ctes
+                    ),
                 )
-                and self._where_fully_pushable(statement.where, from_item)
-            ):
-                stop_after = offset + limit
-            needed_aliases = None
-            if isinstance(from_item, Join):
-                needed_aliases = self._join_needed_columns(
-                    statement, from_item, local_ctes
-                )
-            rows, sources = self._relation_rows(
-                from_item,
-                local_ctes,
-                params,
-                where=statement.where,
-                stop_after=stop_after,
-                needed=needed_aliases,
-            )
+                self._last_plan = None
         else:
             rows = [{}]
 
@@ -5864,7 +5910,7 @@ class Engine:
                     ctes,
                     params,
                     where=where,
-                    include_vectors=False,
+                    include_vectors=include_vectors,
                     outer_row=outer_row,
                     needed=needed,
                 )
@@ -5881,7 +5927,7 @@ class Engine:
                     ctes,
                     params,
                     where=where,
-                    include_vectors=False,
+                    include_vectors=include_vectors,
                     outer_row=outer_row,
                     needed=needed,
                     extra_filter=left_extra,
@@ -5892,7 +5938,7 @@ class Engine:
                     ctes,
                     params,
                     where=where,
-                    include_vectors=False,
+                    include_vectors=include_vectors,
                     outer_row=outer_row,
                     needed=needed,
                 )
@@ -5972,7 +6018,7 @@ class Engine:
                     ctes,
                     params,
                     where=where,
-                    include_vectors=False,
+                    include_vectors=include_vectors,
                     outer_row=outer_row,
                     needed=needed,
                     extra_filter=right_extra,
@@ -6369,6 +6415,268 @@ class Engine:
             else:
                 merged[key] = value
         return merged
+
+    def _join_order_needs_vector(self, statement, from_item, ctes) -> bool:
+        """True when an ORDER BY expression reads a leaf table's vector column.
+
+        The join path otherwise loads payloads only, so a non-indexed vector
+        order (descending, non-L2, or without LIMIT) still needs the vectors.
+        """
+        if not statement.order:
+            return False
+
+        def walk(node) -> bool:
+            if isinstance(node, Join):
+                return walk(node.left) or walk(node.right)
+            if not isinstance(node, TableRef):
+                return False
+            if (
+                node.name.lower() in ctes
+                or self._is_virtual(node.name)
+                or self.catalog.has_view(node.name)
+            ):
+                return False
+            try:
+                table = self._table(node.name)
+            except SQLError:
+                return False
+            if table.vector is None:
+                return False
+            name = table.vector.lower()
+            return any(
+                _mentions_column(item.expression, name)
+                for item in statement.order
+            )
+
+        return walk(from_item)
+
+    def _vector_join_plan(
+        self, statement, from_item, params, ctes, limit, offset
+    ) -> _VectorJoinPlan | None:
+        """Return a vector-index plan for a two-table join, or None.
+
+        Only the left side may drive, because the join emits rows in left-row
+        order. The right side must be unique on its join keys, so each left row
+        produces at most one output row and the first ``limit`` joined rows are
+        a prefix of the left-side vector order.
+        """
+        if not isinstance(from_item, Join) or from_item.kind not in ("inner", "left"):
+            return None
+        if (
+            statement.set_ops
+            or statement.group_by
+            or statement.having is not None
+            or statement.distinct
+            or statement.distinct_on
+        ):
+            return None
+        if any(_is_aggregate(item.expression) for item in statement.items):
+            return None
+        if any(_is_aggregate(item.expression) for item in statement.order):
+            return None
+        if any(
+            window
+            for item in statement.items
+            for window in _iter_windows(item.expression)
+        ):
+            return None
+        if limit is None or limit <= 0:
+            return None
+        k = offset + limit
+        if k <= 0 or k > MAX_VECTOR_JOIN_FETCH:
+            return None
+        left, right = from_item.left, from_item.right
+        if not isinstance(left, TableRef) or not isinstance(right, TableRef):
+            return None
+        for node in (left, right):
+            if (
+                node.name.lower() in ctes
+                or self._is_virtual(node.name)
+                or self.catalog.has_view(node.name)
+            ):
+                return None
+        left_table = self._table(left.name)
+        right_table = self._table(right.name)
+        left_alias = left.alias or _bare_name(left.name)
+        right_alias = right.alias or _bare_name(right.name)
+        if left_alias.lower() == right_alias.lower():
+            return None
+        ambiguous_vector = (
+            left_table.vector is not None
+            and right_table.vector is not None
+            and left_table.vector.lower() == right_table.vector.lower()
+        )
+        left_columns = self._table_sources(left_table, left_alias)
+        right_columns = self._table_sources(right_table, right_alias)
+        vector_order = (
+            find_vector_order(
+                statement,
+                left_table.vector,
+                left_alias,
+                qualified_only=ambiguous_vector,
+            )
+            if left_table.vector is not None
+            else None
+        )
+        if vector_order is None:
+            return None
+        if vector_order.descending or vector_order.metric != "l2":
+            return None
+        pairs = self._equi_join_keys(from_item, left_columns, right_columns)
+        if pairs is None:
+            return None
+        other_key_names = set()
+        for _, other_key in pairs:
+            column = self._source_column(right_columns, other_key)
+            if column is None:
+                return None
+            other_key_names.add(column.name.lower())
+        if not {name.lower() for name in right_table.primary_key()} <= other_key_names:
+            return None
+        driving_conjuncts = []
+        for conjunct in self._split_conjuncts(statement.where):
+            names = _columns_outside_aggregate(conjunct)
+            if not names:
+                return None
+            aliases = set()
+            for name in names:
+                if "." not in name:
+                    return None
+                aliases.add(name.split(".", 1)[0].lower())
+            if len(aliases) != 1:
+                return None
+            alias = next(iter(aliases))
+            if alias == left_alias.lower():
+                driving_conjuncts.append(conjunct)
+            elif alias != right_alias.lower():
+                return None
+        where = None
+        for conjunct in driving_conjuncts:
+            translated = to_json_filter(
+                conjunct, left_table, params, self.adapter
+            )
+            if translated is None:
+                return None
+            where = (
+                translated
+                if where is None
+                else {"$and": [where, translated]}
+            )
+        db = left_table.db or self.db
+        if not isinstance(db, MyceliumDB):
+            return None
+        needed = self._join_needed_columns(statement, from_item, ctes)
+        select_plan = SelectPlan(
+            strategy="vector_search",
+            table=left.name,
+            index=db.store.index_name,
+            source=db.scanned,
+            where=where,
+            where_pushdown=where is not None,
+            vector_order=vector_order,
+            k=k,
+            limit=limit,
+            offset=offset,
+            estimated_candidates=db._search_candidate_count(where),
+            budget=self.budget.to_dict() if self.budget is not None else None,
+            fallback=None,
+        )
+        return _VectorJoinPlan(
+            join=from_item,
+            table=left_table,
+            db=db,
+            driving_alias=left_alias,
+            driving_columns=tuple(left_columns),
+            other_item=right,
+            other_alias=right_alias,
+            vector_order=vector_order,
+            where=where,
+            driving_conjuncts=tuple(driving_conjuncts),
+            k=k,
+            needed=needed,
+            select_plan=select_plan,
+        )
+
+    def _vector_join_rows(
+        self, statement, from_item, params, ctes, limit, offset
+    ):
+        plan = self._vector_join_plan(
+            statement, from_item, params, ctes, limit, offset
+        )
+        if plan is None:
+            return None
+        db = plan.db
+        vector = _as_vector(
+            self._eval(plan.vector_order.expression, {}, params), plan.table.dim
+        )
+        needed = plan.needed
+        other_rows, other_columns = self._relation_rows(
+            plan.other_item,
+            ctes,
+            params,
+            where=statement.where,
+            include_vectors=False,
+            needed=needed,
+        )
+        if plan.join.using:
+            names = {name.lower() for name in plan.join.using}
+            other_columns = [
+                replace(column, visible=False)
+                if column.name.lower() in names
+                else column
+                for column in other_columns
+            ]
+        fetch = plan.k
+        rows = []
+        where_predicate = None
+        if statement.where is not None:
+            where_predicate = self._compile_predicate(statement.where, params)
+        while True:
+            result = db.search_with_budget(
+                vector, k=fetch, where=plan.where, budget=self.budget
+            )
+            self._last_explain = result.explain.to_dict()
+            driving_rows = [
+                self._match_row(match, plan.table, plan.driving_alias, db)
+                for match in result.matches
+            ]
+            if plan.driving_conjuncts:
+                driving_rows = [
+                    row
+                    for row in driving_rows
+                    if all(
+                        self._truth(self._eval(conjunct, row, params))
+                        for conjunct in plan.driving_conjuncts
+                    )
+                ]
+            rows = self._join_rows(
+                driving_rows,
+                other_rows,
+                list(plan.driving_columns),
+                other_columns,
+                plan.join,
+                params,
+                stop_after=fetch,
+            )
+            if where_predicate is not None:
+                rows = [row for row in rows if where_predicate(row)]
+            elif statement.where is not None:
+                rows = [
+                    row
+                    for row in rows
+                    if self._truth(self._eval(statement.where, row, params))
+                ]
+            if len(rows) >= plan.k or len(result.matches) < fetch:
+                break
+            if fetch >= MAX_VECTOR_JOIN_FETCH:
+                return None
+            fetch = min(fetch * 2, MAX_VECTOR_JOIN_FETCH)
+        return (
+            rows,
+            list(plan.driving_columns) + other_columns,
+            plan.select_plan,
+            plan,
+        )
 
     def _join_payload_filter(self, table, key, values):
         field = _bare_name(key).lower()
@@ -8259,14 +8567,40 @@ class Engine:
                 "table": None,
                 "fallback": None,
             }
+        elif isinstance(inner.from_item, Join):
+            offset = (
+                self._limit_value(inner.offset, params, "OFFSET")
+                if inner.offset is not None
+                else 0
+            )
+            limit = (
+                self._limit_value(inner.limit, params, "LIMIT")
+                if inner.limit is not None
+                else None
+            )
+            vector_join = self._vector_join_plan(
+                inner,
+                inner.from_item,
+                params,
+                {name: None for name in cte_names},
+                limit,
+                offset,
+            )
+            if vector_join is not None:
+                plan = vector_join.to_dict()
+            else:
+                plan = {
+                    "version": 1,
+                    "strategy": "nested_loop",
+                    "table": inner.table,
+                    "from": self._from_plan(inner.from_item),
+                    "ctes": [cte.name for cte in inner.ctes],
+                    "fallback": None,
+                }
         else:
             plan = {
                 "version": 1,
-                "strategy": (
-                    "nested_loop"
-                    if isinstance(inner.from_item, Join)
-                    else "scan"
-                ),
+                "strategy": "scan",
                 "table": inner.table,
                 "from": self._from_plan(inner.from_item),
                 "ctes": [cte.name for cte in inner.ctes],
@@ -8331,6 +8665,33 @@ class Engine:
                 details = [f"SCAN {table.name}"]
         elif statement.from_item is None:
             details = ["SCAN CONSTANT ROW"]
+        elif isinstance(statement.from_item, Join):
+            offset = (
+                self._limit_value(statement.offset, params, "OFFSET")
+                if statement.offset is not None
+                else 0
+            )
+            limit = (
+                self._limit_value(statement.limit, params, "LIMIT")
+                if statement.limit is not None
+                else None
+            )
+            vector_join = self._vector_join_plan(
+                statement,
+                statement.from_item,
+                params,
+                {name: None for name in cte_names},
+                limit,
+                offset,
+            )
+            if vector_join is not None:
+                details = [
+                    f"SEARCH {vector_join.table.name} USING INDEX "
+                    f"{vector_join.select_plan.index}",
+                    f"SCAN {vector_join.other_item.name.split('.')[-1]}",
+                ]
+            else:
+                details = self._sqlite_scan_details(statement.from_item)
         else:
             details = self._sqlite_scan_details(statement.from_item)
         rows = tuple(
