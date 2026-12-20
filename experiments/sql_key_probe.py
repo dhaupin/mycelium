@@ -253,6 +253,67 @@ def run(
                     "speedup": round(scan_ms / probe_ms, 2) if probe_ms else None,
                 }
             )
+        glob_original = engine._primary_key_rows
+
+        def glob_forced_scan(*args, **kwargs):
+            return None
+
+        def glob_probe_run(sql):
+            engine._primary_key_rows = glob_original
+            return engine.execute(sql)
+
+        def glob_scan_run(sql):
+            engine._primary_key_rows = glob_forced_scan
+            return engine.execute(sql)
+
+        glob_cases = [
+            (
+                "glob_prefix_narrow",
+                "SELECT name FROM parts WHERE sku GLOB 's000500*'",
+            ),
+            (
+                "glob_prefix_wide",
+                "SELECT count(*) FROM parts WHERE sku GLOB 's001*'",
+            ),
+            (
+                "glob_exact",
+                "SELECT name FROM parts WHERE sku GLOB 's000500'",
+            ),
+            (
+                "glob_class_scan",
+                "SELECT count(*) FROM parts WHERE sku GLOB 's000[5]00'",
+            ),
+            (
+                "glob_cover_scan",
+                "SELECT count(*) FROM parts WHERE sku GLOB 's*'",
+            ),
+            (
+                "glob_trailing_scan",
+                "SELECT count(*) FROM parts WHERE region GLOB 'r*'",
+            ),
+        ]
+        for name, sql in glob_cases:
+            probe_ms, probe_rows, scan_ms, scan_rows = _timed_pair(
+                lambda s=sql: glob_probe_run(s),
+                lambda s=sql: glob_scan_run(s),
+                repeats,
+            )
+            engine._primary_key_rows = glob_original
+            if probe_rows != scan_rows:
+                raise SystemExit(
+                    f"{name}: probe returned {probe_rows} rows, scan {scan_rows}"
+                )
+            results.append(
+                {
+                    "name": name,
+                    "sql": sql,
+                    "rows": probe_rows,
+                    "probe_ms": probe_ms,
+                    "scan_ms": scan_ms,
+                    "speedup": round(scan_ms / probe_ms, 2) if probe_ms else None,
+                }
+            )
+
         like_engine = Engine(db, Catalog.from_store(db), dialect="postgres")
         like_original = like_engine._primary_key_rows
 
@@ -308,6 +369,62 @@ def run(
                 {
                     "name": name,
                     "sql": sql,
+                    "rows": probe_rows,
+                    "probe_ms": probe_ms,
+                    "scan_ms": scan_ms,
+                    "speedup": round(scan_ms / probe_ms, 2) if probe_ms else None,
+                }
+            )
+
+        single_glob_engine = Engine(
+            single_db,
+            Catalog.from_store(
+                single_db, table="docs", key="id", vector="embedding"
+            ),
+            dialect="sqlite",
+        )
+        single_glob_original = single_glob_engine._primary_key_rows
+
+        def single_glob_forced_scan(*args, **kwargs):
+            return None
+
+        def single_glob_probe_run(sql):
+            single_glob_engine._primary_key_rows = single_glob_original
+            return single_glob_engine.execute(sql)
+
+        def single_glob_scan_run(sql):
+            single_glob_engine._primary_key_rows = single_glob_forced_scan
+            return single_glob_engine.execute(sql)
+
+        single_glob_cases = [
+            (
+                "single_glob_prefix",
+                "SELECT count(*) FROM docs WHERE id GLOB 'k0005*'",
+            ),
+            (
+                "single_glob_exact",
+                "SELECT n FROM docs WHERE id GLOB 'k000500'",
+            ),
+            (
+                "single_glob_cover_scan",
+                "SELECT count(*) FROM docs WHERE id GLOB 'k*'",
+            ),
+        ]
+        for name, sql in single_glob_cases:
+            probe_ms, probe_rows, scan_ms, scan_rows = _timed_pair(
+                lambda s=sql: single_glob_probe_run(s),
+                lambda s=sql: single_glob_scan_run(s),
+                repeats,
+            )
+            single_glob_engine._primary_key_rows = single_glob_original
+            if probe_rows != scan_rows:
+                raise SystemExit(
+                    f"{name}: probe returned {probe_rows} rows, scan {scan_rows}"
+                )
+            results.append(
+                {
+                    "name": name,
+                    "sql": sql[:200],
                     "rows": probe_rows,
                     "probe_ms": probe_ms,
                     "scan_ms": scan_ms,
@@ -374,6 +491,7 @@ def run(
             "format": "mycelium-sql-key-probe@1",
             "dialect": "sqlite",
             "like_dialect": "postgres",
+            "glob_dialect": "sqlite",
             "rows": rows,
             "regions": REGIONS,
             "single_rows": single_rows,

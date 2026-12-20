@@ -54,6 +54,7 @@ KEYWORDS = {
     "IN",
     "LIKE",
     "ILIKE",
+    "GLOB",
     "BETWEEN",
     "ASC",
     "DESC",
@@ -2503,6 +2504,7 @@ class Parser:
             ">=": 3,
             "LIKE": 3,
             "ILIKE": 3,
+            "GLOB": 3,
             "IN": 3,
             "BETWEEN": 3,
             "<->": 3,
@@ -2552,7 +2554,8 @@ class Parser:
                 following = self.peek(1)
                 if not (
                     following.kind == "KEYWORD"
-                    and following.value in ("IN", "LIKE", "ILIKE", "BETWEEN")
+                    and following.value
+                    in ("IN", "LIKE", "ILIKE", "GLOB", "BETWEEN")
                 ):
                     break
                 op = following.value
@@ -2578,6 +2581,10 @@ class Parser:
             if op == "ILIKE" and not self.adapter.supports_ilike():
                 raise SQLSyntaxError(
                     f"ILIKE is not supported by the {self.dialect.name} dialect"
+                )
+            if op == "GLOB" and not self.adapter.supports_glob():
+                raise SQLSyntaxError(
+                    f"GLOB is not supported by the {self.dialect.name} dialect"
                 )
             if op == "<=>" and self.dialect.name != "mysql":
                 raise SQLSyntaxError(

@@ -2179,6 +2179,24 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_join_wide.py` (13); bench: `experiments/sql_vector_join_probe.py`;
   receipt: `labs/data/sql_vector_join_t276.json`; report:
   `labs/reports/T276_SQL_VECTOR_JOIN_PROBE.md`.
+- T283-SQL-G7FD3: SQLite `GLOB` is the case-sensitive spelling of the T282
+  range, so the primary dialect now gets it. `GLOB` is a keyword at comparison
+  precedence; `supports_glob()` gates it on the adapter (SQLite true, PostgreSQL
+  and MySQL raise a syntax error). `_glob_tokens()`/`_glob_match_tokens()` are
+  the greedy matcher for `*`, `?`, and `[...]` (ranges, `^`, a leading `]`
+  literal, an unterminated class matches nothing); `_compile_glob_match()`
+  collapses `==`/`startswith`; `_glob3()` ignores collations. The key probe
+  reuses `_key_like_rows()` through `_glob_prefix_literal()`, and
+  `_pattern_key_column(..., glob=True)` skips the `like_case_insensitive` gate.
+  36k rows: narrow prefix 153.67 -> 0.29 ms (528x), wildcard-free 153.07 ->
+  0.29 ms (535x); class, table-covering, and trailing-column controls at scan
+  cost. 12k single key: prefix 14.83 -> 0.33 ms (45.5x). SQLite corpus is 57/57
+  with a five-step `glob-pattern` case; the plan receipt has 22 implemented
+  features. Tests: `tests/test_sqlite_glob.py` (41); receipt:
+  `labs/data/sql_key_probe_t283.json`; report:
+  `labs/reports/T283_SQLITE_GLOB_KEY_PREFIX.md`. Note the single-key benchmark
+  engine must use `dialect="sqlite"`; `_build_single` defaults to PostgreSQL,
+  which rejects `GLOB`.
 - T282-SQL-AC9VH: a case-sensitive `LIKE 'literal%'` on a text key column
   reads the same key range as T281, and a wildcard-free pattern is an exact key.
   `_like_prefix_literal()` splits the pattern and declines `%literal`,

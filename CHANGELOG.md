@@ -61,6 +61,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
   bytes unchanged. On 20k x 64D, residual E8 batch encode drops from 116.85 to
   65.67 ms and decode from 32.74 to 19.45 ms; scalar encode is about 4x faster.
   Benchmark: `experiments/codec_speed_bench.py`.
+- **SQLite `GLOB` is supported (T283-SQL).** The case-sensitive pattern operator
+  takes `*`, `?`, and `[...]` classes with ranges, `^` negation, and a leading
+  `]` literal, plus `NOT GLOB` and parameterized patterns. It is gated on the
+  adapter: PostgreSQL and MySQL reject it with a syntax error. `GLOB` on a text
+  key column reads the storage-key range its literal head names, so
+  `WHERE id GLOB 's001*'` no longer scans; a wildcard-free pattern is an exact
+  key, and a pattern that covers more than half the table keeps the scan. The
+  SQLite corpus gains a five-step `glob-pattern` case (57/57) and the plan
+  receipt records 22 implemented features. On 36,000 rows a narrow prefix falls
+  from 153.67 ms to 0.29 ms (528x) and a wildcard-free pattern from 153.07 ms to
+  0.29 ms (535x); class, table-covering, and trailing-column controls stay at
+  scan cost. `tests/test_sqlite_glob.py` (41 tests).
 
 ### Performance
 

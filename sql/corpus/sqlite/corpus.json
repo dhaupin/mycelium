@@ -2447,6 +2447,84 @@
           }
         }
       ]
+    },
+    {
+      "id": "glob-pattern",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents WHERE title GLOB 'a*'",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "a"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT count(*) AS n FROM documents WHERE title GLOB 'A*'",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "n"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents WHERE title GLOB '?e*' ORDER BY id",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "b"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents WHERE title GLOB '[ab]*' ORDER BY id",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT count(*) AS n FROM documents WHERE title NOT GLOB 'a*'",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "n"
+            ],
+            "rows": [
+              [
+                2
+              ]
+            ]
+          }
+        }
+      ]
     }
   ],
   "notes": {

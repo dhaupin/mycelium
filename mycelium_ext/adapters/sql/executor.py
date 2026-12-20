@@ -590,6 +590,25 @@ def _like_prefix_literal(pattern: str, escape: str | None):
     return "".join(literal), "exact"
 
 
+def _glob_prefix_literal(pattern: str):
+    """Split a GLOB pattern into the literal it starts with.
+
+    GLOB has no escape character, so ``literal*`` is a prefix, a pattern with
+    no wildcard is exact, and ``?``, ``[``, or a ``*`` before the end is not a
+    prefix.
+    """
+    literal = []
+    for index, char in enumerate(pattern):
+        if char == "*":
+            if index != len(pattern) - 1 or not literal:
+                return None
+            return "".join(literal), "prefix"
+        if char in ("?", "["):
+            return None
+        literal.append(char)
+    return "".join(literal), "exact"
+
+
 def _encode_composite_like_prefix(values, literal: str) -> str:
     """Encode a leading-component prefix that ends inside a text component."""
     components = [_encode_key_component(value) for value in values]
@@ -2034,6 +2053,120 @@ def _like_tokens(value: str, tokens) -> bool:
     while token_index < token_count and tokens[token_index][0] == "any":
         token_index += 1
     return token_index == token_count
+
+
+def _glob_tokens(pattern: str):
+    """Tokenize a SQLite GLOB pattern: ``*``, ``?``, and ``[...]`` classes."""
+    tokens = []
+    index = 0
+    length = len(pattern)
+    while index < length:
+        char = pattern[index]
+        if char == "*":
+            tokens.append(("any",))
+            index += 1
+        elif char == "?":
+            tokens.append(("one",))
+            index += 1
+        elif char == "[":
+            cursor = index + 1
+            negate = False
+            if cursor < length and pattern[cursor] == "^":
+                negate = True
+                cursor += 1
+            ranges = []
+            if cursor < length and pattern[cursor] == "]":
+                ranges.append(("]", "]"))
+                cursor += 1
+            closed = False
+            while cursor < length:
+                if pattern[cursor] == "]":
+                    closed = True
+                    cursor += 1
+                    break
+                low = pattern[cursor]
+                if (
+                    cursor + 2 < length
+                    and pattern[cursor + 1] == "-"
+                    and pattern[cursor + 2] != "]"
+                ):
+                    ranges.append((low, pattern[cursor + 2]))
+                    cursor += 3
+                else:
+                    ranges.append((low, low))
+                    cursor += 1
+            if not closed:
+                tokens.append(("never",))
+                return tokens
+            tokens.append(("class", negate, tuple(ranges)))
+            index = cursor
+        else:
+            tokens.append(("literal", char))
+            index += 1
+    return tokens
+
+
+def _glob_match_tokens(value: str, tokens) -> bool:
+    value_index = 0
+    token_index = 0
+    wildcard = -1
+    resume = 0
+    while value_index < len(value):
+        if token_index < len(tokens):
+            token = tokens[token_index]
+            kind = token[0]
+            if kind == "any":
+                wildcard = token_index
+                resume = value_index
+                token_index += 1
+                continue
+            if kind == "never":
+                return False
+            if kind == "one":
+                value_index += 1
+                token_index += 1
+                continue
+            if kind == "literal":
+                if token[1] == value[value_index]:
+                    value_index += 1
+                    token_index += 1
+                    continue
+            else:
+                char = value[value_index]
+                hit = any(low <= char <= high for low, high in token[2])
+                if hit != token[1]:
+                    value_index += 1
+                    token_index += 1
+                    continue
+        if wildcard >= 0:
+            token_index = wildcard + 1
+            resume += 1
+            value_index = resume
+        else:
+            return False
+    while token_index < len(tokens) and tokens[token_index][0] == "any":
+        token_index += 1
+    return token_index == len(tokens)
+
+
+def _glob(value, pattern) -> bool:
+    """Match a value against a case-sensitive SQLite GLOB pattern."""
+    if value is None or pattern is None:
+        return False
+    return _glob_match_tokens(str(value), _glob_tokens(str(pattern)))
+
+
+def _compile_glob_match(pattern: str):
+    tokens = _glob_tokens(pattern)
+    if all(token[0] == "literal" for token in tokens):
+        target = "".join(token[1] for token in tokens)
+        return lambda text: text == target
+    if tokens and tokens[-1][0] == "any" and all(
+        token[0] == "literal" for token in tokens[:-1]
+    ):
+        head = "".join(token[1] for token in tokens[:-1])
+        return lambda text: text.startswith(head)
+    return lambda text: _glob_match_tokens(text, tokens)
 
 
 def _compile_like_match(case_insensitive: bool, pattern: str):
@@ -5010,9 +5143,11 @@ class Engine:
         )
         return total * fraction > visible
 
-    def _like_key_column(self, table: Table, name: str) -> bool:
-        """True when a byte-prefix range can answer ``LIKE`` on this column."""
-        if self.dialect.like_case_insensitive:
+    def _pattern_key_column(
+        self, table: Table, name: str, glob: bool = False
+    ) -> bool:
+        """True when a byte-prefix range can answer a pattern on this column."""
+        if not glob and self.dialect.like_case_insensitive:
             return False
         if not getattr(self.adapter, "plain_compare", True):
             return False
@@ -5205,7 +5340,7 @@ class Engine:
             qualifiers.add(alias.lower())
         equal_expressions: dict[str, object] = {}
         in_lists: dict[str, tuple] = {}
-        like_literals: dict[str, str] = {}
+        pattern_literals: dict[str, str] = {}
         for conjunct in self._split_conjuncts(where):
             if not isinstance(conjunct, Binary):
                 continue
@@ -5230,7 +5365,9 @@ class Engine:
                 column = self._key_column(
                     conjunct.left, key_names, qualifiers
                 )
-                if column is None or not self._like_key_column(table, column):
+                if column is None or not self._pattern_key_column(
+                    table, column
+                ):
                     continue
                 if conjunct.escape is not None:
                     continue
@@ -5248,13 +5385,34 @@ class Engine:
                 if kind == "exact":
                     equal_expressions.setdefault(column, conjunct.right)
                 else:
-                    like_literals.setdefault(column, literal)
-        if not equal_expressions and not in_lists and not like_literals:
+                    pattern_literals.setdefault(column, literal)
+            elif conjunct.op == "GLOB":
+                column = self._key_column(
+                    conjunct.left, key_names, qualifiers
+                )
+                if column is None or not self._pattern_key_column(
+                    table, column, glob=True
+                ):
+                    continue
+                available, pattern = self._lookup_key_value(
+                    conjunct.right, params
+                )
+                if not available or not isinstance(pattern, str):
+                    continue
+                split = _glob_prefix_literal(pattern)
+                if split is None:
+                    continue
+                literal, kind = split
+                if kind == "exact":
+                    equal_expressions.setdefault(column, conjunct.right)
+                else:
+                    pattern_literals.setdefault(column, literal)
+        if not equal_expressions and not in_lists and not pattern_literals:
             return None
         leading = 0
         like_column = None
         for name in key_names:
-            if name in like_literals:
+            if name in pattern_literals:
                 like_column = name
                 leading += 1
                 break
@@ -5268,7 +5426,7 @@ class Engine:
             return self._key_like_rows(
                 table,
                 key_names[: leading - 1],
-                like_literals[like_column],
+                pattern_literals[like_column],
                 equal_expressions,
                 in_lists,
                 params,
@@ -5637,7 +5795,40 @@ class Engine:
                     )
 
                 return like
+            if op == "GLOB":
+                left = self._compile_scalar(expression.left, params)
+                right = self._compile_scalar(expression.right, params)
+                if left is None or right is None:
+                    return None
+                constant_right = _constant_value(expression.right, params, self)
+                if isinstance(constant_right, str):
+                    matcher = _compile_glob_match(constant_right)
+
+                    def glob_constant(row, aliases):
+                        value = left(row, aliases)
+                        if value is None:
+                            return None
+                        return matcher(str(_unwrap_value(value)))
+
+                    return glob_constant
+
+                def glob(row, aliases):
+                    left_value = left(row, aliases)
+                    right_value = right(row, aliases)
+                    if left_value is None or right_value is None:
+                        return None
+                    return _glob(
+                        _unwrap_value(left_value), _unwrap_value(right_value)
+                    )
+
+                return glob
         return None
+
+    def _glob3(self, left, right):
+        """GLOB is case-sensitive and ignores collations."""
+        if left is None or right is None:
+            return None
+        return _glob(_unwrap_value(left), _unwrap_value(right))
 
     def _like3(self, op, left, right, escape):
         collated = None
@@ -10685,6 +10876,8 @@ class Engine:
                     else self.dialect.like_default_escape
                 )
                 return self._like3(expression.op, left, right, escape)
+            if expression.op == "GLOB":
+                return self._glob3(left, right)
             if expression.op in ("->", "->>"):
                 extracted = _json_extract(left, right)
                 if expression.op == "->" and isinstance(extracted, (dict, list)):

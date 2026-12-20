@@ -19,6 +19,9 @@ from .affinity import (
 
 
 class SQLiteAdapter(SqlAdapter):
+    def supports_glob(self) -> bool:
+        return True
+
     def supports_replace_into(self) -> bool:
         return True
 
