@@ -14,21 +14,243 @@ import re
 from dataclasses import dataclass, field, replace
 
 from .lane_scope import PUBLIC, normalize_visibility
-from .codecs import make_codec
+from .codecs import CODECS, make_codec
 from .transforms import IDENTITY, SUPPORTED_TRANSFORMS, make_transform
 
-KERNEL_BLOCKS = {"d4": 4, "e8": 8, "e8-hp": 8, "e8-e8": 8}
-KERNEL_FAMILIES = {kernel: kernel.split("-", 1)[0] for kernel in KERNEL_BLOCKS}
-KERNEL_CODECS = {
-    "d4": "packed-d4",
-    "e8": "packed-residual-e8",
-    "e8-hp": "packed-residual-e8-hp",
-    "e8-e8": "packed-residual-e8-e8",
-}
-SUPPORTED_FITS = {"per-block-center-scale"}
-SUPPORTED_PACKING = {"little-endian-contiguous"}
+DEFAULT_FIT = "per-block-center-scale"
+DEFAULT_PACKING = "little-endian-contiguous"
+SUPPORTED_FITS = {DEFAULT_FIT}
+SUPPORTED_PACKING = {DEFAULT_PACKING}
 SEARCH_POLICIES = {"flat", "adc", "ivf", "graph", "exact"}
 RERANK_MODES = {"none", "decoded", "exact"}
+
+
+@dataclass(frozen=True)
+class KernelSpec:
+    """One kernel's block, codec, bit ranges, and opt-in metadata."""
+
+    kernel: str
+    family: str
+    block: int
+    codec: str
+    base_bits: tuple[int, int] = (2, 8)
+    residual_bits: tuple[int, int] = (0, 0)
+    high_recall: bool = False
+    default_residual_bits: int = 0
+    base_codec: str | None = None
+
+    def to_dict(self) -> dict:
+        return {
+            "kernel": self.kernel,
+            "family": self.family,
+            "block": self.block,
+            "codec": self.codec,
+            "base_codec": self.base_codec,
+            "base_bits": list(self.base_bits),
+            "residual_bits": list(self.residual_bits),
+            "high_recall": self.high_recall,
+            "default_residual_bits": self.default_residual_bits,
+        }
+
+
+KERNEL_TABLE: dict[str, KernelSpec] = {
+    "d4": KernelSpec(
+        kernel="d4",
+        family="d4",
+        block=4,
+        codec="packed-d4",
+        base_bits=(2, 8),
+        residual_bits=(0, 0),
+        high_recall=False,
+        default_residual_bits=0,
+    ),
+    "e8": KernelSpec(
+        kernel="e8",
+        family="e8",
+        block=8,
+        codec="packed-residual-e8",
+        base_bits=(2, 8),
+        residual_bits=(2, 8),
+        high_recall=False,
+        default_residual_bits=5,
+        base_codec="packed-e8",
+    ),
+    "e8-hp": KernelSpec(
+        kernel="e8-hp",
+        family="e8",
+        block=8,
+        codec="packed-residual-e8-hp",
+        base_bits=(2, 8),
+        residual_bits=(2, 16),
+        high_recall=True,
+        default_residual_bits=10,
+    ),
+    "e8-e8": KernelSpec(
+        kernel="e8-e8",
+        family="e8",
+        block=8,
+        codec="packed-residual-e8-e8",
+        base_bits=(2, 8),
+        residual_bits=(2, 16),
+        high_recall=True,
+        default_residual_bits=10,
+    ),
+}
+KERNEL_NAMES = tuple(KERNEL_TABLE)
+KERNEL_BLOCKS = {name: spec.block for name, spec in KERNEL_TABLE.items()}
+KERNEL_FAMILIES = {name: spec.family for name, spec in KERNEL_TABLE.items()}
+KERNEL_CODECS = {name: spec.codec for name, spec in KERNEL_TABLE.items()}
+HIGH_RECALL_KERNELS = tuple(
+    name for name, spec in KERNEL_TABLE.items() if spec.high_recall
+)
+HIGH_RECALL_CODECS = tuple(
+    spec.codec for spec in KERNEL_TABLE.values() if spec.high_recall
+)
+RESIDUAL_CODECS = frozenset(
+    spec.codec for spec in KERNEL_TABLE.values() if spec.residual_bits[1] > 0
+)
+CODEC_KERNELS: dict[str, KernelSpec] = {}
+for _kernel_spec in KERNEL_TABLE.values():
+    CODEC_KERNELS[_kernel_spec.codec] = _kernel_spec
+    if _kernel_spec.base_codec is not None:
+        CODEC_KERNELS[_kernel_spec.base_codec] = _kernel_spec
+CODEC_CHOICES = tuple(CODECS)
+
+
+def kernel_spec_for(kernel: str) -> KernelSpec:
+    spec = KERNEL_TABLE.get(str(kernel).lower())
+    if spec is None:
+        raise ValueError(f"unsupported lane kernel: {kernel}")
+    return spec
+
+
+def validate_kernel_block(spec: KernelSpec, block: int) -> int:
+    if block not in (0, spec.block):
+        raise ValueError(f"{spec.kernel} lanes use block={spec.block}")
+    return spec.block
+
+
+def validate_kernel_dim(spec: KernelSpec, dim: int, *, label: str | None = None) -> int:
+    dim = int(dim)
+    if dim <= 0 or dim % spec.block:
+        if label is not None:
+            raise ValueError(
+                f"{label} needs a positive multiple of {spec.block} dimensions"
+            )
+        raise ValueError(f"dim must be a positive multiple of {spec.block}")
+    return dim
+
+
+def validate_base_bits(spec: KernelSpec, base_bits: int) -> int:
+    bits = int(base_bits)
+    low, high = spec.base_bits
+    if not low <= bits <= high:
+        raise ValueError(f"base_bits must be between {low} and {high}")
+    return bits
+
+
+def validate_residual_bits(
+    spec: KernelSpec, residual_bits: int | None, *, allow_zero: bool = False
+) -> int:
+    residual = 0 if residual_bits is None else int(residual_bits)
+    low, high = spec.residual_bits
+    if high == 0:
+        if residual == 0:
+            return 0
+        raise ValueError(f"{spec.codec} does not support residual bits")
+    if residual == 0 and allow_zero:
+        return 0
+    if not low <= residual <= high:
+        raise ValueError(
+            f"{spec.kernel} residual_bits must be between {low} and {high}"
+        )
+    return residual
+
+
+def validate_kernel_fields(
+    spec: KernelSpec,
+    *,
+    dim: int,
+    base_bits: int,
+    residual_bits: int | None = 0,
+    block: int = 0,
+    allow_zero_residual: bool = False,
+    dim_label: str | None = None,
+) -> tuple[int, int, int, int]:
+    """Validate and normalize the shared kernel fields for one lane."""
+    block = validate_kernel_block(spec, block)
+    dim = validate_kernel_dim(spec, dim, label=dim_label)
+    base_bits = validate_base_bits(spec, base_bits)
+    residual_bits = validate_residual_bits(
+        spec, residual_bits, allow_zero=allow_zero_residual
+    )
+    return block, dim, base_bits, residual_bits
+
+
+def canonical_json(spec: dict) -> str:
+    return json.dumps(spec, sort_keys=True, separators=(",", ":"))
+
+
+def spec_hash(spec: dict) -> str:
+    return hashlib.sha256(canonical_json(spec).encode("utf-8")).hexdigest()
+
+
+def format_lane_id(
+    kernel: str,
+    *,
+    spec: int = 1,
+    dim: int,
+    block: int,
+    base_bits: int,
+    residual_bits: int,
+) -> str:
+    kernel_spec = kernel_spec_for(kernel)
+    suffix = "" if kernel_spec.residual_bits[1] == 0 else f".r{residual_bits}"
+    return (
+        f"{kernel_spec.kernel}.v{spec}.d{dim}.b{block}"
+        f".q{base_bits}{suffix}"
+    )
+
+
+def lane_block(codec: str, dim: int, bits: int, residual_bits: int = 0) -> dict:
+    """Return the declared lane for a codec: id, spec, and canonical hash."""
+    kernel_spec = CODEC_KERNELS.get(codec)
+    if kernel_spec is None:
+        raise ValueError(f"unknown mycelium codec: {codec}")
+    is_base = codec == kernel_spec.base_codec or kernel_spec.residual_bits[1] == 0
+    residual = 0 if is_base else residual_bits
+    block, dim, bits, residual = validate_kernel_fields(
+        kernel_spec,
+        dim=dim,
+        base_bits=bits,
+        residual_bits=residual,
+        block=kernel_spec.block,
+        allow_zero_residual=codec == kernel_spec.base_codec,
+        dim_label=codec,
+    )
+    spec = {
+        "spec": 1,
+        "kernel": kernel_spec.kernel,
+        "dim": dim,
+        "block": block,
+        "base_bits": bits,
+        "residual_bits": residual,
+        "fit": DEFAULT_FIT,
+        "packing": DEFAULT_PACKING,
+    }
+    return {
+        **spec,
+        "codec": codec,
+        "lane_id": format_lane_id(
+            kernel_spec.kernel,
+            spec=1,
+            dim=dim,
+            block=block,
+            base_bits=bits,
+            residual_bits=residual,
+        ),
+        "spec_hash": spec_hash(spec),
+    }
 
 
 @dataclass(frozen=True)
@@ -99,8 +321,8 @@ class LaneSpec:
     base_bits: int
     residual_bits: int = 0
     block: int = 0
-    fit: str = "per-block-center-scale"
-    packing: str = "little-endian-contiguous"
+    fit: str = DEFAULT_FIT
+    packing: str = DEFAULT_PACKING
     spec: int = 1
     transform: str = IDENTITY
     transform_seed: int = 0
@@ -109,29 +331,22 @@ class LaneSpec:
     visibility: str = PUBLIC
 
     def __post_init__(self) -> None:
-        kernel = self.kernel.lower()
-        object.__setattr__(self, "kernel", kernel)
-        if kernel not in KERNEL_BLOCKS:
-            raise ValueError(f"unsupported lane kernel: {self.kernel}")
-        expected_block = KERNEL_BLOCKS[kernel]
-        if self.block not in (0, expected_block):
-            raise ValueError(f"{kernel} lanes use block={expected_block}")
-        object.__setattr__(self, "block", expected_block)
+        kernel = str(self.kernel).lower()
+        kernel_spec = kernel_spec_for(kernel)
+        object.__setattr__(self, "kernel", kernel_spec.kernel)
+        block, dim, base_bits, residual_bits = validate_kernel_fields(
+            kernel_spec,
+            dim=self.dim,
+            base_bits=self.base_bits,
+            residual_bits=self.residual_bits,
+            block=self.block,
+        )
+        object.__setattr__(self, "block", block)
+        object.__setattr__(self, "dim", dim)
+        object.__setattr__(self, "base_bits", base_bits)
+        object.__setattr__(self, "residual_bits", residual_bits)
         if self.spec != 1:
             raise ValueError(f"unsupported lane spec version: {self.spec}")
-        if self.dim <= 0 or self.dim % expected_block:
-            raise ValueError(f"dim must be a positive multiple of {expected_block}")
-        if not 2 <= int(self.base_bits) <= 8:
-            raise ValueError("base_bits must be between 2 and 8")
-        if kernel == "d4":
-            if self.residual_bits not in (0, None):
-                raise ValueError("packed-d4 does not support residual bits")
-            object.__setattr__(self, "residual_bits", 0)
-        elif kernel == "e8":
-            if not 2 <= int(self.residual_bits) <= 8:
-                raise ValueError("e8 residual_bits must be between 2 and 8")
-        elif not 2 <= int(self.residual_bits) <= 16:
-            raise ValueError(f"{kernel} residual_bits must be between 2 and 16")
         if self.fit not in SUPPORTED_FITS:
             raise ValueError(f"unsupported fit: {self.fit}")
         if self.packing not in SUPPORTED_PACKING:
@@ -159,11 +374,11 @@ class LaneSpec:
 
     @property
     def kernel_family(self) -> str:
-        return KERNEL_FAMILIES[self.kernel]
+        return kernel_spec_for(self.kernel).family
 
     @property
     def codec_name(self) -> str:
-        return KERNEL_CODECS[self.kernel]
+        return kernel_spec_for(self.kernel).codec
 
     @property
     def codec_id(self) -> str:
@@ -280,16 +495,19 @@ class LaneSpec:
         return spec
 
     def canonical_json(self) -> str:
-        return json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
+        return canonical_json(self.to_dict())
 
     def spec_hash(self) -> str:
-        return hashlib.sha256(self.canonical_json().encode("utf-8")).hexdigest()
+        return spec_hash(self.to_dict())
 
     def lane_id(self) -> str:
-        suffix = f".r{self.residual_bits}" if self.kernel != "d4" else ""
-        lane = (
-            f"{self.kernel}.v{self.spec}.d{self.dim}.b{self.block}"
-            f".q{self.base_bits}{suffix}"
+        lane = format_lane_id(
+            self.kernel,
+            spec=self.spec,
+            dim=self.dim,
+            block=self.block,
+            base_bits=self.base_bits,
+            residual_bits=self.residual_bits,
         )
         if self.transform != IDENTITY:
             lane += f".t{self.transform_spec}-{self.transform}-s{self.transform_seed}"

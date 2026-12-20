@@ -63,6 +63,48 @@
             "vec-000"
           ]
         ]
+      },
+      "e8_e8_6_10": {
+        "code_nbytes": 134,
+        "codec": "packed-residual-e8-e8",
+        "codes_sha256": "bbbf3da2c7bfd0613d16f8444ed8f1a719eb78e2d44cec2621b962ef668f2b4a",
+        "count": 6,
+        "decoded_sha256": "82c1139dddf9aa5522934a1178215c0992008a6f47f1b3293d1435508b8654af",
+        "dim": 64,
+        "lane_id": "e8-e8.v1.d64.b8.q6.r10",
+        "top_k": [
+          [
+            "vec-000",
+            "vec-002",
+            "vec-001"
+          ],
+          [
+            "vec-002",
+            "vec-003",
+            "vec-000"
+          ]
+        ]
+      },
+      "e8_hp_6_10": {
+        "code_nbytes": 133,
+        "codec": "packed-residual-e8-hp",
+        "codes_sha256": "f91caf0f235ff822e4ab9707c1b993e1846c54ef119c8fb3bfbb4fed39c4a3de",
+        "count": 6,
+        "decoded_sha256": "d951bb8cea3ec20555135cb2c191c91db0952dbd740ce514f5322c2b8bd79243",
+        "dim": 64,
+        "lane_id": "e8-hp.v1.d64.b8.q6.r10",
+        "top_k": [
+          [
+            "vec-000",
+            "vec-002",
+            "vec-001"
+          ],
+          [
+            "vec-002",
+            "vec-003",
+            "vec-000"
+          ]
+        ]
       }
     }
   },
@@ -165,6 +207,68 @@
     "e8_7_5.python.reencode": true,
     "e8_7_5.python.refit": true,
     "e8_7_5.python.top_k": true,
+    "e8_e8_6_10.browser.code_nbytes": true,
+    "e8_e8_6_10.browser.codec": true,
+    "e8_e8_6_10.browser.codes": true,
+    "e8_e8_6_10.browser.count": true,
+    "e8_e8_6_10.browser.decoded": true,
+    "e8_e8_6_10.browser.lane_id": true,
+    "e8_e8_6_10.browser.top_k": true,
+    "e8_e8_6_10.node.code_nbytes": true,
+    "e8_e8_6_10.node.codec": true,
+    "e8_e8_6_10.node.codes": true,
+    "e8_e8_6_10.node.count": true,
+    "e8_e8_6_10.node.decoded": true,
+    "e8_e8_6_10.node.keys": true,
+    "e8_e8_6_10.node.lane_id": true,
+    "e8_e8_6_10.node.manifest_sha256": true,
+    "e8_e8_6_10.node.payloads": true,
+    "e8_e8_6_10.node.reencode": true,
+    "e8_e8_6_10.node.snapshot_rebuild": true,
+    "e8_e8_6_10.node.snapshot_sha256": true,
+    "e8_e8_6_10.node.top_k": true,
+    "e8_e8_6_10.python.code_nbytes": true,
+    "e8_e8_6_10.python.codec": true,
+    "e8_e8_6_10.python.codes": true,
+    "e8_e8_6_10.python.count": true,
+    "e8_e8_6_10.python.decoded": true,
+    "e8_e8_6_10.python.keys": true,
+    "e8_e8_6_10.python.lane_id": true,
+    "e8_e8_6_10.python.payloads": true,
+    "e8_e8_6_10.python.reencode": true,
+    "e8_e8_6_10.python.refit": true,
+    "e8_e8_6_10.python.top_k": true,
+    "e8_hp_6_10.browser.code_nbytes": true,
+    "e8_hp_6_10.browser.codec": true,
+    "e8_hp_6_10.browser.codes": true,
+    "e8_hp_6_10.browser.count": true,
+    "e8_hp_6_10.browser.decoded": true,
+    "e8_hp_6_10.browser.lane_id": true,
+    "e8_hp_6_10.browser.top_k": true,
+    "e8_hp_6_10.node.code_nbytes": true,
+    "e8_hp_6_10.node.codec": true,
+    "e8_hp_6_10.node.codes": true,
+    "e8_hp_6_10.node.count": true,
+    "e8_hp_6_10.node.decoded": true,
+    "e8_hp_6_10.node.keys": true,
+    "e8_hp_6_10.node.lane_id": true,
+    "e8_hp_6_10.node.manifest_sha256": true,
+    "e8_hp_6_10.node.payloads": true,
+    "e8_hp_6_10.node.reencode": true,
+    "e8_hp_6_10.node.snapshot_rebuild": true,
+    "e8_hp_6_10.node.snapshot_sha256": true,
+    "e8_hp_6_10.node.top_k": true,
+    "e8_hp_6_10.python.code_nbytes": true,
+    "e8_hp_6_10.python.codec": true,
+    "e8_hp_6_10.python.codes": true,
+    "e8_hp_6_10.python.count": true,
+    "e8_hp_6_10.python.decoded": true,
+    "e8_hp_6_10.python.keys": true,
+    "e8_hp_6_10.python.lane_id": true,
+    "e8_hp_6_10.python.payloads": true,
+    "e8_hp_6_10.python.reencode": true,
+    "e8_hp_6_10.python.refit": true,
+    "e8_hp_6_10.python.top_k": true,
     "format_invariants.node_padded_base_bits": true,
     "mutation.delta.delta_crc.rejected": true,
     "mutation.delta.delta_frame.rejected": true,
@@ -195,11 +299,13 @@
   "corpus": {
     "count": 6,
     "dim": 64,
-    "golden_bytes": 24081,
+    "golden_bytes": 32457,
     "lanes": [
       "d4_6",
       "e8_6_5",
-      "e8_7_5"
+      "e8_7_5",
+      "e8_e8_6_10",
+      "e8_hp_6_10"
     ],
     "path": "experiments/conformance/golden/corpus.json"
   },
@@ -585,6 +691,142 @@
             "vec-000"
           ]
         ]
+      },
+      "e8_e8_6_10": {
+        "checksum": "sha256",
+        "code_nbytes": 134,
+        "codec": "packed-residual-e8-e8",
+        "codes_sha256": "bbbf3da2c7bfd0613d16f8444ed8f1a719eb78e2d44cec2621b962ef668f2b4a",
+        "count": 6,
+        "decoded_sha256": "82c1139dddf9aa5522934a1178215c0992008a6f47f1b3293d1435508b8654af",
+        "dim": 64,
+        "keys": [
+          "vec-000",
+          "vec-001",
+          "vec-002",
+          "vec-003",
+          "vec-004",
+          "vec-005"
+        ],
+        "lane_id": "e8-e8.v1.d64.b8.q6.r10",
+        "payloads": [
+          {
+            "metadata": {
+              "index": 0
+            },
+            "text": "vector 0"
+          },
+          {
+            "metadata": {
+              "index": 1
+            },
+            "text": "vector 1"
+          },
+          {
+            "metadata": {
+              "index": 2
+            },
+            "text": "vector 2"
+          },
+          {
+            "metadata": {
+              "index": 3
+            },
+            "text": "vector 3"
+          },
+          {
+            "metadata": {
+              "index": 4
+            },
+            "text": "vector 4"
+          },
+          {
+            "metadata": {
+              "index": 5
+            },
+            "text": "vector 5"
+          }
+        ],
+        "top_k": [
+          [
+            "vec-000",
+            "vec-002",
+            "vec-001"
+          ],
+          [
+            "vec-002",
+            "vec-003",
+            "vec-000"
+          ]
+        ]
+      },
+      "e8_hp_6_10": {
+        "checksum": "sha256",
+        "code_nbytes": 133,
+        "codec": "packed-residual-e8-hp",
+        "codes_sha256": "f91caf0f235ff822e4ab9707c1b993e1846c54ef119c8fb3bfbb4fed39c4a3de",
+        "count": 6,
+        "decoded_sha256": "d951bb8cea3ec20555135cb2c191c91db0952dbd740ce514f5322c2b8bd79243",
+        "dim": 64,
+        "keys": [
+          "vec-000",
+          "vec-001",
+          "vec-002",
+          "vec-003",
+          "vec-004",
+          "vec-005"
+        ],
+        "lane_id": "e8-hp.v1.d64.b8.q6.r10",
+        "payloads": [
+          {
+            "metadata": {
+              "index": 0
+            },
+            "text": "vector 0"
+          },
+          {
+            "metadata": {
+              "index": 1
+            },
+            "text": "vector 1"
+          },
+          {
+            "metadata": {
+              "index": 2
+            },
+            "text": "vector 2"
+          },
+          {
+            "metadata": {
+              "index": 3
+            },
+            "text": "vector 3"
+          },
+          {
+            "metadata": {
+              "index": 4
+            },
+            "text": "vector 4"
+          },
+          {
+            "metadata": {
+              "index": 5
+            },
+            "text": "vector 5"
+          }
+        ],
+        "top_k": [
+          [
+            "vec-000",
+            "vec-002",
+            "vec-001"
+          ],
+          [
+            "vec-002",
+            "vec-003",
+            "vec-000"
+          ]
+        ]
       }
     },
     "reencode": {
@@ -594,6 +836,12 @@
       },
       "e8_7_5": {
         "codes_sha256": "97061fdf6ed0738c8a1ef54bb479321b18c8c80162d2f4f54df1d83f19c29031"
+      },
+      "e8_e8_6_10": {
+        "codes_sha256": "bbbf3da2c7bfd0613d16f8444ed8f1a719eb78e2d44cec2621b962ef668f2b4a"
+      },
+      "e8_hp_6_10": {
+        "codes_sha256": "f91caf0f235ff822e4ab9707c1b993e1846c54ef119c8fb3bfbb4fed39c4a3de"
       }
     },
     "snapshots": {
@@ -731,6 +979,96 @@
         "rebuild_matches": true,
         "rebuild_sha256": "d464afc1863b12bac67c90678d60376378ab625cdc7fcb49f6386a7685892451",
         "sha256": "d464afc1863b12bac67c90678d60376378ab625cdc7fcb49f6386a7685892451"
+      },
+      "e8_e8_6_10": {
+        "bytes": 1934,
+        "checksum_bytes": {
+          "data": [
+            225,
+            204,
+            58,
+            195,
+            164,
+            236,
+            80,
+            205,
+            38,
+            90,
+            43,
+            248,
+            104,
+            162,
+            189,
+            120,
+            30,
+            110,
+            100,
+            235,
+            28,
+            180,
+            184,
+            131,
+            104,
+            108,
+            190,
+            44,
+            227,
+            110,
+            245,
+            234
+          ],
+          "type": "Buffer"
+        },
+        "codes_sha256": "bbbf3da2c7bfd0613d16f8444ed8f1a719eb78e2d44cec2621b962ef668f2b4a",
+        "manifest_sha256": "1bd15d2750a69967aeb8f858b5b604fb513d778b18c14bcc65f93908a0a0e30a",
+        "rebuild_matches": true,
+        "rebuild_sha256": "38858ac4f011434d08c67612bfb9226abb5f3cb8ccb7574c956aac113443cd23",
+        "sha256": "38858ac4f011434d08c67612bfb9226abb5f3cb8ccb7574c956aac113443cd23"
+      },
+      "e8_hp_6_10": {
+        "bytes": 1932,
+        "checksum_bytes": {
+          "data": [
+            234,
+            103,
+            100,
+            0,
+            111,
+            140,
+            135,
+            99,
+            184,
+            188,
+            238,
+            244,
+            63,
+            5,
+            165,
+            10,
+            219,
+            181,
+            114,
+            178,
+            27,
+            21,
+            102,
+            106,
+            125,
+            10,
+            80,
+            121,
+            215,
+            211,
+            146,
+            52
+          ],
+          "type": "Buffer"
+        },
+        "codes_sha256": "f91caf0f235ff822e4ab9707c1b993e1846c54ef119c8fb3bfbb4fed39c4a3de",
+        "manifest_sha256": "0778387ce09d040f346628887c62fc2137b253660caaaeb40be1a72648912c2d",
+        "rebuild_matches": true,
+        "rebuild_sha256": "6f7e15edb15e12d0edd02c23139b6aaed0f692c43ba9a2901441b711c3880cae",
+        "sha256": "6f7e15edb15e12d0edd02c23139b6aaed0f692c43ba9a2901441b711c3880cae"
       }
     }
   },
@@ -1037,6 +1375,170 @@
             13.581162,
             30.558608,
             83.086051
+          ]
+        ]
+      },
+      "e8_e8_6_10": {
+        "code_nbytes": 134,
+        "codec": "packed-residual-e8-e8",
+        "codes_sha256": "bbbf3da2c7bfd0613d16f8444ed8f1a719eb78e2d44cec2621b962ef668f2b4a",
+        "count": 6,
+        "decoded_sha256": "82c1139dddf9aa5522934a1178215c0992008a6f47f1b3293d1435508b8654af",
+        "dim": 64,
+        "fit_max_delta": 0.0,
+        "keys": [
+          "vec-000",
+          "vec-001",
+          "vec-002",
+          "vec-003",
+          "vec-004",
+          "vec-005"
+        ],
+        "lane_id": "e8-e8.v1.d64.b8.q6.r10",
+        "magic": "MYCS3",
+        "payloads": [
+          {
+            "metadata": {
+              "index": 0
+            },
+            "text": "vector 0"
+          },
+          {
+            "metadata": {
+              "index": 1
+            },
+            "text": "vector 1"
+          },
+          {
+            "metadata": {
+              "index": 2
+            },
+            "text": "vector 2"
+          },
+          {
+            "metadata": {
+              "index": 3
+            },
+            "text": "vector 3"
+          },
+          {
+            "metadata": {
+              "index": 4
+            },
+            "text": "vector 4"
+          },
+          {
+            "metadata": {
+              "index": 5
+            },
+            "text": "vector 5"
+          }
+        ],
+        "reencode_matches_golden": true,
+        "top_k": [
+          [
+            "vec-000",
+            "vec-002",
+            "vec-001"
+          ],
+          [
+            "vec-002",
+            "vec-003",
+            "vec-000"
+          ]
+        ],
+        "top_k_distances": [
+          [
+            9.217809,
+            75.08859,
+            82.961364
+          ],
+          [
+            13.5813,
+            30.557817,
+            83.074699
+          ]
+        ]
+      },
+      "e8_hp_6_10": {
+        "code_nbytes": 133,
+        "codec": "packed-residual-e8-hp",
+        "codes_sha256": "f91caf0f235ff822e4ab9707c1b993e1846c54ef119c8fb3bfbb4fed39c4a3de",
+        "count": 6,
+        "decoded_sha256": "d951bb8cea3ec20555135cb2c191c91db0952dbd740ce514f5322c2b8bd79243",
+        "dim": 64,
+        "fit_max_delta": 0.0,
+        "keys": [
+          "vec-000",
+          "vec-001",
+          "vec-002",
+          "vec-003",
+          "vec-004",
+          "vec-005"
+        ],
+        "lane_id": "e8-hp.v1.d64.b8.q6.r10",
+        "magic": "MYCS3",
+        "payloads": [
+          {
+            "metadata": {
+              "index": 0
+            },
+            "text": "vector 0"
+          },
+          {
+            "metadata": {
+              "index": 1
+            },
+            "text": "vector 1"
+          },
+          {
+            "metadata": {
+              "index": 2
+            },
+            "text": "vector 2"
+          },
+          {
+            "metadata": {
+              "index": 3
+            },
+            "text": "vector 3"
+          },
+          {
+            "metadata": {
+              "index": 4
+            },
+            "text": "vector 4"
+          },
+          {
+            "metadata": {
+              "index": 5
+            },
+            "text": "vector 5"
+          }
+        ],
+        "reencode_matches_golden": true,
+        "top_k": [
+          [
+            "vec-000",
+            "vec-002",
+            "vec-001"
+          ],
+          [
+            "vec-002",
+            "vec-003",
+            "vec-000"
+          ]
+        ],
+        "top_k_distances": [
+          [
+            9.218242,
+            75.088623,
+            82.960766
+          ],
+          [
+            13.581386,
+            30.558171,
+            83.075452
           ]
         ]
       }

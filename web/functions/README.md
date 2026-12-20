@@ -7,7 +7,10 @@ Two data-only functions:
 
 Both share `api/lanes/_body.js`, which enforces the byte cap on the request
 stream (per-chunk `byteLength`, cancel on overflow, fatal UTF-8 decode). The
-declared `content-length` is only a fast path.
+declared `content-length` is only a fast path. They also share
+`api/lanes/_lane.js`, the one edge kernel table plus spec normalization,
+lane-id parsing, canonical JSON, and SHA-256 hashing. Files whose name starts
+with `_` are not routed by Pages Functions.
 
 ## `/api/lanes/validate`
 
@@ -72,7 +75,8 @@ Validation is structural only:
   `e8-e8.v1.d64.b8.q6.r10` with residual bits 2..16); optional transform,
   search, and `.private` suffixes follow the same canonical spelling. Leading
   zeros, wrong blocks, unknown kernels, missing residuals, and duplicate lanes
-  are rejected;
+  are rejected. Kernel blocks, families, codecs, and base/residual bit ranges
+  all come from the shared `_lane.js` table;
 - `bytes` is a positive integer, `mse` is finite and non-negative,
   `recall_at_10` is in `[0, 1]`, and `pareto_runs` is within `runs`;
 - optional `pareto_ids` must be unique and reference submitted lanes;

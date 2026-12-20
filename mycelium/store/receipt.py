@@ -1,9 +1,10 @@
 """Lane identity and fit saturation for a compact store.
 
 A snapshot should say which lane made it, not only which codec. The lane block
-below is the same object ``LaneSpec.to_manifest()`` produces for the lanes that
-``LaneSpec`` can express, so the two cannot disagree; ``packed-e8`` (the base
-codec with no residual) gets an ``r0`` suffix because ``LaneSpec`` refuses
+helper in ``lane_spec.py`` uses the shared kernel table and canonical hashing,
+and produces the same object ``LaneSpec.to_manifest()`` produces for the lanes
+that ``LaneSpec`` can express, so the two cannot disagree; ``packed-e8`` (the
+base codec with no residual) gets an ``r0`` suffix because ``LaneSpec`` refuses
 ``residual_bits=0`` for e8.
 
 Saturation is the other half: a lane fitted on one corpus clips a later vector
@@ -14,12 +15,18 @@ they disappear, so a report can say "this fit no longer covers the data".
 from __future__ import annotations
 
 import hashlib
-import json
 
 import numpy as np
 
-LANE_FIT = "per-block-center-scale"
-LANE_PACKING = "little-endian-contiguous"
+from .lane_spec import (
+    DEFAULT_FIT,
+    DEFAULT_PACKING,
+    RESIDUAL_CODECS,
+    lane_block,
+)
+
+LANE_FIT = DEFAULT_FIT
+LANE_PACKING = DEFAULT_PACKING
 
 
 class FitSaturationWarning(UserWarning):
@@ -29,63 +36,6 @@ class FitSaturationWarning(UserWarning):
 class FitSaturationError(ValueError):
     """A fit policy refused a write that the current fit would clip."""
 
-
-RESIDUAL_CODECS = frozenset(
-    {
-        "packed-residual-e8",
-        "packed-residual-e8-hp",
-        "packed-residual-e8-e8",
-    }
-)
-
-_BLOCKS = {
-    "packed-d4": ("d4", 4, 0, 0),
-    "packed-e8": ("e8", 8, 0, 0),
-    "packed-residual-e8": ("e8", 8, 2, 8),
-    "packed-residual-e8-hp": ("e8-hp", 8, 2, 16),
-    "packed-residual-e8-e8": ("e8-e8", 8, 2, 16),
-}
-
-
-def lane_block(codec: str, dim: int, bits: int, residual_bits: int = 0) -> dict:
-    """Return the declared lane for a codec: id, spec, and canonical hash."""
-    try:
-        kernel, block, min_residual, max_residual = _BLOCKS[codec]
-    except KeyError:
-        raise ValueError(f"unknown mycelium codec: {codec}") from None
-    dim = int(dim)
-    bits = int(bits)
-    residual = int(residual_bits) if max_residual else 0
-    if dim <= 0 or dim % block:
-        raise ValueError(f"{codec} needs a positive multiple of {block} dimensions")
-    if not 2 <= bits <= 8:
-        raise ValueError("base_bits must be between 2 and 8")
-    if max_residual and not min_residual <= residual <= max_residual:
-        if kernel == "e8":
-            raise ValueError("e8 residual_bits must be between 2 and 8")
-        raise ValueError(
-            f"{codec} residual_bits must be between {min_residual} and {max_residual}"
-        )
-    spec = {
-        "spec": 1,
-        "kernel": kernel,
-        "dim": dim,
-        "block": block,
-        "base_bits": bits,
-        "residual_bits": residual,
-        "fit": LANE_FIT,
-        "packing": LANE_PACKING,
-    }
-    lane_id = f"{kernel}.v1.d{dim}.b{block}.q{bits}"
-    if kernel != "d4":
-        lane_id += f".r{residual}"
-    canonical = json.dumps(spec, sort_keys=True, separators=(",", ":"))
-    return {
-        **spec,
-        "codec": codec,
-        "lane_id": lane_id,
-        "spec_hash": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
-    }
 
 
 def saturation(codec, vectors) -> dict:

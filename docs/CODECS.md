@@ -210,6 +210,15 @@ Parity evidence:
   and `mycelium/store/codec_hp.py` uses them in `auto`/`on`/`shadow` modes.
 - Tests: `tests/test_0_5_codec_hp.py`, `tests/codec_hp.test.mjs`,
   `tests/test_0_5_codec_hp_node.py`, `tests/test_native_bridge.py`
+- WASM execution: `experiments/rust_wasm_check.mjs` and
+  `tests/wasm_high_recall.test.mjs` call the free functions and
+  `WasmE8HP`/`WasmE8E8` structs against both high-recall golden fixtures;
+  `tests/test_wasm_high_recall.py` guards that coverage and the pinned
+  wasm-bindgen 0.2.130 CI step.
+- Cross-runtime conformance: `experiments/conformance/golden/` includes
+  `e8_hp_6_10` (`e8-hp.v1.d64.b8.q6.r10`) and `e8_e8_6_10`
+  (`e8-e8.v1.d64.b8.q6.r10`); `tests/test_conformance.py` checks Python,
+  Node, and browser parity against those frozen snapshots.
 - Snapshot round-trip: `MyceliumDB(..., compact_codec=..., residual_bits=...)`
   across Python, Node, Rust, and native in `MYCS3` and `MYCS4` reads, with Node
   writing `MYCS3`.

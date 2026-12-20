@@ -135,6 +135,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "20"
       - run: rustup toolchain install stable --profile minimal
       - run: rustup component add clippy rustfmt
       - run: cargo fmt --all --check
@@ -143,6 +146,21 @@ jobs:
       - run: cargo check --features python
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo check --target wasm32-unknown-unknown --no-default-features --features wasm
+      - name: Build WASM with format exports
+        run: cargo build --target wasm32-unknown-unknown --no-default-features --features wasm,format
+      - name: Install pinned wasm-bindgen CLI
+        run: |
+          curl --fail --silent --show-error --location \
+            https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz \
+            --output /tmp/wasm-bindgen-0.2.130.tar.gz
+          tar -xzf /tmp/wasm-bindgen-0.2.130.tar.gz -C /tmp
+          echo "/tmp/wasm-bindgen-0.2.130-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+      - name: Execute WASM exports
+        run: |
+          wasm-bindgen --target nodejs --out-dir /tmp/mycelium_wasm \
+            target/wasm32-unknown-unknown/debug/mycelium_core.wasm
+          node experiments/rust_wasm_check.mjs /tmp/mycelium_wasm
+          MYCELIUM_WASM_DIR=/tmp/mycelium_wasm node --test tests/wasm_high_recall.test.mjs
 
   native-python:
     strategy:

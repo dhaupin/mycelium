@@ -1,4 +1,7 @@
 import { readBoundedBody } from "./_body.js";
+import { canonicalJson, parseLaneId, sha256Hex } from "./_lane.js";
+
+export { canonicalJson, parseLaneId };
 
 export const JOB_SCHEMA = "mycelium-browser-job@1";
 export const STORE_SCHEMA = "mycelium-lane-receipt@1";
@@ -14,14 +17,10 @@ export const RECEIPT_ID_LENGTH = 32;
 const MAX_TASK_ID = 64;
 const MAX_CODEC_VERSION = 32;
 const MAX_CORPUS_SOURCE = 128;
-const MAX_LANE_ID = 128;
-const SEARCH_POLICIES = new Set(["flat", "adc", "ivf", "graph", "exact"]);
-const RERANK_MODES = new Set(["none", "decoded", "exact"]);
 const MAX_CALIBRATION_KIND = 64;
 const MAX_CALIBRATION_OPS = 100000;
 const MAX_CALIBRATION_DIM = 4096;
 const MAX_CALIBRATION_MS = 60000;
-const KERNEL_BLOCKS = { d4: 4, e8: 8, "e8-hp": 8, "e8-e8": 8 };
 const RECEIPT_ID_PATTERN = new RegExp(`^[0-9a-f]{${RECEIPT_ID_LENGTH}}$`);
 
 // Public, stateless store. The canonical host and the direct Pages origin may
@@ -55,109 +54,6 @@ function safeInteger(value) {
 
 function boundedString(value, max) {
   return typeof value === "string" && value.length > 0 && value.length <= max;
-}
-
-// Mirrors LaneSpec.from_lane_id, including canonical spelling: a lane id with a
-// leading zero or a wrong block is rejected rather than coerced.
-export function parseLaneId(value) {
-  if (typeof value !== "string" || value.length > MAX_LANE_ID) return null;
-  const parts = value.split(".");
-  let visibility = "public";
-  if (parts.length > 5 && parts[parts.length - 1] === "private") {
-    visibility = "private";
-    parts.pop();
-  }
-  let search = null;
-  const searchTag = parts[parts.length - 1];
-  if (parts.length > 5 && /^search-v\d+-[a-z]+-c\d+-n\d+-r[a-z]+$/.test(searchTag)) {
-    const match = /^search-v(\d+)-([a-z]+)-c(\d+)-n(\d+)-r([a-z]+)$/.exec(parts.pop());
-    const searchSpec = Number(match[1]);
-    const policy = match[2];
-    const candidateBudget = Number(match[3]);
-    const nprobe = Number(match[4]);
-    const rerank = match[5];
-    if (searchSpec !== 1) return null;
-    if (!SEARCH_POLICIES.has(policy) || !RERANK_MODES.has(rerank)) return null;
-    if (!safeInteger(candidateBudget) || candidateBudget < 0) return null;
-    if (!safeInteger(nprobe) || nprobe < 0) return null;
-    if (policy === "flat" && candidateBudget === 0 && nprobe === 0 && rerank === "none") {
-      return null;
-    }
-    search = {
-      spec: searchSpec,
-      policy,
-      candidate_budget: candidateBudget,
-      nprobe,
-      rerank,
-    };
-  }
-  let transform = null;
-  let transformSeed = 0;
-  let transformSpec = 1;
-  const tag = parts[parts.length - 1];
-  if (parts.length > 5 && /^t\d+-[a-z0-9_]+-s\d+$/.test(tag)) {
-    const match = /^t(\d+)-([a-z0-9_]+)-s(\d+)$/.exec(parts.pop());
-    transformSpec = Number(match[1]);
-    transform = match[2];
-    transformSeed = Number(match[3]);
-  }
-  if (parts.length !== 5 && parts.length !== 6) return null;
-  const [kernel, version, dimPart, blockPart, basePart, residualPart] = parts;
-  if (!/^v\d+$/.test(version) || !/^d\d+$/.test(dimPart)) return null;
-  if (!/^b\d+$/.test(blockPart) || !/^q\d+$/.test(basePart)) return null;
-  if (residualPart !== undefined && !/^r\d+$/.test(residualPart)) return null;
-  const expectedBlock = KERNEL_BLOCKS[kernel];
-  const spec = Number(version.slice(1));
-  const dim = Number(dimPart.slice(1));
-  const block = Number(blockPart.slice(1));
-  const base = Number(basePart.slice(1));
-  const residual = residualPart === undefined ? 0 : Number(residualPart.slice(1));
-  if (!expectedBlock || spec !== 1) return null;
-  if (!safeInteger(dim) || dim <= 0 || dim % expectedBlock) return null;
-  if (block !== expectedBlock) return null;
-  if (!safeInteger(base) || base < 2 || base > 8) return null;
-  if (kernel === "d4" && residualPart !== undefined) return null;
-  if (kernel === "e8" && (!safeInteger(residual) || residual < 2 || residual > 8)) return null;
-  if (
-    (kernel === "e8-hp" || kernel === "e8-e8") &&
-    (!safeInteger(residual) || residual < 2 || residual > 16)
-  ) {
-    return null;
-  }
-  if (transform !== null) {
-    if (transform !== "hadamard" || transformSpec !== 1) return null;
-    if ((dim & -dim) < 2) return null;
-    if (!safeInteger(transformSeed) || transformSeed < 0 || transformSeed > 0xffffffff) return null;
-  }
-  const baseId =
-    kernel === "d4"
-      ? `${kernel}.v1.d${dim}.b${block}.q${base}`
-      : `${kernel}.v1.d${dim}.b${block}.q${base}.r${residual}`;
-  let canonical = transform === null
-    ? baseId
-    : `${baseId}.t${transformSpec}-${transform}-s${transformSeed}`;
-  if (search !== null) {
-    canonical += `.search-v${search.spec}-${search.policy}`;
-    canonical += `-c${search.candidate_budget}-n${search.nprobe}`;
-    canonical += `-r${search.rerank}`;
-  }
-  if (visibility === "private") canonical += ".private";
-  if (canonical !== value) return null;
-  const result = {
-    lane_id: canonical,
-    kernel,
-    dim,
-    base_bits: base,
-    residual_bits: residual,
-    visibility,
-  };
-  if (transform !== null) {
-    result.transform = transform;
-    result.transform_seed = transformSeed;
-    result.transform_spec = transformSpec;
-  }
-  if (search !== null) result.search = search;
-  return result;
 }
 
 function normalizeCorpus(raw, runs, errors) {
@@ -414,24 +310,8 @@ export function receiptIdPayload(receipt) {
   return rest;
 }
 
-export function canonicalJson(value) {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value && typeof value === "object") {
-    const keys = Object.keys(value).sort();
-    const entries = keys.map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
-    return `{${entries.join(",")}}`;
-  }
-  return JSON.stringify(value ?? null);
-}
-
 export async function receiptId(canonical) {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(canonical),
-  );
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0"))
-    .join("")
-    .slice(0, RECEIPT_ID_LENGTH);
+  return (await sha256Hex(canonical)).slice(0, RECEIPT_ID_LENGTH);
 }
 
 export function receiptKey(id) {
@@ -457,9 +337,7 @@ async function kvPut(kv, key, value, expirationTtl = RECEIPT_TTL_SECONDS) {
 }
 
 async function clientKey(request) {
-  const ip = request.headers.get("cf-connecting-ip") || "local";
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  return sha256Hex(request.headers.get("cf-connecting-ip") || "local");
 }
 
 function storedReceipt(value) {

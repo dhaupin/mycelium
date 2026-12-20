@@ -34,7 +34,13 @@ def report() -> dict:
 def test_corpus_is_small_and_complete():
     corpus_data = corpus.load_corpus()
     assert corpus_data["schema"] == "mycelium-conformance-corpus@1"
-    assert set(corpus_data["lanes"]) == {"e8_6_5", "e8_7_5", "d4_6"}
+    assert set(corpus_data["lanes"]) == {
+        "e8_6_5",
+        "e8_7_5",
+        "d4_6",
+        "e8_hp_6_10",
+        "e8_e8_6_10",
+    }
     assert corpus_data["dim"] == 64
     assert corpus_data["count"] == len(corpus_data["keys"]) == 6
     assert len(corpus_data["vectors"]) == corpus_data["count"]
@@ -45,6 +51,22 @@ def test_corpus_is_small_and_complete():
     for lane in corpus_data["lanes"].values():
         assert (corpus.GOLDEN_DIR / lane["snapshot"]).is_file()
     assert (corpus.GOLDEN_DIR / corpus_data["delta"]["file"]).is_file()
+
+
+def test_high_recall_lanes_are_present():
+    lanes = corpus.load_corpus()["lanes"]
+    expected = {
+        "e8_hp_6_10": ("packed-residual-e8-hp", "e8-hp.v1.d64.b8.q6.r10", 133),
+        "e8_e8_6_10": ("packed-residual-e8-e8", "e8-e8.v1.d64.b8.q6.r10", 134),
+    }
+    for name, (codec, lane_id, code_nbytes) in expected.items():
+        lane = lanes[name]
+        assert lane["codec"] == codec
+        assert lane["lane_id"] == lane_id
+        assert lane["code_nbytes"] == code_nbytes
+        assert lane["base_bits"] == 6
+        assert lane["residual_bits"] == 10
+        assert len(lane["codes_hex"]) == 6
 
 
 def test_python_matches_golden(report):
@@ -80,6 +102,27 @@ def test_browser_matches_golden(report):
         assert lane["codec"] == meta["codec"]
         assert lane["code_nbytes"] == meta["code_nbytes"]
         assert lane["lane_id"] == meta["lane_id"]
+
+
+def test_high_recall_lanes_agree_across_runtimes(report):
+    lanes = corpus.load_corpus()["lanes"]
+    for name in ("e8_hp_6_10", "e8_e8_6_10"):
+        meta = lanes[name]
+        python = report["python"]["lanes"][name]
+        node = report["node"]["lanes"][name]
+        browser = report["browser"]["lanes"][name]
+        assert python["codes_sha256"] == node["codes_sha256"] == browser["codes_sha256"]
+        assert (
+            python["decoded_sha256"]
+            == node["decoded_sha256"]
+            == browser["decoded_sha256"]
+        )
+        assert python["lane_id"] == node["lane_id"] == browser["lane_id"] == meta["lane_id"]
+        assert python["code_nbytes"] == node["code_nbytes"] == browser["code_nbytes"]
+        assert python["top_k"] == node["top_k"] == browser["top_k"]
+        assert node["codes_sha256"] == meta["codes_sha256"]
+        assert node["decoded_sha256"] == meta["decoded_sha256"]
+        assert report["node"]["reencode"][name]["codes_sha256"] == meta["codes_sha256"]
 
 
 def test_all_three_agree_beyond_top_one(report):

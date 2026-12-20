@@ -30,11 +30,27 @@ function sha256(buffer) {
     return crypto.createHash('sha256').update(buffer).digest('hex');
 }
 
+function kernelOf(manifest) {
+    switch (manifest.codec) {
+        case 'packed-d4':
+            return 'd4';
+        case 'packed-residual-e8-hp':
+            return 'e8-hp';
+        case 'packed-residual-e8-e8':
+            return 'e8-e8';
+        case 'packed-residual-e8':
+            return 'e8';
+        default:
+            throw new Error(`unsupported conformance codec: ${manifest.codec}`);
+    }
+}
+
 function laneIdOf(manifest) {
-    if (manifest.codec === 'packed-d4') {
+    const kernel = kernelOf(manifest);
+    if (kernel === 'd4') {
         return `d4.v1.d${manifest.dim}.b4.q${manifest.bits}`;
     }
-    return `e8.v1.d${manifest.dim}.b8.q${manifest.base_bits}.r${manifest.residual_bits}`;
+    return `${kernel}.v1.d${manifest.dim}.b8.q${manifest.base_bits}.r${manifest.residual_bits}`;
 }
 
 function splitSnapshot(raw) {

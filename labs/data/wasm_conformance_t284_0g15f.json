@@ -1,0 +1,168 @@
+{
+  "commands": [
+    "cargo build --target wasm32-unknown-unknown --no-default-features --features wasm,format",
+    "wasm-bindgen --target nodejs --out-dir /tmp/mycelium_wasm target/wasm32-unknown-unknown/debug/mycelium_core.wasm",
+    "node experiments/rust_wasm_check.mjs /tmp/mycelium_wasm",
+    "MYCELIUM_WASM_DIR=/tmp/mycelium_wasm node --test tests/wasm_high_recall.test.mjs",
+    "python -m experiments.conformance",
+    "python -m pytest tests/test_conformance.py tests/test_format_freeze.py tests/test_wasm_high_recall.py -q"
+  ],
+  "conformance": {
+    "checks_passed": 185,
+    "checks_total": 185,
+    "golden_bytes": 32457,
+    "high_recall_lanes": {
+      "e8_e8_6_10": {
+        "browser_codes_sha256": "bbbf3da2c7bfd0613d16f8444ed8f1a719eb78e2d44cec2621b962ef668f2b4a",
+        "code_nbytes": 134,
+        "codec": "packed-residual-e8-e8",
+        "codes_sha256": "bbbf3da2c7bfd0613d16f8444ed8f1a719eb78e2d44cec2621b962ef668f2b4a",
+        "decoded_sha256": "82c1139dddf9aa5522934a1178215c0992008a6f47f1b3293d1435508b8654af",
+        "lane_id": "e8-e8.v1.d64.b8.q6.r10",
+        "manifest_sha256": "1bd15d2750a69967aeb8f858b5b604fb513d778b18c14bcc65f93908a0a0e30a",
+        "node_codes_sha256": "bbbf3da2c7bfd0613d16f8444ed8f1a719eb78e2d44cec2621b962ef668f2b4a",
+        "python_codes_sha256": "bbbf3da2c7bfd0613d16f8444ed8f1a719eb78e2d44cec2621b962ef668f2b4a",
+        "runtime_lane_ids": [
+          "e8-e8.v1.d64.b8.q6.r10",
+          "e8-e8.v1.d64.b8.q6.r10",
+          "e8-e8.v1.d64.b8.q6.r10"
+        ],
+        "snapshot": "e8_e8_6_10.mycs",
+        "snapshot_sha256": "38858ac4f011434d08c67612bfb9226abb5f3cb8ccb7574c956aac113443cd23"
+      },
+      "e8_hp_6_10": {
+        "browser_codes_sha256": "f91caf0f235ff822e4ab9707c1b993e1846c54ef119c8fb3bfbb4fed39c4a3de",
+        "code_nbytes": 133,
+        "codec": "packed-residual-e8-hp",
+        "codes_sha256": "f91caf0f235ff822e4ab9707c1b993e1846c54ef119c8fb3bfbb4fed39c4a3de",
+        "decoded_sha256": "d951bb8cea3ec20555135cb2c191c91db0952dbd740ce514f5322c2b8bd79243",
+        "lane_id": "e8-hp.v1.d64.b8.q6.r10",
+        "manifest_sha256": "0778387ce09d040f346628887c62fc2137b253660caaaeb40be1a72648912c2d",
+        "node_codes_sha256": "f91caf0f235ff822e4ab9707c1b993e1846c54ef119c8fb3bfbb4fed39c4a3de",
+        "python_codes_sha256": "f91caf0f235ff822e4ab9707c1b993e1846c54ef119c8fb3bfbb4fed39c4a3de",
+        "runtime_lane_ids": [
+          "e8-hp.v1.d64.b8.q6.r10",
+          "e8-hp.v1.d64.b8.q6.r10",
+          "e8-hp.v1.d64.b8.q6.r10"
+        ],
+        "snapshot": "e8_hp_6_10.mycs",
+        "snapshot_sha256": "6f7e15edb15e12d0edd02c23139b6aaed0f692c43ba9a2901441b711c3880cae"
+      }
+    },
+    "lanes": [
+      "d4_6",
+      "e8_6_5",
+      "e8_7_5",
+      "e8_e8_6_10",
+      "e8_hp_6_10"
+    ],
+    "verdict": "parity"
+  },
+  "lane_freeze": {
+    "e8-e8.v1.d64.b8.q6.r10": "0c3274770584f6bbca506f2c6b072d08d23387fd7ae85787e585f2bf3ba93a5f",
+    "e8-hp.v1.d64.b8.q6.r10": "f4aae438088d6d769534014198323a403a013c17d4c119bdef2e1d7b3b7a3b41"
+  },
+  "schema": "mycelium-wasm-conformance@1",
+  "task": "T284-CORE-0G15F",
+  "wasm_bindgen": "0.2.130",
+  "wasm_execution": {
+    "conformance_lanes": {
+      "d4_6": {
+        "code_nbytes": 48,
+        "codec": "packed-d4",
+        "codes_sha256": "0b6a5cacf71f8d2f0ce3d0626c50321b81b5a06b792bfb971413d6fb6ccc2a5a",
+        "decoded_sha256": "7b27cc6ea692217e1ef4b2a85ceab228fd381a0ffee9bb1e04e3654905e45fd4",
+        "lane_id": "d4.v1.d64.b4.q6",
+        "snapshot_code_nbytes": true
+      },
+      "e8_6_5": {
+        "code_nbytes": 93,
+        "codec": "packed-residual-e8",
+        "codes_sha256": "60c473c2637da80631c3b89dd23326a3155f9ea5ee5c4cea6e2237ffe4be0b92",
+        "decoded_sha256": "9f570d1836b1889c3b8ecfc25fe07f33f3c5e8191aaf122d16ce12bf256c2ec9",
+        "lane_id": "e8.v1.d64.b8.q6.r5",
+        "snapshot_code_nbytes": true
+      },
+      "e8_7_5": {
+        "code_nbytes": 101,
+        "codec": "packed-residual-e8",
+        "codes_sha256": "97061fdf6ed0738c8a1ef54bb479321b18c8c80162d2f4f54df1d83f19c29031",
+        "decoded_sha256": "145a932af8e4a287237c60a51491afb1e9136e0881731fb35ff1649967a94639",
+        "lane_id": "e8.v1.d64.b8.q7.r5",
+        "snapshot_code_nbytes": true
+      },
+      "e8_e8_6_10": {
+        "code_nbytes": 134,
+        "codec": "packed-residual-e8-e8",
+        "codes_sha256": "bbbf3da2c7bfd0613d16f8444ed8f1a719eb78e2d44cec2621b962ef668f2b4a",
+        "decoded_sha256": "82c1139dddf9aa5522934a1178215c0992008a6f47f1b3293d1435508b8654af",
+        "lane_id": "e8-e8.v1.d64.b8.q6.r10",
+        "snapshot_code_nbytes": true
+      },
+      "e8_hp_6_10": {
+        "code_nbytes": 133,
+        "codec": "packed-residual-e8-hp",
+        "codes_sha256": "f91caf0f235ff822e4ab9707c1b993e1846c54ef119c8fb3bfbb4fed39c4a3de",
+        "decoded_sha256": "d951bb8cea3ec20555135cb2c191c91db0952dbd740ce514f5322c2b8bd79243",
+        "lane_id": "e8-hp.v1.d64.b8.q6.r10",
+        "snapshot_code_nbytes": true
+      }
+    },
+    "counts": {
+      "base_cases": 3,
+      "conformance_lanes": 5,
+      "conformance_vectors": 30,
+      "format_calls": 7,
+      "free_calls": 148,
+      "free_error_calls": 11,
+      "golden_cases": 18,
+      "golden_vectors": 36,
+      "roundtrip_cases": 2,
+      "struct_calls": 208,
+      "struct_error_calls": 11
+    },
+    "error_behaviors": [
+      "packed-residual-e8-hp: NaN encode, short decode, invalid manifest rejected",
+      "packed-residual-e8-e8: NaN encode, short decode, invalid manifest rejected"
+    ],
+    "golden_fixtures": {
+      "packed-residual-e8-e8": {
+        "cases": 9,
+        "vectors": 18
+      },
+      "packed-residual-e8-hp": {
+        "cases": 9,
+        "vectors": 18
+      }
+    },
+    "node": "local Node run",
+    "ok": true,
+    "roundtrips": {
+      "packed-residual-e8-e8": {
+        "base_bits": 6,
+        "code_nbytes": 134,
+        "code_sha256": "af146223a13a763419e2a2c9fafb6bce2ac31fb557f048169950b1c040318967",
+        "decoded_sha256": "fc50a76a5a22b6de7fde1dd842a9063a11fde67c6266564f3aab99f3763fbda1",
+        "dim": 64,
+        "mse": 5.688159698607704e-07,
+        "residual_bits": 10
+      },
+      "packed-residual-e8-hp": {
+        "base_bits": 6,
+        "code_nbytes": 133,
+        "code_sha256": "e6a05de1385cafbc631038a19811709d794ffc435c5cabb4eabf6deb1dc2dd7f",
+        "decoded_sha256": "2190deb47a796f85db35b17f0838ff1ab1747945fae0bbe323be29717c2f8611",
+        "dim": 64,
+        "mse": 3.176539698636314e-07,
+        "residual_bits": 10
+      }
+    },
+    "schema": "mycelium-wasm-execution@1",
+    "wasm_dir": "<wasm-dir>"
+  },
+  "wasm_features": [
+    "wasm",
+    "format"
+  ],
+  "wasm_target": "wasm32-unknown-unknown"
+}

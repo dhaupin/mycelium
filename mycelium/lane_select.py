@@ -15,7 +15,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from .store.lane_spec import LaneSpec
+from .store.lane_spec import HIGH_RECALL_KERNELS, LaneSpec
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_REPORTS = (
@@ -25,7 +25,6 @@ DEFAULT_REPORTS = (
 HIGH_RECALL_REPORT = (
     REPO_ROOT / "labs" / "data" / "high_recall_lane_evidence_t278_631v2.json"
 )
-HIGH_RECALL_KERNELS = ("e8-hp", "e8-e8")
 NEAR_EXACT_RECALL = 0.999
 PREFERENCES = ("bytes", "recall", "mse", "balanced", "latency")
 INDEXES = ("flat", "d4pq", "e8pq", "ivf", "e8ivf")

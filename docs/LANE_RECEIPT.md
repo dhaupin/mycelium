@@ -44,6 +44,11 @@ Inside the snapshot manifest where the format allows it (`MYCS3` today, fields
 proposes a sidecar `<snapshot>.receipt.json` with the same `receipt` object;
 when both exist they must agree. Mycelium does not write that sidecar yet.
 
+The `lane` block comes from `lane_block()` using the shared Python kernel table
+in `mycelium/store/lane_spec.py`; callers do not rebuild its lane id or spec
+hash. The edge validator uses the matching single kernel table and canonical
+hash helpers in `web/functions/api/lanes/_lane.js`.
+
 ## Shape
 
 ```json
