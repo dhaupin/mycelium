@@ -107,6 +107,14 @@ hashing. Existing `d4` and `e8` ids, hashes, and the default lane remain
 unchanged. The built-in 56-lane sweep grid stays `d4`/`e8`; high-recall lanes
 are opt-in, not default candidates.
 
+One kernel table (`KERNEL_TABLE` in `mycelium/store/lane_spec.py`) owns each
+kernel's block, family, codec, base/residual bit ranges, and high-recall flag.
+`LaneSpec`, `lane_block()`, `select_lane()`, and the CLI codec and kernel
+choices derive from that table. The edge functions use one JavaScript table in
+`web/functions/api/lanes/_lane.js` for the same fields, validation, lane-id
+parsing, and canonical hashing, so adding the next kernel updates one table per
+runtime.
+
 Private is publication control, not encryption. A local private snapshot still
 contains the fitted centers, scales, and any lane parameters needed to decode
 it. Do not treat that file as a secret. If the data itself must stay secret,

@@ -40,7 +40,13 @@ from .replication import (
 )
 from .store import native
 from .store.kv import MyceliumKV
-from .store.lane_spec import LaneSpec
+from .store.lane_spec import (
+    CODEC_CHOICES,
+    CODEC_KERNELS,
+    HIGH_RECALL_CODECS,
+    KERNEL_NAMES,
+    LaneSpec,
+)
 from .store.locking import DatabaseLockedError, FileLock
 
 SCHEMA = "mycelium-cli@1"
@@ -54,15 +60,6 @@ EXIT_INTEGRITY = 5
 INDEX_CHOICES = ("auto", "flat", "d4", "d4pq", "e8pq", "ivf", "e8ivf", "graph")
 # Static so importing mycelium.cli never loads mycelium_ext.
 SQL_DIALECT_CHOICES = ("postgres", "mysql", "sqlite")
-CODEC_CHOICES = (
-    "packed-residual-e8",
-    "packed-e8",
-    "packed-d4",
-    "scalar-int8",
-    "packed-residual-e8-hp",
-    "packed-residual-e8-e8",
-)
-HIGH_RECALL_CODECS = ("packed-residual-e8-hp", "packed-residual-e8-e8")
 LANE_VISIBILITY_CHOICES = ("public", "private")
 PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n", b"MYCS4\n")
 BATCH_SIZE = 512
@@ -427,15 +424,11 @@ def cmd_init(args) -> dict:
             if args.dim % 4 == 0 and args.dim % 8
             else "packed-residual-e8"
         )
-    if (
-        compact
-        and codec
-        in {"packed-residual-e8", "packed-e8", *HIGH_RECALL_CODECS}
-        and args.dim % 8
-    ):
-        raise ValidationError(f"--codec {codec} needs --dim to be a multiple of 8")
-    if compact and codec == "packed-d4" and args.dim % 4:
-        raise ValidationError("--codec packed-d4 needs --dim to be a multiple of 4")
+    kernel = CODEC_KERNELS.get(codec) if compact and codec else None
+    if kernel is not None and args.dim % kernel.block:
+        raise ValidationError(
+            f"--codec {codec} needs --dim to be a multiple of {kernel.block}"
+        )
     options = {"lane_visibility": args.lane_visibility}
     if getattr(args, "nlist", None) is not None:
         if args.nlist < 1:
@@ -452,8 +445,10 @@ def cmd_init(args) -> dict:
             if residual_bits < 2:
                 raise ValidationError("--residual-bits must be at least 2")
             options["residual_bits"] = residual_bits
-        elif codec in HIGH_RECALL_CODECS:
-            options["residual_bits"] = 10
+        else:
+            kernel = CODEC_KERNELS.get(codec) if codec else None
+            if kernel is not None and kernel.high_recall:
+                options["residual_bits"] = kernel.default_residual_bits
     with MyceliumDB.open(
         path,
         dim=args.dim,
@@ -2145,7 +2140,7 @@ def build_parser() -> argparse.ArgumentParser:
     lane_recommend.add_argument("--min-recall", type=float, help="minimum recall@10")
     lane_recommend.add_argument("--max-mse", type=float, help="maximum reconstruction MSE")
     lane_recommend.add_argument(
-        "--kernel", choices=("d4", "e8", "e8-hp", "e8-e8"), help="codec kernel"
+        "--kernel", choices=KERNEL_NAMES, help="codec kernel"
     )
     lane_recommend.add_argument(
         "--high-recall",

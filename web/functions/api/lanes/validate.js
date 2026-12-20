@@ -1,4 +1,7 @@
 import { readBoundedBody } from "./_body.js";
+import { laneId, normalizeSpec, sha256Hex, specHash } from "./_lane.js";
+
+export { laneId, specHash };
 
 export const SCHEMA = "mycelium-lane-submission@1";
 export const RECEIPT_SCHEMA = "mycelium-lane-edge-receipt@1";
@@ -7,9 +10,6 @@ export const COOLDOWN_SECONDS = 60;
 export const FAILURE_LIMIT = 3;
 export const DENY_SECONDS = 600;
 
-const KERNEL_BLOCKS = { d4: 4, e8: 8, "e8-hp": 8, "e8-e8": 8 };
-const SEARCH_POLICIES = new Set(["flat", "adc", "ivf", "graph", "exact"]);
-const RERANK_MODES = new Set(["none", "decoded", "exact"]);
 const REQUIRED_METRICS = [
   "bytes_per_code",
   "compression_ratio",
@@ -20,139 +20,6 @@ const REQUIRED_METRICS = [
   "decode_ms",
   "search_ms",
 ];
-
-function normalizeSearch(raw) {
-  if (raw === undefined || raw === null) return null;
-  if (typeof raw !== "object") throw new Error("search must be an object");
-  const spec = Number(raw.spec ?? 1);
-  if (spec !== 1) throw new Error("unsupported search spec version");
-  const policy = String(raw.policy ?? "flat").trim().toLowerCase();
-  if (!SEARCH_POLICIES.has(policy)) throw new Error("unsupported search policy");
-  const candidateBudget = Number(raw.candidate_budget ?? 0);
-  const nprobe = Number(raw.nprobe ?? 0);
-  if (!Number.isInteger(candidateBudget) || candidateBudget < 0) {
-    throw new Error("candidate_budget must be a non-negative integer");
-  }
-  if (!Number.isInteger(nprobe) || nprobe < 0) {
-    throw new Error("nprobe must be a non-negative integer");
-  }
-  const rerank = String(raw.rerank ?? "none").trim().toLowerCase();
-  if (!RERANK_MODES.has(rerank)) throw new Error("unsupported rerank mode");
-  if (policy === "flat" && candidateBudget === 0 && nprobe === 0 && rerank === "none") {
-    return null;
-  }
-  return {
-    spec,
-    policy,
-    candidate_budget: candidateBudget,
-    nprobe,
-    rerank,
-  };
-}
-
-function normalizeSpec(raw) {
-  if (!raw || typeof raw !== "object") throw new Error("spec must be an object");
-  const kernel = String(raw.kernel || "").toLowerCase();
-  const expectedBlock = KERNEL_BLOCKS[kernel];
-  if (!expectedBlock) throw new Error("unsupported lane kernel");
-  const block = Number(raw.block ?? 0);
-  if (block !== 0 && block !== expectedBlock) throw new Error(`kernel uses block ${expectedBlock}`);
-  const dim = Number(raw.dim);
-  if (!Number.isInteger(dim) || dim <= 0 || dim % expectedBlock) {
-    throw new Error(`dim must be a positive multiple of ${expectedBlock}`);
-  }
-  const baseBits = Number(raw.base_bits);
-  if (!Number.isInteger(baseBits) || baseBits < 2 || baseBits > 8) {
-    throw new Error("base_bits must be between 2 and 8");
-  }
-  const residualBits = Number(raw.residual_bits ?? 0);
-  if (kernel === "d4" && residualBits !== 0) throw new Error("d4 lanes have no residual bits");
-  if (kernel === "e8" && (!Number.isInteger(residualBits) || residualBits < 2 || residualBits > 8)) {
-    throw new Error("e8 residual_bits must be between 2 and 8");
-  }
-  if (
-    (kernel === "e8-hp" || kernel === "e8-e8") &&
-    (!Number.isInteger(residualBits) || residualBits < 2 || residualBits > 16)
-  ) {
-    throw new Error(`${kernel} residual_bits must be between 2 and 16`);
-  }
-  const spec = Number(raw.spec ?? 1);
-  if (spec !== 1) throw new Error("unsupported lane spec version");
-  const fit = raw.fit ?? "per-block-center-scale";
-  const packing = raw.packing ?? "little-endian-contiguous";
-  if (fit !== "per-block-center-scale") throw new Error("unsupported fit");
-  if (packing !== "little-endian-contiguous") throw new Error("unsupported packing");
-  const normalized = {
-    spec,
-    kernel,
-    dim,
-    block: expectedBlock,
-    base_bits: baseBits,
-    residual_bits: residualBits,
-    fit,
-    packing,
-  };
-  const transform = String(raw.transform ?? "identity").toLowerCase();
-  const transformSeed = Number(raw.transform_seed ?? 0);
-  const transformSpec = Number(raw.transform_spec ?? 1);
-  if (transform === "identity") {
-    if (transformSeed !== 0 || transformSpec !== 1) {
-      throw new Error("identity transform does not take a seed or a transform spec");
-    }
-  } else {
-    if (transform !== "hadamard") throw new Error("unsupported transform");
-    if ((dim & -dim) < 2) throw new Error("hadamard transform requires an even dimension");
-    if (!Number.isInteger(transformSeed) || transformSeed < 0 || transformSeed > 0xffffffff) {
-      throw new Error("transform_seed must be an unsigned 32-bit integer");
-    }
-    if (transformSpec !== 1) throw new Error("unsupported transform spec version");
-    normalized.transform = transform;
-    normalized.transform_seed = transformSeed;
-    normalized.transform_spec = transformSpec;
-  }
-  const search = normalizeSearch(raw.search);
-  if (search) normalized.search = search;
-  const visibility = String(raw.visibility ?? "public").trim().toLowerCase();
-  if (visibility !== "public" && visibility !== "private") {
-    throw new Error("visibility must be public or private");
-  }
-  if (visibility === "private") normalized.visibility = visibility;
-  return normalized;
-}
-
-export function laneId(spec) {
-  const suffix = spec.kernel === "d4" ? "" : `.r${spec.residual_bits}`;
-  let lane = `${spec.kernel}.v${spec.spec}.d${spec.dim}.b${spec.block}.q${spec.base_bits}${suffix}`;
-  if (spec.transform && spec.transform !== "identity") {
-    lane += `.t${spec.transform_spec || 1}-${spec.transform}-s${spec.transform_seed || 0}`;
-  }
-  if (spec.search) {
-    lane += `.search-v${spec.search.spec}-${spec.search.policy}`;
-    lane += `-c${spec.search.candidate_budget}-n${spec.search.nprobe}`;
-    lane += `-r${spec.search.rerank}`;
-  }
-  if (spec.visibility === "private") lane += ".private";
-  return lane;
-}
-
-function canonicalJson(value) {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value && typeof value === "object") {
-    const fields = Object.keys(value)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
-    return `{${fields.join(",")}}`;
-  }
-  return JSON.stringify(value);
-}
-
-export async function specHash(spec) {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(canonicalJson(spec)),
-  );
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 function metricErrors(metrics) {
   const errors = [];
@@ -292,9 +159,7 @@ const CORS = {
 };
 
 async function clientKey(request) {
-  const ip = request.headers.get("cf-connecting-ip") || "local";
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  return sha256Hex(request.headers.get("cf-connecting-ip") || "local");
 }
 
 function json(body, status = 200) {

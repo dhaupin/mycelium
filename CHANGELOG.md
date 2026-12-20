@@ -35,6 +35,24 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `local-synthetic-62`, `corpus.high_recall: true`). The default sweep, task
   manifest, and existing receipts stay unchanged. The trusted verifier and
   receipt checks accept the opt-in receipts and recompute all 62 lanes.
+- **WASM execution and high-recall conformance coverage (T284-CORE-0G15F).**
+  The Rust CI job now executes the WASM exports instead of only compiling them:
+  the pinned wasm-bindgen 0.2.130 CLI runs `experiments/rust_wasm_check.mjs`
+  and `tests/wasm_high_recall.test.mjs` over free functions, `Wasm*` structs,
+  both high-recall golden fixtures, round-trips, format helpers, and error
+  paths. The cross-runtime conformance corpus adds `e8-hp` and `e8-e8` 6+10
+  golden snapshots with Python, Node, and browser parity (185/185 checks), and
+  `tests/test_format_freeze.py` pins both high-recall lane ids and spec hashes.
+  Existing lanes, defaults, golden bytes, and snapshot formats are unchanged.
+- **Hard-query and high-recall performance regression checks (T286-CORE-75GS4).**
+  Added a deterministic near-tie query set (top-10 boundary gaps around
+  4e-9-6.2e-9 squared L2) and Python/native/Node parity checks. At 6+14 both
+  high-recall codecs have exact-order failures (64D: 21 for `e8-hp`, 27 for
+  `e8-e8`; 128D: 16 and 40), while at 6+16 both keep exact order with zero
+  missed top-10 queries. Added Python and native speed, memory, and snapshot-size
+  regression checks for both codecs across 6+10/14/16 at 64D/128D; code widths
+  and raw code sections stay unchanged. `experiments/high_recall_perf.py`;
+  receipt `labs/data/hard_query_speed_t286_75gs4.json`.
 - **Precision shelf and near-exact holdout evidence (T266-PERF-M7WWC,
   T272-PERF-CA4BF).** Decimal coordinate rounding reaches the recall shelf at
   3-4 places; score rounding reaches recall@10 0.9998-1.0 at 4 decimals.
@@ -56,6 +74,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **One kernel table per runtime (T285-CORE-HPDZ8).** Python derives lane
+  validation, canonical hashing, lane ids, CLI choices, lane selection, and
+  receipts from one `KERNEL_TABLE` in `mycelium/store/lane_spec.py`. The edge
+  functions share one frozen kernel table and validation/parser/hash helpers in
+  `web/functions/api/lanes/_lane.js`. Duplicate kernel tables and SHA-256/range
+  validation code are removed; a cross-runtime audit found zero mismatches for
+  282 valid specs and rejected invalid specs and lane ids identically. Existing
+  lane ids, hashes, defaults, and snapshot formats are unchanged.
 - **Faster packed codec batch encode/decode (T268-CORE-NCYBP).** Vectorized
   D4/E8/residual batch packing, unpacking, and lattice parity keep encoded
   bytes unchanged. On 20k x 64D, residual E8 batch encode drops from 116.85 to

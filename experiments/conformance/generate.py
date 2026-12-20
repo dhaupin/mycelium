@@ -5,9 +5,10 @@ Run from the repository root:
     python -m experiments.conformance.generate
 
 This is the only writer of ``experiments/conformance/golden/``. The corpus is
-small on purpose: six 64D vectors across three lanes (E8 6+5, E8 7+5, D4 6) plus
-four delta records. Review the diff before committing; a change here means the
-reference bytes moved.
+small on purpose: six 64D vectors across five lanes (E8 6+5, E8 7+5, D4 6, and
+the two opt-in high-recall lanes E8-HP 6+10 and E8-E8 6+10) plus four delta
+records. Review the diff before committing; a change here means the reference
+bytes moved.
 
 The snapshot bytes are built with the canonical framing in ``spec.py`` from a
 frozen ``created`` timestamp so regeneration is deterministic. The harness also
@@ -22,6 +23,10 @@ import zlib
 
 import numpy as np
 
+from mycelium.store.codec_hp import (
+    PackedResidualE8HPCodec,
+    PackedResidualE8LatticeCodec,
+)
 from mycelium.store.delta import DeltaRecord, append_delta
 from mycelium.store.packed import PackedD4Codec, PackedResidualE8Codec
 
@@ -36,6 +41,14 @@ LANES = {
     "e8_6_5": ("e8.v1.d64.b8.q6.r5", PackedResidualE8Codec(DIM, 6, 5)),
     "e8_7_5": ("e8.v1.d64.b8.q7.r5", PackedResidualE8Codec(DIM, 7, 5)),
     "d4_6": ("d4.v1.d64.b4.q6", PackedD4Codec(DIM, 6)),
+    "e8_hp_6_10": (
+        "e8-hp.v1.d64.b8.q6.r10",
+        PackedResidualE8HPCodec(DIM, 6, 10),
+    ),
+    "e8_e8_6_10": (
+        "e8-e8.v1.d64.b8.q6.r10",
+        PackedResidualE8LatticeCodec(DIM, 6, 10),
+    ),
 }
 
 

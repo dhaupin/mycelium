@@ -48,6 +48,23 @@ binding exposes `encode_e8_hp`/`decode_e8_hp`, `encode_e8_e8`/`decode_e8_e8`,
 fixtures `labs/data/codec_golden/packed_residual_e8_hp.json` and
 `packed_residual_e8_e8.json` and round-trip `MYCS3` snapshots.
 
+The WASM exports are executed, not only compiled. `experiments/rust_wasm_check.mjs`
+calls every free function and `Wasm*` struct against the high-recall golden
+fixtures, the base-E8 fixture, and all conformance lanes, and checks format
+exports (`snapshot_code_nbytes`, `delta_record_count`, `crc32`). The Rust CI
+job builds the `wasm32-unknown-unknown` artifact with `--features wasm,format`,
+installs the pinned wasm-bindgen 0.2.130 CLI, and runs the script plus
+`tests/wasm_high_recall.test.mjs`. To reproduce locally after
+`rustup target add wasm32-unknown-unknown`:
+
+```bash
+cargo build --target wasm32-unknown-unknown --no-default-features --features wasm,format
+wasm-bindgen --target nodejs --out-dir /tmp/mycelium_wasm \
+  target/wasm32-unknown-unknown/debug/mycelium_core.wasm
+node experiments/rust_wasm_check.mjs /tmp/mycelium_wasm
+MYCELIUM_WASM_DIR=/tmp/mycelium_wasm node --test tests/wasm_high_recall.test.mjs
+```
+
 Both high-recall codecs are opt-in lanes with LaneSpec ids:
 `e8-hp.v1.d64.b8.q6.r10` and `e8-e8.v1.d64.b8.q6.r10` (at 64D, 6 base bits,
 10 residual bits). Snapshots record the matching lane receipt, and the default

@@ -186,3 +186,27 @@ emits `task_id` `local-synthetic-62` with `corpus.high_recall: true`. The
 trusted browser verifier and receipt checks accept these receipts and
 recompute all 62 lanes. Browser fit, encode, and decode conformance is pinned
 against Python golden and cross-language tests.
+
+## Hard-query and performance regression checks
+
+T286 adds a deterministic near-tie query set and regression checks for the
+high-recall codecs. The set places 16 clusters of 12 documents on orthonormal
+Hadamard directions and uses near-equal query direction coefficients, so every
+query has a top-10 boundary gap between about 4e-9 and 6.2e-9 in squared L2.
+It is a constructed stress set, not a real-corpus holdout. On 64 queries per
+dimension, at 6+14 both kernels have exact-order failures (64D: 21 for `e8-hp`
+and 27 for `e8-e8`; 128D: 16 and 40) and some are pure order swaps with no
+missed top-10 query (128D `e8-hp`: 16). At 6+16 both kernels match exact ordered
+top-10 on all 64 queries in both dimensions, with zero missed queries. Python,
+Node, and native produce the same code hashes and order counts.
+
+T286 also measures Python and native speed, memory, and snapshot sizes for both
+kernels at 64D and 128D across 6+10, 6+14, and 6+16. Code widths stay 133/165/181 B
+for `e8-hp` and 134/166/182 B for `e8-e8` at 64D (262/326/358 B and
+264/328/360 B at 128D). `tests/test_high_recall_perf.py` checks the near-tie
+results, Python/Node/native parity, generous speed and memory caps, and exact
+code widths and raw codes-section sizes in compact `.npz`, MYCS3, and MYCS4
+snapshots. The receipt is
+`labs/data/hard_query_speed_t286_75gs4.json` and the report is
+`labs/reports/T286_CORE_75GS4_HARD_QUERY_SPEED.md`. Existing lanes, defaults,
+codecs, and snapshot formats remain unchanged.

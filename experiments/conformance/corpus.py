@@ -14,9 +14,9 @@ from pathlib import Path
 import numpy as np
 
 from mycelium.portable import read_snapshot
+from mycelium.store.codec_registry import codec_from_metadata, make_codec
 from mycelium.store.delta import read_delta
 from mycelium.store.lane_spec import LaneSpec
-from mycelium.store.packed import PackedD4Codec, PackedResidualE8Codec
 
 from . import spec
 
@@ -39,20 +39,7 @@ def snapshot_path(corpus: dict, name: str) -> Path:
 
 def codec_from_manifest(manifest: dict):
     """Build the product codec from a manifest without refitting it."""
-    dim = int(manifest["dim"])
-    if manifest["codec"] == "packed-d4":
-        codec = PackedD4Codec(dim, int(manifest["bits"]))
-        blocks = codec.n_blocks
-        codec.center = np.asarray(manifest["center"], dtype=float).reshape(blocks, 4)
-        codec.scale = np.asarray(manifest["scale"], dtype=float).reshape(blocks)
-        return codec
-    codec = PackedResidualE8Codec(
-        dim, int(manifest["base_bits"]), int(manifest["residual_bits"])
-    )
-    blocks = dim // 8
-    codec.base.center = np.asarray(manifest["base_center"], dtype=float).reshape(blocks, 8)
-    codec.base.scale = np.asarray(manifest["base_scale"], dtype=float).reshape(blocks)
-    return codec
+    return codec_from_metadata(manifest)
 
 
 def _sha256(parts) -> str:
@@ -125,16 +112,14 @@ def python_lane_receipt(corpus: dict, name: str, k: int = 3, path: Path | None =
 
 def _refit_delta(manifest: dict, vectors, codec) -> float:
     """Largest absolute difference between a fresh fit and the frozen manifest."""
-    if manifest["codec"] == "packed-d4":
-        fresh = PackedD4Codec(codec.dim, codec.bits).fit(vectors)
-        pairs = [(fresh.center, codec.center), (fresh.scale, codec.scale)]
-    else:
-        fresh = PackedResidualE8Codec(
-            codec.dim, codec.base_bits, codec.residual_bits
-        ).fit(vectors)
-        pairs = [(fresh.base.center, codec.base.center), (fresh.base.scale, codec.base.scale)]
+    fresh = make_codec(
+        manifest["codec"],
+        int(manifest["dim"]),
+        int(manifest.get("bits", manifest.get("base_bits", 6))),
+        int(manifest.get("residual_bits", 5)),
+    ).fit(vectors)
     worst = 0.0
-    for left, right in pairs:
+    for left, right in zip(fresh.fit_arrays(), codec.fit_arrays()):
         worst = max(worst, float(np.max(np.abs(np.asarray(left) - np.asarray(right)))))
     return worst
 

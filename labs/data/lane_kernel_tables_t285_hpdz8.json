@@ -1,0 +1,170 @@
+{
+  "derived": {
+    "javascript": {
+      "HIGH_RECALL_CODECS": [
+        "packed-residual-e8-hp",
+        "packed-residual-e8-e8"
+      ],
+      "HIGH_RECALL_KERNELS": [
+        "e8-hp",
+        "e8-e8"
+      ],
+      "KERNEL_BLOCKS": {
+        "d4": 4,
+        "e8": 8,
+        "e8-e8": 8,
+        "e8-hp": 8
+      },
+      "KERNEL_CODECS": {
+        "d4": "packed-d4",
+        "e8": "packed-residual-e8",
+        "e8-e8": "packed-residual-e8-e8",
+        "e8-hp": "packed-residual-e8-hp"
+      },
+      "KERNEL_FAMILIES": {
+        "d4": "d4",
+        "e8": "e8",
+        "e8-e8": "e8",
+        "e8-hp": "e8"
+      },
+      "KERNEL_NAMES": [
+        "d4",
+        "e8",
+        "e8-hp",
+        "e8-e8"
+      ],
+      "RESIDUAL_CODECS": [
+        "packed-residual-e8",
+        "packed-residual-e8-e8",
+        "packed-residual-e8-hp"
+      ]
+    },
+    "python": {
+      "HIGH_RECALL_CODECS": [
+        "packed-residual-e8-hp",
+        "packed-residual-e8-e8"
+      ],
+      "HIGH_RECALL_KERNELS": [
+        "e8-hp",
+        "e8-e8"
+      ],
+      "KERNEL_BLOCKS": {
+        "d4": 4,
+        "e8": 8,
+        "e8-e8": 8,
+        "e8-hp": 8
+      },
+      "KERNEL_CODECS": {
+        "d4": "packed-d4",
+        "e8": "packed-residual-e8",
+        "e8-e8": "packed-residual-e8-e8",
+        "e8-hp": "packed-residual-e8-hp"
+      },
+      "KERNEL_FAMILIES": {
+        "d4": "d4",
+        "e8": "e8",
+        "e8-e8": "e8",
+        "e8-hp": "e8"
+      },
+      "KERNEL_NAMES": [
+        "d4",
+        "e8",
+        "e8-hp",
+        "e8-e8"
+      ],
+      "RESIDUAL_CODECS": [
+        "packed-residual-e8",
+        "packed-residual-e8-e8",
+        "packed-residual-e8-hp"
+      ]
+    }
+  },
+  "kernel_table": {
+    "d4": {
+      "base_bits": [
+        2,
+        8
+      ],
+      "base_codec": null,
+      "block": 4,
+      "codec": "packed-d4",
+      "default_residual_bits": 0,
+      "family": "d4",
+      "high_recall": false,
+      "kernel": "d4",
+      "residual_bits": [
+        0,
+        0
+      ]
+    },
+    "e8": {
+      "base_bits": [
+        2,
+        8
+      ],
+      "base_codec": "packed-e8",
+      "block": 8,
+      "codec": "packed-residual-e8",
+      "default_residual_bits": 5,
+      "family": "e8",
+      "high_recall": false,
+      "kernel": "e8",
+      "residual_bits": [
+        2,
+        8
+      ]
+    },
+    "e8-e8": {
+      "base_bits": [
+        2,
+        8
+      ],
+      "base_codec": null,
+      "block": 8,
+      "codec": "packed-residual-e8-e8",
+      "default_residual_bits": 10,
+      "family": "e8",
+      "high_recall": true,
+      "kernel": "e8-e8",
+      "residual_bits": [
+        2,
+        16
+      ]
+    },
+    "e8-hp": {
+      "base_bits": [
+        2,
+        8
+      ],
+      "base_codec": null,
+      "block": 8,
+      "codec": "packed-residual-e8-hp",
+      "default_residual_bits": 10,
+      "family": "e8",
+      "high_recall": true,
+      "kernel": "e8-hp",
+      "residual_bits": [
+        2,
+        16
+      ]
+    }
+  },
+  "parity": {
+    "hash_checks": 282,
+    "invalid_lane_ids": 92,
+    "invalid_lane_rejections": 92,
+    "invalid_specs": 106,
+    "mismatches": [],
+    "parsed_lane_id_checks": 290,
+    "valid_lane_ids": 290,
+    "valid_rejections": 106,
+    "valid_specs": 282
+  },
+  "passed": true,
+  "pins": {
+    "e8-e8.v1.d64.b8.q6.r10": "0c3274770584f6bbca506f2c6b072d08d23387fd7ae85787e585f2bf3ba93a5f",
+    "e8-hp.v1.d64.b8.q6.r10": "f4aae438088d6d769534014198323a403a013c17d4c119bdef2e1d7b3b7a3b41"
+  },
+  "schema": "mycelium-lane-kernel-tables@1",
+  "task": "T285-CORE-HPDZ8"
+}

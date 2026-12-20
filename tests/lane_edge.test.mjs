@@ -2,10 +2,59 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { MAX_BODY_BYTES, laneId, onRequestGet, onRequestOptions, onRequestPost, specHash, validatePayload } from "../web/functions/api/lanes/validate.js";
+import * as laneModule from "../web/functions/api/lanes/_lane.js";
+import * as receiptModule from "../web/functions/api/lanes/receipts.js";
 
 const submission = JSON.parse(
   readFileSync(new URL("../labs/data/lane_submission_example.json", import.meta.url)),
 );
+
+test("edge validate and receipts share one kernel table and helpers", async () => {
+  assert.equal(laneId, laneModule.laneId);
+  assert.equal(specHash, laneModule.specHash);
+  assert.equal(receiptModule.parseLaneId, laneModule.parseLaneId);
+  assert.equal(receiptModule.canonicalJson, laneModule.canonicalJson);
+  assert.deepEqual(laneModule.KERNEL_NAMES, ["d4", "e8", "e8-hp", "e8-e8"]);
+  for (const kernel of laneModule.KERNEL_NAMES) {
+    const entry = laneModule.KERNEL_TABLE[kernel];
+    const [baseMin, baseMax] = entry.base_bits;
+    assert.equal(entry.block, laneModule.KERNEL_BLOCKS[kernel]);
+    assert.equal(entry.family, laneModule.KERNEL_FAMILIES[kernel]);
+    assert.equal(entry.codec, laneModule.KERNEL_CODECS[kernel]);
+    const residual = entry.residual_bits[1] === 0 ? 0 : entry.residual_bits[0];
+    const base = { spec: 1, kernel, dim: 64, base_bits: 6, residual_bits: residual };
+    const checked = laneModule.validateKernelFields(kernel, {
+      spec: 1,
+      dim: 64,
+      block: entry.block,
+      baseBits: 6,
+      residualBits: residual,
+    });
+    assert.equal(checked.ok, true);
+    assert.equal(laneModule.validateKernelFields(kernel, {
+      spec: 1,
+      dim: 64,
+      block: entry.block === 4 ? 8 : 4,
+      baseBits: 6,
+      residualBits: residual,
+    }).ok, false);
+    assert.equal(laneModule.validateKernelFields(kernel, {
+      spec: 1,
+      dim: 64,
+      block: entry.block,
+      baseBits: baseMin - 1,
+      residualBits: residual,
+    }).ok, false);
+    assert.equal(laneModule.validateKernelFields(kernel, {
+      spec: 1,
+      dim: 64,
+      block: entry.block,
+      baseBits: baseMax,
+      residualBits: residual,
+    }).ok, true);
+    assert.equal(laneModule.normalizeSpec(base).kernel, kernel);
+  }
+});
 
 test("edge canonical hash matches the Python LaneSpec hash", async () => {
   assert.equal(await specHash(submission.spec), submission.spec_hash);

@@ -15,6 +15,7 @@ from mycelium.store.delta import MAGIC as MYCD3
 from mycelium.store.delta import MAGIC_V1 as MYCD1
 from mycelium.store.delta import MAGIC_V2 as MYCD2
 from mycelium.store.kv import SNAPSHOT_VERSION
+from mycelium.store.lane_spec import LaneSpec
 
 
 def test_container_magic_and_versions_are_frozen():
@@ -42,6 +43,37 @@ def test_default_codec_descriptor_digests_are_frozen():
         assert descriptor["id"] == name
         assert descriptor["version"] == 1
         assert descriptor["digest"] == digest
+
+
+def test_high_recall_lane_ids_and_hashes_are_frozen():
+    frozen = {
+        "e8-hp.v1.d64.b8.q6.r10": {
+            "kernel": "e8-hp",
+            "codec": "packed-residual-e8-hp",
+            "code_nbytes": 133,
+            "spec_hash": (
+                "f4aae438088d6d769534014198323a403a013c17d4c119bdef2e1d7b3b7a3b41"
+            ),
+        },
+        "e8-e8.v1.d64.b8.q6.r10": {
+            "kernel": "e8-e8",
+            "codec": "packed-residual-e8-e8",
+            "code_nbytes": 134,
+            "spec_hash": (
+                "0c3274770584f6bbca506f2c6b072d08d23387fd7ae85787e585f2bf3ba93a5f"
+            ),
+        },
+    }
+    for lane_id, expected in frozen.items():
+        spec = LaneSpec.from_lane_id(lane_id)
+        assert spec.lane_id() == lane_id
+        assert spec.kernel == expected["kernel"]
+        assert spec.codec_name == expected["codec"]
+        assert spec.spec_hash() == expected["spec_hash"]
+        assert spec.make_codec().nbytes == expected["code_nbytes"]
+        manifest = spec.to_manifest()
+        assert manifest["lane_id"] == lane_id
+        assert manifest["spec_hash"] == expected["spec_hash"]
 
 
 def test_snapshot_meta_keeps_optional_layout_fields(tmp_path):

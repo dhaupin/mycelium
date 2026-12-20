@@ -19,6 +19,12 @@ import {
   decodeE8,
   encodeD4,
   decodeD4,
+  encodeE8HP,
+  decodeE8HP,
+  encodeE8E8,
+  decodeE8E8,
+  e8HPCodecFromManifest,
+  e8E8CodecFromManifest,
   laneId,
   exactTopK,
 } from '../../web/public/js/lane-codec.mjs';
@@ -91,16 +97,39 @@ function decodedDigest(decoded, dim) {
 function laneReceipt(corpus, name) {
   const meta = corpus.lanes[name];
   const manifest = manifestOf(path.join(corpus.goldenDir, meta.snapshot));
-  const d4 = manifest.codec === 'packed-d4';
-  const codec = d4 ? d4Codec(manifest) : e8Codec(manifest);
-  const encode = d4 ? (vector) => encodeD4(codec, vector) : (vector) => encodeE8(codec, vector);
-  const decode = d4 ? (code) => decodeD4(codec, code) : (code) => decodeE8(codec, code);
+  let kernel;
+  let codec;
+  let encode;
+  let decode;
+  if (manifest.codec === 'packed-d4') {
+    kernel = 'd4';
+    codec = d4Codec(manifest);
+    encode = (vector) => encodeD4(codec, vector);
+    decode = (code) => decodeD4(codec, code);
+  } else if (manifest.codec === 'packed-residual-e8') {
+    kernel = 'e8';
+    codec = e8Codec(manifest);
+    encode = (vector) => encodeE8(codec, vector);
+    decode = (code) => decodeE8(codec, code);
+  } else if (manifest.codec === 'packed-residual-e8-hp') {
+    kernel = 'e8-hp';
+    codec = e8HPCodecFromManifest(manifest);
+    encode = (vector) => encodeE8HP(codec, vector);
+    decode = (code) => decodeE8HP(codec, code);
+  } else if (manifest.codec === 'packed-residual-e8-e8') {
+    kernel = 'e8-e8';
+    codec = e8E8CodecFromManifest(manifest);
+    encode = (vector) => encodeE8E8(codec, vector);
+    decode = (code) => decodeE8E8(codec, code);
+  } else {
+    throw new Error(`unsupported conformance codec: ${manifest.codec}`);
+  }
   const codes = corpus.vectors.map((vector) => Buffer.from(encode(vector)));
   const decoded = codes.map((code) => decode(new Uint8Array(code)));
-  const spec = d4
-    ? { kernel: 'd4', dim: manifest.dim, baseBits: manifest.bits, residualBits: 0 }
+  const spec = kernel === 'd4'
+    ? { kernel, dim: manifest.dim, baseBits: manifest.bits, residualBits: 0 }
     : {
-        kernel: 'e8',
+        kernel,
         dim: manifest.dim,
         baseBits: manifest.base_bits,
         residualBits: manifest.residual_bits,
