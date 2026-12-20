@@ -235,6 +235,64 @@ def nearest_l2_subset(matrix, ids, query, k: int):
     return result
 
 
+def _python_nearest_l2_subset_batch(matrix, ids, queries, k: int):
+    return [
+        _python_nearest_l2_subset(matrix, ids, query, k) for query in queries
+    ]
+
+
+def nearest_l2_subset_batch(matrix, ids, queries, k: int):
+    """Scan only ``ids`` rows for several queries without gathering rows.
+
+    Returns positions into ``ids`` for each query, or ``None`` when the native
+    float32 path is unavailable.
+    """
+    current = mode()
+    if current == "off":
+        return None
+    core = _core
+    if core is None:
+        if current == "on":
+            raise RuntimeError("MYCELIUM_NATIVE=on but mycelium_core is not installed")
+        return None
+    matrix = np.asarray(matrix)
+    if matrix.dtype != np.float32 or not hasattr(
+        core, "nearest_l2_subset_batch_f32"
+    ):
+        return None
+    query_list = list(queries)
+    if not query_list:
+        return []
+    query_array = np.asarray(query_list, dtype=np.float32)
+    if query_array.ndim == 1:
+        query_array = query_array.reshape(1, -1)
+    if query_array.ndim != 2:
+        return None
+    result = core.nearest_l2_subset_batch_f32(
+        np.ascontiguousarray(matrix, dtype=np.float32),
+        np.ascontiguousarray(ids, dtype=np.int64),
+        np.ascontiguousarray(query_array, dtype=np.float32),
+        int(k),
+    )
+    if current == "shadow":
+        expected = _python_nearest_l2_subset_batch(
+            matrix, ids, query_list, k
+        )
+        if len(result) != len(expected):
+            raise RuntimeError("nearest_l2_subset_batch native/Python mismatch")
+        for (positions, distances), (wanted, wanted_distances) in zip(
+            result, expected
+        ):
+            if len(positions) != len(wanted) or not np.allclose(
+                distances, wanted_distances, rtol=1e-5, atol=1e-6
+            ):
+                raise RuntimeError(
+                    "nearest_l2_subset_batch native/Python mismatch"
+                )
+        return None
+    return result
+
+
 def _python_nearest_l2_subset_i8(matrix, scales, ids, query, k: int):
     subset = np.asarray(matrix)[np.asarray(ids, dtype=np.int64)].astype(np.float32)
     subset *= np.asarray(scales, dtype=np.float32)[None, :]
@@ -268,6 +326,14 @@ def nearest_l2_subset_i8(matrix, scales, ids, query, k: int):
             raise RuntimeError("nearest_l2_subset_i8 native/Python mismatch")
         return None
     return result
+
+
+def supports_l2_subset_batch() -> bool:
+    return (
+        mode() != "off"
+        and _core is not None
+        and hasattr(_core, "nearest_l2_subset_batch_f32")
+    )
 
 
 def check(kind: str, expected, actual, label: str = "codec") -> None:

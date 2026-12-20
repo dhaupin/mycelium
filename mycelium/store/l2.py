@@ -155,6 +155,33 @@ def nearest_batch_arrays(matrix, queries, k: int, norms=None):
     return results
 
 
+def nearest_batch_subset_arrays(matrix, ids, queries, k: int, norms=None):
+    """Return NumPy positions into ``ids`` for many queries without gathering.
+
+    The native float32 batch subset scan reads candidate rows in place from the
+    full contiguous matrix. Other paths keep the previous one-copy batch scan.
+    """
+    matrix = np.asarray(matrix)
+    ids = np.asarray(ids, dtype=np.int64)
+    queries = list(queries)
+    if not queries:
+        return []
+    if k <= 0 or not len(matrix) or not len(ids):
+        empty = (np.empty(0, dtype=np.int64), np.empty(0, dtype=float))
+        return [empty] * len(queries)
+    result = _native.nearest_l2_subset_batch(matrix, ids, queries, k)
+    if result is not None:
+        return [
+            (
+                np.asarray(positions, dtype=np.int64),
+                np.asarray(distances, dtype=float),
+            )
+            for positions, distances in result
+        ]
+    row_norms = None if norms is None else np.asarray(norms)[ids]
+    return nearest_batch_arrays(matrix[ids], queries, k, norms=row_norms)
+
+
 def nearest_batch(matrix, queries, k: int, norms=None):
     return [
         _as_lists(*pair)
