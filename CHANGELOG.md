@@ -102,6 +102,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Performance
 
+- **Native high-recall batch decode fills NumPy rows in place (T288-CORE-RGNC1).**
+  `E8HighCodec::decode_into` decodes directly into one contiguous float64
+  matrix, the PyO3 binding borrows input `PyBytes` without copying, and
+  `_validated_codes` validates in one pass. All 12 T286 workload cases keep
+  byte-identical decoded arrays and `decoded_sha256`; native batch decode is
+  1.01x-1.14x faster than the staging code and 3.4x-5.3x faster than Python.
+  `experiments/native_hp_decode_speed.py`; receipts
+  `labs/data/native_hp_decode_baseline_t288_rgnc1.json` and
+  `labs/data/native_hp_decode_speed_t288_rgnc1.json`.
 - **Native high-recall batch encode now beats Python (T287-CORE-E0Z1G).**
   Replaced bit-by-bit packing and per-block parity `Vec` sorts in the Rust
   codecs with piecewise bit I/O and a single-pass stable tie-order fix, and

@@ -1,7 +1,7 @@
 //! Optional PyO3 binding. Build with `--features python`.
 
 use numpy::ndarray::{Array1, Array2};
-use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2};
+use numpy::{IntoPyArray, PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
@@ -859,21 +859,26 @@ macro_rules! native_e8_high {
                 self.codec.encode_batch(values).map_err(py_error)
             }
 
-            fn decode_batch(
+            fn decode_batch<'py>(
                 &self,
-                py: Python<'_>,
-                codes: Vec<Vec<u8>>,
+                py: Python<'py>,
+                codes: Vec<Bound<'py, PyBytes>>,
             ) -> PyResult<Py<PyArray2<f64>>> {
-                if codes.is_empty() {
-                    return Ok(PyArray2::<f64>::zeros(py, [0, self.codec.dim()], false).unbind());
+                let rows = codes.len();
+                let dim = self.codec.dim();
+                let array = PyArray2::<f64>::zeros(py, [rows, dim], false);
+                if rows == 0 {
+                    return Ok(array.unbind());
                 }
-                let rows = codes
-                    .iter()
-                    .map(|code| self.codec.decode(code).map_err(py_error))
-                    .collect::<PyResult<Vec<_>>>()?;
-                PyArray2::from_vec2(py, &rows)
-                    .map(|array| array.unbind())
-                    .map_err(|error| PyValueError::new_err(error.to_string()))
+                let output = unsafe { array.as_slice_mut() }
+                    .map_err(|error| PyValueError::new_err(error.to_string()))?;
+                for (row, code) in codes.iter().enumerate() {
+                    let start = row * dim;
+                    self.codec
+                        .decode_into(code.as_bytes(), &mut output[start..start + dim])
+                        .map_err(py_error)?;
+                }
+                Ok(array.unbind())
             }
 
             #[getter]

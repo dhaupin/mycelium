@@ -53,9 +53,12 @@ def _codes_array(codes, nbytes: int) -> np.ndarray:
 
 
 def _validated_codes(codes, nbytes: int) -> list[bytes]:
-    normalized = [bytes(code) for code in codes]
-    if any(len(code) != nbytes for code in normalized):
-        raise ValueError(f"packed codes must be {nbytes} bytes")
+    normalized = []
+    for code in codes:
+        code = bytes(code)
+        if len(code) != nbytes:
+            raise ValueError(f"packed codes must be {nbytes} bytes")
+        normalized.append(code)
     return normalized
 
 

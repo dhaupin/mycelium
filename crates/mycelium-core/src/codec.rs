@@ -1050,11 +1050,20 @@ impl E8HighCodec {
     }
 
     pub fn decode(&self, code: &[u8]) -> Result<Vec<f64>> {
+        let mut output = vec![0.0f64; self.dim];
+        self.decode_into(code, &mut output)?;
+        Ok(output)
+    }
+
+    pub fn decode_into(&self, code: &[u8], output: &mut [f64]) -> Result<()> {
         if self.base_center.len() != self.dim || self.base_scale.len() != self.blocks {
             return Err(Error::new("fit the codec before decoding"));
         }
         if code.len() < self.code_nbytes() {
             return Err(Error::new(format!("{} code is truncated", self.codec_id())));
+        }
+        if output.len() != self.dim {
+            return Err(Error::new("output length does not match the codec"));
         }
         let scale_offset = self.base_nbytes + self.residual_nbytes;
         let scale = f32::from_le_bytes([
@@ -1064,7 +1073,6 @@ impl E8HighCodec {
             code[scale_offset + 3],
         ]) as f64;
         let mut reader = BitReader::new(code);
-        let mut output = vec![0.0f64; self.dim];
         for block in 0..self.blocks {
             let start = block * 8;
             let mut units = [0i64; 8];
@@ -1082,7 +1090,7 @@ impl E8HighCodec {
         reader.skip(padding)?;
         match self.residual_mode {
             E8ResidualMode::Scalar => {
-                for slot in &mut output {
+                for slot in &mut output[..self.dim] {
                     let value = reader.read(self.residual_bits as usize)? as i64
                         - self.residual_offset as i64;
                     *slot += value as f64 * scale;
@@ -1104,7 +1112,7 @@ impl E8HighCodec {
                 }
             }
         }
-        Ok(output)
+        Ok(())
     }
 
     /// Decode in Node's order: round the base to float32 before adding the
@@ -1211,6 +1219,10 @@ macro_rules! e8_high_wrapper {
 
             pub fn decode(&self, code: &[u8]) -> Result<Vec<f64>> {
                 self.inner.decode(code)
+            }
+
+            pub fn decode_into(&self, code: &[u8], output: &mut [f64]) -> Result<()> {
+                self.inner.decode_into(code, output)
             }
 
             pub fn decode_f32(&self, code: &[u8]) -> Result<Vec<f32>> {
