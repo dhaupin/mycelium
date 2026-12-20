@@ -795,7 +795,53 @@ def _exact_field_candidates(index: PayloadIndex, field: str, expected: Any):
     return _intersect(checks) if checks else None
 
 
-def _exact_set_count(index: PayloadIndex, field: str, values) -> int:
+def _posting_count(
+    posting, low: str | None = None, high: str | None = None
+) -> int:
+    if not posting:
+        return 0
+    if low is None:
+        if high is None:
+            return len(posting)
+        return sum(1 for key in posting if key < high)
+    if high is None:
+        return sum(1 for key in posting if key >= low)
+    return sum(1 for key in posting if low <= key < high)
+
+
+def _ordered_count(
+    entries,
+    start: int,
+    end: int,
+    low: str | None = None,
+    high: str | None = None,
+) -> int:
+    if end <= start:
+        return 0
+    if low is None:
+        if high is None:
+            return end - start
+        return sum(
+            1 for position in range(start, end) if entries[position][1] < high
+        )
+    if high is None:
+        return sum(
+            1 for position in range(start, end) if entries[position][1] >= low
+        )
+    return sum(
+        1
+        for position in range(start, end)
+        if low <= entries[position][1] < high
+    )
+
+
+def _exact_set_count(
+    index: PayloadIndex,
+    field: str,
+    values,
+    low: str | None = None,
+    high: str | None = None,
+) -> int:
     field_values = index._values.get(field)
     if field_values is None:
         return 0
@@ -808,16 +854,22 @@ def _exact_set_count(index: PayloadIndex, field: str, values) -> int:
         seen.add(encoded)
         posting = field_values.get(encoded)
         if posting:
-            total += len(posting)
+            total += _posting_count(posting, low, high)
     return total
 
 
-def _exact_field_count(index: PayloadIndex, field: str, expected: Any):
+def _exact_field_count(
+    index: PayloadIndex,
+    field: str,
+    expected: Any,
+    low: str | None = None,
+    high: str | None = None,
+):
     if not isinstance(expected, Mapping):
         if not _exact_scalar(expected):
             return None
         posting = _posting(index, field, expected)
-        return len(posting) if posting else 0
+        return _posting_count(posting, low, high)
     operators = [
         key for key in expected if isinstance(key, str) and key.startswith("$")
     ]
@@ -842,7 +894,11 @@ def _exact_field_count(index: PayloadIndex, field: str, expected: Any):
             return 0
         start = max(interval[0] for interval in intervals)
         end = min(interval[1] for interval in intervals)
-        return max(0, end - start)
+        if end <= start:
+            return 0
+        kind = next(iter(kinds))
+        entries = index._ordered.get(field, {}).get(kind, [])
+        return _ordered_count(entries, start, end, low, high)
     if len(operators) != 1:
         return None
     operator = operators[0]
@@ -850,41 +906,50 @@ def _exact_field_count(index: PayloadIndex, field: str, expected: Any):
     if operator == "$exists":
         if not isinstance(operand, bool):
             return None
-        exists = len(index._exists.get(field, ()))
-        return exists if operand else len(index._keys) - exists
+        exists = _posting_count(index._exists.get(field), low, high)
+        if operand:
+            return exists
+        return _posting_count(index._keys, low, high) - exists
     if operator in {"$eq", "$ne"}:
         if not _exact_scalar(operand):
             return None
         posting = _posting(index, field, operand)
-        count = len(posting) if posting else 0
+        count = _posting_count(posting, low, high)
         if operator == "$eq":
             return count
-        return len(index._exists.get(field, ())) - count
+        return _posting_count(index._exists.get(field), low, high) - count
     if operator in {"$in", "$nin"}:
         if not isinstance(operand, (list, tuple)):
             return None
         if not all(_exact_scalar(item) for item in operand):
             return None
-        count = _exact_set_count(index, field, operand)
+        count = _exact_set_count(index, field, operand, low, high)
         if operator == "$in":
             return count
-        return len(index._exists.get(field, ())) - count
+        return _posting_count(index._exists.get(field), low, high) - count
     if operator in {"$gt", "$gte", "$lt", "$lte"}:
         bounds = index.ordered_bounds(field, operator, operand)
         if bounds is None:
             return None
         start, end = bounds
-        return end - start
+        kind = "number" if isinstance(operand, (int, float)) else "string"
+        entries = index._ordered.get(field, {}).get(kind, [])
+        return _ordered_count(entries, start, end, low, high)
     return None
 
 
-def _exact_node_count(index: PayloadIndex, where: Mapping):
+def _exact_node_count(
+    index: PayloadIndex,
+    where: Mapping,
+    low: str | None = None,
+    high: str | None = None,
+):
     if not isinstance(where, Mapping) or len(where) != 1:
         return None
     key, value = next(iter(where.items()))
     if not isinstance(key, str) or key.startswith("$"):
         return None
-    return _exact_field_count(index, key, value)
+    return _exact_field_count(index, key, value, low, high)
 
 
 def _exact_node_candidates(index: PayloadIndex, where: Mapping):
@@ -1097,3 +1162,72 @@ def exact_candidate_count(where: Mapping | None, index: PayloadIndex):
     if not isinstance(where, Mapping):
         return None
     return _exact_node_count(index, where)
+
+
+def _exact_and_ne_count(
+    where: Mapping,
+    index: PayloadIndex,
+    low: str | None,
+    high: str | None,
+):
+    """Count ``$and`` of ``$ne`` tests on one field without key sets."""
+    if len(where) != 1:
+        return None
+    children = where.get("$and")
+    if not isinstance(children, list) or not children:
+        return None
+    field = None
+    excluded = []
+    for child in children:
+        if not isinstance(child, Mapping) or len(child) != 1:
+            return None
+        child_field, expected = next(iter(child.items()))
+        if not isinstance(child_field, str) or child_field.startswith("$"):
+            return None
+        if field is None:
+            field = child_field
+        elif field != child_field:
+            return None
+        if not isinstance(expected, Mapping) or len(expected) != 1:
+            return None
+        operator, operand = next(iter(expected.items()))
+        if operator != "$ne" or not _exact_scalar(operand):
+            return None
+        excluded.append(operand)
+    field_values = index._values.get(field)
+    exists = _posting_count(index._exists.get(field), low, high)
+    seen: set[Canonical] = set()
+    total = 0
+    for operand in excluded:
+        encoded = canonical(operand)
+        if encoded in seen:
+            continue
+        seen.add(encoded)
+        posting = field_values.get(encoded) if field_values else None
+        if posting:
+            total += _posting_count(posting, low, high)
+    return exists - total
+
+
+def exact_candidate_count_in_range(
+    where: Mapping | None,
+    index: PayloadIndex,
+    low: str | None,
+    high: str | None,
+):
+    """Count exact index matches with ``low <= key < high``, without keys.
+
+    A ``None`` bound leaves that end open. Single-field exact plans and
+    ``$and`` chains of ``$ne`` tests on one field are counted; compound and
+    conservative predicates return ``None``.
+    """
+    if not isinstance(where, Mapping):
+        return None
+    if low is not None and not isinstance(low, str):
+        return None
+    if high is not None and not isinstance(high, str):
+        return None
+    counted = _exact_node_count(index, where, low, high)
+    if counted is not None:
+        return counted
+    return _exact_and_ne_count(where, index, low, high)

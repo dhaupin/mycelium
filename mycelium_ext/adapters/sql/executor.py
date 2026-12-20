@@ -5643,9 +5643,7 @@ class Engine:
             return 0
         if status != "ok":
             return None
-        if not table.prefix and any(
-            TABLE_SEPARATOR in key for key in db.store.ordered_keys()
-        ):
+        if not table.prefix and self._store_has_separator(db.store):
             return None
         payload_filter = None
         if residual is not None:

@@ -933,6 +933,38 @@ class MyceliumDB:
         )
         if predicate is None:
             return hi - lo
+        if lo == hi:
+            return 0
+        exact_count = self.store.payload_exact_count(where)
+        if exact_count is not None:
+            if lo == 0 and hi == len(ascending):
+                return exact_count
+            if exact_count == 0:
+                return 0
+            if (hi - lo) * 8 <= exact_count:
+                return sum(
+                    1
+                    for index in range(lo, hi)
+                    if predicate(self.store._payload_ref(ascending[index]))
+                )
+            low = ascending[lo]
+            high = ascending[hi] if hi < len(ascending) else None
+            counted = self.store.payload_exact_count_in_range(
+                where, low, high
+            )
+            if counted is not None:
+                return counted
+        if hi - lo <= 1024 or (hi - lo) * 4 <= len(ascending):
+            return sum(
+                1
+                for index in range(lo, hi)
+                if predicate(self.store._payload_ref(ascending[index]))
+            )
+        low = ascending[lo]
+        high = ascending[hi] if hi < len(ascending) else None
+        counted = self.store.payload_exact_count_in_range(where, low, high)
+        if counted is not None:
+            return counted
         candidate_keys, exact = self.store.payload_plan(where)
 
         def in_range(key):

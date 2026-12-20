@@ -133,6 +133,46 @@ def test_key_range_count_keeps_an_untranslatable_residual(many, monkeypatch):
     assert len(calls) == 1
 
 
+def test_bounded_payload_count_uses_exact_range_without_key_sets(
+    many, monkeypatch
+):
+    _db, engine = many
+    engine.db.build_payload_index()
+    store = engine.db.store
+
+    def fail_plan(where):
+        raise AssertionError("payload_plan materialized keys")
+
+    monkeypatch.setattr(store, "payload_plan", fail_plan)
+    range_calls = []
+    original_range = store.payload_exact_count_in_range
+
+    def spy_range(where, low, high):
+        result = original_range(where, low, high)
+        range_calls.append((dict(where), low, high, result))
+        return result
+
+    monkeypatch.setattr(store, "payload_exact_count_in_range", spy_range)
+    for where, expected in (
+        ("id > 'k050' AND body = 'odd'", 25),
+        ("id BETWEEN 'k010' AND 'k019' AND body = 'even'", 5),
+        ("id > 'k040' AND body = 'odd'", 30),
+        ("id > 'k010' AND id < 'k020' AND body <> 'odd'", 4),
+        ("id > 'k090' AND body IN ('odd', 'even')", 9),
+        ("id > 'k090' AND body = 'missing'", 0),
+        ("id >= '' AND body = 'odd'", 50),
+    ):
+        assert count(f"SELECT count(*) FROM docs WHERE {where}", engine) == (
+            expected
+        ), where
+        rows = engine.execute(f"SELECT id FROM docs WHERE {where}").rows
+        assert len(rows) == expected, where
+    assert any(
+        where == {"body": "odd"} and result == 30
+        for where, _low, _high, result in range_calls
+    )
+
+
 def test_exact_payload_count_matches_the_rows(many):
     _db, engine = many
     db = engine.db
@@ -252,6 +292,19 @@ def test_count_respects_the_table_prefix(tmp_path):
         assert count(
             "SELECT count(*) FROM alpha WHERE n > 1", engine
         ) == 3
+        assert count(
+            "SELECT count(*) FROM alpha WHERE id > 'alpha1' AND n > 1",
+            engine,
+        ) == 3
+        assert count(
+            "SELECT count(*) FROM alpha WHERE id BETWEEN 'alpha1' "
+            "AND 'alpha3' AND n > 1",
+            engine,
+        ) == 2
+        assert count(
+            "SELECT count(*) FROM beta WHERE id > 'beta0' AND n > 1",
+            engine,
+        ) == 1
     finally:
         db.close()
 
@@ -270,6 +323,10 @@ def test_documents_count_ignores_prefixed_keys(tmp_path):
         assert count("SELECT count(*) FROM docs", engine) == 2
         assert count("SELECT count(*) FROM docs WHERE id >= ''", engine) == 2
         assert count("SELECT count(*) FROM docs WHERE id > 'plain1'", engine) == 1
+        assert count(
+            "SELECT count(*) FROM docs WHERE id > 'plain1' AND body = 'y'",
+            engine,
+        ) == 1
     finally:
         db.close()
 

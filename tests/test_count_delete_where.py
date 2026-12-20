@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from mycelium import MyceliumDB
+from mycelium.filters import matches
 from mycelium.store.wal import read_records
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,6 +68,85 @@ def test_count_exact_index_path_avoids_materializing_keys(tmp_path, monkeypatch)
         assert db.count({"missing": {"$exists": False}}) == 5
         assert db.count({"score": {"$in": [2, 2.0, 3]}}) == 2
         assert db.count({"kind": "missing"}) == 0
+
+
+def test_bounded_count_exact_index_path_avoids_materializing_keys(
+    tmp_path, monkeypatch
+):
+    with MyceliumDB.open(tmp_path / "db.npz", dim=4, auto_flush=False) as db:
+        _seed(db)
+        db.build_payload_index()
+        store = db.store
+
+        def fail_plan(where):
+            raise AssertionError("payload_plan materialized keys")
+
+        monkeypatch.setattr(store, "payload_plan", fail_plan)
+        range_calls = []
+        original_range = store.payload_exact_count_in_range
+
+        def spy_range(where, low, high):
+            result = original_range(where, low, high)
+            range_calls.append((where, low, high, result))
+            return result
+
+        monkeypatch.setattr(store, "payload_exact_count_in_range", spy_range)
+        cases = [
+            ({"score": {"$gte": 2}}, {"start": "b", "end": "d"}, 2),
+            ({"kind": "drop"}, {"start": "b", "end": "e"}, 2),
+            ({"kind": {"$in": ["drop", "keep"]}}, {"after": "a", "before": "d"}, 2),
+            ({"kind": {"$ne": "drop"}}, {"start": "a"}, 2),
+            ({"kind": {"$exists": False}}, {"start": "a"}, 1),
+            ({"score": {"$gt": 1, "$lt": 4}}, {"start": "a", "end": "e"}, 2),
+            ({"kind": "drop"}, {"after": "e"}, 0),
+            ({"kind": "drop"}, {"prefix": "a"}, 0),
+            ({"kind": "drop"}, {"start": "b"}, 2),
+            ({"kind": "drop"}, {"start": ""}, 2),
+            ({"kind": "missing"}, {"start": "a"}, 0),
+        ]
+        for where, bounds, expected in cases:
+            assert db.count(where, **bounds) == expected, (where, bounds)
+            expected_rows = sum(
+                1
+                for key in db.store.ordered_keys()
+                if matches(db.store._payload_ref(key), where)
+                and (
+                    bounds.get("prefix") is None
+                    or key.startswith(bounds["prefix"])
+                )
+                and (bounds.get("start") is None or key >= bounds["start"])
+                and (bounds.get("end") is None or key < bounds["end"])
+                and (bounds.get("after") is None or key > bounds["after"])
+                and (bounds.get("before") is None or key < bounds["before"])
+            )
+            assert expected_rows == expected, (where, bounds)
+        assert range_calls
+        assert any(
+            where == {"kind": "drop"} and low == "b" and high == "e"
+            for where, low, high, _result in range_calls
+        )
+
+
+def test_bounded_count_respects_prefix_without_exact_set(tmp_path, monkeypatch):
+    with MyceliumDB.open(tmp_path / "db.npz", dim=4, auto_flush=False) as db:
+        db.put_many(
+            ["p1", "p2", "q1"],
+            [[1.0, 0.0, 0.0, 0.0]] * 3,
+            [{"n": 1}, {"n": 2}, {"n": 2}],
+        )
+        db.build_payload_index()
+        store = db.store
+        monkeypatch.setattr(
+            store,
+            "payload_plan",
+            lambda where: (_ for _ in ()).throw(
+                AssertionError("payload_plan materialized keys")
+            ),
+        )
+        assert db.count({"n": 2}, prefix="p") == 1
+        assert db.count({"n": 2}, prefix="q") == 1
+        assert db.count({"n": 2}, prefix="p", start="p1", end="p3") == 1
+        assert db.count({"n": 1}, prefix="p", start="p2") == 0
 
 
 def test_key_separator_cache_tracks_puts_and_deletes(tmp_path):

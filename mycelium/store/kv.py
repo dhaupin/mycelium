@@ -48,6 +48,7 @@ from ..payload_index import (
     PayloadIndex,
     candidate_keys,
     exact_candidate_count,
+    exact_candidate_count_in_range,
     exact_candidate_keys,
     is_plannable,
 )
@@ -1587,6 +1588,17 @@ class MyceliumKV:
             self._payload_index = PayloadIndex(self._keys, self._payloads)
             self.mark_dirty()
         return exact_candidate_count(where, self._payload_index)
+
+    def payload_exact_count_in_range(self, where, low, high):
+        """Count exact filter matches in ``low <= key < high`` without keys."""
+        if not is_plannable(where):
+            return None
+        if self._payload_index is None:
+            self._payload_index = PayloadIndex(self._keys, self._payloads)
+            self.mark_dirty()
+        return exact_candidate_count_in_range(
+            where, self._payload_index, low, high
+        )
 
     def payload_candidate_count(self, where):
         """Count a filter's index candidates without changing store state."""
