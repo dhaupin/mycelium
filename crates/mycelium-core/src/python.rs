@@ -1,5 +1,8 @@
 //! Optional PyO3 binding. Build with `--features python`.
 
+use std::cmp::Ordering;
+use std::collections::BinaryHeap;
+
 use numpy::ndarray::{Array1, Array2};
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
@@ -564,6 +567,133 @@ fn nearest_l2_subset_f32(
     Ok(result)
 }
 
+#[derive(Clone, Copy)]
+struct ScoredRow {
+    distance: f64,
+    position: usize,
+}
+
+impl Ord for ScoredRow {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.distance
+            .partial_cmp(&other.distance)
+            .unwrap_or(Ordering::Equal)
+            .then(self.position.cmp(&other.position))
+    }
+}
+
+impl PartialOrd for ScoredRow {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for ScoredRow {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == Ordering::Equal
+    }
+}
+
+impl Eq for ScoredRow {}
+
+fn keep_scored(heap: &mut BinaryHeap<ScoredRow>, limit: usize, item: ScoredRow) {
+    if heap.len() < limit {
+        heap.push(item);
+    } else if heap.peek().is_some_and(|worst| item < *worst) {
+        heap.pop();
+        heap.push(item);
+    }
+}
+
+fn heap_to_result(heap: BinaryHeap<ScoredRow>) -> (Vec<usize>, Vec<f64>) {
+    let sorted = heap.into_sorted_vec();
+    (
+        sorted.iter().map(|item| item.position).collect(),
+        sorted.iter().map(|item| item.distance).collect(),
+    )
+}
+
+#[pyfunction]
+fn nearest_l2_subset_batch_f32(
+    py: Python<'_>,
+    matrix: PyReadonlyArray2<f32>,
+    ids: PyReadonlyArray1<i64>,
+    queries: PyReadonlyArray2<f32>,
+    k: usize,
+) -> PyResult<Vec<(Vec<usize>, Vec<f64>)>> {
+    let rows = matrix.as_array();
+    let query_rows = queries.as_array();
+    if rows.shape()[1] != query_rows.shape()[1] {
+        return Err(PyValueError::new_err(
+            "query width does not match the matrix",
+        ));
+    }
+    let ids = ids
+        .as_slice()
+        .map_err(|_| PyValueError::new_err("ids must be contiguous"))?;
+    if ids
+        .iter()
+        .any(|id| *id < 0 || *id as usize >= rows.shape()[0])
+    {
+        return Err(PyValueError::new_err("id is outside the matrix"));
+    }
+    let data = rows
+        .as_slice()
+        .ok_or_else(|| PyValueError::new_err("matrix must be contiguous"))?;
+    let query_data = query_rows
+        .as_slice()
+        .ok_or_else(|| PyValueError::new_err("queries must be contiguous"))?;
+    let query_count = query_rows.shape()[0];
+    if query_count == 0 || ids.is_empty() || k == 0 {
+        return Ok(vec![(Vec::new(), Vec::new()); query_count]);
+    }
+    let dim = query_rows.shape()[1];
+    let limit = k.min(ids.len());
+    let kernel = l2_kernel();
+    let result: Vec<(Vec<usize>, Vec<f64>)> = py.detach(|| {
+        let queries: Vec<&[f32]> = query_data.chunks_exact(dim).collect();
+        let threads = std::thread::available_parallelism()
+            .map(|value| value.get())
+            .unwrap_or(1);
+        let chunk_size = ids.len().div_ceil(threads * 4).max(512);
+        let chunk_tops: Vec<Vec<BinaryHeap<ScoredRow>>> = ids
+            .par_chunks(chunk_size)
+            .enumerate()
+            .map(|(chunk_index, chunk)| {
+                let mut tops: Vec<BinaryHeap<ScoredRow>> = (0..query_count)
+                    .map(|_| BinaryHeap::with_capacity(limit.min(1024)))
+                    .collect();
+                for (offset, id) in chunk.iter().enumerate() {
+                    let position = chunk_index * chunk_size + offset;
+                    let start = *id as usize * dim;
+                    let row = &data[start..start + dim];
+                    for (query_index, query) in queries.iter().enumerate() {
+                        let distance = kernel(row, query) as f64;
+                        keep_scored(
+                            &mut tops[query_index],
+                            limit,
+                            ScoredRow { distance, position },
+                        );
+                    }
+                }
+                tops
+            })
+            .collect();
+        let mut merged: Vec<BinaryHeap<ScoredRow>> = (0..query_count)
+            .map(|_| BinaryHeap::with_capacity(limit.min(1024)))
+            .collect();
+        for chunk_top in chunk_tops {
+            for (query_index, heap) in chunk_top.into_iter().enumerate() {
+                for item in heap {
+                    keep_scored(&mut merged[query_index], limit, item);
+                }
+            }
+        }
+        merged.into_iter().map(heap_to_result).collect()
+    });
+    Ok(result)
+}
+
 #[pyfunction]
 fn read_snapshot_manifest(data: &[u8]) -> PyResult<String> {
     read_snapshot(data)
@@ -931,6 +1061,7 @@ fn mycelium_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(nearest_l2, module)?)?;
     module.add_function(wrap_pyfunction!(nearest_l2_f32, module)?)?;
     module.add_function(wrap_pyfunction!(nearest_l2_subset_f32, module)?)?;
+    module.add_function(wrap_pyfunction!(nearest_l2_subset_batch_f32, module)?)?;
     module.add_function(wrap_pyfunction!(nearest_l2_subset_i8_f32, module)?)?;
     module.add_function(wrap_pyfunction!(read_snapshot_manifest, module)?)?;
     module.add_function(wrap_pyfunction!(read_snapshot_codes, module)?)?;
