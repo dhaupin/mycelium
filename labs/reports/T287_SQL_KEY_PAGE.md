@@ -85,3 +85,20 @@ unchanged in the same runs.
   conformance 15/15: this is a plan choice, not a grammar change.
 
 `docs/SQL.md` records the rule next to the range it extends.
+
+## Next
+
+Two costs are now visible and still open, both measured in the same 50,000-row
+probe:
+
+- `SELECT count(*) FROM docs WHERE n > 50000` costs 70.90 ms through the
+  executor and 2.91 ms through `db.count(where=...)`. The executor builds a row
+  dict per candidate to count it. A `count(*)` pushdown would need an *exact*
+  JSON translation of the SQL predicate (`store.exact_payload_candidates`), not
+  the conservative one `to_json_filter` already produces, because the count
+  cannot re-check rows it never builds.
+- `WHERE id > ? AND n > 50000 ORDER BY id LIMIT 10` costs 228.06 ms: the
+  residual payload predicate forces a full range read, so `_key_bounds_only` is
+  false. A residual predicate that is itself index-backed could intersect the
+  key range with the payload candidates, but the page order and the exact
+  predicate both have to survive the intersection.
