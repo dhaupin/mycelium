@@ -9,6 +9,7 @@ import {
   laneId,
   laneSpecs,
   pareto,
+  sweepSpecs,
 } from '../web/public/js/lane-codec.mjs';
 import { verifyReceipt } from '../experiments/browser_verify.mjs';
 
@@ -103,6 +104,77 @@ test('verifier accepts a full 56-lane one-run receipt', () => {
   assert.equal(report.verified, true);
   assert.equal(report.lanes_checked, 56);
   assert.equal(report.coverage, 1);
+});
+
+test('verifier recomputes a full 62-lane high-recall receipt', () => {
+  const corpus = buildCorpus({ dim: 64, train: 192, queries: 64, seed: 39 });
+  const truth = exactTopK(corpus.train, corpus.queries, 10);
+  const specs = sweepSpecs(64, 'identity', 0, { highRecall: true });
+  assert.equal(specs.length, 62);
+  const rows = specs.map((spec) => evaluateLane(spec, corpus.train, corpus.queries, truth));
+  const frontier = pareto(rows);
+  const best = rows.reduce((current, row) => (row.bytes < current.bytes ? row : current), rows[0]);
+  const receipt = {
+    schema: 'mycelium-browser-job@1',
+    task_id: 'local-synthetic-62',
+    codec_version: 'test-version',
+    network: false,
+    verification: false,
+    runs: 1,
+    corpus: {
+      source: 'synthetic-local-seed-39',
+      dim: 64,
+      train: 192,
+      queries: 64,
+      runs: 1,
+      lanes: 62,
+      seed: 39,
+      high_recall: true,
+    },
+    rows: rows.map((row) => ({
+      lane_id: row.lane_id,
+      bytes: row.bytes,
+      runs: 1,
+      pareto_runs: frontier.some((item) => item.lane_id === row.lane_id) ? 1 : 0,
+      mse: row.mse,
+      recall_at_10: row.recall_at_10,
+    })),
+    pareto_ids: frontier.map((row) => row.lane_id),
+    best_bytes: { lane_id: best.lane_id, bytes: best.bytes },
+  };
+  const byId = new Map(rows.map((row) => [row.lane_id, row]));
+  for (const [id, bytes] of [
+    ['e8-hp.v1.d64.b8.q6.r10', 133],
+    ['e8-hp.v1.d64.b8.q6.r14', 165],
+    ['e8-hp.v1.d64.b8.q6.r16', 181],
+    ['e8-e8.v1.d64.b8.q6.r10', 134],
+    ['e8-e8.v1.d64.b8.q6.r14', 166],
+    ['e8-e8.v1.d64.b8.q6.r16', 182],
+  ]) {
+    assert.equal(byId.get(id)?.bytes, bytes, id);
+  }
+  const report = verifyReceipt(receipt);
+  assert.deepEqual(report.errors, []);
+  assert.equal(report.verified, true);
+  assert.equal(report.lanes_checked, 62);
+  assert.equal(report.lanes_expected, 62);
+  assert.equal(report.coverage, 1);
+  assert.equal(report.pareto_expected, frontier.length);
+  assert.deepEqual(report.warnings, []);
+
+  const tampered = structuredClone(receipt);
+  tampered.rows.find((row) => row.lane_id === 'e8-e8.v1.d64.b8.q6.r16').bytes += 1;
+  const rejected = verifyReceipt(tampered);
+  assert.equal(rejected.verified, false);
+  assert.match(rejected.errors.join(' '), /bytes/);
+});
+
+test('verifier rejects a non-boolean corpus.high_recall flag', () => {
+  const tampered = structuredClone(example);
+  tampered.corpus.high_recall = 'yes';
+  const report = verifyReceipt(tampered);
+  assert.equal(report.verified, false);
+  assert.match(report.errors.join(' '), /corpus\.high_recall must be a boolean/);
 });
 
 test('verifier recomputes a Hadamard outlier receipt', () => {

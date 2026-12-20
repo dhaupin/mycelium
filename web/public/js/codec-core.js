@@ -330,6 +330,53 @@
         };
     }
 
+    function fitE8High(train, dim, baseBits, residualBits, residualMode) {
+        if (!Number.isInteger(dim) || dim <= 0 || dim % 8 !== 0) {
+            throw new Error('dim must be a multiple of 8');
+        }
+        if (!Number.isInteger(baseBits) || baseBits < 2 || baseBits > 8) {
+            throw new Error('baseBits must be 2..8');
+        }
+        if (!Number.isInteger(residualBits) || residualBits < 2 || residualBits > 16) {
+            throw new Error('residualBits must be 2..16');
+        }
+        const mode = residualMode === 'e8' ? 'e8' : 'scalar';
+        const base = fitCommon(dim, train, 8);
+        const limit = (1 << (baseBits - 1)) - 1;
+        for (let block = 0; block < base.blocks; block += 1) {
+            const start = block * 8;
+            let maxAbs = 0;
+            for (const vector of train) {
+                for (let index = 0; index < 8; index += 1) {
+                    maxAbs = Math.max(maxAbs, Math.abs(vector[start + index] - base.center[start + index]));
+                }
+            }
+            base.scale[block] = Math.max(maxAbs / limit, 1e-9);
+        }
+        const baseNbytes = Math.ceil((base.blocks * (baseBits * 8 + 1)) / 8);
+        const residualNbytes = mode === 'e8'
+            ? Math.ceil((base.blocks * (8 * residualBits + 1)) / 8)
+            : Math.ceil((dim * residualBits) / 8);
+        const baseOffset = 1 << (baseBits - 1);
+        const residualOffset = 1 << (residualBits - 1);
+        return {
+            codec: mode === 'e8' ? 'packed-residual-e8-e8' : 'packed-residual-e8-hp',
+            residualMode: mode, dim, blocks: base.blocks, baseBits, residualBits,
+            baseNbytes, residualNbytes, nbytes: baseNbytes + residualNbytes + 4,
+            baseOffset, residualOffset, limit, residualLimit: residualOffset - 1,
+            baseMask: (1 << baseBits) - 1, residualMask: (1 << residualBits) - 1,
+            baseCenter: base.center, baseScale: base.scale,
+        };
+    }
+
+    function fitE8HP(train, dim = 64, baseBits = 6, residualBits = 10) {
+        return fitE8High(train, dim, baseBits, residualBits, 'scalar');
+    }
+
+    function fitE8E8(train, dim = 64, baseBits = 6, residualBits = 10) {
+        return fitE8High(train, dim, baseBits, residualBits, 'e8');
+    }
+
     function encodeD4(codec, vector) {
         if (vector.length !== codec.dim) throw new Error('wrong vector dimension');
         const code = new Uint8Array(codec.nbytes);
@@ -1140,6 +1187,8 @@
         fitCommon,
         fitD4,
         fitE8,
+        fitE8HP,
+        fitE8E8,
         fitScalarInt8,
         encodeD4,
         decodeD4,

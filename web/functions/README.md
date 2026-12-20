@@ -64,11 +64,15 @@ Validation is structural only:
 - `runs` must be an integer `1..10`, and each row's `runs` must match;
 - `corpus` must carry a positive `dim` (a multiple of 8), positive `train` and
   `queries`, an integer `seed`, and `lanes` in `1..64`; the optional transform
-  is `identity` or `hadamard`, with bounded seed and outlier fields;
+  is `identity` or `hadamard`, with bounded seed and outlier fields; an
+  optional `high_recall` boolean marks the opt-in 62-lane receipt and is kept
+  only when `true`;
 - lane ids must be canonical `LaneSpec` ids (`d4.v1.d64.b4.q6`,
-  `e8.v1.d64.b8.q5.r5`); optional transform, search, and `.private` suffixes
-  follow the same canonical spelling. Leading zeros, wrong blocks, unknown
-  kernels, missing residuals, and duplicate lanes are rejected;
+  `e8.v1.d64.b8.q5.r5`, or opt-in `e8-hp.v1.d64.b8.q6.r10` /
+  `e8-e8.v1.d64.b8.q6.r10` with residual bits 2..16); optional transform,
+  search, and `.private` suffixes follow the same canonical spelling. Leading
+  zeros, wrong blocks, unknown kernels, missing residuals, and duplicate lanes
+  are rejected;
 - `bytes` is a positive integer, `mse` is finite and non-negative,
   `recall_at_10` is in `[0, 1]`, and `pareto_runs` is within `runs`;
 - optional `pareto_ids` must be unique and reference submitted lanes;

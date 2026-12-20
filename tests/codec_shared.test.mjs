@@ -42,6 +42,14 @@ test('both consumers expose the same shared codec functions', () => {
   assert.equal(typeof lane.fitE8, 'function');
   assert.equal(typeof lane.encodeE8, 'function');
   assert.equal(typeof lane.decodeE8, 'function');
+  assert.equal(typeof shared.fitE8HP, 'function');
+  assert.equal(typeof shared.fitE8E8, 'function');
+  assert.equal(typeof lane.fitE8HP, 'function');
+  assert.equal(typeof lane.fitE8E8, 'function');
+  assert.equal(typeof lane.encodeE8HP, 'function');
+  assert.equal(typeof lane.decodeE8HP, 'function');
+  assert.equal(typeof lane.encodeE8E8, 'function');
+  assert.equal(typeof lane.decodeE8E8, 'function');
   assert.equal(typeof lane.hadamardForward, 'function');
 });
 

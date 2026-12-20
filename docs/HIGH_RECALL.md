@@ -178,4 +178,11 @@ was requested or decided.
 
 Conformance covers Python and Node product snapshots on real-embedding and
 SIFT samples, including sharded portable exports and mutation rejection (48/48
-checks passed). Browser high-recall lane support remains a separate task.
+checks passed). The browser lane lab also supports the six reviewed opt-in
+lanes through the shared browser codec core. The default 56-lane sweep,
+default lane, task manifest, and existing receipts stay unchanged; the opt-in
+high-recall option adds the six lanes to the default 56 (62 total at 64D) and
+emits `task_id` `local-synthetic-62` with `corpus.high_recall: true`. The
+trusted browser verifier and receipt checks accept these receipts and
+recompute all 62 lanes. Browser fit, encode, and decode conformance is pinned
+against Python golden and cross-language tests.

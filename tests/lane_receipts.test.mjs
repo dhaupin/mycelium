@@ -134,6 +134,50 @@ test("lane ids accept high-precision kernels", () => {
   assert.equal(searched.search.policy, "ivf");
 });
 
+test("receipt normalization keeps opt-in high-recall flag and rows", () => {
+  const normal = normalizeReceipt(example);
+  assert.equal("high_recall" in normal.receipt.corpus, false);
+
+  const payload = structuredClone(example);
+  payload.task_id = "local-synthetic-62";
+  payload.corpus.lanes = 62;
+  payload.corpus.high_recall = true;
+  payload.rows = [
+    {
+      lane_id: "e8-hp.v1.d64.b8.q6.r14",
+      kernel: "e8-hp",
+      bytes: 165,
+      runs: 5,
+      pareto_runs: 5,
+      mse: 1e-12,
+      recall_at_10: 1.0,
+    },
+    {
+      lane_id: "e8-e8.v1.d64.b8.q6.r16",
+      kernel: "e8-e8",
+      bytes: 182,
+      runs: 5,
+      pareto_runs: 5,
+      mse: 1e-13,
+      recall_at_10: 1.0,
+    },
+  ];
+  payload.pareto_ids = payload.rows.map((row) => row.lane_id);
+  payload.best_bytes = { lane_id: payload.rows[0].lane_id, bytes: 165 };
+  const { receipt, errors } = normalizeReceipt(payload);
+  assert.deepEqual(errors, []);
+  assert.equal(receipt.corpus.high_recall, true);
+  assert.equal(receipt.rows.length, 2);
+  assert.equal(receipt.best_bytes.kernel, "e8-hp");
+
+  const bad = structuredClone(payload);
+  bad.corpus.high_recall = "yes";
+  assert.match(
+    normalizeReceipt(bad).errors.join("; "),
+    /corpus\.high_recall must be a boolean/,
+  );
+});
+
 test("receipt normalization keeps transform and outlier corpus metadata", () => {
   const transformed = structuredClone(example);
   const suffix = ".t1-hadamard-s123";

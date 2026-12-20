@@ -28,6 +28,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
   hashes and the default `packed-residual-e8` 6+5 lane are unchanged.
   `select_lane()` treats both new kernels as E8 family and recommends
   `e8pq`/`e8ivf`.
+- **Browser high-recall lane support (T283-CORE-99ZBK).** The shared browser
+  codec core now fits `e8-hp` and `e8-e8` codecs, and the lane lab has an
+  opt-in high-recall mode that adds the six reviewed 6+10, 6+14, and 6+16
+  lanes to the default 56-lane sweep (62 lanes at 64D, `task_id`
+  `local-synthetic-62`, `corpus.high_recall: true`). The default sweep, task
+  manifest, and existing receipts stay unchanged. The trusted verifier and
+  receipt checks accept the opt-in receipts and recompute all 62 lanes.
 - **Precision shelf and near-exact holdout evidence (T266-PERF-M7WWC,
   T272-PERF-CA4BF).** Decimal coordinate rounding reaches the recall shelf at
   3-4 places; score rounding reaches recall@10 0.9998-1.0 at 4 decimals.

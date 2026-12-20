@@ -14,5 +14,9 @@ def test_browser_lab_is_local_only_and_opt_in():
     assert "<form" not in page
     assert "lane-lab-worker.mjs" in page
     assert 'id="runs"' in page
+    assert 'id="highRecall"' in page
+    assert "High-recall lanes (opt-in)" in page
+    assert "highRecall: highRecallInput.checked" in page
+    assert "rows.length === 62" in page
     assert "run-progress" in page
     assert "5,600" in page

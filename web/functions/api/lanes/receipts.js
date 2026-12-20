@@ -192,6 +192,7 @@ function normalizeCorpus(raw, runs, errors) {
   const transformSeed = raw.transform_seed ?? 0;
   const outlierDims = raw.outlier_dims ?? 0;
   const outlierScale = raw.outlier_scale ?? 1;
+  const highRecall = raw.high_recall;
   if (transform !== "identity" && transform !== "hadamard") {
     errors.push("corpus.transform must be identity or hadamard");
   }
@@ -206,6 +207,9 @@ function normalizeCorpus(raw, runs, errors) {
   }
   if (!finiteNumber(outlierScale) || outlierScale <= 0) {
     errors.push("corpus.outlier_scale must be a positive finite number");
+  }
+  if (highRecall !== undefined && typeof highRecall !== "boolean") {
+    errors.push("corpus.high_recall must be a boolean");
   }
   const normalized = {
     source: source ?? null,
@@ -225,6 +229,7 @@ function normalizeCorpus(raw, runs, errors) {
     normalized.outlier_dims = outlierDims;
     normalized.outlier_scale = outlierScale;
   }
+  if (highRecall === true) normalized.high_recall = true;
   return normalized;
 }
 

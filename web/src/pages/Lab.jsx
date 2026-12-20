@@ -14,6 +14,7 @@ export default function Lab() {
   const [transform, setTransform] = useState('identity')
   const [seed, setSeed] = useState(123)
   const [outliers, setOutliers] = useState(false)
+  const [highRecall, setHighRecall] = useState(false)
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState(0)
   const [status, setStatus] = useState('Idle. Nothing is running.')
@@ -71,12 +72,13 @@ export default function Lab() {
       const transformLabel = message.corpus.transform && message.corpus.transform !== 'identity'
         ? ` · ${message.corpus.transform} seed ${message.corpus.transform_seed}`
         : ''
-      setCorpus(`${message.corpus.source}${transformLabel} · ${message.corpus.train} fit · ${message.corpus.queries} queries · ${message.corpus.dim}D · ${message.runs || 1} run${(message.runs || 1) === 1 ? '' : 's'}`)
+      const highRecallLabel = message.corpus.high_recall ? ' · high-recall opt-in' : ''
+      setCorpus(`${message.corpus.source}${transformLabel}${highRecallLabel} · ${message.corpus.train} fit · ${message.corpus.queries} queries · ${message.corpus.dim}D · ${message.runs || 1} run${(message.runs || 1) === 1 ? '' : 's'}`)
       setBadges({
         first: true,
         pareto: nextPareto.length > 0,
         small: nextRows.some((row) => row.bytes <= 32),
-        full: nextRows.length === 56,
+        full: nextRows.length === 56 || nextRows.length === 62,
       })
       setRunning(false)
       worker.terminate()
@@ -97,6 +99,7 @@ export default function Lab() {
       transformSeed: Math.max(0, Math.min(4294967295, Math.floor(Number(seed) || 0))),
       outlierDims: outliers ? 8 : 0,
       outlierScale: 8,
+      highRecall,
       codecVersion: releases.local_version,
     })
   }
@@ -153,6 +156,10 @@ export default function Lab() {
                 <input className="field__check-input" type="checkbox" checked={outliers} onChange={(event) => setOutliers(event.target.checked)} />
                 Outlier fixture
               </label>
+              <label className="field__check">
+                <input className="field__check-input" id="lab-high-recall" type="checkbox" checked={highRecall} onChange={(event) => setHighRecall(event.target.checked)} />
+                High-recall lanes (opt-in)
+              </label>
             </div>
             <div className="cta-row">
               <button className="btn btn-primary" type="button" onClick={start} disabled={!consent || running}>Run job</button>
@@ -171,7 +178,8 @@ export default function Lab() {
           </div>
           <p className="sub">
             <strong>What is being computed?</strong> 56 reviewed E8/D4 lane parameter combinations
-            on a deterministic 192-vector corpus with 64 held-out queries. Each run gets a new
+            on a deterministic 192-vector corpus with 64 held-out queries. The opt-in high-recall
+            checkbox adds six e8-hp/e8-e8 lanes at 6+10, 6+14, and 6+16. Each run gets a new
             corpus seed; 100 runs is 5,600 lane evaluations. Bytes, reconstruction MSE, and exact
             recall@10 are measured locally. A 100% result here is possible on this synthetic
             corpus; it is not a real-corpus claim or a promotion vote.

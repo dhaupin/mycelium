@@ -6,6 +6,7 @@ import hashlib
 import json
 import shutil
 import socket
+import subprocess
 import threading
 import urllib.error
 import urllib.request
@@ -19,6 +20,66 @@ from experiments.task_manifest import build_task_manifest
 
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLE = ROOT / "labs/data/browser_receipt_example.json"
+HIGH_RECALL_SCRIPT = r"""
+import {
+  buildCorpus,
+  exactTopK,
+  evaluateLane,
+  pareto,
+  sweepSpecs,
+} from './web/public/js/lane-codec.mjs';
+
+const corpus = buildCorpus({ dim: 64, train: 192, queries: 64, seed: 39 });
+const truth = exactTopK(corpus.train, corpus.queries, 10);
+const specs = sweepSpecs(64, 'identity', 0, { highRecall: true });
+const rows = specs.map((spec) => evaluateLane(spec, corpus.train, corpus.queries, truth));
+const frontier = pareto(rows);
+const best = rows.reduce((current, row) => (row.bytes < current.bytes ? row : current), rows[0]);
+console.log(JSON.stringify({
+  schema: 'mycelium-browser-job@1',
+  task_id: 'local-synthetic-62',
+  codec_version: 'test',
+  network: false,
+  verification: false,
+  runs: 1,
+  corpus: {
+    source: 'synthetic-local-seed-39',
+    dim: 64,
+    train: 192,
+    queries: 64,
+    runs: 1,
+    lanes: specs.length,
+    seed: 39,
+    high_recall: true,
+  },
+  rows: rows.map((row) => ({
+    lane_id: row.lane_id,
+    kernel: row.kernel,
+    bytes: row.bytes,
+    runs: 1,
+    pareto_runs: frontier.some((item) => item.lane_id === row.lane_id) ? 1 : 0,
+    mse: row.mse,
+    recall_at_10: row.recall_at_10,
+  })),
+  pareto_ids: frontier.map((row) => row.lane_id),
+  best_bytes: { lane_id: best.lane_id, bytes: best.bytes },
+}));
+"""
+
+
+@pytest.fixture(scope="module")
+def high_recall_receipt():
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    result = subprocess.run(
+        ["node", "--input-type=module", "-e", HIGH_RECALL_SCRIPT],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr or result.stdout
+    return json.loads(result.stdout)
 
 
 def _request(url: str, data: bytes | None = None, content_type: str = "application/json"):
@@ -224,6 +285,44 @@ def test_grid_enforces_task_run_cap(grid):
     status, body = _request(f"{base}/api/lanes/receipt", json.dumps(receipt).encode())
     assert status == 400
     assert any("runs must be 1..10" in error for error in body["errors"])
+
+
+def test_grid_verifies_an_opt_in_high_recall_receipt(tmp_path, high_recall_receipt):
+    receipt = json.loads(json.dumps(high_recall_receipt))
+    assert receipt["corpus"]["high_recall"] is True
+    assert len(receipt["rows"]) == 62
+    assert any(row["lane_id"].startswith("e8-hp.") for row in receipt["rows"])
+    assert any(row["lane_id"].startswith("e8-e8.") for row in receipt["rows"])
+    store = GridStore(tmp_path / "high")
+    status, body = store.submit(receipt)
+    assert status == 200, body
+    assert body["status"] == "verified"
+    assert body["verification"]["verified"] is True
+    assert body["verification"]["lanes_checked"] == 62
+    assert body["verification"]["lanes_expected"] == 62
+    assert body["verification"]["coverage"] == 1
+
+
+def test_grid_binds_the_high_recall_task_and_flag(tmp_path, high_recall_receipt):
+    store = GridStore(tmp_path / "bound")
+
+    wrong_task = json.loads(json.dumps(high_recall_receipt))
+    wrong_task["task_id"] = "local-synthetic-56"
+    status, body = store.submit(wrong_task)
+    assert status == 400
+    assert any("does not take corpus.high_recall" in error for error in body["errors"])
+
+    missing_flag = json.loads(json.dumps(high_recall_receipt))
+    missing_flag["corpus"].pop("high_recall")
+    status, body = store.submit(missing_flag)
+    assert status == 400
+    assert any("requires corpus.high_recall true" in error for error in body["errors"])
+
+    unknown = json.loads(json.dumps(high_recall_receipt))
+    unknown["task_id"] = "someone-elses-task"
+    status, body = store.submit(unknown)
+    assert status == 400
+    assert any("local-synthetic-62" in error for error in body["errors"])
 
 
 def test_grid_rejects_non_object_json(grid):

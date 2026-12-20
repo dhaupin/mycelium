@@ -5,11 +5,21 @@ import './codec-core.js';
 const {
   fitD4,
   fitE8,
+  fitE8HP,
+  fitE8E8,
   encodeD4,
   decodeD4,
   encodeE8,
   decodeE8,
   decodeE8Into,
+  encodeE8HP,
+  decodeE8HP,
+  decodeE8HPInto,
+  encodeE8E8,
+  decodeE8E8,
+  decodeE8E8Into,
+  e8HPCodecFromManifest,
+  e8E8CodecFromManifest,
   hadamardForward,
   hadamardInverse,
 } = globalThis.MyceliumCodec;
@@ -17,11 +27,21 @@ const {
 export {
   fitD4,
   fitE8,
+  fitE8HP,
+  fitE8E8,
   encodeD4,
   decodeD4,
   encodeE8,
   decodeE8,
   decodeE8Into,
+  encodeE8HP,
+  decodeE8HP,
+  decodeE8HPInto,
+  encodeE8E8,
+  decodeE8E8,
+  decodeE8E8Into,
+  e8HPCodecFromManifest,
+  e8E8CodecFromManifest,
   hadamardForward,
   hadamardInverse,
 };
@@ -104,6 +124,32 @@ export function laneSpecs(dim = DIM_DEFAULT, transform = 'identity', transformSe
   return specs;
 }
 
+export const HIGH_RECALL_RESIDUAL_BITS = [10, 14, 16];
+
+export function highRecallLaneSpecs(dim = DIM_DEFAULT, transform = 'identity', transformSeed = 0) {
+  const specs = [];
+  const extra = transform === 'identity'
+    ? {}
+    : { transform, transformSeed, transformSpec: 1 };
+  for (const residual of HIGH_RECALL_RESIDUAL_BITS) {
+    for (const kernel of ['e8-hp', 'e8-e8']) {
+      specs.push({ kernel, dim, baseBits: 6, residualBits: residual, ...extra });
+    }
+  }
+  return specs;
+}
+
+export function sweepSpecs(
+  dim = DIM_DEFAULT,
+  transform = 'identity',
+  transformSeed = 0,
+  { highRecall = false } = {},
+) {
+  const specs = laneSpecs(dim, transform, transformSeed);
+  if (!highRecall) return specs;
+  return [...specs, ...highRecallLaneSpecs(dim, transform, transformSeed)];
+}
+
 export function laneId(spec) {
   const block = spec.kernel === 'd4' ? 4 : 8;
   const suffix = spec.kernel === 'd4' ? '' : `.r${spec.residualBits}`;
@@ -153,6 +199,14 @@ export function evaluateLane(spec, train, queries, truth) {
     codec = fitE8(fittedTrain, spec.dim, spec.baseBits, spec.residualBits);
     codes = fittedTrain.map((vector) => encodeE8(codec, vector));
     decoded = codes.map((code) => decodeE8(codec, code));
+  } else if (spec.kernel === 'e8-hp') {
+    codec = fitE8HP(fittedTrain, spec.dim, spec.baseBits, spec.residualBits);
+    codes = fittedTrain.map((vector) => encodeE8HP(codec, vector));
+    decoded = codes.map((code) => decodeE8HP(codec, code));
+  } else if (spec.kernel === 'e8-e8') {
+    codec = fitE8E8(fittedTrain, spec.dim, spec.baseBits, spec.residualBits);
+    codes = fittedTrain.map((vector) => encodeE8E8(codec, vector));
+    decoded = codes.map((code) => decodeE8E8(codec, code));
   } else {
     throw new Error(`browser lane evaluation does not support kernel: ${spec.kernel}`);
   }
