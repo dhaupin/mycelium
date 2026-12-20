@@ -224,14 +224,13 @@ surface is bumped and a `mode: dry-run` dispatch is green.
 
 ### Current release status
 
-The current release is tagged at `011b061`; release run 50580601091 failed at
-npm before any registry published, so all four public projects still serve the
-previous cut. The npm job reported `ENEEDAUTH`; a diagnostic proved GitHub OIDC
-returns 200, while the npm exchange endpoint returns 404 `OIDC token exchange
-error - package not found`. Re-add the npm trusted publisher for repository
-`dhaupin/mycelium`, workflow `publish.yml`, environment `npm`, then rerun all
-jobs of
-[run 50580601091](https://github.com/dhaupin/mycelium/actions/runs/50580601091).
+The current release is live; run 50582793223 is green. npm, PyPI, native PyPI,
+crates.io, the GitHub Release, and the post-publish verify all pass. Native PyPI
+serves the Linux x86_64 and aarch64, macOS arm64, and Windows x86_64 wheels. The
+native lane uses `pypa/gh-action-pypi-publish` on Linux x86_64 and
+`scripts/pypi_oidc_publish.py` on the other runners because the action is a
+Linux-only Docker action; the script performs the same OIDC exchange and then
+calls twine.
 
 The tag lane is idempotent for an already-uploaded version: `publish-pypi`
 skips a version already on PyPI, the native PyPI job uses `skip-existing`, the

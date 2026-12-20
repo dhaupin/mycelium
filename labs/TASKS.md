@@ -660,7 +660,7 @@ the engine gates; S1+ need the current release work to settle.
 | T256-SQL-EVASZ | Composite equi-join keys | done | `_equi_join_keys()` collects every equality pair from an `AND` tree and supports multi-column `USING`; `_hash_join()` and the join-side `$in` filter use the tuple. `OR` subtrees stay exact and fall back to the full predicate. Tests `tests/test_sql_c4.py`; report `labs/reports/T256_SQL_EVASZ_COMPOSITE_JOIN.md`; receipt `labs/data/join_probe_t256_evasz.json`. |
 | T257-SQL-TVGD4 | Composite fast join count | done | `_fast_join_count_direct()` accepts key-column lists and hashes tuple keys; `_fast_join_count_single()` keeps the scalar path. Composite `COUNT(*)` 5k x d8: 171.91 -> 0.19 ms vs the nested-loop baseline; 50k: 205.77 -> 0.75 ms. Single-key controls unchanged. Tests `tests/test_sql_c4.py`; report `labs/reports/T257_SQL_TVGD4_COMPOSITE_FAST_COUNT.md`; receipt `labs/data/join_count_probe_t257_tvgd4.json`. |
 | T258-OPS-VQ8EJ | Subagent task-key contract | done | The three `.agents/agents/*.md` contracts now require the full `T###-LANE-<nonce>` key from the launch prompt in the PR title and commit, and fail closed if the prompt has no key. The main thread still allocates; subagents never guess. |
-| T274-OPS-CWJ1A | Coreforge 1.9.0 and the 0.3.1 release lane | in_progress | Exact `coreforge` 1.9.0 in `package.json`, `package-lock.json`, and `.coreforge/stamp.json`; `update`, `sync`, `publish declare --check`, and `doctor` pass (40 gates, 1 skipped, 0 fail). The rendered `publish.yml` carries the 1.9.0 registry probes, npm private guard, prerelease dist-tag, and GitHub prerelease flag; light-default manifest and update receipt are corrected; the site `.btn` override is removed. Why/what/how shared-page seams remain unseeded. Docs `DEPLOY.md`, `docs/PUBLISHING.md`. |
+| T274-OPS-CWJ1A | Coreforge 1.9.0 and the 0.3.1 release lane | done | Exact `coreforge` 1.9.0 in `package.json`, `package-lock.json`, and `.coreforge/stamp.json`; `update`, `sync`, `publish declare --check`, and `doctor` pass (40 gates, 1 skipped, 0 fail). The rendered `publish.yml` carries the 1.9.0 registry probes, npm private guard, prerelease dist-tag, and GitHub prerelease flag; light-default manifest and update receipt are corrected; the site `.btn` override is removed. Why/what/how shared-page seams remain unseeded. Release: tag `v0.3.1` at `011b061`; run 50582793223 is green; npm, PyPI, native PyPI, crates.io, GitHub Release, and verify all pass; all four native wheels are served. The native lane now uses the PyPI action on Linux x86_64 and `scripts/pypi_oidc_publish.py` on arm/macOS/Windows; the proof runs under bash. Docs `DEPLOY.md`, `docs/PUBLISHING.md`. |
 | T248 | Durability failure matrix | done | 23 scenarios, 0 failed; snapshot/backup `ENOSPC` at `fsync`, read-only media, shard manifest commit failure, reader/writer lock order, and failed-backup restore; `experiments/reliability.py`, `labs/data/t248_reliability.json`, `labs/reports/T248_DURABILITY.md` |
 | S7a | Site runbook and pilot plan | done | `docs/SITE.md`: host profiles, install/init/serve/backup runbook, offline/restart/replica/backup pilot checks, and `mycelium-site-pilot@1` receipt shape; no durable-host run yet |
 | T247-SITE | Local site/operations pre-pilot | done | `experiments/site_pilot.py` + `tests/test_site_pilot.py`; 100k x 128D flat, 255 QPS at p99 6.73 ms, 8 acknowledged writes survived `SIGKILL`, 10 s socket-blocked interval, read-only HTTP replica, 18.72 MB backup restored 100,219 records; receipt `labs/data/site_pilot_pre_t247.json`; report `labs/reports/T247_SITE_PREPILOT.md`; durable-host S7 remains open |
@@ -5045,15 +5045,23 @@ Issue #119 (T42/T52) remains open; do not invent voters.
 - The six why/what/how shared-page seams remain unseeded; the current 27-route
   site is unchanged. `coreforge update --check` reports them as `needs` but
   exits 0.
-- Release prep for 0.3.1: registries still serve 0.3.0; tag `v0.3.1` is at
-  `011b061` and run 50580601091 was triggered. The npm job failed with
-  `ENEEDAUTH`; a temporary diagnostic proved GitHub OIDC works (200) but the
-  npm exchange endpoint returns 404 `OIDC token exchange error - package not
-  found` for `mycelium-db`. The npm trusted publisher is missing or does not
-  match repository `dhaupin/mycelium`, workflow `publish.yml`, environment
-  `npm`. PyPI, native PyPI, crates.io, release, and verify were skipped, so all
-  registries still serve 0.3.0.
-- Next: re-add the npm trusted publisher in the package settings, then rerun
-  the whole tag workflow with `gh run rerun 50580601091` (all jobs, because the
-  dependent lanes were skipped). The temporary `oidc-check` workflow was
-  removed.
+- Release 0.3.1: tag `v0.3.1` is at `011b061`. Run 50580601091 first failed
+  at npm with `ENEEDAUTH`; a diagnostic proved GitHub OIDC worked (200) but the
+  npm exchange returned 404 `OIDC token exchange error - package not found`.
+  The trusted publisher was renewed. Attempt 2 published npm, PyPI, and
+  crates.io; the native x86_64 wheel landed, but the arm, macOS, and Windows
+  jobs failed because `pypa/gh-action-pypi-publish` is a Linux-only Docker
+  action.
+- Lane fix: the native fragment keeps the action on `ubuntu-latest` and uses
+  `scripts/pypi_oidc_publish.py` for the arm, macOS, and Windows runners; the
+  script performs the same OIDC audience and mint-token exchange, then calls
+  twine. The proof step now declares `shell: bash` because Windows defaults to
+  pwsh and cannot parse the `for ...; do` loop.
+- Run 50582793223 is fully green: npm, PyPI, native PyPI (all four wheels),
+  crates.io, release, and verify. All four public projects serve 0.3.1. The
+  GitHub Release carries the npm tarball, four native wheels, and the served
+  `.crate`. The crate asset was attached from crates.io because the recovery
+  dispatch skipped `cargo package` once the version was already served; a
+  first cut still uploads it from the lane.
+- `python scripts/check_published.py` reports all four registries at 0.3.1.
+  The release ledger was regenerated and the site was rebuilt.

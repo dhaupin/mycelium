@@ -2,47 +2,47 @@
   "schema": "mycelium-releases@1",
   "local_version": "0.3.1",
   "registry_status": "live",
-  "registry_checked_at": "2026-12-18T18:38:49Z",
+  "registry_checked_at": "2026-12-20T04:54:17Z",
   "registries": [
     {
       "id": "npm",
       "project": "mycelium-db",
       "page": "https://www.npmjs.com/package/mycelium-db",
-      "version": "0.3.0",
-      "published_at": "2026-12-14T06:49:11.742Z",
-      "status": "behind",
+      "version": "0.3.1",
+      "published_at": "2026-12-20T04:40:46.145Z",
+      "status": "current",
       "stale": false,
-      "version_page": "https://www.npmjs.com/package/mycelium-db/v/0.3.0"
+      "version_page": "https://www.npmjs.com/package/mycelium-db/v/0.3.1"
     },
     {
       "id": "PyPI",
       "project": "mycelium-db",
       "page": "https://pypi.org/project/mycelium-db/",
-      "version": "0.3.0",
-      "published_at": "2026-12-14T06:47:56.531373Z",
-      "status": "behind",
+      "version": "0.3.1",
+      "published_at": "2026-12-20T04:40:03.972489Z",
+      "status": "current",
       "stale": false,
-      "version_page": "https://pypi.org/project/mycelium-db/0.3.0/"
+      "version_page": "https://pypi.org/project/mycelium-db/0.3.1/"
     },
     {
       "id": "Native PyPI",
       "project": "mycelium-db-native",
       "page": "https://pypi.org/project/mycelium-db-native/",
-      "version": "0.3.0",
-      "published_at": "2026-12-14T06:49:07.590022Z",
-      "status": "behind",
+      "version": "0.3.1",
+      "published_at": "2026-12-20T04:46:44.628445Z",
+      "status": "current",
       "stale": false,
-      "version_page": "https://pypi.org/project/mycelium-db-native/0.3.0/"
+      "version_page": "https://pypi.org/project/mycelium-db-native/0.3.1/"
     },
     {
       "id": "crates.io",
       "project": "mycelium-db",
       "page": "https://crates.io/crates/mycelium-db",
-      "version": "0.3.0",
-      "published_at": "2026-12-14T06:47:44.134392Z",
-      "status": "behind",
+      "version": "0.3.1",
+      "published_at": "2026-12-20T04:39:48.598697Z",
+      "status": "current",
       "stale": false,
-      "version_page": "https://crates.io/crates/mycelium-db/0.3.0"
+      "version_page": "https://crates.io/crates/mycelium-db/0.3.1"
     }
   ],
   "releases": [

@@ -417,13 +417,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `publish declare --check`, and `doctor` pass (40 gates, 1 skipped, 0 fail).
   The re-rendered `publish.yml` carries the 1.9.0 registry probes, npm private
   guard, prerelease dist-tag, and GitHub prerelease flag. The why/what/how
-  shared-page seams remain unseeded. Release prep: the release tag is at
-  `011b061`; run 50580601091 failed at npm because the npm OIDC exchange
-  returns 404 "package not found" (the `mycelium-db` trusted publisher is
-  missing/mismatched). GitHub OIDC is healthy. PyPI/native/crates/release/verify
-  were skipped; registries remain 0.3.0. Re-add the npm trusted publisher for
-  repo `dhaupin/mycelium`, workflow `publish.yml`, environment `npm`, then
-  rerun all jobs.
+  shared-page seams remain unseeded. The release lane is live: tag `011b061`,
+  run 50582793223 green. npm, PyPI, native PyPI, crates.io, the GitHub Release,
+  and verify all pass; native PyPI serves four wheels. The native fragment uses
+  the PyPI action on Linux x86_64 and `scripts/pypi_oidc_publish.py` on
+  arm/macOS/Windows because the action is Linux-only; the proof runs under
+  bash.
 - CI note: `scale-gate` first failed on the search-perf candidate choosing a
   different plan (`nprobe=1`, 150 candidates) than the fixed baseline. A rerun
   was green; the search-perf gate remains sensitive to host timing.
