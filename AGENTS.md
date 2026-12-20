@@ -374,10 +374,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   over a key range or an exact payload plan skips row building. T291-SQL pushes
   the residual predicate into the key-range read, T293 makes pushed filters
   match SQL null semantics, and T294 gates the scan limit on one row per row.
-  Guards and numbers are in `docs/SQL.md`. Open items: `NOT IN` over a key and
-  large key `IN` lists, the MySQL text-key prefix path behind collation
-  folding, an exact payload range count, a `DISTINCT ... LIMIT` scan stop, and
-  a reverse key walk for descending `ORDER BY ... LIMIT`.
+  Guards and numbers are in `docs/SQL.md`. T296-SQL-MYVJM adds the reverse key
+  walk for a descending `ORDER BY ... LIMIT` and T297-SQL-PHASF stops a
+  `DISTINCT ... LIMIT` scan once the page is full; both were on the open list.
+  Still open: `NOT IN` over a key and large key `IN` lists, the MySQL text-key
+  prefix path behind collation folding, and a `min()`/`max()` fast path.
 - T274-SQL-X48YA: join probes for a wide filtered side use storage keys or
   chunked payload-index filters, and calibrated recall is carried on `Engine`,
   the SQL wire servers, `serve-http`, and replicas. Report:
