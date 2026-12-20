@@ -40,6 +40,7 @@
           # a proof asserts what a registry serves, so it is meaningless in a
           # dry-run: the renderer composes the mode guard from this marker.
           x-proof: true
+          shell: bash
           run: |
             set -e
             # The version is the NATIVE project's, not the root python package's:

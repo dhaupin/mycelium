@@ -140,6 +140,7 @@ def test_release_builds_native_wheels_from_the_crate():
     assert "matrix.os == 'ubuntu-latest'" in native_job
     assert "matrix.os != 'ubuntu-latest'" in native_job
     assert "scripts/pypi_oidc_publish.py" in native_job
+    assert "shell: bash" in native_job
 
     test_workflow = (ROOT / ".github" / "workflows" / "test.yml").read_text(
         encoding="utf-8"
