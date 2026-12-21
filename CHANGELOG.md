@@ -260,7 +260,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   building every row: on 100,000 rows `min(n)` falls from 353.8 ms to 0.035 ms
   and a filtered `min(n) WHERE s = 's7'` from 12.7 ms to 0.107 ms, with
   identical answers. A mixed-type field, a conservative filter, a key prefix,
-  or a transaction overlay still takes the row path.
+  or a transaction overlay still takes the row path. The differential fuzz
+  (`experiments/sql_path_fuzz.py`) toggles that shortcut too, builds a payload
+  index on both sides, and projects `min`/`max` over the key, integer, text, and
+  boolean columns: 3,600 statements across three dialects report no
+  differences, and a mutation that answers `0` is caught.
 
 ### Fixed
 

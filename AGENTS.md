@@ -381,6 +381,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   payload index: 100k rows, `min(n)` 353.8 -> 0.035 ms, a filtered
   `min(n) WHERE s = 's7'` 12.7 -> 0.107 ms. It refuses a mixed-type field, a
   conservative candidate set, a key prefix, and a transaction overlay.
+  T303-SQL-5S37M makes the differential fuzz see it: `variants()` toggles
+  `_fast_extreme`, `build()` builds a payload index on both sides, and the
+  projections cover `min`/`max` over the key, integer, text, and boolean
+  columns (3,600 statements, 0 differences; a wrong answer is caught).
   Still open: `NOT IN` over a key and large key `IN` lists, and the MySQL
   text-key prefix path behind collation folding.
 - T274-SQL-X48YA: join probes for a wide filtered side use storage keys or

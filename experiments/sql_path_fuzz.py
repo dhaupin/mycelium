@@ -76,6 +76,7 @@ def build(seed: int, rows: int, dialect: str):
         payload["b"] = rng.choice([0, 1, None])
         payloads.append(payload)
     db.put_many(keys, vectors, payloads)
+    db.build_payload_index()
     engine = Engine(
         db,
         Catalog.from_store(db, table="t", key="id", vector="v"),
@@ -92,6 +93,7 @@ def variants(engine, db):
         "range_count": engine._key_range_count,
         "exact_count": engine._exact_payload_count,
         "fast_count": engine._fast_count,
+        "extreme": engine._fast_extreme,
         "plan": store.payload_plan,
     }
 
@@ -106,6 +108,7 @@ def variants(engine, db):
         engine._key_range_count = saved["range_count"]
         engine._exact_payload_count = saved["exact_count"]
         engine._fast_count = saved["fast_count"]
+        engine._fast_extreme = saved["extreme"]
         store.payload_plan = saved["plan"]
 
     def row_path():
@@ -114,6 +117,7 @@ def variants(engine, db):
         engine._key_range_count = decline
         engine._exact_payload_count = decline
         engine._fast_count = decline
+        engine._fast_extreme = decline
         store.payload_plan = no_plan
 
     return fast, row_path
@@ -212,6 +216,13 @@ PROJECTIONS = (
     "avg(n)",
     "min(n)",
     "max(n)",
+    "min(id)",
+    "max(id)",
+    "min(s)",
+    "max(s)",
+    "max(b)",
+    "min(n) + 1",
+    "max(n) AS top",
     "count(*) AS c, min(n), max(n)",
     "DISTINCT n",
     "DISTINCT s",
