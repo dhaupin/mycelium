@@ -32,7 +32,7 @@ export default function Developer() {
 npm install mycelium-db       # Node
 cargo add mycelium-db         # Rust; library crate is mycelium_core`}</pre>
           <p className="sub">
-            {releases.local_version} is the current release; registry status is on{' '}
+            Local version is {releases.local_version}; registry versions and status are on{' '}
             <Link to="/releases">/releases</Link>. From a checkout, use{' '}
             <code>pip install -e .</code> and the research tree stays available.
           </p>

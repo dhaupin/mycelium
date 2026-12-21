@@ -34,8 +34,9 @@ export default function D4Store() {
             snapshot size, and Python/Node parity. They were recorded with the named corpora and
             code versions; they are not current defaults or universal claims. Two indexes are built on D4 cells: a direct 4D
             index with exact reranking, and a product-quantized index for higher dimensions.
-            Synthetic clustered data comes first, then real text embeddings. Timings are pure
-            Python/numpy on one core.
+            Synthetic clustered data comes first, then real text embeddings. The early D4, E8, KV,
+            and compact-snapshot sections use pure Python/numpy timings on one core; the Vant and
+            Node cards are historical local runs.
           </p>
           <div className="chips">
             <span className="chip">recall@10</span>
@@ -169,7 +170,7 @@ export default function D4Store() {
           </p>
           <h3>Synthetic 64D</h3>
           <DataTable table={tables[11]} />
-          <h3>Real LSA 64D (11,114 vectors after 200 query rows)</h3>
+          <h3>Real LSA 64D (packed E8 run: 11,114 vectors after 200 query rows)</h3>
           <DataTable table={tables[12]} />
           <p className="sub">
             At 6 bits E8 lowers MSE 30% on synthetic data and 21% on real LSA for one extra byte;

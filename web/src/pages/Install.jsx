@@ -107,8 +107,9 @@ python -m examples.quickstart`}</pre>
             </table>
           </div>
           <p className="sub">
-            {latest.version} is the current release. {latest.summary || 'See CHANGELOG.md for the release notes.'} Publish dates and live
-            registry status are on <Link to="/releases">/releases</Link>.
+            Local version is <code>{releases.local_version}</code>. The table above lists the
+            published version on each registry. {latest.summary || 'See CHANGELOG.md for the release notes.'} Publish dates and status are on{' '}
+            <Link to="/releases">/releases</Link>.
           </p>
         </div>
       </section>

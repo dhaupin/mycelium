@@ -9,6 +9,9 @@ const lanes = [
   ['packed-e8 7+5', '101 B', '97.4%', 'higher recall'],
 ]
 
+const registryVersions = [...new Set(releases.registries.map((registry) => registry.version).filter(Boolean))]
+const registryLabel = registryVersions.length ? registryVersions.join(', ') : 'no published version'
+
 export default function Home() {
   const meta = routeMeta('/')
   usePageMeta({ siteUrl: site.url, path: '/', title: meta.title, description: meta.description })
@@ -138,7 +141,7 @@ export default function Home() {
           <div className="grid">
             <article className="card">
               <h3>Shipping today</h3>
-              <p>Python and Node read and write MYCS3 snapshots. MYCD3 deltas replay puts and tombstones with CRC32. One-writer local DB with WAL and checksums. SQL, HTTP, replication, branches, and transactions run locally with no hosted service. Registry installs at {releases.local_version}.</p>
+              <p>Python and Node read and write MYCS3 snapshots. MYCD3 deltas replay puts and tombstones with CRC32. One-writer local DB with WAL and checksums. SQL, HTTP, replication, branches, and transactions run locally with no hosted service. Published registries serve {registryLabel}. Local version is {releases.local_version}; status is on <Link to="/releases">/releases</Link>.</p>
             </article>
             <article className="card">
               <h3>Not yet</h3>

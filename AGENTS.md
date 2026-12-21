@@ -399,6 +399,17 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   real-corpus holdout as a historical receipt. Site checks: `npm run build`
   (27 routes, 0 poststruct warnings), `npm run doctor` (40 gates, 1 skipped,
   0 fail), `npm run lint:packs` (1 pack), `npm run content`.
+- T303-DOCS-CWBXW is the tenth docs and site accuracy pass: Home, Install,
+  Developer, and Releases separate the local version from published registry
+  versions; Bench states that the page does not upload benchmark results in
+  the background and ties the memory estimate to the 355 MiB 1M tier at 32D;
+  Agent scopes the one-writer lock to the Python DB and names the JSON error
+  streams; Community lists all four manifest sources; D4Store labels its
+  runtime scope and packed E8 run; route metadata and content-pack stale
+  guards cover the replaced false claims. Checks: `npm run build` (27/27 routes, 0 poststruct
+  warnings), `npm run doctor` (40 gates, 1 skipped, 0 fail), `npm run
+  lint:packs`, `npm run content`, `scripts/check_docs.py` (323 files, 0
+  drift), `scripts/task_ids.py check` (199 rows, max T303).
 - Local 24-hour soak state lives in untracked `.soak-24h/` and was resumed on
   2026-12-20 from 32,602.7 s cumulative with 0 errors (target 86,400 s,
   `--retain-cycles 100`). Do not commit or delete `.soak-24h/`.
@@ -736,8 +747,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   the decision record carries the T225 maintainer decision.
 - B1: `web/src/pages/Bench.jsx` runs six fixed workloads at 1k/10k/100k/1M
   rows in `web/public/js/bench-worker.mjs`. Results are `field`, include
-  p50/p95/p99 and QPS, and the 1M tier fails closed above a 512 MiB estimate
-  with `memory_budget_exceeded`. Example: `labs/data/browser_bench_example.json`.
+  p50/p95/p99 and QPS. Every tier is checked against a 512 MiB memory estimate;
+  the 1M tier estimates 355 MiB at 32D, and a higher dimension or lower budget
+  fails closed with `memory_budget_exceeded`. Example:
+  `labs/data/browser_bench_example.json`.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/src/pages/Lanes.jsx`, data-only submission schema/validator,
   default lane and promotion checklist.

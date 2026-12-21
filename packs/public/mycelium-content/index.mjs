@@ -32,6 +32,9 @@ const STALE = [
   'Node reads the same file directly',
   'Python and Node read the same bytes',
   'Python and Node read the same portable file',
+  'Registry installs at',
+  'no background network call after load',
+  'Timings are pure Python/numpy on one core',
 ]
 
 const htmlDocs = (ctx) => (ctx.docs || []).filter((doc) => doc.kind === 'html' && doc.path !== '404.html')
