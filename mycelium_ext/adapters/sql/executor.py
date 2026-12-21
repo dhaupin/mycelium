@@ -2397,9 +2397,10 @@ class Engine:
                 "MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC", ""
             ).lower() in ("1", "true", "yes", "on")
         self._allow_unsafe_fsync = bool(allow_unsafe_fsync)
-        self._base_db.store.fsync = self._fsync_for_synchronous(
-            self._synchronous
-        )
+        if self._base_db.store.fsync:
+            self._base_db.store.fsync = self._fsync_for_synchronous(
+                self._synchronous
+            )
         self._apply_journal_mode()
         self._last_plan = None
         self._last_explain = None
@@ -2451,9 +2452,10 @@ class Engine:
         clone._foreign_keys = self._foreign_keys
         clone._legacy_alter_table = self._legacy_alter_table
         clone._recursive_triggers = self._recursive_triggers
-        clone._base_db.store.fsync = clone._fsync_for_synchronous(
-            clone._synchronous
-        )
+        if clone._base_db.store.fsync:
+            clone._base_db.store.fsync = clone._fsync_for_synchronous(
+                clone._synchronous
+            )
         return clone
 
     def calibration_for(self, db: MyceliumDB):
