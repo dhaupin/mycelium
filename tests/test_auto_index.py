@@ -142,3 +142,78 @@ def test_explicit_index_keeps_its_own_kwargs():
     store = MyceliumKV(8, index="e8ivf", nlist=32, nprobe=4, auto_flush=False)
     store._vectors = [None] * 1_000_000
     assert store._auto_index_kwargs() == {"nlist": 32, "nprobe": 4}
+
+
+def test_auto_native_threads_scales_with_service_concurrency():
+    from mycelium.service_defaults import auto_native_threads
+
+    assert auto_native_threads(None, cpu_count=8) == 1
+    assert auto_native_threads(4, cpu_count=8) == 2
+    assert auto_native_threads(4, workers=2, cpu_count=8) == 1
+    assert auto_native_threads(8, cpu_count=4) == 1
+    assert auto_native_threads(1, cpu_count=8) is None
+    assert auto_native_threads(2, cpu_count=0) == 1
+
+
+def _service_fake(nlist=244, nprobe=23, candidates=300, name="e8ivf"):
+    class Index:
+        pass
+
+    class Store:
+        index_name = name
+
+        def __init__(self):
+            self._index = Index()
+            self._index.nlist = nlist
+            self._index.nprobe = nprobe
+            self._index.candidates = candidates
+            self.ensured = 0
+
+        def _ensure_index(self):
+            self.ensured += 1
+
+    class DB:
+        pass
+
+    db = DB()
+    db.store = Store()
+    return db
+
+
+def test_service_defaults_cap_ivf_probe_and_candidates():
+    from mycelium.service_defaults import apply_index_defaults
+
+    db = _service_fake()
+    applied = apply_index_defaults(db, max_concurrent=4)
+    assert applied == {"nprobe": 12, "candidates": 150}
+    assert db.store._index.nprobe == 12
+    assert db.store._index.candidates == 150
+
+    db = _service_fake()
+    apply_index_defaults(db, max_concurrent=None)
+    assert db.store._index.nprobe == 12
+    assert db.store._index.candidates == 150
+
+    db = _service_fake()
+    assert apply_index_defaults(db, max_concurrent=1) is None
+    assert (db.store._index.nprobe, db.store._index.candidates) == (23, 300)
+
+    db = _service_fake()
+    assert apply_index_defaults(db, max_concurrent=4, service_defaults=False) is None
+    assert (db.store._index.nprobe, db.store._index.candidates) == (23, 300)
+
+    db = _service_fake()
+    apply_index_defaults(db, max_concurrent=4, nprobe=7)
+    assert (db.store._index.nprobe, db.store._index.candidates) == (7, 150)
+
+    db = _service_fake()
+    apply_index_defaults(db, max_concurrent=4, candidates=40)
+    assert (db.store._index.nprobe, db.store._index.candidates) == (12, 40)
+
+    db = _service_fake(nlist=32, nprobe=4, candidates=4)
+    apply_index_defaults(db, max_concurrent=4)
+    assert (db.store._index.nprobe, db.store._index.candidates) == (4, 4)
+
+    db = _service_fake(name="flat")
+    assert apply_index_defaults(db, max_concurrent=4) is None
+    assert db.store.ensured == 0
