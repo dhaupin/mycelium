@@ -54,6 +54,43 @@ def test_clone_payload_and_strict_json_equality():
         clone_payload(circular)
 
 
+def test_clone_payload_fast_path_keeps_validation_and_subclasses():
+    class CustomDict(dict):
+        pass
+
+    class CustomList(list):
+        pass
+
+    class CustomInt(int):
+        pass
+
+    payload = {
+        "n": 1,
+        "f": 1.5,
+        "s": "x",
+        "ok": True,
+        "none": None,
+        "nested": {"items": [1, (2, 3)]},
+    }
+    cloned = clone_payload(payload)
+    assert cloned == {
+        "n": 1,
+        "f": 1.5,
+        "s": "x",
+        "ok": True,
+        "none": None,
+        "nested": {"items": [1, [2, 3]]},
+    }
+    assert cloned is not payload
+    assert cloned["nested"] is not payload["nested"]
+    with pytest.raises(
+        PayloadNotJSONError,
+        match=r"payload\.nested\.items\[0\] is not a finite JSON number",
+    ):
+        clone_payload({"nested": {"items": [float("nan")]}})
+    assert clone_payload(CustomDict(a=CustomList([CustomInt(2)]))) == {"a": [2]}
+
+
 def test_put_owns_vector_payload_and_index_stays_consistent(tmp_path):
     with _open(tmp_path / "owned.npz") as db:
         vector = np.array([1, 0, 0, 0], dtype=np.float32)
