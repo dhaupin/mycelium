@@ -445,6 +445,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   a reason. This is the Python/HTTP half of the `/srv` scenario
   `T316-SYN-P0QY8` opened for the Rust runtime. Tests:
   `tests/test_sql_portable.py`.
+- T319-SQL-S2FQQ: `srv/rust/tests/fixtures/corpus.mycs3` (the `/srv` contract
+  from `T318-SYN-R7HTM`) is also a SQL oracle. `tests/test_srv_fixture_sql.py`
+  runs nine `WHERE` predicates (`=`, `<>`, `>`, `>=`, `<`, `<=`, `IN`, `AND`,
+  `OR`) and requires the same keys as `mycelium.filters.compile_where`, the
+  matcher the `/srv` `where` filter is defined by. The Rust `where` is
+  equality-only today; this table is the contract to grow into, and it runs on
+  every Python CI job. No engine or format change.
 - T274-SQL-X48YA: join probes for a wide filtered side use storage keys or
   chunked payload-index filters, and calibrated recall is carried on `Engine`,
   the SQL wire servers, `serve-http`, and replicas. Report:
