@@ -5216,9 +5216,10 @@ serves `/health`, `/call`, and `/stop` with `echo`, `l2_topk`,
 `MYCELIUM_SRV_DATA` and decodes its codes with `mycelium-core`, so the
 portable format is searchable from Rust without Python or Node.
 
-- 7 tests: golden `l2_topk` (`[0,0]`, `[[1,0],[0,2]]` -> `[0,1]`, `[1.0,4.0]`),
-  `echo`, reserved/unknown names, manifest, `snapshot_stats` + `search` over a
-  real `MYCS3` fixture, path-traversal refusals, HTTP round-trip + token auth.
+- 8 tests: golden `l2_topk` (`[0,0]`, `[[1,0],[0,2]]` -> `[0,1]`, `[1.0,4.0]`),
+  `echo`, reserved/unknown names, manifest, `snapshot_stats` + `search` +
+  `search_batch` over a real `MYCS3` fixture, path-traversal refusals, HTTP
+  round-trip + token auth.
 - `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`
   clean; `rust-srv` CI job added.
 - `labs/PRD_RUST_SRV.md` records what the core must keep public (`read_snapshot`,

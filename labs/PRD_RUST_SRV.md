@@ -22,10 +22,10 @@ top-k. `l2_topk` matches the Python and Julia golden vector exactly
   - `src/lib.rs`: `SRV_CONTRACT_VERSION`, `manifest()`, `call_function`,
     `echo`, `l2_topk`, `snapshot_stats`, `search`, and the HTTP router.
   - `src/main.rs`: env-driven server (`MYCELIUM_SRV_HOST/PORT/TOKEN/DATA`).
-  - `tests/contract.rs`: 7 tests, including a real `MYCS3` fixture built from
+  - `tests/contract.rs`: 8 tests, including a real `MYCS3` fixture built from
     `labs/data/codec_golden/packed_residual_e8_hp.json`.
-- Functions: `echo`, `l2_topk` (parity), `snapshot_stats`, `search`
-  (snapshot-backed). Reserved names (`eval`, `exec`, `system`, `run`,
+- Functions: `echo`, `l2_topk` (parity), `snapshot_stats`, `search`, and
+  `search_batch` (snapshot-backed; the batch decodes the snapshot once). Reserved names (`eval`, `exec`, `system`, `run`,
   `include`, `require`) are rejected; unknown names are rejected.
 - Safety: token on every route when configured, 1 MiB request cap, 200k-row
   search cap, `k <= 10_000`, and snapshot names confined to the data root.
@@ -70,5 +70,5 @@ top-k. `l2_topk` matches the Python and Julia golden vector exactly
 ## Gate
 
 `cd srv/rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings
-&& cargo test` (7/7 today), plus the shared golden `l2_topk` vector that
+&& cargo test` (8/8 today), plus the shared golden `l2_topk` vector that
 Python and Julia already pin.

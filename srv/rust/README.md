@@ -37,6 +37,7 @@ Environment:
 | `l2_topk` | Stable top-k squared L2 matches for `{query, rows, k}`. |
 | `snapshot_stats` | `{codec, count, dim, codes_bytes, checksum}` for a `MYCS3` file under the data root. |
 | `search` | Exact squared-L2 top-k over the decoded vectors of a `MYCS3` file under the data root. |
+| `search_batch` | The same top-k for `{name, queries, k}`, decoding the snapshot once. |
 
 `l2_topk` matches the Python and Julia golden vector:
 
@@ -55,7 +56,7 @@ refused, and the resolved path must stay under the root.
 
     cd srv/rust && cargo test
 
-7 tests: the golden `l2_topk`, `echo`, reserved/unknown names, the manifest,
-`snapshot_stats` + `search` over a real `MYCS3` fixture built from
-`labs/data/codec_golden/packed_residual_e8_hp.json`, path-traversal refusals,
-and one HTTP round-trip with token auth.
+8 tests: the golden `l2_topk`, `echo`, reserved/unknown names, the manifest,
+`snapshot_stats` + `search` + `search_batch` over a real `MYCS3` fixture built
+from `labs/data/codec_golden/packed_residual_e8_hp.json`, path-traversal
+refusals, and one HTTP round-trip with token auth.

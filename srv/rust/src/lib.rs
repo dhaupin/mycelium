@@ -201,6 +201,51 @@ pub fn search(args: &Json, root: &Path) -> Result<Json, String> {
     Ok(json!({"indices": indices, "distances": distances}))
 }
 
+/// Exact squared-L2 top-k for a batch of queries over one snapshot.
+pub fn search_batch(args: &Json, root: &Path) -> Result<Json, String> {
+    let name = args
+        .get("name")
+        .and_then(Json::as_str)
+        .ok_or("name is required")?;
+    let queries = args
+        .get("queries")
+        .and_then(Json::as_array)
+        .ok_or("queries must be an array")?;
+    if queries.is_empty() {
+        return Err("queries must not be empty".into());
+    }
+    let k = args
+        .get("k")
+        .and_then(Json::as_u64)
+        .map_or(5, |value| value as usize);
+    if !(1..=MAX_K).contains(&k) {
+        return Err(format!("k must be between 1 and {MAX_K}"));
+    }
+    let snapshot = load(root, name)?;
+    let codec = snapshot.codec().map_err(|error| error.to_string())?;
+    let codes = snapshot.codec_codes().map_err(|error| error.to_string())?;
+    if codes.len() > MAX_SEARCH_ROWS {
+        return Err(format!("snapshot has more than {MAX_SEARCH_ROWS} rows"));
+    }
+    if k > codes.len() {
+        return Err("k must be between 1 and the row count".into());
+    }
+    let mut rows = Vec::with_capacity(codes.len());
+    for code in codes {
+        rows.push(codec.decode(code).map_err(|error| error.to_string())?);
+    }
+    let mut results = Vec::with_capacity(queries.len());
+    for query in queries {
+        let values = numbers(Some(query), "queries[i]")?;
+        if values.len() != codec.dim() {
+            return Err(format!("query must be {} dimensional", codec.dim()));
+        }
+        let (indices, distances) = topk(&values, &rows, k);
+        results.push(json!({"indices": indices, "distances": distances}));
+    }
+    Ok(json!({"results": results}))
+}
+
 /// The typed function manifest reported by `/health`.
 #[must_use]
 pub fn manifest() -> Json {
@@ -269,6 +314,25 @@ pub fn manifest() -> Json {
                     "distances": {"type": "array", "items": {"type": "number"}}
                 }
             }
+        },
+        {
+            "name": "search_batch",
+            "description": "Exact squared-L2 top-k for a batch of queries over a MYCS3 snapshot under the data root.",
+            "input_schema": {
+                "type": "object",
+                "required": ["name", "queries"],
+                "properties": {
+                    "name": {"type": "string"},
+                    "queries": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}},
+                    "k": {"type": "integer", "minimum": 1}
+                }
+            },
+            "output_schema": {
+                "type": "object",
+                "properties": {
+                    "results": {"type": "array", "items": {"type": "object"}}
+                }
+            }
         }
     ])
 }
@@ -283,6 +347,7 @@ pub fn call_function(name: &str, args: &Json, root: &Path) -> Result<Json, Strin
         "l2_topk" => l2_topk(args),
         "snapshot_stats" => snapshot_stats(args, root),
         "search" => search(args, root),
+        "search_batch" => search_batch(args, root),
         other => Err(format!("unknown function: {other}")),
     }
 }

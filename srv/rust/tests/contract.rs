@@ -73,7 +73,16 @@ fn manifest_lists_the_sidecar_functions() {
         .iter()
         .map(|item| item["name"].as_str().unwrap().to_string())
         .collect();
-    assert_eq!(names, vec!["echo", "l2_topk", "snapshot_stats", "search"]);
+    assert_eq!(
+        names,
+        vec![
+            "echo",
+            "l2_topk",
+            "snapshot_stats",
+            "search",
+            "search_batch"
+        ]
+    );
 }
 
 #[test]
@@ -94,6 +103,23 @@ fn snapshot_stats_and_search_read_a_mycs3_file() {
     assert_eq!(hits["indices"], json!([0, 1]));
     let distances = hits["distances"].as_array().unwrap();
     assert!(distances[0].as_f64().unwrap() <= distances[1].as_f64().unwrap());
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn search_batch_answers_every_query() {
+    let root = temp_root("batch");
+    let dim = fixture(&root);
+    let out = call_function(
+        "search_batch",
+        &json!({"name": "fixture.mycs3", "queries": [vec![0.0; dim], vec![10.0; dim]], "k": 1}),
+        &root,
+    )
+    .expect("search_batch");
+    let results = out["results"].as_array().unwrap();
+    assert_eq!(results.len(), 2);
+    assert_eq!(results[0]["indices"], json!([0]));
+    assert_eq!(results[1]["indices"], json!([1]));
     let _ = fs::remove_dir_all(&root);
 }
 
