@@ -196,10 +196,10 @@ export default function Bench() {
           <p className="eyebrow">Browser benchmark arena</p>
           <h1>Fixed workloads on your own machine.</h1>
           <p className="lede">
-            The work runs in one Web Worker and stays in this tab. There is no background network
-            call after load. The only network action is the explicit Submit report button, which
-            opens a GitHub issue form; nothing is sent automatically. Reports contain no raw
-            vectors, keys, payloads, identifiers, IPs, or full user agent.
+            The work runs in one Web Worker and stays in this tab. The page does not upload
+            benchmark results in the background. The only report action is the explicit Submit
+            report button, which opens a GitHub issue form; nothing is sent automatically. Reports
+            contain no raw vectors, keys, payloads, identifiers, IPs, or full user agent.
           </p>
         </div>
       </section>
@@ -246,10 +246,11 @@ export default function Bench() {
           </div>
           <p className="sub">
             <strong>What this is.</strong> The browser codec/index path, not a full MyceliumDB
-            browser write mode. Every tier is checked against a 512 MiB memory estimate; an
-            over-budget estimate fails closed with <code>memory_budget_exceeded</code>, and a
-            browser allocation failure returns <code>allocation_failed</code> instead of freezing
-            the tab. Results are field observations, never controlled scale evidence.
+            browser write mode. Every tier is checked against a 512 MiB memory estimate (the 1M
+            tier at 32D estimates 355 MiB). An over-budget estimate fails closed with{' '}
+            <code>memory_budget_exceeded</code>, and a browser allocation failure returns{' '}
+            <code>allocation_failed</code> instead of freezing the tab. Results are field
+            observations, never controlled scale evidence.
           </p>
         </div>
       </section>

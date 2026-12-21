@@ -226,7 +226,7 @@ export default {
       meta: {
         title: 'Releases | mycelium',
         description:
-          'The release ledger generated from CHANGELOG.md, with current npm, PyPI, native PyPI, and crates.io versions and verification commands.',
+          'The release ledger generated from CHANGELOG.md, with published npm, PyPI, native PyPI, and crates.io versions and verification commands.',
       },
     },
     {

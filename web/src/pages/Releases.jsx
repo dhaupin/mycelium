@@ -36,12 +36,14 @@ export default function Releases() {
       <section className="hero">
         <div className="wrap">
           <p className="eyebrow">Releases</p>
-          <h1>{latest.version ? `${latest.version} release ledger.` : 'Release ledger.'}</h1>
+          <h1>Release ledger.</h1>
           <p className="lede">
             {latest.summary || 'Release entries are read from CHANGELOG.md and the public registries.'}
           </p>
           <p className="sub">
-            Local version <code>{releases.local_version}</code>. The release data is generated from{' '}
+            Local version <code>{releases.local_version}</code>. The registry cards below show the
+            published version for each project; a <code>behind</code> status means the registry
+            serves an older version than this checkout. The release ledger is generated from{' '}
             <code>CHANGELOG.md</code> and the npm, both PyPI projects, and crates.io
             APIs; it does not keep a second copy of the release story.
           </p>

@@ -67,10 +67,11 @@ python scripts/ops/audit.py soak --level smoke --solve-jobs 5`}</pre>
           </div>
           <p className="sub">
             With <code>--json</code>, both CLIs report errors as structured JSON. The Python CLI
-            puts <code>code</code> and <code>message</code> inside <code>error</code>; the Node CLI
-            returns a numeric <code>code</code> and string <code>error</code>. Some messages include
-            a next step. A missing key returns an error, not a traceback. The Python CLI uses all
-            five codes; the Node CLI uses 0, 2, 3, and 5.
+            writes the error object to stdout and puts <code>code</code> and <code>message</code>{' '}
+            inside <code>error</code>; the Node CLI writes to stderr and returns a numeric{' '}
+            <code>code</code> and string <code>error</code>. Some messages include a next step. A
+            missing key returns an error, not a traceback. The Python CLI uses all five codes; the
+            Node CLI uses 0, 2, 3, and 5.
           </p>
         </div>
       </section>
@@ -84,7 +85,7 @@ python scripts/ops/audit.py soak --level smoke --solve-jobs 5`}</pre>
             </article>
             <article className="card">
               <h3>No hidden side effects</h3>
-              <p>No interactive prompts in the installed CLI. No network access in the local DB path. One writer per path; a second writer fails closed.</p>
+              <p>No interactive prompts in the installed CLI. No network access in the local DB path. The Python DB takes one writer per path; a second writer fails closed.</p>
             </article>
             <article className="card">
               <h3>Checksums at the boundary</h3>
