@@ -711,6 +711,19 @@ class MyceliumDB:
         self._check_open()
         return self.store.get(key)
 
+    def try_get(self, key: str):
+        """Return ``(vector, payload)``, or ``None`` when the key is absent.
+
+        ``get`` keeps raising ``KeyError`` because protocol layers map it to
+        a 404 or an exit code; a caller that treats a miss as a normal answer
+        uses this door instead.
+        """
+        self._check_open()
+        try:
+            return self.get(key)
+        except KeyError:
+            return None
+
     def get_many(self, keys) -> list[GetItem]:
         """Read keys in input order, preserving duplicates and misses."""
         self._check_open()

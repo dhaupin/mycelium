@@ -5275,3 +5275,20 @@ portable format is searchable from Rust without Python or Node.
 - **Vector-less tables.** `put(None)`/`put_many(None)`,
   `Catalog.from_store(vector=None)` and an INSERT without a vector.
 - Tests: 3 + 7 + 2 new legs; corpora sqlite 59/59, postgres 90/90, mysql 90/90.
+
+## 2026-12-21g -- ANN, try_get and the DDL receipt (T069-SYN-X9RDB)
+
+- **`db.try_get()`** is the soft door (`None` on a miss); `get` stays strict
+  (`KeyError`). The strict contract is load-bearing: the HTTP layer maps it to
+  a 404, the CLI to an exit code, and the FK checks to a refusal -- a baseline
+  run with `get` returning None failed 17 of those protocol tests.
+- **`mycelium.ann.IvfIndex`**: a numpy k-means coarse quantizer plus inverted
+  file, no new dependency. Clustered 5k x 64: recall@10 1.000 at 2.2x exact
+  (nprobe=2); random data needs nprobe=32 for 0.91 and is slower than exact
+  at 5k rows, so exact stays the default.
+- **DDL persists**: `CREATE TABLE` already writes the catalog's `schema.json`;
+  `tests/test_sql_ddl.py` proves an empty declared table survives a reopen and
+  accepts an INSERT. The report's DDL gap was stale.
+- **Bulk `UPDATE` measured** (synmergia's benchmark): 8.2 statements/s vs
+  sqlite's 2,271; the per-row payload-index `replace` is 33% of a bulk
+  statement, the next lever.
