@@ -1,0 +1,228 @@
+"""An ``ORDER BY`` page on a payload column answered from the ordered index.
+
+The payload index keeps every ordered column as a sorted ``(value, key)`` list,
+so ``ORDER BY n LIMIT 10`` is the first ten matches in that list and only those
+rows are read. Each case here is compared with the row sort, which is what the
+shortcut replaced.
+"""
+
+from __future__ import annotations
+
+import types
+
+import pytest
+
+from mycelium import MyceliumDB
+from mycelium_ext.adapters.sql.catalog import Catalog
+from mycelium_ext.adapters.sql.executor import Engine
+from mycelium_ext.adapters.sql.parser import parse
+from mycelium_ext.adapters.sql.planner import build_select_plan
+
+ROWS = 60
+
+STATEMENTS = (
+    "SELECT id, n FROM t ORDER BY n LIMIT 5",
+    "SELECT id, n FROM t ORDER BY n DESC LIMIT 5",
+    "SELECT id, n FROM t ORDER BY n LIMIT 5 OFFSET 7",
+    "SELECT id, n FROM t ORDER BY n DESC LIMIT 5 OFFSET 7",
+    "SELECT id, s FROM t ORDER BY s LIMIT 6",
+    "SELECT id, s FROM t ORDER BY s DESC LIMIT 6",
+    "SELECT id, n FROM t WHERE s = 's1' ORDER BY n LIMIT 4",
+    "SELECT id, n FROM t WHERE n > 40 ORDER BY n LIMIT 4",
+    "SELECT id, n FROM t WHERE n > 40 ORDER BY n DESC LIMIT 4",
+    "SELECT id FROM t ORDER BY n LIMIT 3 OFFSET 2",
+    "SELECT id, n FROM t ORDER BY n LIMIT 1000",
+    "SELECT id, n FROM t ORDER BY n",
+    "SELECT id, n FROM t ORDER BY n, s LIMIT 5",
+    "SELECT id, n FROM t ORDER BY n + 0 LIMIT 5",
+    "SELECT id, n FROM t ORDER BY id DESC LIMIT 5",
+    "SELECT id FROM t ORDER BY n LIMIT 0",
+)
+
+
+def build(path, rows=ROWS, index=True):
+    db = MyceliumDB.open(
+        path, dim=4, compact=False, auto_flush=False, log=False, fsync=False
+    )
+    keys = [f"k{number:03d}" for number in range(rows)]
+    vectors = [[1, 0, 0, 0]] * rows
+    payloads = []
+    for number in range(rows):
+        if number % 7 == 0:
+            payloads.append({"s": None})
+            continue
+        payloads.append({"n": number % 5, "s": f"s{number % 3}"})
+    db.put_many(keys, vectors, payloads)
+    if index:
+        db.build_payload_index()
+    catalog = Catalog.from_store(db, table="t", key="id", vector="v")
+    return db, catalog
+
+
+def answer(db, catalog, dialect, sql):
+    engine = Engine(db, catalog, dialect=dialect)
+    return [tuple(row) for row in engine.execute(sql).rows]
+
+
+def sorted_answer(db, catalog, dialect, sql):
+    engine = Engine(db, catalog, dialect=dialect)
+    engine._order_index_rows = lambda *args, **kwargs: None
+    return [tuple(row) for row in engine.execute(sql).rows]
+
+
+NULL_ORDER_STATEMENTS = (
+    "SELECT id, n FROM t ORDER BY n NULLS FIRST LIMIT 4",
+    "SELECT id, n FROM t ORDER BY n NULLS LAST LIMIT 4",
+)
+
+
+@pytest.mark.parametrize("dialect", ["postgres", "mysql", "sqlite"])
+@pytest.mark.parametrize("sql", STATEMENTS)
+def test_the_page_matches_the_row_sort(tmp_path, dialect, sql):
+    db, catalog = build(tmp_path / f"{dialect}.npz")
+    try:
+        assert answer(db, catalog, dialect, sql) == sorted_answer(
+            db, catalog, dialect, sql
+        )
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("dialect", ["postgres", "mysql", "sqlite"])
+@pytest.mark.parametrize("sql", NULL_ORDER_STATEMENTS)
+def test_explicit_null_order_matches_the_row_sort(tmp_path, dialect, sql):
+    if dialect == "mysql":
+        pytest.skip("mysql has no NULLS FIRST/LAST syntax")
+    db, catalog = build(tmp_path / f"nulls-{dialect}.npz")
+    try:
+        assert answer(db, catalog, dialect, sql) == sorted_answer(
+            db, catalog, dialect, sql
+        )
+    finally:
+        db.close()
+
+
+def test_ties_keep_key_order_in_both_directions(tmp_path):
+    db = MyceliumDB.open(
+        tmp_path / "ties.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    keys = [f"k{number:03d}" for number in range(ROWS)]
+    db.put_many(
+        keys, [[1, 0, 0, 0]] * ROWS, [{"n": number % 5} for number in range(ROWS)]
+    )
+    db.build_payload_index()
+    catalog = Catalog.from_store(db, table="t", key="id", vector="v")
+    try:
+        ascending = answer(
+            db, catalog, "postgres", "SELECT id, n FROM t ORDER BY n LIMIT 6"
+        )
+        descending = answer(
+            db, catalog, "postgres", "SELECT id, n FROM t ORDER BY n DESC LIMIT 6"
+        )
+    finally:
+        db.close()
+    assert [row[1] for row in ascending] == [0, 0, 0, 0, 0, 0]
+    assert [row[0] for row in ascending] == sorted(row[0] for row in ascending)
+    assert [row[1] for row in descending] == [4, 4, 4, 4, 4, 4]
+    assert [row[0] for row in descending] == sorted(row[0] for row in descending)
+
+
+def test_nulls_follow_the_dialect(tmp_path):
+    db, catalog = build(tmp_path / "nulls.npz")
+    try:
+        postgres = answer(
+            db, catalog, "postgres", "SELECT id, n FROM t ORDER BY n LIMIT 3"
+        )
+        mysql = answer(db, catalog, "mysql", "SELECT id, n FROM t ORDER BY n LIMIT 3")
+    finally:
+        db.close()
+    assert postgres[0][1] == 0
+    assert mysql[0][1] is None
+
+
+def test_an_unindexed_store_keeps_the_sort(tmp_path):
+    db, catalog = build(tmp_path / "noindex.npz", index=False)
+    try:
+        sql = "SELECT id, n FROM t ORDER BY n LIMIT 5"
+        assert answer(db, catalog, "postgres", sql) == sorted_answer(
+            db, catalog, "postgres", sql
+        )
+    finally:
+        db.close()
+
+
+def test_an_unknown_column_keeps_the_sort(tmp_path):
+    db, catalog = build(tmp_path / "unknown.npz")
+    try:
+        engine = Engine(db, catalog, dialect="postgres")
+        calls = []
+        original = engine._order_index_rows
+
+        def traced(*args, **kwargs):
+            calls.append(1)
+            return original(*args, **kwargs)
+
+        engine._order_index_rows = traced
+        rows = engine.execute("SELECT id, n FROM t ORDER BY id LIMIT 3").rows
+    finally:
+        db.close()
+    assert len(rows) == 3
+    assert not calls
+
+
+def test_the_page_reads_only_the_rows_it_returns(tmp_path):
+    db, catalog = build(tmp_path / "reads.npz")
+    try:
+        engine = Engine(db, catalog, dialect="postgres")
+        reads = []
+        original = db.get_many
+
+        def traced(keys):
+            reads.append(len(keys))
+            return original(keys)
+
+        db.get_many = traced
+        rows = engine.execute(
+            "SELECT id, n FROM t ORDER BY n LIMIT 4"
+        ).rows
+    finally:
+        db.close()
+    assert len(rows) == 4
+    assert reads and reads[0] <= 4
+
+
+def test_a_staged_overlay_keeps_the_sort(tmp_path):
+    """A transaction overlay stages rows the store index cannot see."""
+    db, catalog = build(tmp_path / "overlay.npz")
+    try:
+        engine = Engine(db, catalog, dialect="postgres")
+        table = engine._table("t")
+        statement = parse(
+            "SELECT id, n FROM t ORDER BY n LIMIT 3", engine.adapter
+        )
+        plan = build_select_plan(
+            db, statement, {}, table, 3, 0, engine.budget, engine.adapter
+        )
+        overlay = types.SimpleNamespace(store=db.store)
+        assert (
+            engine._order_index_rows(
+                statement,
+                table,
+                overlay,
+                plan,
+                {},
+                alias=None,
+                include_vectors=False,
+                fill_columns=True,
+                limit=3,
+                offset=0,
+            )
+            is None
+        )
+    finally:
+        db.close()

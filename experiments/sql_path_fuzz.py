@@ -97,6 +97,7 @@ def variants(engine, db):
         "group_counts": engine._fast_group_counts,
         "group_aggregate": engine._fast_group_aggregate,
         "aggregates": engine._fast_aggregates,
+        "order": engine._order_index_rows,
         "plan": store.payload_plan,
     }
 
@@ -115,6 +116,7 @@ def variants(engine, db):
         engine._fast_group_counts = saved["group_counts"]
         engine._fast_group_aggregate = saved["group_aggregate"]
         engine._fast_aggregates = saved["aggregates"]
+        engine._order_index_rows = saved["order"]
         store.payload_plan = saved["plan"]
 
     def row_path():
@@ -127,6 +129,7 @@ def variants(engine, db):
         engine._fast_group_counts = decline
         engine._fast_group_aggregate = decline
         engine._fast_aggregates = decline
+        engine._order_index_rows = decline
         store.payload_plan = no_plan
 
     return fast, row_path
