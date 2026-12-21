@@ -5244,3 +5244,17 @@ portable format is searchable from Rust without Python or Node.
   the decoded snapshot cache carries `keys`/`payloads` beside the rows.
 - 11/11 Rust tests, the Python fixture test, `coreforge check` and `doctor`
   clean.
+
+## 2026-12-21e -- SQL engine honours open fsync (T319-SYN-B91GQ)
+
+- `Engine.__init__`/`fork` forced `store.fsync` on from the synchronous
+  PRAGMA default, so a `MyceliumDB.open(fsync=False)` still fsynced every
+  WAL append: the migration benchmark measured 0.25 s of 0.35 s in
+  `posix.fsync` for 200 updates. The engine now leaves `fsync` off when the
+  caller disabled it; `PRAGMA synchronous` still sets it explicitly.
+- `tests/test_sql_fsync_guard.py` pins all three legs (off stays off, on
+  stays on, the pragma wins). Corpora: sqlite 59/59, postgres 90/90, mysql
+  90/90.
+- synmergia's migration benchmark: update 820 -> 5,166/s, delete 435 ->
+  972/s. The remaining range gap (68 vs 2,210/s) needs the payload-index
+  pushdown lane.
