@@ -36,8 +36,8 @@ Environment:
 | `echo` | Return the arguments unchanged. |
 | `l2_topk` | Stable top-k squared L2 matches for `{query, rows, k}`. |
 | `snapshot_stats` | `{codec, count, dim, codes_bytes, checksum}` for a `MYCS3` file under the data root. |
-| `search` | Exact squared-L2 top-k over the decoded vectors of a `MYCS3` file under the data root. |
-| `search_batch` | The same top-k for `{name, queries, k}`, decoding the snapshot once. |
+| `search` | Exact squared-L2 top-k over the decoded vectors of a `MYCS3` file under the data root; optional `where` payload equality filter. |
+| `search_batch` | The same top-k for `{name, queries, k}`, decoding the snapshot once; optional `where`. |
 
 `l2_topk` matches the Python and Julia golden vector:
 
@@ -56,11 +56,20 @@ The sidecar caches each decoded snapshot by path, length, and mtime (up to
 eight), so a second `search` on the same file pays the HTTP + top-k cost, not
 the decode. `search_batch` decodes once for the whole batch.
 
+## Shared fixture
+
+`srv/rust/tests/fixtures/corpus.mycs3` and `expected.json` are the `/srv`
+contract every runtime reads: the same file, the same queries, the same
+top-k. `make_fixture.py` regenerates them deterministically (seed 20261221).
+`tests/test_srv_fixture.py` asserts the Python reader agrees, and
+`committed_fixture_matches_expected` asserts the Rust sidecar does.
+
 ## Test
 
     cd srv/rust && cargo test
 
-8 tests: the golden `l2_topk`, `echo`, reserved/unknown names, the manifest,
-`snapshot_stats` + `search` + `search_batch` over a real `MYCS3` fixture built
-from `labs/data/codec_golden/packed_residual_e8_hp.json`, path-traversal
-refusals, and one HTTP round-trip with token auth.
+11 tests: the golden `l2_topk`, `echo`, reserved/unknown names, the manifest,
+`snapshot_stats` + `search` + `search_batch` + the `where` payload filter over
+real `MYCS3` fixtures, the committed `tests/fixtures/corpus.mycs3` matching
+`expected.json`, path-traversal refusals, and one HTTP round-trip with token
+auth.

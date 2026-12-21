@@ -22,13 +22,16 @@ top-k. `l2_topk` matches the Python and Julia golden vector exactly
   - `src/lib.rs`: `SRV_CONTRACT_VERSION`, `manifest()`, `call_function`,
     `echo`, `l2_topk`, `snapshot_stats`, `search`, and the HTTP router.
   - `src/main.rs`: env-driven server (`MYCELIUM_SRV_HOST/PORT/TOKEN/DATA`).
-  - `tests/contract.rs`: 8 tests, including a real `MYCS3` fixture built from
-    `labs/data/codec_golden/packed_residual_e8_hp.json`.
+  - `tests/contract.rs`: 11 tests, including real `MYCS3` fixtures built from
+    `labs/data/codec_golden/packed_residual_e8_hp.json` and the committed
+    `tests/fixtures/corpus.mycs3` matching `expected.json`.
   - A decoded-snapshot cache keyed by path, length, and mtime (up to eight),
     so repeated `search` calls skip the decode.
 - Functions: `echo`, `l2_topk` (parity), `snapshot_stats`, `search`, and
-  `search_batch` (snapshot-backed; the batch decodes the snapshot once). Reserved names (`eval`, `exec`, `system`, `run`,
-  `include`, `require`) are rejected; unknown names are rejected.
+  `search_batch` (snapshot-backed; the batch decodes the snapshot once), each
+  search taking an optional `where` payload equality filter. Reserved names
+  (`eval`, `exec`, `system`, `run`, `include`, `require`) are rejected;
+  unknown names are rejected.
 - Safety: token on every route when configured, 1 MiB request cap, 200k-row
   search cap, `k <= 10_000`, and snapshot names confined to the data root.
 
@@ -39,10 +42,11 @@ top-k. `l2_topk` matches the Python and Julia golden vector exactly
    `write_snapshot` are what the sidecar builds on. They are public today;
    mark them as a supported surface (docs + a semver note) so a sidecar is not
    pinned to private internals.
-2. **Add a committed `MYCS3` fixture.** The golden codec cases are JSON; a
-   two-vector `MYCS3` file under `labs/data/` (or `tests/fixtures/`) would let
-   Python, Julia, and Rust assert the SAME `search` result, not just the same
-   `l2_topk` arithmetic.
+2. **Add a committed `MYCS3` fixture.** Delivered in
+   `srv/rust/tests/fixtures/` (`corpus.mycs3` + `expected.json`, with
+   `make_fixture.py` to regenerate); `tests/test_srv_fixture.py` (Python) and
+   `committed_fixture_matches_expected` (Rust) assert the same top-k. The core
+   may adopt it under `labs/data/` for the Julia leg.
 3. **Optional convenience accessors.** `Snapshot::count()` and
    `Snapshot::dim()` would remove the `codes.len() / code_nbytes()` and
    `codec.dim()` dance from every runtime. Nice, not required.
@@ -69,7 +73,7 @@ numpy 4.16 ms (236 q/s). Rust-vs-Python top-k parity holds on every query.
 
 - `encode_vector` / `decode_vector`: codec parity from any runtime.
 - `merge_snapshots`: concatenate codes and manifests under one checksum.
-- `search` with payload filters: the manifest already carries `payloads`.
+- `search` with payload filters: **implemented** as `where` (payload equality).
 - A Postgres-dialect door backed by the same snapshot search: the pgwire
   connector stays the socket owner; the sidecar answers typed calls.
 - The three-project loop: synmergia (game) <-> mycelium (vector store) <->
@@ -79,5 +83,5 @@ numpy 4.16 ms (236 q/s). Rust-vs-Python top-k parity holds on every query.
 ## Gate
 
 `cd srv/rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings
-&& cargo test` (8/8 today), plus the shared golden `l2_topk` vector that
-Python and Julia already pin.
+&& cargo test` (11/11 today), plus the shared golden `l2_topk` vector that
+Python and Julia already pin and the committed `MYCS3` fixture they can read.
