@@ -1197,10 +1197,19 @@ def _parse_api_keys(values):
 def cmd_serve_http(args) -> dict:
     from mycelium_ext.adapters.sql.catalog import Catalog
     from mycelium_ext.adapters.sql.executor import Engine
+    from mycelium.service_defaults import (
+        apply_index_defaults,
+        auto_native_threads,
+    )
     from mycelium_ext.connectors.http_api_server import HttpApiServer
     from mycelium_ext.connectors.http_replicas import HttpReplicaCluster
 
-    native.configure_threads(getattr(args, "native_threads", None))
+    native_threads = getattr(args, "native_threads", None)
+    if native_threads is None and getattr(args, "service_defaults", True):
+        native_threads = auto_native_threads(
+            args.max_concurrent, workers=args.workers
+        )
+    native.configure_threads(native_threads)
     for name in ("nprobe", "candidates"):
         value = getattr(args, name, None)
         if value is not None and value < 1:
@@ -1236,6 +1245,7 @@ def cmd_serve_http(args) -> dict:
             warm_index=args.warm_index,
             preload=args.preload,
             native_in_workers=args.native_in_workers,
+            service_defaults=getattr(args, "service_defaults", True),
             calibration=calibration,
             dialect=args.sql_dialect,
         )
@@ -1262,12 +1272,14 @@ def cmd_serve_http(args) -> dict:
     db = MyceliumDB.open(
         args.path, readonly=args.read_only, warm_index=args.warm_index
     )
-    if args.nprobe is not None or args.candidates is not None:
-        db.store._ensure_index()
-        if args.nprobe is not None:
-            db.store._index.nprobe = args.nprobe
-        if args.candidates is not None:
-            db.store._index.candidates = args.candidates
+    apply_index_defaults(
+        db,
+        max_concurrent=args.max_concurrent,
+        workers=args.workers,
+        nprobe=args.nprobe,
+        candidates=args.candidates,
+        service_defaults=getattr(args, "service_defaults", True),
+    )
     engine = Engine(
         db,
         Catalog.from_store(
@@ -2067,6 +2079,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--native-threads",
         type=int,
         help="native scan threads; use 1 for one query per HTTP worker",
+    )
+    serve_http.add_argument(
+        "--no-auto-defaults",
+        dest="service_defaults",
+        action="store_false",
+        help="keep stored index settings and the default native thread pool",
     )
     serve_http.add_argument("--nprobe", type=int)
     serve_http.add_argument("--candidates", type=int)
