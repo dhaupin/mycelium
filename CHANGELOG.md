@@ -285,7 +285,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
   the pagination shape `ORDER BY n DESC, id DESC LIMIT 10` falls from 454.0 ms
   to 1.90 ms. A range on that column starts the page at its first matching
   value, so `WHERE n >= 500 ORDER BY n LIMIT 10` falls from 324.7 ms to 0.160 ms
-  without building a candidate set.
+  without building a candidate set. A filter with two conditions no longer
+  materializes its candidate set just to report a plan estimate, so
+  `WHERE n >= 400 AND n < 600 ORDER BY n LIMIT 10` falls from 15.10 ms to
+  0.233 ms and a two-range plan from 13.267 ms to 0.029 ms.
 
 ### Fixed
 

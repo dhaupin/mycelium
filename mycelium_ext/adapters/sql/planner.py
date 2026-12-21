@@ -379,6 +379,11 @@ def _scan_candidates(db, where) -> int:
         counted = exact_count(where)
         if counted is not None:
             return counted
+    estimate_count = getattr(db.store, "payload_estimate_count", None)
+    if estimate_count is not None:
+        counted = estimate_count(where)
+        if counted is not None:
+            return min(counted, len(db))
     candidate_count = getattr(db.store, "payload_candidate_count", None)
     if candidate_count is not None:
         counted = candidate_count(where)

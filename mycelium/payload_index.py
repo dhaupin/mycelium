@@ -1306,6 +1306,51 @@ def exact_candidate_count(where: Mapping | None, index: PayloadIndex):
     return _exact_node_count(index, where)
 
 
+def estimate_candidate_count(where: Mapping | None, index: PayloadIndex):
+    """Bound a filter's match count without materializing key sets.
+
+    A single field is counted exactly. ``$and`` takes the smallest child count,
+    which bounds the intersection, and ``$or`` adds them, which bounds the
+    union. The planner wants a cheap number for a plan estimate, not a key set.
+    """
+    if not isinstance(where, Mapping) or not where:
+        return None
+    return _estimate_node_count(index, where)
+
+
+def _estimate_node_count(index: PayloadIndex, where: Mapping):
+    if not isinstance(where, Mapping) or not where:
+        return None
+    if len(where) != 1:
+        if not all(
+            isinstance(key, str) and not key.startswith("$") for key in where
+        ):
+            return None
+        counts = [
+            _exact_field_count(index, key, value) for key, value in where.items()
+        ]
+        counts = [count for count in counts if count is not None]
+        return min(counts) if counts else None
+    key, value = next(iter(where.items()))
+    if key == "$and":
+        if not isinstance(value, list) or not value:
+            return None
+        counts = [_estimate_node_count(index, child) for child in value]
+        if any(count is None for count in counts):
+            return None
+        return min(counts)
+    if key == "$or":
+        if not isinstance(value, list) or not value:
+            return None
+        counts = [_estimate_node_count(index, child) for child in value]
+        if any(count is None for count in counts):
+            return None
+        return sum(counts)
+    if isinstance(key, str) and not key.startswith("$"):
+        return _exact_field_count(index, key, value)
+    return None
+
+
 def _exact_and_ne_count(
     where: Mapping,
     index: PayloadIndex,

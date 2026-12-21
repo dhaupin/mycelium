@@ -52,6 +52,7 @@ from ..payload_index import (
     ordered_extreme,
     exact_candidate_count,
     exact_candidate_count_in_range,
+    estimate_candidate_count,
     exact_candidate_keys,
     is_plannable,
 )
@@ -1726,6 +1727,15 @@ class MyceliumKV:
         return exact_candidate_count_in_range(
             where, self._payload_index, low, high
         )
+
+    def payload_estimate_count(self, where):
+        """Bound a filter's match count without building a key set."""
+        if not is_plannable(where):
+            return None
+        if self._payload_index is None:
+            self._payload_index = PayloadIndex(self._keys, self._payloads)
+            self.mark_dirty()
+        return estimate_candidate_count(where, self._payload_index)
 
     def payload_candidate_count(self, where):
         """Count a filter's index candidates without building a key set."""
