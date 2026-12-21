@@ -194,3 +194,90 @@ fn http_health_call_and_token() {
     );
     let _ = fs::remove_dir_all(&root);
 }
+
+fn payload_fixture(root: &Path) -> usize {
+    let golden: Json = serde_json::from_str(
+        &fs::read_to_string("../../labs/data/codec_golden/packed_residual_e8_hp.json")
+            .expect("golden"),
+    )
+    .expect("golden json");
+    let case = &golden["cases"][0];
+    let mut manifest = case["manifest"].clone();
+    manifest["format"] = json!("mycelium-snapshot");
+    manifest["version"] = json!(2);
+    manifest["metric"] = json!("l2");
+    manifest["keys"] = json!(["k0", "k1"]);
+    manifest["payloads"] = json!([{"kind": "a"}, {"kind": "b"}]);
+    let codec = E8HPCodec::from_manifest(&manifest).expect("codec");
+    let dim = codec.dim();
+    let mut codes = codec.encode(&vec![0.0; dim]).expect("encode zero");
+    codes.extend(codec.encode(&vec![10.0; dim]).expect("encode ten"));
+    let raw = write_snapshot(&serde_json::to_vec(&manifest).expect("manifest"), &codes)
+        .expect("snapshot");
+    fs::write(root.join("payload.mycs3"), raw).expect("write fixture");
+    dim
+}
+
+#[test]
+fn search_filters_by_payload() {
+    let root = temp_root("filter");
+    let dim = payload_fixture(&root);
+    let state = SrvState::new(root.clone(), String::new());
+    let out = call_function(
+        "search",
+        &json!({"name": "payload.mycs3", "query": vec![0.0; dim], "k": 1, "where": {"kind": "b"}}),
+        &state,
+    )
+    .expect("search");
+    assert_eq!(out["indices"], json!([1]));
+    assert!(call_function(
+        "search",
+        &json!({"name": "payload.mycs3", "query": vec![0.0; dim], "k": 1, "where": {"kind": "z"}}),
+        &state,
+    )
+    .is_err());
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn search_batch_filters_by_payload() {
+    let root = temp_root("filter-batch");
+    let dim = payload_fixture(&root);
+    let state = SrvState::new(root.clone(), String::new());
+    let out = call_function(
+        "search_batch",
+        &json!({"name": "payload.mycs3", "queries": [vec![0.0; dim], vec![10.0; dim]], "k": 1, "where": {"kind": "a"}}),
+        &state,
+    )
+    .expect("search_batch");
+    let results = out["results"].as_array().unwrap();
+    assert_eq!(results.len(), 2);
+    for result in results {
+        assert_eq!(result["indices"], json!([0]));
+    }
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn committed_fixture_matches_expected() {
+    let fixture_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let expected: Json = serde_json::from_str(
+        &fs::read_to_string(fixture_dir.join("expected.json")).expect("expected.json"),
+    )
+    .expect("expected json");
+    let state = SrvState::new(fixture_dir.clone(), String::new());
+    let stats =
+        call_function("snapshot_stats", &json!({"name": "corpus.mycs3"}), &state).expect("stats");
+    assert_eq!(stats["count"], expected["count"]);
+    assert_eq!(stats["dim"], expected["dim"]);
+    for query in expected["queries"].as_array().unwrap() {
+        let out = call_function(
+            "search",
+            &json!({"name": "corpus.mycs3", "query": query["vector"], "k": 3}),
+            &state,
+        )
+        .expect("search");
+        assert_eq!(out["indices"], query["indices"]);
+        assert!(out["distances"][0].as_f64().unwrap() <= 1e-6);
+    }
+}

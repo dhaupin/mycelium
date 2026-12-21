@@ -25,11 +25,16 @@ pub const MAX_SEARCH_ROWS: usize = 200_000;
 pub const MAX_K: usize = 10_000;
 
 /// One decoded snapshot, invalidated when the file's length or mtime changes.
+struct SnapshotRows {
+    dim: usize,
+    rows: Vec<Vec<f64>>,
+    payloads: Vec<Json>,
+}
+
 struct CachedRows {
     modified: Option<SystemTime>,
     len: u64,
-    dim: usize,
-    rows: Rows,
+    data: Arc<SnapshotRows>,
 }
 
 /// Sidecar state: the snapshot root, the optional token, and the decode cache.
@@ -51,8 +56,6 @@ impl SrvState {
 }
 
 const MAX_CACHED_SNAPSHOTS: usize = 8;
-
-type Rows = Arc<Vec<Vec<f64>>>;
 
 fn numbers(value: Option<&Json>, name: &str) -> Result<Vec<f64>, String> {
     let array = value
@@ -92,6 +95,47 @@ fn topk(query: &[f64], rows: &[Vec<f64>], k: usize) -> (Vec<usize>, Vec<f64>) {
         distances.iter().map(|(index, _)| *index).collect(),
         distances.iter().map(|(_, distance)| *distance).collect(),
     )
+}
+
+fn topk_indexed(
+    query: &[f64],
+    candidates: &[(usize, &Vec<f64>)],
+    k: usize,
+) -> (Vec<usize>, Vec<f64>) {
+    let mut scored: Vec<(usize, f64)> = candidates
+        .iter()
+        .map(|(index, row)| {
+            let distance = row
+                .iter()
+                .zip(query)
+                .map(|(row_value, query_value)| (row_value - query_value).powi(2))
+                .sum();
+            (*index, distance)
+        })
+        .collect();
+    scored.sort_by(|left, right| {
+        left.1
+            .partial_cmp(&right.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(left.0.cmp(&right.0))
+    });
+    scored.truncate(k);
+    (
+        scored.iter().map(|(index, _)| *index).collect(),
+        scored.iter().map(|(_, distance)| *distance).collect(),
+    )
+}
+
+fn matches(payload: &Json, filter: Option<&Json>) -> bool {
+    let Some(filter) = filter else {
+        return true;
+    };
+    let (Some(wanted), Some(payload)) = (filter.as_object(), payload.as_object()) else {
+        return false;
+    };
+    wanted
+        .iter()
+        .all(|(key, value)| payload.get(key) == Some(value))
 }
 
 /// Return the arguments unchanged.
@@ -159,7 +203,7 @@ fn load(root: &Path, name: &str) -> Result<Snapshot, String> {
     read_snapshot(&raw).map_err(|error| format!("snapshot '{name}': {error}"))
 }
 
-fn cached_rows(state: &SrvState, name: &str) -> Result<(usize, Rows), String> {
+fn cached_rows(state: &SrvState, name: &str) -> Result<Arc<SnapshotRows>, String> {
     let path = resolve(&state.root, name)?;
     let metadata = fs::metadata(&path).map_err(|error| format!("snapshot '{name}': {error}"))?;
     let modified = metadata.modified().ok();
@@ -168,7 +212,7 @@ fn cached_rows(state: &SrvState, name: &str) -> Result<(usize, Rows), String> {
         let cache = state.cache.lock().map_err(|_| "snapshot cache poisoned")?;
         if let Some(entry) = cache.get(&path) {
             if entry.modified == modified && entry.len == len {
-                return Ok((entry.dim, Arc::clone(&entry.rows)));
+                return Ok(Arc::clone(&entry.data));
             }
         }
     }
@@ -182,8 +226,18 @@ fn cached_rows(state: &SrvState, name: &str) -> Result<(usize, Rows), String> {
     for code in codes {
         rows.push(codec.decode(code).map_err(|error| error.to_string())?);
     }
-    let dim = codec.dim();
-    let rows = Arc::new(rows);
+    let mut payloads = snapshot
+        .manifest
+        .get("payloads")
+        .and_then(Json::as_array)
+        .cloned()
+        .unwrap_or_default();
+    payloads.resize(rows.len(), Json::Null);
+    let data = Arc::new(SnapshotRows {
+        dim: codec.dim(),
+        rows,
+        payloads,
+    });
     let mut cache = state.cache.lock().map_err(|_| "snapshot cache poisoned")?;
     if cache.len() >= MAX_CACHED_SNAPSHOTS {
         cache.clear();
@@ -193,11 +247,10 @@ fn cached_rows(state: &SrvState, name: &str) -> Result<(usize, Rows), String> {
         CachedRows {
             modified,
             len,
-            dim,
-            rows: Arc::clone(&rows),
+            data: Arc::clone(&data),
         },
     );
-    Ok((dim, rows))
+    Ok(data)
 }
 
 /// Codec, count, dimension, byte size, and checksum presence for a snapshot.
@@ -241,14 +294,20 @@ pub fn search(args: &Json, state: &SrvState) -> Result<Json, String> {
     if !(1..=MAX_K).contains(&k) {
         return Err(format!("k must be between 1 and {MAX_K}"));
     }
-    let (dim, rows) = cached_rows(state, name)?;
-    if query.len() != dim {
-        return Err(format!("query must be {dim} dimensional"));
+    let data = cached_rows(state, name)?;
+    if query.len() != data.dim {
+        return Err(format!("query must be {} dimensional", data.dim));
     }
-    if k > rows.len() {
-        return Err("k must be between 1 and the row count".into());
+    let candidates: Vec<(usize, &Vec<f64>)> = data
+        .rows
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| matches(&data.payloads[*index], args.get("where")))
+        .collect();
+    if k > candidates.len() {
+        return Err("k must be between 1 and the matching row count".into());
     }
-    let (indices, distances) = topk(&query, &rows, k);
+    let (indices, distances) = topk_indexed(&query, &candidates, k);
     Ok(json!({"indices": indices, "distances": distances}))
 }
 
@@ -272,17 +331,23 @@ pub fn search_batch(args: &Json, state: &SrvState) -> Result<Json, String> {
     if !(1..=MAX_K).contains(&k) {
         return Err(format!("k must be between 1 and {MAX_K}"));
     }
-    let (dim, rows) = cached_rows(state, name)?;
-    if k > rows.len() {
-        return Err("k must be between 1 and the row count".into());
+    let data = cached_rows(state, name)?;
+    let candidates: Vec<(usize, &Vec<f64>)> = data
+        .rows
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| matches(&data.payloads[*index], args.get("where")))
+        .collect();
+    if k > candidates.len() {
+        return Err("k must be between 1 and the matching row count".into());
     }
     let mut results = Vec::with_capacity(queries.len());
     for query in queries {
         let values = numbers(Some(query), "queries[i]")?;
-        if values.len() != dim {
-            return Err(format!("query must be {dim} dimensional"));
+        if values.len() != data.dim {
+            return Err(format!("query must be {} dimensional", data.dim));
         }
-        let (indices, distances) = topk(&values, &rows, k);
+        let (indices, distances) = topk_indexed(&values, &candidates, k);
         results.push(json!({"indices": indices, "distances": distances}));
     }
     Ok(json!({"results": results}))
@@ -346,7 +411,8 @@ pub fn manifest() -> Json {
                 "properties": {
                     "name": {"type": "string"},
                     "query": {"type": "array", "items": {"type": "number"}},
-                    "k": {"type": "integer", "minimum": 1}
+                    "k": {"type": "integer", "minimum": 1},
+                    "where": {"type": "object"}
                 }
             },
             "output_schema": {
@@ -366,7 +432,8 @@ pub fn manifest() -> Json {
                 "properties": {
                     "name": {"type": "string"},
                     "queries": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}},
-                    "k": {"type": "integer", "minimum": 1}
+                    "k": {"type": "integer", "minimum": 1},
+                    "where": {"type": "object"}
                 }
             },
             "output_schema": {
