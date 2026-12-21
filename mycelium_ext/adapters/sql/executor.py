@@ -36,7 +36,13 @@ from mycelium.db import MyceliumDB
 from mycelium.filters import compile_where
 from .base import numeric_value, resolve_sql_adapter
 from .errors import SQLError
-from .planner import SelectPlan, build_select_plan, find_vector_order, to_json_filter
+from .planner import (
+    SelectPlan,
+    _field_and_value,
+    build_select_plan,
+    find_vector_order,
+    to_json_filter,
+)
 from mycelium.payload_index import EXTREME_UNKNOWN, ordered_extreme
 from mycelium.portable import looks_portable
 from mycelium.search_budget import SearchBudget
@@ -4479,11 +4485,17 @@ class Engine:
                 include_vectors=True,
                 fill_columns=False,
             )
-            rows = (
-                key_rows
-                if key_rows is not None
-                else self._collection_rows(table)
-            )
+            if key_rows is not None:
+                rows = key_rows
+            else:
+                pushdown = (
+                    self._homogeneous_range_filter(
+                        table, target, statement.where, params
+                    )
+                    if statement.where is not None
+                    else None
+                )
+                rows = self._collection_rows(table, extra_filter=pushdown)
             predicate = self._compile_predicate(statement.where, params)
         else:
             rows = self._collection_rows(table, alias=_bare_name(table.name))
@@ -4728,11 +4740,17 @@ class Engine:
                 include_vectors=True,
                 fill_columns=False,
             )
-            candidates = (
-                key_rows
-                if key_rows is not None
-                else self._collection_rows(table)
-            )
+            if key_rows is not None:
+                candidates = key_rows
+            else:
+                pushdown = (
+                    self._homogeneous_range_filter(
+                        table, target, statement.where, params
+                    )
+                    if statement.where is not None
+                    else None
+                )
+                candidates = self._collection_rows(table, extra_filter=pushdown)
             predicate = self._compile_predicate(statement.where, params)
         else:
             candidates = self._collection_rows(
@@ -6978,6 +6996,12 @@ class Engine:
                         distinct_stop = self._distinct_stop(
                             statement, sources, params, offset + limit
                         )
+                    if plan.where is None and statement.where is not None:
+                        pushdown = self._homogeneous_range_filter(
+                            table, db, statement.where, params
+                        )
+                        if pushdown is not None:
+                            plan = replace(plan, where=pushdown)
                     rows = self._scan_rows(
                         table,
                         plan,
@@ -11838,6 +11862,47 @@ class Engine:
                 "using": list(item.using),
             }
         return None
+
+    def _homogeneous_range_filter(self, table, db, where, params):
+        """Translate a range predicate only when its payload field is one kind.
+
+        The store's ``$gt`` is same-kind ordering; SQL orders across storage
+        classes, so a same-kind slice is exact only when the field holds a
+        single kind. A mixed field falls back to the full scan and the exact
+        post-filter.
+        """
+        source = db or table.db or self.db
+        if type(source) is not MyceliumDB:
+            return None
+        conjuncts = self._split_conjuncts(where)
+        if not conjuncts:
+            return None
+        filters = []
+        for conjunct in conjuncts:
+            if not isinstance(conjunct, Binary):
+                return None
+            if conjunct.op not in ("<", "<=", ">", ">="):
+                return None
+            field, value = _field_and_value(
+                conjunct, table, params, self.adapter
+            )
+            if field is None:
+                return None
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                expected = "number"
+            elif isinstance(value, str):
+                expected = "string"
+            else:
+                return None
+            if source.payload_field_kinds(field) != {expected}:
+                return None
+            translated = to_json_filter(
+                conjunct, table, params, self.adapter, allow_range=True
+            )
+            if translated is None:
+                return None
+            filters.append(translated)
+        return filters[0] if len(filters) == 1 else {"$and": filters}
 
     def _payload_filter(self, table, conjuncts, params):
         if not conjuncts:

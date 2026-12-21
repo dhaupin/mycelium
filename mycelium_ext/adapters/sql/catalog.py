@@ -184,7 +184,9 @@ def _infer_columns(rows: list[dict], key: str, vector: str) -> list[Column]:
     order: list[str] = []
     types: dict[str, str] = {}
     nullable: dict[str, bool] = {}
-    reserved = {key.lower(), vector.lower()}
+    reserved = {key.lower()}
+    if vector is not None:
+        reserved.add(vector.lower())
     for row in rows:
         for name, value in row.items():
             if name.lower() in reserved:
@@ -200,7 +202,9 @@ def _infer_columns(rows: list[dict], key: str, vector: str) -> list[Column]:
                 )
             if value is None:
                 nullable[name] = True
-    columns = [Column(key, "text", False), Column(vector, "vector", False)]
+    columns = [Column(key, "text", False)]
+    if vector is not None:
+        columns.append(Column(vector, "vector", False))
     for name in order:
         columns.append(Column(name, types.get(name, "text"), nullable.get(name, True)))
     return columns
@@ -239,7 +243,7 @@ class Catalog:
         db: MyceliumDB,
         table: str = "documents",
         key: str = "id",
-        vector: str = "embedding",
+        vector: str | None = "embedding",
         sample: int = 200,
         schema_path: str | Path | None = None,
     ) -> "Catalog":
@@ -247,9 +251,12 @@ class Catalog:
         page = db.scan(limit=sample, include_vectors=False)
         for item in page.items:
             payload = item.payload if isinstance(item.payload, dict) else {}
-            rows.append({**payload, key: item.key, vector: None})
+            row = {**payload, key: item.key}
+            if vector is not None:
+                row[vector] = None
+            rows.append(row)
         if not rows:
-            rows = [{key: "id", vector: None}]
+            rows = [{key: "id"} | ({vector: None} if vector is not None else {})]
         columns = _infer_columns(rows, key, vector)
         path = Path(schema_path) if schema_path is not None else Path(
             f"{db.path}.schema.json"

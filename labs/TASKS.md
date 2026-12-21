@@ -5258,3 +5258,18 @@ portable format is searchable from Rust without Python or Node.
 - synmergia's migration benchmark: update 820 -> 5,166/s, delete 435 ->
   972/s. The remaining range gap (68 vs 2,210/s) needs the payload-index
   pushdown lane.
+
+## 2026-12-21f -- pushdown, cache, batch and vectorless lanes (T322-SYN-78VEE)
+
+- **SQL range pushdown with a homogeneity guard.** `Engine._homogeneous_range_filter`
+  pushes `<`/`<=`/`>`/`>=` into the payload index only when the field holds a
+  single kind (`MyceliumDB.payload_field_kinds`), because the store's `$gt` is
+  same-kind while SQL orders across storage classes. A mixed field keeps the
+  exact full scan. `range` 116 -> 232 q/s.
+- **Batch KV door measured.** `put_many` 306k/s, `delete_many` 478k/s vs
+  789/s per key; eviction must batch.
+- **Cache arm.** `mycelium.cache.MyceliumCache` (TTL, `incr`, `set_nx`,
+  `evict_expired`) over reserved payload fields, with an injectable clock.
+- **Vector-less tables.** `put(None)`/`put_many(None)`,
+  `Catalog.from_store(vector=None)` and an INSERT without a vector.
+- Tests: 3 + 7 + 2 new legs; corpora sqlite 59/59, postgres 90/90, mysql 90/90.
