@@ -1,0 +1,156 @@
+{
+  "compared": 3600,
+  "dialects": [
+    "postgres",
+    "mysql",
+    "sqlite"
+  ],
+  "differences": 0,
+  "failures": [],
+  "format": "mycelium-sql-path-fuzz@1",
+  "plan_digest": "94968e3e521e67a5",
+  "rows": 60,
+  "seed_reports": [
+    {
+      "dialects": {
+        "mysql": {
+          "compared": 200,
+          "differences": 0,
+          "errors": 13
+        },
+        "postgres": {
+          "compared": 200,
+          "differences": 0,
+          "errors": 4
+        },
+        "sqlite": {
+          "compared": 200,
+          "differences": 0,
+          "errors": 7
+        }
+      },
+      "failures": [],
+      "rows": 60,
+      "seed": 1
+    },
+    {
+      "dialects": {
+        "mysql": {
+          "compared": 200,
+          "differences": 0,
+          "errors": 10
+        },
+        "postgres": {
+          "compared": 200,
+          "differences": 0,
+          "errors": 2
+        },
+        "sqlite": {
+          "compared": 200,
+          "differences": 0,
+          "errors": 3
+        }
+      },
+      "failures": [],
+      "rows": 60,
+      "seed": 2
+    },
+    {
+      "dialects": {
+        "mysql": {
+          "compared": 200,
+          "differences": 0,
+          "errors": 12
+        },
+        "postgres": {
+          "compared": 200,
+          "differences": 0,
+          "errors": 1
+        },
+        "sqlite": {
+          "compared": 200,
+          "differences": 0,
+          "errors": 3
+        }
+      },
+      "failures": [],
+      "rows": 60,
+      "seed": 3
+    },
+    {
+      "dialects": {
+        "mysql": {
+          "compared": 200,
+          "differences": 0,
+          "errors": 7
+        },
+        "postgres": {
+          "compared": 200,
+          "differences": 0,
+          "errors": 0
+        },
+        "sqlite": {
+          "compared": 200,
+          "differences": 0,
+          "errors": 0
+        }
+      },
+      "failures": [],
+      "rows": 60,
+      "seed": 4
+    },
+    {
+      "dialects": {
+        "mysql": {
+          "compared": 200,
+          "differences": 0,
+          "errors": 6
+        },
+        "postgres": {
+          "compared": 200,
+          "differences": 0,
+          "errors": 0
+        },
+        "sqlite": {
+          "compared": 200,
+          "differences": 0,
+          "errors": 0
+        }
+      },
+      "failures": [],
+      "rows": 60,
+      "seed": 5
+    },
+    {
+      "dialects": {
+        "mysql": {
+          "compared": 200,
+          "differences": 0,
+          "errors": 7
+        },
+        "postgres": {
+          "compared": 200,
+          "differences": 0,
+          "errors": 1
+        },
+        "sqlite": {
+          "compared": 200,
+          "differences": 0,
+          "errors": 1
+        }
+      },
+      "failures": [],
+      "rows": 60,
+      "seed": 6
+    }
+  ],
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "statements_per_seed": 200
+}

@@ -381,8 +381,34 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   payload index: 100k rows, `min(n)` 353.8 -> 0.035 ms, a filtered
   `min(n) WHERE s = 's7'` 12.7 -> 0.107 ms. It refuses a mixed-type field, a
   conservative candidate set, a key prefix, and a transaction overlay.
-  Still open: `NOT IN` over a key and large key `IN` lists, and the MySQL
-  text-key prefix path behind collation folding.
+  T303-SQL-5S37M makes the differential fuzz see it: `variants()` toggles
+  `_fast_extreme`, `build()` builds a payload index on both sides, and the
+  projections cover `min`/`max` over the key, integer, text, and boolean
+  columns (3,600 statements, 0 differences; a wrong answer is caught).
+  T305-SQL-WXK5N answers `GROUP BY` counts and `count(DISTINCT col)` from the
+  index's posting lengths: 100k rows, a 50-group `GROUP BY` 251.6 -> 4.62 ms
+  and `count(DISTINCT s)` 384.5 -> 0.047 ms. Groups sort by `min(posting)` so
+  the row order matches the row path; a filtered group, another aggregate,
+  `HAVING`, `ORDER BY`, or a transaction keeps the row path.
+  T306-SQL-Z8E5X extends that to `sum`/`avg`/`min`/`max`: one index pass per
+  column, 100k rows, five aggregates in one row 696.5 -> 0.839 ms, `sum(n)`
+  382.1 -> 0.331 ms. Integer values only (a float sum depends on row order) and
+  MySQL's four-decimal integer average is preserved.
+  T307-SQL-K3Q7B closes the key-list items with measurements: a `NOT IN`
+  complement walk pays the same O(list) setup as the scan and saves little row
+  work, so 30-97% coverage measures 0.99-1.05x and the walk was reverted; a key
+  `IN` sweep puts the crossover near 30% coverage (6.34x at 5%, 1.64x at 25%,
+  0.97x at 50%), so the quarter-table rule stands. The MySQL/SQLite text-key
+  prefix stays refused: a case- and accent-insensitive match is not a
+  contiguous byte range, and a correct fast path needs a folded key column.
+  Do not re-add either without beating `labs/data/sql_key_lists_t307.json`.
+  T309-SQL-SR0MZ adds the ordered page: `_order_index_rows` answers a
+  single-column `ORDER BY ... LIMIT` from the column's sorted `(value, key)`
+  list and reads only the page's rows. 100k rows, `ORDER BY n LIMIT 10` 288.3 ->
+  2.076 ms (138.9x), `DESC` 288.1 -> 2.367 ms, `LIMIT 100` 294.2 -> 3.077 ms,
+  `OFFSET 5000` 313.7 -> 29.31 ms, filtered 11.49 -> 2.559 ms; a page covering
+  the whole table declines. Ties keep key order both ways and NULLs follow the
+  dialect default, both pinned by tests; the fuzz toggles the shortcut.
 - T274-SQL-X48YA: join probes for a wide filtered side use storage keys or
   chunked payload-index filters, and calibrated recall is carried on `Engine`,
   the SQL wire servers, `serve-http`, and replicas. Report:

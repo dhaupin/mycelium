@@ -182,18 +182,29 @@
     "agent": "local-agent",
     "commit": "uncommitted",
     "artifacts": [
+      "install-theme-dark/desktop-1280/current.png",
+      "install-theme-light/desktop-1280/current.png",
+      "install-theme-dark/mobile-390/current.png",
+      "install-theme-light/mobile-390/current.png"
+    ],
+    "note": "install copy: Node reads and writes all six codecs",
+    "ratified": false,
+    "id": "row-0009",
+    "ts": 1797809722936
+  },
+  {
+    "type": "wave",
+    "agent": "local-agent",
+    "commit": "uncommitted",
+    "artifacts": [
       "bench-theme-dark/desktop-1280/current.png",
       "bench-theme-dark/mobile-390/current.png",
       "bench-theme-light/desktop-1280/current.png",
-      "bench-theme-light/mobile-390/current.png",
-      "install-theme-dark/desktop-1280/current.png",
-      "install-theme-dark/mobile-390/current.png",
-      "install-theme-light/desktop-1280/current.png",
-      "install-theme-light/mobile-390/current.png"
+      "bench-theme-light/mobile-390/current.png"
     ],
-    "note": "refresh Bench and Install baselines from the CI-runner candidates for T303 copy changes and the Install codec card copy",
+    "note": "refresh Bench baselines from the CI-runner candidates for T303 copy changes",
     "ratified": false,
-    "id": "row-0009",
+    "id": "row-0010",
     "ts": 1797820349543
   }
 ]

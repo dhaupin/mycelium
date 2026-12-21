@@ -260,7 +260,25 @@ and the project uses [Semantic Versioning](https://semver.org/).
   building every row: on 100,000 rows `min(n)` falls from 353.8 ms to 0.035 ms
   and a filtered `min(n) WHERE s = 's7'` from 12.7 ms to 0.107 ms, with
   identical answers. A mixed-type field, a conservative filter, a key prefix,
-  or a transaction overlay still takes the row path.
+  or a transaction overlay still takes the row path. The differential fuzz
+  (`experiments/sql_path_fuzz.py`) toggles that shortcut too, builds a payload
+  index on both sides, and projects `min`/`max` over the key, integer, text, and
+  boolean columns: 3,600 statements across three dialects report no
+  differences, and a mutation that answers `0` is caught. `GROUP BY` counts
+  and `count(DISTINCT col)` read the payload index's posting lengths instead of
+  building every row: on 100,000 rows a 50-group `GROUP BY` falls from 251.6 ms
+  to 4.62 ms, `count(DISTINCT s)` from 384.5 ms to 0.047 ms, and `count(s)`
+  from 374.5 ms to 0.050 ms. Group order matches the row path, and a filtered
+  group, another aggregate, `HAVING`, `ORDER BY`, or a transaction keeps the
+  row path. `sum`, `avg`, `min`, and `max` join it in one index pass: a
+  five-aggregate statement on 100,000 rows falls from 696.5 ms to 0.839 ms,
+  `sum(n)` from 382.1 ms to 0.331 ms, and a filtered `sum(n)` from 14.0 ms to
+  3.76 ms. Sums and averages need integer values, since a float sum depends on
+  row order; MySQL's four-decimal integer average is preserved. An `ORDER BY`
+  on one payload column with a `LIMIT` reads its page straight from the ordered
+  index: on 100,000 rows `ORDER BY n LIMIT 10` falls from 288.3 ms to 2.08 ms,
+  `DESC LIMIT 10` from 288.1 ms to 2.37 ms, and a filtered page from 11.49 ms
+  to 2.56 ms, with ties, NULL placement, and `OFFSET` unchanged.
 
 ### Fixed
 

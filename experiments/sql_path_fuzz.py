@@ -76,6 +76,7 @@ def build(seed: int, rows: int, dialect: str):
         payload["b"] = rng.choice([0, 1, None])
         payloads.append(payload)
     db.put_many(keys, vectors, payloads)
+    db.build_payload_index()
     engine = Engine(
         db,
         Catalog.from_store(db, table="t", key="id", vector="v"),
@@ -92,6 +93,11 @@ def variants(engine, db):
         "range_count": engine._key_range_count,
         "exact_count": engine._exact_payload_count,
         "fast_count": engine._fast_count,
+        "extreme": engine._fast_extreme,
+        "group_counts": engine._fast_group_counts,
+        "group_aggregate": engine._fast_group_aggregate,
+        "aggregates": engine._fast_aggregates,
+        "order": engine._order_index_rows,
         "plan": store.payload_plan,
     }
 
@@ -106,6 +112,11 @@ def variants(engine, db):
         engine._key_range_count = saved["range_count"]
         engine._exact_payload_count = saved["exact_count"]
         engine._fast_count = saved["fast_count"]
+        engine._fast_extreme = saved["extreme"]
+        engine._fast_group_counts = saved["group_counts"]
+        engine._fast_group_aggregate = saved["group_aggregate"]
+        engine._fast_aggregates = saved["aggregates"]
+        engine._order_index_rows = saved["order"]
         store.payload_plan = saved["plan"]
 
     def row_path():
@@ -114,6 +125,11 @@ def variants(engine, db):
         engine._key_range_count = decline
         engine._exact_payload_count = decline
         engine._fast_count = decline
+        engine._fast_extreme = decline
+        engine._fast_group_counts = decline
+        engine._fast_group_aggregate = decline
+        engine._fast_aggregates = decline
+        engine._order_index_rows = decline
         store.payload_plan = no_plan
 
     return fast, row_path
@@ -212,6 +228,13 @@ PROJECTIONS = (
     "avg(n)",
     "min(n)",
     "max(n)",
+    "min(id)",
+    "max(id)",
+    "min(s)",
+    "max(s)",
+    "max(b)",
+    "min(n) + 1",
+    "max(n) AS top",
     "count(*) AS c, min(n), max(n)",
     "DISTINCT n",
     "DISTINCT s",
@@ -302,19 +325,84 @@ def make_query(rng):
             f"SELECT {projection} FROM t {kind} t AS d ON {on} "
             f"WHERE t.{predicate}{group}{having}{order}{limit}"
         )
-    if roll < 0.22:
-        predicate = rng.choice(int_predicates(rng) + text_predicates(rng))
+    if roll < 0.36:
+        predicates = int_predicates(rng) + text_predicates(rng)
+        predicate = "" if rng.random() < 0.25 else f" WHERE {rng.choice(predicates)}"
         column = rng.choice(["n", "s", "b"])
-        aggregate = rng.choice(
-            ["count(*)", "sum(n)", "min(n)", "max(n)", "avg(n)"]
+        other = rng.choice(["n", "s", "b"])
+        aggregate_pool = [
+            "count(*)",
+            "count(n)",
+            "count(DISTINCT n)",
+            "count(DISTINCT s)",
+            "count(DISTINCT b)",
+            "sum(n)",
+            "avg(n)",
+            "min(n)",
+            "max(n)",
+            "min(s)",
+            "max(s)",
+            "max(b)",
+        ]
+        aggregate = rng.choice(aggregate_pool)
+        second = rng.choice(
+            ["count(*)", "count(DISTINCT n)", "sum(n)", "avg(n)", "min(n)", "max(n)"]
         )
-        having = rng.choice(
-            ["", " HAVING count(*) > 1", " HAVING sum(n) IS NULL"]
-        )
-        order = rng.choice(["", f" ORDER BY {column}", " ORDER BY 2 DESC"])
+        style = rng.randrange(4)
+        if style == 0:
+            projection = f"{column}, {aggregate}"
+            alias = ""
+        elif style == 1:
+            projection = f"{column}, {aggregate}, {second}"
+            alias = ""
+        elif style == 2:
+            projection = f"{column} AS g, {aggregate} AS v"
+            alias = "v"
+        else:
+            projection = f"{aggregate}, {column}"
+            alias = ""
+        having_choices = [
+            "",
+            " HAVING count(*) > 1",
+            " HAVING sum(n) IS NULL",
+            " HAVING count(DISTINCT n) >= 2",
+            " HAVING avg(n) > 0",
+            " HAVING min(n) < 20",
+            " HAVING count(*) > 1 AND sum(n) > 0",
+        ]
+        if alias:
+            having_choices.append(f" HAVING {alias} > 1")
+        having = rng.choice(having_choices)
+        if style in (0, 1):
+            order_field = "2" if style == 1 and second != "count(*)" else column
+            order_choices = [
+                "",
+                f" ORDER BY {column}",
+                f" ORDER BY {column} DESC",
+                f" ORDER BY {order_field} DESC, 1",
+                " ORDER BY count(*) DESC, 1",
+                " ORDER BY sum(n) DESC, 1",
+            ]
+        elif style == 2:
+            order_choices = [
+                "",
+                " ORDER BY g",
+                " ORDER BY v DESC, g",
+                f" ORDER BY sum(n) DESC, {column}",
+            ]
+        else:
+            order_choices = [
+                "",
+                f" ORDER BY {column}",
+                f" ORDER BY {column} DESC",
+                " ORDER BY 1 DESC, 2",
+                " ORDER BY count(*) DESC, 2",
+            ]
+        order = rng.choice(order_choices)
+        limit = rng.choice(["", " LIMIT 5", " LIMIT 3 OFFSET 2", " LIMIT 0", " LIMIT 100"])
         return (
-            f"SELECT {column}, {aggregate} FROM t WHERE {predicate} "
-            f"GROUP BY {column}{having}{order}"
+            f"SELECT {projection} FROM t{predicate} GROUP BY {column}"
+            f"{having}{order}{limit}"
         )
     parts = []
     for _ in range(rng.randrange(1, 3)):

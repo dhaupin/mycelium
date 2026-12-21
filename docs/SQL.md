@@ -738,7 +738,20 @@ bounded, and the exact SQL predicate still runs over the rows it returns, so an
 extra condition cannot be skipped. A probe costs more per value than a scan
 costs per row, so a list that covers a large part of the table declines to the
 scan: above 1,000 values the executor compares the key count against the table's
-row count and stops probing past a quarter of it (`MAX_KEY_PROBE_FRACTION`). A
+row count and stops probing past a quarter of it (`MAX_KEY_PROBE_FRACTION`).
+A 50,000-key sweep puts the crossover near 30% coverage (6.34x at 5%, 3.38x at
+10%, 1.64x at 25%, 1.04x at 33%, 0.97x at 50%), so the quarter-table rule stands
+within about 3% of the measured knee. A `NOT IN` complement walk pays the same
+O(list) setup as the scan and saved no row work (0.99-1.05x from 30% to 97%
+coverage), so `NOT IN` on a key keeps the scan (T307-SQL-K3Q7B). An `ORDER BY`
+on one payload column with a `LIMIT` reads its page from the column's sorted
+`(value, key)` list and fetches only those rows (T309-SQL-SR0MZ): on 100,000
+rows `ORDER BY n LIMIT 10` falls from 288.3 ms to 2.08 ms, `DESC LIMIT 10` from
+288.1 ms to 2.37 ms, `OFFSET 5000` from 313.7 ms to 29.31 ms, and a filtered
+page from 11.49 ms to 2.56 ms. Ties keep key order in both directions, `NULL`
+placement follows the dialect, and a page covering the whole table, a second
+order key, an expression, a folded text column, or an inexact filter keeps the
+sort. A
 prefix range costs a seek per value tuple, which is about a dozen scanned rows,
 so it declines past a sixteenth of the table (`MAX_KEY_PREFIX_FRACTION`). On
 36,000 rows a composite equality falls from 167 ms to 0.26 ms, a leading
@@ -840,7 +853,22 @@ narrower: `NOT IN` over a key and lists over `MAX_IN_KEY_VALUES` still scan, the
 MySQL text-key prefix path waits behind collation folding. `min(col)` and
 `max(col)` answer from the key order or a loaded payload index (T302-SQL-5APA3):
 on 100k rows `min(n)` falls from 353.8 ms to 0.035 ms and
-`min(n) WHERE s = 's7'` from 12.7 ms to 0.107 ms, with identical answers. A
+`min(n) WHERE s = 's7'` from 12.7 ms to 0.107 ms, with identical answers.
+`GROUP BY` counts and `count(DISTINCT col)` read the payload index's posting
+lengths (T305-SQL-WXK5N): on 100k rows a 50-group `GROUP BY` falls from
+251.6 ms to 4.62 ms and `count(DISTINCT s)` from 384.5 ms to 0.047 ms, in the
+same row order; a filtered group, another aggregate, `HAVING`, or `ORDER BY`
+keeps the row path. `sum`, `avg`, `min`, and `max` share one index pass
+(T306-SQL-Z8E5X): on 100k rows a five-aggregate statement falls from 696.5 ms
+to 0.839 ms and `sum(n)` from 382.1 ms to 0.331 ms. Sums and averages need
+integer values, and MySQL's four-decimal integer average is preserved. A float
+column keeps the row path on purpose: `sum` over floats depends on the order the
+rows are added, PostgreSQL and MySQL both accumulate naively, and the index can
+only offer `value x count`, which is a different expression. Switching both
+paths to a correctly rounded sum would make the answer order-independent and
+about 25x faster, but it would also move every float total by an ulp or two away
+from the engines this dialect targets. That is a compatibility decision to make
+deliberately, not a performance patch. A
 descending key-ordered `LIMIT` reads one page
 (T296-SQL-MYVJM) and a `DISTINCT ... LIMIT` stops once the page is full
 (T297-SQL-PHASF); both were follow-ups recorded at T294.

@@ -36,7 +36,7 @@ from mycelium.filters import compile_where
 from .base import numeric_value, resolve_sql_adapter
 from .errors import SQLError
 from .planner import SelectPlan, build_select_plan, find_vector_order, to_json_filter
-from mycelium.payload_index import EXTREME_UNKNOWN
+from mycelium.payload_index import EXTREME_UNKNOWN, ordered_extreme
 from mycelium.search_budget import SearchBudget
 from mycelium.search_calibration import SearchCalibration
 from .sqlite.affinity import affinity_for
@@ -114,6 +114,9 @@ from .parser import (
 )
 
 AGGREGATES = {"count", "sum", "avg", "min", "max", "group_concat", "string_agg"}
+_INDEX_FLOAT_TYPES = frozenset(
+    {"double", "double precision", "real", "float", "numeric", "decimal"}
+)
 _WINDOW_PREFIX = "\x00window:"
 TABLE_SEPARATOR = "\x1f"
 COMPOSITE_KEY_PREFIX = "\x1e"
@@ -5950,6 +5953,136 @@ class Engine:
             )
         return rows
 
+    def _order_index_rows(
+        self,
+        statement,
+        table: Table,
+        db,
+        plan,
+        params,
+        *,
+        alias: str | None,
+        include_vectors: bool,
+        fill_columns: bool,
+        limit: int | None,
+        offset: int,
+    ) -> list[dict] | None:
+        """Read the page an ``ORDER BY`` on one payload column asks for.
+
+        The payload index keeps every ordered column as a sorted ``(value, key)``
+        list, so a page is the first matches in that list and only those rows
+        are read. Ties keep key order in both directions, matching the stable
+        sort the row path applies. ``None`` means the statement is not this
+        shape, or the index cannot answer it exactly.
+        """
+        if limit is None or limit < 0 or offset < 0 or len(statement.order) != 1:
+            return None
+        item = statement.order[0]
+        expression = item.expression
+        if not isinstance(expression, ColumnRef):
+            return None
+        name = expression.name.lower()
+        if "." in name:
+            qualifier, bare = name.split(".", 1)
+            if alias is None or qualifier != alias.lower():
+                return None
+            name = bare
+        try:
+            table.column(name)
+        except KeyError:
+            return None
+        if name in {column.lower() for column in table.primary_key()}:
+            return None
+        if table.vector is not None and name == table.vector.lower():
+            return None
+        if not hasattr(db, "count"):
+            # A transaction overlay stages rows the store index cannot see.
+            return None
+        store = db.store
+        index = getattr(store, "_payload_index", None)
+        if index is None or table.prefix or self._store_has_separator(store):
+            return None
+        kinds = index._ordered.get(name)
+        if not kinds or len(kinds) != 1:
+            return None
+        kind, entries = next(iter(kinds.items()))
+        if kind == "string" and not getattr(self.adapter, "plain_compare", True):
+            return None
+        candidates = None
+        if statement.where is not None:
+            if plan.where is None:
+                return None
+            _conservative, exact = store.payload_plan(plan.where)
+            if exact is None:
+                return None
+            candidates = exact
+        visible = db.count(prefix=table.prefix or None)
+        want = offset + limit
+        if want <= 0:
+            return []
+        if want >= visible:
+            return None
+        page: list[str] = []
+        null_keys = sorted(
+            set(index._values.get(name, {}).get(("null",), ()))
+            | (index._keys - index._exists.get(name, set()))
+        )
+        nulls_first = self._order_nulls_first(item)
+        if nulls_first:
+            for key in null_keys:
+                if candidates is not None and key not in candidates:
+                    continue
+                page.append(key)
+                if len(page) >= want:
+                    break
+        if len(page) < want:
+            descending = bool(item.descending)
+            for key in self._ordered_page_keys(entries, descending):
+                if candidates is not None and key not in candidates:
+                    continue
+                page.append(key)
+                if len(page) >= want:
+                    break
+        if not nulls_first and len(page) < want:
+            for key in null_keys:
+                if candidates is not None and key not in candidates:
+                    continue
+                page.append(key)
+                if len(page) >= want:
+                    break
+        build = self._row_builder(table, alias, fill_columns=fill_columns)
+        rows = []
+        for found in db.get_many(page):
+            if not found.found:
+                continue
+            rows.append(
+                build(
+                    found.payload,
+                    self._display_storage_key(table, found.key),
+                    found.vector if include_vectors else None,
+                )
+            )
+        return rows
+
+    @staticmethod
+    def _ordered_page_keys(entries, descending: bool):
+        """Yield index keys in value order, ties in key order."""
+        if not descending:
+            for _value, key in entries:
+                yield key
+            return
+        run: list[str] = []
+        last = object()
+        for value, key in reversed(entries):
+            if run and value != last:
+                for item in reversed(run):
+                    yield item
+                run = []
+            run.append(key)
+            last = value
+        for item in reversed(run):
+            yield item
+
     def _compile_predicate(self, expression, params):
         if expression is None:
             return None
@@ -6454,7 +6587,28 @@ class Engine:
                     stop_after=key_stop,
                     reverse=key_reverse,
                 )
-                if key_rows is not None:
+                order_rows = (
+                    self._order_index_rows(
+                        statement,
+                        table,
+                        db,
+                        plan,
+                        params,
+                        alias=alias if qualify else None,
+                        include_vectors=include_vectors,
+                        fill_columns=True,
+                        limit=limit,
+                        offset=offset,
+                    )
+                    if key_rows is None
+                    and limit is not None
+                    and row_per_row
+                    and order is None
+                    else None
+                )
+                if order_rows is not None:
+                    rows = order_rows
+                elif key_rows is not None:
                     rows = key_rows
                 else:
                     fast_count = self._fast_count(statement, table, db, plan)
@@ -6472,6 +6626,17 @@ class Engine:
                     )
                     if fast_extreme is not None:
                         return fast_extreme
+                    fast_aggregates = self._fast_aggregates(
+                        statement, table, db, plan
+                    )
+                    if fast_aggregates is not None:
+                        return fast_aggregates
+                    fast_counts = self._fast_group_counts(
+                        statement, table, db, plan, params, sources, local_ctes,
+                        max_rows,
+                    )
+                    if fast_counts is not None:
+                        return fast_counts
                     fast_groups = self._fast_group_aggregate(
                         statement, table, db, plan, params, sources, local_ctes
                     )
@@ -9446,6 +9611,905 @@ class Engine:
         projected = [(count,)]
         self._apply_result_oids(columns, projected)
         return Result(tuple(columns), tuple(projected), "SELECT 1")
+
+    def _index_counts(self, table: Table, db, field: str, where):
+        """Return ``(counts, candidates)`` from a loaded payload index.
+
+        ``counts`` maps a canonical value to its row count; ``candidates`` is
+        the exact filtered key set, or ``None`` when there is no filter.
+        ``None`` means the index cannot answer exactly: it is not loaded, the
+        table is not a plain single table, or the filter is not exact.
+        """
+        store = db.store
+        if getattr(store, "_payload_index", None) is None:
+            return None
+        if table.prefix or self._store_has_separator(store):
+            return None
+        candidates = None
+        if where is not None:
+            _conservative, exact = store.payload_plan(where)
+            if exact is None:
+                return None
+            candidates = exact
+        values = store._payload_index._values.get(field)
+        if values is None:
+            return {}, candidates
+        counts = {}
+        for value, posting in values.items():
+            if not value or value[0] not in {"null", "number", "string", "bool"}:
+                # A list or an object value is not a scalar index answer.
+                return None
+            if candidates is None:
+                counts[value] = len(posting)
+            else:
+                counts[value] = len(posting & candidates)
+        return counts, candidates
+
+    def _fast_aggregates(self, statement, table: Table, db, plan) -> Result | None:
+        """Answer count/sum/avg/min/max items from the payload index.
+
+        Every item must be one of those functions over a payload column (or
+        ``count(*)``). Sums and averages need integer values so the answer does
+        not depend on the order the rows are added.
+        """
+        if (
+            statement.ctes
+            or statement.set_ops
+            or statement.group_by
+            or statement.having is not None
+            or statement.distinct
+            or statement.distinct_on
+            or statement.order
+            or statement.limit is not None
+            or statement.offset is not None
+            or not statement.items
+            or (statement.where is not None and plan.where is None)
+            or not hasattr(db, "count")
+        ):
+            return None
+        if getattr(db.store, "_payload_index", None) is None:
+            return None
+        if table.prefix or self._store_has_separator(db.store):
+            return None
+        specs = []
+        for position, item in enumerate(statement.items):
+            expression = item.expression
+            if (
+                not isinstance(expression, Function)
+                or expression.name.lower() not in {"count", "sum", "avg", "min", "max"}
+                or expression.filter is not None
+                or len(expression.args) != 1
+            ):
+                return None
+            name = expression.name.lower()
+            argument = expression.args[0]
+            if isinstance(argument, Star) or (
+                isinstance(argument, Literal)
+                and not isinstance(argument.value, bool)
+                and argument.value == 1
+            ):
+                if name != "count":
+                    return None
+                specs.append((position, name, expression.distinct, None))
+                continue
+            if not isinstance(argument, ColumnRef):
+                return None
+            try:
+                column = table.column(argument.name)
+            except (KeyError, TypeError):
+                return None
+            if column.name.lower() in {
+                key.lower() for key in table.primary_key()
+            } or (
+                table.vector is not None
+                and column.name.lower() == table.vector.lower()
+            ):
+                return None
+            if expression.distinct and name != "count":
+                return None
+            specs.append((position, name, expression.distinct, column))
+        total_rows = None
+        per_column: dict[str, tuple] = {}
+        for _position, name, _distinct, column in specs:
+            if column is None:
+                continue
+            if column.name in per_column:
+                continue
+            counted = self._index_counts(table, db, column.name, plan.where)
+            if counted is None:
+                return None
+            per_column[column.name] = counted
+        if statement.where is None:
+            total_rows = db.count()
+        else:
+            _counts, candidates = next(iter(per_column.values())) if per_column else (None, None)
+            total_rows = len(candidates) if candidates is not None else None
+            if total_rows is None:
+                return None
+        values = []
+        for _position, name, distinct, column in specs:
+            if name == "count" and column is None:
+                values.append((total_rows,))
+                continue
+            counts, candidates = per_column[column.name]
+            if name == "count":
+                if distinct:
+                    values.append(
+                        (
+                            sum(
+                                1
+                                for value, count in counts.items()
+                                if count and value and value[0] != "null"
+                            ),
+                        )
+                    )
+                else:
+                    values.append(
+                        (
+                            sum(
+                                count
+                                for value, count in counts.items()
+                                if not value or value[0] != "null"
+                            ),
+                        )
+                    )
+                continue
+            if name in ("min", "max"):
+                extreme = ordered_extreme(
+                    db.store._payload_index,
+                    column.name,
+                    name == "max",
+                    candidates,
+                )
+                if extreme is EXTREME_UNKNOWN:
+                    return None
+                values.append((extreme,))
+                continue
+            total = 0
+            rows_counted = 0
+            for value, count in counts.items():
+                if not value or value[0] == "null":
+                    continue
+                if value[0] != "number" or isinstance(value[1], bool):
+                    return None
+                if not isinstance(value[1], int):
+                    # Float addition depends on order, so keep the row path.
+                    return None
+                total += value[1] * count
+                rows_counted += count
+            if name == "sum":
+                values.append((total if rows_counted else None,))
+            else:
+                # MySQL rounds an all-integer average to four decimals.
+                values.append(
+                    (self._average_result(float(total), rows_counted, True),)
+                )
+        rows = [tuple(item[0] for item in values)]
+        columns = self._projection_columns(
+            statement, self._table_sources(table, _bare_name(table.name))
+        )
+        self._apply_result_oids(columns, rows)
+        return Result(tuple(columns), tuple(rows), "SELECT 1")
+
+    @staticmethod
+    def _group_index_value(encoded):
+        """Return ``(valid, value)`` for a scalar canonical index value."""
+        if not encoded:
+            return False, None
+        kind = encoded[0]
+        if kind == "null":
+            return True, None
+        if len(encoded) < 2:
+            return False, None
+        value = encoded[1]
+        if kind == "number":
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                return False, None
+            return True, value
+        if kind == "string":
+            return (True, value) if isinstance(value, str) else (False, None)
+        if kind == "bool":
+            return (True, value) if isinstance(value, bool) else (False, None)
+        return False, None
+
+    @staticmethod
+    def _group_column_ref(expression, table: Table, qualifiers):
+        if not isinstance(expression, ColumnRef):
+            return None
+        name = expression.name
+        if "." in name:
+            qualifier, name = name.rsplit(".", 1)
+            if qualifier.lower() not in qualifiers:
+                return None
+        try:
+            return table.column(name)
+        except (KeyError, TypeError):
+            return None
+
+    @staticmethod
+    def _group_index_excluded(table: Table, column) -> bool:
+        lowered = column.name.lower()
+        if lowered in {name.lower() for name in table.primary_key()}:
+            return True
+        return table.vector is not None and lowered == table.vector.lower()
+
+    def _group_aggregate_spec(self, expression, table: Table, qualifiers):
+        name = expression.name.lower().split(".")[-1]
+        if (
+            name not in {"count", "sum", "avg", "min", "max"}
+            or expression.filter is not None
+            or expression.order_by
+            or len(expression.args) != 1
+        ):
+            return None
+        if expression.distinct and name != "count":
+            return None
+        argument = expression.args[0]
+        if isinstance(argument, Star):
+            if name != "count" or expression.distinct:
+                return None
+            return (
+                ("count", False, "*"),
+                {"name": name, "distinct": False, "column": None},
+            )
+        if isinstance(argument, Literal):
+            if (
+                name != "count"
+                or expression.distinct
+                or isinstance(argument.value, bool)
+                or argument.value != 1
+            ):
+                return None
+            return (
+                ("count", False, "*"),
+                {"name": name, "distinct": False, "column": None},
+            )
+        if not isinstance(argument, ColumnRef):
+            return None
+        column = self._group_column_ref(argument, table, qualifiers)
+        if column is None or self._group_index_excluded(table, column):
+            return None
+        distinct = bool(expression.distinct)
+        return (
+            (name, distinct, column.name.lower()),
+            {"name": name, "distinct": distinct, "column": column},
+        )
+
+    def _scan_group_expression(
+        self, expression, table: Table, qualifiers, allowed, specs
+    ) -> bool:
+        """Collect supported aggregates and check every bare column."""
+        if expression is None:
+            return True
+        if isinstance(expression, (Literal, Param, VariableRef)):
+            return True
+        if isinstance(expression, ColumnRef):
+            return expression.name.lower() in allowed
+        if isinstance(expression, (Star, Window, SubqueryExpr, Exists)):
+            return False
+        if isinstance(expression, Function):
+            name = expression.name.lower().split(".")[-1]
+            if name in AGGREGATES:
+                parsed = self._group_aggregate_spec(expression, table, qualifiers)
+                if parsed is None:
+                    return False
+                key, spec = parsed
+                specs.setdefault(key, spec)
+                return True
+            if expression.distinct or expression.filter is not None or expression.order_by:
+                return False
+            return all(
+                self._scan_group_expression(
+                    argument, table, qualifiers, allowed, specs
+                )
+                for argument in expression.args
+            )
+        if isinstance(expression, Binary):
+            if not self._scan_group_expression(
+                expression.left, table, qualifiers, allowed, specs
+            ) or not self._scan_group_expression(
+                expression.right, table, qualifiers, allowed, specs
+            ):
+                return False
+            return expression.escape is None or self._scan_group_expression(
+                expression.escape, table, qualifiers, allowed, specs
+            )
+        if isinstance(expression, Unary):
+            return self._scan_group_expression(
+                expression.operand, table, qualifiers, allowed, specs
+            )
+        if isinstance(expression, (Cast, Collate)):
+            return self._scan_group_expression(
+                expression.expression, table, qualifiers, allowed, specs
+            )
+        if isinstance(expression, (ListExpr, TupleExpr)):
+            return all(
+                self._scan_group_expression(
+                    value, table, qualifiers, allowed, specs
+                )
+                for value in expression.values
+            )
+        if isinstance(expression, CaseExpr):
+            if expression.operand is not None and not self._scan_group_expression(
+                expression.operand, table, qualifiers, allowed, specs
+            ):
+                return False
+            for when, then in expression.branches:
+                if not self._scan_group_expression(
+                    when, table, qualifiers, allowed, specs
+                ) or not self._scan_group_expression(
+                    then, table, qualifiers, allowed, specs
+                ):
+                    return False
+            return expression.otherwise is None or self._scan_group_expression(
+                expression.otherwise, table, qualifiers, allowed, specs
+            )
+        return False
+
+    def _rewrite_group_expression(
+        self, expression, spec_values, table: Table, qualifiers
+    ):
+        """Replace supported aggregate calls with precomputed group values."""
+        if expression is None:
+            return None
+        if isinstance(expression, (Literal, Param, VariableRef, ColumnRef)):
+            return expression
+        if isinstance(expression, Function):
+            name = expression.name.lower().split(".")[-1]
+            if name in AGGREGATES:
+                parsed = self._group_aggregate_spec(expression, table, qualifiers)
+                if parsed is None:
+                    return None
+                key, _spec = parsed
+                if key not in spec_values:
+                    return None
+                return Literal(spec_values[key])
+            arguments = []
+            for argument in expression.args:
+                rewritten = self._rewrite_group_expression(
+                    argument, spec_values, table, qualifiers
+                )
+                if rewritten is None:
+                    return None
+                arguments.append(rewritten)
+            filter_expression = expression.filter
+            if filter_expression is not None:
+                filter_expression = self._rewrite_group_expression(
+                    filter_expression, spec_values, table, qualifiers
+                )
+                if filter_expression is None:
+                    return None
+            return replace(
+                expression, args=tuple(arguments), filter=filter_expression
+            )
+        if isinstance(expression, Binary):
+            left = self._rewrite_group_expression(
+                expression.left, spec_values, table, qualifiers
+            )
+            right = self._rewrite_group_expression(
+                expression.right, spec_values, table, qualifiers
+            )
+            escape = expression.escape
+            if escape is not None:
+                escape = self._rewrite_group_expression(
+                    escape, spec_values, table, qualifiers
+                )
+                if escape is None:
+                    return None
+            if left is None or right is None:
+                return None
+            return replace(expression, left=left, right=right, escape=escape)
+        if isinstance(expression, Unary):
+            operand = self._rewrite_group_expression(
+                expression.operand, spec_values, table, qualifiers
+            )
+            if operand is None:
+                return None
+            return replace(expression, operand=operand)
+        if isinstance(expression, (Cast, Collate)):
+            inner = self._rewrite_group_expression(
+                expression.expression, spec_values, table, qualifiers
+            )
+            if inner is None:
+                return None
+            return replace(expression, expression=inner)
+        if isinstance(expression, (ListExpr, TupleExpr)):
+            values = []
+            for value in expression.values:
+                rewritten = self._rewrite_group_expression(
+                    value, spec_values, table, qualifiers
+                )
+                if rewritten is None:
+                    return None
+                values.append(rewritten)
+            return replace(expression, values=tuple(values))
+        if isinstance(expression, CaseExpr):
+            operand = expression.operand
+            if operand is not None:
+                operand = self._rewrite_group_expression(
+                    operand, spec_values, table, qualifiers
+                )
+                if operand is None:
+                    return None
+            branches = []
+            for when, then in expression.branches:
+                when = self._rewrite_group_expression(
+                    when, spec_values, table, qualifiers
+                )
+                then = self._rewrite_group_expression(
+                    then, spec_values, table, qualifiers
+                )
+                if when is None or then is None:
+                    return None
+                branches.append((when, then))
+            otherwise = expression.otherwise
+            if otherwise is not None:
+                otherwise = self._rewrite_group_expression(
+                    otherwise, spec_values, table, qualifiers
+                )
+                if otherwise is None:
+                    return None
+            return replace(
+                expression,
+                operand=operand,
+                branches=tuple(branches),
+                otherwise=otherwise,
+            )
+        return None
+
+    def _fast_group_counts(
+        self,
+        statement,
+        table: Table,
+        db,
+        plan,
+        params,
+        sources,
+        local_ctes=None,
+        max_rows: int | None = None,
+    ) -> Result | None:
+        """Aggregate one-column groups from the payload index.
+
+        Covers filtered groups, ``sum``/``avg``/``min``/``max``, ``HAVING``,
+        grouped ``ORDER BY`` and ``count(DISTINCT col)``. Unsupported shapes
+        return ``None`` so the row path answers them.
+        """
+        if (
+            statement.ctes
+            or statement.set_ops
+            or statement.group_by is None
+            or len(statement.group_by) != 1
+            or statement.distinct
+            or statement.distinct_on
+            or not hasattr(db, "count")
+        ):
+            return None
+        index = getattr(db.store, "_payload_index", None)
+        if index is None:
+            return None
+        if table.prefix or self._store_has_separator(db.store):
+            return None
+        if statement.where is not None and plan.where is None:
+            return None
+        group_expressions = self._resolved_group_expressions(statement, sources)
+        if not group_expressions or len(group_expressions) != 1:
+            return None
+        group_expression = group_expressions[0]
+        qualifiers = {source.alias.lower() for source in sources}
+        group_column = self._group_column_ref(
+            group_expression, table, qualifiers
+        )
+        if group_column is None or self._group_index_excluded(table, group_column):
+            return None
+        if group_column.data_type.lower() in _INDEX_FLOAT_TYPES:
+            return None
+        group_refs = {group_column.name.lower()}
+        for source in sources:
+            group_refs.add(
+                f"{source.alias.lower()}.{group_column.name.lower()}"
+            )
+        specs_by_key: dict[tuple, dict] = {}
+        alias_names = {
+            item.alias.lower()
+            for item in statement.items
+            if item.alias is not None
+        }
+        for item in statement.items:
+            if not self._scan_group_expression(
+                item.expression, table, qualifiers, group_refs, specs_by_key
+            ):
+                return None
+        if statement.having is not None and not self._scan_group_expression(
+            statement.having,
+            table,
+            qualifiers,
+            group_refs | alias_names,
+            specs_by_key,
+        ):
+            return None
+        for item in statement.order:
+            if not self._scan_group_expression(
+                item.expression,
+                table,
+                qualifiers,
+                group_refs | alias_names,
+                specs_by_key,
+            ):
+                return None
+        specs = list(specs_by_key.items())
+        for _key, spec in specs:
+            column = spec["column"]
+            if (
+                column is not None
+                and spec["name"] in {"sum", "avg", "min", "max"}
+                and column.data_type.lower() in _INDEX_FLOAT_TYPES
+            ):
+                return None
+        if statement.where is None:
+            scope = None
+        else:
+            _conservative, exact = db.store.payload_plan(plan.where)
+            if exact is None:
+                return None
+            scope = exact
+        need_key_map = any(
+            not (
+                spec["name"] == "count"
+                and (
+                    spec["column"] is None
+                    or spec["column"].name.lower()
+                    == group_column.name.lower()
+                )
+            )
+            for _key, spec in specs
+        )
+        field = group_column.name
+        values_map = index._values.get(field, {})
+        exists = index._exists.get(field, set())
+        groups = []
+        gid_by_key = {}
+        key_to_gid = {} if need_key_map else None
+        for canonical, posting in values_map.items():
+            selected = posting if scope is None else posting & scope
+            if not selected:
+                continue
+            valid, raw = self._group_index_value(canonical)
+            if not valid:
+                return None
+            gkey = self._value_key(raw)
+            gid = gid_by_key.get(gkey)
+            first = min(selected)
+            count_here = len(selected)
+            if gid is None:
+                gid = len(groups)
+                gid_by_key[gkey] = gid
+                groups.append(
+                    [first, raw, count_here, 0 if raw is None else count_here]
+                )
+            else:
+                state = groups[gid]
+                state[2] += count_here
+                if raw is not None:
+                    state[3] += count_here
+                if first < state[0]:
+                    state[0] = first
+                    state[1] = raw
+            if key_to_gid is not None:
+                for key in selected:
+                    key_to_gid[key] = gid
+        scope_keys = index._keys if scope is None else scope
+        absent = scope_keys - exists
+        if absent:
+            first = min(absent)
+            gkey = self._value_key(None)
+            gid = gid_by_key.get(gkey)
+            if gid is None:
+                gid = len(groups)
+                gid_by_key[gkey] = gid
+                groups.append([first, None, len(absent), 0])
+            else:
+                state = groups[gid]
+                state[2] += len(absent)
+                if first < state[0]:
+                    state[0] = first
+                    state[1] = None
+            if key_to_gid is not None:
+                for key in absent:
+                    key_to_gid[key] = gid
+        ngroups = len(groups)
+        spec_arrays = {}
+        pending_by_field = {}
+        pending_state = {}
+        for spec_index, (spec_key, spec) in enumerate(specs):
+            name = spec["name"]
+            column = spec["column"]
+            distinct = spec["distinct"]
+            if name == "count" and column is None:
+                spec_arrays[spec_key] = [state[2] for state in groups]
+                continue
+            if (
+                name == "count"
+                and column is not None
+                and column.name.lower() == group_column.name.lower()
+            ):
+                if distinct:
+                    spec_arrays[spec_key] = [
+                        1 if state[1] is not None else 0 for state in groups
+                    ]
+                else:
+                    spec_arrays[spec_key] = [state[3] for state in groups]
+                continue
+            if name == "count":
+                pending_by_field.setdefault(column.name, []).append(spec_index)
+                pending_state[spec_index] = [None] * ngroups if distinct else [0] * ngroups
+            elif name == "sum":
+                pending_by_field.setdefault(column.name, []).append(spec_index)
+                pending_state[spec_index] = [None] * ngroups
+            elif name == "avg":
+                pending_by_field.setdefault(column.name, []).append(spec_index)
+                pending_state[spec_index] = ([0] * ngroups, [0] * ngroups)
+            else:
+                pending_by_field.setdefault(column.name, []).append(spec_index)
+                pending_state[spec_index] = [None] * ngroups
+        for field_name, spec_indices in pending_by_field.items():
+            has_minmax = any(
+                specs[index][1]["name"] in {"min", "max"}
+                for index in spec_indices
+            )
+            has_distinct = any(
+                specs[index][1]["name"] == "count"
+                and specs[index][1]["distinct"]
+                for index in spec_indices
+            )
+            has_number = any(
+                specs[index][1]["name"] in {"sum", "avg"}
+                for index in spec_indices
+            )
+            seen_classes = set()
+            field_values = index._values.get(field_name, {})
+            for canonical, posting in field_values.items():
+                valid, raw = self._group_index_value(canonical)
+                if not valid:
+                    return None
+                if raw is None:
+                    continue
+                if has_number and (
+                    isinstance(raw, bool) or not isinstance(raw, int)
+                ):
+                    return None
+                if has_minmax:
+                    if isinstance(raw, str):
+                        seen_classes.add("string")
+                    elif isinstance(raw, (int, float, bool)):
+                        seen_classes.add("number")
+                    else:
+                        return None
+                    if len(seen_classes) > 1 and self.dialect.name == "postgres":
+                        return None
+                counts = {}
+                mins = {} if has_minmax else None
+                for key in posting:
+                    gid = key_to_gid.get(key)
+                    if gid is None:
+                        continue
+                    counts[gid] = counts.get(gid, 0) + 1
+                    if mins is not None:
+                        previous = mins.get(gid)
+                        if previous is None or key < previous:
+                            mins[gid] = key
+                if not counts:
+                    continue
+                distinct_key = self._value_key(raw) if has_distinct else None
+                sort_key = self._sort_key(raw, False, False) if has_minmax else None
+                for gid, count in counts.items():
+                    for spec_index in spec_indices:
+                        spec = specs[spec_index][1]
+                        name = spec["name"]
+                        if name == "count":
+                            if spec["distinct"]:
+                                seen = pending_state[spec_index][gid]
+                                if seen is None:
+                                    seen = set()
+                                    pending_state[spec_index][gid] = seen
+                                seen.add(distinct_key)
+                            else:
+                                pending_state[spec_index][gid] += count
+                        elif name == "sum":
+                            value = raw * count
+                            current = pending_state[spec_index][gid]
+                            pending_state[spec_index][gid] = (
+                                value if current is None else current + value
+                            )
+                        elif name == "avg":
+                            avg_totals, avg_counts = pending_state[spec_index]
+                            avg_totals[gid] += raw * count
+                            avg_counts[gid] += count
+                        else:
+                            current = pending_state[spec_index][gid]
+                            first_key = mins[gid]
+                            if current is None:
+                                pending_state[spec_index][gid] = (
+                                    sort_key,
+                                    first_key,
+                                    raw,
+                                )
+                            else:
+                                current_key, current_first, _current_raw = current
+                                if name == "min":
+                                    better = sort_key < current_key
+                                else:
+                                    better = sort_key > current_key
+                                if (
+                                    sort_key == current_key
+                                    and first_key < current_first
+                                ):
+                                    better = True
+                                if better:
+                                    pending_state[spec_index][gid] = (
+                                        sort_key,
+                                        first_key,
+                                        raw,
+                                    )
+        for spec_index, (spec_key, spec) in enumerate(specs):
+            if spec_key in spec_arrays:
+                continue
+            state = pending_state[spec_index]
+            name = spec["name"]
+            if name == "count":
+                if spec["distinct"]:
+                    spec_arrays[spec_key] = [
+                        len(seen) if seen is not None else 0 for seen in state
+                    ]
+                else:
+                    spec_arrays[spec_key] = state
+            elif name == "sum":
+                spec_arrays[spec_key] = state
+            elif name == "avg":
+                totals, counts = state
+                spec_arrays[spec_key] = [
+                    self._average_result(float(total), count, True)
+                    if count
+                    else None
+                    for total, count in zip(totals, counts)
+                ]
+            else:
+                spec_arrays[spec_key] = [
+                    item[2] if item is not None else None for item in state
+                ]
+        if statement.having is None and not statement.order:
+            direct = []
+            for item in statement.items:
+                expression = item.expression
+                if isinstance(expression, ColumnRef):
+                    direct.append(("group", None))
+                elif isinstance(expression, Function):
+                    parsed = self._group_aggregate_spec(
+                        expression, table, qualifiers
+                    )
+                    if parsed is None or parsed[0] not in spec_arrays:
+                        direct = None
+                        break
+                    direct.append(("value", parsed[0]))
+                else:
+                    direct = None
+                    break
+            if direct is not None:
+                ordered_groups = sorted(
+                    enumerate(groups), key=lambda pair: pair[1][0]
+                )
+                offset = (
+                    self._limit_value(statement.offset, params, "OFFSET")
+                    if statement.offset is not None
+                    else 0
+                )
+                limit = (
+                    self._limit_value(statement.limit, params, "LIMIT")
+                    if statement.limit is not None
+                    else None
+                )
+                ordered_groups = ordered_groups[offset or 0 :]
+                if limit is not None:
+                    ordered_groups = ordered_groups[:limit]
+                if max_rows is not None:
+                    ordered_groups = ordered_groups[:max_rows]
+                output = []
+                for gid, state in ordered_groups:
+                    row = []
+                    for kind, spec_key in direct:
+                        if kind == "group":
+                            row.append(state[1])
+                        else:
+                            row.append(spec_arrays[spec_key][gid])
+                    output.append(tuple(row))
+                columns = self._projection_columns(
+                    statement, sources, local_ctes
+                )
+                self._apply_result_oids(columns, output)
+                return Result(tuple(columns), tuple(output), f"SELECT {len(output)}")
+        records = []
+        for gid, state in enumerate(groups):
+            group_value = state[1]
+            row = {group_column.name: group_value, group_column.name.lower(): group_value}
+            for source in sources:
+                row[
+                    _QUALIFIED_PREFIX
+                    + f"{source.alias.lower()}.{group_column.name.lower()}"
+                ] = group_value
+            spec_values = {
+                spec_key: arrays[gid] for spec_key, arrays in spec_arrays.items()
+            }
+            aliases = {}
+            projected = []
+            for item in statement.items:
+                rewritten = self._rewrite_group_expression(
+                    item.expression, spec_values, table, qualifiers
+                )
+                if rewritten is None:
+                    return None
+                raw_value = self._eval(rewritten, row, params, aliases={})
+                if item.alias is not None:
+                    aliases[item.alias] = raw_value
+                projected.append(_unwrap_value(raw_value))
+            if statement.having is not None:
+                rewritten = self._rewrite_group_expression(
+                    statement.having, spec_values, table, qualifiers
+                )
+                if rewritten is None:
+                    return None
+                if not self._truth(self._eval(rewritten, row, params, aliases)):
+                    continue
+            records.append((state[0], gid, row, aliases, spec_values, projected))
+        records.sort(key=lambda record: record[0])
+        for item in reversed(statement.order):
+            target = self._positional_expression(
+                item.expression, statement, sources, "ORDER BY"
+            )
+            nulls_first = self._order_nulls_first(item)
+            decorated = []
+            for record in records:
+                rewritten = self._rewrite_group_expression(
+                    target, record[4], table, qualifiers
+                )
+                if rewritten is None:
+                    return None
+                value = self._eval(rewritten, record[2], params, record[3])
+                decorated.append(
+                    (
+                        self._sort_key(value, nulls_first, item.descending),
+                        record,
+                    )
+                )
+            decorated.sort(key=lambda pair: pair[0], reverse=item.descending)
+            records = [pair[1] for pair in decorated]
+        offset = (
+            self._limit_value(statement.offset, params, "OFFSET")
+            if statement.offset is not None
+            else 0
+        )
+        limit = (
+            self._limit_value(statement.limit, params, "LIMIT")
+            if statement.limit is not None
+            else None
+        )
+        if offset:
+            records = records[offset:]
+        if limit is not None:
+            records = records[:limit]
+        if max_rows is not None:
+            records = records[:max_rows]
+        output = [record[5] for record in records]
+        columns = self._projection_columns(statement, sources, local_ctes)
+        self._apply_result_oids(columns, output)
+        return Result(tuple(columns), tuple(output), f"SELECT {len(output)}")
+
+    def _group_value(self, encoded):
+        """Turn a canonical index value back into the SQL value."""
+        if not encoded:
+            return None
+        kind = encoded[0]
+        if kind == "null":
+            return None
+        return encoded[1]
 
     def _fast_group_aggregate(
         self, statement, table: Table, db, plan, params, sources, local_ctes

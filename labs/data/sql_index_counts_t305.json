@@ -1,0 +1,79 @@
+{
+  "count": 100000,
+  "dim": 8,
+  "dialect": "postgres",
+  "build_s": 0.427,
+  "index_s": 1.192,
+  "cases": [
+    {
+      "sql": "SELECT s, count(*) FROM t GROUP BY s",
+      "fast_ms": 4.784,
+      "fallback_ms": 245.648,
+      "speedup": 51.35,
+      "groups": 50
+    },
+    {
+      "sql": "SELECT n, count(*) FROM t GROUP BY n",
+      "fast_ms": 5.54,
+      "fallback_ms": 250.341,
+      "speedup": 45.18,
+      "groups": 1000
+    },
+    {
+      "sql": "SELECT count(DISTINCT s) FROM t",
+      "fast_ms": 0.051,
+      "fallback_ms": 378.473,
+      "speedup": 7358.99,
+      "groups": 1
+    },
+    {
+      "sql": "SELECT count(DISTINCT n) FROM t",
+      "fast_ms": 0.202,
+      "fallback_ms": 402.957,
+      "speedup": 1998.1,
+      "groups": 1
+    },
+    {
+      "sql": "SELECT count(s) FROM t",
+      "fast_ms": 0.077,
+      "fallback_ms": 370.036,
+      "speedup": 4830.13,
+      "groups": 1
+    },
+    {
+      "sql": "SELECT count(*), sum(n), avg(n), min(n), max(n) FROM t",
+      "fast_ms": 0.839,
+      "fallback_ms": 696.456,
+      "speedup": 829.66,
+      "groups": 1
+    },
+    {
+      "sql": "SELECT sum(n) FROM t",
+      "fast_ms": 0.331,
+      "fallback_ms": 382.14,
+      "speedup": 1155.09,
+      "groups": 1
+    },
+    {
+      "sql": "SELECT avg(n) FROM t",
+      "fast_ms": 0.327,
+      "fallback_ms": 391.442,
+      "speedup": 1197.29,
+      "groups": 1
+    },
+    {
+      "sql": "SELECT sum(n) FROM t WHERE s = 's7'",
+      "fast_ms": 3.758,
+      "fallback_ms": 13.994,
+      "speedup": 3.72,
+      "groups": 1
+    },
+    {
+      "sql": "SELECT count(*) FROM t",
+      "fast_ms": 0.031,
+      "fallback_ms": 0.03,
+      "speedup": 0.97,
+      "groups": 1
+    }
+  ]
+}
