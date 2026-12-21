@@ -117,6 +117,69 @@ def test_not_in_list_is_unchanged(engine):
     ).rows == ((0,),)
 
 
+def test_not_in_count_reads_only_the_excluded_keys(engine, monkeypatch):
+    db = engine.db
+    residual_sql = (
+        "SELECT count(*) FROM dims WHERE id NOT IN ('t000','t001') "
+        "AND grp = 'g0'"
+    )
+    expected_residual = _scan(engine, residual_sql)
+
+    def boom(*args, **kwargs):
+        raise AssertionError("the NOT IN count should not scan")
+
+    monkeypatch.setattr(db, "scan", boom)
+    monkeypatch.setattr(db.store, "ordered_keys", boom)
+    assert engine.execute(
+        "SELECT count(*) FROM dims WHERE id NOT IN ('t000','t001')"
+    ).rows == ((ROWS - 2,),)
+    assert engine.execute(
+        "SELECT count(*) FROM dims WHERE id NOT IN ('t000','t001','missing','t001')"
+    ).rows == ((ROWS - 2,),)
+    assert engine.execute(
+        "SELECT count(*) FROM dims WHERE id NOT IN ($1, $2)",
+        ["t000", "t001"],
+    ).rows == ((ROWS - 2,),)
+    assert engine.execute(
+        "SELECT count(*) FROM dims WHERE id NOT IN ('t000','t001') "
+        "AND id NOT IN ('t001','t002')"
+    ).rows == ((ROWS - 3,),)
+    assert engine.execute(
+        "SELECT count(*) FROM dims WHERE id NOT IN ('t000','t001') "
+        "AND grp = 'g0'"
+    ).rows == ((ROWS // 3 - 1,),)
+    assert engine.execute(
+        "SELECT count(*) FROM dims WHERE id NOT IN ('t000', NULL) "
+        "AND grp = 'g0'"
+    ).rows == ((0,),)
+    assert engine.execute(residual_sql).rows == expected_residual
+
+
+def test_not_in_count_matches_scan_on_a_numeric_key(engine):
+    engine.execute("CREATE TABLE nums (id INTEGER PRIMARY KEY, n INTEGER)")
+    engine.execute(
+        "INSERT INTO nums (id, n) VALUES (1, 10), (2, 20), (3, 30), (4, 40)"
+    )
+    for sql in (
+        "SELECT count(*) FROM nums WHERE id NOT IN (1, 2)",
+        "SELECT count(*) FROM nums WHERE id NOT IN ('1')",
+        "SELECT count(*) FROM nums WHERE id NOT IN (1, 'missing')",
+        "SELECT count(*) FROM nums WHERE id NOT IN (1, 2) AND n > 15",
+        "SELECT count(*) FROM nums WHERE id NOT IN (1, 2) AND id <> 4",
+    ):
+        assert engine.execute(sql).rows == _scan(engine, sql)
+
+
+def test_not_in_count_declines_a_table_sized_list(engine, monkeypatch):
+    monkeypatch.setattr(executor, "MIN_KEY_PROBE_ROW_CHECK", 1)
+    monkeypatch.setattr(executor, "MAX_KEY_PROBE_FRACTION", 4)
+    # The fixture has 60 rows, so a list of 30 values covers half the table.
+    listing = ",".join(f"'t{index:03d}'" for index in range(30))
+    sql = f"SELECT count(*) FROM dims WHERE id NOT IN ({listing})"
+    assert engine.execute(sql).rows == ((30,),)
+    assert engine.execute(sql).rows == _scan(engine, sql)
+
+
 def test_update_and_delete_use_the_primary_key_list(engine):
     engine.execute(
         "UPDATE dims SET grp = 'gz' WHERE id IN ('t010','t011','t012')"
