@@ -270,7 +270,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   to 4.62 ms, `count(DISTINCT s)` from 384.5 ms to 0.047 ms, and `count(s)`
   from 374.5 ms to 0.050 ms. Group order matches the row path, and a filtered
   group, another aggregate, `HAVING`, `ORDER BY`, or a transaction keeps the
-  row path.
+  row path. `sum`, `avg`, `min`, and `max` join it in one index pass: a
+  five-aggregate statement on 100,000 rows falls from 696.5 ms to 0.839 ms,
+  `sum(n)` from 382.1 ms to 0.331 ms, and a filtered `sum(n)` from 14.0 ms to
+  3.76 ms. Sums and averages need integer values, since a float sum depends on
+  row order; MySQL's four-decimal integer average is preserved.
 
 ### Fixed
 

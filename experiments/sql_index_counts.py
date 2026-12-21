@@ -24,7 +24,10 @@ CASES = (
     "SELECT count(DISTINCT s) FROM t",
     "SELECT count(DISTINCT n) FROM t",
     "SELECT count(s) FROM t",
-    "SELECT s, count(DISTINCT n) FROM t GROUP BY s",
+    "SELECT count(*), sum(n), avg(n), min(n), max(n) FROM t",
+    "SELECT sum(n) FROM t",
+    "SELECT avg(n) FROM t",
+    "SELECT sum(n) FROM t WHERE s = 's7'",
     "SELECT count(*) FROM t",
 )
 
@@ -75,7 +78,7 @@ def main(argv=None):
         fast = Engine(db, catalog, dialect=args.dialect)
         slow = Engine(db, catalog, dialect=args.dialect)
         slow._fast_group_counts = lambda *args, **kwargs: None
-        slow._fast_distinct_count = lambda *args, **kwargs: None
+        slow._fast_aggregates = lambda *args, **kwargs: None
         report = {
             "count": args.count,
             "dim": args.dim,

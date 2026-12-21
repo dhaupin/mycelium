@@ -845,7 +845,10 @@ on 100k rows `min(n)` falls from 353.8 ms to 0.035 ms and
 lengths (T305-SQL-WXK5N): on 100k rows a 50-group `GROUP BY` falls from
 251.6 ms to 4.62 ms and `count(DISTINCT s)` from 384.5 ms to 0.047 ms, in the
 same row order; a filtered group, another aggregate, `HAVING`, or `ORDER BY`
-keeps the row path. A
+keeps the row path. `sum`, `avg`, `min`, and `max` share one index pass
+(T306-SQL-Z8E5X): on 100k rows a five-aggregate statement falls from 696.5 ms
+to 0.839 ms and `sum(n)` from 382.1 ms to 0.331 ms. Sums and averages need
+integer values, and MySQL's four-decimal integer average is preserved. A
 descending key-ordered `LIMIT` reads one page
 (T296-SQL-MYVJM) and a `DISTINCT ... LIMIT` stops once the page is full
 (T297-SQL-PHASF); both were follow-ups recorded at T294.

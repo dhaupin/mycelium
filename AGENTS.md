@@ -390,6 +390,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   and `count(DISTINCT s)` 384.5 -> 0.047 ms. Groups sort by `min(posting)` so
   the row order matches the row path; a filtered group, another aggregate,
   `HAVING`, `ORDER BY`, or a transaction keeps the row path.
+  T306-SQL-Z8E5X extends that to `sum`/`avg`/`min`/`max`: one index pass per
+  column, 100k rows, five aggregates in one row 696.5 -> 0.839 ms, `sum(n)`
+  382.1 -> 0.331 ms. Integer values only (a float sum depends on row order) and
+  MySQL's four-decimal integer average is preserved.
   Still open: `NOT IN` over a key and large key `IN` lists, and the MySQL
   text-key prefix path behind collation folding.
 - T274-SQL-X48YA: join probes for a wide filtered side use storage keys or

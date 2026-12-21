@@ -36,7 +36,7 @@ from mycelium.filters import compile_where
 from .base import numeric_value, resolve_sql_adapter
 from .errors import SQLError
 from .planner import SelectPlan, build_select_plan, find_vector_order, to_json_filter
-from mycelium.payload_index import EXTREME_UNKNOWN
+from mycelium.payload_index import EXTREME_UNKNOWN, ordered_extreme
 from mycelium.search_budget import SearchBudget
 from mycelium.search_calibration import SearchCalibration
 from .sqlite.affinity import affinity_for
@@ -6472,11 +6472,11 @@ class Engine:
                     )
                     if fast_extreme is not None:
                         return fast_extreme
-                    fast_distinct = self._fast_distinct_count(
+                    fast_aggregates = self._fast_aggregates(
                         statement, table, db, plan
                     )
-                    if fast_distinct is not None:
-                        return fast_distinct
+                    if fast_aggregates is not None:
+                        return fast_aggregates
                     fast_counts = self._fast_group_counts(
                         statement, table, db, plan, params, sources
                     )
@@ -9490,8 +9490,13 @@ class Engine:
                 counts[value] = len(posting & candidates)
         return counts, candidates
 
-    def _fast_distinct_count(self, statement, table: Table, db, plan) -> Result | None:
-        """Answer ``count(DISTINCT col)`` and ``count(col)`` from the index."""
+    def _fast_aggregates(self, statement, table: Table, db, plan) -> Result | None:
+        """Answer count/sum/avg/min/max items from the payload index.
+
+        Every item must be one of those functions over a payload column (or
+        ``count(*)``). Sums and averages need integer values so the answer does
+        not depend on the order the rows are added.
+        """
         if (
             statement.ctes
             or statement.set_ops
@@ -9502,54 +9507,134 @@ class Engine:
             or statement.order
             or statement.limit is not None
             or statement.offset is not None
-            or len(statement.items) != 1
+            or not statement.items
             or (statement.where is not None and plan.where is None)
             or not hasattr(db, "count")
         ):
             return None
-        expression = statement.items[0].expression
-        if (
-            not isinstance(expression, Function)
-            or expression.name.lower() != "count"
-            or expression.filter is not None
-            or len(expression.args) != 1
-            or not isinstance(expression.args[0], ColumnRef)
-        ):
+        if getattr(db.store, "_payload_index", None) is None:
             return None
-        try:
-            column = table.column(expression.args[0].name)
-        except (KeyError, TypeError):
+        if table.prefix or self._store_has_separator(db.store):
             return None
-        if column.name.lower() in {
-            name.lower() for name in table.primary_key()
-        } or (
-            table.vector is not None
-            and column.name.lower() == table.vector.lower()
-        ):
-            # The key is the storage key and a vector is not a scalar value.
-            return None
-        counted = self._index_counts(table, db, column.name, plan.where)
-        if counted is None:
-            return None
-        counts, _candidates = counted
-        if expression.distinct:
-            total = sum(
-                1
-                for value, count in counts.items()
-                if count and value and value[0] != "null"
-            )
+        specs = []
+        for position, item in enumerate(statement.items):
+            expression = item.expression
+            if (
+                not isinstance(expression, Function)
+                or expression.name.lower() not in {"count", "sum", "avg", "min", "max"}
+                or expression.filter is not None
+                or len(expression.args) != 1
+            ):
+                return None
+            name = expression.name.lower()
+            argument = expression.args[0]
+            if isinstance(argument, Star) or (
+                isinstance(argument, Literal)
+                and not isinstance(argument.value, bool)
+                and argument.value == 1
+            ):
+                if name != "count":
+                    return None
+                specs.append((position, name, expression.distinct, None))
+                continue
+            if not isinstance(argument, ColumnRef):
+                return None
+            try:
+                column = table.column(argument.name)
+            except (KeyError, TypeError):
+                return None
+            if column.name.lower() in {
+                key.lower() for key in table.primary_key()
+            } or (
+                table.vector is not None
+                and column.name.lower() == table.vector.lower()
+            ):
+                return None
+            if expression.distinct and name != "count":
+                return None
+            specs.append((position, name, expression.distinct, column))
+        total_rows = None
+        per_column: dict[str, tuple] = {}
+        for _position, name, _distinct, column in specs:
+            if column is None:
+                continue
+            if column.name in per_column:
+                continue
+            counted = self._index_counts(table, db, column.name, plan.where)
+            if counted is None:
+                return None
+            per_column[column.name] = counted
+        if statement.where is None:
+            total_rows = db.count()
         else:
-            total = sum(
-                count
-                for value, count in counts.items()
-                if not value or value[0] != "null"
-            )
+            _counts, candidates = next(iter(per_column.values())) if per_column else (None, None)
+            total_rows = len(candidates) if candidates is not None else None
+            if total_rows is None:
+                return None
+        values = []
+        for _position, name, distinct, column in specs:
+            if name == "count" and column is None:
+                values.append((total_rows,))
+                continue
+            counts, candidates = per_column[column.name]
+            if name == "count":
+                if distinct:
+                    values.append(
+                        (
+                            sum(
+                                1
+                                for value, count in counts.items()
+                                if count and value and value[0] != "null"
+                            ),
+                        )
+                    )
+                else:
+                    values.append(
+                        (
+                            sum(
+                                count
+                                for value, count in counts.items()
+                                if not value or value[0] != "null"
+                            ),
+                        )
+                    )
+                continue
+            if name in ("min", "max"):
+                extreme = ordered_extreme(
+                    db.store._payload_index,
+                    column.name,
+                    name == "max",
+                    candidates,
+                )
+                if extreme is EXTREME_UNKNOWN:
+                    return None
+                values.append((extreme,))
+                continue
+            total = 0
+            rows_counted = 0
+            for value, count in counts.items():
+                if not value or value[0] == "null":
+                    continue
+                if value[0] != "number" or isinstance(value[1], bool):
+                    return None
+                if not isinstance(value[1], int):
+                    # Float addition depends on order, so keep the row path.
+                    return None
+                total += value[1] * count
+                rows_counted += count
+            if name == "sum":
+                values.append((total if rows_counted else None,))
+            else:
+                # MySQL rounds an all-integer average to four decimals.
+                values.append(
+                    (self._average_result(float(total), rows_counted, True),)
+                )
+        rows = [tuple(item[0] for item in values)]
         columns = self._projection_columns(
             statement, self._table_sources(table, _bare_name(table.name))
         )
-        projected = [(total,)]
-        self._apply_result_oids(columns, projected)
-        return Result(tuple(columns), tuple(projected), "SELECT 1")
+        self._apply_result_oids(columns, rows)
+        return Result(tuple(columns), tuple(rows), "SELECT 1")
 
     def _fast_group_counts(
         self, statement, table: Table, db, plan, params, sources
