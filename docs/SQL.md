@@ -738,7 +738,12 @@ bounded, and the exact SQL predicate still runs over the rows it returns, so an
 extra condition cannot be skipped. A probe costs more per value than a scan
 costs per row, so a list that covers a large part of the table declines to the
 scan: above 1,000 values the executor compares the key count against the table's
-row count and stops probing past a quarter of it (`MAX_KEY_PROBE_FRACTION`). A
+row count and stops probing past a quarter of it (`MAX_KEY_PROBE_FRACTION`).
+A 50,000-key sweep puts the crossover near 30% coverage (6.34x at 5%, 3.38x at
+10%, 1.64x at 25%, 1.04x at 33%, 0.97x at 50%), so the quarter-table rule stands
+within about 3% of the measured knee. A `NOT IN` complement walk pays the same
+O(list) setup as the scan and saved no row work (0.99-1.05x from 30% to 97%
+coverage), so `NOT IN` on a key keeps the scan (T307-SQL-K3Q7B). A
 prefix range costs a seek per value tuple, which is about a dozen scanned rows,
 so it declines past a sixteenth of the table (`MAX_KEY_PREFIX_FRACTION`). On
 36,000 rows a composite equality falls from 167 ms to 0.26 ms, a leading

@@ -304,3 +304,62 @@ def test_primary_key_in_list_reads_the_named_keys(engine, monkeypatch):
     assert calls, "the primary-key list did not read keys"
     assert len(calls[-1]) == 2
     assert all("dims" in key for key in calls[-1])
+
+
+def test_not_in_list_over_most_of_the_table(engine):
+    """A list covering almost every key leaves the complement, by scan."""
+    listing = ",".join(f"'t{index:03d}'" for index in range(ROWS - 3))
+    sql = f"SELECT id FROM dims WHERE id NOT IN ({listing}) ORDER BY id"
+    assert engine.execute(sql).rows == (("t057",), ("t058",), ("t059",))
+    assert engine.execute(sql).rows == _scan(engine, sql)
+
+
+def _probe_calls(monkeypatch):
+    probed = []
+    original = Engine._probe_key_rows
+
+    def traced(self, *args, **kwargs):
+        probed.append(1)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Engine, "_probe_key_rows", traced)
+    return probed
+
+
+def _wide_engine(tmp_path, rows=1200):
+    db = MyceliumDB.open(
+        tmp_path / "wide.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    keys = [f"w{index:04d}" for index in range(rows)]
+    db.put_many(keys, [[1, 0, 0, 0]] * rows, [{"n": index} for index in range(rows)])
+    catalog = Catalog.from_store(db, table="wide", key="id", vector="v")
+    return db, Engine(db, catalog, dialect="sqlite"), keys
+
+
+def test_a_narrow_key_in_list_probes(tmp_path, monkeypatch):
+    """Below the quarter-table crossover the key probe answers the list."""
+    db, engine, keys = _wide_engine(tmp_path)
+    probed = _probe_calls(monkeypatch)
+    try:
+        listing = ",".join(f"'{key}'" for key in keys[:100])
+        assert len(engine.execute(f"SELECT id FROM wide WHERE id IN ({listing})").rows) == 100
+    finally:
+        db.close()
+    assert probed
+
+
+def test_a_wide_key_in_list_keeps_the_scan(tmp_path, monkeypatch):
+    """Past the crossover a scan of the whole table is cheaper than probing."""
+    db, engine, keys = _wide_engine(tmp_path)
+    probed = _probe_calls(monkeypatch)
+    try:
+        listing = ",".join(f"'{key}'" for key in keys[:1100])
+        assert len(engine.execute(f"SELECT id FROM wide WHERE id IN ({listing})").rows) == 1100
+    finally:
+        db.close()
+    assert not probed

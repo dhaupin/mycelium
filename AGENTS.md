@@ -394,8 +394,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   column, 100k rows, five aggregates in one row 696.5 -> 0.839 ms, `sum(n)`
   382.1 -> 0.331 ms. Integer values only (a float sum depends on row order) and
   MySQL's four-decimal integer average is preserved.
-  Still open: `NOT IN` over a key and large key `IN` lists, and the MySQL
-  text-key prefix path behind collation folding.
+  T307-SQL-K3Q7B closes the key-list items with measurements: a `NOT IN`
+  complement walk pays the same O(list) setup as the scan and saves little row
+  work, so 30-97% coverage measures 0.99-1.05x and the walk was reverted; a key
+  `IN` sweep puts the crossover near 30% coverage (6.34x at 5%, 1.64x at 25%,
+  0.97x at 50%), so the quarter-table rule stands. The MySQL/SQLite text-key
+  prefix stays refused: a case- and accent-insensitive match is not a
+  contiguous byte range, and a correct fast path needs a folded key column.
+  Do not re-add either without beating `labs/data/sql_key_lists_t307.json`.
 - T274-SQL-X48YA: join probes for a wide filtered side use storage keys or
   chunked payload-index filters, and calibrated recall is carried on `Engine`,
   the SQL wire servers, `serve-http`, and replicas. Report:
