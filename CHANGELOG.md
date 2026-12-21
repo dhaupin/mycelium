@@ -296,7 +296,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   predicates must select the same keys as the JSON filter language the sidecar
   `search` takes. `ATTACH DATABASE` accepts a portable `MYCS3`/`MYCS4` artifact
   as a read-only schema, so one session can join local rows with a shipped
-  snapshot.
+  snapshot. A handle opened with `open_portable` can repackage its artifact
+  (`MYCS3 <-> MYCS4`) without a writable copy; a fixed-`created` round trip is
+  byte-identical.
 
 ### Fixed
 

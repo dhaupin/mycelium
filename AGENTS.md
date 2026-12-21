@@ -458,6 +458,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   and `looks_portable()`; `db.py`, `collection.py`, and `cli.py` imported three
   copies before. A write to the attached schema answers `0A000` and the artifact
   stays byte-identical. Tests: `tests/test_sqlite_attach_portable.py`.
+- T321-SQL-ZHZ03: a portable handle repackages its own artifact.
+  `portable.export_store(store, ...)` is the writer body that
+  `export_snapshot(path, ...)` now delegates to, and `export_portable()` writes
+  from the in-memory store when `db.portable` is true (a class attribute now).
+  `MYCS3 -> MYCS4` keeps keys, payloads, codes, and codec; `MYCS3 -> MYCS3` with
+  a fixed `created` is byte-identical; a repackaged artifact still serves SQL.
+  Tests: `tests/test_portable_reexport.py`.
 - PR hygiene lesson (#186): a `git push -q` that fails plus a PR whose head is
   the already-merged commit produced an empty squash merge — the work never
   landed while the PR showed "merged". After opening a PR, confirm the head
