@@ -768,7 +768,17 @@ column, `$or`, `$ne`, `$in`, `$exists`, a bool, or a bound of the wrong type
 keeps the candidate path. `EXPLAIN` reports `estimated_candidates` as a bound for
 a multi-condition filter: the smallest child count for `$and` and the sum for
 `$or` (T317-SQL-JTXZJ), so the plan no longer materializes a key set to count
-it. A two-range filter plans in 0.029 ms instead of 13.267 ms on 100,000 rows. A
+it. A two-range filter plans in 0.029 ms instead of 13.267 ms on 100,000 rows.
+
+## Serving a portable snapshot
+
+`python -m mycelium_ext.connectors.sql --portable --db SNAPSHOT.myc` serves a
+portable `MYCS3`/`MYCS4` snapshot in place. `--portable` implies `--read-only`,
+so writes and DDL answer `25006`. `mycelium serve-http --portable SNAPSHOT.myc`
+is the same door over the JSON API, and `/health` reports `portable: true`
+(T318-SQL-45K78). `--workers` and `--warm-index` are refused with `--portable`:
+the replica cluster needs a writable snapshot, and a portable index is rebuilt
+on open. A
 prefix range costs a seek per value tuple, which is about a dozen scanned rows,
 so it declines past a sixteenth of the table (`MAX_KEY_PREFIX_FRACTION`). On
 36,000 rows a composite equality falls from 167 ms to 0.26 ms, a leading

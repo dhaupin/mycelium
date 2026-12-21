@@ -600,6 +600,7 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
                 "count": len(api.db),
                 "dim": api.db.dim,
                 "readonly": api.db.readonly,
+                "portable": bool(getattr(api.db, "portable", False)),
                 "concurrent_reads": api.concurrent_reads,
                 "max_concurrent": api.max_concurrent,
                 "request_timeout": api.request_timeout,
