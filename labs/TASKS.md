@@ -5310,3 +5310,20 @@ portable format is searchable from Rust without Python or Node.
   WAL encode dominate, not the index (profiled).
 - **`store.write_batch` accepts `vector: None`**, so ledger records are
   vectorless through the batch door the same way `db.put(None)` allows it.
+
+## 2026-12-21i -- world schema, idem, presence, checkpoints (T069-SYN-96MXM G2-G5)
+
+- **G2 `schemas/world.schema.json`** covers the world meta, tick and action
+  records; the test validates real records and refuses a missing hash, a bad
+  hex digest, a negative tick, a wrong schema const and an action without
+  `actor`/`op`/`args`.
+- **G3 idem index**: `world:<id>:idem:<key>` is written in the tick's own frame;
+  a re-sent key is counted in `duplicates` and dropped, `World.applied(key)`
+  resolves the first application, and a duplicate inside one tick counts once.
+- **G4 presence leases**: `heartbeat` folds with `compare_and_set` (three
+  attempts, then a named refusal); `presence(now)` splits live/expired and
+  `collect_expired(now)` collects. An expired lease is re-takeable by design.
+- **G5 checkpoints**: `checkpoint(path)` exports the compact store to a MYCS
+  snapshot and writes `world:<id>:checkpoint:<tick>`; `restore(path)` opens the
+  copy and verifies the same chain; `retain_checkpoints(keep)` drops stale
+  manifests and their files. A non-compact store is refused by name.
