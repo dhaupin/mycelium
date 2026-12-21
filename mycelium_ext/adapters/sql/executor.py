@@ -234,6 +234,9 @@ def _ast_is_immutable(node) -> bool:
 
 
 MAX_IN_KEY_VALUES = 10_000
+# A key NOT IN count adds the cost of the excluded list and reads only those
+# keys, so a small list beats a scan; a list covering the table keeps the scan.
+MAX_KEY_NOT_IN_VALUES = 10_000
 _NO_DISTINCT_VALUE = object()
 
 # A key probe costs more per value than a scan costs per row, so a list that
@@ -5662,6 +5665,153 @@ class Engine:
             end=end,
         )
 
+    def _key_not_in_count(self, where, table: Table, db, params, alias=None):
+        """Count rows a small primary-key ``NOT IN`` list leaves in the table.
+
+        The count is the table (or residual payload filter) total minus the
+        listed keys that exist, so it reads O(list) keys instead of scanning
+        every row. ``NULL`` in the list makes the predicate unknown for every
+        key, and a composite key, non-constant value, or table-sized list keeps
+        the scan.
+        """
+        if where is None or not hasattr(db, "count"):
+            return None
+        key_names = tuple(name.lower() for name in table.primary_key())
+        if len(key_names) != 1:
+            return None
+        key_name = key_names[0]
+        try:
+            key_type = table.column(key_name).data_type.lower()
+        except KeyError:
+            key_type = None
+        # Folding dialects compare text by collation, not storage-key bytes.
+        if key_type in _TEXT_DATA_TYPES and not getattr(
+            self.adapter, "plain_compare", True
+        ):
+            return None
+        qualifiers = self._key_qualifiers(table, alias)
+        excluded_lists = []
+        residual = []
+        for conjunct in self._split_conjuncts(where):
+            operand = conjunct.operand if isinstance(conjunct, Unary) else None
+            if (
+                isinstance(conjunct, Unary)
+                and conjunct.op == "NOT"
+                and isinstance(operand, Binary)
+                and operand.op == "IN"
+                and isinstance(operand.right, ListExpr)
+                and self._key_column(operand.left, key_names, qualifiers)
+                == key_name
+            ):
+                excluded_lists.append(operand.right.values)
+            else:
+                residual.append(conjunct)
+        if not excluded_lists:
+            return None
+        values = []
+        seen_values = set()
+        has_null = False
+        for expressions in excluded_lists:
+            for expression in expressions:
+                available, value = self._lookup_key_value(expression, params)
+                if not available:
+                    return None
+                if value is None:
+                    has_null = True
+                    continue
+                coerced = self._coerce_key_value(table, value, key_name)
+                if coerced is _KEY_MISMATCH:
+                    return None
+                try:
+                    if coerced in seen_values:
+                        continue
+                    seen_values.add(coerced)
+                except TypeError:
+                    return None
+                values.append(coerced)
+        if has_null:
+            return 0
+        if len(values) > MAX_KEY_NOT_IN_VALUES:
+            return None
+        if len(values) > MIN_KEY_PROBE_ROW_CHECK and self._key_probe_declines(
+            table, db, len(values), MAX_KEY_PROBE_FRACTION
+        ):
+            return None
+        storage_keys = []
+        seen_keys = set()
+        for value in values:
+            storage_key = self._storage_key(
+                table, self._key_from_values(table, (value,))
+            )
+            if storage_key in seen_keys or not self._table_key_visible(
+                table, storage_key
+            ):
+                continue
+            seen_keys.add(storage_key)
+            storage_keys.append(storage_key)
+        store = db.store
+        payload_filter = None
+        predicate = None
+        if residual:
+            if len(self._safe_pushdown_conjuncts(table, residual)) != len(
+                residual
+            ):
+                return None
+            payload_filter = self._payload_filter(table, residual, params)
+            if payload_filter is None:
+                return None
+            predicate = compile_where(payload_filter)
+            total = self._exact_payload_count(table, db, payload_filter)
+            if total is None:
+                plan = getattr(store, "payload_plan", None)
+                if plan is not None:
+                    candidates, exact = plan(payload_filter)
+                    if exact is not None:
+                        total = self._visible_count(table, store, exact)
+                    elif candidates is not None:
+                        total = sum(
+                            1
+                            for key in candidates
+                            if self._table_key_visible(table, key)
+                            and predicate(store._payload_ref(key))
+                        )
+                if total is None:
+                    total = sum(
+                        1
+                        for key, payload in store._iter_payload_refs()
+                        if self._table_key_visible(table, key)
+                        and predicate(payload)
+                    )
+        else:
+            keys = getattr(store, "_keys", None)
+            if table.prefix:
+                if isinstance(keys, list):
+                    total = sum(
+                        1 for key in keys if key.startswith(table.prefix)
+                    )
+                else:
+                    total = db.count(prefix=table.prefix)
+            elif not self._store_has_separator(store):
+                total = db.count() if keys is None else len(keys)
+            elif isinstance(keys, list):
+                total = sum(1 for key in keys if TABLE_SEPARATOR not in key)
+            else:
+                total = sum(
+                    1
+                    for key in store.ordered_keys()
+                    if TABLE_SEPARATOR not in key
+                )
+        items = db.get_many(storage_keys) if storage_keys else []
+        if predicate is None:
+            excluded = sum(1 for item in items if item.found)
+        else:
+            excluded = sum(
+                1
+                for item in items
+                if item.found and predicate(item.payload)
+            )
+        return max(0, total - excluded)
+
     def _primary_key_rows(
         self,
         where,
@@ -6552,6 +6702,10 @@ class Engine:
                     counted = self._key_range_count(
                         statement.where, table, db, params, alias
                     )
+                    if counted is None:
+                        counted = self._key_not_in_count(
+                            statement.where, table, db, params, alias
+                        )
                     if counted is not None:
                         columns = self._projection_columns(
                             statement, sources, local_ctes
