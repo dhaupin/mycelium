@@ -163,6 +163,27 @@ golden vector, and adds `snapshot_stats` and `search` over a `MYCS3` snapshot
 decoded by `mycelium-core`. Rust is not a base dependency and is not required
 in CI.
 
+## Filter language
+
+`search` and `search_batch` take a `where` object that is the same language as
+`mycelium/filters.py`, not a subset (T325-SRV-TDDJ0):
+
+| Form | Meaning |
+| --- | --- |
+| `{"field": value}` | equality; arrays and objects compare structurally |
+| `{"field": {"$eq": v}}` | equality |
+| `{"field": {"$ne": v}}` | inequality |
+| `{"field": {"$in": [...]}}` / `$nin` | membership |
+| `{"field": {"$gt": v}}`, plus `$gte`, `$lt`, `$lte` | typed range: numbers compare numerically, strings by code point |
+| `{"field": {"$exists": true}}` (or `false`) | presence, the explicit way to select a missing field |
+| `{"$and": [...]}` / `{"$or": [...]}` | combinators, nestable |
+
+A missing field never matches a field operator, a boolean is never a number, and
+an unknown or malformed operator matches nothing so a bad request narrows
+instead of widening. The Rust tests in `srv/rust/src/lib.rs` and
+`srv/rust/tests/filter.rs` pin the nine predicates the SQL oracle uses on
+`corpus.mycs3`, so the two surfaces stay on one language.
+
 ## Gate
 
 ```bash

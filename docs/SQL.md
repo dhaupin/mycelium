@@ -780,6 +780,15 @@ is the same door over the JSON API, and `/health` reports `portable: true`
 the replica cluster needs a writable snapshot, and a portable index is rebuilt
 on open.
 
+Both wire doors serve the artifact read-only by construction
+(T324-SQL-0MMY0). `pg8000` and `pymysql` run the same checks in
+`tests/test_sql_portable_wire.py`: `SELECT`, `SHOW`, and the catalog read the
+snapshot, a write or DDL is refused, the artifact's SHA-256 is unchanged
+afterwards, and no `.wal`, `.lock`, or delta file appears beside it. pgwire
+answers SQLSTATE `25006`; the MySQL door maps it to `1290`
+(`ER_OPTION_PREVENTS_STATEMENT`, the code a `--read-only` MySQL server sends),
+where it previously fell through to `1105`.
+
 The shared `/srv` fixture `srv/rust/tests/fixtures/corpus.mycs3` is also a SQL
 oracle: `tests/test_srv_fixture_sql.py` requires a `WHERE` clause and the JSON
 filter language the sidecar `search` takes to select the same keys on those

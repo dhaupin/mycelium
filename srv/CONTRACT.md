@@ -48,6 +48,18 @@ with `echo`, `l2_topk`, `snapshot_stats`, and `search`. `search` reads a
 `mycelium-core`, so the portable format is searchable without Python or Node.
 Rust is not a base dependency and is not required in CI.
 
+## Filter language
+
+A `where` argument is the shared payload filter language from
+`mycelium/filters.py`: field equality, `$eq`, `$ne`, `$in`, `$nin`, `$gt`,
+`$gte`, `$lt`, `$lte`, `$exists`, and top-level `$and`/`$or`. A missing field
+never matches a field operator, a boolean is never a number, and an unknown or
+malformed operator matches nothing, so a bad request narrows instead of
+widening. Runtimes must agree. The committed `tests/fixtures/corpus.mycs3`
+plus the nine predicates in `tests/test_srv_fixture_sql.py` are the oracle, and
+`srv/rust/tests/filter.rs` pins the same nine on the Rust side
+(T325-SRV-TDDJ0).
+
 ## EFI
 
 EFI means typed external functions served by a sidecar. The registry is closed:

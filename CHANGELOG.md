@@ -307,6 +307,21 @@ and the project uses [Semantic Versioning](https://semver.org/).
   shares adopt Vant's horcrux shard record so its carriers can carry a paper
   share of a sealed artifact, and the games lane is pinned to Godot 4.7.2 with a
   specified C ABI for Unity and Unreal.
+- **Portable artifacts over both SQL wire doors (T324-SQL-0MMY0).**
+  `--portable` was already on the SQL runner; `tests/test_sql_portable_wire.py`
+  now proves it with real clients on both protocols. `pg8000` and `pymysql`
+  read the snapshot through `SELECT`, `SHOW`, and the catalog, and a write or
+  DDL is refused with the artifact's SHA-256 unchanged and no WAL, lock, or
+  delta created beside it. The MySQL door maps SQLSTATE `25006` to `1290`
+  (`ER_OPTION_PREVENTS_STATEMENT`) instead of falling through to `1105`.
+- **The `/srv` filter language past equality (T325-SRV-TDDJ0).** The Rust
+  sidecar evaluated `{"field": value}` and nothing else. It now runs the whole
+  `mycelium/filters.py` language: `$eq`, `$ne`, `$in`, `$nin`, `$gt`, `$gte`,
+  `$lt`, `$lte`, `$exists`, and nested `$and`/`$or`, with typed comparisons, a
+  boolean never matching a number, missing fields never matching a field
+  operator, and malformed or unknown operators narrowing to no match.
+  `srv/rust/tests/filter.rs` pins the same nine predicates the SQL oracle pins
+  on `corpus.mycs3`.
 
 ### Fixed
 

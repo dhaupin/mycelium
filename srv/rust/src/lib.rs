@@ -126,16 +126,141 @@ fn topk_indexed(
     )
 }
 
-fn matches(payload: &Json, filter: Option<&Json>) -> bool {
-    let Some(filter) = filter else {
-        return true;
+/// JSON equality with the Python filter rules: booleans are never numbers,
+/// numbers compare numerically across int and float, and arrays and objects
+/// compare structurally.
+fn json_equal(left: &Json, right: &Json) -> bool {
+    match (left, right) {
+        (Json::Bool(a), Json::Bool(b)) => a == b,
+        (Json::Number(a), Json::Number(b)) => a.as_f64() == b.as_f64(),
+        (Json::String(a), Json::String(b)) => a == b,
+        (Json::Null, Json::Null) => true,
+        (Json::Array(a), Json::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| json_equal(x, y))
+        }
+        (Json::Object(a), Json::Object(b)) => {
+            a.len() == b.len()
+                && a
+                    .iter()
+                    .all(|(key, value)| b.get(key).is_some_and(|other| json_equal(value, other)))
+        }
+        _ => false,
+    }
+}
+
+fn compare_operator(operator: &str, actual: &Json, expected: &Json) -> bool {
+    let ordering = match (actual, expected) {
+        (Json::Number(a), Json::Number(b)) => match (a.as_f64(), b.as_f64()) {
+            (Some(a), Some(b)) => a.partial_cmp(&b),
+            _ => None,
+        },
+        (Json::String(a), Json::String(b)) => Some(a.cmp(b)),
+        _ => None,
     };
-    let (Some(wanted), Some(payload)) = (filter.as_object(), payload.as_object()) else {
+    let Some(ordering) = ordering else {
         return false;
     };
-    wanted
-        .iter()
-        .all(|(key, value)| payload.get(key) == Some(value))
+    match operator {
+        "$gt" => ordering.is_gt(),
+        "$gte" => ordering.is_ge(),
+        "$lt" => ordering.is_lt(),
+        "$lte" => ordering.is_le(),
+        _ => false,
+    }
+}
+
+fn apply_operator(operator: &str, operand: &Json, actual: Option<&Json>) -> bool {
+    match operator {
+        "$exists" => match operand.as_bool() {
+            Some(wanted) => actual.is_some() == wanted,
+            None => false,
+        },
+        "$in" | "$nin" => {
+            let (Some(entries), Some(actual)) = (operand.as_array(), actual) else {
+                return false;
+            };
+            let found = entries.iter().any(|entry| json_equal(actual, entry));
+            if operator == "$in" {
+                found
+            } else {
+                !found
+            }
+        }
+        "$eq" => actual.is_some_and(|actual| json_equal(actual, operand)),
+        "$ne" => actual.is_some_and(|actual| !json_equal(actual, operand)),
+        "$gt" | "$gte" | "$lt" | "$lte" => {
+            actual.is_some_and(|actual| compare_operator(operator, actual, operand))
+        }
+        _ => false,
+    }
+}
+
+fn matches_field(actual: Option<&Json>, expected: &Json) -> bool {
+    if let Some(object) = expected.as_object() {
+        let mut operators = 0usize;
+        for key in object.keys() {
+            if key.starts_with('$') {
+                operators += 1;
+            }
+        }
+        if operators > 0 {
+            // A field operator object cannot mix operators and field names.
+            if operators != object.len() {
+                return false;
+            }
+            return object
+                .iter()
+                .all(|(operator, operand)| apply_operator(operator, operand, actual));
+        }
+        return actual.is_some_and(|actual| json_equal(actual, expected));
+    }
+    actual.is_some_and(|actual| json_equal(actual, expected))
+}
+
+fn matches_node(payload: Option<&Json>, node: &Json) -> bool {
+    let Some(wanted) = node.as_object() else {
+        return false;
+    };
+    let fields = payload.and_then(Json::as_object);
+    for (key, value) in wanted {
+        match key.as_str() {
+            "$and" => {
+                let Some(children) = value.as_array() else {
+                    return false;
+                };
+                if !children.iter().all(|child| matches_node(payload, child)) {
+                    return false;
+                }
+            }
+            "$or" => {
+                let Some(children) = value.as_array() else {
+                    return false;
+                };
+                if !children.iter().any(|child| matches_node(payload, child)) {
+                    return false;
+                }
+            }
+            operator if operator.starts_with('$') => return false,
+            field => {
+                let actual = fields.and_then(|fields| fields.get(field));
+                if !matches_field(actual, value) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+/// Evaluate the shared payload filter language (`mycelium/filters.py`).
+///
+/// An absent filter matches everything. A malformed or unknown operator matches
+/// nothing, so a bad request narrows instead of widening.
+fn matches(payload: &Json, filter: Option<&Json>) -> bool {
+    match filter {
+        None => true,
+        Some(filter) => matches_node(Some(payload), filter),
+    }
 }
 
 /// Return the arguments unchanged.
@@ -600,4 +725,102 @@ fn handle_connection(mut stream: TcpStream, state: &SrvState) -> std::io::Result
     );
     stream.write_all(response.as_bytes())?;
     stream.flush()
+}
+
+#[cfg(test)]
+mod filter_tests {
+    use super::matches;
+    use serde_json::{json, Value as Json};
+
+    fn fixture() -> Vec<Json> {
+        (0..8).map(|n| json!({"i": n})).collect()
+    }
+
+    fn count(payloads: &[Json], filter: &Json) -> usize {
+        payloads.iter().filter(|row| matches(row, Some(filter))).count()
+    }
+
+    #[test]
+    fn the_nine_shared_predicates_select_the_same_counts() {
+        let payloads = fixture();
+        let cases = [
+            (json!({"i": 3}), 1),
+            (json!({"i": {"$ne": 3}}), 7),
+            (json!({"i": {"$gt": 4}}), 3),
+            (json!({"i": {"$gte": 5}}), 3),
+            (json!({"i": {"$lt": 2}}), 2),
+            (json!({"i": {"$lte": 1}}), 2),
+            (json!({"i": {"$in": [1, 6]}}), 2),
+            (json!({"$and": [{"i": {"$gt": 4}}, {"i": {"$lt": 7}}]}), 2),
+            (json!({"$or": [{"i": 1}, {"i": 6}]}), 2),
+        ];
+        for (filter, expected) in cases {
+            assert_eq!(count(&payloads, &filter), expected, "filter {filter}");
+        }
+    }
+
+    #[test]
+    fn booleans_are_never_numbers() {
+        let payload = json!({"flag": true, "n": 1});
+        assert!(matches(&payload, Some(&json!({"flag": true}))));
+        assert!(!matches(&payload, Some(&json!({"flag": 1}))));
+        assert!(!matches(&payload, Some(&json!({"n": true}))));
+        assert!(matches(&payload, Some(&json!({"n": {"$in": [1, 2]}}))));
+        assert!(!matches(&payload, Some(&json!({"n": {"$in": [true]}}))));
+    }
+
+    #[test]
+    fn missing_fields_never_match_a_field_operator() {
+        let payload = json!({"i": 3});
+        assert!(!matches(&payload, Some(&json!({"other": 1}))));
+        assert!(!matches(&payload, Some(&json!({"other": {"$ne": 1}}))));
+        assert!(!matches(&payload, Some(&json!({"other": {"$in": [1]}}))));
+        assert!(!matches(&payload, Some(&json!({"other": {"$nin": [1]}}))));
+        assert!(!matches(&payload, Some(&json!({"other": {"$exists": true}}))));
+        assert!(matches(&payload, Some(&json!({"other": {"$exists": false}}))));
+    }
+
+    #[test]
+    fn comparisons_are_typed() {
+        let payload = json!({"n": 5, "s": "m", "list": [1, 2]});
+        assert!(matches(&payload, Some(&json!({"n": {"$gt": 4.5}}))));
+        assert!(matches(&payload, Some(&json!({"n": {"$gte": 5}}))));
+        assert!(matches(&payload, Some(&json!({"s": {"$lt": "n"}}))));
+        assert!(!matches(&payload, Some(&json!({"s": {"$gt": 1}}))));
+        assert!(!matches(&payload, Some(&json!({"n": {"$gt": true}}))));
+        assert!(!matches(&payload, Some(&json!({"list": {"$gt": 1}}))));
+        assert!(matches(&payload, Some(&json!({"list": [1, 2]}))));
+        assert!(!matches(&payload, Some(&json!({"list": [1, 3]}))));
+    }
+
+    #[test]
+    fn nested_combinators_and_empty_filters() {
+        let payload = json!({"i": 3, "tag": "a"});
+        assert!(matches(&payload, Some(&json!({}))));
+        assert!(matches(&payload, None));
+        assert!(matches(
+            &payload,
+            Some(&json!({"$or": [{"tag": "b"}, {"$and": [{"i": 3}, {"tag": "a"}]}]}))
+        ));
+        assert!(!matches(
+            &payload,
+            Some(&json!({"$or": [{"tag": "b"}, {"i": 4}]}))
+        ));
+        assert!(!matches(
+            &payload,
+            Some(&json!({"$and": [{"i": 3}, {"tag": "b"}]}))
+        ));
+    }
+
+    #[test]
+    fn malformed_filters_narrow_instead_of_widening() {
+        let payload = json!({"i": 3});
+        assert!(!matches(&payload, Some(&json!({"i": {"$bogus": 3}}))));
+        assert!(!matches(&payload, Some(&json!({"$bogus": 3}))));
+        assert!(!matches(&payload, Some(&json!({"$and": {"i": 3}}))));
+        assert!(!matches(&payload, Some(&json!({"i": {"$in": 3}}))));
+        assert!(!matches(&payload, Some(&json!({"i": {"$exists": "yes"}}))));
+        assert!(!matches(&payload, Some(&json!({"i": {"$gt": 1, "j": 2}}))));
+        assert!(!matches(&json!([1, 2]), Some(&json!({"i": 3}))));
+    }
 }
