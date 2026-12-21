@@ -1754,6 +1754,17 @@ class MyceliumKV:
             return None
         return len(candidates)
 
+    def payload_field_kinds(self, field):
+        """Return the value kinds held for one payload field.
+
+        A range is only safe to push into the index when the field holds a
+        single kind, because the index orders same-kind values.
+        """
+        if self._payload_index is None:
+            self._payload_index = PayloadIndex(self._keys, self._payloads)
+            self.mark_dirty()
+        return self._payload_index.field_kinds(field)
+
     def payload_index_stats(self) -> dict:
         if self._payload_index is None:
             return {"built": False}

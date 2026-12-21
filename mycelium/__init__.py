@@ -7,6 +7,7 @@ from .collection import Collection, collection_capabilities, open_collection
 from .branches import BranchStore
 from .changefeed import ChangeFeed
 from .db import BatchResult, GetItem, MyceliumDB, ScanItem, ScanPage, ScanView
+from .cache import MyceliumCache
 from .geometry.duoprism import duoprism, polygon_vertices
 from .geometry.polytope import Polytope
 from .jsonutil import PayloadNotJSONError
@@ -43,6 +44,7 @@ from .transactions import Transaction
 
 __all__ = [
     "MyceliumDB",
+    "MyceliumCache",
     "Collection",
     "collection_capabilities",
     "open_collection",

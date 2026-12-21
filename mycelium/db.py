@@ -666,16 +666,20 @@ class MyceliumDB:
         if self.change_feed is not None:
             self.change_feed.append(operations)
 
-    def put(self, key: str, vector, payload=None) -> "MyceliumDB":
+    def put(self, key: str, vector=None, payload=None) -> "MyceliumDB":
         self._check_writable()
+        if vector is None:
+            vector = np.zeros(self.dim, dtype=float)
         self.store.put(key, vector, payload)
         self._record_change([{"op": "put", "key": key, "vector": vector, "payload": payload}])
         return self
 
-    def put_many(self, keys, vectors, payloads=None) -> "MyceliumDB":
+    def put_many(self, keys, vectors=None, payloads=None) -> "MyceliumDB":
         self._check_writable()
         keys = list(keys)
-        if not isinstance(vectors, np.ndarray):
+        if vectors is None:
+            vectors = [np.zeros(self.dim, dtype=float) for _ in keys]
+        elif not isinstance(vectors, np.ndarray):
             vectors = list(vectors)
         payloads = [None] * len(keys) if payloads is None else list(payloads)
         self.store.put_many(keys, vectors, payloads)
@@ -1149,6 +1153,11 @@ class MyceliumDB:
             if self.path.exists()
             else 0,
         }
+
+    def payload_field_kinds(self, field):
+        """Return the value kinds (number/string/bool/null) of one payload field."""
+        self._check_open()
+        return self.store.payload_field_kinds(field)
 
     def payload_index_stats(self) -> dict:
         self._check_open()

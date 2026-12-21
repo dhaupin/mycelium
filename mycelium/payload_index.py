@@ -688,6 +688,14 @@ class PayloadIndex:
         start, end = bounds
         return {key for _, key in entries[start:end]}
 
+    def field_kinds(self, field: str) -> set[str]:
+        """Return the value kinds (number/string/bool/null) held for ``field``."""
+        return {
+            key[0]
+            for key in self._values.get(field, {})
+            if isinstance(key, tuple)
+        }
+
     def stats(self) -> dict:
         return {
             "keys": len(self._keys),

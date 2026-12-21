@@ -194,20 +194,25 @@ def resolve_alias(statement: SelectStatement, expression):
     return expression
 
 
-def to_json_filter(expression, table, params, dialect=None):
+def to_json_filter(expression, table, params, dialect=None, *, allow_range=False):
     adapter = resolve_sql_adapter(dialect)
     if isinstance(expression, Binary):
         if expression.op in ("AND", "OR"):
             children = [
-                to_json_filter(expression.left, table, params, adapter),
-                to_json_filter(expression.right, table, params, adapter),
+                to_json_filter(
+                    expression.left, table, params, adapter, allow_range=allow_range
+                ),
+                to_json_filter(
+                    expression.right, table, params, adapter, allow_range=allow_range
+                ),
             ]
             if any(child is None for child in children):
                 return None
             return {"$and" if expression.op == "AND" else "$or": children}
         if expression.op in COMPARISONS:
             if (
-                not adapter.supports_payload_range_pushdown()
+                not allow_range
+                and not adapter.supports_payload_range_pushdown()
                 and expression.op in ("<", "<=", ">", ">=")
             ):
                 # SQLite orders storage classes, so a numeric payload index
@@ -250,7 +255,7 @@ def to_json_filter(expression, table, params, dialect=None):
             # unknown, so the null-free list is the exact SQL answer.
             return {field: {"$in": [value for value in coerced if value is not None]}}
         if expression.op == "BETWEEN":
-            if not adapter.supports_payload_range_pushdown():
+            if not allow_range and not adapter.supports_payload_range_pushdown():
                 return None
             field = _payload_field(expression.left, table)
             if field is None or not isinstance(expression.right, TupleExpr):
