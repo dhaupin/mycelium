@@ -170,6 +170,17 @@ def test_not_in_count_matches_scan_on_a_numeric_key(engine):
         assert engine.execute(sql).rows == _scan(engine, sql)
 
 
+def test_not_in_count_declines_a_folding_text_key(engine, monkeypatch):
+    monkeypatch.setattr(engine.adapter, "plain_compare", False)
+    sql = "SELECT count(*) FROM dims WHERE id NOT IN ('t000')"
+
+    def boom(*args, **kwargs):
+        raise AssertionError("a folding text key should keep the scan")
+
+    monkeypatch.setattr(engine.db, "get_many", boom)
+    assert engine.execute(sql).rows == ((ROWS - 1,),)
+
+
 def test_not_in_count_declines_a_table_sized_list(engine, monkeypatch):
     monkeypatch.setattr(executor, "MIN_KEY_PROBE_ROW_CHECK", 1)
     monkeypatch.setattr(executor, "MAX_KEY_PROBE_FRACTION", 4)

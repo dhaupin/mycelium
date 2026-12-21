@@ -5680,6 +5680,14 @@ class Engine:
         if len(key_names) != 1:
             return None
         key_name = key_names[0]
+        try:
+            key_type = table.column(key_name).data_type.lower()
+        except KeyError:
+            key_type = None
+        if key_type in _TEXT_DATA_TYPES and not getattr(
+            self.adapter, "plain_compare", True
+        ):
+            return None
         qualifiers = self._key_qualifiers(table, alias)
         excluded_lists = []
         residual = []
