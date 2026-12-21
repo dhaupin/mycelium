@@ -760,7 +760,12 @@ key may be the second `ORDER BY` item, since the index stores ties by key, so
 `ORDER BY n, id LIMIT 10` and `ORDER BY n DESC, id DESC LIMIT 10` read the same
 page (T313-SQL-KAH51): on 100,000 rows they fall from 440.7 ms to 1.92 ms and
 from 454.0 ms to 1.90 ms. An integer key, a non-key second item, or a second
-`NULLS` clause keeps the sort. A
+`NULLS` clause keeps the sort. A range on the ordering column starts the page at
+its first matching value, so `WHERE n >= 500 ORDER BY n LIMIT 10` builds no
+candidate set (T315-SQL-K9GV3): on 100,000 rows it falls from 324.7 ms to
+0.160 ms and the text form from 119.5 ms to 0.167 ms. A comparison on another
+column, `$or`, `$ne`, `$in`, `$exists`, a bool, or a bound of the wrong type
+keeps the candidate path. A
 prefix range costs a seek per value tuple, which is about a dozen scanned rows,
 so it declines past a sixteenth of the table (`MAX_KEY_PREFIX_FRACTION`). On
 36,000 rows a composite equality falls from 167 ms to 0.26 ms, a leading

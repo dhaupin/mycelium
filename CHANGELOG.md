@@ -283,7 +283,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   the index: on 100,000 rows 456.5 ms becomes 0.060 ms, and a filtered version
   14.41 ms becomes 3.43 ms. The primary key can be the `ORDER BY` tiebreak, so
   the pagination shape `ORDER BY n DESC, id DESC LIMIT 10` falls from 454.0 ms
-  to 1.90 ms.
+  to 1.90 ms. A range on that column starts the page at its first matching
+  value, so `WHERE n >= 500 ORDER BY n LIMIT 10` falls from 324.7 ms to 0.160 ms
+  without building a candidate set.
 
 ### Fixed
 

@@ -30,6 +30,17 @@ STATEMENTS = (
     "SELECT id, n FROM t WHERE s = 's1' ORDER BY n LIMIT 4",
     "SELECT id, n FROM t WHERE n > 40 ORDER BY n LIMIT 4",
     "SELECT id, n FROM t WHERE n > 40 ORDER BY n DESC LIMIT 4",
+    "SELECT id, n FROM t WHERE n >= 2 AND n < 4 ORDER BY n LIMIT 3",
+    "SELECT id, n FROM t WHERE n > 2 AND n <= 4 ORDER BY n DESC LIMIT 3",
+    "SELECT id, n FROM t WHERE n = 3 ORDER BY n LIMIT 3",
+    "SELECT id, n FROM t WHERE n > 100 ORDER BY n LIMIT 3",
+    "SELECT id, n FROM t WHERE n > 4 AND n < 1 ORDER BY n LIMIT 3",
+    "SELECT id, n FROM t WHERE n >= 2 AND n < 4 ORDER BY n, id DESC LIMIT 3",
+    "SELECT id, s FROM t WHERE s > 's1' ORDER BY s LIMIT 2",
+    "SELECT id, s FROM t WHERE s <= 's1' ORDER BY s DESC LIMIT 2",
+    "SELECT id, n FROM t WHERE n > 2 AND s = 's1' ORDER BY n LIMIT 3",
+    "SELECT id, n FROM t WHERE n > 2 OR s = 's1' ORDER BY n LIMIT 3",
+    "SELECT id, n FROM t WHERE n != 3 ORDER BY n LIMIT 3",
     "SELECT id FROM t ORDER BY n LIMIT 3 OFFSET 2",
     "SELECT id, n FROM t ORDER BY n LIMIT 1000",
     "SELECT id, n FROM t ORDER BY n",
@@ -305,3 +316,85 @@ def test_a_declared_integer_key_keeps_the_sort(tmp_path):
         db.close()
     assert rows[0] == [(9, 0), (1, 1)]
     assert rows[1] == [(2, 2), (1, 1), (10, 1)]
+
+
+def test_a_range_starts_the_walk_at_its_first_value(tmp_path):
+    """A range on the ordering column skips the values before it."""
+    db, catalog = build(tmp_path / "bounds.npz")
+    try:
+        engine = Engine(db, catalog, dialect="postgres")
+        table = engine._table("t")
+        statement = engine._parse_cached(
+            "SELECT id, n FROM t WHERE n >= 2 ORDER BY n LIMIT 2"
+        )
+        plan = build_select_plan(
+            db, statement, {}, table, 2, 0, engine.budget, engine.adapter
+        )
+        reads = []
+        original = db.get_many
+
+        def traced(keys):
+            reads.append(list(keys))
+            return original(keys)
+
+        db.get_many = traced
+        rows = engine._order_index_rows(
+            statement,
+            table,
+            db,
+            plan,
+            {},
+            alias=None,
+            include_vectors=False,
+            fill_columns=True,
+            limit=2,
+            offset=0,
+        )
+    finally:
+        db.close()
+    assert [row["n"] for row in rows] == [2, 2]
+    assert reads == [["k002", "k012"]]
+
+
+@pytest.mark.parametrize(
+    "where, expected",
+    (
+        ({"n": {"$gt": 3}}, (3, False, None, True)),
+        ({"n": {"$gte": 3}}, (3, True, None, True)),
+        ({"n": {"$lt": 3}}, (None, True, 3, False)),
+        ({"n": {"$lte": 3}}, (None, True, 3, True)),
+        ({"n": {"$eq": 3}}, (3, True, 3, True)),
+        ({"n": {"$gte": 1, "$lte": 3}}, (1, True, 3, True)),
+        ({"$and": [{"n": {"$gte": 1}}, {"n": {"$lt": 3}}]}, (1, True, 3, False)),
+    ),
+)
+def test_the_range_bounds_are_read_from_the_filter(tmp_path, where, expected):
+    db, catalog = build(tmp_path / "bounds-unit.npz")
+    try:
+        engine = Engine(db, catalog, dialect="postgres")
+        assert engine._ordered_range_bounds(where, "n", "number") == expected
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize(
+    "where",
+    (
+        {"s": {"$gt": "a"}},
+        {"n": {"$gt": 1}, "s": {"$eq": "a"}},
+        {"$and": [{"n": {"$gt": 1}}, {"s": {"$eq": "a"}}]},
+        {"$or": [{"n": {"$gt": 1}}]},
+        {"n": {"$ne": 1}},
+        {"n": {"$in": [1, 2]}},
+        {"n": {"$gt": "a"}},
+        {"n": {"$gt": True}},
+        {"n": {"$exists": True}},
+    ),
+)
+def test_a_filter_the_bounds_cannot_cover_keeps_the_candidates(tmp_path, where):
+    db, catalog = build(tmp_path / "bounds-refuse.npz")
+    try:
+        engine = Engine(db, catalog, dialect="postgres")
+        assert engine._ordered_range_bounds(where, "n", "number") is None
+    finally:
+        db.close()

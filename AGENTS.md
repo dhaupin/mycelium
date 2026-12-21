@@ -422,6 +422,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   are walk/reverse-run variants of one index order. 100k rows, `n, id LIMIT 10`
   440.7 -> 1.923 ms (229.2x), `n DESC, id DESC` 454.0 -> 1.904 ms, `n, id DESC`
   442.6 -> 2.117 ms. An integer key and a non-key second item keep the sort.
+  T315-SQL-K9GV3 starts that page at a range on the same column:
+  `_ordered_range_bounds` reduces `$gt`/`$gte`/`$lt`/`$lte`/`$eq` (flat or under
+  `$and`) to bounds and `_ordered_bound_index` bisects, so no candidate set is
+  built. 100k rows, `WHERE n >= 500 ORDER BY n LIMIT 10` 324.7 -> 0.160 ms
+  (2,030x), `DESC` 324.8 -> 0.171 ms, text 119.5 -> 0.167 ms, `n >= 990`
+  5.586 -> 0.167 ms. A two-range window still pays `build_select_plan`'s `$and`
+  estimate: 16.9 ms against 0.05 ms for a single range. That planner cost, paid
+  by the row path too, is the next candidate.
 - T274-SQL-X48YA: join probes for a wide filtered side use storage keys or
   chunked payload-index filters, and calibrated recall is carried on `Engine`,
   the SQL wire servers, `serve-http`, and replicas. Report:

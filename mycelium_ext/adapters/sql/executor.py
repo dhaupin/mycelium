@@ -24,6 +24,7 @@ import numbers
 import os
 import re
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass, fields, replace
 from datetime import date as _date, datetime as _datetime, timedelta as _timedelta, timezone as _timezone
 from decimal import Decimal, ROUND_HALF_UP, localcontext
@@ -237,6 +238,22 @@ MAX_IN_KEY_VALUES = 10_000
 # A key NOT IN count adds the cost of the excluded list and reads only those
 # keys, so a small list beats a scan; a list covering the table keeps the scan.
 MAX_KEY_NOT_IN_VALUES = 10_000
+_ORDERED_RANGE_OPS = frozenset({"$gt", "$gte", "$lt", "$lte", "$eq"})
+
+
+def _ordered_bound_index(entries, bound, inclusive: bool) -> int:
+    """Return the first entry index whose value is past ``bound``."""
+    low, high = 0, len(entries)
+    while low < high:
+        middle = (low + high) // 2
+        value = entries[middle][0]
+        if value < bound or (not inclusive and value == bound):
+            low = middle + 1
+        else:
+            high = middle
+    return low
+
+
 _NO_DISTINCT_VALUE = object()
 
 # A key probe costs more per value than a scan costs per row, so a list that
@@ -6176,24 +6193,43 @@ class Engine:
         if kind == "string" and not getattr(self.adapter, "plain_compare", True):
             return None
         candidates = None
+        start = 0
+        stop = len(entries)
+        ranged = False
         if statement.where is not None:
             if plan.where is None:
                 return None
-            _conservative, exact = store.payload_plan(plan.where)
-            if exact is None:
-                return None
-            candidates = exact
+            bounds = self._ordered_range_bounds(plan.where, name, kind)
+            if bounds is not None:
+                # A range on the ordering column needs no candidate set: the walk
+                # starts at the first matching value and stops at the last.
+                ranged = True
+                low, low_inclusive, high, high_inclusive = bounds
+                if low is not None:
+                    start = _ordered_bound_index(entries, low, low_inclusive)
+                if high is not None:
+                    stop = _ordered_bound_index(entries, high, not high_inclusive)
+                stop = max(stop, start)
+            else:
+                _conservative, exact = store.payload_plan(plan.where)
+                if exact is None:
+                    return None
+                candidates = exact
         visible = db.count(prefix=table.prefix or None)
         want = offset + limit
         if want <= 0:
             return []
-        if want >= visible:
+        if want >= visible or (ranged and want >= stop - start):
             return None
         page: list[str] = []
-        null_keys = sorted(
-            set(index._values.get(name, {}).get(("null",), ()))
-            | (index._keys - index._exists.get(name, set())),
-            reverse=tie_descending,
+        null_keys = (
+            []
+            if ranged
+            else sorted(
+                set(index._values.get(name, {}).get(("null",), ()))
+                | (index._keys - index._exists.get(name, set())),
+                reverse=tie_descending,
+            )
         )
         nulls_first = self._order_nulls_first(item)
         if nulls_first:
@@ -6205,7 +6241,9 @@ class Engine:
                     break
         if len(page) < want:
             descending = bool(item.descending)
-            for key in self._ordered_page_keys(entries, descending, tie_descending):
+            for key in self._ordered_page_keys(
+                entries, descending, tie_descending, start, stop
+            ):
                 if candidates is not None and key not in candidates:
                     continue
                 page.append(key)
@@ -6233,28 +6271,80 @@ class Engine:
         return rows
 
     @staticmethod
-    def _ordered_page_keys(entries, descending: bool, tie_descending: bool = False):
+    def _ordered_page_keys(
+        entries, descending: bool, tie_descending: bool = False, start=0, stop=None
+    ):
         """Yield index keys in value order, ties in key order.
 
         The index stores ties by ascending key, so a descending tiebreak turns
         each equal-value run around.
         """
+        stop = len(entries) if stop is None else stop
+        positions = (
+            range(stop - 1, start - 1, -1) if descending else range(start, stop)
+        )
+        if descending == tie_descending:
+            for position in positions:
+                yield entries[position][1]
+            return
         run: list[str] = []
         last = object()
-        reverse_runs = descending != tie_descending
-        for value, key in (reversed(entries) if descending else entries):
-            if not reverse_runs:
-                yield key
-                continue
+        for position in positions:
+            value, key = entries[position]
             if run and value != last:
                 for item in reversed(run):
                     yield item
                 run = []
             run.append(key)
             last = value
-        if reverse_runs:
-            for item in reversed(run):
-                yield item
+        for item in reversed(run):
+            yield item
+
+    def _ordered_range_bounds(self, where, name: str, kind: str):
+        """Reduce a filter to ``(low, low_inclusive, high, high_inclusive)``.
+
+        Only comparisons on the ordering column qualify. ``None`` means the
+        filter says something else, so the caller keeps the candidate-set path.
+        """
+        conditions = where.get("$and") if list(where) == ["$and"] else [where]
+        if not isinstance(conditions, list) or not conditions:
+            return None
+        low = high = None
+        low_inclusive = high_inclusive = True
+        wanted = "string" if kind == "string" else "number"
+        for condition in conditions:
+            if not isinstance(condition, Mapping) or len(condition) != 1:
+                return None
+            for column, operators in condition.items():
+                if column != name:
+                    return None
+                if not isinstance(operators, Mapping) or not operators:
+                    return None
+                for operator, operand in operators.items():
+                    if operator not in _ORDERED_RANGE_OPS:
+                        return None
+                    if isinstance(operand, bool) or not isinstance(
+                        operand, (int, float, str)
+                    ):
+                        return None
+                    if wanted == "string" and not isinstance(operand, str):
+                        return None
+                    if wanted == "number" and isinstance(operand, str):
+                        return None
+                    if operator == "$eq":
+                        low = high = operand
+                        low_inclusive = high_inclusive = True
+                    elif operator in ("$gt", "$gte"):
+                        if low is None or operand > low or (
+                            operator == "$gt" and operand == low
+                        ):
+                            low, low_inclusive = operand, operator == "$gte"
+                    else:
+                        if high is None or operand < high or (
+                            operator == "$lt" and operand == high
+                        ):
+                            high, high_inclusive = operand, operator == "$lte"
+        return low, low_inclusive, high, high_inclusive
 
     def _compile_predicate(self, expression, params):
         if expression is None:

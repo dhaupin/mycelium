@@ -27,6 +27,11 @@ CASES = (
     ("page-10-tie", "SELECT id, n FROM t ORDER BY n, id LIMIT 10"),
     ("page-10-tie-desc", "SELECT id, n FROM t ORDER BY n DESC, id DESC LIMIT 10"),
     ("page-10-tie-mixed", "SELECT id, n FROM t ORDER BY n, id DESC LIMIT 10"),
+    ("range-tail", "SELECT id, n FROM t WHERE n >= 990 ORDER BY n LIMIT 10"),
+    ("range-half", "SELECT id, n FROM t WHERE n >= 500 ORDER BY n LIMIT 10"),
+    ("range-half-desc", "SELECT id, n FROM t WHERE n >= 500 ORDER BY n DESC LIMIT 10"),
+    ("range-window", "SELECT id, n FROM t WHERE n >= 400 AND n < 600 ORDER BY n LIMIT 10"),
+    ("range-text", "SELECT id, s FROM t WHERE s >= 's45' ORDER BY s LIMIT 10"),
     ("full-sort", "SELECT id, n FROM t ORDER BY n LIMIT 100000"),
 )
 
