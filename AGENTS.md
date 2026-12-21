@@ -437,6 +437,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `EXPLAIN` reports an upper bound for multi-condition filters. The same task
   adds `tests/test_http_sql_paths.py`, which holds the four index-backed SQL
   paths to the row path over `/v1/query`, the surface a connector consumer uses.
+- T318-SQL-45K78: `serve-http --portable PATH` and
+  `python -m mycelium_ext.connectors.sql --portable` open a portable
+  `MYCS3`/`MYCS4` snapshot with `open_portable` instead of refusing it, so a
+  sidecar consumer can serve SQL read-only from the artifact it already holds.
+  `/health` reports `portable`; `--workers` and `--warm-index` are refused with
+  a reason. This is the Python/HTTP half of the `/srv` scenario
+  `T316-SYN-P0QY8` opened for the Rust runtime. Tests:
+  `tests/test_sql_portable.py`.
 - T274-SQL-X48YA: join probes for a wide filtered side use storage keys or
   chunked payload-index filters, and calibrated recall is carried on `Engine`,
   the SQL wire servers, `serve-http`, and replicas. Report:

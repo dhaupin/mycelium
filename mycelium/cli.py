@@ -1220,6 +1220,10 @@ def cmd_serve_http(args) -> dict:
         if args.calibration is not None
         else None
     )
+    if getattr(args, "portable", False) and args.workers > 1:
+        raise ValidationError(
+            "--portable serves one process; --workers needs a writable snapshot"
+        )
     if args.workers < 1:
         raise ValidationError("--workers must be positive")
     if args.workers > 1:
@@ -1269,9 +1273,16 @@ def cmd_serve_http(args) -> dict:
             workers=args.workers,
             preloaded=cluster.preloaded,
         )
-    db = MyceliumDB.open(
-        args.path, readonly=args.read_only, warm_index=args.warm_index
-    )
+    if getattr(args, "portable", False):
+        if args.warm_index:
+            raise ValidationError(
+                "--portable rebuilds its index on open; --warm-index has nothing to save"
+            )
+        db = MyceliumDB.open_portable(args.path)
+    else:
+        db = MyceliumDB.open(
+            args.path, readonly=args.read_only, warm_index=args.warm_index
+        )
     apply_index_defaults(
         db,
         max_concurrent=args.max_concurrent,
@@ -1303,7 +1314,8 @@ def cmd_serve_http(args) -> dict:
     try:
         print(
             f"serving mycelium HTTP on http://{server.host}:{server.port} "
-            f"({'read-only' if args.read_only else 'read-write'})",
+            f"({'read-only' if db.readonly else 'read-write'})"
+            + (" from a portable snapshot" if getattr(db, "portable", False) else ""),
             file=sys.stderr,
         )
         server.serve_forever()
@@ -1312,7 +1324,12 @@ def cmd_serve_http(args) -> dict:
     finally:
         server.stop()
         db.close()
-    return _result("serve-http", host=server.host, port=server.port)
+    return _result(
+        "serve-http",
+        host=server.host,
+        port=server.port,
+        portable=bool(getattr(db, "portable", False)),
+    )
 
 
 def _parse_snapshots(values, directory) -> dict:
@@ -2098,6 +2115,11 @@ def build_parser() -> argparse.ArgumentParser:
     serve_http.add_argument("--warm-index", action="store_true")
     serve_http.add_argument("--no-preload", dest="preload", action="store_false")
     serve_http.add_argument("--read-only", action="store_true")
+    serve_http.add_argument(
+        "--portable",
+        action="store_true",
+        help="serve a portable MYCS3/MYCS4 snapshot read-only",
+    )
     serve_http.add_argument(
         "--sql-dialect",
         choices=SQL_DIALECT_CHOICES,

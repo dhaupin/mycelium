@@ -288,7 +288,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
   without building a candidate set. A filter with two conditions no longer
   materializes its candidate set just to report a plan estimate, so
   `WHERE n >= 400 AND n < 600 ORDER BY n LIMIT 10` falls from 15.10 ms to
-  0.233 ms and a two-range plan from 13.267 ms to 0.029 ms.
+  0.233 ms and a two-range plan from 13.267 ms to 0.029 ms. `serve-http
+  --portable` and `python -m mycelium_ext.connectors.sql --portable` serve SQL
+  read-only from a portable `MYCS3`/`MYCS4` snapshot in place, and `/health`
+  reports `portable`.
 
 ### Fixed
 

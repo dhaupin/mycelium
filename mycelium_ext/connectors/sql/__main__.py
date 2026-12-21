@@ -35,8 +35,13 @@ def build_engine(
     budget=None,
     dialect: str = "postgres",
     calibration=None,
+    portable: bool = False,
 ) -> Engine:
-    db = MyceliumDB.open(path, readonly=readonly)
+    db = (
+        MyceliumDB.open_portable(path)
+        if portable
+        else MyceliumDB.open(path, readonly=readonly)
+    )
     return Engine(
         db,
         Catalog.from_store(db, table=table, key=key, vector=vector),
@@ -64,6 +69,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--read-only",
         action="store_true",
         help="reject writes and DDL",
+    )
+    parser.add_argument(
+        "--portable",
+        action="store_true",
+        help="serve a portable MYCS3/MYCS4 snapshot read-only",
     )
     parser.add_argument("--budget", help="SearchBudget JSON for vector queries")
     parser.add_argument(
@@ -96,15 +106,17 @@ def main(argv=None) -> int:
         args.table,
         args.key,
         args.vector,
-        readonly=args.read_only,
+        readonly=args.read_only or args.portable,
         budget=budget,
         dialect=dialect,
         calibration=args.calibration,
+        portable=args.portable,
     )
     server = connector.create_server(engine, args.host, port)
     print(
         f"mycelium sql: {args.wire} wire table {args.table} dialect {dialect} "
         f"on {args.host}:{port}"
+        + (" (portable, read-only)" if args.portable else "")
     )
     try:
         asyncio.run(server.serve_forever())

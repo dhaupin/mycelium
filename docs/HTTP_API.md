@@ -39,6 +39,11 @@ mycelium serve-http ./corpus.npz --read-only --workers 4 --warm-index --port 808
 ```
 
 `--read-only` opens the database read-only and rejects writes with `42501`.
+`--portable PATH` serves a portable `MYCS3`/`MYCS4` snapshot in place; the door
+is read-only by construction, `/health` reports `portable: true`, and writes
+answer `42501` (T318-SQL-45K78). `--workers` and `--warm-index` are refused with
+`--portable`, because the replica cluster needs a writable snapshot and a
+portable index is rebuilt on open.
 `--sql-dialect postgres|mysql|sqlite` selects the `/v1/query` grammar; the
 default is `postgres`. See [SQL.md](/mycelium/sql).
 `--cors` sets `Access-Control-Allow-Origin`; the default is `*`. `--max-body`
