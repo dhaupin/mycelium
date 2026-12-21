@@ -1239,9 +1239,13 @@ class MyceliumKV:
             final[key] = payload
         if not final:
             return
-        for key, payload in final.items():
-            if key in old_payloads:
-                index.replace(key, old_payloads[key], payload)
+        replaced = [
+            (key, old_payloads[key], payload)
+            for key, payload in final.items()
+            if key in old_payloads
+        ]
+        if replaced:
+            index.replace_many(replaced)
         new_keys = [key for key in final if key not in old_payloads]
         if new_keys:
             index.add_many(new_keys, [final[key] for key in new_keys])
@@ -1426,9 +1430,10 @@ class MyceliumKV:
                 key = operation.get("key")
                 if not isinstance(key, str):
                     raise TypeError(f"operation {position} key must be a string")
-                array = self._vector(
-                    operation.get("vector"), learn_dtype=True, copy=True
-                )
+                vector = operation.get("vector")
+                if vector is None:
+                    vector = np.zeros(self.dim, dtype=float)
+                array = self._vector(vector, learn_dtype=True, copy=True)
                 payload = clone_payload(
                     operation.get("payload"), f"payload for {key!r}"
                 )

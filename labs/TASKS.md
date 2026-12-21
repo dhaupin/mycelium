@@ -5295,3 +5295,18 @@ portable format is searchable from Rust without Python or Node.
 - **Bulk `UPDATE` measured** (synmergia's benchmark): 8.2 statements/s vs
   sqlite's 2,271; the per-row payload-index `replace` is 33% of a bulk
   statement, the next lever.
+
+## 2026-12-21h -- the world ledger and batched index replace (T069-SYN-96MXM)
+
+- **`mycelium/world.py`** implements the PRD_GAMES G1 ledger: `World.create/open`,
+  `record_tick` (one `write_batch` frame: tick + actions + head), `verify`
+  (gap / chain / hash / head, naming the first bad tick), and
+  `replay(handler)` (hash-checked, naming the first divergence). A 1,000-tick
+  ledger with two actions per tick commits at **16,392 ticks/s** (0.06 ms per
+  tick) and verifies in 10 ms.
+- **`PayloadIndex.replace_many`**: a batch replace merges each affected ordered
+  view once instead of insorting per row, and the SQL bulk-put path uses it.
+  The multi-row UPDATE is still ~9 statements/s: per-row Python evaluation and
+  WAL encode dominate, not the index (profiled).
+- **`store.write_batch` accepts `vector: None`**, so ledger records are
+  vectorless through the batch door the same way `db.put(None)` allows it.

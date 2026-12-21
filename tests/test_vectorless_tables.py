@@ -43,3 +43,26 @@ def test_sql_table_without_a_vector_column(tmp_path):
         assert rows == (("k1", 1), ("k2", 2))
     finally:
         db.close()
+
+
+def test_write_batch_accepts_a_none_vector(tmp_path):
+    db = MyceliumDB.open(
+        tmp_path / "batch.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    try:
+        db.write_batch(
+            [
+                {"op": "put", "key": "a", "vector": None, "payload": {"n": 1}},
+                {"op": "put", "key": "b", "vector": None, "payload": {"n": 2}},
+            ]
+        )
+        assert db.get("a")[1] == {"n": 1}
+        assert db.get("b")[1] == {"n": 2}
+        assert db.get("a")[0].tolist() == [0.0, 0.0, 0.0, 0.0]
+    finally:
+        db.close()
