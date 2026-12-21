@@ -29,6 +29,16 @@ CASES = (
     "SELECT avg(n) FROM t",
     "SELECT sum(n) FROM t WHERE s = 's7'",
     "SELECT count(*) FROM t",
+    "SELECT s, count(*) FROM t WHERE s = 's7' GROUP BY s",
+    "SELECT s, sum(n) FROM t GROUP BY s",
+    "SELECT s, avg(n) FROM t GROUP BY s",
+    "SELECT s, min(n), max(n) FROM t GROUP BY s",
+    "SELECT s, count(*), sum(n), avg(n), min(n), max(n) FROM t GROUP BY s",
+    "SELECT s, count(*) FROM t GROUP BY s HAVING count(*) > 1900",
+    "SELECT s, count(*) FROM t GROUP BY s ORDER BY count(*) DESC, s LIMIT 5",
+    "SELECT s, count(DISTINCT n) FROM t GROUP BY s",
+    "SELECT s, sum(n), avg(n), min(n), max(n), count(DISTINCT n) FROM t WHERE n > 500 GROUP BY s HAVING count(*) > 5 ORDER BY sum(n) DESC LIMIT 5",
+    "SELECT s, count(*) FROM t WHERE n > 500 GROUP BY s ORDER BY s LIMIT 5",
 )
 
 
@@ -78,6 +88,7 @@ def main(argv=None):
         fast = Engine(db, catalog, dialect=args.dialect)
         slow = Engine(db, catalog, dialect=args.dialect)
         slow._fast_group_counts = lambda *args, **kwargs: None
+        slow._fast_group_aggregate = lambda *args, **kwargs: None
         slow._fast_aggregates = lambda *args, **kwargs: None
         report = {
             "count": args.count,
