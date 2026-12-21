@@ -5976,7 +5976,7 @@ class Engine:
         sort the row path applies. ``None`` means the statement is not this
         shape, or the index cannot answer it exactly.
         """
-        if limit is None or limit < 0 or offset < 0 or len(statement.order) != 1:
+        if limit is None or limit < 0 or offset < 0 or len(statement.order) not in (1, 2):
             return None
         item = statement.order[0]
         expression = item.expression
@@ -5999,6 +5999,22 @@ class Engine:
         if not hasattr(db, "count"):
             # A transaction overlay stages rows the store index cannot see.
             return None
+        tie_descending = False
+        if len(statement.order) == 2:
+            # The index orders ties by key, so the key can be the tiebreak.
+            key_names = table.primary_key()
+            tie = statement.order[1]
+            tie_expression = tie.expression
+            if (
+                len(key_names) != 1
+                or tie.nulls is not None
+                or not isinstance(tie_expression, ColumnRef)
+                or tie_expression.name.lower().split(".")[-1] != key_names[0].lower()
+                or table.column(key_names[0]).data_type.lower()
+                not in _TEXT_DATA_TYPES
+            ):
+                return None
+            tie_descending = bool(tie.descending)
         store = db.store
         index = getattr(store, "_payload_index", None)
         if index is None or table.prefix or self._store_has_separator(store):
@@ -6026,7 +6042,8 @@ class Engine:
         page: list[str] = []
         null_keys = sorted(
             set(index._values.get(name, {}).get(("null",), ()))
-            | (index._keys - index._exists.get(name, set()))
+            | (index._keys - index._exists.get(name, set())),
+            reverse=tie_descending,
         )
         nulls_first = self._order_nulls_first(item)
         if nulls_first:
@@ -6038,7 +6055,7 @@ class Engine:
                     break
         if len(page) < want:
             descending = bool(item.descending)
-            for key in self._ordered_page_keys(entries, descending):
+            for key in self._ordered_page_keys(entries, descending, tie_descending):
                 if candidates is not None and key not in candidates:
                     continue
                 page.append(key)
@@ -6066,23 +6083,28 @@ class Engine:
         return rows
 
     @staticmethod
-    def _ordered_page_keys(entries, descending: bool):
-        """Yield index keys in value order, ties in key order."""
-        if not descending:
-            for _value, key in entries:
-                yield key
-            return
+    def _ordered_page_keys(entries, descending: bool, tie_descending: bool = False):
+        """Yield index keys in value order, ties in key order.
+
+        The index stores ties by ascending key, so a descending tiebreak turns
+        each equal-value run around.
+        """
         run: list[str] = []
         last = object()
-        for value, key in reversed(entries):
+        reverse_runs = descending != tie_descending
+        for value, key in (reversed(entries) if descending else entries):
+            if not reverse_runs:
+                yield key
+                continue
             if run and value != last:
                 for item in reversed(run):
                     yield item
                 run = []
             run.append(key)
             last = value
-        for item in reversed(run):
-            yield item
+        if reverse_runs:
+            for item in reversed(run):
+                yield item
 
     def _compile_predicate(self, expression, params):
         if expression is None:

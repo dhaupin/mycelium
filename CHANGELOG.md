@@ -281,7 +281,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   to 2.56 ms, with ties, NULL placement, and `OFFSET` unchanged. A `SELECT
   DISTINCT` of one payload column ordered by that column reads its values from
   the index: on 100,000 rows 456.5 ms becomes 0.060 ms, and a filtered version
-  14.41 ms becomes 3.43 ms.
+  14.41 ms becomes 3.43 ms. The primary key can be the `ORDER BY` tiebreak, so
+  the pagination shape `ORDER BY n DESC, id DESC LIMIT 10` falls from 454.0 ms
+  to 1.90 ms.
 
 ### Fixed
 

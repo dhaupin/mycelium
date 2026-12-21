@@ -755,7 +755,12 @@ sort. `SELECT DISTINCT col ... ORDER BY col` reads the distinct values straight
 from the index (T311-SQL-JZP9S): on 100,000 rows it falls from 456.5 ms to
 0.060 ms, and a filtered version from 14.41 ms to 3.43 ms. Without an `ORDER
 BY` the row path emits values in first-seen order, so that shape, a
-multi-column `DISTINCT`, and the key or vector column keep the scan. A
+multi-column `DISTINCT`, and the key or vector column keep the scan. The primary
+key may be the second `ORDER BY` item, since the index stores ties by key, so
+`ORDER BY n, id LIMIT 10` and `ORDER BY n DESC, id DESC LIMIT 10` read the same
+page (T313-SQL-KAH51): on 100,000 rows they fall from 440.7 ms to 1.92 ms and
+from 454.0 ms to 1.90 ms. An integer key, a non-key second item, or a second
+`NULLS` clause keeps the sort. A
 prefix range costs a seek per value tuple, which is about a dozen scanned rows,
 so it declines past a sixteenth of the table (`MAX_KEY_PREFIX_FRACTION`). On
 36,000 rows a composite equality falls from 167 ms to 0.26 ms, a leading

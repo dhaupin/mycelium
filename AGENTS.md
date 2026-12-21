@@ -417,6 +417,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   against `1.0`, the key/vector column, and a folded text column keep the scan.
   The fuzz caught a `SELECT 1` tag where the row path returns `SELECT <rows>`;
   `test_the_command_tag_counts_the_rows` pins it.
+  T313-SQL-KAH51 lets the primary key be the `ORDER BY` tiebreak: the index
+  stores ties by key, so `ORDER BY n, id` and all four direction combinations
+  are walk/reverse-run variants of one index order. 100k rows, `n, id LIMIT 10`
+  440.7 -> 1.923 ms (229.2x), `n DESC, id DESC` 454.0 -> 1.904 ms, `n, id DESC`
+  442.6 -> 2.117 ms. An integer key and a non-key second item keep the sort.
 - T274-SQL-X48YA: join probes for a wide filtered side use storage keys or
   chunked payload-index filters, and calibrated recall is carried on `Engine`,
   the SQL wire servers, `serve-http`, and replicas. Report:

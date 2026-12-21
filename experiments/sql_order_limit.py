@@ -24,6 +24,9 @@ CASES = (
     ("page-100", "SELECT id, n FROM t ORDER BY n LIMIT 100"),
     ("page-10-offset", "SELECT id, n FROM t ORDER BY n LIMIT 10 OFFSET 5000"),
     ("page-10-filtered", "SELECT id, n FROM t WHERE s = 's7' ORDER BY n LIMIT 10"),
+    ("page-10-tie", "SELECT id, n FROM t ORDER BY n, id LIMIT 10"),
+    ("page-10-tie-desc", "SELECT id, n FROM t ORDER BY n DESC, id DESC LIMIT 10"),
+    ("page-10-tie-mixed", "SELECT id, n FROM t ORDER BY n, id DESC LIMIT 10"),
     ("full-sort", "SELECT id, n FROM t ORDER BY n LIMIT 100000"),
 )
 

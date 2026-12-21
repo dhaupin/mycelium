@@ -34,6 +34,13 @@ STATEMENTS = (
     "SELECT id, n FROM t ORDER BY n LIMIT 1000",
     "SELECT id, n FROM t ORDER BY n",
     "SELECT id, n FROM t ORDER BY n, s LIMIT 5",
+    "SELECT id, n FROM t ORDER BY n, id LIMIT 5",
+    "SELECT id, n FROM t ORDER BY n DESC, id DESC LIMIT 5",
+    "SELECT id, n FROM t ORDER BY n, id DESC LIMIT 5",
+    "SELECT id, n FROM t ORDER BY n DESC, id LIMIT 5",
+    "SELECT id, n FROM t ORDER BY n, id LIMIT 4 OFFSET 3",
+    "SELECT id, s FROM t ORDER BY s, id DESC LIMIT 4",
+    "SELECT id, n FROM t ORDER BY n, id",
     "SELECT id, n FROM t ORDER BY n + 0 LIMIT 5",
     "SELECT id, n FROM t ORDER BY id DESC LIMIT 5",
     "SELECT id FROM t ORDER BY n LIMIT 0",
@@ -226,3 +233,75 @@ def test_a_staged_overlay_keeps_the_sort(tmp_path):
         )
     finally:
         db.close()
+
+
+@pytest.mark.parametrize(
+    "sql",
+    (
+        "SELECT id, n FROM t ORDER BY n, id LIMIT 6",
+        "SELECT id, n FROM t ORDER BY n DESC, id DESC LIMIT 6",
+        "SELECT id, n FROM t ORDER BY n, id DESC LIMIT 6",
+        "SELECT id, n FROM t ORDER BY n DESC, id LIMIT 6",
+    ),
+)
+def test_the_key_tiebreak_follows_its_direction(tmp_path, sql):
+    db = MyceliumDB.open(
+        tmp_path / "tiebreak.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    keys = [f"k{number:03d}" for number in range(ROWS)]
+    db.put_many(
+        keys, [[1, 0, 0, 0]] * ROWS, [{"n": number % 5} for number in range(ROWS)]
+    )
+    db.build_payload_index()
+    catalog = Catalog.from_store(db, table="t", key="id", vector="v")
+    try:
+        rows = answer(db, catalog, "postgres", sql)
+        expected = sorted_answer(db, catalog, "postgres", sql)
+    finally:
+        db.close()
+    assert rows == expected
+    value_direction = -1 if "n DESC" in sql else 1
+    key_direction = -1 if "id DESC" in sql else 1
+    pairs = [(value_direction * row[1], key_direction * int(row[0][1:])) for row in rows]
+    assert pairs == sorted(pairs)
+
+
+def test_a_declared_integer_key_keeps_the_sort(tmp_path):
+    """A storage key is text, so an integer key order is not the store order."""
+    db = MyceliumDB.open(
+        tmp_path / "intkey.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    catalog = Catalog.from_store(db)
+    engine = Engine(db, catalog, dialect="sqlite")
+    try:
+        engine.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)")
+        for key in (2, 10, 1, 9):
+            engine.execute(f"INSERT INTO t (id, n) VALUES ({key}, {key % 3})")
+        rows = []
+        for sql in (
+            "SELECT id, n FROM t ORDER BY n, id LIMIT 2",
+            "SELECT id, n FROM t ORDER BY n DESC, id LIMIT 3",
+        ):
+            fast = engine.execute(sql)
+            original = engine._order_index_rows
+            engine._order_index_rows = lambda *args, **kwargs: None
+            try:
+                expected = engine.execute(sql)
+            finally:
+                engine._order_index_rows = original
+            assert fast.rows == expected.rows
+            rows.append([tuple(row) for row in fast.rows])
+    finally:
+        db.close()
+    assert rows[0] == [(9, 0), (1, 1)]
+    assert rows[1] == [(2, 2), (1, 1), (10, 1)]

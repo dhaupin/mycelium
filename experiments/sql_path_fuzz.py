@@ -251,6 +251,11 @@ ORDERS = (
     " ORDER BY s",
     " ORDER BY n NULLS FIRST",
     " ORDER BY n NULLS LAST",
+    " ORDER BY n, id",
+    " ORDER BY n DESC, id DESC",
+    " ORDER BY n, id DESC",
+    " ORDER BY n DESC, id",
+    " ORDER BY s, id DESC",
 )
 LIMITS = ("", " LIMIT 1", " LIMIT 5", " LIMIT 3 OFFSET 2", " LIMIT 0", " LIMIT 100")
 
