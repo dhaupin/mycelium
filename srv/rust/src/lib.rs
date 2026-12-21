@@ -140,8 +140,7 @@ fn json_equal(left: &Json, right: &Json) -> bool {
         }
         (Json::Object(a), Json::Object(b)) => {
             a.len() == b.len()
-                && a
-                    .iter()
+                && a.iter()
                     .all(|(key, value)| b.get(key).is_some_and(|other| json_equal(value, other)))
         }
         _ => false,
@@ -737,7 +736,10 @@ mod filter_tests {
     }
 
     fn count(payloads: &[Json], filter: &Json) -> usize {
-        payloads.iter().filter(|row| matches(row, Some(filter))).count()
+        payloads
+            .iter()
+            .filter(|row| matches(row, Some(filter)))
+            .count()
     }
 
     #[test]
@@ -776,8 +778,14 @@ mod filter_tests {
         assert!(!matches(&payload, Some(&json!({"other": {"$ne": 1}}))));
         assert!(!matches(&payload, Some(&json!({"other": {"$in": [1]}}))));
         assert!(!matches(&payload, Some(&json!({"other": {"$nin": [1]}}))));
-        assert!(!matches(&payload, Some(&json!({"other": {"$exists": true}}))));
-        assert!(matches(&payload, Some(&json!({"other": {"$exists": false}}))));
+        assert!(!matches(
+            &payload,
+            Some(&json!({"other": {"$exists": true}}))
+        ));
+        assert!(matches(
+            &payload,
+            Some(&json!({"other": {"$exists": false}}))
+        ));
     }
 
     #[test]
