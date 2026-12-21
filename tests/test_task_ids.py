@@ -207,3 +207,16 @@ def test_check_github_accepts_a_new_full_key():
     )
 
     assert check_github(state, scan) == []
+
+
+def test_check_on_an_empty_tree_passes_without_a_key(tmp_path: Path, capsys):
+    """A tree that adopted the protocol but logged no key yet must pass (#151).
+
+    The summary line used `max(state.ids)` unguarded, so the first `check` in a
+    fresh repo raised ValueError: max() iterable argument is empty.
+    """
+    from scripts.task_ids import main
+
+    assert main(["--root", str(tmp_path), "check"]) == 0
+    out = capsys.readouterr().out
+    assert "task keys ok (0 rows, no keys yet)" in out
