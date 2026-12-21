@@ -9,6 +9,7 @@ from .changefeed import ChangeFeed
 from .db import BatchResult, GetItem, MyceliumDB, ScanItem, ScanPage, ScanView
 from .cache import MyceliumCache
 from .ann import IvfIndex
+from .world import World, WorldError, digest
 from .geometry.duoprism import duoprism, polygon_vertices
 from .geometry.polytope import Polytope
 from .jsonutil import PayloadNotJSONError
@@ -47,6 +48,8 @@ __all__ = [
     "MyceliumDB",
     "MyceliumCache",
     "IvfIndex",
+    "World",
+    "WorldError",
     "Collection",
     "collection_capabilities",
     "open_collection",

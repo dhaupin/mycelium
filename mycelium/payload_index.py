@@ -598,6 +598,24 @@ class PayloadIndex:
         self._remove_payload(key, old_payload)
         self._add_payload(key, new_payload)
 
+    def replace_many(self, items) -> None:
+        """Replace many keys' postings with one merge per affected view.
+
+        ``items`` yields ``(key, old_payload, new_payload)``. The result equals
+        calling :meth:`replace` on each item, but the ordered lists are merged
+        once instead of insorting per row.
+        """
+        prepared = list(items)
+        if not prepared:
+            return
+        for key, _old, _new in prepared:
+            if key not in self._keys:
+                raise KeyError(key)
+        self.remove_many((key, old) for key, old, _new in prepared)
+        self.add_many(
+            [key for key, _old, _new in prepared],
+            [new for _key, _old, new in prepared],
+        )
     def remove(self, key: str, payload) -> None:
         """Remove one key's postings without rebuilding the index."""
         self._remove_payload(key, payload)
