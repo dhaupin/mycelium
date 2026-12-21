@@ -278,7 +278,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
   on one payload column with a `LIMIT` reads its page straight from the ordered
   index: on 100,000 rows `ORDER BY n LIMIT 10` falls from 288.3 ms to 2.08 ms,
   `DESC LIMIT 10` from 288.1 ms to 2.37 ms, and a filtered page from 11.49 ms
-  to 2.56 ms, with ties, NULL placement, and `OFFSET` unchanged.
+  to 2.56 ms, with ties, NULL placement, and `OFFSET` unchanged. A `SELECT
+  DISTINCT` of one payload column ordered by that column reads its values from
+  the index: on 100,000 rows 456.5 ms becomes 0.060 ms, and a filtered version
+  14.41 ms becomes 3.43 ms.
 
 ### Fixed
 

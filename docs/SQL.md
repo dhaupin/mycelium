@@ -751,7 +751,11 @@ rows `ORDER BY n LIMIT 10` falls from 288.3 ms to 2.08 ms, `DESC LIMIT 10` from
 page from 11.49 ms to 2.56 ms. Ties keep key order in both directions, `NULL`
 placement follows the dialect, and a page covering the whole table, a second
 order key, an expression, a folded text column, or an inexact filter keeps the
-sort. A
+sort. `SELECT DISTINCT col ... ORDER BY col` reads the distinct values straight
+from the index (T311-SQL-JZP9S): on 100,000 rows it falls from 456.5 ms to
+0.060 ms, and a filtered version from 14.41 ms to 3.43 ms. Without an `ORDER
+BY` the row path emits values in first-seen order, so that shape, a
+multi-column `DISTINCT`, and the key or vector column keep the scan. A
 prefix range costs a seek per value tuple, which is about a dozen scanned rows,
 so it declines past a sixteenth of the table (`MAX_KEY_PREFIX_FRACTION`). On
 36,000 rows a composite equality falls from 167 ms to 0.26 ms, a leading

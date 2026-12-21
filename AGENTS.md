@@ -409,6 +409,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `OFFSET 5000` 313.7 -> 29.31 ms, filtered 11.49 -> 2.559 ms; a page covering
   the whole table declines. Ties keep key order both ways and NULLs follow the
   dialect default, both pinned by tests; the fuzz toggles the shortcut.
+  T311-SQL-JZP9S answers `SELECT DISTINCT col ... ORDER BY col` from the same
+  index: the distinct values are the posting keys, so 100k rows, `DISTINCT s
+  ORDER BY s` 456.5 -> 0.060 ms (7,650x), `DISTINCT n` 519.0 -> 0.396 ms,
+  `DESC LIMIT 5` 522.0 -> 0.360 ms, filtered 14.41 -> 3.431 ms. Without an
+  `ORDER BY` the row path's first-seen order would change, so that shape, `1`
+  against `1.0`, the key/vector column, and a folded text column keep the scan.
+  The fuzz caught a `SELECT 1` tag where the row path returns `SELECT <rows>`;
+  `test_the_command_tag_counts_the_rows` pins it.
 - T274-SQL-X48YA: join probes for a wide filtered side use storage keys or
   chunked payload-index filters, and calibrated recall is carried on `Engine`,
   the SQL wire servers, `serve-http`, and replicas. Report:

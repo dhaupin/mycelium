@@ -234,6 +234,7 @@ def _ast_is_immutable(node) -> bool:
 
 
 MAX_IN_KEY_VALUES = 10_000
+_NO_DISTINCT_VALUE = object()
 
 # A key probe costs more per value than a scan costs per row, so a list that
 # covers a large part of the table is a scan in disguise. At 12k rows the
@@ -6642,6 +6643,11 @@ class Engine:
                     )
                     if fast_groups is not None:
                         return fast_groups
+                    fast_distinct = self._fast_distinct_values(
+                        statement, table, db, plan, params, sources
+                    )
+                    if fast_distinct is not None:
+                        return fast_distinct
                     distinct_stop = None
                     if (
                         plain_projection
@@ -10931,6 +10937,117 @@ class Engine:
         projected = [(value,)]
         self._apply_result_oids(columns, projected)
         return Result(tuple(columns), tuple(projected), "SELECT 1")
+
+    def _fast_distinct_values(
+        self, statement, table: Table, db, plan, params, sources
+    ) -> Result | None:
+        """Answer ``SELECT DISTINCT col ... ORDER BY col`` from the index.
+
+        The ordered list holds one entry per key, so the distinct values are its
+        value sequence with consecutive duplicates skipped, and a ``LIMIT`` page
+        stops the walk. The statement must order by the same column: without an
+        ``ORDER BY`` the row path emits values in first-seen key order, which the
+        index order would change.
+        """
+        if (
+            statement.ctes
+            or statement.set_ops
+            or statement.group_by
+            or statement.having is not None
+            or statement.distinct_on
+            or not statement.distinct
+            or len(statement.items) != 1
+            or len(statement.order) != 1
+            or (statement.where is not None and plan.where is None)
+            or not hasattr(db, "count")
+        ):
+            return None
+        expression = statement.items[0].expression
+        order_expression = statement.order[0].expression
+        if not isinstance(expression, ColumnRef) or not isinstance(
+            order_expression, ColumnRef
+        ):
+            return None
+        name = expression.name.lower().split(".")[-1]
+        if order_expression.name.lower().split(".")[-1] != name:
+            return None
+        try:
+            column = table.column(name)
+        except (KeyError, TypeError):
+            return None
+        if name in {key.lower() for key in table.primary_key()}:
+            return None
+        if table.vector is not None and name == table.vector.lower():
+            return None
+        store = db.store
+        index = getattr(store, "_payload_index", None)
+        if index is None or table.prefix or self._store_has_separator(store):
+            return None
+        field = None
+        for candidate in (column.name, column.name.lower()):
+            if candidate in index._ordered:
+                field = candidate
+                break
+        if field is None:
+            return None
+        kinds = index._ordered[field]
+        if len(kinds) != 1:
+            return None
+        kind = next(iter(kinds))
+        if kind == "string" and not getattr(self.adapter, "plain_compare", True):
+            return None
+        scope = None
+        if statement.where is not None:
+            _conservative, exact = store.payload_plan(plan.where)
+            if exact is None:
+                return None
+            scope = exact
+        offset = (
+            self._limit_value(statement.offset, params, "OFFSET")
+            if statement.offset is not None
+            else 0
+        )
+        limit = (
+            self._limit_value(statement.limit, params, "LIMIT")
+            if statement.limit is not None
+            else None
+        )
+        if offset < 0 or (limit is not None and limit < 0):
+            return None
+        item = statement.order[0]
+        nulls_first = self._order_nulls_first(item)
+        descending = bool(item.descending)
+        exists = index._exists.get(field, set())
+        absent = index._keys - exists if len(exists) < len(index._keys) else set()
+        values_map = index._values.get(field, {})
+        present: list = []
+        has_null = False
+        for canonical, posting in values_map.items():
+            if scope is not None and not (posting & scope):
+                continue
+            valid, raw = self._group_index_value(canonical)
+            if not valid:
+                return None
+            if raw is None:
+                has_null = True
+                continue
+            present.append(raw)
+        if absent and (scope is None or absent & scope):
+            has_null = True
+        present.sort(reverse=descending)
+        for left, right in zip(present, present[1:]):
+            if left == right:
+                # Two canonical values that compare equal: the row path decides
+                # their order by first appearance, which the index cannot know.
+                return None
+        values = ([None] if nulls_first and has_null else []) + present
+        if has_null and not nulls_first:
+            values.append(None)
+        page = values[offset:] if limit is None else values[offset : offset + limit]
+        columns = self._projection_columns(statement, sources)
+        projected = [(value,) for value in page]
+        self._apply_result_oids(columns, projected)
+        return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
 
     def _extreme_value(self, table: Table, db, column, where, highest: bool):
         """Return a column's smallest or largest value, or ``EXTREME_UNKNOWN``."""

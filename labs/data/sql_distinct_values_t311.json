@@ -1,0 +1,45 @@
+{
+  "count": 100000,
+  "cases": [
+    {
+      "case": "distinct-text",
+      "sql": "SELECT DISTINCT s FROM t ORDER BY s",
+      "index_ms": 0.06,
+      "scan_ms": 456.468,
+      "rows": 50,
+      "speedup": 7649.87
+    },
+    {
+      "case": "distinct-text-page",
+      "sql": "SELECT DISTINCT s FROM t ORDER BY s LIMIT 5",
+      "index_ms": 0.061,
+      "scan_ms": 491.361,
+      "rows": 5,
+      "speedup": 8053.78
+    },
+    {
+      "case": "distinct-int",
+      "sql": "SELECT DISTINCT n FROM t ORDER BY n",
+      "index_ms": 0.396,
+      "scan_ms": 518.952,
+      "rows": 1000,
+      "speedup": 1309.16
+    },
+    {
+      "case": "distinct-int-desc",
+      "sql": "SELECT DISTINCT n FROM t ORDER BY n DESC LIMIT 5",
+      "index_ms": 0.36,
+      "scan_ms": 521.988,
+      "rows": 5,
+      "speedup": 1449.24
+    },
+    {
+      "case": "distinct-filtered",
+      "sql": "SELECT DISTINCT n FROM t WHERE s = 's7' ORDER BY n",
+      "index_ms": 3.431,
+      "scan_ms": 14.407,
+      "rows": 20,
+      "speedup": 4.2
+    }
+  ]
+}
