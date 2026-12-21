@@ -1,0 +1,26 @@
+{
+  "generated_at": "2026-12-21T23:14:19.034047+00:00",
+  "host": {
+    "cpu_count": 4,
+    "platform": "Linux-6.8.0-1055-gke-x86_64-with-glibc2.41",
+    "python": "3.13.15"
+  },
+  "result": {
+    "artifact_bytes": 141789032,
+    "build_seconds": 19.177,
+    "count": 1000000,
+    "dim": 64,
+    "direct_path_seconds": 5.311,
+    "peak_rss_direct_mb": 2538.8,
+    "peak_rss_reload_mb": 2889.2,
+    "records": 1000000,
+    "reload_path_load_only_seconds": 3.699,
+    "reload_path_seconds": 9.31,
+    "same_bytes": false,
+    "same_codes": true,
+    "same_fit": false,
+    "source_bytes": 100376851,
+    "speedup": 1.75
+  },
+  "tool": "mycelium-export-cost@1"
+}

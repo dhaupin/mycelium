@@ -249,6 +249,8 @@ MYSQL_ERROR_CODES = (
     ("42883", 1305),
     ("42704", 1193),
     ("0A000", 1235),
+    # ER_OPTION_PREVENTS_STATEMENT: the server runs with --read-only.
+    ("25006", 1290),
     ("25P02", 1105),
     ("22023", 1366),
     ("54000", 1105),

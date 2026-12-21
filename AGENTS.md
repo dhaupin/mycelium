@@ -488,6 +488,31 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   on Godot 4.7.2, so the games demo pins 4.7 and Unity/Unreal wait behind the
   C ABI (`myc_*`, opaque handle, caller-owned `myc_bytes`, no callbacks,
   `cbindgen` header diff).
+- T324-SQL-0MMY0: `--portable` on the SQL runner is now pinned at the wire level
+  for pgwire and MySQL (`tests/test_sql_portable_wire.py`: reads work, writes and
+  DDL refuse, artifact digest unchanged, no sidecars created). MySQL maps
+  SQLSTATE `25006` to `1290`; it used to fall through to `1105`. Report:
+  `labs/reports/T324_PORTABLE_WIRE_EXPORT.md`.
+- Export without a reload is a **negative result** (T324-SQL-0MMY0). Writing
+  `handle.store` instead of reloading the snapshot is 1.64x faster at 200k x 64D
+  (1.75x at 1M)
+  and emits identical codes, but the two paths declare different codec fit
+  parameters: a live store holds `base_center`/`base_scale` at full precision,
+  the snapshot stores them as `float32`, so the reload hands back rounded
+  values. `content_hash` follows the manifest, and
+  `tests/test_vector_fanout.py` caught a last-bit `RemoteSnapshot.search`
+  divergence between the chunked and whole paths. Reverted. Do not re-attempt
+  without deciding which fit precision an artifact declares (T326-SQL-0XRCN).
+  `python -m experiments.export_cost` measures both paths and reports
+  `same_bytes`/`same_codes`/`same_fit`; measure from the handle that wrote the
+  data, because exporting a *reloaded* store hides the divergence.
+- T325-SRV-TDDJ0: the Rust `/srv` filter is no longer equality-only. It runs the
+  `mycelium/filters.py` language (typed comparisons, `$in`/`$nin`/`$exists`,
+  nested `$and`/`$or`), and a malformed or unknown operator matches nothing so a
+  bad request narrows. `srv/rust/tests/filter.rs` pins the nine SQL-oracle
+  predicates on `corpus.mycs3`. Rust is not installed in a fresh sandbox; the
+  official rustup minimal toolchain is needed to run `cargo test --workspace`
+  locally. Report: `labs/reports/T325_SRV_FILTER_LANGUAGE.md`.
 - PR hygiene lesson (#186): a `git push -q` that fails plus a PR whose head is
   the already-merged commit produced an empty squash merge — the work never
   landed while the PR showed "merged". After opening a PR, confirm the head
