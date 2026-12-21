@@ -778,7 +778,13 @@ so writes and DDL answer `25006`. `mycelium serve-http --portable SNAPSHOT.myc`
 is the same door over the JSON API, and `/health` reports `portable: true`
 (T318-SQL-45K78). `--workers` and `--warm-index` are refused with `--portable`:
 the replica cluster needs a writable snapshot, and a portable index is rebuilt
-on open. A
+on open.
+
+The shared `/srv` fixture `srv/rust/tests/fixtures/corpus.mycs3` is also a SQL
+oracle: `tests/test_srv_fixture_sql.py` requires a `WHERE` clause and the JSON
+filter language the sidecar `search` takes to select the same keys on those
+bytes, for `=`, `<>`, `>`, `>=`, `<`, `<=`, `IN`, `AND`, and `OR`
+(T319-SQL-S2FQQ). A
 prefix range costs a seek per value tuple, which is about a dozen scanned rows,
 so it declines past a sixteenth of the table (`MAX_KEY_PREFIX_FRACTION`). On
 36,000 rows a composite equality falls from 167 ms to 0.26 ms, a leading

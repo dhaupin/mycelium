@@ -151,6 +151,13 @@ path.
 `srv/julia/` is the optional second runtime spike. It mirrors `l2_topk` and the
 same golden vector. Julia is not a base dependency and is not required in CI.
 
+The committed fixture `srv/rust/tests/fixtures/corpus.mycs3` is the shared
+contract: the Rust sidecar and `tests/test_srv_fixture.py` both assert
+`expected.json`, and `tests/test_srv_fixture_sql.py` pins the same bytes to the
+SQL surface. A `WHERE` clause and the JSON `where` filter must select the same
+keys for `=`, `<>`, `>`, `>=`, `<`, `<=`, `IN`, `AND`, and `OR`
+(T319-SQL-S2FQQ), so a runtime adopting an operator has an oracle.
+
 `srv/rust/` is the optional third runtime. It mirrors `l2_topk` and the same
 golden vector, and adds `snapshot_stats` and `search` over a `MYCS3` snapshot
 decoded by `mycelium-core`. Rust is not a base dependency and is not required

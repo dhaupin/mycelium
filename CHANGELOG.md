@@ -291,7 +291,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
   0.233 ms and a two-range plan from 13.267 ms to 0.029 ms. `serve-http
   --portable` and `python -m mycelium_ext.connectors.sql --portable` serve SQL
   read-only from a portable `MYCS3`/`MYCS4` snapshot in place, and `/health`
-  reports `portable`.
+  reports `portable`. The shared `/srv` fixture
+  `srv/rust/tests/fixtures/corpus.mycs3` is now also a SQL oracle: nine `WHERE`
+  predicates must select the same keys as the JSON filter language the sidecar
+  `search` takes.
 
 ### Fixed
 
