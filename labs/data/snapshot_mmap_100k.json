@@ -1,0 +1,187 @@
+{
+  "generated": "2026-12-21T02:49:40.603077+00:00",
+  "machine": {
+    "platform": "linux",
+    "python": "3.12.3"
+  },
+  "datasets": {
+    "portable_mycs4_100k_64d": {
+      "bytes": 16072120,
+      "count": 100000,
+      "dim": 64,
+      "format": "MYCS4"
+    },
+    "graph_hnsw_50k_64d": {
+      "bytes": 20010068,
+      "count": 50000,
+      "dim": 64,
+      "format": "compact graph NPZ"
+    }
+  },
+  "measurements": {
+    "portable_mycs4_100k_64d": {
+      "baseline": [
+        {
+          "load_s": 1.852,
+          "rss_kb": 256048,
+          "result": {
+            "count": 100000,
+            "code0": "e147",
+            "vec0": 0.125059,
+            "type": "PortableSnapshot"
+          }
+        },
+        {
+          "load_s": 2.0529,
+          "rss_kb": 255620,
+          "result": {
+            "count": 100000,
+            "code0": "e147",
+            "vec0": 0.125059,
+            "type": "PortableSnapshot"
+          }
+        },
+        {
+          "load_s": 2.1265,
+          "rss_kb": 255672,
+          "result": {
+            "count": 100000,
+            "code0": "e147",
+            "vec0": 0.125059,
+            "type": "PortableSnapshot"
+          }
+        }
+      ],
+      "current": [
+        {
+          "load_s": 0.9212,
+          "rss_kb": 79588,
+          "result": {
+            "count": 100000,
+            "code0": "e147",
+            "vec0": 0.125059,
+            "type": "MappedPortableSnapshot"
+          }
+        },
+        {
+          "load_s": 1.0105,
+          "rss_kb": 79612,
+          "result": {
+            "count": 100000,
+            "code0": "e147",
+            "vec0": 0.125059,
+            "type": "MappedPortableSnapshot"
+          }
+        },
+        {
+          "load_s": 0.8881,
+          "rss_kb": 79712,
+          "result": {
+            "count": 100000,
+            "code0": "e147",
+            "vec0": 0.125059,
+            "type": "MappedPortableSnapshot"
+          }
+        }
+      ],
+      "baseline_median_load_s": 2.0529,
+      "current_median_load_s": 0.9212,
+      "baseline_peak_rss_kb": 256048,
+      "current_peak_rss_kb": 79712
+    },
+    "graph_hnsw_50k_64d": {
+      "baseline": [
+        {
+          "load_s": 0.9264,
+          "rss_kb": 171340,
+          "result": {
+            "class": "list",
+            "hits": [
+              "k17",
+              "k48697",
+              "k14532"
+            ],
+            "get0": -0.02338,
+            "payload": 123
+          }
+        },
+        {
+          "load_s": 0.7182,
+          "rss_kb": 171596,
+          "result": {
+            "class": "list",
+            "hits": [
+              "k17",
+              "k48697",
+              "k14532"
+            ],
+            "get0": -0.02338,
+            "payload": 123
+          }
+        },
+        {
+          "load_s": 0.4788,
+          "rss_kb": 171056,
+          "result": {
+            "class": "list",
+            "hits": [
+              "k17",
+              "k48697",
+              "k14532"
+            ],
+            "get0": -0.02338,
+            "payload": 123
+          }
+        }
+      ],
+      "current": [
+        {
+          "load_s": 0.3856,
+          "rss_kb": 151532,
+          "result": {
+            "class": "_LazyDecodedVectors",
+            "hits": [
+              "k17",
+              "k48697",
+              "k14532"
+            ],
+            "get0": -0.02338,
+            "payload": 123
+          }
+        },
+        {
+          "load_s": 0.3909,
+          "rss_kb": 151400,
+          "result": {
+            "class": "_LazyDecodedVectors",
+            "hits": [
+              "k17",
+              "k48697",
+              "k14532"
+            ],
+            "get0": -0.02338,
+            "payload": 123
+          }
+        },
+        {
+          "load_s": 0.3891,
+          "rss_kb": 151248,
+          "result": {
+            "class": "_LazyDecodedVectors",
+            "hits": [
+              "k17",
+              "k48697",
+              "k14532"
+            ],
+            "get0": -0.02338,
+            "payload": 123
+          }
+        }
+      ],
+      "baseline_median_load_s": 0.7182,
+      "current_median_load_s": 0.3891,
+      "baseline_peak_rss_kb": 171596,
+      "current_peak_rss_kb": 151532
+    }
+  }
+}
