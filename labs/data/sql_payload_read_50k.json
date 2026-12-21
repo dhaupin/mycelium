@@ -1,0 +1,1201 @@
+{
+  "schema": "mycelium-sql-payload-read-alternating@1",
+  "created_at": "2026-12-21T13:28:38.899287+00:00",
+  "corpus": {
+    "count": 50000,
+    "dim": 8,
+    "trials": 3,
+    "seed": 1,
+    "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+  },
+  "measurement": {
+    "rounds": 6,
+    "cpu": 0,
+    "platform": "Linux-7.0.0-38-generic-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "candidate_source": "/workspace/chats/082a3af6c60337dfb75df414/perf-next",
+    "baseline_source": "/workspace/chats/082a3af6c60337dfb75df414/perf-base"
+  },
+  "results": [
+    {
+      "case": "scan_rows",
+      "sql": "SELECT id, n FROM docs",
+      "baseline_ms": [
+        92.2922,
+        91.2148,
+        90.4683,
+        91.6297,
+        90.6416,
+        90.6185
+      ],
+      "candidate_ms": [
+        59.2413,
+        58.5857,
+        58.5157,
+        59.0369,
+        59.4243,
+        59.5108
+      ],
+      "baseline_median_ms": 90.9282,
+      "candidate_median_ms": 59.1391,
+      "speedup_median": 1.5491,
+      "speedup_min": 1.5227,
+      "speedup_max": 1.5579,
+      "digest_match": true,
+      "digest": "340ee1bc602145544f6a4e3f87c0da604b492f7e5ddbae2bc8bb6287c43979c0",
+      "rows": 50000
+    },
+    {
+      "case": "expression_count",
+      "sql": "SELECT count(*) FROM docs WHERE n * 2 + 1 > 1000",
+      "baseline_ms": [
+        135.2191,
+        134.7369,
+        137.1671,
+        135.2084,
+        135.3241,
+        135.9017
+      ],
+      "candidate_ms": [
+        95.464,
+        95.7172,
+        96.1446,
+        95.2819,
+        96.1078,
+        96.1414
+      ],
+      "baseline_median_ms": 135.2716,
+      "candidate_median_ms": 95.9125,
+      "speedup_median": 1.415,
+      "speedup_min": 1.4077,
+      "speedup_max": 1.4267,
+      "digest_match": true,
+      "digest": "02f2465359e9a2d00970048fa972e6010a474028fdb5002a1131e71085676fa5",
+      "rows": 1
+    },
+    {
+      "case": "like_prefix_count",
+      "sql": "SELECT count(*) FROM docs WHERE s LIKE 'name1%'",
+      "baseline_ms": [
+        89.3775,
+        90.5366,
+        88.7867,
+        88.6118,
+        88.7438,
+        88.6423
+      ],
+      "candidate_ms": [
+        48.8901,
+        48.7522,
+        48.7533,
+        49.0798,
+        49.2134,
+        49.5931
+      ],
+      "baseline_median_ms": 88.7652,
+      "candidate_median_ms": 48.9849,
+      "speedup_median": 1.8133,
+      "speedup_min": 1.7874,
+      "speedup_max": 1.8571,
+      "digest_match": true,
+      "digest": "551b1a135bd0f7ebb997eee262af336f30c23e1a07c669da3bd05e3df77e5634",
+      "rows": 1
+    },
+    {
+      "case": "join_count",
+      "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant",
+      "baseline_ms": [
+        118.8654,
+        120.9878,
+        120.7398,
+        120.4675,
+        120.965,
+        120.1545
+      ],
+      "candidate_ms": [
+        44.0785,
+        43.8084,
+        43.7122,
+        44.2839,
+        43.6836,
+        44.0837
+      ],
+      "baseline_median_ms": 120.6037,
+      "candidate_median_ms": 43.9434,
+      "speedup_median": 2.7437,
+      "speedup_min": 2.6967,
+      "speedup_max": 2.7691,
+      "digest_match": true,
+      "digest": "214cf0d687f3ca4000421c9cfc43ca38529f0417af7f5b3cce8fd519f89123ee",
+      "rows": 1
+    },
+    {
+      "case": "group_avg",
+      "sql": "SELECT tenant, count(*), avg(n) FROM docs GROUP BY tenant",
+      "baseline_ms": [
+        69.9751,
+        69.7259,
+        71.9191,
+        70.4437,
+        70.7451,
+        69.8449
+      ],
+      "candidate_ms": [
+        32.9677,
+        32.5522,
+        32.7407,
+        32.8806,
+        32.7772,
+        32.8677
+      ],
+      "baseline_median_ms": 70.2094,
+      "candidate_median_ms": 32.8225,
+      "speedup_median": 2.1422,
+      "speedup_min": 2.1225,
+      "speedup_max": 2.1966,
+      "digest_match": true,
+      "digest": "cd7d7b55e9a059fd8c106da4d4108345533745e0f931a3306352a286966d6589",
+      "rows": 20
+    },
+    {
+      "case": "concat_unordered",
+      "sql": "SELECT string_agg(s, ',') FROM docs",
+      "baseline_ms": [
+        140.1751,
+        140.7892,
+        145.0018,
+        140.3264,
+        142.7926,
+        144.3599
+      ],
+      "candidate_ms": [
+        102.1293,
+        102.4923,
+        104.2571,
+        101.7446,
+        102.1275,
+        103.0605
+      ],
+      "baseline_median_ms": 141.7909,
+      "candidate_median_ms": 102.3108,
+      "speedup_median": 1.385,
+      "speedup_min": 1.3725,
+      "speedup_max": 1.4007,
+      "digest_match": true,
+      "digest": "075d90c4b8d4869990e031398dbce7b5d0b2665cb641c9198aa17b5bfb38445f",
+      "rows": 1
+    },
+    {
+      "case": "concat_ordered",
+      "sql": "SELECT string_agg(s, ',' ORDER BY score DESC) FROM docs",
+      "baseline_ms": [
+        212.3397,
+        212.3013,
+        214.6438,
+        213.5235,
+        212.3478,
+        211.556
+      ],
+      "candidate_ms": [
+        175.5714,
+        172.6067,
+        177.5984,
+        173.3227,
+        172.9452,
+        174.9188
+      ],
+      "baseline_median_ms": 212.3438,
+      "candidate_median_ms": 174.1207,
+      "speedup_median": 1.2186,
+      "speedup_min": 1.2086,
+      "speedup_max": 1.2319,
+      "digest_match": true,
+      "digest": "c9975be5900d187bfb0b7ff116302a6b7e9307bd50567731f2836a2f8cf13a4d",
+      "rows": 1
+    },
+    {
+      "case": "project_page",
+      "sql": "SELECT id, n, s FROM docs LIMIT 100",
+      "baseline_ms": [
+        0.2724,
+        0.255,
+        0.2643,
+        0.2538,
+        0.2502,
+        0.2541
+      ],
+      "candidate_ms": [
+        0.1976,
+        0.2005,
+        0.1987,
+        0.2025,
+        0.1997,
+        0.2027
+      ],
+      "baseline_median_ms": 0.2545,
+      "candidate_median_ms": 0.2001,
+      "speedup_median": 1.2627,
+      "speedup_min": 1.2529,
+      "speedup_max": 1.3785,
+      "digest_match": true,
+      "digest": "5f9c189453924ff9d51e8d8a29624223b15c3262e0baa750715b2e9ec4e25a99",
+      "rows": 100
+    }
+  ],
+  "rounds": [
+    {
+      "round": 1,
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "baseline": {
+        "schema": "mycelium-sql-payload-read-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "scan_rows",
+            "sql": "SELECT id, n FROM docs",
+            "rows": 50000,
+            "best_ms": 92.2922,
+            "median_ms": 96.5318,
+            "digest": "340ee1bc602145544f6a4e3f87c0da604b492f7e5ddbae2bc8bb6287c43979c0"
+          },
+          {
+            "case": "expression_count",
+            "sql": "SELECT count(*) FROM docs WHERE n * 2 + 1 > 1000",
+            "rows": 1,
+            "best_ms": 135.2191,
+            "median_ms": 136.6155,
+            "digest": "02f2465359e9a2d00970048fa972e6010a474028fdb5002a1131e71085676fa5"
+          },
+          {
+            "case": "like_prefix_count",
+            "sql": "SELECT count(*) FROM docs WHERE s LIKE 'name1%'",
+            "rows": 1,
+            "best_ms": 89.3775,
+            "median_ms": 92.0392,
+            "digest": "551b1a135bd0f7ebb997eee262af336f30c23e1a07c669da3bd05e3df77e5634"
+          },
+          {
+            "case": "join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant",
+            "rows": 1,
+            "best_ms": 118.8654,
+            "median_ms": 124.0569,
+            "digest": "214cf0d687f3ca4000421c9cfc43ca38529f0417af7f5b3cce8fd519f89123ee"
+          },
+          {
+            "case": "group_avg",
+            "sql": "SELECT tenant, count(*), avg(n) FROM docs GROUP BY tenant",
+            "rows": 20,
+            "best_ms": 69.9751,
+            "median_ms": 74.9102,
+            "digest": "cd7d7b55e9a059fd8c106da4d4108345533745e0f931a3306352a286966d6589"
+          },
+          {
+            "case": "concat_unordered",
+            "sql": "SELECT string_agg(s, ',') FROM docs",
+            "rows": 1,
+            "best_ms": 140.1751,
+            "median_ms": 143.6513,
+            "digest": "075d90c4b8d4869990e031398dbce7b5d0b2665cb641c9198aa17b5bfb38445f"
+          },
+          {
+            "case": "concat_ordered",
+            "sql": "SELECT string_agg(s, ',' ORDER BY score DESC) FROM docs",
+            "rows": 1,
+            "best_ms": 212.3397,
+            "median_ms": 214.3448,
+            "digest": "c9975be5900d187bfb0b7ff116302a6b7e9307bd50567731f2836a2f8cf13a4d"
+          },
+          {
+            "case": "project_page",
+            "sql": "SELECT id, n, s FROM docs LIMIT 100",
+            "rows": 100,
+            "best_ms": 0.2724,
+            "median_ms": 0.2775,
+            "digest": "5f9c189453924ff9d51e8d8a29624223b15c3262e0baa750715b2e9ec4e25a99"
+          }
+        ]
+      },
+      "candidate": {
+        "schema": "mycelium-sql-payload-read-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "scan_rows",
+            "sql": "SELECT id, n FROM docs",
+            "rows": 50000,
+            "best_ms": 59.2413,
+            "median_ms": 59.3048,
+            "digest": "340ee1bc602145544f6a4e3f87c0da604b492f7e5ddbae2bc8bb6287c43979c0"
+          },
+          {
+            "case": "expression_count",
+            "sql": "SELECT count(*) FROM docs WHERE n * 2 + 1 > 1000",
+            "rows": 1,
+            "best_ms": 95.464,
+            "median_ms": 95.7894,
+            "digest": "02f2465359e9a2d00970048fa972e6010a474028fdb5002a1131e71085676fa5"
+          },
+          {
+            "case": "like_prefix_count",
+            "sql": "SELECT count(*) FROM docs WHERE s LIKE 'name1%'",
+            "rows": 1,
+            "best_ms": 48.8901,
+            "median_ms": 49.0318,
+            "digest": "551b1a135bd0f7ebb997eee262af336f30c23e1a07c669da3bd05e3df77e5634"
+          },
+          {
+            "case": "join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant",
+            "rows": 1,
+            "best_ms": 44.0785,
+            "median_ms": 44.1869,
+            "digest": "214cf0d687f3ca4000421c9cfc43ca38529f0417af7f5b3cce8fd519f89123ee"
+          },
+          {
+            "case": "group_avg",
+            "sql": "SELECT tenant, count(*), avg(n) FROM docs GROUP BY tenant",
+            "rows": 20,
+            "best_ms": 32.9677,
+            "median_ms": 33.327,
+            "digest": "cd7d7b55e9a059fd8c106da4d4108345533745e0f931a3306352a286966d6589"
+          },
+          {
+            "case": "concat_unordered",
+            "sql": "SELECT string_agg(s, ',') FROM docs",
+            "rows": 1,
+            "best_ms": 102.1293,
+            "median_ms": 102.2292,
+            "digest": "075d90c4b8d4869990e031398dbce7b5d0b2665cb641c9198aa17b5bfb38445f"
+          },
+          {
+            "case": "concat_ordered",
+            "sql": "SELECT string_agg(s, ',' ORDER BY score DESC) FROM docs",
+            "rows": 1,
+            "best_ms": 175.5714,
+            "median_ms": 176.6513,
+            "digest": "c9975be5900d187bfb0b7ff116302a6b7e9307bd50567731f2836a2f8cf13a4d"
+          },
+          {
+            "case": "project_page",
+            "sql": "SELECT id, n, s FROM docs LIMIT 100",
+            "rows": 100,
+            "best_ms": 0.1976,
+            "median_ms": 0.2018,
+            "digest": "5f9c189453924ff9d51e8d8a29624223b15c3262e0baa750715b2e9ec4e25a99"
+          }
+        ]
+      }
+    },
+    {
+      "round": 2,
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "candidate": {
+        "schema": "mycelium-sql-payload-read-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "scan_rows",
+            "sql": "SELECT id, n FROM docs",
+            "rows": 50000,
+            "best_ms": 58.5857,
+            "median_ms": 59.3829,
+            "digest": "340ee1bc602145544f6a4e3f87c0da604b492f7e5ddbae2bc8bb6287c43979c0"
+          },
+          {
+            "case": "expression_count",
+            "sql": "SELECT count(*) FROM docs WHERE n * 2 + 1 > 1000",
+            "rows": 1,
+            "best_ms": 95.7172,
+            "median_ms": 95.7205,
+            "digest": "02f2465359e9a2d00970048fa972e6010a474028fdb5002a1131e71085676fa5"
+          },
+          {
+            "case": "like_prefix_count",
+            "sql": "SELECT count(*) FROM docs WHERE s LIKE 'name1%'",
+            "rows": 1,
+            "best_ms": 48.7522,
+            "median_ms": 48.9767,
+            "digest": "551b1a135bd0f7ebb997eee262af336f30c23e1a07c669da3bd05e3df77e5634"
+          },
+          {
+            "case": "join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant",
+            "rows": 1,
+            "best_ms": 43.8084,
+            "median_ms": 44.0091,
+            "digest": "214cf0d687f3ca4000421c9cfc43ca38529f0417af7f5b3cce8fd519f89123ee"
+          },
+          {
+            "case": "group_avg",
+            "sql": "SELECT tenant, count(*), avg(n) FROM docs GROUP BY tenant",
+            "rows": 20,
+            "best_ms": 32.5522,
+            "median_ms": 32.814,
+            "digest": "cd7d7b55e9a059fd8c106da4d4108345533745e0f931a3306352a286966d6589"
+          },
+          {
+            "case": "concat_unordered",
+            "sql": "SELECT string_agg(s, ',') FROM docs",
+            "rows": 1,
+            "best_ms": 102.4923,
+            "median_ms": 102.7213,
+            "digest": "075d90c4b8d4869990e031398dbce7b5d0b2665cb641c9198aa17b5bfb38445f"
+          },
+          {
+            "case": "concat_ordered",
+            "sql": "SELECT string_agg(s, ',' ORDER BY score DESC) FROM docs",
+            "rows": 1,
+            "best_ms": 172.6067,
+            "median_ms": 175.3497,
+            "digest": "c9975be5900d187bfb0b7ff116302a6b7e9307bd50567731f2836a2f8cf13a4d"
+          },
+          {
+            "case": "project_page",
+            "sql": "SELECT id, n, s FROM docs LIMIT 100",
+            "rows": 100,
+            "best_ms": 0.2005,
+            "median_ms": 0.2024,
+            "digest": "5f9c189453924ff9d51e8d8a29624223b15c3262e0baa750715b2e9ec4e25a99"
+          }
+        ]
+      },
+      "baseline": {
+        "schema": "mycelium-sql-payload-read-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "scan_rows",
+            "sql": "SELECT id, n FROM docs",
+            "rows": 50000,
+            "best_ms": 91.2148,
+            "median_ms": 92.9392,
+            "digest": "340ee1bc602145544f6a4e3f87c0da604b492f7e5ddbae2bc8bb6287c43979c0"
+          },
+          {
+            "case": "expression_count",
+            "sql": "SELECT count(*) FROM docs WHERE n * 2 + 1 > 1000",
+            "rows": 1,
+            "best_ms": 134.7369,
+            "median_ms": 136.2102,
+            "digest": "02f2465359e9a2d00970048fa972e6010a474028fdb5002a1131e71085676fa5"
+          },
+          {
+            "case": "like_prefix_count",
+            "sql": "SELECT count(*) FROM docs WHERE s LIKE 'name1%'",
+            "rows": 1,
+            "best_ms": 90.5366,
+            "median_ms": 97.8258,
+            "digest": "551b1a135bd0f7ebb997eee262af336f30c23e1a07c669da3bd05e3df77e5634"
+          },
+          {
+            "case": "join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant",
+            "rows": 1,
+            "best_ms": 120.9878,
+            "median_ms": 125.6892,
+            "digest": "214cf0d687f3ca4000421c9cfc43ca38529f0417af7f5b3cce8fd519f89123ee"
+          },
+          {
+            "case": "group_avg",
+            "sql": "SELECT tenant, count(*), avg(n) FROM docs GROUP BY tenant",
+            "rows": 20,
+            "best_ms": 69.7259,
+            "median_ms": 74.9939,
+            "digest": "cd7d7b55e9a059fd8c106da4d4108345533745e0f931a3306352a286966d6589"
+          },
+          {
+            "case": "concat_unordered",
+            "sql": "SELECT string_agg(s, ',') FROM docs",
+            "rows": 1,
+            "best_ms": 140.7892,
+            "median_ms": 145.2008,
+            "digest": "075d90c4b8d4869990e031398dbce7b5d0b2665cb641c9198aa17b5bfb38445f"
+          },
+          {
+            "case": "concat_ordered",
+            "sql": "SELECT string_agg(s, ',' ORDER BY score DESC) FROM docs",
+            "rows": 1,
+            "best_ms": 212.3013,
+            "median_ms": 215.849,
+            "digest": "c9975be5900d187bfb0b7ff116302a6b7e9307bd50567731f2836a2f8cf13a4d"
+          },
+          {
+            "case": "project_page",
+            "sql": "SELECT id, n, s FROM docs LIMIT 100",
+            "rows": 100,
+            "best_ms": 0.255,
+            "median_ms": 0.2577,
+            "digest": "5f9c189453924ff9d51e8d8a29624223b15c3262e0baa750715b2e9ec4e25a99"
+          }
+        ]
+      }
+    },
+    {
+      "round": 3,
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "baseline": {
+        "schema": "mycelium-sql-payload-read-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "scan_rows",
+            "sql": "SELECT id, n FROM docs",
+            "rows": 50000,
+            "best_ms": 90.4683,
+            "median_ms": 92.865,
+            "digest": "340ee1bc602145544f6a4e3f87c0da604b492f7e5ddbae2bc8bb6287c43979c0"
+          },
+          {
+            "case": "expression_count",
+            "sql": "SELECT count(*) FROM docs WHERE n * 2 + 1 > 1000",
+            "rows": 1,
+            "best_ms": 137.1671,
+            "median_ms": 138.2854,
+            "digest": "02f2465359e9a2d00970048fa972e6010a474028fdb5002a1131e71085676fa5"
+          },
+          {
+            "case": "like_prefix_count",
+            "sql": "SELECT count(*) FROM docs WHERE s LIKE 'name1%'",
+            "rows": 1,
+            "best_ms": 88.7867,
+            "median_ms": 90.5772,
+            "digest": "551b1a135bd0f7ebb997eee262af336f30c23e1a07c669da3bd05e3df77e5634"
+          },
+          {
+            "case": "join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant",
+            "rows": 1,
+            "best_ms": 120.7398,
+            "median_ms": 124.7693,
+            "digest": "214cf0d687f3ca4000421c9cfc43ca38529f0417af7f5b3cce8fd519f89123ee"
+          },
+          {
+            "case": "group_avg",
+            "sql": "SELECT tenant, count(*), avg(n) FROM docs GROUP BY tenant",
+            "rows": 20,
+            "best_ms": 71.9191,
+            "median_ms": 77.4003,
+            "digest": "cd7d7b55e9a059fd8c106da4d4108345533745e0f931a3306352a286966d6589"
+          },
+          {
+            "case": "concat_unordered",
+            "sql": "SELECT string_agg(s, ',') FROM docs",
+            "rows": 1,
+            "best_ms": 145.0018,
+            "median_ms": 148.4325,
+            "digest": "075d90c4b8d4869990e031398dbce7b5d0b2665cb641c9198aa17b5bfb38445f"
+          },
+          {
+            "case": "concat_ordered",
+            "sql": "SELECT string_agg(s, ',' ORDER BY score DESC) FROM docs",
+            "rows": 1,
+            "best_ms": 214.6438,
+            "median_ms": 216.9972,
+            "digest": "c9975be5900d187bfb0b7ff116302a6b7e9307bd50567731f2836a2f8cf13a4d"
+          },
+          {
+            "case": "project_page",
+            "sql": "SELECT id, n, s FROM docs LIMIT 100",
+            "rows": 100,
+            "best_ms": 0.2643,
+            "median_ms": 0.2686,
+            "digest": "5f9c189453924ff9d51e8d8a29624223b15c3262e0baa750715b2e9ec4e25a99"
+          }
+        ]
+      },
+      "candidate": {
+        "schema": "mycelium-sql-payload-read-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "scan_rows",
+            "sql": "SELECT id, n FROM docs",
+            "rows": 50000,
+            "best_ms": 58.5157,
+            "median_ms": 59.3302,
+            "digest": "340ee1bc602145544f6a4e3f87c0da604b492f7e5ddbae2bc8bb6287c43979c0"
+          },
+          {
+            "case": "expression_count",
+            "sql": "SELECT count(*) FROM docs WHERE n * 2 + 1 > 1000",
+            "rows": 1,
+            "best_ms": 96.1446,
+            "median_ms": 96.2108,
+            "digest": "02f2465359e9a2d00970048fa972e6010a474028fdb5002a1131e71085676fa5"
+          },
+          {
+            "case": "like_prefix_count",
+            "sql": "SELECT count(*) FROM docs WHERE s LIKE 'name1%'",
+            "rows": 1,
+            "best_ms": 48.7533,
+            "median_ms": 48.8084,
+            "digest": "551b1a135bd0f7ebb997eee262af336f30c23e1a07c669da3bd05e3df77e5634"
+          },
+          {
+            "case": "join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant",
+            "rows": 1,
+            "best_ms": 43.7122,
+            "median_ms": 43.937,
+            "digest": "214cf0d687f3ca4000421c9cfc43ca38529f0417af7f5b3cce8fd519f89123ee"
+          },
+          {
+            "case": "group_avg",
+            "sql": "SELECT tenant, count(*), avg(n) FROM docs GROUP BY tenant",
+            "rows": 20,
+            "best_ms": 32.7407,
+            "median_ms": 32.8034,
+            "digest": "cd7d7b55e9a059fd8c106da4d4108345533745e0f931a3306352a286966d6589"
+          },
+          {
+            "case": "concat_unordered",
+            "sql": "SELECT string_agg(s, ',') FROM docs",
+            "rows": 1,
+            "best_ms": 104.2571,
+            "median_ms": 104.5897,
+            "digest": "075d90c4b8d4869990e031398dbce7b5d0b2665cb641c9198aa17b5bfb38445f"
+          },
+          {
+            "case": "concat_ordered",
+            "sql": "SELECT string_agg(s, ',' ORDER BY score DESC) FROM docs",
+            "rows": 1,
+            "best_ms": 177.5984,
+            "median_ms": 178.5274,
+            "digest": "c9975be5900d187bfb0b7ff116302a6b7e9307bd50567731f2836a2f8cf13a4d"
+          },
+          {
+            "case": "project_page",
+            "sql": "SELECT id, n, s FROM docs LIMIT 100",
+            "rows": 100,
+            "best_ms": 0.1987,
+            "median_ms": 0.2161,
+            "digest": "5f9c189453924ff9d51e8d8a29624223b15c3262e0baa750715b2e9ec4e25a99"
+          }
+        ]
+      }
+    },
+    {
+      "round": 4,
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "candidate": {
+        "schema": "mycelium-sql-payload-read-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "scan_rows",
+            "sql": "SELECT id, n FROM docs",
+            "rows": 50000,
+            "best_ms": 59.0369,
+            "median_ms": 59.422,
+            "digest": "340ee1bc602145544f6a4e3f87c0da604b492f7e5ddbae2bc8bb6287c43979c0"
+          },
+          {
+            "case": "expression_count",
+            "sql": "SELECT count(*) FROM docs WHERE n * 2 + 1 > 1000",
+            "rows": 1,
+            "best_ms": 95.2819,
+            "median_ms": 95.714,
+            "digest": "02f2465359e9a2d00970048fa972e6010a474028fdb5002a1131e71085676fa5"
+          },
+          {
+            "case": "like_prefix_count",
+            "sql": "SELECT count(*) FROM docs WHERE s LIKE 'name1%'",
+            "rows": 1,
+            "best_ms": 49.0798,
+            "median_ms": 49.1348,
+            "digest": "551b1a135bd0f7ebb997eee262af336f30c23e1a07c669da3bd05e3df77e5634"
+          },
+          {
+            "case": "join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant",
+            "rows": 1,
+            "best_ms": 44.2839,
+            "median_ms": 44.3774,
+            "digest": "214cf0d687f3ca4000421c9cfc43ca38529f0417af7f5b3cce8fd519f89123ee"
+          },
+          {
+            "case": "group_avg",
+            "sql": "SELECT tenant, count(*), avg(n) FROM docs GROUP BY tenant",
+            "rows": 20,
+            "best_ms": 32.8806,
+            "median_ms": 33.0111,
+            "digest": "cd7d7b55e9a059fd8c106da4d4108345533745e0f931a3306352a286966d6589"
+          },
+          {
+            "case": "concat_unordered",
+            "sql": "SELECT string_agg(s, ',') FROM docs",
+            "rows": 1,
+            "best_ms": 101.7446,
+            "median_ms": 102.4711,
+            "digest": "075d90c4b8d4869990e031398dbce7b5d0b2665cb641c9198aa17b5bfb38445f"
+          },
+          {
+            "case": "concat_ordered",
+            "sql": "SELECT string_agg(s, ',' ORDER BY score DESC) FROM docs",
+            "rows": 1,
+            "best_ms": 173.3227,
+            "median_ms": 174.0876,
+            "digest": "c9975be5900d187bfb0b7ff116302a6b7e9307bd50567731f2836a2f8cf13a4d"
+          },
+          {
+            "case": "project_page",
+            "sql": "SELECT id, n, s FROM docs LIMIT 100",
+            "rows": 100,
+            "best_ms": 0.2025,
+            "median_ms": 0.2035,
+            "digest": "5f9c189453924ff9d51e8d8a29624223b15c3262e0baa750715b2e9ec4e25a99"
+          }
+        ]
+      },
+      "baseline": {
+        "schema": "mycelium-sql-payload-read-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "scan_rows",
+            "sql": "SELECT id, n FROM docs",
+            "rows": 50000,
+            "best_ms": 91.6297,
+            "median_ms": 92.0507,
+            "digest": "340ee1bc602145544f6a4e3f87c0da604b492f7e5ddbae2bc8bb6287c43979c0"
+          },
+          {
+            "case": "expression_count",
+            "sql": "SELECT count(*) FROM docs WHERE n * 2 + 1 > 1000",
+            "rows": 1,
+            "best_ms": 135.2084,
+            "median_ms": 136.3974,
+            "digest": "02f2465359e9a2d00970048fa972e6010a474028fdb5002a1131e71085676fa5"
+          },
+          {
+            "case": "like_prefix_count",
+            "sql": "SELECT count(*) FROM docs WHERE s LIKE 'name1%'",
+            "rows": 1,
+            "best_ms": 88.6118,
+            "median_ms": 90.2423,
+            "digest": "551b1a135bd0f7ebb997eee262af336f30c23e1a07c669da3bd05e3df77e5634"
+          },
+          {
+            "case": "join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant",
+            "rows": 1,
+            "best_ms": 120.4675,
+            "median_ms": 124.2468,
+            "digest": "214cf0d687f3ca4000421c9cfc43ca38529f0417af7f5b3cce8fd519f89123ee"
+          },
+          {
+            "case": "group_avg",
+            "sql": "SELECT tenant, count(*), avg(n) FROM docs GROUP BY tenant",
+            "rows": 20,
+            "best_ms": 70.4437,
+            "median_ms": 77.3355,
+            "digest": "cd7d7b55e9a059fd8c106da4d4108345533745e0f931a3306352a286966d6589"
+          },
+          {
+            "case": "concat_unordered",
+            "sql": "SELECT string_agg(s, ',') FROM docs",
+            "rows": 1,
+            "best_ms": 140.3264,
+            "median_ms": 144.9956,
+            "digest": "075d90c4b8d4869990e031398dbce7b5d0b2665cb641c9198aa17b5bfb38445f"
+          },
+          {
+            "case": "concat_ordered",
+            "sql": "SELECT string_agg(s, ',' ORDER BY score DESC) FROM docs",
+            "rows": 1,
+            "best_ms": 213.5235,
+            "median_ms": 217.3051,
+            "digest": "c9975be5900d187bfb0b7ff116302a6b7e9307bd50567731f2836a2f8cf13a4d"
+          },
+          {
+            "case": "project_page",
+            "sql": "SELECT id, n, s FROM docs LIMIT 100",
+            "rows": 100,
+            "best_ms": 0.2538,
+            "median_ms": 0.2669,
+            "digest": "5f9c189453924ff9d51e8d8a29624223b15c3262e0baa750715b2e9ec4e25a99"
+          }
+        ]
+      }
+    },
+    {
+      "round": 5,
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "baseline": {
+        "schema": "mycelium-sql-payload-read-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "scan_rows",
+            "sql": "SELECT id, n FROM docs",
+            "rows": 50000,
+            "best_ms": 90.6416,
+            "median_ms": 93.2394,
+            "digest": "340ee1bc602145544f6a4e3f87c0da604b492f7e5ddbae2bc8bb6287c43979c0"
+          },
+          {
+            "case": "expression_count",
+            "sql": "SELECT count(*) FROM docs WHERE n * 2 + 1 > 1000",
+            "rows": 1,
+            "best_ms": 135.3241,
+            "median_ms": 136.5497,
+            "digest": "02f2465359e9a2d00970048fa972e6010a474028fdb5002a1131e71085676fa5"
+          },
+          {
+            "case": "like_prefix_count",
+            "sql": "SELECT count(*) FROM docs WHERE s LIKE 'name1%'",
+            "rows": 1,
+            "best_ms": 88.7438,
+            "median_ms": 90.6307,
+            "digest": "551b1a135bd0f7ebb997eee262af336f30c23e1a07c669da3bd05e3df77e5634"
+          },
+          {
+            "case": "join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant",
+            "rows": 1,
+            "best_ms": 120.965,
+            "median_ms": 125.088,
+            "digest": "214cf0d687f3ca4000421c9cfc43ca38529f0417af7f5b3cce8fd519f89123ee"
+          },
+          {
+            "case": "group_avg",
+            "sql": "SELECT tenant, count(*), avg(n) FROM docs GROUP BY tenant",
+            "rows": 20,
+            "best_ms": 70.7451,
+            "median_ms": 76.3326,
+            "digest": "cd7d7b55e9a059fd8c106da4d4108345533745e0f931a3306352a286966d6589"
+          },
+          {
+            "case": "concat_unordered",
+            "sql": "SELECT string_agg(s, ',') FROM docs",
+            "rows": 1,
+            "best_ms": 142.7926,
+            "median_ms": 145.5448,
+            "digest": "075d90c4b8d4869990e031398dbce7b5d0b2665cb641c9198aa17b5bfb38445f"
+          },
+          {
+            "case": "concat_ordered",
+            "sql": "SELECT string_agg(s, ',' ORDER BY score DESC) FROM docs",
+            "rows": 1,
+            "best_ms": 212.3478,
+            "median_ms": 217.8055,
+            "digest": "c9975be5900d187bfb0b7ff116302a6b7e9307bd50567731f2836a2f8cf13a4d"
+          },
+          {
+            "case": "project_page",
+            "sql": "SELECT id, n, s FROM docs LIMIT 100",
+            "rows": 100,
+            "best_ms": 0.2502,
+            "median_ms": 0.2555,
+            "digest": "5f9c189453924ff9d51e8d8a29624223b15c3262e0baa750715b2e9ec4e25a99"
+          }
+        ]
+      },
+      "candidate": {
+        "schema": "mycelium-sql-payload-read-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "scan_rows",
+            "sql": "SELECT id, n FROM docs",
+            "rows": 50000,
+            "best_ms": 59.4243,
+            "median_ms": 60.3162,
+            "digest": "340ee1bc602145544f6a4e3f87c0da604b492f7e5ddbae2bc8bb6287c43979c0"
+          },
+          {
+            "case": "expression_count",
+            "sql": "SELECT count(*) FROM docs WHERE n * 2 + 1 > 1000",
+            "rows": 1,
+            "best_ms": 96.1078,
+            "median_ms": 96.125,
+            "digest": "02f2465359e9a2d00970048fa972e6010a474028fdb5002a1131e71085676fa5"
+          },
+          {
+            "case": "like_prefix_count",
+            "sql": "SELECT count(*) FROM docs WHERE s LIKE 'name1%'",
+            "rows": 1,
+            "best_ms": 49.2134,
+            "median_ms": 49.3379,
+            "digest": "551b1a135bd0f7ebb997eee262af336f30c23e1a07c669da3bd05e3df77e5634"
+          },
+          {
+            "case": "join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant",
+            "rows": 1,
+            "best_ms": 43.6836,
+            "median_ms": 43.7854,
+            "digest": "214cf0d687f3ca4000421c9cfc43ca38529f0417af7f5b3cce8fd519f89123ee"
+          },
+          {
+            "case": "group_avg",
+            "sql": "SELECT tenant, count(*), avg(n) FROM docs GROUP BY tenant",
+            "rows": 20,
+            "best_ms": 32.7772,
+            "median_ms": 32.8232,
+            "digest": "cd7d7b55e9a059fd8c106da4d4108345533745e0f931a3306352a286966d6589"
+          },
+          {
+            "case": "concat_unordered",
+            "sql": "SELECT string_agg(s, ',') FROM docs",
+            "rows": 1,
+            "best_ms": 102.1275,
+            "median_ms": 103.4834,
+            "digest": "075d90c4b8d4869990e031398dbce7b5d0b2665cb641c9198aa17b5bfb38445f"
+          },
+          {
+            "case": "concat_ordered",
+            "sql": "SELECT string_agg(s, ',' ORDER BY score DESC) FROM docs",
+            "rows": 1,
+            "best_ms": 172.9452,
+            "median_ms": 177.5466,
+            "digest": "c9975be5900d187bfb0b7ff116302a6b7e9307bd50567731f2836a2f8cf13a4d"
+          },
+          {
+            "case": "project_page",
+            "sql": "SELECT id, n, s FROM docs LIMIT 100",
+            "rows": 100,
+            "best_ms": 0.1997,
+            "median_ms": 0.2137,
+            "digest": "5f9c189453924ff9d51e8d8a29624223b15c3262e0baa750715b2e9ec4e25a99"
+          }
+        ]
+      }
+    },
+    {
+      "round": 6,
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "candidate": {
+        "schema": "mycelium-sql-payload-read-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "scan_rows",
+            "sql": "SELECT id, n FROM docs",
+            "rows": 50000,
+            "best_ms": 59.5108,
+            "median_ms": 59.9351,
+            "digest": "340ee1bc602145544f6a4e3f87c0da604b492f7e5ddbae2bc8bb6287c43979c0"
+          },
+          {
+            "case": "expression_count",
+            "sql": "SELECT count(*) FROM docs WHERE n * 2 + 1 > 1000",
+            "rows": 1,
+            "best_ms": 96.1414,
+            "median_ms": 96.5988,
+            "digest": "02f2465359e9a2d00970048fa972e6010a474028fdb5002a1131e71085676fa5"
+          },
+          {
+            "case": "like_prefix_count",
+            "sql": "SELECT count(*) FROM docs WHERE s LIKE 'name1%'",
+            "rows": 1,
+            "best_ms": 49.5931,
+            "median_ms": 49.804,
+            "digest": "551b1a135bd0f7ebb997eee262af336f30c23e1a07c669da3bd05e3df77e5634"
+          },
+          {
+            "case": "join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant",
+            "rows": 1,
+            "best_ms": 44.0837,
+            "median_ms": 44.1268,
+            "digest": "214cf0d687f3ca4000421c9cfc43ca38529f0417af7f5b3cce8fd519f89123ee"
+          },
+          {
+            "case": "group_avg",
+            "sql": "SELECT tenant, count(*), avg(n) FROM docs GROUP BY tenant",
+            "rows": 20,
+            "best_ms": 32.8677,
+            "median_ms": 33.0473,
+            "digest": "cd7d7b55e9a059fd8c106da4d4108345533745e0f931a3306352a286966d6589"
+          },
+          {
+            "case": "concat_unordered",
+            "sql": "SELECT string_agg(s, ',') FROM docs",
+            "rows": 1,
+            "best_ms": 103.0605,
+            "median_ms": 103.1344,
+            "digest": "075d90c4b8d4869990e031398dbce7b5d0b2665cb641c9198aa17b5bfb38445f"
+          },
+          {
+            "case": "concat_ordered",
+            "sql": "SELECT string_agg(s, ',' ORDER BY score DESC) FROM docs",
+            "rows": 1,
+            "best_ms": 174.9188,
+            "median_ms": 175.5981,
+            "digest": "c9975be5900d187bfb0b7ff116302a6b7e9307bd50567731f2836a2f8cf13a4d"
+          },
+          {
+            "case": "project_page",
+            "sql": "SELECT id, n, s FROM docs LIMIT 100",
+            "rows": 100,
+            "best_ms": 0.2027,
+            "median_ms": 0.2042,
+            "digest": "5f9c189453924ff9d51e8d8a29624223b15c3262e0baa750715b2e9ec4e25a99"
+          }
+        ]
+      },
+      "baseline": {
+        "schema": "mycelium-sql-payload-read-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "scan_rows",
+            "sql": "SELECT id, n FROM docs",
+            "rows": 50000,
+            "best_ms": 90.6185,
+            "median_ms": 92.0115,
+            "digest": "340ee1bc602145544f6a4e3f87c0da604b492f7e5ddbae2bc8bb6287c43979c0"
+          },
+          {
+            "case": "expression_count",
+            "sql": "SELECT count(*) FROM docs WHERE n * 2 + 1 > 1000",
+            "rows": 1,
+            "best_ms": 135.9017,
+            "median_ms": 136.6128,
+            "digest": "02f2465359e9a2d00970048fa972e6010a474028fdb5002a1131e71085676fa5"
+          },
+          {
+            "case": "like_prefix_count",
+            "sql": "SELECT count(*) FROM docs WHERE s LIKE 'name1%'",
+            "rows": 1,
+            "best_ms": 88.6423,
+            "median_ms": 90.3901,
+            "digest": "551b1a135bd0f7ebb997eee262af336f30c23e1a07c669da3bd05e3df77e5634"
+          },
+          {
+            "case": "join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant",
+            "rows": 1,
+            "best_ms": 120.1545,
+            "median_ms": 124.1147,
+            "digest": "214cf0d687f3ca4000421c9cfc43ca38529f0417af7f5b3cce8fd519f89123ee"
+          },
+          {
+            "case": "group_avg",
+            "sql": "SELECT tenant, count(*), avg(n) FROM docs GROUP BY tenant",
+            "rows": 20,
+            "best_ms": 69.8449,
+            "median_ms": 76.6251,
+            "digest": "cd7d7b55e9a059fd8c106da4d4108345533745e0f931a3306352a286966d6589"
+          },
+          {
+            "case": "concat_unordered",
+            "sql": "SELECT string_agg(s, ',') FROM docs",
+            "rows": 1,
+            "best_ms": 144.3599,
+            "median_ms": 144.8138,
+            "digest": "075d90c4b8d4869990e031398dbce7b5d0b2665cb641c9198aa17b5bfb38445f"
+          },
+          {
+            "case": "concat_ordered",
+            "sql": "SELECT string_agg(s, ',' ORDER BY score DESC) FROM docs",
+            "rows": 1,
+            "best_ms": 211.556,
+            "median_ms": 215.2582,
+            "digest": "c9975be5900d187bfb0b7ff116302a6b7e9307bd50567731f2836a2f8cf13a4d"
+          },
+          {
+            "case": "project_page",
+            "sql": "SELECT id, n, s FROM docs LIMIT 100",
+            "rows": 100,
+            "best_ms": 0.2541,
+            "median_ms": 0.2598,
+            "digest": "5f9c189453924ff9d51e8d8a29624223b15c3262e0baa750715b2e9ec4e25a99"
+          }
+        ]
+      }
+    }
+  ]
+}
