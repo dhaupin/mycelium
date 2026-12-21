@@ -38,6 +38,17 @@ from .store import MyceliumKV
 from .store.kv import _payload_digest
 from .store.lane_scope import PRIVATE, PUBLIC, normalize_visibility
 from .store.receipt import fit_digest, lane_block, saturation
+
+PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n", b"MYCS4\n")
+
+
+def looks_portable(path) -> bool:
+    """True when ``path`` starts with a portable snapshot magic."""
+    try:
+        with open(path, "rb") as handle:
+            return handle.read(6) in PORTABLE_MAGICS
+    except OSError:
+        return False
 from .store.codecs import codec_descriptor, make_codec
 
 MAGIC = b"MYCS3\n"

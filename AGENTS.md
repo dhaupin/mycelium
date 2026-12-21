@@ -452,6 +452,18 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   matcher the `/srv` `where` filter is defined by. The Rust `where` is
   equality-only today; this table is the contract to grow into, and it runs on
   every Python CI job. No engine or format change.
+- T320-SQL-3TGG5: `ATTACH DATABASE` accepts a portable `MYCS3`/`MYCS4` artifact
+  as a read-only schema, so one SQL session can join local rows with a shipped
+  snapshot. `mycelium/portable.py` now owns the single `PORTABLE_MAGICS` tuple
+  and `looks_portable()`; `db.py`, `collection.py`, and `cli.py` imported three
+  copies before. A write to the attached schema answers `0A000` and the artifact
+  stays byte-identical. Tests: `tests/test_sqlite_attach_portable.py`.
+- PR hygiene lesson (#186): a `git push -q` that fails plus a PR whose head is
+  the already-merged commit produced an empty squash merge — the work never
+  landed while the PR showed "merged". After opening a PR, confirm the head
+  commit contains the new files (`gh pr view N --json headRefOid` and compare
+  with `git rev-parse HEAD`), and never commit a task on local `staging`: create
+  the `hypha/<topic>` branch first.
 - T274-SQL-X48YA: join probes for a wide filtered side use storage keys or
   chunked payload-index filters, and calibrated recall is carried on `Engine`,
   the SQL wire servers, `serve-http`, and replicas. Report:

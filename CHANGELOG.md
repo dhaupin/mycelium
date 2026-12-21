@@ -294,7 +294,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   reports `portable`. The shared `/srv` fixture
   `srv/rust/tests/fixtures/corpus.mycs3` is now also a SQL oracle: nine `WHERE`
   predicates must select the same keys as the JSON filter language the sidecar
-  `search` takes.
+  `search` takes. `ATTACH DATABASE` accepts a portable `MYCS3`/`MYCS4` artifact
+  as a read-only schema, so one session can join local rows with a shipped
+  snapshot.
 
 ### Fixed
 
