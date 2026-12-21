@@ -431,7 +431,7 @@ def _reject_json_constant(value: str):
     raise ValueError(f"MYCS4 JSON has a non-finite number: {value}")
 
 
-class _MappedPayloadList:
+class _MappedPayloadList(list):
     def __init__(self, snapshot):
         self._snapshot = snapshot
 
@@ -458,11 +458,14 @@ class _MappedPayloadList:
             )
         return NotImplemented
 
+    def copy(self):
+        return list(self)
+
     def __repr__(self) -> str:
         return f"<mapped payloads len={len(self)}>"
 
 
-class _MappedCodeList:
+class _MappedCodeList(list):
     def __init__(self, snapshot):
         self._snapshot = snapshot
 
@@ -488,6 +491,9 @@ class _MappedCodeList:
                 left == right for left, right in zip(self, other)
             )
         return NotImplemented
+
+    def copy(self):
+        return list(self)
 
     def __repr__(self) -> str:
         return f"<mapped codes len={len(self)}>"

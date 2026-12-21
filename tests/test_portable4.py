@@ -1,4 +1,5 @@
 import hashlib
+import json
 import struct
 
 import numpy as np
@@ -174,6 +175,8 @@ def test_mycs4_lazy_reads_match_eager_and_materialize_on_mutation(tmp_path):
     assert new._source is not None
     assert new.keys() == old.keys()
     assert new.payloads == old.payloads
+    assert json.loads(json.dumps(new.payloads)) == old.payloads
+    assert json.loads(json.dumps(new.manifest))["payloads"] == old.payloads
     assert new.payloads[-5] == old.payloads[-5]
     assert new.payloads[2:9:2] == old.payloads[2:9:2]
     assert list(new.payloads) == old.payloads
