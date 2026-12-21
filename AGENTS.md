@@ -479,6 +479,15 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   actions through CAS, and a receipt that measures the real-time boundary. It is
   not an ECS and not netcode; Synmergia is the first consumer and the Godot 4
   slice comes before the C ABI for Unity/Unreal.
+- Interop decisions (2026-12-21). Vant does not define an envelope; it defines
+  Shamir shards (`index/total/threshold/payloadHash/data/shardHash`, GF(256),
+  per-shard hash, named corrupt shards, quorum, strict read) and carrier lanes
+  (`svg`, `qr`, `json`, `stone`, `nsc9`). So `MYCE1` stays Mycelium's envelope,
+  shares copy Vant's shard record byte for byte, and carriers stay Vant's layer:
+  a paper share of a sealed artifact needs no Mycelium stego code. Synmergia is
+  on Godot 4.7.2, so the games demo pins 4.7 and Unity/Unreal wait behind the
+  C ABI (`myc_*`, opaque handle, caller-owned `myc_bytes`, no callbacks,
+  `cbindgen` header diff).
 - PR hygiene lesson (#186): a `git push -q` that fails plus a PR whose head is
   the already-merged commit produced an empty squash merge — the work never
   landed while the PR showed "merged". After opening a PR, confirm the head

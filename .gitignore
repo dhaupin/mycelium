@@ -76,3 +76,6 @@ docs/.jekyll-cache/
 
 # eyestruct capture candidates (the committed canon lives in labs/.eyes/)
 labs/.eyes-candidates/
+
+# agent scratch space (never committed)
+.agent_tmp/

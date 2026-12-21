@@ -32,8 +32,8 @@ goes into `DECISIONS.md`.
 | 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active; lane visibility, MYCS4 range reads, query budgets, branches, community dogfood, and browser arena shipped; remaining candidates open | engine Phase 2/3 | next feature review |
 | 5 | [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md) | managed single-writer serverless writes | proposed; decisions needed | runtimes + engine | S0 decisions |
 | 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, active pipeline lane | active; SQ0-SQ22 done; 56/56 corpus passes; D1 HTTP and in-process connectors live; functional PRAGMA/FK semantics and composite keys; 0 planned / 21 implemented / 5 non-goals | shared SQL core | no active SQLite gate; contract in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) |
-| 7 | [PRD_ENCRYPTION.md](PRD_ENCRYPTION.md) | opt-in `MYCE1` sealed artifacts: chunked AEAD, key wrapping, airgapped receipts, client-side search | proposed; T322-CRYPTO-HP1PV wrote the contract, no code yet | PRD.md + engine (native wheel) | E1, `crates/mycelium-core/src/crypto.rs` |
-| 8 | [PRD_GAMES.md](PRD_GAMES.md) | world/tick/action contract for game engines and real-time apps, Godot slice, C ABI | proposed; T323-GAMES-8XSVV wrote the contract, no code yet | PRD.md + branches/changefeed/transactions | G1, `mycelium/world.py` |
+| 7 | [PRD_ENCRYPTION.md](PRD_ENCRYPTION.md) | opt-in `MYCE1` sealed artifacts: chunked AEAD, key wrapping, airgapped receipts, client-side search | proposed; T322-CRYPTO-HP1PV wrote the contract, no code yet; shares adopt the `dhaupin/vant` horcrux shard record | PRD.md + engine (native wheel) | E1, `crates/mycelium-core/src/crypto.rs` |
+| 8 | [PRD_GAMES.md](PRD_GAMES.md) | world/tick/action contract for game engines and real-time apps, Godot slice, C ABI | proposed; T323-GAMES-8XSVV wrote the contract, no code yet; Synmergia is on Godot 4.7.2 and the C ABI is specified | PRD.md + branches/changefeed/transactions | G1, `mycelium/world.py` |
 
 Voice and audience guidance is cross-cutting: [USER_FLOWS.md](USER_FLOWS.md)
 defines the hobbyist, developer, and agent lanes, the shared marketing starter,
@@ -223,11 +223,15 @@ A PRD slice is done when:
   stolen media (T1) and untrusted hosts (T2). Chunked AEAD keeps `MYCS4` range
   reads; the host stays a dumb blob store and search is client-side. SSE,
   convergent encryption, plaintext routing, and any default change are
-  non-goals. First task E1.
+  non-goals. First task E1. Shares use Vant's horcrux shard record shape, so a
+  Vant carrier (`svg`, `qr`, `stone`, `json`, `nsc9`) can carry a paper share of
+  a sealed artifact; carriers stay Vant's layer.
 - **Games:** `PRD_GAMES.md`. Six nouns (world, tick, action, heartbeat,
   checkpoint, replay) over `BranchStore`, `ChangeFeed`, `Transaction`, and
   `MYCS4` packs. Synmergia is the first consumer. Not an ECS and not netcode;
-  the receipt measures the real-time boundary. First task G1.
+  the receipt measures the real-time boundary. First task G1. Synmergia is on
+  Godot 4.7.2, so the demo pins 4.7 and the C ABI is the path for Unity and
+  Unreal.
 
 ## No-go list
 

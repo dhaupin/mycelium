@@ -3,7 +3,7 @@
 **Version:** 0.1 draft
 **Status:** proposed
 **Owner:** unassigned
-**Updated:** 2026-12-21
+**Updated:** 2026-12-21 (Vant horcrux interop resolved)
 **Related:** [PRD.md](PRD.md), [PRD_FEATURES.md](PRD_FEATURES.md),
 [docs/FORMAT.md](../docs/FORMAT.md), [docs/SITE_SECURITY.md](../docs/SITE_SECURITY.md),
 [docs/BACKUPS.md](../docs/BACKUPS.md), [labs/DECISIONS.md](DECISIONS.md) (ADR-55),
@@ -78,7 +78,9 @@ Two facts make this urgent rather than theoretical:
 4. `seal-verify --receipt` proves ciphertext integrity with no key, and
    `--pubkey` proves who sealed it.
 5. One artifact opens for several recipients (passphrase, X25519, hardware
-   key), and an M-of-N share split opens only when M shares are present.
+   key), and an M-of-N share split opens only when M shares are present. Shares
+   are written in the shard record shape `dhaupin/vant` already uses, so a Vant
+   carrier can print or scan them without new Mycelium code.
 6. `EnvelopeReader` reads at chunk granularity, so a host can serve ciphertext
    ranges and a client decrypts only the chunks it touches. The test asserts
    that fetching N chunks costs N chunks of I/O.
@@ -199,6 +201,36 @@ Envelope encryption, two layers:
 - **Wrap:** XChaCha20-Poly1305 over the DEK, random 24-byte nonce stored in the
   recipient record, AAD `header_digest || recipient_index`.
 
+### Shard records and carriers (Vant interop)
+
+A `share` recipient splits the DEK and writes each share as the record shape
+`dhaupin/vant` already uses for horcrux shards (`lib/horcrux-census.js`), so one
+file set can be carried by either tool:
+
+| Field | Meaning |
+| --- | --- |
+| `index` | 1-based position |
+| `total` | shard count, 2 to 255 |
+| `threshold` | shards needed, 1 to `total` |
+| `payloadHash` | SHA-256 of the whole DEK |
+| `data` | this share's bytes, base64 |
+| `shardHash` | SHA-256 of the canonical JSON of the five fields above |
+
+The rules are copied deliberately, because Vant already got them right: a shard
+is not trusted because it exists; a corrupt shard is named and excluded from the
+quorum; fewer than `threshold` valid shards refuses; the rebuilt payload must
+match `payloadHash` or the read refuses instead of returning plausible garbage;
+and one set may not mix shards from two `setId`s. Mycelium keeps its own typed
+codes (`MYCELIUM_CRYPTO_*`) but the file is the same shape, and the quorum,
+census, and strict-read semantics match.
+
+Carriers stay Vant's layer. Vant renders a payload into a lane (`svg`, `qr`,
+`json`, `stone`, `nsc9`) with a hash pin and a decode sentence, and Mycelium
+does not implement steganographic carriers in v1: it emits the JSON shard
+record, and a Vant carrier can print it onto a stone or a QR page for the airgap
+handoff. One owner per job, and a paper share of a `MYCE1` artifact then needs no
+new Mycelium code.
+
 Rotation stays two separate operations, and both are cheap because codes are
 the payload: **rekey** rewraps the DEK for new recipients without touching
 chunks; **re-encrypt** rewrites chunks under a new DEK without re-encoding
@@ -260,6 +292,7 @@ world-readable on most systems. A passphrase on a TTY prompts with echo off.
 | E3 | `mycelium/envelope.py`: header build/parse, chunk writer, chunk reader, receipt | E1 | `tests/test_crypto_envelope.py` round trip |
 | E4 | Tamper matrix: header bit flip, chunk bit flip, truncation, chunk swap, chunk replay across offsets, cross-artifact splice, wrong `inner_magic` | E3 | one test per row, all `MYCELIUM_CRYPTO_*` |
 | E5 | Key handling: passphrase, X25519 recipient, multi-recipient, M-of-N shares, rekey | E3 | `tests/test_crypto_keys.py` |
+| E5b | Shard records: Vant-compatible `{index,total,threshold,payloadHash,data,shardHash}`, census, quorum, strict read, mixed-set refusal | E5 | `tests/test_crypto_shards.py`, one recorded `vant horcrux census` run in the report |
 | E6 | CLI `seal` / `open` / `seal-verify` / `seal-rekey`, key from file/env/TTY, exit codes | E5 | `tests/test_cli_crypto.py` |
 | E7 | WASM reader and Node parity against the same vectors | E2 | `node --test tests/crypto_envelope.test.mjs` |
 | E8 | Throughput and cost receipt: seal MB/s, open MB/s, Argon2id wall time per parameter set, open-then-search cost | E6 | `python -m experiments.crypto_receipt` |
@@ -301,10 +334,14 @@ no default changed. A reviewer must be able to run `seal` on a fixture and
 
 ## Open questions
 
-1. **Does Vant's brain container already define an envelope worth matching?**
-   If it does, one envelope format across both projects is worth more than two,
-   and its M-of-N "horcrux" shares map onto the `share` recipient. Owner:
-   maintainer. This does not block E1-E6, which are format-internal.
+1. **Resolved: Vant does not define an envelope, it defines shards and
+   carriers.** `dhaupin/vant` splits payloads with Shamir over GF(256) into
+   self-describing, hash-pinned shard records and renders payloads into
+   carrier lanes (`svg`, `qr`, `json`, `stone`, `nsc9`). So `MYCE1` stays the
+   envelope, shares adopt Vant's shard record shape byte for byte, and carriers
+   remain Vant's layer (see "Shard records and carriers"). One recorded
+   cross-tool census run is the only interop proof required, and it is manual
+   because Vant is not a CI dependency of this tree.
 2. **Does the native-wheel requirement hold for airgapped installs?** Assumed
    yes: wheels install offline. If not, the fallback is a documented
    `[crypto]` extra bound to `cryptography`, which doubles the implementation
