@@ -1,0 +1,17 @@
+[package]
+name = "mycelium-rust-srv"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Rust /srv runtime for Mycelium: echo, l2_topk, and MYCS3 snapshot search"
+publish = false
+
+[workspace]
+
+[dependencies]
+mycelium-core = { package = "mycelium-db", path = "../../crates/mycelium-core", default-features = false, features = ["format"] }
+serde_json = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1

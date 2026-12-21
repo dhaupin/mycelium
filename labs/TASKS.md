@@ -5207,3 +5207,20 @@ Issue #119 (T42/T52) remains open; do not invent voters.
   `labs/reports/T259_SQL_VECTOR_JOIN.md`.
 - Next SQL work: per-row probes above the 10k bound, composite join keys for
   the vector join, and calibrated recall.
+
+## 2026-12-21 -- Rust /srv runtime (T316-SYN-P0QY8)
+
+`srv/rust/` is the optional third `/srv` runtime, beside Python and Julia. It
+serves `/health`, `/call`, and `/stop` with `echo`, `l2_topk`,
+`snapshot_stats`, and `search`. `search` reads a `MYCS3` snapshot under
+`MYCELIUM_SRV_DATA` and decodes its codes with `mycelium-core`, so the
+portable format is searchable from Rust without Python or Node.
+
+- 7 tests: golden `l2_topk` (`[0,0]`, `[[1,0],[0,2]]` -> `[0,1]`, `[1.0,4.0]`),
+  `echo`, reserved/unknown names, manifest, `snapshot_stats` + `search` over a
+  real `MYCS3` fixture, path-traversal refusals, HTTP round-trip + token auth.
+- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`
+  clean; `rust-srv` CI job added.
+- `labs/PRD_RUST_SRV.md` records what the core must keep public (`read_snapshot`,
+  `Snapshot::codec`/`codec_codes`, `Codec::decode`/`encode`, `write_snapshot`),
+  the fixture ask, and the extension scenarios.
