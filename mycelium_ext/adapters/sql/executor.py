@@ -145,6 +145,47 @@ def _unwrap_value(value):
     return value.value if isinstance(value, _Collated) else value
 
 
+def _copy_result(value):
+    """Copy nested containers without changing their Python types."""
+    kind = type(value)
+    if kind is dict:
+        return {key: _copy_result(item) for key, item in value.items()}
+    if kind is list:
+        return [_copy_result(item) for item in value]
+    if kind is tuple:
+        return tuple(_copy_result(item) for item in value)
+    if isinstance(value, dict):
+        return {key: _copy_result(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_copy_result(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_copy_result(item) for item in value)
+    return value
+
+
+def _result_value(value):
+    """Unwrap a collated value and own nested containers at the result edge."""
+    if isinstance(value, _Collated):
+        value = value.value
+    if isinstance(value, (dict, list, tuple)):
+        # Rows read stored payloads without a copy; copy the nested value at
+        # the result boundary so callers can never change stored state.
+        return _copy_result(value)
+    return value
+
+
+def _payload_reader(store):
+    """Return the store's internal read-only payload lookup."""
+    reader = getattr(store, "_payload_ref", None)
+    return reader if reader is not None else store.payload_for_key
+
+
+def _payload_rows(store):
+    """Iterate stored payloads without a boundary copy when supported."""
+    rows = getattr(store, "_iter_payload_refs", None)
+    return rows() if rows is not None else store.iter_payloads()
+
+
 @dataclass(frozen=True)
 class ResultColumn:
     name: str
@@ -7101,7 +7142,7 @@ class Engine:
                             "* is not valid in an aggregate select list", "42601"
                         )
                     values.append(
-                        _unwrap_value(
+                        _result_value(
                             self._eval(
                                 item.expression,
                                 first,
@@ -7147,7 +7188,7 @@ class Engine:
                 if key in seen:
                     continue
                 seen.add(key)
-                projected.append(tuple(_unwrap_value(value) for value in raw))
+                projected.append(tuple(_result_value(value) for value in raw))
             if offset:
                 projected = projected[offset:]
             if limit is not None:
@@ -8492,12 +8533,13 @@ class Engine:
     def _probe_entries(self, table, keys):
         source = table.db or self.db
         store = source.store
+        reader = _payload_reader(store)
         for key in keys:
             if not self._table_key_visible(table, key):
                 continue
             if key not in store:
                 continue
-            yield key, store.payload_for_key(key)
+            yield key, reader(key)
 
     @staticmethod
     def _combine_payload_filters(filters):
@@ -8969,7 +9011,7 @@ class Engine:
         if unwrap:
             return [
                 tuple(
-                    _unwrap_value(evaluate(row)) for evaluate in evaluators
+                    _result_value(evaluate(row)) for evaluate in evaluators
                 )
                 for row in rows
             ]
@@ -8982,9 +9024,13 @@ class Engine:
         for item in statement.items:
             if isinstance(item.expression, Star):
                 for source in self._star_sources(sources, item.expression):
-                    values.append(row.get(_qualify(source.alias, source.name)))
+                    values.append(
+                        _result_value(
+                            row.get(_qualify(source.alias, source.name))
+                        )
+                    )
             else:
-                values.append(_unwrap_value(self._eval(item.expression, row, params)))
+                values.append(_result_value(self._eval(item.expression, row, params)))
         return tuple(values)
 
     def _project_key_row(self, statement, row, sources, params):
@@ -9382,7 +9428,7 @@ class Engine:
                             break
                         after = page.next_after
                 return
-            for key, payload in source.store.iter_payloads():
+            for key, payload in _payload_rows(source.store):
                 if table_prefix and not key.startswith(table_prefix):
                     continue
                 if not self._table_key_visible(table, key):
@@ -9612,7 +9658,7 @@ class Engine:
                             break
                         after = page.next_after
                 return
-            for key, payload in source.store.iter_payloads():
+            for key, payload in _payload_rows(source.store):
                 if table_prefix and not key.startswith(table_prefix):
                     continue
                 if not self._table_key_visible(table, key):
@@ -10726,7 +10772,7 @@ class Engine:
                 raw_value = self._eval(rewritten, row, params, aliases={})
                 if item.alias is not None:
                     aliases[item.alias] = raw_value
-                projected.append(_unwrap_value(raw_value))
+                projected.append(_result_value(raw_value))
             if statement.having is not None:
                 rewritten = self._rewrite_group_expression(
                     statement.having, spec_values, table, qualifiers
@@ -10943,12 +10989,13 @@ class Engine:
         display_key = self._display_storage_key
         key_visible = self._table_key_visible
         groups: dict[tuple, list] = {}
+        store = db.store
         if predicate is None and statement.order:
-            source_rows = db.store.iter_payloads()
+            source_rows = _payload_rows(store)
         else:
-            store = db.store
+            reader = _payload_reader(store)
             source_rows = (
-                (key, store.payload_for_key(key))
+                (key, reader(key))
                 for key in store.ordered_keys()
             )
         for key, payload in source_rows:
@@ -11063,12 +11110,16 @@ class Engine:
             values = []
             for position, (kind, expression) in enumerate(specs):
                 if kind == "group":
-                    values.append(group_key[expression])
+                    values.append(
+                        _result_value(group_key[expression])
+                    )
                 elif expression.name.lower() == "avg":
                     total, count, exact = accumulators[position]
                     values.append(self._average_result(total, count, exact))
                 else:
-                    values.append(accumulators[position])
+                    values.append(
+                        _result_value(accumulators[position])
+                    )
             output.append(tuple(values))
         for index, item in reversed(order):
             nulls_first = self._order_nulls_first(item)
@@ -11160,11 +11211,12 @@ class Engine:
         predicate = compile_where(plan.where)
         candidates = db.store.payload_candidates(plan.where)
         keys = candidates if candidates is not None else db.store.ordered_keys()
+        reader = _payload_reader(db.store)
         return sum(
             1
             for key in keys
             if self._table_key_visible(table, key)
-            and predicate(db.store.payload_for_key(key))
+            and predicate(reader(key))
         )
 
     def _fast_extreme(self, statement, table: Table, db, plan, params):
@@ -11496,12 +11548,13 @@ class Engine:
             if scan_prefix:
                 keys = [key for key in keys if key.startswith(scan_prefix)]
             rows = []
+            reader = _payload_reader(store)
             for key in keys:
                 if not self._table_key_visible(table, key):
                     continue
                 rows.append(
                     build(
-                        store.payload_for_key(key),
+                        reader(key),
                         self._display_storage_key(table, key),
                         store.vector_for_key(key) if include_vectors else None,
                     )
@@ -12160,13 +12213,14 @@ class Engine:
         if extra_keys and type(source) is MyceliumDB:
             source._check_open()
             store = source.store
+            reader = _payload_reader(store)
             rows = []
             for key in sorted(extra_keys):
                 if not self._table_key_visible(table, key):
                     continue
                 if key not in store:
                     continue
-                payload = store.payload_for_key(key)
+                payload = reader(key)
                 if not keep(payload):
                     continue
                 rows.append(
@@ -12212,7 +12266,7 @@ class Engine:
 
         if not include_vectors:
             rows = []
-            for key, payload in source.store.iter_payloads():
+            for key, payload in _payload_rows(source.store):
                 if table.prefix and not key.startswith(table.prefix):
                     continue
                 if not self._table_key_visible(table, key):
@@ -12226,6 +12280,7 @@ class Engine:
         if type(source) is MyceliumDB:
             source._check_open()
             store = source.store
+            reader = _payload_reader(store)
             keys = store.ordered_keys()
             if table.prefix:
                 keys = [key for key in keys if key.startswith(table.prefix)]
@@ -12233,7 +12288,7 @@ class Engine:
             for key in keys:
                 if not self._table_key_visible(table, key):
                     continue
-                payload = store.payload_for_key(key)
+                payload = reader(key)
                 if not keep(payload):
                     continue
                 rows.append(
