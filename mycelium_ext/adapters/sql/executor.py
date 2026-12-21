@@ -5684,6 +5684,7 @@ class Engine:
             key_type = table.column(key_name).data_type.lower()
         except KeyError:
             key_type = None
+        # Folding dialects compare text by collation, not storage-key bytes.
         if key_type in _TEXT_DATA_TYPES and not getattr(
             self.adapter, "plain_compare", True
         ):
