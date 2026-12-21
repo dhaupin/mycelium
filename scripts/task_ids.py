@@ -475,7 +475,8 @@ def main(argv: list[str] | None = None) -> int:
         for error in errors:
             print(f"ERROR: {error}", file=sys.stderr)
         return 1
-    print(f"task keys ok ({len(state.rows)} rows, max T{max(state.ids):03d})")
+    summary = f"max T{max(state.ids):03d}" if state.ids else "no keys yet"
+    print(f"task keys ok ({len(state.rows)} rows, {summary})")
     return 0
 
 
