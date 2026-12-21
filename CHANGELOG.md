@@ -299,6 +299,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   snapshot. A handle opened with `open_portable` can repackage its artifact
   (`MYCS3 <-> MYCS4`) without a writable copy; a fixed-`created` round trip is
   byte-identical.
+- Two proposed lanes have a written contract and no code:
+  `labs/PRD_ENCRYPTION.md` (opt-in `MYCE1` sealed artifacts for stolen media and
+  untrusted hosts, chunked AEAD, key wrapping, client-side search) and
+  `labs/PRD_GAMES.md` (world, tick, action, heartbeat, checkpoint, replay for
+  game engines and real-time apps). Neither changes a default.
 
 ### Fixed
 
