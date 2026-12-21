@@ -303,7 +303,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `labs/PRD_ENCRYPTION.md` (opt-in `MYCE1` sealed artifacts for stolen media and
   untrusted hosts, chunked AEAD, key wrapping, client-side search) and
   `labs/PRD_GAMES.md` (world, tick, action, heartbeat, checkpoint, replay for
-  game engines and real-time apps). Neither changes a default.
+  game engines and real-time apps). Neither changes a default. Encryption
+  shares adopt Vant's horcrux shard record so its carriers can carry a paper
+  share of a sealed artifact, and the games lane is pinned to Godot 4.7.2 with a
+  specified C ABI for Unity and Unreal.
 
 ### Fixed
 

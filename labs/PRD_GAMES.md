@@ -3,7 +3,7 @@
 **Version:** 0.1 draft
 **Status:** proposed
 **Owner:** unassigned
-**Updated:** 2026-12-21
+**Updated:** 2026-12-21 (Godot 4.7.2 pinned; C ABI specified)
 **Related:** [PRD.md](PRD.md), [PRD_FEATURES.md](PRD_FEATURES.md),
 [docs/BRANCHES.md](../docs/BRANCHES.md), [docs/CHANGEFEED.md](../docs/CHANGEFEED.md),
 [docs/TRANSACTIONS.md](../docs/TRANSACTIONS.md), [docs/REMOTE.md](../docs/REMOTE.md),
@@ -16,7 +16,7 @@
   layers over primitives that already ship: `World` (seed and ruleset),
   `Tick` (append-only, hash-chained ledger), `Action` (at-most-once, idempotent),
   `Heartbeat` (lease with TTL), `Checkpoint` (tick to branch), `Replay` (verify
-  a tick range). Plus a Godot 4 vertical slice that loads a `MYCS4` level pack
+  a tick range). Plus a Godot 4.7.2 vertical slice that loads a `MYCS4` level pack
   over range reads and branches a save per playtest, and a C ABI so Unity and
   Unreal bind without us writing three plugins.
 - **Start here:** `mycelium/world.py` (new), `schemas/world.schema.json` (new),
@@ -77,8 +77,9 @@ needs both halves: save-state durability, and real-time multiplayer durability.
    compares every state hash; a mismatch names the first divergent tick.
 7. Presence: two processes hold leases for different actors, a stale lease
    expires after its TTL, and an expired actor is not reported live.
-8. A Godot 4 demo loads a `MYCS4` level pack through HTTP range reads (only the
-   sections it needs), writes one save branch per playtest, and restores one.
+8. A Godot 4.7.2 demo loads a `MYCS4` level pack through HTTP range reads (only
+   the sections it needs), writes one save branch per playtest, and restores
+   one.
 9. A C ABI exists (`mycelium_open`, `put`, `get`, `search`, `close`, `free`) with
    a generated header, and one Unity P/Invoke and one Unreal third-party-module
    sample call it.
@@ -209,15 +210,92 @@ the payload.
 
 ### Engine bindings, in order
 
-1. **Godot 4** first, because Synmergia is the first consumer: a GDScript
-   client over the sidecar `/call` contract for desktop, and the JS/WASM range
-   reader for web exports.
-2. **C ABI** next, once the contract is stable: a `cdylib` in
-   `crates/mycelium-core` with `mycelium_open/put/get/search/close/free`, a
-   generated header, and error codes. Unity P/Invokes it; Unreal wraps it as a
-   third-party module.
+1. **Godot 4.7.2** first, because it is open source and because Synmergia, the
+   first consumer, is on 4.7.2. Desktop builds talk to the sidecar `/call`
+   contract from GDScript; web exports use the JS/WASM `MYCS4` range reader,
+   because a browser export cannot spawn a process. Pin `4.7` in
+   `project.godot` (`config_version=5`) and `4.7.2` in the demo's README, since
+   a GDExtension must match the interface header of the editor that built it.
+2. **C ABI** next, once the contract is stable: one `cdylib` in
+   `crates/mycelium-core` that Unity, Unreal, and a Godot GDExtension all call.
 3. **Unreal and Unity samples** are documentation plus a small project each,
    not marketplace packages.
+
+### The C ABI
+
+A C ABI is the narrowest stable calling convention: plain exported functions
+with C types, no name mangling, no exceptions, no garbage collector, and no
+compiler-version coupling. It is the one surface every engine can call:
+
+| Engine | How it calls in |
+| --- | --- |
+| Unity | `[DllImport]` P/Invoke into the shared library |
+| Unreal | a `ThirdParty` module linking the static or dynamic library |
+| Godot | a thin GDExtension over the same functions, or GDScript over the sidecar |
+| Anything else | Rust/Zig FFI, Python `ctypes`, Go `cgo` |
+
+Three plugins would be three copies of the same bugs. One library and one header
+is one implementation with three thin callers.
+
+The v1 surface, deliberately small:
+
+```c
+typedef struct mycelium_db mycelium_db;            /* opaque handle */
+
+typedef enum {
+    MYC_OK = 0, MYC_ERR_IO = 1, MYC_ERR_CLOSED = 2, MYC_ERR_LOCKED = 3,
+    MYC_ERR_BAD_ARG = 4, MYC_ERR_NOT_FOUND = 5, MYC_ERR_DIM = 6,
+    MYC_ERR_READONLY = 7, MYC_ERR_CRYPTO = 8, MYC_ERR_INTERNAL = 9
+} myc_status;
+
+typedef struct { uint8_t *ptr; size_t len; } myc_bytes;
+
+uint32_t    myc_abi_version(void);
+const char *myc_version(void);
+
+myc_status myc_open(const char *path, int32_t dim, uint32_t flags,
+                    mycelium_db **out);
+void       myc_close(mycelium_db *db);
+
+myc_status myc_put(mycelium_db *db, const char *key,
+                   const float *vector, size_t dim,
+                   const char *payload_json, size_t payload_len);
+myc_status myc_get(mycelium_db *db, const char *key,
+                   myc_bytes *vector_out, myc_bytes *payload_out);
+myc_status myc_search(mycelium_db *db, const float *query, size_t dim,
+                      int32_t k, myc_bytes *keys_out, float *distances_out);
+myc_status myc_flush(mycelium_db *db);
+myc_status myc_branch(mycelium_db *db, const char *name);
+
+void        myc_free(void *ptr);          /* releases a myc_bytes.ptr */
+const char *myc_last_error(void);         /* thread-local, borrowed */
+```
+
+Seven rules keep it callable from any engine:
+
+1. **Opaque handle.** No struct layout is exposed, so internals can change
+   without breaking a caller's compiled binary.
+2. **Ownership is explicit.** Inputs are borrowed and read only during the call.
+   Every returned `myc_bytes` belongs to the caller and is released with
+   `myc_free`. `myc_last_error` is borrowed and valid until the next call on
+   that thread.
+3. **No exceptions, no callbacks, no longjmp.** Every function returns a status
+   integer and the message is a separate borrowed string. Callbacks across FFI
+   invite GC and exception bugs, so v1 has none.
+4. **Lengths, not just NULs.** Outputs carry a length, so keys and payloads with
+   unusual bytes cannot truncate.
+5. **Threading.** A handle is not thread-safe: one handle per thread, or the
+   caller's mutex. That matches the one-writer rule and is the honest contract
+   for an engine's job system.
+6. **Additive versioning.** `myc_abi_version()` is checked at load, and
+   functions are only added, never reordered or retyped.
+7. **Generated header.** `cbindgen` emits `mycelium.h` from the Rust source and
+   a test diffs the committed header against it, so the header cannot drift.
+
+`float` vectors are `float32`, matching the flat index's f32 rows (T207).
+`crate-type = ["cdylib", "staticlib"]` produces `libmycelium_core.so` /
+`.dylib` / `.dll` plus a static archive, so a console or a static-link-only
+engine can use it too.
 
 ## Work breakdown
 
@@ -229,8 +307,8 @@ the payload.
 | G4 | Presence leases with TTL and two-process test | G1 | `tests/test_world_presence.py` |
 | G5 | Checkpoints over `BranchStore`, retention policy, restore and re-verify | G1 | `tests/test_world_checkpoint.py` |
 | G6 | `Replay` with first-divergence reporting | G3 | `tests/test_world_replay.py` |
-| G7 | Godot 4 demo: `MYCS4` pack over range reads, save branch per playtest, restore | G5 | `examples/godot/` + demo receipt |
-| G8 | C ABI in the Rust core plus generated header | G1 | `cargo test -p mycelium-core capi`, header diff check |
+| G7 | Godot 4.7.2 demo: `MYCS4` pack over range reads, save branch per playtest, restore | G5 | `examples/godot/` + demo receipt |
+| G8 | C ABI in the Rust core (`capi.rs`), `cbindgen` header, header diff test | G1 | `cargo test -p mycelium-core capi`, header diff check |
 | G9 | Unity P/Invoke and Unreal third-party samples (docs plus minimal project) | G8 | docs check, sample build note |
 | G10 | `python -m experiments.game_tick_receipt`: 1,000 ticks at 10 Hz and 20 Hz, p50/p99, bytes per tick, replay verification | G6 | `labs/data/game_tick_receipt.json` |
 | G11 | Synmergia integration slice: its save/restore and ledger | G7, G10 | integration report |
@@ -268,10 +346,10 @@ without opening the engine. The demo proves the pack and the save branch.
 
 ## Open questions
 
-1. **Which engine does Synmergia target?** Assumed Godot 4, so G7 comes first.
-   If it is Unity or Unreal, G8 moves ahead of G7 and the demo becomes that
-   engine's sample; the contract and the harness do not change. Owner:
-   maintainer. Does not block G1-G6.
+1. **Resolved: Synmergia is on Godot 4.7.2.** G7 comes first, and the demo
+   pins `4.7` in `project.godot` and `4.7.2` in its README. Unity and Unreal
+   stay behind the C ABI, because Synmergia does not need them and a plugin we
+   do not run is a plugin we cannot keep honest.
 2. **Is 20 Hz a requirement or an aspiration?** The receipt measures it; if it
    misses the budget, v1 documents 10 Hz and v3 takes the optimization. Owner:
    maintainer, answered by G10's numbers.
