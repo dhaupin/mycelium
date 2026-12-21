@@ -8,5 +8,5 @@
     {"name": "in_3_control", "before_ms": 0.119, "after_ms": 0.215, "rows": 3}
   ],
   "test_suite": "tests/test_sql_in_list.py tests/test_sql_key_probe.py tests/test_sql_key_range.py tests/test_sql_count_plan.py tests/test_sql_scan_limit.py",
-  "test_result": "252 passed"
+  "test_result": "253 passed"
 }

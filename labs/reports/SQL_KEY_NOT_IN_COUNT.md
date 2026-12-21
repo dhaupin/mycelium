@@ -13,7 +13,9 @@ table, or residual predicates that cannot use the payload filter.
 A `NULL` candidate returns zero because the key is never null and SQL
 `NOT IN (..., NULL)` is unknown for every row. Duplicate values and missing
 keys are counted once, nested `NOT IN` conjuncts intersect, and qualified or
-aliased key columns resolve through the existing key-column helper.
+aliased key columns resolve through the existing key-column helper. Folding
+text-key dialects (MySQL) keep the scan because a byte key lookup cannot match
+collation-folded equivalents.
 
 ## Measured result
 
@@ -35,11 +37,12 @@ payload residual, and 0 with `NULL`.
 - `tests/test_sql_in_list.py` adds fast-path coverage with `db.scan` and
   `ordered_keys` disabled, parameter and duplicate values, nested `NOT IN`
   conjuncts, payload residuals, `NULL`, numeric-key mixed-type comparisons,
-  and a table-sized list that declines to the scan.
+  a table-sized list that declines to the scan, and a folding text key that
+  keeps the scan.
 - Focused suite:
   `tests/test_sql_in_list.py tests/test_sql_key_probe.py
   tests/test_sql_key_range.py tests/test_sql_count_plan.py
-  tests/test_sql_scan_limit.py` passed (252 tests).
+  tests/test_sql_scan_limit.py` passed (253 tests).
 - Limits: this optimizes `count(*)` only. A `SELECT` of most rows still returns
   the rows, and a large `NOT IN` list stays on the scan per T307-SQL-K3Q7B.
 
