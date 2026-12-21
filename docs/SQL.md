@@ -743,7 +743,15 @@ A 50,000-key sweep puts the crossover near 30% coverage (6.34x at 5%, 3.38x at
 10%, 1.64x at 25%, 1.04x at 33%, 0.97x at 50%), so the quarter-table rule stands
 within about 3% of the measured knee. A `NOT IN` complement walk pays the same
 O(list) setup as the scan and saved no row work (0.99-1.05x from 30% to 97%
-coverage), so `NOT IN` on a key keeps the scan (T307-SQL-K3Q7B). A
+coverage), so `NOT IN` on a key keeps the scan (T307-SQL-K3Q7B). An `ORDER BY`
+on one payload column with a `LIMIT` reads its page from the column's sorted
+`(value, key)` list and fetches only those rows (T309-SQL-SR0MZ): on 100,000
+rows `ORDER BY n LIMIT 10` falls from 288.3 ms to 2.08 ms, `DESC LIMIT 10` from
+288.1 ms to 2.37 ms, `OFFSET 5000` from 313.7 ms to 29.31 ms, and a filtered
+page from 11.49 ms to 2.56 ms. Ties keep key order in both directions, `NULL`
+placement follows the dialect, and a page covering the whole table, a second
+order key, an expression, a folded text column, or an inexact filter keeps the
+sort. A
 prefix range costs a seek per value tuple, which is about a dozen scanned rows,
 so it declines past a sixteenth of the table (`MAX_KEY_PREFIX_FRACTION`). On
 36,000 rows a composite equality falls from 167 ms to 0.26 ms, a leading

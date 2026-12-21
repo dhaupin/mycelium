@@ -5953,6 +5953,136 @@ class Engine:
             )
         return rows
 
+    def _order_index_rows(
+        self,
+        statement,
+        table: Table,
+        db,
+        plan,
+        params,
+        *,
+        alias: str | None,
+        include_vectors: bool,
+        fill_columns: bool,
+        limit: int | None,
+        offset: int,
+    ) -> list[dict] | None:
+        """Read the page an ``ORDER BY`` on one payload column asks for.
+
+        The payload index keeps every ordered column as a sorted ``(value, key)``
+        list, so a page is the first matches in that list and only those rows
+        are read. Ties keep key order in both directions, matching the stable
+        sort the row path applies. ``None`` means the statement is not this
+        shape, or the index cannot answer it exactly.
+        """
+        if limit is None or limit < 0 or offset < 0 or len(statement.order) != 1:
+            return None
+        item = statement.order[0]
+        expression = item.expression
+        if not isinstance(expression, ColumnRef):
+            return None
+        name = expression.name.lower()
+        if "." in name:
+            qualifier, bare = name.split(".", 1)
+            if alias is None or qualifier != alias.lower():
+                return None
+            name = bare
+        try:
+            table.column(name)
+        except KeyError:
+            return None
+        if name in {column.lower() for column in table.primary_key()}:
+            return None
+        if table.vector is not None and name == table.vector.lower():
+            return None
+        if not hasattr(db, "count"):
+            # A transaction overlay stages rows the store index cannot see.
+            return None
+        store = db.store
+        index = getattr(store, "_payload_index", None)
+        if index is None or table.prefix or self._store_has_separator(store):
+            return None
+        kinds = index._ordered.get(name)
+        if not kinds or len(kinds) != 1:
+            return None
+        kind, entries = next(iter(kinds.items()))
+        if kind == "string" and not getattr(self.adapter, "plain_compare", True):
+            return None
+        candidates = None
+        if statement.where is not None:
+            if plan.where is None:
+                return None
+            _conservative, exact = store.payload_plan(plan.where)
+            if exact is None:
+                return None
+            candidates = exact
+        visible = db.count(prefix=table.prefix or None)
+        want = offset + limit
+        if want <= 0:
+            return []
+        if want >= visible:
+            return None
+        page: list[str] = []
+        null_keys = sorted(
+            set(index._values.get(name, {}).get(("null",), ()))
+            | (index._keys - index._exists.get(name, set()))
+        )
+        nulls_first = self._order_nulls_first(item)
+        if nulls_first:
+            for key in null_keys:
+                if candidates is not None and key not in candidates:
+                    continue
+                page.append(key)
+                if len(page) >= want:
+                    break
+        if len(page) < want:
+            descending = bool(item.descending)
+            for key in self._ordered_page_keys(entries, descending):
+                if candidates is not None and key not in candidates:
+                    continue
+                page.append(key)
+                if len(page) >= want:
+                    break
+        if not nulls_first and len(page) < want:
+            for key in null_keys:
+                if candidates is not None and key not in candidates:
+                    continue
+                page.append(key)
+                if len(page) >= want:
+                    break
+        build = self._row_builder(table, alias, fill_columns=fill_columns)
+        rows = []
+        for found in db.get_many(page):
+            if not found.found:
+                continue
+            rows.append(
+                build(
+                    found.payload,
+                    self._display_storage_key(table, found.key),
+                    found.vector if include_vectors else None,
+                )
+            )
+        return rows
+
+    @staticmethod
+    def _ordered_page_keys(entries, descending: bool):
+        """Yield index keys in value order, ties in key order."""
+        if not descending:
+            for _value, key in entries:
+                yield key
+            return
+        run: list[str] = []
+        last = object()
+        for value, key in reversed(entries):
+            if run and value != last:
+                for item in reversed(run):
+                    yield item
+                run = []
+            run.append(key)
+            last = value
+        for item in reversed(run):
+            yield item
+
     def _compile_predicate(self, expression, params):
         if expression is None:
             return None
@@ -6457,7 +6587,28 @@ class Engine:
                     stop_after=key_stop,
                     reverse=key_reverse,
                 )
-                if key_rows is not None:
+                order_rows = (
+                    self._order_index_rows(
+                        statement,
+                        table,
+                        db,
+                        plan,
+                        params,
+                        alias=alias if qualify else None,
+                        include_vectors=include_vectors,
+                        fill_columns=True,
+                        limit=limit,
+                        offset=offset,
+                    )
+                    if key_rows is None
+                    and limit is not None
+                    and row_per_row
+                    and order is None
+                    else None
+                )
+                if order_rows is not None:
+                    rows = order_rows
+                elif key_rows is not None:
                     rows = key_rows
                 else:
                     fast_count = self._fast_count(statement, table, db, plan)

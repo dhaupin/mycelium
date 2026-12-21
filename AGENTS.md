@@ -402,6 +402,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   prefix stays refused: a case- and accent-insensitive match is not a
   contiguous byte range, and a correct fast path needs a folded key column.
   Do not re-add either without beating `labs/data/sql_key_lists_t307.json`.
+  T309-SQL-SR0MZ adds the ordered page: `_order_index_rows` answers a
+  single-column `ORDER BY ... LIMIT` from the column's sorted `(value, key)`
+  list and reads only the page's rows. 100k rows, `ORDER BY n LIMIT 10` 288.3 ->
+  2.076 ms (138.9x), `DESC` 288.1 -> 2.367 ms, `LIMIT 100` 294.2 -> 3.077 ms,
+  `OFFSET 5000` 313.7 -> 29.31 ms, filtered 11.49 -> 2.559 ms; a page covering
+  the whole table declines. Ties keep key order both ways and NULLs follow the
+  dialect default, both pinned by tests; the fuzz toggles the shortcut.
 - T274-SQL-X48YA: join probes for a wide filtered side use storage keys or
   chunked payload-index filters, and calibrated recall is carried on `Engine`,
   the SQL wire servers, `serve-http`, and replicas. Report:
