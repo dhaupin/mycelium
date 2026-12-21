@@ -1845,19 +1845,33 @@ class MyceliumKV:
             raw = l2.nearest_batch_subset_arrays(
                 matrix, ids, vectors, k, norms=norms
             )
+        keys = self._keys
+        payloads = self._payloads
         result = []
         for positions, distances in raw:
-            matches = []
-            for position, distance in zip(positions, distances):
-                row = int(position) if ids is None else int(ids[int(position)])
-                matches.append(
-                    Match(
-                        self._keys[row],
-                        float(distance),
-                        clone_payload(self._payloads[row]),
-                    )
+            if hasattr(positions, "tolist"):
+                positions = positions.tolist()
+            if hasattr(distances, "tolist"):
+                distances = distances.tolist()
+            if ids is None:
+                result.append(
+                    [
+                        Match(keys[position], distance, clone_payload(payloads[position]))
+                        for position, distance in zip(positions, distances)
+                    ]
                 )
-            result.append(matches)
+            else:
+                rows = [int(ids[position]) for position in positions]
+                result.append(
+                    [
+                        Match(
+                            keys[row],
+                            distance,
+                            clone_payload(payloads[row]),
+                        )
+                        for row, distance in zip(rows, distances)
+                    ]
+                )
         return result
 
     def nearest_batch(self, queries, k: int = 1, **search_kwargs):
