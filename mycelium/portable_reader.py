@@ -8,11 +8,14 @@ keys/vectors/codes once.
 
 from __future__ import annotations
 
+import json
+import struct
 import time
 from pathlib import Path
 
 import numpy as np
 
+from . import portable4
 from .jsonutil import clone_payload
 from .portable import read_snapshot
 from .store import Match
@@ -424,9 +427,425 @@ class PortableSnapshot:
         return store
 
 
+def _reject_json_constant(value: str):
+    raise ValueError(f"MYCS4 JSON has a non-finite number: {value}")
+
+
+class _MappedPayloadList:
+    def __init__(self, snapshot):
+        self._snapshot = snapshot
+
+    def __len__(self) -> int:
+        return self._snapshot.count
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return [
+                self._snapshot._payload_at(position)
+                for position in range(*index.indices(len(self)))
+            ]
+        return self._snapshot._payload_at(index)
+
+    def __iter__(self):
+        snapshot = self._snapshot
+        for index in range(snapshot.count):
+            yield snapshot._payload_at(index)
+
+    def __eq__(self, other):
+        if isinstance(other, (_MappedPayloadList, list)):
+            return len(self) == len(other) and all(
+                left == right for left, right in zip(self, other)
+            )
+        return NotImplemented
+
+    def __repr__(self) -> str:
+        return f"<mapped payloads len={len(self)}>"
+
+
+class _MappedCodeList:
+    def __init__(self, snapshot):
+        self._snapshot = snapshot
+
+    def __len__(self) -> int:
+        return self._snapshot.count
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return [
+                self._snapshot._code_at(position)
+                for position in range(*index.indices(len(self)))
+            ]
+        return self._snapshot._code_at(index)
+
+    def __iter__(self):
+        snapshot = self._snapshot
+        for index in range(snapshot.count):
+            yield snapshot._code_at(index)
+
+    def __eq__(self, other):
+        if isinstance(other, (_MappedCodeList, list)):
+            return len(self) == len(other) and all(
+                left == right for left, right in zip(self, other)
+            )
+        return NotImplemented
+
+    def __repr__(self) -> str:
+        return f"<mapped codes len={len(self)}>"
+
+
+class MappedPortableSnapshot(PortableSnapshot):
+    """A local ``MYCS4`` snapshot backed by a read-only mmap.
+
+    Open validates the header, manifest, section CRCs, record ranges, keys,
+    and payload JSON without retaining payloads, codes, or decoded vectors.
+    Record reads decode one row or a bounded chunk; ``vectors`` and mutations
+    materialize the eager state on demand.
+    """
+
+    _BATCH_CHUNK = 8192
+
+    def __init__(
+        self,
+        path,
+        manifest: dict,
+        header,
+        keys,
+        source,
+        magic: bytes,
+        apply_delta: bool = True,
+    ):
+        self.path = Path(path)
+        self.format = magic.strip().decode("ascii")
+        self._source = source
+        self._header = header
+        self._lazy = True
+        self._closed = False
+        self._payloads_eager = None
+        self._codes_eager = None
+        self._vectors_eager = None
+        self._vectors_cache = None
+        self.dim = int(manifest["dim"])
+        self.lane = manifest.get("lane")
+        self.space = manifest.get("space")
+        self.saturation = manifest.get("saturation")
+        self.reconstruction = manifest.get("reconstruction")
+        self.fit_generation = int(manifest.get("fit_generation") or 0)
+        self.fit_sha256 = manifest.get("fit_sha256")
+        self.fit_basis = manifest.get("fit_basis", "decoded")
+        self.lane_visibility = normalize_visibility(
+            manifest.get("lane_visibility", "public")
+        )
+        self.codec = codec_from_metadata(manifest)
+        self.code_nbytes = int(manifest.get("code_nbytes", self.codec.nbytes))
+        self._keys = list(keys)
+        self.count = int(manifest["count"])
+        if self.count != len(self._keys):
+            raise ValueError("portable snapshot count mismatch")
+        self._payloads_view = _MappedPayloadList(self)
+        self._codes_view = _MappedCodeList(self)
+        self.manifest = {
+            **manifest,
+            "keys": self._keys,
+            "payloads": self._payloads_view,
+        }
+        self._record_index = header.section(portable4.SECTION_RECORD_INDEX)
+        self._key_blob = header.section(portable4.SECTION_KEY_BLOB)
+        self._payload_blob = header.section(portable4.SECTION_PAYLOAD_BLOB)
+        self._code_section = header.section(portable4.SECTION_CODES)
+        self._base_keys = None
+        self._base_payloads = None
+        self._base_vectors = None
+        self._base_codes = None
+        self.delta_path = Path(f"{self.path}.delta")
+        self.delta_version = None
+        self.delta_records = 0
+        self.delta_deletes = 0
+        self.delta_bytes = 0
+        self.delta_duplicates = 0
+        self.delta_duplicate_records = 0
+        self._delta_key_counts: dict[str, int] = {}
+        self._delta_size: int | None = 0
+        if apply_delta and self.delta_path.exists():
+            journal = read_delta(self.delta_path)
+            self._apply_delta(journal)
+            self._set_delta_metadata(journal)
+        elif self.delta_path.exists():
+            self._delta_size = None
+        self._key_to_id = {
+            key: index for index, key in enumerate(self._keys)
+        }
+
+    @property
+    def payloads(self):
+        if self._lazy:
+            return self._payloads_view
+        return self._payloads_eager
+
+    @payloads.setter
+    def payloads(self, value) -> None:
+        self._payloads_eager = value
+
+    @property
+    def codes(self):
+        if self._lazy:
+            return self._codes_view
+        return self._codes_eager
+
+    @codes.setter
+    def codes(self, value) -> None:
+        self._codes_eager = value
+
+    @property
+    def vectors(self):
+        if not self._lazy:
+            return self._vectors_eager
+        if self._vectors_cache is None:
+            if self.count:
+                self._vectors_cache = np.asarray(
+                    self.codec.decode_batch(self._codes_view), dtype=float
+                )
+            else:
+                self._vectors_cache = np.empty((0, self.dim), dtype=float)
+        return self._vectors_cache
+
+    @vectors.setter
+    def vectors(self, value) -> None:
+        self._vectors_eager = value
+        self._vectors_cache = value if isinstance(value, np.ndarray) else None
+
+    def _source_or_raise(self):
+        if self._source is None:
+            raise ValueError("portable snapshot is closed")
+        return self._source
+
+    def _normalize_index(self, index) -> int:
+        if isinstance(index, bool) or not isinstance(index, (int, np.integer)):
+            raise TypeError("record index must be an integer")
+        index = int(index)
+        if index < 0:
+            index += self.count
+        if index < 0 or index >= self.count:
+            raise IndexError("record index is out of range")
+        return index
+
+    def _record_offsets(self, index: int):
+        index = self._normalize_index(index)
+        source = self._source_or_raise()
+        raw = source.read(self._record_index.offset + index * 16, 32)
+        if len(raw) != 32:
+            raise ValueError("truncated MYCS4 record index")
+        key_start, payload_start, key_end, payload_end = struct.unpack(
+            "<QQQQ", raw
+        )
+        if (
+            key_start > key_end
+            or key_end > self._key_blob.length
+            or payload_start > payload_end
+            or payload_end > self._payload_blob.length
+        ):
+            raise ValueError("MYCS4 record offsets are outside the blobs")
+        return key_start, key_end, payload_start, payload_end
+
+    def _code_at(self, index: int) -> bytes:
+        index = self._normalize_index(index)
+        if not self._lazy:
+            return self._codes_eager[index]
+        source = self._source_or_raise()
+        raw = source.read(
+            self._code_section.offset + index * self.code_nbytes,
+            self.code_nbytes,
+        )
+        if len(raw) != self.code_nbytes:
+            raise ValueError("truncated MYCS4 record code")
+        return raw
+
+    def _payload_at(self, index: int):
+        index = self._normalize_index(index)
+        if not self._lazy:
+            return self._payloads_eager[index]
+        _, _, payload_start, payload_end = self._record_offsets(index)
+        source = self._source_or_raise()
+        raw = source.read(
+            self._payload_blob.offset + payload_start,
+            payload_end - payload_start,
+        )
+        if len(raw) != payload_end - payload_start:
+            raise ValueError("truncated MYCS4 record payload")
+        if not raw:
+            return None
+        return json.loads(
+            raw.decode("utf-8"), parse_constant=_reject_json_constant
+        )
+
+    def _read_codes(self, start: int, stop: int) -> list[bytes]:
+        count = stop - start
+        if count <= 0:
+            return []
+        source = self._source_or_raise()
+        length = count * self.code_nbytes
+        raw = source.read(
+            self._code_section.offset + start * self.code_nbytes, length
+        )
+        if len(raw) != length:
+            raise ValueError("truncated MYCS4 codes")
+        return [
+            raw[offset * self.code_nbytes : (offset + 1) * self.code_nbytes]
+            for offset in range(count)
+        ]
+
+    def _vector_at(self, index: int) -> np.ndarray:
+        index = self._normalize_index(index)
+        if not self._lazy:
+            return np.asarray(self._vectors_eager[index], dtype=float)
+        code = self._code_at(index)
+        return np.asarray(self.codec.decode(code), dtype=float)
+
+    def _set_eager(self, keys, payloads, codes, vectors) -> None:
+        self._keys = keys
+        self.count = len(keys)
+        self._payloads_eager = payloads
+        self._codes_eager = codes
+        self._vectors_eager = vectors
+        self._vectors_cache = vectors
+        self._key_to_id = {key: index for index, key in enumerate(keys)}
+        self._lazy = False
+        source = self._source
+        self._source = None
+        if source is not None:
+            source.close()
+
+    def _materialize_state(self) -> None:
+        if not self._lazy:
+            return
+        keys = list(self._keys)
+        payloads = [self._payload_at(index) for index in range(self.count)]
+        codes = [self._code_at(index) for index in range(self.count)]
+        vectors = (
+            np.asarray(self.codec.decode_batch(codes), dtype=float)
+            if codes
+            else np.empty((0, self.dim), dtype=float)
+        )
+        self._set_eager(keys, payloads, codes, vectors)
+
+    def _capture_base(self) -> None:
+        if self._base_keys is not None:
+            return
+        if self._lazy:
+            self._materialize_state()
+        super()._capture_base()
+
+    def get(self, key: str):
+        try:
+            index = self._key_to_id[key]
+        except KeyError:
+            raise KeyError(key) from None
+        if not self._lazy:
+            return super().get(key)
+        vector = self._vector_at(index)
+        return vector.copy(), clone_payload(self._payload_at(index))
+
+    def items(self):
+        if not self._lazy:
+            yield from super().items()
+            return
+        for start in range(0, self.count, self._BATCH_CHUNK):
+            stop = min(start + self._BATCH_CHUNK, self.count)
+            codes = self._read_codes(start, stop)
+            vectors = np.asarray(
+                self.codec.decode_batch(codes), dtype=float
+            )
+            for offset, vector in enumerate(vectors):
+                index = start + offset
+                yield (
+                    self._keys[index],
+                    vector.copy(),
+                    clone_payload(self._payload_at(index)),
+                )
+
+    def nearest(self, vector, k: int = 10) -> list[Match]:
+        if not self._lazy:
+            return super().nearest(vector, k=k)
+        if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
+            raise ValueError("k must be a positive integer")
+        if not self.count:
+            return []
+        query = np.asarray(vector, dtype=float).reshape(-1)
+        if query.shape != (self.dim,):
+            raise ValueError(f"expected a {self.dim}-vector")
+        if not np.isfinite(query).all():
+            raise ValueError("query vector must contain finite values")
+        distances = np.empty(self.count, dtype=float)
+        for start in range(0, self.count, self._BATCH_CHUNK):
+            stop = min(start + self._BATCH_CHUNK, self.count)
+            codes = self._read_codes(start, stop)
+            vectors = np.asarray(
+                self.codec.decode_batch(codes), dtype=float
+            )
+            distances[start:stop] = np.sum(
+                (vectors - query[None, :]) ** 2, axis=1
+            )
+        order = sorted(
+            range(self.count),
+            key=lambda index: (float(distances[index]), self._keys[index]),
+        )[:k]
+        return [
+            Match(
+                self._keys[index],
+                float(distances[index]),
+                clone_payload(self._payload_at(index)),
+            )
+            for index in order
+        ]
+
+    def close(self) -> None:
+        source = self._source
+        self._source = None
+        self._closed = True
+        if source is not None:
+            source.close()
+
+    def __enter__(self) -> "MappedPortableSnapshot":
+        return self
+
+    def __exit__(self, *exc_info) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
+
+
 def load_portable(path, apply_delta: bool = True) -> PortableSnapshot:
     """Load a portable snapshot (``MYCS1``-``MYCS4``) and apply its delta sidecar."""
     start = time.perf_counter()
+    source = None
+    try:
+        source = portable4.MMapRangeSource(path)
+    except OSError:
+        source = None
+    if source is not None and source.size() >= len(portable4.MAGIC):
+        try:
+            if source.read(0, len(portable4.MAGIC)) == portable4.MAGIC:
+                manifest, header, keys = portable4.inspect_snapshot(source)
+                snapshot = MappedPortableSnapshot(
+                    path,
+                    manifest,
+                    header,
+                    keys,
+                    source,
+                    portable4.MAGIC,
+                    apply_delta=apply_delta,
+                )
+                source = None
+                snapshot.load_ms = round(
+                    (time.perf_counter() - start) * 1000, 1
+                )
+                return snapshot
+        finally:
+            if source is not None:
+                source.close()
     manifest, codes, magic = read_snapshot(path)
     snapshot = PortableSnapshot(path, manifest, codes, magic, apply_delta=apply_delta)
     snapshot.load_ms = round((time.perf_counter() - start) * 1000, 1)

@@ -127,6 +127,96 @@ class Match(NamedTuple):
     payload: Any
 
 
+class _LazyDecodedVectors:
+    """Decode compact snapshot codes to vectors one row or chunk at a time."""
+
+    _CHUNK = 8192
+
+    def __init__(self, codes, codec, dtype=None):
+        self._codes = codes
+        self._codec = codec
+        self._dtype = np.dtype(dtype) if dtype is not None else None
+        self._count = len(codes)
+
+    @property
+    def dtype(self):
+        if self._dtype is not None:
+            return self._dtype
+        return np.dtype(np.float64)
+
+    def __len__(self) -> int:
+        return self._count
+
+    def __bool__(self) -> bool:
+        return self._count > 0
+
+    def _cast(self, rows: np.ndarray) -> np.ndarray:
+        if self._dtype is not None and rows.dtype != self._dtype:
+            return rows.astype(self._dtype, copy=False)
+        return rows
+
+    def _row(self, index: int) -> np.ndarray:
+        code = self._codes[index]
+        if code is None:
+            raise ValueError(f"missing compact code for record {index}")
+        row = self._codec.decode(code)
+        if self._dtype is not None:
+            row = np.asarray(row, dtype=self._dtype)
+        else:
+            row = np.asarray(row, dtype=float)
+        return row
+
+    def _rows(self, start: int, stop: int) -> np.ndarray:
+        codes = self._codes[start:stop]
+        for offset, code in enumerate(codes):
+            if code is None:
+                raise ValueError(
+                    f"missing compact code for record {start + offset}"
+                )
+        rows = np.asarray(self._codec.decode_batch(codes), dtype=float)
+        return self._cast(rows)
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            positions = range(*index.indices(self._count))
+            if index.step in (None, 1) and len(positions):
+                rows = self._rows(positions.start, positions.stop)
+                return [rows[offset] for offset in range(len(rows))]
+            return [self._row(position) for position in positions]
+        if isinstance(index, bool) or not isinstance(
+            index, (int, np.integer)
+        ):
+            raise TypeError("vector index must be an integer")
+        index = int(index)
+        if index < 0:
+            index += self._count
+        if index < 0 or index >= self._count:
+            raise IndexError("vector index out of range")
+        return self._row(index)
+
+    def __iter__(self):
+        for start in range(0, self._count, self._CHUNK):
+            rows = self._rows(start, min(start + self._CHUNK, self._count))
+            for offset in range(len(rows)):
+                yield rows[offset]
+
+    def __array__(self, dtype=None, copy=None):
+        rows = self.to_list()
+        array = np.asarray(
+            rows, dtype=dtype if dtype is not None else self.dtype
+        )
+        if copy:
+            array = array.copy()
+        return array
+
+    def to_list(self) -> list[np.ndarray]:
+        result: list[np.ndarray] = []
+        for start in range(0, self._count, self._CHUNK):
+            rows = self._rows(start, min(start + self._CHUNK, self._count))
+            result.extend(rows[offset] for offset in range(len(rows)))
+        return result
+
+
 class FlatIndex:
     """Exact brute-force index. Always correct; used as the baseline."""
 
@@ -435,12 +525,26 @@ class MyceliumKV:
     def _mark_saved(self) -> None:
         self._unsaved = False
 
+    def _materialize_vectors(self):
+        vectors = self._vectors
+        if isinstance(vectors, _LazyDecodedVectors):
+            self._vectors = vectors.to_list()
+            self._matrix_cache = None
+            self._matrix_norms = None
+            self._matrix_rows = 0
+            if isinstance(self._index, FlatIndex):
+                self._index._vectors = self._vectors
+            return self._vectors
+        return vectors
+
     def _require_vectors(self, action: str) -> None:
         if not self.vectors_loaded:
             raise ValueError(
                 f"cannot {action} a store loaded with load_vectors=False; "
                 "reopen with load_vectors=True"
             )
+        if isinstance(self._vectors, _LazyDecodedVectors):
+            self._materialize_vectors()
 
     def has_pending_wal(self) -> bool:
         return bool(
@@ -916,6 +1020,8 @@ class MyceliumKV:
         for record in read_records(
             self.log_path, repair=repair, report=report, raw_codes=True
         ):
+            if isinstance(self._vectors, _LazyDecodedVectors):
+                self._materialize_vectors()
             operation = record.get("op")
             if operation == "put":
                 self._put_array(
@@ -1822,12 +1928,14 @@ class MyceliumKV:
         yield from zip(self._keys, self._payloads)
 
     def flush(self, path=None) -> Path:
-        self._require_vectors("flush")
+        if not self.vectors_loaded:
+            self._require_vectors("flush")
         target = Path(path) if path is not None else self.path
         if target is None:
             raise ValueError("no path configured; call save(path) or set path=")
         if target == self.path and target.exists() and not self.is_dirty():
             return target
+        self._require_vectors("flush")
         for key, payload in zip(self._keys, self._payloads):
             validate_payload(payload, f"payload for {key!r}")
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -1995,9 +2103,13 @@ class MyceliumKV:
         ``load_vectors=False`` is a search-oriented load for graph snapshots.
         It requires a persisted graph index blob and an empty WAL. It skips
         vector materialization, so ``get()`` and ``nearest(keys=...)`` fail
-        until the snapshot is reopened with ``load_vectors=True``.
+        until the snapshot is reopened with ``load_vectors=True``. A compact
+        graph snapshot with a persisted index and an empty WAL decodes codes on
+        demand and materializes vectors only for mutation or filtered scans.
         """
         source = Path(path)
+        lazy_vectors = False
+        lazy_vectors_dtype = None
         with _open_snapshot(source) as data:
             meta = json.loads(str(data["meta"]))
             if not isinstance(meta, dict):
@@ -2064,6 +2176,17 @@ class MyceliumKV:
                 for key in data.files
                 if key.startswith("idx_")
             }
+            lazy_candidate = (
+                load_vectors
+                and index_meta.get("type") == "graph"
+                and "index_blob" in index_arrays
+                and bool(compact_meta)
+                and "codes" in data.files
+            )
+            if lazy_candidate:
+                wal_path = source.parent / (source.name + ".wal")
+                if wal_path.exists() and wal_path.stat().st_size:
+                    lazy_candidate = False
             compact_codes = None
             compact_codec = None
             if not load_vectors:
@@ -2105,7 +2228,20 @@ class MyceliumKV:
                             )
                         compact_codes = [bytes(row) for row in codes]
                         compact_codec = codec
-                        vectors = codec.decode_batch(compact_codes)
+                        if lazy_candidate:
+                            if not (
+                                np.all(np.isfinite(center))
+                                and np.all(np.isfinite(scale))
+                            ):
+                                raise ValueError(
+                                    "snapshot vectors contain non-finite values"
+                                )
+                            if len(compact_codes) != count_meta:
+                                raise ValueError("snapshot count mismatch")
+                            vectors = None
+                            lazy_vectors = True
+                        else:
+                            vectors = codec.decode_batch(compact_codes)
                     else:
                         compact_codes = []
                         vectors = np.empty((0, dim_meta), dtype=float)
@@ -2117,7 +2253,12 @@ class MyceliumKV:
                         vectors = vectors.astype(np.float32)
                 declared_dtype = meta.get("vector_dtype")
                 if declared_dtype in ("float32", "float64"):
-                    vectors = vectors.astype(np.dtype(declared_dtype), copy=False)
+                    if lazy_vectors:
+                        lazy_vectors_dtype = np.dtype(declared_dtype)
+                    else:
+                        vectors = vectors.astype(
+                            np.dtype(declared_dtype), copy=False
+                        )
             payload_index_raw = (
                 data["payload_index"].copy()
                 if load_vectors and "payload_index" in data.files
@@ -2167,14 +2308,26 @@ class MyceliumKV:
         store.snapshot_count = count_meta
         store._key_to_id = {key: index for index, key in enumerate(store._keys)}
         store.vectors_loaded = load_vectors
-        store.vector_dtype = (
-            vectors.dtype if vectors is not None else np.dtype("float32")
-        )
-        store._vectors = (
-            [vectors[index] for index in range(len(vectors))]
-            if vectors is not None
-            else []
-        )
+        if lazy_vectors:
+            store.vector_dtype = (
+                lazy_vectors_dtype
+                if lazy_vectors_dtype is not None
+                else np.dtype("float64")
+            )
+        else:
+            store.vector_dtype = (
+                vectors.dtype if vectors is not None else np.dtype("float32")
+            )
+        if lazy_vectors:
+            store._vectors = _LazyDecodedVectors(
+                compact_codes, compact_codec, dtype=lazy_vectors_dtype
+            )
+        elif vectors is not None:
+            store._vectors = [
+                vectors[index] for index in range(len(vectors))
+            ]
+        else:
+            store._vectors = []
         if vectors is not None and len(vectors):
             matrix = np.ascontiguousarray(vectors)
             store._matrix_cache = matrix
