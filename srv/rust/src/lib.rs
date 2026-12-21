@@ -6,11 +6,13 @@
 //! and decode its codes with `mycelium-core`, so the portable format is
 //! searchable from Rust without Python or Node.
 
+use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use mycelium_core::{read_snapshot, Snapshot};
 use serde_json::{json, Value as Json};
@@ -22,18 +24,35 @@ pub const MAX_REQUEST_BYTES: usize = 1 << 20;
 pub const MAX_SEARCH_ROWS: usize = 200_000;
 pub const MAX_K: usize = 10_000;
 
-/// Sidecar state: the snapshot root and the optional token.
+/// One decoded snapshot, invalidated when the file's length or mtime changes.
+struct CachedRows {
+    modified: Option<SystemTime>,
+    len: u64,
+    dim: usize,
+    rows: Rows,
+}
+
+/// Sidecar state: the snapshot root, the optional token, and the decode cache.
 pub struct SrvState {
     pub root: PathBuf,
     pub token: String,
+    cache: Mutex<HashMap<PathBuf, CachedRows>>,
 }
 
 impl SrvState {
     #[must_use]
     pub fn new(root: PathBuf, token: String) -> Self {
-        Self { root, token }
+        Self {
+            root,
+            token,
+            cache: Mutex::new(HashMap::new()),
+        }
     }
 }
+
+const MAX_CACHED_SNAPSHOTS: usize = 8;
+
+type Rows = Arc<Vec<Vec<f64>>>;
 
 fn numbers(value: Option<&Json>, name: &str) -> Result<Vec<f64>, String> {
     let array = value
@@ -140,13 +159,54 @@ fn load(root: &Path, name: &str) -> Result<Snapshot, String> {
     read_snapshot(&raw).map_err(|error| format!("snapshot '{name}': {error}"))
 }
 
+fn cached_rows(state: &SrvState, name: &str) -> Result<(usize, Rows), String> {
+    let path = resolve(&state.root, name)?;
+    let metadata = fs::metadata(&path).map_err(|error| format!("snapshot '{name}': {error}"))?;
+    let modified = metadata.modified().ok();
+    let len = metadata.len();
+    {
+        let cache = state.cache.lock().map_err(|_| "snapshot cache poisoned")?;
+        if let Some(entry) = cache.get(&path) {
+            if entry.modified == modified && entry.len == len {
+                return Ok((entry.dim, Arc::clone(&entry.rows)));
+            }
+        }
+    }
+    let snapshot = load(&state.root, name)?;
+    let codec = snapshot.codec().map_err(|error| error.to_string())?;
+    let codes = snapshot.codec_codes().map_err(|error| error.to_string())?;
+    if codes.len() > MAX_SEARCH_ROWS {
+        return Err(format!("snapshot has more than {MAX_SEARCH_ROWS} rows"));
+    }
+    let mut rows = Vec::with_capacity(codes.len());
+    for code in codes {
+        rows.push(codec.decode(code).map_err(|error| error.to_string())?);
+    }
+    let dim = codec.dim();
+    let rows = Arc::new(rows);
+    let mut cache = state.cache.lock().map_err(|_| "snapshot cache poisoned")?;
+    if cache.len() >= MAX_CACHED_SNAPSHOTS {
+        cache.clear();
+    }
+    cache.insert(
+        path,
+        CachedRows {
+            modified,
+            len,
+            dim,
+            rows: Arc::clone(&rows),
+        },
+    );
+    Ok((dim, rows))
+}
+
 /// Codec, count, dimension, byte size, and checksum presence for a snapshot.
-pub fn snapshot_stats(args: &Json, root: &Path) -> Result<Json, String> {
+pub fn snapshot_stats(args: &Json, state: &SrvState) -> Result<Json, String> {
     let name = args
         .get("name")
         .and_then(Json::as_str)
         .ok_or("name is required")?;
-    let snapshot = load(root, name)?;
+    let snapshot = load(&state.root, name)?;
     let codec = snapshot.codec().map_err(|error| error.to_string())?;
     let nbytes = codec.code_nbytes();
     if nbytes == 0 || snapshot.codes.len() % nbytes != 0 {
@@ -168,7 +228,7 @@ pub fn snapshot_stats(args: &Json, root: &Path) -> Result<Json, String> {
 }
 
 /// Exact squared-L2 top-k over the decoded vectors of a `MYCS3` snapshot.
-pub fn search(args: &Json, root: &Path) -> Result<Json, String> {
+pub fn search(args: &Json, state: &SrvState) -> Result<Json, String> {
     let name = args
         .get("name")
         .and_then(Json::as_str)
@@ -181,28 +241,19 @@ pub fn search(args: &Json, root: &Path) -> Result<Json, String> {
     if !(1..=MAX_K).contains(&k) {
         return Err(format!("k must be between 1 and {MAX_K}"));
     }
-    let snapshot = load(root, name)?;
-    let codec = snapshot.codec().map_err(|error| error.to_string())?;
-    if query.len() != codec.dim() {
-        return Err(format!("query must be {} dimensional", codec.dim()));
+    let (dim, rows) = cached_rows(state, name)?;
+    if query.len() != dim {
+        return Err(format!("query must be {dim} dimensional"));
     }
-    let codes = snapshot.codec_codes().map_err(|error| error.to_string())?;
-    if codes.len() > MAX_SEARCH_ROWS {
-        return Err(format!("snapshot has more than {MAX_SEARCH_ROWS} rows"));
-    }
-    if k > codes.len() {
+    if k > rows.len() {
         return Err("k must be between 1 and the row count".into());
-    }
-    let mut rows = Vec::with_capacity(codes.len());
-    for code in codes {
-        rows.push(codec.decode(code).map_err(|error| error.to_string())?);
     }
     let (indices, distances) = topk(&query, &rows, k);
     Ok(json!({"indices": indices, "distances": distances}))
 }
 
 /// Exact squared-L2 top-k for a batch of queries over one snapshot.
-pub fn search_batch(args: &Json, root: &Path) -> Result<Json, String> {
+pub fn search_batch(args: &Json, state: &SrvState) -> Result<Json, String> {
     let name = args
         .get("name")
         .and_then(Json::as_str)
@@ -221,24 +272,15 @@ pub fn search_batch(args: &Json, root: &Path) -> Result<Json, String> {
     if !(1..=MAX_K).contains(&k) {
         return Err(format!("k must be between 1 and {MAX_K}"));
     }
-    let snapshot = load(root, name)?;
-    let codec = snapshot.codec().map_err(|error| error.to_string())?;
-    let codes = snapshot.codec_codes().map_err(|error| error.to_string())?;
-    if codes.len() > MAX_SEARCH_ROWS {
-        return Err(format!("snapshot has more than {MAX_SEARCH_ROWS} rows"));
-    }
-    if k > codes.len() {
+    let (dim, rows) = cached_rows(state, name)?;
+    if k > rows.len() {
         return Err("k must be between 1 and the row count".into());
-    }
-    let mut rows = Vec::with_capacity(codes.len());
-    for code in codes {
-        rows.push(codec.decode(code).map_err(|error| error.to_string())?);
     }
     let mut results = Vec::with_capacity(queries.len());
     for query in queries {
         let values = numbers(Some(query), "queries[i]")?;
-        if values.len() != codec.dim() {
-            return Err(format!("query must be {} dimensional", codec.dim()));
+        if values.len() != dim {
+            return Err(format!("query must be {dim} dimensional"));
         }
         let (indices, distances) = topk(&values, &rows, k);
         results.push(json!({"indices": indices, "distances": distances}));
@@ -338,16 +380,16 @@ pub fn manifest() -> Json {
 }
 
 /// Call one registered function. Reserved and unknown names are rejected.
-pub fn call_function(name: &str, args: &Json, root: &Path) -> Result<Json, String> {
+pub fn call_function(name: &str, args: &Json, state: &SrvState) -> Result<Json, String> {
     if RESERVED.contains(&name) {
         return Err(format!("function is not callable: {name}"));
     }
     match name {
         "echo" => echo(args),
         "l2_topk" => l2_topk(args),
-        "snapshot_stats" => snapshot_stats(args, root),
-        "search" => search(args, root),
-        "search_batch" => search_batch(args, root),
+        "snapshot_stats" => snapshot_stats(args, state),
+        "search" => search(args, state),
+        "search_batch" => search_batch(args, state),
         other => Err(format!("unknown function: {other}")),
     }
 }
@@ -409,7 +451,7 @@ pub fn handle(
         let parsed: Json = serde_json::from_slice(body).unwrap_or(Json::Null);
         let name = parsed.get("function").and_then(Json::as_str).unwrap_or("");
         let args = parsed.get("args").cloned().unwrap_or_else(|| json!({}));
-        return match call_function(name, &args, &state.root) {
+        return match call_function(name, &args, state) {
             Ok(result) => (200, json!({"ok": true, "function": name, "result": result})),
             Err(error) => (
                 400,

@@ -8,6 +8,10 @@ use mycelium_core::{write_snapshot, E8HPCodec};
 use mycelium_rust_srv::{bind, call_function, handle, manifest, serve, SrvState};
 use serde_json::{json, Value as Json};
 
+fn state() -> SrvState {
+    SrvState::new(PathBuf::from("."), String::new())
+}
+
 fn temp_root(tag: &str) -> PathBuf {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -46,7 +50,7 @@ fn l2_topk_matches_the_golden_vector() {
     let out = call_function(
         "l2_topk",
         &json!({"query": [0, 0], "rows": [[1, 0], [0, 2]], "k": 2}),
-        Path::new("."),
+        &state(),
     )
     .expect("l2_topk");
     assert_eq!(out["indices"], json!([0, 1]));
@@ -55,14 +59,14 @@ fn l2_topk_matches_the_golden_vector() {
 
 #[test]
 fn echo_returns_the_arguments() {
-    let out = call_function("echo", &json!({"a": 1, "b": "two"}), Path::new(".")).expect("echo");
+    let out = call_function("echo", &json!({"a": 1, "b": "two"}), &state()).expect("echo");
     assert_eq!(out, json!({"a": 1, "b": "two"}));
 }
 
 #[test]
 fn reserved_and_unknown_are_rejected() {
-    assert!(call_function("eval", &json!({}), Path::new(".")).is_err());
-    assert!(call_function("missing", &json!({}), Path::new(".")).is_err());
+    assert!(call_function("eval", &json!({}), &state()).is_err());
+    assert!(call_function("missing", &json!({}), &state()).is_err());
 }
 
 #[test]
@@ -89,15 +93,16 @@ fn manifest_lists_the_sidecar_functions() {
 fn snapshot_stats_and_search_read_a_mycs3_file() {
     let root = temp_root("search");
     let dim = fixture(&root);
+    let state = SrvState::new(root.clone(), String::new());
     let stats =
-        call_function("snapshot_stats", &json!({"name": "fixture.mycs3"}), &root).expect("stats");
+        call_function("snapshot_stats", &json!({"name": "fixture.mycs3"}), &state).expect("stats");
     assert_eq!(stats["count"], json!(2));
     assert_eq!(stats["dim"], json!(dim));
     assert_eq!(stats["codec"], json!("packed-residual-e8-hp"));
     let hits = call_function(
         "search",
         &json!({"name": "fixture.mycs3", "query": vec![0.0; dim], "k": 2}),
-        &root,
+        &state,
     )
     .expect("search");
     assert_eq!(hits["indices"], json!([0, 1]));
@@ -110,10 +115,11 @@ fn snapshot_stats_and_search_read_a_mycs3_file() {
 fn search_batch_answers_every_query() {
     let root = temp_root("batch");
     let dim = fixture(&root);
+    let state = SrvState::new(root.clone(), String::new());
     let out = call_function(
         "search_batch",
         &json!({"name": "fixture.mycs3", "queries": [vec![0.0; dim], vec![10.0; dim]], "k": 1}),
-        &root,
+        &state,
     )
     .expect("search_batch");
     let results = out["results"].as_array().unwrap();
@@ -126,8 +132,9 @@ fn search_batch_answers_every_query() {
 #[test]
 fn snapshot_paths_cannot_escape_the_root() {
     let root = temp_root("traversal");
-    assert!(call_function("snapshot_stats", &json!({"name": "../etc/passwd"}), &root).is_err());
-    assert!(call_function("snapshot_stats", &json!({"name": "/etc/passwd"}), &root).is_err());
+    let state = SrvState::new(root.clone(), String::new());
+    assert!(call_function("snapshot_stats", &json!({"name": "../etc/passwd"}), &state).is_err());
+    assert!(call_function("snapshot_stats", &json!({"name": "/etc/passwd"}), &state).is_err());
     let _ = fs::remove_dir_all(&root);
 }
 

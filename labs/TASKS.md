@@ -5222,6 +5222,9 @@ portable format is searchable from Rust without Python or Node.
   round-trip + token auth.
 - `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`
   clean; `rust-srv` CI job added.
+- `search_batch` and a decoded-snapshot cache (path/length/mtime, up to eight)
+  landed for synmergia, the first consumer: `search` p50 3.74 ms (267 q/s),
+  `search_batch` 339 q/s, above the 236 q/s numpy baseline over the same rows.
 - `labs/PRD_RUST_SRV.md` records what the core must keep public (`read_snapshot`,
   `Snapshot::codec`/`codec_codes`, `Codec::decode`/`encode`, `write_snapshot`),
   the fixture ask, and the extension scenarios.

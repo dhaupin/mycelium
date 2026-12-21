@@ -52,6 +52,10 @@ Environment:
 A name is relative to `MYCELIUM_SRV_DATA`; absolute paths, `.`, and `..` are
 refused, and the resolved path must stay under the root.
 
+The sidecar caches each decoded snapshot by path, length, and mtime (up to
+eight), so a second `search` on the same file pays the HTTP + top-k cost, not
+the decode. `search_batch` decodes once for the whole batch.
+
 ## Test
 
     cd srv/rust && cargo test

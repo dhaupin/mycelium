@@ -24,6 +24,8 @@ top-k. `l2_topk` matches the Python and Julia golden vector exactly
   - `src/main.rs`: env-driven server (`MYCELIUM_SRV_HOST/PORT/TOKEN/DATA`).
   - `tests/contract.rs`: 8 tests, including a real `MYCS3` fixture built from
     `labs/data/codec_golden/packed_residual_e8_hp.json`.
+  - A decoded-snapshot cache keyed by path, length, and mtime (up to eight),
+    so repeated `search` calls skip the decode.
 - Functions: `echo`, `l2_topk` (parity), `snapshot_stats`, `search`, and
   `search_batch` (snapshot-backed; the batch decodes the snapshot once). Reserved names (`eval`, `exec`, `system`, `run`,
   `include`, `require`) are rejected; unknown names are rejected.
@@ -55,6 +57,13 @@ top-k. `l2_topk` matches the Python and Julia golden vector exactly
    the Python registry; the Rust manifest is validated by its own test against
    the `srv.schema.json` shape. If the project wants one shared manifest, the
    schema already accepts arbitrary `functions` entries.
+
+## First consumer benchmark (synmergia)
+
+Synmergia's `srv/mycelium/` builds a 20k x 64 `MYCS3` snapshot, starts this
+sidecar, and compares it to an in-process numpy search over the same decoded
+rows. With the cache: `search` p50 3.74 ms (267 q/s), `search_batch` 339 q/s,
+numpy 4.16 ms (236 q/s). Rust-vs-Python top-k parity holds on every query.
 
 ## Extension scenarios (hypothetical)
 
