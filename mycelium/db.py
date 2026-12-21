@@ -27,7 +27,7 @@ from .filters import compile_where
 from .fsutil import fsync_directory, sha256_file
 from .jsonutil import clone_payload, validate_payload
 from .payload_index import PayloadIndex, canonical
-from .portable import export_snapshot, read_snapshot
+from .portable import PORTABLE_MAGICS as _PORTABLE_MAGICS, export_snapshot, read_snapshot
 from .portable_reader import load_portable
 from .search_budget import BudgetedSearch, SearchBudget, SearchExplain
 from .search_calibration import SearchCalibration
@@ -36,7 +36,6 @@ from .store.l2 import nearest_arrays as _nearest_l2_arrays
 from .store.locking import FileLock
 from .store.receipt import RESIDUAL_CODECS, lane_block
 
-_PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n", b"MYCS4\n")
 _UNSET = object()
 
 

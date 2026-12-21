@@ -16,9 +16,9 @@ import json
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
-__all__ = ["Collection", "collection_capabilities", "open_collection"]
+from .portable import PORTABLE_MAGICS as _PORTABLE_MAGICS
 
-_PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n", b"MYCS4\n")
+__all__ = ["Collection", "collection_capabilities", "open_collection"]
 
 
 def _reject_constant(value: str):

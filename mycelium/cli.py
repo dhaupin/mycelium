@@ -28,6 +28,7 @@ from .lane_catalog import LaneCatalog
 from .snapshot_server import SnapshotServer
 from .lane_select import LaneSelector
 from .vector_shard import VectorShardSpec, train_vector_shards
+from .portable import looks_portable as _looks_portable
 from .portable_reader import load_portable
 from .remote import HttpRangeSource, RemoteSnapshot
 from .search_calibration import SearchCalibration
@@ -61,7 +62,6 @@ INDEX_CHOICES = ("auto", "flat", "d4", "d4pq", "e8pq", "ivf", "e8ivf", "graph")
 # Static so importing mycelium.cli never loads mycelium_ext.
 SQL_DIALECT_CHOICES = ("postgres", "mysql", "sqlite")
 LANE_VISIBILITY_CHOICES = ("public", "private")
-PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n", b"MYCS4\n")
 BATCH_SIZE = 512
 
 
@@ -120,14 +120,6 @@ class _ArgumentParser(argparse.ArgumentParser):
 
 def _result(command: str, **fields) -> dict:
     return {"schema": SCHEMA, "ok": True, "command": command, **fields}
-
-
-def _looks_portable(path: Path) -> bool:
-    try:
-        with open(path, "rb") as handle:
-            return handle.read(6) in PORTABLE_MAGICS
-    except OSError:
-        return False
 
 
 def _existing_db(value) -> Path:

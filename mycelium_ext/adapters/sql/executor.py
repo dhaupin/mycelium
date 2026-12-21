@@ -38,6 +38,7 @@ from .base import numeric_value, resolve_sql_adapter
 from .errors import SQLError
 from .planner import SelectPlan, build_select_plan, find_vector_order, to_json_filter
 from mycelium.payload_index import EXTREME_UNKNOWN, ordered_extreme
+from mycelium.portable import looks_portable
 from mycelium.search_budget import SearchBudget
 from mycelium.search_calibration import SearchCalibration
 from .sqlite.affinity import affinity_for
@@ -2775,7 +2776,11 @@ class Engine:
                 break
         if shared is None:
             try:
-                db = MyceliumDB.open(path, readonly=False)
+                db = (
+                    MyceliumDB.open_portable(path)
+                    if looks_portable(path)
+                    else MyceliumDB.open(path, readonly=False)
+                )
             except Exception as error:
                 raise SQLError(
                     f"cannot open database {path}: {error}", "58030"
