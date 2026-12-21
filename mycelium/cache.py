@@ -19,10 +19,7 @@ class MyceliumCache:
         self._now = now
 
     def _get(self, key):
-        try:
-            return self.db.get(key)
-        except KeyError:
-            return None
+        return self.db.try_get(key)
 
     def _record(self, key):
         record = self._get(key)
