@@ -24,6 +24,12 @@ This document is the contract the conformance harness checks. If the code and
 this document disagree, the code is wrong until the format is deliberately
 revised. Run `python -m experiments.conformance` to see the current verdict.
 
+A portable snapshot can be repackaged in place: `db.export_portable(out,
+format="mycs4")` on a handle opened with `open_portable` rewrites the same
+records from memory, so `MYCS3` and `MYCS4` convert in either direction without
+a writable copy. With a fixed `created` timestamp the `MYCS3` round trip is
+byte-identical (T321-SQL-ZHZ03).
+
 ## 1. Rules
 
 - All integers are unsigned little-endian unless stated otherwise.

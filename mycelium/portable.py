@@ -93,10 +93,37 @@ def export_snapshot(
     timestamps: bool = True,
     format: str = "mycs3",
 ) -> dict:
+    store = MyceliumKV.load(snapshot_path, fsync=False)
+    return export_store(
+        store,
+        output_path,
+        compress=compress,
+        checksum=checksum,
+        fsync=fsync,
+        release_lane=release_lane,
+        created=created,
+        sort_keys=sort_keys,
+        timestamps=timestamps,
+        format=format,
+    )
+
+
+def export_store(
+    store,
+    output_path,
+    compress: bool = True,
+    checksum: bool = True,
+    fsync: bool = True,
+    release_lane: bool = False,
+    created: str | None = None,
+    sort_keys: bool = False,
+    timestamps: bool = True,
+    format: str = "mycs3",
+) -> dict:
+    """Write ``store`` as a portable snapshot without reloading a path."""
     output_format = str(format).lower()
     if output_format not in {"mycs3", "mycs4"}:
         raise ValueError("portable format must be mycs3 or mycs4")
-    store = MyceliumKV.load(snapshot_path, fsync=False)
     if not store.compact:
         raise ValueError("portable export needs a compact snapshot")
     visibility = normalize_visibility(store.lane_visibility)
