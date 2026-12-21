@@ -2,7 +2,7 @@
 permalink: srv
 layout: default
 title: "/srv and EFI"
-description: "The typed sidecar process contract, function manifest, argument validation, error codes, and the Python and Julia implementations."
+description: "The typed sidecar process contract, function manifest, argument validation, error codes, and the Python, Julia, and Rust implementations."
 ---
 
 # /srv and EFI
@@ -141,7 +141,7 @@ source text.
 | `store_stats` | object | backend stats, when a backend is bound |
 | `count` | optional filters | `{count}`, when a backend is bound |
 
-## Python and Julia
+## Python, Julia, and Rust
 
 The reference Python sidecar lives at
 `integrations/vant/srv/mycelium-sidecar/`. It serves `/call`, reports
@@ -150,6 +150,11 @@ path.
 
 `srv/julia/` is the optional second runtime spike. It mirrors `l2_topk` and the
 same golden vector. Julia is not a base dependency and is not required in CI.
+
+`srv/rust/` is the optional third runtime. It mirrors `l2_topk` and the same
+golden vector, and adds `snapshot_stats` and `search` over a `MYCS3` snapshot
+decoded by `mycelium-core`. Rust is not a base dependency and is not required
+in CI.
 
 ## Gate
 
@@ -167,4 +172,4 @@ duplicate rejection, unknown functions, bad arguments, and bad output.
 - Return a raw exception object, a callable, or a non-finite number.
 - Put storage ownership in a sidecar. It may call a backend; it does not become
   the database.
-- Require Julia, or any optional runtime, for the base install or required CI.
+- Require Julia, Rust, or any optional runtime, for the base install or required CI.

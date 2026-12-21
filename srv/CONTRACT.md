@@ -40,6 +40,14 @@ manifest alongside its store routes. The Vant connector adds
 `/call`, and `/stop` with the same `l2_topk` typed function and the same golden
 vector as Python. Julia is not a base dependency.
 
+## Rust
+
+`srv/rust/` is the Rust runtime. It implements `/health`, `/call`, and `/stop`
+with `echo`, `l2_topk`, `snapshot_stats`, and `search`. `search` reads a
+`MYCS3` snapshot under `MYCELIUM_SRV_DATA` and decodes its codes with
+`mycelium-core`, so the portable format is searchable without Python or Node.
+Rust is not a base dependency and is not required in CI.
+
 ## EFI
 
 EFI means typed external functions served by a sidecar. The registry is closed:

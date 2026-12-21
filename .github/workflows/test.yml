@@ -40,6 +40,26 @@ jobs:
       - if: matrix.python-version == '3.12'
         run: python scripts/generate_releases.py --check
 
+  rust-srv:
+    # The optional Rust /srv runtime: parity with the Python and Julia spikes,
+    # plus MYCS3 snapshot search through mycelium-core. /srv stays optional, so
+    # this is a separate job and never a base dependency.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: srv/rust
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: srv/rust
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+
   sql-dialects:
     # Keep PostgreSQL, MySQL, and SQLite visible as one compatibility pipeline.
     runs-on: ubuntu-latest
