@@ -264,7 +264,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
   (`experiments/sql_path_fuzz.py`) toggles that shortcut too, builds a payload
   index on both sides, and projects `min`/`max` over the key, integer, text, and
   boolean columns: 3,600 statements across three dialects report no
-  differences, and a mutation that answers `0` is caught.
+  differences, and a mutation that answers `0` is caught. `GROUP BY` counts
+  and `count(DISTINCT col)` read the payload index's posting lengths instead of
+  building every row: on 100,000 rows a 50-group `GROUP BY` falls from 251.6 ms
+  to 4.62 ms, `count(DISTINCT s)` from 384.5 ms to 0.047 ms, and `count(s)`
+  from 374.5 ms to 0.050 ms. Group order matches the row path, and a filtered
+  group, another aggregate, `HAVING`, `ORDER BY`, or a transaction keeps the
+  row path.
 
 ### Fixed
 

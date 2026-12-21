@@ -840,7 +840,12 @@ narrower: `NOT IN` over a key and lists over `MAX_IN_KEY_VALUES` still scan, the
 MySQL text-key prefix path waits behind collation folding. `min(col)` and
 `max(col)` answer from the key order or a loaded payload index (T302-SQL-5APA3):
 on 100k rows `min(n)` falls from 353.8 ms to 0.035 ms and
-`min(n) WHERE s = 's7'` from 12.7 ms to 0.107 ms, with identical answers. A
+`min(n) WHERE s = 's7'` from 12.7 ms to 0.107 ms, with identical answers.
+`GROUP BY` counts and `count(DISTINCT col)` read the payload index's posting
+lengths (T305-SQL-WXK5N): on 100k rows a 50-group `GROUP BY` falls from
+251.6 ms to 4.62 ms and `count(DISTINCT s)` from 384.5 ms to 0.047 ms, in the
+same row order; a filtered group, another aggregate, `HAVING`, or `ORDER BY`
+keeps the row path. A
 descending key-ordered `LIMIT` reads one page
 (T296-SQL-MYVJM) and a `DISTINCT ... LIMIT` stops once the page is full
 (T297-SQL-PHASF); both were follow-ups recorded at T294.

@@ -6472,6 +6472,16 @@ class Engine:
                     )
                     if fast_extreme is not None:
                         return fast_extreme
+                    fast_distinct = self._fast_distinct_count(
+                        statement, table, db, plan
+                    )
+                    if fast_distinct is not None:
+                        return fast_distinct
+                    fast_counts = self._fast_group_counts(
+                        statement, table, db, plan, params, sources
+                    )
+                    if fast_counts is not None:
+                        return fast_counts
                     fast_groups = self._fast_group_aggregate(
                         statement, table, db, plan, params, sources, local_ctes
                     )
@@ -9446,6 +9456,230 @@ class Engine:
         projected = [(count,)]
         self._apply_result_oids(columns, projected)
         return Result(tuple(columns), tuple(projected), "SELECT 1")
+
+    def _index_counts(self, table: Table, db, field: str, where):
+        """Return ``(counts, candidates)`` from a loaded payload index.
+
+        ``counts`` maps a canonical value to its row count; ``candidates`` is
+        the exact filtered key set, or ``None`` when there is no filter.
+        ``None`` means the index cannot answer exactly: it is not loaded, the
+        table is not a plain single table, or the filter is not exact.
+        """
+        store = db.store
+        if getattr(store, "_payload_index", None) is None:
+            return None
+        if table.prefix or self._store_has_separator(store):
+            return None
+        candidates = None
+        if where is not None:
+            _conservative, exact = store.payload_plan(where)
+            if exact is None:
+                return None
+            candidates = exact
+        values = store._payload_index._values.get(field)
+        if values is None:
+            return {}, candidates
+        counts = {}
+        for value, posting in values.items():
+            if not value or value[0] not in {"null", "number", "string", "bool"}:
+                # A list or an object value is not a scalar index answer.
+                return None
+            if candidates is None:
+                counts[value] = len(posting)
+            else:
+                counts[value] = len(posting & candidates)
+        return counts, candidates
+
+    def _fast_distinct_count(self, statement, table: Table, db, plan) -> Result | None:
+        """Answer ``count(DISTINCT col)`` and ``count(col)`` from the index."""
+        if (
+            statement.ctes
+            or statement.set_ops
+            or statement.group_by
+            or statement.having is not None
+            or statement.distinct
+            or statement.distinct_on
+            or statement.order
+            or statement.limit is not None
+            or statement.offset is not None
+            or len(statement.items) != 1
+            or (statement.where is not None and plan.where is None)
+            or not hasattr(db, "count")
+        ):
+            return None
+        expression = statement.items[0].expression
+        if (
+            not isinstance(expression, Function)
+            or expression.name.lower() != "count"
+            or expression.filter is not None
+            or len(expression.args) != 1
+            or not isinstance(expression.args[0], ColumnRef)
+        ):
+            return None
+        try:
+            column = table.column(expression.args[0].name)
+        except (KeyError, TypeError):
+            return None
+        if column.name.lower() in {
+            name.lower() for name in table.primary_key()
+        } or (
+            table.vector is not None
+            and column.name.lower() == table.vector.lower()
+        ):
+            # The key is the storage key and a vector is not a scalar value.
+            return None
+        counted = self._index_counts(table, db, column.name, plan.where)
+        if counted is None:
+            return None
+        counts, _candidates = counted
+        if expression.distinct:
+            total = sum(
+                1
+                for value, count in counts.items()
+                if count and value and value[0] != "null"
+            )
+        else:
+            total = sum(
+                count
+                for value, count in counts.items()
+                if not value or value[0] != "null"
+            )
+        columns = self._projection_columns(
+            statement, self._table_sources(table, _bare_name(table.name))
+        )
+        projected = [(total,)]
+        self._apply_result_oids(columns, projected)
+        return Result(tuple(columns), tuple(projected), "SELECT 1")
+
+    def _fast_group_counts(
+        self, statement, table: Table, db, plan, params, sources
+    ) -> Result | None:
+        """Count a one-column ``GROUP BY`` from the payload index.
+
+        Only an unfiltered group is answered: a filtered scan visits its
+        candidates in set order, so the row path emits groups in an order this
+        key-ordered answer would change.
+        """
+        if (
+            statement.ctes
+            or statement.set_ops
+            or statement.group_by is None
+            or len(statement.group_by) != 1
+            or statement.having is not None
+            or statement.distinct
+            or statement.distinct_on
+            or statement.order
+            or statement.where is not None
+            or not hasattr(db, "count")
+        ):
+            return None
+        group_expressions = self._resolved_group_expressions(statement, sources)
+        if not group_expressions or len(group_expressions) != 1:
+            return None
+        group_expression = group_expressions[0]
+        if not isinstance(group_expression, ColumnRef):
+            return None
+        try:
+            group_column = table.column(group_expression.name)
+        except (KeyError, TypeError):
+            return None
+        if group_column.name.lower() in {
+            name.lower() for name in table.primary_key()
+        } or (
+            table.vector is not None
+            and group_column.name.lower() == table.vector.lower()
+        ):
+            return None
+        bare = group_column.name.lower()
+        # Each count item records whether it skips the NULL group's rows.
+        count_items: list[tuple[int, bool]] = []
+        for position, item in enumerate(statement.items):
+            expression = item.expression
+            if isinstance(expression, ColumnRef):
+                if expression.name.lower() not in {bare, group_column.name.lower()}:
+                    return None
+                continue
+            if (
+                not isinstance(expression, Function)
+                or expression.name.lower() != "count"
+                or expression.distinct
+                or expression.filter is not None
+                or len(expression.args) != 1
+            ):
+                return None
+            argument = expression.args[0]
+            if isinstance(argument, Star) or (
+                isinstance(argument, Literal) and argument.value == 1
+            ):
+                count_items.append((position, False))
+                continue
+            if isinstance(argument, ColumnRef) and (
+                argument.name.lower() in {bare, group_column.name.lower()}
+            ):
+                count_items.append((position, True))
+                continue
+            return None
+        counted = self._index_counts(table, db, group_column.name, None)
+        if counted is None:
+            return None
+        counts, _candidates = counted
+        index = db.store._payload_index
+        values = index._values.get(group_column.name, {})
+        exists = index._exists.get(group_column.name, set())
+        # Rows that never carried the field group with the explicit nulls.
+        absent = index._keys - exists
+        groups = [
+            (value, count, min(values[value]))
+            for value, count in counts.items()
+            if count and not (value and value[0] == "null")
+        ]
+        null_count = counts.get(("null",), 0) + len(absent)
+        if null_count:
+            first = min(values[("null",)]) if ("null",) in values else None
+            if absent:
+                lowest = min(absent)
+                first = lowest if first is None else min(first, lowest)
+            groups.append((None, null_count, first or ""))
+        # Keep the first-seen order a key-ordered scan produces.
+        groups.sort(key=lambda item: item[2])
+        skips_nulls = {position: skips for position, skips in count_items}
+        rows = []
+        for value, count, _first in groups:
+            row = []
+            for position in range(len(statement.items)):
+                if position in skips_nulls:
+                    row.append(0 if (skips_nulls[position] and value is None) else count)
+                else:
+                    row.append(self._group_value(value))
+            rows.append(tuple(row))
+        if statement.limit is not None or statement.offset is not None:
+            offset = (
+                self._limit_value(statement.offset, params, "OFFSET")
+                if statement.offset is not None
+                else 0
+            )
+            limit = (
+                self._limit_value(statement.limit, params, "LIMIT")
+                if statement.limit is not None
+                else None
+            )
+            rows = rows[offset or 0 :]
+            if limit is not None:
+                rows = rows[:limit]
+        columns = self._projection_columns(
+            statement, self._table_sources(table, _bare_name(table.name))
+        )
+        self._apply_result_oids(columns, rows)
+        return Result(tuple(columns), tuple(rows), f"SELECT {len(rows)}")
+
+    def _group_value(self, encoded):
+        """Turn a canonical index value back into the SQL value."""
+        if not encoded:
+            return None
+        kind = encoded[0]
+        if kind == "null":
+            return None
+        return encoded[1]
 
     def _fast_group_aggregate(
         self, statement, table: Table, db, plan, params, sources, local_ctes

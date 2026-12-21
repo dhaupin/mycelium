@@ -1,0 +1,58 @@
+{
+  "count": 100000,
+  "dim": 8,
+  "dialect": "postgres",
+  "build_s": 0.432,
+  "index_s": 1.19,
+  "cases": [
+    {
+      "sql": "SELECT s, count(*) FROM t GROUP BY s",
+      "fast_ms": 4.621,
+      "fallback_ms": 251.614,
+      "speedup": 54.45,
+      "groups": 50
+    },
+    {
+      "sql": "SELECT n, count(*) FROM t GROUP BY n",
+      "fast_ms": 5.591,
+      "fallback_ms": 254.361,
+      "speedup": 45.5,
+      "groups": 1000
+    },
+    {
+      "sql": "SELECT count(DISTINCT s) FROM t",
+      "fast_ms": 0.047,
+      "fallback_ms": 384.463,
+      "speedup": 8232.62,
+      "groups": 1
+    },
+    {
+      "sql": "SELECT count(DISTINCT n) FROM t",
+      "fast_ms": 0.199,
+      "fallback_ms": 405.677,
+      "speedup": 2038.68,
+      "groups": 1
+    },
+    {
+      "sql": "SELECT count(s) FROM t",
+      "fast_ms": 0.05,
+      "fallback_ms": 374.529,
+      "speedup": 7501.08,
+      "groups": 1
+    },
+    {
+      "sql": "SELECT s, count(DISTINCT n) FROM t GROUP BY s",
+      "fast_ms": 503.899,
+      "fallback_ms": 533.846,
+      "speedup": 1.06,
+      "groups": 50
+    },
+    {
+      "sql": "SELECT count(*) FROM t",
+      "fast_ms": 0.033,
+      "fallback_ms": 0.03,
+      "speedup": 0.91,
+      "groups": 1
+    }
+  ]
+}

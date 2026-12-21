@@ -385,6 +385,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `_fast_extreme`, `build()` builds a payload index on both sides, and the
   projections cover `min`/`max` over the key, integer, text, and boolean
   columns (3,600 statements, 0 differences; a wrong answer is caught).
+  T305-SQL-WXK5N answers `GROUP BY` counts and `count(DISTINCT col)` from the
+  index's posting lengths: 100k rows, a 50-group `GROUP BY` 251.6 -> 4.62 ms
+  and `count(DISTINCT s)` 384.5 -> 0.047 ms. Groups sort by `min(posting)` so
+  the row order matches the row path; a filtered group, another aggregate,
+  `HAVING`, `ORDER BY`, or a transaction keeps the row path.
   Still open: `NOT IN` over a key and large key `IN` lists, and the MySQL
   text-key prefix path behind collation folding.
 - T274-SQL-X48YA: join probes for a wide filtered side use storage keys or

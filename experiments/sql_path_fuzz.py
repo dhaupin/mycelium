@@ -94,6 +94,8 @@ def variants(engine, db):
         "exact_count": engine._exact_payload_count,
         "fast_count": engine._fast_count,
         "extreme": engine._fast_extreme,
+        "group_counts": engine._fast_group_counts,
+        "distinct_count": engine._fast_distinct_count,
         "plan": store.payload_plan,
     }
 
@@ -109,6 +111,8 @@ def variants(engine, db):
         engine._exact_payload_count = saved["exact_count"]
         engine._fast_count = saved["fast_count"]
         engine._fast_extreme = saved["extreme"]
+        engine._fast_group_counts = saved["group_counts"]
+        engine._fast_distinct_count = saved["distinct_count"]
         store.payload_plan = saved["plan"]
 
     def row_path():
@@ -118,6 +122,8 @@ def variants(engine, db):
         engine._exact_payload_count = decline
         engine._fast_count = decline
         engine._fast_extreme = decline
+        engine._fast_group_counts = decline
+        engine._fast_distinct_count = decline
         store.payload_plan = no_plan
 
     return fast, row_path
