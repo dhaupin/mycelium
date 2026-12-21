@@ -465,6 +465,20 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `MYCS3 -> MYCS4` keeps keys, payloads, codes, and codec; `MYCS3 -> MYCS3` with
   a fixed `created` is byte-identical; a repackaged artifact still serves SQL.
   Tests: `tests/test_portable_reexport.py`.
+- Two proposed lanes have contracts but no code (T322-CRYPTO-HP1PV,
+  T323-GAMES-8XSVV). `labs/PRD_ENCRYPTION.md`: an opt-in `MYCE1` envelope over
+  any artifact, chunked XChaCha20-Poly1305 so `MYCS4` range reads survive,
+  Argon2id/X25519/Shamir wrapping, a detached receipt that needs no key, and
+  client-side search so the host stays a dumb blob store. Threat models are T1
+  (stolen media) and T2 (untrusted host). Hard no-gos: SSE, convergent
+  encryption, plaintext routing with encrypted codes, and any change to the
+  default run mode; it costs the native wheel, which is why it cannot be the
+  default. `labs/PRD_GAMES.md`: six nouns (`World`, `Tick`, `Action`,
+  `Heartbeat`, `Checkpoint`, `Replay`) over `BranchStore`, `ChangeFeed`,
+  `Transaction`, and `MYCS4` packs, one WAL frame per tick, at-most-once
+  actions through CAS, and a receipt that measures the real-time boundary. It is
+  not an ECS and not netcode; Synmergia is the first consumer and the Godot 4
+  slice comes before the C ABI for Unity/Unreal.
 - PR hygiene lesson (#186): a `git push -q` that fails plus a PR whose head is
   the already-merged commit produced an empty squash merge — the work never
   landed while the PR showed "merged". After opening a PR, confirm the head
