@@ -488,6 +488,21 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   on Godot 4.7.2, so the games demo pins 4.7 and Unity/Unreal wait behind the
   C ABI (`myc_*`, opaque handle, caller-owned `myc_bytes`, no callbacks,
   `cbindgen` header diff).
+- T327-SQL-EERNJ: `UPDATE ... FROM` and `DELETE ... USING` matched the target
+  with every source row (a 5,000 x 5,000 statement built 25M pairs, and
+  `UPDATE` had no row-pair cap at all). `_source_equality_pairs()` reads the
+  `t.col = s.col` conjuncts, `_source_index()` buckets the source once on
+  `self._value_key`, and `_source_candidates()` gives each target row one
+  bucket; the exact predicate still runs on every candidate, so answers are
+  unchanged. 1,000 x 1,000: update 5.447 -> 0.0208 s (262x), delete
+  2.944 -> 0.0216 s (136x); 5,000 x 5,000 runs in ~0.1 s. No equality pair
+  keeps the cartesian path behind a `54000` cap. Tests
+  `tests/test_sql_update_from_index.py`; experiment
+  `python -m experiments.sql_update_from`; report
+  `labs/reports/T327_SQL_UPDATE_FROM_INDEX.md`. Bulk `UPDATE` after
+  T069-SYN-96MXM's `replace_many`: 144.4 -> 127.7 ms per 5,000-row statement
+  (7.8/s), and the index-free profile is flat, so the next lever is the store's
+  per-row `put_many`, not the executor.
 - T324-SQL-0MMY0: `--portable` on the SQL runner is now pinned at the wire level
   for pgwire and MySQL (`tests/test_sql_portable_wire.py`: reads work, writes and
   DDL refuse, artifact digest unchanged, no sidecars created). MySQL maps
