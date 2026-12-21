@@ -428,8 +428,15 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   built. 100k rows, `WHERE n >= 500 ORDER BY n LIMIT 10` 324.7 -> 0.160 ms
   (2,030x), `DESC` 324.8 -> 0.171 ms, text 119.5 -> 0.167 ms, `n >= 990`
   5.586 -> 0.167 ms. A two-range window still pays `build_select_plan`'s `$and`
-  estimate: 16.9 ms against 0.05 ms for a single range. That planner cost, paid
-  by the row path too, is the next candidate.
+  estimate: 16.9 ms against 0.05 ms for a single range.
+  T317-SQL-JTXZJ removes that cost: `estimate_candidate_count` bounds a filter
+  (single field exact, `$and` = smallest child, `$or` = sum) and
+  `_scan_candidates` prefers it over `candidate_keys()`. 100k rows, two-range
+  plan 13.267 -> 0.029 ms and the query 15.10 -> 0.233 ms; `$or` plan
+  12.786 -> 0.028 ms, though its query still builds the union key set (13.4 ms).
+  `EXPLAIN` reports an upper bound for multi-condition filters. The same task
+  adds `tests/test_http_sql_paths.py`, which holds the four index-backed SQL
+  paths to the row path over `/v1/query`, the surface a connector consumer uses.
 - T274-SQL-X48YA: join probes for a wide filtered side use storage keys or
   chunked payload-index filters, and calibrated recall is carried on `Engine`,
   the SQL wire servers, `serve-http`, and replicas. Report:

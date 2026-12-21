@@ -1,0 +1,46 @@
+{
+  "schema": "mycelium-sql-plan-cost@1",
+  "count": 100000,
+  "rows": [
+    {
+      "case": "single-range",
+      "sql": "SELECT id, n FROM t WHERE n >= 500 ORDER BY n LIMIT 10",
+      "plan_ms": 0.0164,
+      "plan_materialized_ms": 0.0135,
+      "query_ms": 0.192,
+      "estimated_candidates": 50000
+    },
+    {
+      "case": "and-two-ranges",
+      "sql": "SELECT id, n FROM t WHERE n >= 400 AND n < 600 ORDER BY n LIMIT 10",
+      "plan_ms": 0.0291,
+      "plan_materialized_ms": 13.2675,
+      "query_ms": 0.2328,
+      "estimated_candidates": 60000
+    },
+    {
+      "case": "and-two-fields",
+      "sql": "SELECT id, n FROM t WHERE n = 3 AND s = 's3' LIMIT 5",
+      "plan_ms": 0.0223,
+      "plan_materialized_ms": 0.0416,
+      "query_ms": 0.1706,
+      "estimated_candidates": 100
+    },
+    {
+      "case": "or-two-fields",
+      "sql": "SELECT id, n FROM t WHERE n > 10 OR s = 's3' LIMIT 5",
+      "plan_ms": 0.0278,
+      "plan_materialized_ms": 12.786,
+      "query_ms": 13.3841,
+      "estimated_candidates": 100000
+    },
+    {
+      "case": "no-filter",
+      "sql": "SELECT id, n FROM t LIMIT 10",
+      "plan_ms": 0.0036,
+      "plan_materialized_ms": 0.0036,
+      "query_ms": 0.0866,
+      "estimated_candidates": 100000
+    }
+  ]
+}
