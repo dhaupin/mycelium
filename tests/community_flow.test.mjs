@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
@@ -6,6 +7,7 @@ import {
   KEEP,
   NOMINATION_CONFIRMATIONS,
   PROMOTE,
+  ROLE_ORDER,
   STAGES,
   cleanHandle,
   flowSteps,
@@ -21,6 +23,9 @@ const ROSTER = [
   { voter_id: 'hobby-one', role: 'hobbyist' },
   { voter_id: 'edge-one', role: 'edge-maintainer' },
 ];
+const PACKET = JSON.parse(
+  readFileSync(new URL('../labs/data/lane_vote_packet.json', import.meta.url), 'utf8'),
+);
 
 function confirmed() {
   return Object.fromEntries(NOMINATION_CONFIRMATIONS.map((item) => [item.key, true]));
@@ -44,6 +49,17 @@ function decideFixture() {
     tally: { state: 'not-tallied', result: null, quorum_met: false },
   };
 }
+
+test('form role and ballot option IDs match the vote packet', () => {
+  assert.deepEqual(
+    ROLE_ORDER,
+    PACKET.roles.map((role) => role.id),
+  );
+  assert.deepEqual(
+    [KEEP, PROMOTE, ABSTAIN],
+    PACKET.ballot.options.map((option) => option.id),
+  );
+});
 
 test('the snapshot stage follows collection, ballots, and tally state', () => {
   const collecting = decideFixture();
