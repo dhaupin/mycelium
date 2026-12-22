@@ -200,7 +200,7 @@ import the extension package. The contracts and JSON schemas are in
 `python scripts/check_extensions.py`.
 
 - [Adapter contract](docs/ADAPTERS.md)
-- [Connector contract](docs/CONNECTORS.md)
+- [Connector contract](docs/connector-contract.md)
 - [`/srv` and EFI](docs/SRV.md)
 - [Extension schemas](schemas/README.md)
 

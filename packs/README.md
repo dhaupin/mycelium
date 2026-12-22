@@ -1,12 +1,24 @@
 # packs/ - the extension-surface directory
 
-This directory is the shell's slot for **packs**: optional, self-contained extension bundles that adopters (or you) drop in to teach a host new behaviors. It ships EMPTY on purpose - the `packs/` contract is a family spec, not shell content.
+This directory is the shell's slot for **packs**: optional, self-contained extension bundles that adopters (or you) drop in to teach a host new behaviors. The `packs/` contract is a family spec, not shell content - the shell ships only what it needs to run itself: the `coreforge-ledger` theme, and the three preset packs that name its site recipes.
 
 ## This tree's packs
 
-`packs/public/mycelium-content/` is the site-owned content pack: the baked-tree checks poststruct runs after the site build. Any new `pack.json` dropped under `packs/public/` is gated from its first commit.
+`packs/public/mycelium-content/` is the site-owned content pack: the baked-tree checks poststruct runs after the site build.
 
-`npm run lint:packs` runs packstruct over this tree, resolving the repo's own exact devDependency and never downloading a linter. `npm run content` runs that lint and the tree gates together. Poststruct audits the baked site through `coreforge check-shipped`, with its prose pack armed. Add a site pack here when a content rule should live beside the site rather than in the built-in prose pack.
+`npm run lint:packs` runs packstruct over this tree, resolving the repo's own exact devDependency and never downloading a linter.
+
+## The `preset` profile
+
+A preset is a pack whose entry is a recipe over the shell's site frame (`lib/presets.mjs`): `routes`, `docsOnly`, `hydrate`, `theme`, `layout`. The entry is `preset.mjs` and it calls the frame's own validator, so a pack can narrow the frame but never widen it - a switch the frame does not carry refuses by name, in the pack, before a site is stamped:
+
+```js
+import { preset } from 'coreforge/presets'
+
+export default preset({ routes: ['/', '/terms', '/privacy'], hydrate: false })
+```
+
+One pack per preset, so a site can ship its own recipe without touching the shell's: `create --preset coreforge-preset-static`, or drop a pack in `packs/local/<name>/preset.mjs` and pass its name. Explicit flags win over a recipe - `--preset <name> --theme coreforge-ledger` is a static site with the ledger palette, not a conflict. The frame's third layer is the site's own `site.config.js`, which is where a recipe lands once it is applied.
 
 ## The shape (the 30-second version)
 

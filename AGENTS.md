@@ -1338,7 +1338,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `schemas/connector.schema.json`, and `schemas/srv.schema.json` are the
   machine-readable manifests; `scripts/check_extensions.py` gates the built-ins
   in CI. Guides: `docs/EXTENSIONS.md`, `docs/ADAPTERS.md`,
-  `docs/CONNECTORS.md`, `docs/SRV.md`. Tests:
+  `docs/connector-contract.md`, `docs/SRV.md`. Tests:
   `tests/test_extension_contracts.py`.
 - AC13: the core and extension packages are separate. `mycelium/` owns the DB,
   store, codecs, and engine; `mycelium_ext/` owns `adapters/`, `connectors/`,
