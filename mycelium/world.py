@@ -1,4 +1,10 @@
-"""The game/world-state ledger (PRD_GAMES G1): a hash-chained tick log.
+"""The game/world-state ledger (PRD_GAMES G1-G5): a hash-chained tick log.
+
+An action carrying an ``idem`` key is applied at most once per world: the
+ledger records its ``world:<id>:idem:<key>`` pointer in the same frame as the
+tick, and a later tick that re-sends the key records the duplicate count and
+drops it. One writer per world owns the ledger, so the check-then-commit
+window is not shared.
 
 Six nouns live in ``labs/PRD_GAMES.md``. This module implements the ledger
 half: ``World`` metadata, ``record_tick`` (one WAL frame per tick), ``verify``
@@ -9,6 +15,9 @@ leases and checkpoints are their own tasks.
 import hashlib
 import json
 import time
+from pathlib import Path
+
+from .db import MyceliumDB
 
 GENESIS = "0" * 64
 SCHEMA = "mycelium.world/1"
@@ -40,6 +49,18 @@ def _tick_key(world_id: str, tick: int) -> str:
 
 def _action_key(world_id: str, tick: int, seq: int) -> str:
     return f"world:{world_id}:action:{tick:016d}:{seq:04d}"
+
+
+def _idem_key(world_id: str, idem: str) -> str:
+    return f"world:{world_id}:idem:{idem}"
+
+
+def _presence_key(world_id: str, actor: str) -> str:
+    return f"world:{world_id}:actor:{actor}:presence"
+
+
+def _checkpoint_key(world_id: str, tick: int) -> str:
+    return f"world:{world_id}:checkpoint:{tick:016d}"
 
 
 class World:
@@ -103,6 +124,10 @@ class World:
         )
         return [item.payload for item in page.items]
 
+    def applied(self, idem):
+        record = self.db.try_get(_idem_key(self.id, str(idem)))
+        return None if record is None else record[1]
+
     def record_tick(self, index, state_hash, actions=()):
         index = int(index)
         state_hash = str(state_hash)
@@ -119,12 +144,28 @@ class World:
             raise WorldError(
                 f"tick {index} is out of order; expected {expected}", index
             )
+        applied = []
+        duplicates = 0
+        seen = set()
+        for action in actions:
+            key = action.get("idem")
+            if key is None:
+                applied.append(action)
+                continue
+            key = str(key)
+            if key in seen or self.db.try_get(_idem_key(self.id, key)) is not None:
+                duplicates += 1
+                continue
+            seen.add(key)
+            applied.append(action)
+        actions = applied
         actions_digest = digest(actions)
         previous = self.head_hash
         record = {
             "tick": index,
             "state_hash": state_hash,
             "actions": len(actions),
+            "duplicates": duplicates,
             "actions_digest": actions_digest,
             "prev_hash": previous,
             "hash": digest(
@@ -153,6 +194,15 @@ class World:
                     "payload": dict(action),
                 }
             )
+            if action.get("idem") is not None:
+                operations.append(
+                    {
+                        "op": "put",
+                        "key": _idem_key(self.id, str(action["idem"])),
+                        "vector": None,
+                        "payload": {"tick": index, "seq": seq},
+                    }
+                )
         meta = dict(self.meta, head_tick=index, head_hash=record["hash"])
         operations.append(
             {
@@ -204,6 +254,95 @@ class World:
         ):
             raise WorldError("the meta head does not match the last tick", self.head_tick)
         return {"world": self.id, "ticks": len(records), "ok": True}
+
+    def heartbeat(self, actor, lease_until=None, tick=None, now=None, lease_seconds=5.0):
+        now = time.time() if now is None else float(now)
+        lease_until = (
+            now + float(lease_seconds) if lease_until is None else float(lease_until)
+        )
+        if lease_until <= now:
+            raise WorldError(f"lease_until must be in the future: {actor}")
+        record = {
+            "actor": str(actor),
+            "lease_until": lease_until,
+            "last_tick": -1 if tick is None else int(tick),
+            "updated": now,
+        }
+        key = _presence_key(self.id, str(actor))
+        for _attempt in range(3):
+            current = self.db.try_get(key)
+            if current is None:
+                if self.db.compare_and_set(key, None, record, create=True):
+                    return record
+            elif self.db.compare_and_set(
+                key, None, record, expected_payload=current[1]
+            ):
+                return record
+        raise WorldError(f"presence heartbeat lost the lease race: {actor}")
+
+    def presence(self, now=None) -> dict:
+        now = time.time() if now is None else float(now)
+        total = self.db.count(prefix=f"world:{self.id}:actor:")
+        records = (
+            [item.payload for item in self.db.scan(
+                prefix=f"world:{self.id}:actor:", limit=total
+            ).items]
+            if total
+            else []
+        )
+        live = [record for record in records if float(record["lease_until"]) > now]
+        expired = [
+            record for record in records if float(record["lease_until"]) <= now
+        ]
+        return {"live": live, "expired": expired}
+
+    def collect_expired(self, now=None) -> int:
+        expired = self.presence(now)["expired"]
+        for record in expired:
+            self.db.delete(_presence_key(self.id, record["actor"]))
+        return len(expired)
+
+    def checkpoint(self, path, tick=None) -> dict:
+        tick = self.head_tick if tick is None else int(tick)
+        record = self.tick(tick) if tick >= 0 else None
+        if tick >= 0 and record is None:
+            raise WorldError(f"tick {tick} is missing", tick)
+        try:
+            self.db.export_portable(path)
+        except ValueError as error:
+            raise WorldError(
+                "checkpoint needs a compact store; open the world with compact=True"
+            ) from error
+        manifest = {
+            "tick": tick,
+            "hash": record["hash"] if record is not None else GENESIS,
+            "path": str(path),
+            "created": time.time(),
+        }
+        self.db.put(_checkpoint_key(self.id, tick), None, manifest)
+        return manifest
+
+    @classmethod
+    def restore(cls, path, world_id):
+        db = MyceliumDB.open_portable(path)
+        return cls.open(db, world_id)
+
+    def checkpoints(self) -> list:
+        total = self.db.count(prefix=f"world:{self.id}:checkpoint:")
+        if not total:
+            return []
+        page = self.db.scan(prefix=f"world:{self.id}:checkpoint:", limit=total)
+        return [item.payload for item in page.items]
+
+    def retain_checkpoints(self, keep=10) -> int:
+        manifests = self.checkpoints()
+        stale = manifests[:-keep] if keep > 0 else manifests
+        for manifest in stale:
+            self.db.delete(_checkpoint_key(self.id, int(manifest["tick"])))
+            path = Path(str(manifest.get("path", "")))
+            if path.is_file():
+                path.unlink()
+        return len(stale)
 
     def replay(self, handler, from_tick=0, to_tick=None) -> dict:
         start = int(from_tick)

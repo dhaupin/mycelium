@@ -1,0 +1,120 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://mycelium.dev/schemas/world.schema.json",
+  "title": "World-state ledger records",
+  "description": "world:<id>:meta, world:<id>:tick:<n> and world:<id>:action:<n>:<seq> payloads (PRD_GAMES G2).",
+  "definitions": {
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "world": {
+      "type": "object",
+      "required": [
+        "id",
+        "seed",
+        "ruleset",
+        "tick_rate",
+        "created",
+        "schema",
+        "head_tick",
+        "head_hash"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "ruleset": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tick_rate": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "created": {
+          "type": "number"
+        },
+        "schema": {
+          "const": "mycelium.world/1"
+        },
+        "head_tick": {
+          "type": "integer",
+          "minimum": -1
+        },
+        "head_hash": {
+          "$ref": "#/definitions/hash"
+        }
+      }
+    },
+    "tick": {
+      "type": "object",
+      "required": [
+        "tick",
+        "state_hash",
+        "actions",
+        "actions_digest",
+        "prev_hash",
+        "hash"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "tick": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "state_hash": {
+          "$ref": "#/definitions/hash"
+        },
+        "actions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "actions_digest": {
+          "$ref": "#/definitions/hash"
+        },
+        "prev_hash": {
+          "$ref": "#/definitions/hash"
+        },
+        "hash": {
+          "$ref": "#/definitions/hash"
+        },
+        "duplicates": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "action": {
+      "type": "object",
+      "required": [
+        "actor",
+        "op",
+        "args"
+      ],
+      "properties": {
+        "actor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "op": {
+          "type": "string",
+          "minLength": 1
+        },
+        "args": {
+          "type": "object"
+        },
+        "idem": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    }
+  }
+}

@@ -11,6 +11,7 @@ of the contracts in [`docs/EXTENSIONS.md`](../docs/EXTENSIONS.md) and
 | `connector.schema.json` | `Connector.describe()` | `connector_manifest()` |
 | `srv.schema.json` | `/health` function manifest | `SrvRegistry.manifest()` |
 | `algo_submission.schema.json` | data-only codec algorithm proposal | `mycelium/store/algo_registry.py` |
+| `world.schema.json` | world meta, tick and action records (PRD_GAMES G2) | `mycelium/world.py` |
 
 Run the gate from the repository root:
 
