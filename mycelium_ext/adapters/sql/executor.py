@@ -217,6 +217,16 @@ def _get_ref(db, key):
     return db.get(key)
 
 
+def _get_vector_copy(db, key):
+    """Read an owned vector copy without re-reading a stored payload."""
+    if type(db) is MyceliumDB:
+        reader = getattr(db.store, "_vector_ref", None)
+        if reader is not None:
+            return reader(key).copy()
+    vector, _payload = _get_ref(db, key)
+    return vector
+
+
 def _search_with_budget_refs(db, vector, **kwargs):
     """Read vector search matches without payload copies when supported."""
     reader = getattr(db, "_search_with_budget_refs", None)
@@ -7026,8 +7036,17 @@ class Engine:
                     table, db, vector, plan
                 )
                 self._last_explain = result.explain.to_dict()
+                include_vector = self._vector_search_needs_vector(
+                    statement, table
+                )
                 rows = [
-                    self._match_row(match, table, alias, db)
+                    self._match_row(
+                        match,
+                        table,
+                        alias,
+                        db,
+                        include_vector=include_vector,
+                    )
                     for match in matches
                 ]
             else:
@@ -8634,8 +8653,17 @@ class Engine:
                 for match in result.matches
                 if self._table_key_visible(plan.table, match.key)
             ]
+            include_vector = self._vector_join_needs_vector(
+                statement, plan
+            )
             driving_rows = [
-                self._match_row(match, plan.table, plan.driving_alias, db)
+                self._match_row(
+                    match,
+                    plan.table,
+                    plan.driving_alias,
+                    db,
+                    include_vector=include_vector,
+                )
                 for match in matches
             ]
             if plan.driving_conjuncts:
@@ -11728,6 +11756,58 @@ class Engine:
                 return True
         return False
 
+    @staticmethod
+    def _vector_search_needs_vector(
+        statement: SelectStatement, table: Table
+    ) -> bool:
+        """True when a vector-search row must expose its stored vector.
+
+        The vector in ``ORDER BY ... <-> ...`` ranks the rows but the executor
+        never reads it from the row. Only a projection, predicate, grouping,
+        or distinct expression needs the vector itself. ``SELECT *`` includes
+        the vector column.
+        """
+        if table.vector is None:
+            return False
+        name = table.vector.lower()
+        for item in statement.items:
+            if isinstance(item.expression, Star):
+                return True
+            if _mentions_column(item.expression, name):
+                return True
+        if _mentions_column(statement.where, name):
+            return True
+        if _mentions_column(statement.having, name):
+            return True
+        for expression in statement.group_by:
+            if _mentions_column(expression, name):
+                return True
+        for expression in statement.distinct_on:
+            if _mentions_column(expression, name):
+                return True
+        return False
+
+    def _vector_join_needs_vector(self, statement, plan) -> bool:
+        """True when a vector-join driving row must expose its vector."""
+        if self._vector_search_needs_vector(statement, plan.table):
+            return True
+        if plan.table.vector is None:
+            return False
+        name = plan.table.vector.lower()
+
+        def walk(node) -> bool:
+            if isinstance(node, Join):
+                if node.condition is not None and _mentions_column(
+                    node.condition, name
+                ):
+                    return True
+                if any(_bare_name(item).lower() == name for item in node.using):
+                    return True
+                return walk(node.left) or walk(node.right)
+            return False
+
+        return walk(plan.join)
+
     def _distinct_stop(self, statement, sources, params, wanted: int):
         """Stop a scan once ``wanted`` distinct projections have been seen.
 
@@ -11847,14 +11927,31 @@ class Engine:
                 after, before = page.next_after, None
         return rows[:wanted] if wanted is not None else rows
 
-    def _match_row(self, match, table: Table, alias: str, db) -> dict:
-        vector, payload = _get_ref(db, match.key)
+    def _match_row(
+        self,
+        match,
+        table: Table,
+        alias: str,
+        db,
+        *,
+        include_vector: bool = True,
+    ) -> dict:
+        """Build a row from a search match without re-reading its payload.
+
+        ``match.payload`` is already an internal reference for searches that
+        support one. Read the stored vector only when the row needs it; the
+        vector that orders the search is not part of the row by itself.
+        """
+        payload = match.payload
         payload = payload if isinstance(payload, dict) else {}
         storage_key = self._display_storage_key(table, match.key)
         row = {**payload}
         self._apply_key(table, row, storage_key)
         if table.vector is not None:
-            row[table.vector] = vector
+            if include_vector:
+                row[table.vector] = _get_vector_copy(db, match.key)
+            else:
+                row[table.vector] = None
         if self.adapter.has_rowid():
             row["rowid"] = self._rowid_value(table, storage_key)
         for column in table.columns:
