@@ -193,24 +193,35 @@ def _payload_rows(store):
 
 
 def _scan_ref_page(db, **kwargs):
-    """Read a pushed-filter scan page without payload copies when exact."""
-    if type(db) is MyceliumDB:
-        return db._scan_ref_page(**kwargs)
+    """Read a scan page without payload copies when the store supports it."""
+    reader = getattr(db, "_scan_ref_page", None)
+    if reader is not None:
+        return reader(**kwargs)
     return db.scan(**kwargs)
 
 
 def _get_many_refs(db, keys):
-    """Read a key-probe batch without payload copies when exact."""
-    if type(db) is MyceliumDB:
-        return db._get_many_refs(keys)
+    """Read a key-probe batch without payload copies when supported."""
+    reader = getattr(db, "_get_many_refs", None)
+    if reader is not None:
+        return reader(keys)
     return db.get_many(keys)
 
 
 def _get_ref(db, key):
-    """Read one point without a payload copy when exact."""
-    if type(db) is MyceliumDB:
-        return db._get_ref(key)
+    """Read one point without a payload copy when supported."""
+    reader = getattr(db, "_get_ref", None)
+    if reader is not None:
+        return reader(key)
     return db.get(key)
+
+
+def _search_with_budget_refs(db, vector, **kwargs):
+    """Read vector search matches without payload copies when supported."""
+    reader = getattr(db, "_search_with_budget_refs", None)
+    if reader is not None:
+        return reader(vector, **kwargs)
+    return db.search_with_budget(vector, **kwargs)
 
 
 @dataclass(frozen=True)
@@ -5776,13 +5787,9 @@ class Engine:
                 if span * MAX_KEY_RANGE_FRACTION > visible:
                     return None
         build = self._row_builder(table, alias, fill_columns=fill_columns)
-        scan = (
-            db._scan_ref_page
-            if where is not None and type(db) is MyceliumDB
-            else db.scan
-        )
         if stop_after is not None:
-            page = scan(
+            page = _scan_ref_page(
+                db,
                 prefix=table.prefix or None,
                 start=start,
                 end=end,
@@ -5803,7 +5810,8 @@ class Engine:
         found: list[dict] = []
         after = None
         while True:
-            page = scan(
+            page = _scan_ref_page(
+                db,
                 prefix=table.prefix or None,
                 start=start,
                 end=end,
@@ -8500,7 +8508,8 @@ class Engine:
         wanted = max(1, plan.k)
         fetch = wanted
         while True:
-            result = db.search_with_budget(
+            result = _search_with_budget_refs(
+                db,
                 vector,
                 k=fetch,
                 where=plan.where,
@@ -8593,7 +8602,8 @@ class Engine:
         if statement.where is not None:
             where_predicate = self._compile_predicate(statement.where, params)
         while True:
-            result = db.search_with_budget(
+            result = _search_with_budget_refs(
+                db,
                 vector,
                 k=fetch,
                 where=plan.where,
@@ -9595,11 +9605,12 @@ class Engine:
             pushdowns = self._pushdown_chunks(
                 table, conjuncts, params, extra_filter
             )
-            if pushdowns and type(source) is MyceliumDB:
+            scan_ref = getattr(source, "_scan_ref_page", None)
+            if pushdowns and scan_ref is not None:
                 for pushdown in pushdowns:
                     after = None
                     while True:
-                        page = source._scan_ref_page(
+                        page = scan_ref(
                             prefix=table_prefix or None,
                             where=pushdown,
                             limit=max(1, len(source)),
@@ -9613,6 +9624,17 @@ class Engine:
                         if not page.has_more or page.next_after is None:
                             break
                         after = page.next_after
+                return
+            if type(source) is not MyceliumDB and scan_ref is not None:
+                page = scan_ref(
+                    prefix=table_prefix or None,
+                    limit=max(1, len(source)),
+                    include_vectors=False,
+                )
+                for item in page.items:
+                    if not self._table_key_visible(table, item.key):
+                        continue
+                    yield item.key, item.payload
                 return
             for key, payload in _payload_rows(source.store):
                 if table_prefix and not key.startswith(table_prefix):
@@ -9825,11 +9847,12 @@ class Engine:
             pushdowns = self._pushdown_chunks(
                 table, conjuncts, params, extra_filter
             )
-            if pushdowns and type(source) is MyceliumDB:
+            scan_ref = getattr(source, "_scan_ref_page", None)
+            if pushdowns and scan_ref is not None:
                 for pushdown in pushdowns:
                     after = None
                     while True:
-                        page = source._scan_ref_page(
+                        page = scan_ref(
                             prefix=table_prefix or None,
                             where=pushdown,
                             limit=max(1, len(source)),
@@ -9843,6 +9866,17 @@ class Engine:
                         if not page.has_more or page.next_after is None:
                             break
                         after = page.next_after
+                return
+            if type(source) is not MyceliumDB and scan_ref is not None:
+                page = scan_ref(
+                    prefix=table_prefix or None,
+                    limit=max(1, len(source)),
+                    include_vectors=False,
+                )
+                for item in page.items:
+                    if not self._table_key_visible(table, item.key):
+                        continue
+                    yield item.key, item.payload
                 return
             for key, payload in _payload_rows(source.store):
                 if table_prefix and not key.startswith(table_prefix):
@@ -11756,11 +11790,9 @@ class Engine:
         page_limit = max(1, len(db))
         if stop is not None:
             page_limit = min(page_limit, STOP_SCAN_CHUNK_ROWS)
-        scan_page = (
-            db._scan_ref_page if type(db) is MyceliumDB else db.scan
-        )
         while True:
-            page = scan_page(
+            page = _scan_ref_page(
+                db,
                 prefix=scan_prefix,
                 where=plan.where,
                 limit=(
@@ -12461,16 +12493,39 @@ class Engine:
                     )
                 )
             return rows
+        if extra_keys:
+            internal_many = getattr(source, "_get_many_refs", None)
+            if internal_many is not None:
+                ordered = [
+                    key
+                    for key in sorted(extra_keys)
+                    if self._table_key_visible(table, key)
+                ]
+                rows = []
+                for key, item in zip(ordered, internal_many(ordered)):
+                    if not item.found:
+                        continue
+                    if not keep(item.payload):
+                        continue
+                    rows.append(
+                        build(
+                            item.payload,
+                            self._display_storage_key(table, key),
+                            item.vector if include_vectors else None,
+                        )
+                    )
+                return rows
 
         pushdowns = self._pushdown_chunks(
             table, conjuncts, params, extra_filter
         )
-        if pushdowns and type(source) is MyceliumDB:
+        scan_ref = getattr(source, "_scan_ref_page", None)
+        if pushdowns and scan_ref is not None:
             rows = []
             for pushdown in pushdowns:
                 after = None
                 while True:
-                    page = source._scan_ref_page(
+                    page = scan_ref(
                         prefix=table.prefix or None,
                         where=pushdown,
                         limit=max(1, len(source)),
@@ -12495,6 +12550,25 @@ class Engine:
             return rows
 
         if not include_vectors:
+            if type(source) is not MyceliumDB and scan_ref is not None:
+                page = scan_ref(
+                    prefix=table.prefix or None,
+                    limit=max(1, len(source)),
+                    include_vectors=False,
+                )
+                rows = []
+                for item in page.items:
+                    if not self._table_key_visible(table, item.key):
+                        continue
+                    if not keep(item.payload):
+                        continue
+                    rows.append(
+                        build(
+                            item.payload,
+                            self._display_storage_key(table, item.key),
+                        )
+                    )
+                return rows
             rows = []
             for key, payload in _payload_rows(source.store):
                 if table.prefix and not key.startswith(table.prefix):
@@ -12529,7 +12603,8 @@ class Engine:
                     )
                 )
             return rows
-        page = source.scan(
+        page = _scan_ref_page(
+            source,
             prefix=table.prefix or None,
             limit=max(1, len(source)),
             include_vectors=True,

@@ -1,0 +1,877 @@
+{
+  "schema": "mycelium-sql-vector-search-refs-alternating@1",
+  "created_at": "2026-12-22T02:59:11.240726+00:00",
+  "corpus": {
+    "count": 50000,
+    "dim": 8,
+    "trials": 3,
+    "repeats": 3,
+    "seed": 1,
+    "payload": "docs payload fields tenant, n, s, score, meta{t{tags, values}}; tenants payload name, rank",
+    "probe_keys": "vector queries use docs[123] vector; transaction stages one update and one delete"
+  },
+  "measurement": {
+    "rounds": 6,
+    "repeats": 3,
+    "clock": "process_time",
+    "cpu": 0,
+    "platform": "Linux-7.0.0-38-generic-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "candidate_source": "/workspace/chats/082a3af6c60337dfb75df414/sql-vector-refs",
+    "baseline_source": "/workspace/chats/082a3af6c60337dfb75df414/vector-refs-base"
+  },
+  "results": [
+    {
+      "case": "vector_search_plain",
+      "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+      "baseline_cpu_ms": [
+        4.2774,
+        3.9185,
+        3.9907,
+        4.2035,
+        4.4116,
+        4.2671
+      ],
+      "candidate_cpu_ms": [
+        2.9644,
+        3.8383,
+        3.1316,
+        3.2781,
+        3.4263,
+        2.8481
+      ],
+      "baseline_median_cpu_ms": 4.2353,
+      "candidate_median_cpu_ms": 3.2048,
+      "speedup_median": 1.2849,
+      "speedup_min": 1.0209,
+      "speedup_max": 1.4982,
+      "digest_match": true,
+      "digest": "9e87130aafcd5b6a89e9eb0dafc9b690466e4c28610cc330f06a4f490eb22f2c",
+      "rows": 300
+    },
+    {
+      "case": "vector_search_filtered",
+      "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.98896704412462... (232 chars)",
+      "baseline_cpu_ms": [
+        30.4402,
+        30.063,
+        28.8574,
+        29.1221,
+        28.6942,
+        30.4976
+      ],
+      "candidate_cpu_ms": [
+        31.1485,
+        25.0611,
+        21.0699,
+        24.9882,
+        20.7235,
+        19.9299
+      ],
+      "baseline_median_cpu_ms": 29.5925,
+      "candidate_median_cpu_ms": 23.029,
+      "speedup_median": 1.2846,
+      "speedup_min": 0.9773,
+      "speedup_max": 1.5302,
+      "digest_match": true,
+      "digest": "7f4e4bac3a97a78d80686fcd6aff79acff280385897eebe13221d979c4f5cbdd",
+      "rows": 2000
+    },
+    {
+      "case": "vector_join",
+      "sql": "SELECT d.id, t.name FROM docs d JOIN tenants t ON d.tenant = t.id ORDER BY d.emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.0085619073940... (254 chars)",
+      "baseline_cpu_ms": [
+        5.6977,
+        6.07,
+        5.5643,
+        4.8059,
+        5.006,
+        4.9365
+      ],
+      "candidate_cpu_ms": [
+        7.5901,
+        4.4252,
+        3.9681,
+        4.1408,
+        4.2956,
+        5.0416
+      ],
+      "baseline_median_cpu_ms": 5.2851,
+      "candidate_median_cpu_ms": 4.3604,
+      "speedup_median": 1.163,
+      "speedup_min": 0.7507,
+      "speedup_max": 1.4023,
+      "digest_match": true,
+      "digest": "c08f6a68fbe69d56ae9ff1da8734df8c2c39a661f77d335b0aae45cba479c7f6",
+      "rows": 300
+    },
+    {
+      "case": "transaction_vector_search",
+      "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+      "baseline_cpu_ms": [
+        493.6423,
+        412.4766,
+        415.0175,
+        371.3065,
+        365.7287,
+        389.1996
+      ],
+      "candidate_cpu_ms": [
+        157.3436,
+        197.0069,
+        161.0367,
+        166.767,
+        163.2051,
+        156.0879
+      ],
+      "baseline_median_cpu_ms": 400.8381,
+      "candidate_median_cpu_ms": 162.1209,
+      "speedup_median": 2.3672,
+      "speedup_min": 2.0937,
+      "speedup_max": 3.1374,
+      "digest_match": true,
+      "digest": "a6d0ad2fa017a6275fd15e53b8e1b2c0da608b72dab39ff33d6f3465ab1834ed",
+      "rows": 5000
+    }
+  ],
+  "rounds": [
+    {
+      "round": 1,
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "baseline": {
+        "schema": "mycelium-sql-vector-search-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "docs payload fields tenant, n, s, score, meta{t{tags, values}}; tenants payload name, rank",
+          "probe_keys": "vector queries use docs[123] vector; transaction stages one update and one delete"
+        },
+        "results": [
+          {
+            "case": "vector_search_plain",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 300,
+            "best_cpu_ms": 4.2774,
+            "median_cpu_ms": 4.5413,
+            "best_wall_ms": 4.2807,
+            "median_wall_ms": 4.5442,
+            "digest": "9e87130aafcd5b6a89e9eb0dafc9b690466e4c28610cc330f06a4f490eb22f2c"
+          },
+          {
+            "case": "vector_search_filtered",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.98896704412462... (232 chars)",
+            "sql_chars": 232,
+            "rows": 2000,
+            "best_cpu_ms": 30.4402,
+            "median_cpu_ms": 33.1485,
+            "best_wall_ms": 30.4432,
+            "median_wall_ms": 33.152,
+            "digest": "7f4e4bac3a97a78d80686fcd6aff79acff280385897eebe13221d979c4f5cbdd"
+          },
+          {
+            "case": "vector_join",
+            "sql": "SELECT d.id, t.name FROM docs d JOIN tenants t ON d.tenant = t.id ORDER BY d.emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.0085619073940... (254 chars)",
+            "sql_chars": 254,
+            "rows": 300,
+            "best_cpu_ms": 5.6977,
+            "median_cpu_ms": 6.303,
+            "best_wall_ms": 5.6986,
+            "median_wall_ms": 6.3053,
+            "digest": "c08f6a68fbe69d56ae9ff1da8734df8c2c39a661f77d335b0aae45cba479c7f6"
+          },
+          {
+            "case": "transaction_vector_search",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 5000,
+            "best_cpu_ms": 493.6423,
+            "median_cpu_ms": 650.1376,
+            "best_wall_ms": 493.6525,
+            "median_wall_ms": 650.1721,
+            "digest": "a6d0ad2fa017a6275fd15e53b8e1b2c0da608b72dab39ff33d6f3465ab1834ed"
+          }
+        ]
+      },
+      "candidate": {
+        "schema": "mycelium-sql-vector-search-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "docs payload fields tenant, n, s, score, meta{t{tags, values}}; tenants payload name, rank",
+          "probe_keys": "vector queries use docs[123] vector; transaction stages one update and one delete"
+        },
+        "results": [
+          {
+            "case": "vector_search_plain",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 300,
+            "best_cpu_ms": 2.9644,
+            "median_cpu_ms": 3.8187,
+            "best_wall_ms": 2.9653,
+            "median_wall_ms": 3.8198,
+            "digest": "9e87130aafcd5b6a89e9eb0dafc9b690466e4c28610cc330f06a4f490eb22f2c"
+          },
+          {
+            "case": "vector_search_filtered",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.98896704412462... (232 chars)",
+            "sql_chars": 232,
+            "rows": 2000,
+            "best_cpu_ms": 31.1485,
+            "median_cpu_ms": 32.1594,
+            "best_wall_ms": 31.1497,
+            "median_wall_ms": 32.1625,
+            "digest": "7f4e4bac3a97a78d80686fcd6aff79acff280385897eebe13221d979c4f5cbdd"
+          },
+          {
+            "case": "vector_join",
+            "sql": "SELECT d.id, t.name FROM docs d JOIN tenants t ON d.tenant = t.id ORDER BY d.emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.0085619073940... (254 chars)",
+            "sql_chars": 254,
+            "rows": 300,
+            "best_cpu_ms": 7.5901,
+            "median_cpu_ms": 7.719,
+            "best_wall_ms": 7.5917,
+            "median_wall_ms": 7.7207,
+            "digest": "c08f6a68fbe69d56ae9ff1da8734df8c2c39a661f77d335b0aae45cba479c7f6"
+          },
+          {
+            "case": "transaction_vector_search",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 5000,
+            "best_cpu_ms": 157.3436,
+            "median_cpu_ms": 165.4451,
+            "best_wall_ms": 157.3483,
+            "median_wall_ms": 165.4557,
+            "digest": "a6d0ad2fa017a6275fd15e53b8e1b2c0da608b72dab39ff33d6f3465ab1834ed"
+          }
+        ]
+      }
+    },
+    {
+      "round": 2,
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "candidate": {
+        "schema": "mycelium-sql-vector-search-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "docs payload fields tenant, n, s, score, meta{t{tags, values}}; tenants payload name, rank",
+          "probe_keys": "vector queries use docs[123] vector; transaction stages one update and one delete"
+        },
+        "results": [
+          {
+            "case": "vector_search_plain",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 300,
+            "best_cpu_ms": 3.8383,
+            "median_cpu_ms": 3.9203,
+            "best_wall_ms": 3.8404,
+            "median_wall_ms": 3.9214,
+            "digest": "9e87130aafcd5b6a89e9eb0dafc9b690466e4c28610cc330f06a4f490eb22f2c"
+          },
+          {
+            "case": "vector_search_filtered",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.98896704412462... (232 chars)",
+            "sql_chars": 232,
+            "rows": 2000,
+            "best_cpu_ms": 25.0611,
+            "median_cpu_ms": 26.6804,
+            "best_wall_ms": 25.066,
+            "median_wall_ms": 26.684,
+            "digest": "7f4e4bac3a97a78d80686fcd6aff79acff280385897eebe13221d979c4f5cbdd"
+          },
+          {
+            "case": "vector_join",
+            "sql": "SELECT d.id, t.name FROM docs d JOIN tenants t ON d.tenant = t.id ORDER BY d.emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.0085619073940... (254 chars)",
+            "sql_chars": 254,
+            "rows": 300,
+            "best_cpu_ms": 4.4252,
+            "median_cpu_ms": 5.223,
+            "best_wall_ms": 4.4265,
+            "median_wall_ms": 5.2241,
+            "digest": "c08f6a68fbe69d56ae9ff1da8734df8c2c39a661f77d335b0aae45cba479c7f6"
+          },
+          {
+            "case": "transaction_vector_search",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 5000,
+            "best_cpu_ms": 197.0069,
+            "median_cpu_ms": 205.0984,
+            "best_wall_ms": 197.0158,
+            "median_wall_ms": 205.1031,
+            "digest": "a6d0ad2fa017a6275fd15e53b8e1b2c0da608b72dab39ff33d6f3465ab1834ed"
+          }
+        ]
+      },
+      "baseline": {
+        "schema": "mycelium-sql-vector-search-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "docs payload fields tenant, n, s, score, meta{t{tags, values}}; tenants payload name, rank",
+          "probe_keys": "vector queries use docs[123] vector; transaction stages one update and one delete"
+        },
+        "results": [
+          {
+            "case": "vector_search_plain",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 300,
+            "best_cpu_ms": 3.9185,
+            "median_cpu_ms": 3.9991,
+            "best_wall_ms": 3.9195,
+            "median_wall_ms": 4.0013,
+            "digest": "9e87130aafcd5b6a89e9eb0dafc9b690466e4c28610cc330f06a4f490eb22f2c"
+          },
+          {
+            "case": "vector_search_filtered",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.98896704412462... (232 chars)",
+            "sql_chars": 232,
+            "rows": 2000,
+            "best_cpu_ms": 30.063,
+            "median_cpu_ms": 39.7165,
+            "best_wall_ms": 30.0857,
+            "median_wall_ms": 39.7205,
+            "digest": "7f4e4bac3a97a78d80686fcd6aff79acff280385897eebe13221d979c4f5cbdd"
+          },
+          {
+            "case": "vector_join",
+            "sql": "SELECT d.id, t.name FROM docs d JOIN tenants t ON d.tenant = t.id ORDER BY d.emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.0085619073940... (254 chars)",
+            "sql_chars": 254,
+            "rows": 300,
+            "best_cpu_ms": 6.07,
+            "median_cpu_ms": 8.412,
+            "best_wall_ms": 6.0713,
+            "median_wall_ms": 8.4137,
+            "digest": "c08f6a68fbe69d56ae9ff1da8734df8c2c39a661f77d335b0aae45cba479c7f6"
+          },
+          {
+            "case": "transaction_vector_search",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 5000,
+            "best_cpu_ms": 412.4766,
+            "median_cpu_ms": 438.589,
+            "best_wall_ms": 412.4923,
+            "median_wall_ms": 438.596,
+            "digest": "a6d0ad2fa017a6275fd15e53b8e1b2c0da608b72dab39ff33d6f3465ab1834ed"
+          }
+        ]
+      }
+    },
+    {
+      "round": 3,
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "baseline": {
+        "schema": "mycelium-sql-vector-search-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "docs payload fields tenant, n, s, score, meta{t{tags, values}}; tenants payload name, rank",
+          "probe_keys": "vector queries use docs[123] vector; transaction stages one update and one delete"
+        },
+        "results": [
+          {
+            "case": "vector_search_plain",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 300,
+            "best_cpu_ms": 3.9907,
+            "median_cpu_ms": 4.0964,
+            "best_wall_ms": 3.9926,
+            "median_wall_ms": 4.0975,
+            "digest": "9e87130aafcd5b6a89e9eb0dafc9b690466e4c28610cc330f06a4f490eb22f2c"
+          },
+          {
+            "case": "vector_search_filtered",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.98896704412462... (232 chars)",
+            "sql_chars": 232,
+            "rows": 2000,
+            "best_cpu_ms": 28.8574,
+            "median_cpu_ms": 31.4715,
+            "best_wall_ms": 28.8586,
+            "median_wall_ms": 31.4789,
+            "digest": "7f4e4bac3a97a78d80686fcd6aff79acff280385897eebe13221d979c4f5cbdd"
+          },
+          {
+            "case": "vector_join",
+            "sql": "SELECT d.id, t.name FROM docs d JOIN tenants t ON d.tenant = t.id ORDER BY d.emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.0085619073940... (254 chars)",
+            "sql_chars": 254,
+            "rows": 300,
+            "best_cpu_ms": 5.5643,
+            "median_cpu_ms": 5.9651,
+            "best_wall_ms": 5.5693,
+            "median_wall_ms": 5.9661,
+            "digest": "c08f6a68fbe69d56ae9ff1da8734df8c2c39a661f77d335b0aae45cba479c7f6"
+          },
+          {
+            "case": "transaction_vector_search",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 5000,
+            "best_cpu_ms": 415.0175,
+            "median_cpu_ms": 427.662,
+            "best_wall_ms": 415.0366,
+            "median_wall_ms": 427.6728,
+            "digest": "a6d0ad2fa017a6275fd15e53b8e1b2c0da608b72dab39ff33d6f3465ab1834ed"
+          }
+        ]
+      },
+      "candidate": {
+        "schema": "mycelium-sql-vector-search-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "docs payload fields tenant, n, s, score, meta{t{tags, values}}; tenants payload name, rank",
+          "probe_keys": "vector queries use docs[123] vector; transaction stages one update and one delete"
+        },
+        "results": [
+          {
+            "case": "vector_search_plain",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 300,
+            "best_cpu_ms": 3.1316,
+            "median_cpu_ms": 3.193,
+            "best_wall_ms": 3.1324,
+            "median_wall_ms": 3.1939,
+            "digest": "9e87130aafcd5b6a89e9eb0dafc9b690466e4c28610cc330f06a4f490eb22f2c"
+          },
+          {
+            "case": "vector_search_filtered",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.98896704412462... (232 chars)",
+            "sql_chars": 232,
+            "rows": 2000,
+            "best_cpu_ms": 21.0699,
+            "median_cpu_ms": 21.3627,
+            "best_wall_ms": 21.0714,
+            "median_wall_ms": 21.3652,
+            "digest": "7f4e4bac3a97a78d80686fcd6aff79acff280385897eebe13221d979c4f5cbdd"
+          },
+          {
+            "case": "vector_join",
+            "sql": "SELECT d.id, t.name FROM docs d JOIN tenants t ON d.tenant = t.id ORDER BY d.emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.0085619073940... (254 chars)",
+            "sql_chars": 254,
+            "rows": 300,
+            "best_cpu_ms": 3.9681,
+            "median_cpu_ms": 4.2754,
+            "best_wall_ms": 3.9693,
+            "median_wall_ms": 4.2767,
+            "digest": "c08f6a68fbe69d56ae9ff1da8734df8c2c39a661f77d335b0aae45cba479c7f6"
+          },
+          {
+            "case": "transaction_vector_search",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 5000,
+            "best_cpu_ms": 161.0367,
+            "median_cpu_ms": 164.8841,
+            "best_wall_ms": 161.1548,
+            "median_wall_ms": 164.8937,
+            "digest": "a6d0ad2fa017a6275fd15e53b8e1b2c0da608b72dab39ff33d6f3465ab1834ed"
+          }
+        ]
+      }
+    },
+    {
+      "round": 4,
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "candidate": {
+        "schema": "mycelium-sql-vector-search-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "docs payload fields tenant, n, s, score, meta{t{tags, values}}; tenants payload name, rank",
+          "probe_keys": "vector queries use docs[123] vector; transaction stages one update and one delete"
+        },
+        "results": [
+          {
+            "case": "vector_search_plain",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 300,
+            "best_cpu_ms": 3.2781,
+            "median_cpu_ms": 4.7648,
+            "best_wall_ms": 3.2795,
+            "median_wall_ms": 4.7661,
+            "digest": "9e87130aafcd5b6a89e9eb0dafc9b690466e4c28610cc330f06a4f490eb22f2c"
+          },
+          {
+            "case": "vector_search_filtered",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.98896704412462... (232 chars)",
+            "sql_chars": 232,
+            "rows": 2000,
+            "best_cpu_ms": 24.9882,
+            "median_cpu_ms": 25.8853,
+            "best_wall_ms": 24.9894,
+            "median_wall_ms": 25.8891,
+            "digest": "7f4e4bac3a97a78d80686fcd6aff79acff280385897eebe13221d979c4f5cbdd"
+          },
+          {
+            "case": "vector_join",
+            "sql": "SELECT d.id, t.name FROM docs d JOIN tenants t ON d.tenant = t.id ORDER BY d.emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.0085619073940... (254 chars)",
+            "sql_chars": 254,
+            "rows": 300,
+            "best_cpu_ms": 4.1408,
+            "median_cpu_ms": 4.2376,
+            "best_wall_ms": 4.1415,
+            "median_wall_ms": 4.2384,
+            "digest": "c08f6a68fbe69d56ae9ff1da8734df8c2c39a661f77d335b0aae45cba479c7f6"
+          },
+          {
+            "case": "transaction_vector_search",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 5000,
+            "best_cpu_ms": 166.767,
+            "median_cpu_ms": 174.1817,
+            "best_wall_ms": 166.773,
+            "median_wall_ms": 174.1916,
+            "digest": "a6d0ad2fa017a6275fd15e53b8e1b2c0da608b72dab39ff33d6f3465ab1834ed"
+          }
+        ]
+      },
+      "baseline": {
+        "schema": "mycelium-sql-vector-search-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "docs payload fields tenant, n, s, score, meta{t{tags, values}}; tenants payload name, rank",
+          "probe_keys": "vector queries use docs[123] vector; transaction stages one update and one delete"
+        },
+        "results": [
+          {
+            "case": "vector_search_plain",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 300,
+            "best_cpu_ms": 4.2035,
+            "median_cpu_ms": 6.1384,
+            "best_wall_ms": 4.2062,
+            "median_wall_ms": 6.1393,
+            "digest": "9e87130aafcd5b6a89e9eb0dafc9b690466e4c28610cc330f06a4f490eb22f2c"
+          },
+          {
+            "case": "vector_search_filtered",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.98896704412462... (232 chars)",
+            "sql_chars": 232,
+            "rows": 2000,
+            "best_cpu_ms": 29.1221,
+            "median_cpu_ms": 43.6429,
+            "best_wall_ms": 29.1245,
+            "median_wall_ms": 43.6538,
+            "digest": "7f4e4bac3a97a78d80686fcd6aff79acff280385897eebe13221d979c4f5cbdd"
+          },
+          {
+            "case": "vector_join",
+            "sql": "SELECT d.id, t.name FROM docs d JOIN tenants t ON d.tenant = t.id ORDER BY d.emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.0085619073940... (254 chars)",
+            "sql_chars": 254,
+            "rows": 300,
+            "best_cpu_ms": 4.8059,
+            "median_cpu_ms": 5.028,
+            "best_wall_ms": 4.8071,
+            "median_wall_ms": 5.0323,
+            "digest": "c08f6a68fbe69d56ae9ff1da8734df8c2c39a661f77d335b0aae45cba479c7f6"
+          },
+          {
+            "case": "transaction_vector_search",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 5000,
+            "best_cpu_ms": 371.3065,
+            "median_cpu_ms": 403.8949,
+            "best_wall_ms": 371.3266,
+            "median_wall_ms": 403.912,
+            "digest": "a6d0ad2fa017a6275fd15e53b8e1b2c0da608b72dab39ff33d6f3465ab1834ed"
+          }
+        ]
+      }
+    },
+    {
+      "round": 5,
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "baseline": {
+        "schema": "mycelium-sql-vector-search-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "docs payload fields tenant, n, s, score, meta{t{tags, values}}; tenants payload name, rank",
+          "probe_keys": "vector queries use docs[123] vector; transaction stages one update and one delete"
+        },
+        "results": [
+          {
+            "case": "vector_search_plain",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 300,
+            "best_cpu_ms": 4.4116,
+            "median_cpu_ms": 4.6068,
+            "best_wall_ms": 4.4143,
+            "median_wall_ms": 4.6076,
+            "digest": "9e87130aafcd5b6a89e9eb0dafc9b690466e4c28610cc330f06a4f490eb22f2c"
+          },
+          {
+            "case": "vector_search_filtered",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.98896704412462... (232 chars)",
+            "sql_chars": 232,
+            "rows": 2000,
+            "best_cpu_ms": 28.6942,
+            "median_cpu_ms": 30.0847,
+            "best_wall_ms": 28.6964,
+            "median_wall_ms": 30.0862,
+            "digest": "7f4e4bac3a97a78d80686fcd6aff79acff280385897eebe13221d979c4f5cbdd"
+          },
+          {
+            "case": "vector_join",
+            "sql": "SELECT d.id, t.name FROM docs d JOIN tenants t ON d.tenant = t.id ORDER BY d.emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.0085619073940... (254 chars)",
+            "sql_chars": 254,
+            "rows": 300,
+            "best_cpu_ms": 5.006,
+            "median_cpu_ms": 5.0619,
+            "best_wall_ms": 5.0082,
+            "median_wall_ms": 5.0631,
+            "digest": "c08f6a68fbe69d56ae9ff1da8734df8c2c39a661f77d335b0aae45cba479c7f6"
+          },
+          {
+            "case": "transaction_vector_search",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 5000,
+            "best_cpu_ms": 365.7287,
+            "median_cpu_ms": 400.8493,
+            "best_wall_ms": 365.9913,
+            "median_wall_ms": 400.8635,
+            "digest": "a6d0ad2fa017a6275fd15e53b8e1b2c0da608b72dab39ff33d6f3465ab1834ed"
+          }
+        ]
+      },
+      "candidate": {
+        "schema": "mycelium-sql-vector-search-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "docs payload fields tenant, n, s, score, meta{t{tags, values}}; tenants payload name, rank",
+          "probe_keys": "vector queries use docs[123] vector; transaction stages one update and one delete"
+        },
+        "results": [
+          {
+            "case": "vector_search_plain",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 300,
+            "best_cpu_ms": 3.4263,
+            "median_cpu_ms": 3.5067,
+            "best_wall_ms": 3.4291,
+            "median_wall_ms": 3.5094,
+            "digest": "9e87130aafcd5b6a89e9eb0dafc9b690466e4c28610cc330f06a4f490eb22f2c"
+          },
+          {
+            "case": "vector_search_filtered",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.98896704412462... (232 chars)",
+            "sql_chars": 232,
+            "rows": 2000,
+            "best_cpu_ms": 20.7235,
+            "median_cpu_ms": 21.8664,
+            "best_wall_ms": 20.7249,
+            "median_wall_ms": 21.8678,
+            "digest": "7f4e4bac3a97a78d80686fcd6aff79acff280385897eebe13221d979c4f5cbdd"
+          },
+          {
+            "case": "vector_join",
+            "sql": "SELECT d.id, t.name FROM docs d JOIN tenants t ON d.tenant = t.id ORDER BY d.emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.0085619073940... (254 chars)",
+            "sql_chars": 254,
+            "rows": 300,
+            "best_cpu_ms": 4.2956,
+            "median_cpu_ms": 4.3115,
+            "best_wall_ms": 4.2969,
+            "median_wall_ms": 4.3138,
+            "digest": "c08f6a68fbe69d56ae9ff1da8734df8c2c39a661f77d335b0aae45cba479c7f6"
+          },
+          {
+            "case": "transaction_vector_search",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 5000,
+            "best_cpu_ms": 163.2051,
+            "median_cpu_ms": 167.9992,
+            "best_wall_ms": 163.21,
+            "median_wall_ms": 168.0077,
+            "digest": "a6d0ad2fa017a6275fd15e53b8e1b2c0da608b72dab39ff33d6f3465ab1834ed"
+          }
+        ]
+      }
+    },
+    {
+      "round": 6,
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "candidate": {
+        "schema": "mycelium-sql-vector-search-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "docs payload fields tenant, n, s, score, meta{t{tags, values}}; tenants payload name, rank",
+          "probe_keys": "vector queries use docs[123] vector; transaction stages one update and one delete"
+        },
+        "results": [
+          {
+            "case": "vector_search_plain",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 300,
+            "best_cpu_ms": 2.8481,
+            "median_cpu_ms": 2.9019,
+            "best_wall_ms": 2.8494,
+            "median_wall_ms": 2.9026,
+            "digest": "9e87130aafcd5b6a89e9eb0dafc9b690466e4c28610cc330f06a4f490eb22f2c"
+          },
+          {
+            "case": "vector_search_filtered",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.98896704412462... (232 chars)",
+            "sql_chars": 232,
+            "rows": 2000,
+            "best_cpu_ms": 19.9299,
+            "median_cpu_ms": 20.2464,
+            "best_wall_ms": 19.9318,
+            "median_wall_ms": 20.2501,
+            "digest": "7f4e4bac3a97a78d80686fcd6aff79acff280385897eebe13221d979c4f5cbdd"
+          },
+          {
+            "case": "vector_join",
+            "sql": "SELECT d.id, t.name FROM docs d JOIN tenants t ON d.tenant = t.id ORDER BY d.emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.0085619073940... (254 chars)",
+            "sql_chars": 254,
+            "rows": 300,
+            "best_cpu_ms": 5.0416,
+            "median_cpu_ms": 5.5867,
+            "best_wall_ms": 5.0426,
+            "median_wall_ms": 5.5888,
+            "digest": "c08f6a68fbe69d56ae9ff1da8734df8c2c39a661f77d335b0aae45cba479c7f6"
+          },
+          {
+            "case": "transaction_vector_search",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 5000,
+            "best_cpu_ms": 156.0879,
+            "median_cpu_ms": 157.4398,
+            "best_wall_ms": 156.0951,
+            "median_wall_ms": 157.448,
+            "digest": "a6d0ad2fa017a6275fd15e53b8e1b2c0da608b72dab39ff33d6f3465ab1834ed"
+          }
+        ]
+      },
+      "baseline": {
+        "schema": "mycelium-sql-vector-search-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "docs payload fields tenant, n, s, score, meta{t{tags, values}}; tenants payload name, rank",
+          "probe_keys": "vector queries use docs[123] vector; transaction stages one update and one delete"
+        },
+        "results": [
+          {
+            "case": "vector_search_plain",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 300,
+            "best_cpu_ms": 4.2671,
+            "median_cpu_ms": 5.2108,
+            "best_wall_ms": 4.269,
+            "median_wall_ms": 5.2117,
+            "digest": "9e87130aafcd5b6a89e9eb0dafc9b690466e4c28610cc330f06a4f490eb22f2c"
+          },
+          {
+            "case": "vector_search_filtered",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.98896704412462... (232 chars)",
+            "sql_chars": 232,
+            "rows": 2000,
+            "best_cpu_ms": 30.4976,
+            "median_cpu_ms": 34.0682,
+            "best_wall_ms": 30.4991,
+            "median_wall_ms": 34.0695,
+            "digest": "7f4e4bac3a97a78d80686fcd6aff79acff280385897eebe13221d979c4f5cbdd"
+          },
+          {
+            "case": "vector_join",
+            "sql": "SELECT d.id, t.name FROM docs d JOIN tenants t ON d.tenant = t.id ORDER BY d.emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.0085619073940... (254 chars)",
+            "sql_chars": 254,
+            "rows": 300,
+            "best_cpu_ms": 4.9365,
+            "median_cpu_ms": 5.5069,
+            "best_wall_ms": 4.9373,
+            "median_wall_ms": 5.509,
+            "digest": "c08f6a68fbe69d56ae9ff1da8734df8c2c39a661f77d335b0aae45cba479c7f6"
+          },
+          {
+            "case": "transaction_vector_search",
+            "sql": "SELECT id, n, s FROM docs ORDER BY emb <-> '[0.7596623124447222,0.33708929912036656,0.4859743721996205,0.008561907394052604,0.9889670441246217,0.657282362482537... (212 chars)",
+            "sql_chars": 212,
+            "rows": 5000,
+            "best_cpu_ms": 389.1996,
+            "median_cpu_ms": 395.0053,
+            "best_wall_ms": 389.205,
+            "median_wall_ms": 395.0207,
+            "digest": "a6d0ad2fa017a6275fd15e53b8e1b2c0da608b72dab39ff33d6f3465ab1834ed"
+          }
+        ]
+      }
+    }
+  ]
+}

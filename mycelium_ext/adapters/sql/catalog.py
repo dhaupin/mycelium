@@ -248,8 +248,9 @@ class Catalog:
         schema_path: str | Path | None = None,
     ) -> "Catalog":
         rows: list[dict] = []
-        if type(db) is MyceliumDB:
-            page = db._scan_ref_page(limit=sample, include_vectors=False)
+        reader = getattr(db, "_scan_ref_page", None)
+        if reader is not None:
+            page = reader(limit=sample, include_vectors=False)
         else:
             page = db.scan(limit=sample, include_vectors=False)
         for item in page.items:

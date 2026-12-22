@@ -1208,6 +1208,28 @@ class MyceliumDB:
         return self.store.payload_index_stats()
 
     def search(self, vector, k: int = 10, where=None, source=None, **kwargs) -> list[Match]:
+        return self._search(
+            vector, k=k, where=where, source=source, owned=True, **kwargs
+        )
+
+    def _search_refs(
+        self, vector, k: int = 10, where=None, source=None, **kwargs
+    ) -> list[Match]:
+        """Internal read-only search; payloads are references, not copies."""
+        return self._search(
+            vector, k=k, where=where, source=source, owned=False, **kwargs
+        )
+
+    def _search(
+        self,
+        vector,
+        k: int,
+        where,
+        source,
+        *,
+        owned: bool,
+        **kwargs,
+    ) -> list[Match]:
         self._check_open()
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
             raise ValueError("k must be a positive integer")
@@ -1215,15 +1237,20 @@ class MyceliumDB:
             raise ValueError("source must be 'vectors', 'codes', or None")
         predicate = compile_where(where)
         if source == "codes":
-            return self._search_codes(vector, k, predicate)
+            return self._search_codes(vector, k, predicate, owned=owned)
+        nearest = (
+            self.store.nearest
+            if owned
+            else getattr(self.store, "_nearest_refs", self.store.nearest)
+        )
         if predicate is None:
-            return self.store.nearest(vector, k=k, **kwargs)
+            return nearest(vector, k=k, **kwargs)
         if not len(self):
             return []
         matching_keys = self._matching_keys(where, predicate)
         if not matching_keys:
             return []
-        return self.store.nearest(vector, k=k, keys=matching_keys, **kwargs)
+        return nearest(vector, k=k, keys=matching_keys, **kwargs)
 
     def search_batch(self, vectors, k: int = 10, **kwargs) -> list[list[Match]]:
         """Search several vectors against the same warmed index."""
@@ -1280,6 +1307,51 @@ class MyceliumDB:
         lowest-latency measured fixed plan under the p99 and byte limits. The
         reported recall is measured evidence, not a guarantee.
         """
+        return self._search_with_budget(
+            vector,
+            k=k,
+            where=where,
+            budget=budget,
+            source=source,
+            calibration=calibration,
+            owned=True,
+            **kwargs,
+        )
+
+    def _search_with_budget_refs(
+        self,
+        vector,
+        k: int = 10,
+        where=None,
+        budget=None,
+        source: str | None = None,
+        calibration=None,
+        **kwargs,
+    ) -> BudgetedSearch:
+        """Internal budgeted search; payloads are references, not copies."""
+        return self._search_with_budget(
+            vector,
+            k=k,
+            where=where,
+            budget=budget,
+            source=source,
+            calibration=calibration,
+            owned=False,
+            **kwargs,
+        )
+
+    def _search_with_budget(
+        self,
+        vector,
+        k: int,
+        where,
+        budget,
+        source,
+        calibration,
+        *,
+        owned: bool,
+        **kwargs,
+    ) -> BudgetedSearch:
         self._check_open()
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
             raise ValueError("k must be a positive integer")
@@ -1368,7 +1440,14 @@ class MyceliumDB:
                 else:
                     fallback = fallback or "bytes_budget_exceeded"
         start = time.perf_counter()
-        matches = self.search(vector, k=k, where=where, source=source, **call_kwargs)
+        if owned:
+            matches = self.search(
+                vector, k=k, where=where, source=source, **call_kwargs
+            )
+        else:
+            matches = self._search_refs(
+                vector, k=k, where=where, source=source, **call_kwargs
+            )
         latency_ms = (time.perf_counter() - start) * 1000.0
         bytes_read = candidates * per_candidate
         bytes_ok = budget.bytes_budget is None or bytes_read <= budget.bytes_budget
@@ -1431,7 +1510,9 @@ class MyceliumDB:
             return int(codec.nbytes) if codec is not None else 0
         return self.dim * 8
 
-    def _search_codes(self, vector, k: int, predicate) -> list[Match]:
+    def _search_codes(
+        self, vector, k: int, predicate, *, owned: bool = True
+    ) -> list[Match]:
         """Rank the decoded codes themselves, as a reader of the file would.
 
         A writable compact store keeps the original vectors and the ``flat``
@@ -1458,11 +1539,13 @@ class MyceliumDB:
             payload = self.store._payloads[int(index)]
             if predicate is not None and not predicate(payload):
                 continue
+            if owned:
+                payload = clone_payload(payload)
             hits.append(
                 Match(
                     self.store._keys[int(index)],
                     float(distance),
-                    clone_payload(payload),
+                    payload,
                 )
             )
             if len(hits) >= k:
