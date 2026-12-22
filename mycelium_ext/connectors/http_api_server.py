@@ -764,6 +764,7 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
     ):
         """Scan one collection, translating display keys to storage keys."""
         db = self.server.api.db
+        scan = getattr(db, "_scan_ref_page", None) or db.scan
         if table.prefix:
             storage_prefix = table.prefix + (prefix or "")
             storage_after = (
@@ -772,7 +773,7 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             storage_before = (
                 f"{table.prefix}{before}" if before is not None else None
             )
-            page = db.scan(
+            page = scan(
                 prefix=storage_prefix or None,
                 where=where,
                 limit=limit,
@@ -801,7 +802,7 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
         cursor = after
         collected = []
         while True:
-            page = db.scan(
+            page = scan(
                 prefix=prefix or None,
                 where=where,
                 limit=limit,
@@ -847,7 +848,7 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             table,
             where=where,
             limit=total,
-            include_vectors=True,
+            include_vectors=False,
         )
         return items
 
@@ -860,8 +861,12 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
         started = time.perf_counter()
         records = self._scoped_records(table, where=where)
         storage_keys = [record[1] for record in records]
+        nearest = getattr(
+            self.server.api.db.store, "_nearest_refs",
+            self.server.api.db.store.nearest,
+        )
         raw = (
-            self.server.api.db.store.nearest(vector, k=k, keys=storage_keys)
+            nearest(vector, k=k, keys=storage_keys)
             if storage_keys
             else []
         )
@@ -929,7 +934,12 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
                     table, vector, k, where, budget, source
                 )
             else:
-                result = self.server.api.db.search_with_budget(
+                search = getattr(
+                    self.server.api.db,
+                    "_search_with_budget_refs",
+                    self.server.api.db.search_with_budget,
+                )
+                result = search(
                     vector,
                     k=k,
                     where=where,
@@ -971,10 +981,13 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             if self._scoped_collection(table):
                 records = self._scoped_records(table, where=where)
                 keys = [record[1] for record in records]
+                batch_keys = getattr(
+                    self.server.api.db.store,
+                    "_nearest_batch_keys_refs",
+                    self.server.api.db.store.nearest_batch_keys,
+                )
                 raw = (
-                    self.server.api.db.store.nearest_batch_keys(
-                        vectors, k=k, keys=keys
-                    )
+                    batch_keys(vectors, k=k, keys=keys)
                     if keys
                     else [[] for _ in vectors]
                 )
@@ -990,9 +1003,12 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
                     for matches in raw
                 ]
             else:
-                results = self.server.api.db.search_batch(
-                    vectors, k=k, where=where
+                search_batch = getattr(
+                    self.server.api.db,
+                    "_search_batch_refs",
+                    self.server.api.db.search_batch,
                 )
+                results = search_batch(vectors, k=k, where=where)
 
         self._send(
             200,

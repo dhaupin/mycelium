@@ -1225,10 +1225,12 @@ class MyceliumKV:
     def _capture_old_payloads(self, keys) -> dict:
         if self._payload_index is None:
             return {}
+        key_to_id = self._key_to_id
+        payloads = self._payloads
         return {
-            key: self._payloads[self._key_to_id[key]]
-            for key in set(keys)
-            if key in self._key_to_id
+            key: payloads[key_to_id[key]]
+            for key in keys
+            if key in key_to_id
         }
 
     def _apply_payload_index_batch(
@@ -1242,9 +1244,7 @@ class MyceliumKV:
         index = self._payload_index
         if index is None:
             return
-        final = {}
-        for key, payload in prepared_payloads:
-            final[key] = payload
+        final = dict(prepared_payloads)
         if not final:
             return
         replaced = [
@@ -1259,9 +1259,10 @@ class MyceliumKV:
                 index.replace_many_delta(
                     (key, old, new, changed) for key, old, new in replaced
                 )
-        new_keys = [key for key in final if key not in old_payloads]
-        if new_keys:
-            index.add_many(new_keys, [final[key] for key in new_keys])
+        if len(replaced) != len(final):
+            new_keys = [key for key in final if key not in old_payloads]
+            if new_keys:
+                index.add_many(new_keys, [final[key] for key in new_keys])
 
     def _bump_revision(self) -> None:
         self._revision += 1
@@ -1891,6 +1892,44 @@ class MyceliumKV:
         Index search options are accepted for parity with ``nearest_batch()``;
         the subset scan is exact and does not use an index.
         """
+        return self._nearest_batch_keys(
+            queries,
+            k,
+            keys=keys,
+            owned=True,
+            unique_keys=False,
+            **search_kwargs,
+        )
+
+    def _nearest_batch_keys_refs(
+        self,
+        queries,
+        k: int,
+        keys=None,
+        *,
+        unique_keys: bool = False,
+        **search_kwargs,
+    ):
+        """Internal read-only keyed batch search; payloads are references."""
+        return self._nearest_batch_keys(
+            queries,
+            k,
+            keys=keys,
+            owned=False,
+            unique_keys=unique_keys,
+            **search_kwargs,
+        )
+
+    def _nearest_batch_keys(
+        self,
+        queries,
+        k: int,
+        keys,
+        *,
+        owned: bool,
+        unique_keys: bool,
+        **search_kwargs,
+    ):
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
             raise ValueError("k must be a positive integer")
         queries = list(queries)
@@ -1909,16 +1948,20 @@ class MyceliumKV:
             ids = None
             raw = l2.nearest_batch_arrays(matrix, vectors, k, norms=norms)
         else:
-            id_list = sorted(
-                {self._key_to_id[key] for key in keys if key in self._key_to_id}
-            )
+            id_map = self._key_to_id
+            if unique_keys or isinstance(keys, (set, frozenset)):
+                id_list = sorted(id_map[key] for key in keys if key in id_map)
+            else:
+                id_list = sorted(
+                    {id_map[key] for key in keys if key in id_map}
+                )
             if not id_list:
                 return [[] for _ in queries]
             ids = np.asarray(id_list, dtype=np.int64)
             raw = l2.nearest_batch_subset_arrays(
                 matrix, ids, vectors, k, norms=norms
             )
-        keys = self._keys
+        all_keys = self._keys
         payloads = self._payloads
         result = []
         for positions, distances in raw:
@@ -1929,7 +1972,15 @@ class MyceliumKV:
             if ids is None:
                 result.append(
                     [
-                        Match(keys[position], distance, clone_payload(payloads[position]))
+                        Match(
+                            all_keys[position],
+                            distance,
+                            (
+                                clone_payload(payloads[position])
+                                if owned
+                                else payloads[position]
+                            ),
+                        )
                         for position, distance in zip(positions, distances)
                     ]
                 )
@@ -1938,9 +1989,13 @@ class MyceliumKV:
                 result.append(
                     [
                         Match(
-                            keys[row],
+                            all_keys[row],
                             distance,
-                            clone_payload(payloads[row]),
+                            (
+                                clone_payload(payloads[row])
+                                if owned
+                                else payloads[row]
+                            ),
                         )
                         for row, distance in zip(rows, distances)
                     ]
@@ -1949,11 +2004,35 @@ class MyceliumKV:
 
     def nearest_batch(self, queries, k: int = 1, **search_kwargs):
         """Search several queries while sharing one warmed index."""
+        return self._nearest_batch(
+            queries, k=k, owned=True, **search_kwargs
+        )
+
+    def _nearest_batch_refs(self, queries, k: int = 1, **search_kwargs):
+        """Internal read-only batch search; payloads are references."""
+        return self._nearest_batch(
+            queries, k=k, owned=False, **search_kwargs
+        )
+
+    def _nearest_batch(self, queries, k: int, *, owned: bool, **search_kwargs):
         vectors = [
             self._vector(query, learn_dtype=False) for query in queries
         ]
         if not vectors:
             return []
+
+        def matches(ids, distances):
+            rows = []
+            for i, distance in zip(ids, distances):
+                index = int(i)
+                payload = self._payloads[index]
+                if owned:
+                    payload = clone_payload(payload)
+                rows.append(
+                    Match(self._keys[index], float(distance), payload)
+                )
+            return rows
+
         if self._flat_fast_path():
             if search_kwargs:
                 raise TypeError(
@@ -1964,33 +2043,14 @@ class MyceliumKV:
             raw = l2.nearest_batch_arrays(
                 matrix, vectors, k, norms=norms
             )
-            return [
-                [
-                    Match(
-                        self._keys[int(i)],
-                        float(d),
-                        clone_payload(self._payloads[int(i)]),
-                    )
-                    for i, d in zip(ids, distances)
-                ]
-                for ids, distances in raw
-            ]
+            return [matches(ids, distances) for ids, distances in raw]
         self._ensure_index()
         batch = getattr(self._index, "search_batch", None)
         if batch is None:
-            return [self.nearest(vector, k=k, **search_kwargs) for vector in vectors]
+            nearest = self.nearest if owned else self._nearest_refs
+            return [nearest(vector, k=k, **search_kwargs) for vector in vectors]
         raw = batch(vectors, k=k, **search_kwargs)
-        return [
-            [
-                Match(
-                    self._keys[int(i)],
-                    float(d),
-                    clone_payload(self._payloads[int(i)]),
-                )
-                for i, d in zip(ids, distances)
-            ]
-            for ids, distances in raw
-        ]
+        return [matches(ids, distances) for ids, distances in raw]
 
     def __len__(self) -> int:
         return len(self._keys)

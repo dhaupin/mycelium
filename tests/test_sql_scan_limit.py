@@ -334,6 +334,35 @@ def test_a_distinct_page_needs_the_whole_predicate(counted, dialect, order):
 
 
 @pytest.mark.parametrize("dialect", DIALECTS)
+def test_a_broad_cross_field_or_page_does_not_build_a_candidate_set(
+    engine, dialect, monkeypatch
+):
+    db, catalog = engine
+    engine_ = Engine(db, catalog, dialect=dialect)
+
+    def fail(where):
+        raise AssertionError("payload_candidates materialized a key set")
+
+    monkeypatch.setattr(db.store, "payload_candidate_count", fail)
+    monkeypatch.setattr(db.store, "payload_candidates", fail)
+    matched = [
+        key
+        for key, row in zip(KEYS, ROWS)
+        if row["bucket"] > 0 or row["label"] == "z"
+    ]
+    rows = engine_.execute(
+        "SELECT id FROM documents WHERE bucket > 0 OR label = 'z' "
+        "ORDER BY id LIMIT 4"
+    ).rows
+    assert [row[0] for row in rows] == matched[:4]
+    reverse = engine_.execute(
+        "SELECT id FROM documents WHERE bucket > 0 OR label = 'z' "
+        "ORDER BY id DESC LIMIT 4"
+    ).rows
+    assert [row[0] for row in reverse] == matched[::-1][:4]
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
 @pytest.mark.parametrize("suffix", ["", " ORDER BY id", " ORDER BY id DESC"])
 def test_a_compound_filter_page_does_not_build_a_candidate_set(
     counted, dialect, suffix, monkeypatch

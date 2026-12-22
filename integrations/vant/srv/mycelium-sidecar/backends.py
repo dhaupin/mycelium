@@ -354,11 +354,14 @@ class _SingleStoreBackend:
             candidate_keys = self.store.payload_candidates(where)
             if candidate_keys is not None:
                 keys = [key for key in keys if key in candidate_keys]
+            payload_reader = getattr(
+                self.store, "_payload_ref", self.store.payload_for_key
+            )
             if keys:
                 keys = [
                     key
                     for key in keys
-                    if predicate(self.store.payload_for_key(key))
+                    if predicate(payload_reader(key))
                 ]
         return keys, candidate_keys
 
@@ -421,18 +424,21 @@ class _SingleStoreBackend:
                 or after is not None
                 or before is not None
             )
+            nearest = getattr(
+                self.store, "_nearest_refs", self.store.nearest
+            )
             if filtered:
                 keys, candidate_keys = self._filtered_search_keys(
                     where, predicate, prefix, after, before
                 )
                 matches = (
-                    self.store.nearest(query, k=min(top_k, len(keys)), keys=keys)
+                    nearest(query, k=min(top_k, len(keys)), keys=keys)
                     if keys
                     else []
                 )
             else:
                 used_index = True
-                matches = self.store.nearest(
+                matches = nearest(
                     query, k=top_k, **self._search_kwargs()
                 )
             if used_index:
@@ -515,8 +521,13 @@ class _SingleStoreBackend:
                 keys, candidate_keys = self._filtered_search_keys(
                     where, predicate, prefix, after, before
                 )
+                batch_keys = getattr(
+                    self.store,
+                    "_nearest_batch_keys_refs",
+                    self.store.nearest_batch_keys,
+                )
                 raw_matches = (
-                    self.store.nearest_batch_keys(
+                    batch_keys(
                         queries, k=min(top_k, len(keys)), keys=keys
                     )
                     if keys
@@ -525,7 +536,12 @@ class _SingleStoreBackend:
                 candidates_list = [len(keys)] * len(queries)
                 searched_list = [len(keys)] * len(queries)
             else:
-                raw_matches = self.store.nearest_batch(
+                nearest_batch = getattr(
+                    self.store,
+                    "_nearest_batch_refs",
+                    self.store.nearest_batch,
+                )
+                raw_matches = nearest_batch(
                     queries, k=top_k, **self._search_kwargs()
                 )
                 if len(raw_matches) != len(queries):

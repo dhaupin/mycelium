@@ -1152,10 +1152,10 @@ class MyceliumDB:
             return 0
         return self.delete_many(keys)
 
-    def _matching_keys(self, where, predicate) -> list[str]:
+    def _matching_keys(self, where, predicate) -> list[str] | set[str]:
         candidate_keys, exact = self.store.payload_plan(where)
         if exact is not None:
-            return list(exact)
+            return exact
         if candidate_keys is None:
             return [
                 key
@@ -1265,31 +1265,61 @@ class MyceliumDB:
 
     def search_batch(self, vectors, k: int = 10, **kwargs) -> list[list[Match]]:
         """Search several vectors against the same warmed index."""
+        return self._search_batch(vectors, k=k, owned=True, **kwargs)
+
+    def _search_batch_refs(
+        self, vectors, k: int = 10, **kwargs
+    ) -> list[list[Match]]:
+        """Internal batch search; payloads are references, not copies."""
+        return self._search_batch(vectors, k=k, owned=False, **kwargs)
+
+    def _search_batch(
+        self, vectors, k: int, *, owned: bool, **kwargs
+    ) -> list[list[Match]]:
         self._check_open()
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
             raise ValueError("k must be a positive integer")
         where = kwargs.pop("where", None)
         source = kwargs.pop("source", None)
+        nearest_batch = (
+            self.store.nearest_batch
+            if owned
+            else getattr(
+                self.store, "_nearest_batch_refs", self.store.nearest_batch
+            )
+        )
         if where is None and source is None:
-            return self.store.nearest_batch(vectors, k=k, **kwargs)
+            return nearest_batch(vectors, k=k, **kwargs)
         queries = list(vectors)
         if not queries:
             return []
         if source not in (None, "vectors", "codes"):
             raise ValueError("source must be 'vectors', 'codes', or None")
         if source == "codes" or where is None:
+            search = self.search if owned else self._search_refs
             return [
-                self.search(vector, k=k, where=where, source=source, **kwargs)
+                search(vector, k=k, where=where, source=source, **kwargs)
                 for vector in queries
             ]
         predicate = compile_where(where)
         if predicate is None:
-            return self.store.nearest_batch(queries, k=k, **kwargs)
+            return nearest_batch(queries, k=k, **kwargs)
         if not len(self):
             return [[] for _ in queries]
         matching_keys = self._matching_keys(where, predicate)
         if not matching_keys:
             return [[] for _ in queries]
+        if not owned:
+            nearest_keys = getattr(self.store, "_nearest_batch_keys", None)
+            if nearest_keys is not None:
+                return nearest_keys(
+                    queries,
+                    k,
+                    matching_keys,
+                    owned=False,
+                    unique_keys=True,
+                    **kwargs,
+                )
         return self.store.nearest_batch_keys(
             queries, k, matching_keys, **kwargs
         )
@@ -1563,6 +1593,21 @@ class MyceliumDB:
                 break
         return hits
 
+    def _scan_candidates(self, where, span: int):
+        """Return ``(empty, candidates)`` for a filtered scan page.
+
+        The estimate is an upper bound, so it can decide whether a filter is
+        selective without materializing a candidate key set for broad shapes.
+        """
+        if span <= 0:
+            return True, None
+        estimate = self.store.payload_estimate_count(where)
+        if estimate == 0:
+            return True, None
+        if estimate is not None and estimate * 4 < span:
+            return False, self.store.payload_candidates(where)
+        return False, None
+
     def scan_view(
         self,
         prefix: str | None = None,
@@ -1584,13 +1629,11 @@ class MyceliumDB:
         candidate_keys = None
         from_candidates = False
         if predicate is not None:
-            candidate_count = self.store.payload_candidate_count(where)
-            if candidate_count == 0:
+            empty, candidate_keys = self._scan_candidates(where, hi - lo)
+            if empty:
                 return ScanView(
                     [], {}, {} if include_vectors else None, reverse=reverse
                 )
-            if candidate_count is not None and candidate_count * 4 < hi - lo:
-                candidate_keys = self.store.payload_candidates(where)
         if candidate_keys is not None:
             key_list = sorted(candidate_keys)
             clo, chi = _key_range(key_list, prefix=prefix)
@@ -1718,11 +1761,9 @@ class MyceliumDB:
         candidate_keys = None
         from_candidates = False
         if predicate is not None:
-            candidate_count = self.store.payload_candidate_count(where)
-            if candidate_count == 0:
+            empty, candidate_keys = self._scan_candidates(where, hi - lo)
+            if empty:
                 return ScanPage(items=[], next_after=None, has_more=False)
-            if candidate_count is not None and candidate_count * 4 < hi - lo:
-                candidate_keys = self.store.payload_candidates(where)
         if candidate_keys is not None:
             key_list = sorted(candidate_keys)
             clo, chi = _key_range(

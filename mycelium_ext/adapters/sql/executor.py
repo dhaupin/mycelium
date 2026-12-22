@@ -217,6 +217,16 @@ def _get_ref(db, key):
     return db.get(key)
 
 
+def _get_vector_copy(db, key):
+    """Read an owned vector copy without re-reading a stored payload."""
+    if type(db) is MyceliumDB:
+        reader = getattr(db.store, "_vector_ref", None)
+        if reader is not None:
+            return reader(key).copy()
+    vector, _payload = _get_ref(db, key)
+    return vector
+
+
 def _search_with_budget_refs(db, vector, **kwargs):
     """Read vector search matches without payload copies when supported."""
     reader = getattr(db, "_search_with_budget_refs", None)
@@ -3802,34 +3812,42 @@ class Engine:
             row.setdefault(column.name, None)
         return row
 
+    @staticmethod
+    def _primary_columns(table: Table):
+        return table.key_columns if table.key_columns else (table.key,)
+
     def _scalar_key(self, table: Table, key: str):
         try:
-            if table.column(table.primary_key()[0]).data_type == "bigint":
+            column = self._primary_columns(table)[0]
+            if table.column(column).data_type == "bigint":
                 return int(key)
         except (KeyError, TypeError, ValueError):
             pass
         return key
 
     def _key_values(self, table: Table, key: str):
-        if len(table.primary_key()) == 1:
+        if len(self._primary_columns(table)) == 1:
             return (self._scalar_key(table, key),)
         return _decode_composite_key(str(key))
 
     def _key_from_values(self, table: Table, values) -> str:
         values = tuple(values)
-        if len(values) != len(table.primary_key()):
+        if len(values) != len(self._primary_columns(table)):
             raise ValueError("wrong number of primary-key values")
         if len(values) == 1:
             return str(values[0])
         return _encode_composite_key(values)
 
     def _row_key(self, table: Table, row: dict) -> str:
-        return self._key_from_values(
-            table, tuple(row.get(name) for name in table.primary_key())
-        )
+        columns = self._primary_columns(table)
+        values = tuple(row.get(name) for name in columns)
+        if len(values) == 1:
+            return str(values[0])
+        return _encode_composite_key(values)
 
     def _apply_key(self, table: Table, row: dict, key: str) -> None:
-        for name, value in zip(table.primary_key(), self._key_values(table, key)):
+        columns = self._primary_columns(table)
+        for name, value in zip(columns, self._key_values(table, key)):
             row[name] = value
 
     def _display_key(self, table: Table, key: str):
@@ -4632,6 +4650,26 @@ class Engine:
             if source_pairs:
                 source_index = self._source_index(source_rows, source_pairs)
         predicate = None
+        triggers = self.catalog.triggers_for(table.name)
+        need_row_image = bool(
+            statement.returning is not None
+            or key_assignments
+            or self._foreign_keys
+            or triggers
+        )
+        single_key = len(primary_key) == 1
+        has_rowid = self.adapter.has_rowid()
+        excluded_names = set(primary_key)
+        if table.vector is not None:
+            excluded_names.add(table.vector)
+        if has_rowid:
+            excluded_names.add("rowid")
+        non_key_columns = [
+            column for column in table.columns if column.name not in primary_key
+        ]
+        zero_vector = (
+            np.zeros(table.dim, dtype=float) if table.vector is None else None
+        )
         if source_rows is None:
             key_rows = self._primary_key_rows(
                 statement.where,
@@ -4639,7 +4677,7 @@ class Engine:
                 target,
                 params,
                 alias=None,
-                include_vectors=True,
+                include_vectors=table.vector is not None,
                 fill_columns=False,
             )
             if key_rows is not None:
@@ -4652,10 +4690,18 @@ class Engine:
                     if statement.where is not None
                     else None
                 )
-                rows = self._collection_rows(table, extra_filter=pushdown)
+                rows = self._collection_rows(
+                    table,
+                    extra_filter=pushdown,
+                    include_vectors=table.vector is not None,
+                )
             predicate = self._compile_predicate(statement.where, params)
         else:
-            rows = self._collection_rows(table, alias=_bare_name(table.name))
+            rows = self._collection_rows(
+                table,
+                alias=_bare_name(table.name),
+                include_vectors=table.vector is not None,
+            )
         if (
             source_index is None
             and source_rows is not None
@@ -4692,18 +4738,21 @@ class Engine:
                     self._eval(statement.where, context, params)
                 ):
                     continue
-            old_key = self._row_key(table, row)
+            old_key = (
+                str(row.get(primary_key[0]))
+                if single_key
+                else self._row_key(table, row)
+            )
             vector = (
                 np.asarray(row[table.vector], dtype=float)
                 if table.vector is not None
-                else np.zeros(table.dim, dtype=float)
+                else zero_vector
             )
             payload = {
                 name: value
                 for name, value in row.items()
-                if name not in (*primary_key, table.vector)
+                if name not in excluded_names
                 and not name.startswith(_QUALIFIED_PREFIX)
-                and not (self.adapter.has_rowid() and name == "rowid")
             }
             for column, expression in assignments:
                 value = (
@@ -4719,21 +4768,24 @@ class Engine:
                         column.data_type,
                         column.declared_type,
                     )
-            key_values = {name: row.get(name) for name in primary_key}
-            for column, expression in key_assignments:
-                value = self._eval(expression, context, params)
-                value = self.adapter.coerce_value(
-                    value, column.data_type, column.declared_type
-                )
-                if value is None:
-                    raise SQLError(
-                        f"NOT NULL constraint failed: {table.name}.{column.name}",
-                        "23502",
+            if key_assignments:
+                key_values = {name: row.get(name) for name in primary_key}
+                for column, expression in key_assignments:
+                    value = self._eval(expression, context, params)
+                    value = self.adapter.coerce_value(
+                        value, column.data_type, column.declared_type
                     )
-                key_values[column.name] = value
-            new_key = self._key_from_values(
-                table, tuple(key_values[name] for name in primary_key)
-            )
+                    if value is None:
+                        raise SQLError(
+                            f"NOT NULL constraint failed: {table.name}.{column.name}",
+                            "23502",
+                        )
+                    key_values[column.name] = value
+                new_key = self._key_from_values(
+                    table, tuple(key_values[name] for name in primary_key)
+                )
+            else:
+                new_key = old_key
             if not table.prefix and TABLE_SEPARATOR in new_key:
                 raise SQLError(
                     "key contains the reserved table separator", "22023"
@@ -4749,12 +4801,11 @@ class Engine:
                         f"{self._key_label(table, new_key)}",
                         "23505",
                     )
-            old_keys.add(old_key)
-            new_keys.add(new_key)
+            if key_assignments:
+                old_keys.add(old_key)
+                new_keys.add(new_key)
             if table.declared:
-                for column in table.columns:
-                    if column.name in primary_key:
-                        continue
+                for column in non_key_columns:
                     value = (
                         vector
                         if column.name == table.vector
@@ -4765,15 +4816,18 @@ class Engine:
                             f"NOT NULL constraint failed: {table.name}.{column.name}",
                             "23502",
                         )
-            new_row = {**payload}
-            self._apply_key(table, new_row, new_key)
-            if table.vector is not None:
-                new_row[table.vector] = vector
-            self._check_foreign_keys(table, new_row)
-            if new_key != old_key and self._foreign_keys:
-                child_updates.extend(
-                    self._foreign_key_update_plan(table, old_key, new_key)
-                )
+            if need_row_image:
+                new_row = {**payload}
+                self._apply_key(table, new_row, new_key)
+                if table.vector is not None:
+                    new_row[table.vector] = vector
+                self._check_foreign_keys(table, new_row)
+                if new_key != old_key and self._foreign_keys:
+                    child_updates.extend(
+                        self._foreign_key_update_plan(table, old_key, new_key)
+                    )
+            else:
+                new_row = None
             prepared.append((old_key, new_key, vector, payload, row, new_row))
         result = None
         if statement.returning is not None:
@@ -4785,9 +4839,11 @@ class Engine:
                 f"UPDATE {len(prepared)}",
                 max_rows,
             )
-        changed_keys = any(old != str(new) for old, new, *_ in prepared)
+        changed_keys = bool(key_assignments) and any(
+            old != str(new) for old, new, *_ in prepared
+        )
         if not changed_keys and not child_updates:
-            if not self.catalog.triggers_for(table.name):
+            if not triggers:
                 if len(prepared) == 1:
                     _, new_key, vector, payload, _, _ = prepared[0]
                     target.put(
@@ -7026,8 +7082,17 @@ class Engine:
                     table, db, vector, plan
                 )
                 self._last_explain = result.explain.to_dict()
+                include_vector = self._vector_search_needs_vector(
+                    statement, table
+                )
                 rows = [
-                    self._match_row(match, table, alias, db)
+                    self._match_row(
+                        match,
+                        table,
+                        alias,
+                        db,
+                        include_vector=include_vector,
+                    )
                     for match in matches
                 ]
             else:
@@ -8634,8 +8699,17 @@ class Engine:
                 for match in result.matches
                 if self._table_key_visible(plan.table, match.key)
             ]
+            include_vector = self._vector_join_needs_vector(
+                statement, plan
+            )
             driving_rows = [
-                self._match_row(match, plan.table, plan.driving_alias, db)
+                self._match_row(
+                    match,
+                    plan.table,
+                    plan.driving_alias,
+                    db,
+                    include_vector=include_vector,
+                )
                 for match in matches
             ]
             if plan.driving_conjuncts:
@@ -11728,6 +11802,58 @@ class Engine:
                 return True
         return False
 
+    @staticmethod
+    def _vector_search_needs_vector(
+        statement: SelectStatement, table: Table
+    ) -> bool:
+        """True when a vector-search row must expose its stored vector.
+
+        The vector in ``ORDER BY ... <-> ...`` ranks the rows but the executor
+        never reads it from the row. Only a projection, predicate, grouping,
+        or distinct expression needs the vector itself. ``SELECT *`` includes
+        the vector column.
+        """
+        if table.vector is None:
+            return False
+        name = table.vector.lower()
+        for item in statement.items:
+            if isinstance(item.expression, Star):
+                return True
+            if _mentions_column(item.expression, name):
+                return True
+        if _mentions_column(statement.where, name):
+            return True
+        if _mentions_column(statement.having, name):
+            return True
+        for expression in statement.group_by:
+            if _mentions_column(expression, name):
+                return True
+        for expression in statement.distinct_on:
+            if _mentions_column(expression, name):
+                return True
+        return False
+
+    def _vector_join_needs_vector(self, statement, plan) -> bool:
+        """True when a vector-join driving row must expose its vector."""
+        if self._vector_search_needs_vector(statement, plan.table):
+            return True
+        if plan.table.vector is None:
+            return False
+        name = plan.table.vector.lower()
+
+        def walk(node) -> bool:
+            if isinstance(node, Join):
+                if node.condition is not None and _mentions_column(
+                    node.condition, name
+                ):
+                    return True
+                if any(_bare_name(item).lower() == name for item in node.using):
+                    return True
+                return walk(node.left) or walk(node.right)
+            return False
+
+        return walk(plan.join)
+
     def _distinct_stop(self, statement, sources, params, wanted: int):
         """Stop a scan once ``wanted`` distinct projections have been seen.
 
@@ -11847,14 +11973,31 @@ class Engine:
                 after, before = page.next_after, None
         return rows[:wanted] if wanted is not None else rows
 
-    def _match_row(self, match, table: Table, alias: str, db) -> dict:
-        vector, payload = _get_ref(db, match.key)
+    def _match_row(
+        self,
+        match,
+        table: Table,
+        alias: str,
+        db,
+        *,
+        include_vector: bool = True,
+    ) -> dict:
+        """Build a row from a search match without re-reading its payload.
+
+        ``match.payload`` is already an internal reference for searches that
+        support one. Read the stored vector only when the row needs it; the
+        vector that orders the search is not part of the row by itself.
+        """
+        payload = match.payload
         payload = payload if isinstance(payload, dict) else {}
         storage_key = self._display_storage_key(table, match.key)
         row = {**payload}
         self._apply_key(table, row, storage_key)
         if table.vector is not None:
-            row[table.vector] = vector
+            if include_vector:
+                row[table.vector] = _get_vector_copy(db, match.key)
+            else:
+                row[table.vector] = None
         if self.adapter.has_rowid():
             row["rowid"] = self._rowid_value(table, storage_key)
         for column in table.columns:
