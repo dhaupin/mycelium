@@ -53,9 +53,12 @@ The digest covers keys, exact `repr(distance)`, and payloads.
 Reproduce the SQL harness:
 
 ```bash
+mkdir -p /tmp/next-wins-base
+git archive c5560be mycelium mycelium_ext | tar -x -C /tmp/next-wins-base
 python3 experiments/sql_vector_search_refs_speed.py --count 50000 --dim 8 \
   --trials 2 --repeats 1 --alternating-median --rounds 3 \
-  --baseline-source ../all-wins --candidate-source . --out /tmp/w1_speed.json
+  --baseline-source /tmp/next-wins-base --candidate-source . \
+  --out /tmp/w1_speed.json
 ```
 
 ## Verification

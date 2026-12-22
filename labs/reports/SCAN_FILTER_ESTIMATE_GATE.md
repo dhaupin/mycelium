@@ -67,9 +67,11 @@ SQL case also dropped from 29.957 ms to 0.158 ms in
 Reproduce:
 
 ```bash
+mkdir -p /tmp/next-wins-base
+git archive c5560be mycelium mycelium_ext | tar -x -C /tmp/next-wins-base
 PYTHONPATH=. python3 experiments/scan_filter_gate_speed.py \
   --count 100000 --trials 3 --rounds 4 \
-  --baseline-source ../../all-wins --candidate-source . \
+  --baseline-source /tmp/next-wins-base --candidate-source . \
   --out /tmp/scan_filter_gate_100k.json
 ```
 
