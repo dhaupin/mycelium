@@ -51,6 +51,10 @@ class Transaction:
         return self._closed
 
     @property
+    def path(self):
+        return self.db.path
+
+    @property
     def store(self):
         return self._store_view
 
@@ -175,10 +179,70 @@ class Transaction:
             )
         return self.db.get(key)
 
-    def _records(self):
-        page = self.db.scan(
-            limit=max(1, len(self.db)), include_vectors=True
-        )
+    def _get_ref(self, key: str):
+        """Internal point read; staged or stored payload is a reference."""
+        self._check_open()
+        operation = self._operations.get(key)
+        if operation is not None:
+            if operation[0] == "delete":
+                raise KeyError(key)
+            return operation[1].copy(), operation[2]
+        reader = getattr(self.db, "_get_ref", None)
+        if reader is not None:
+            return reader(key)
+        return self.db.get(key)
+
+    def _get_many_refs(self, keys):
+        """Internal batch read; staged or stored payloads are references."""
+        self._check_open()
+        if isinstance(keys, (str, bytes)):
+            raise TypeError("keys must be an iterable of strings")
+        key_list = list(keys)
+        if any(not isinstance(key, str) for key in key_list):
+            raise TypeError("keys must be strings")
+        from .db import GetItem
+
+        items = []
+        reader = getattr(self.db, "_get_ref", None)
+        for key in key_list:
+            operation = self._operations.get(key)
+            if operation is not None:
+                if operation[0] == "delete":
+                    items.append(
+                        GetItem(key=key, vector=None, payload=None, found=False)
+                    )
+                else:
+                    items.append(
+                        GetItem(
+                            key=key,
+                            vector=operation[1].copy(),
+                            payload=operation[2],
+                            found=True,
+                        )
+                    )
+                continue
+            try:
+                vector, payload = (
+                    reader(key) if reader is not None else self.db.get(key)
+                )
+            except KeyError:
+                items.append(
+                    GetItem(key=key, vector=None, payload=None, found=False)
+                )
+            else:
+                items.append(
+                    GetItem(key=key, vector=vector, payload=payload, found=True)
+                )
+        return items
+
+    def _records_refs(self):
+        reader = getattr(self.db, "_scan_ref_page", None)
+        if reader is not None:
+            page = reader(limit=max(1, len(self.db)), include_vectors=True)
+        else:
+            page = self.db.scan(
+                limit=max(1, len(self.db)), include_vectors=True
+            )
         for item in page.items:
             operation = self._operations.get(item.key)
             if operation is None:
@@ -188,6 +252,10 @@ class Transaction:
         for key, operation in self._operations.items():
             if operation[0] == "put" and key not in self.db:
                 yield key, operation[1], operation[2]
+
+    def _records(self):
+        for key, vector, payload in self._records_refs():
+            yield key, vector, clone_payload(payload, f"payload for {key!r}")
 
     def scan(
         self,
@@ -200,6 +268,59 @@ class Transaction:
         include_vectors: bool = False,
         start: str | None = None,
         end: str | None = None,
+    ):
+        return self._scan(
+            prefix=prefix,
+            where=where,
+            limit=limit,
+            after=after,
+            before=before,
+            reverse=reverse,
+            include_vectors=include_vectors,
+            start=start,
+            end=end,
+            owned=True,
+        )
+
+    def _scan_ref_page(
+        self,
+        prefix: str | None = None,
+        where=None,
+        limit: int = 100,
+        after: str | None = None,
+        before: str | None = None,
+        reverse: bool = False,
+        include_vectors: bool = False,
+        start: str | None = None,
+        end: str | None = None,
+    ):
+        """Internal scan page; payloads are references, not copies."""
+        return self._scan(
+            prefix=prefix,
+            where=where,
+            limit=limit,
+            after=after,
+            before=before,
+            reverse=reverse,
+            include_vectors=include_vectors,
+            start=start,
+            end=end,
+            owned=False,
+        )
+
+    def _scan(
+        self,
+        *,
+        prefix: str | None,
+        where,
+        limit: int,
+        after: str | None,
+        before: str | None,
+        reverse: bool,
+        include_vectors: bool,
+        start: str | None,
+        end: str | None,
+        owned: bool,
     ):
         self._check_open()
         if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
@@ -216,7 +337,7 @@ class Transaction:
         predicate = compile_where(where)
         records = {
             key: (vector, payload)
-            for key, vector, payload in self._records()
+            for key, vector, payload in self._records_refs()
         }
 
         def keep(key: str) -> bool:
@@ -241,8 +362,12 @@ class Transaction:
         items = [
             ScanItem(
                 key=key,
-                payload=clone_payload(
-                    records[key][1], f"payload for {key!r}"
+                payload=(
+                    clone_payload(
+                        records[key][1], f"payload for {key!r}"
+                    )
+                    if owned
+                    else records[key][1]
                 ),
                 vector=(
                     np.asarray(records[key][0], dtype=float).copy()
@@ -262,7 +387,9 @@ class Transaction:
         if where is None:
             return len(self)
         predicate = compile_where(where)
-        return sum(1 for _, _, payload in self._records() if predicate(payload))
+        return sum(
+            1 for _, _, payload in self._records_refs() if predicate(payload)
+        )
 
     def search(
         self,
@@ -273,6 +400,33 @@ class Transaction:
         **kwargs,
     ) -> list[Match]:
         """Exact squared-L2 search over the transaction overlay."""
+        return self._search(
+            vector, k=k, where=where, source=source, owned=True, **kwargs
+        )
+
+    def _search_refs(
+        self,
+        vector,
+        k: int = 10,
+        where=None,
+        source: str | None = None,
+        **kwargs,
+    ) -> list[Match]:
+        """Internal read-only search; staged and stored payloads are refs."""
+        return self._search(
+            vector, k=k, where=where, source=source, owned=False, **kwargs
+        )
+
+    def _search(
+        self,
+        vector,
+        k: int,
+        where,
+        source,
+        *,
+        owned: bool,
+        **kwargs,
+    ) -> list[Match]:
         self._check_open()
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
             raise ValueError("k must be a positive integer")
@@ -292,7 +446,7 @@ class Transaction:
         keys = []
         payloads = []
         vectors = []
-        for key, value, payload in self._records():
+        for key, value, payload in self._records_refs():
             if predicate is not None and not predicate(payload):
                 continue
             keys.append(key)
@@ -310,7 +464,13 @@ class Transaction:
             Match(
                 keys[index],
                 float(distances[index]),
-                clone_payload(payloads[index], f"payload for {keys[index]!r}"),
+                (
+                    clone_payload(
+                        payloads[index], f"payload for {keys[index]!r}"
+                    )
+                    if owned
+                    else payloads[index]
+                ),
             )
             for index in order
         ]
@@ -323,6 +483,51 @@ class Transaction:
         budget=None,
         source: str | None = None,
         calibration=None,
+        **kwargs,
+    ) -> BudgetedSearch:
+        return self._search_with_budget(
+            vector,
+            k=k,
+            where=where,
+            budget=budget,
+            source=source,
+            calibration=calibration,
+            owned=True,
+            **kwargs,
+        )
+
+    def _search_with_budget_refs(
+        self,
+        vector,
+        k: int = 10,
+        where=None,
+        budget=None,
+        source: str | None = None,
+        calibration=None,
+        **kwargs,
+    ) -> BudgetedSearch:
+        """Internal budgeted search; staged and stored payloads are refs."""
+        return self._search_with_budget(
+            vector,
+            k=k,
+            where=where,
+            budget=budget,
+            source=source,
+            calibration=calibration,
+            owned=False,
+            **kwargs,
+        )
+
+    def _search_with_budget(
+        self,
+        vector,
+        k: int,
+        where,
+        budget,
+        source,
+        calibration,
+        *,
+        owned: bool,
         **kwargs,
     ) -> BudgetedSearch:
         self._check_open()
@@ -341,7 +546,7 @@ class Transaction:
         keys = []
         payloads = []
         vectors = []
-        for key, value, payload in self._records():
+        for key, value, payload in self._records_refs():
             if predicate is not None and not predicate(payload):
                 continue
             keys.append(key)
@@ -360,8 +565,13 @@ class Transaction:
                 Match(
                     keys[index],
                     float(distances[index]),
-                    clone_payload(
-                        payloads[index], f"payload for {keys[index]!r}"
+                    (
+                        clone_payload(
+                            payloads[index],
+                            f"payload for {keys[index]!r}",
+                        )
+                        if owned
+                        else payloads[index]
                     ),
                 )
                 for index in order

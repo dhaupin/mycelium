@@ -1796,6 +1796,21 @@ class MyceliumKV:
         return {"built": True, **self._payload_index.stats()}
 
     def nearest(self, vector, k: int = 10, keys=None, **search_kwargs) -> list[Match]:
+        return self._nearest(
+            vector, k=k, keys=keys, owned=True, **search_kwargs
+        )
+
+    def _nearest_refs(
+        self, vector, k: int = 10, keys=None, **search_kwargs
+    ) -> list[Match]:
+        """Internal read-only search; payloads are references, not copies."""
+        return self._nearest(
+            vector, k=k, keys=keys, owned=False, **search_kwargs
+        )
+
+    def _nearest(
+        self, vector, k: int, keys, owned: bool, **search_kwargs
+    ) -> list[Match]:
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
             raise ValueError("k must be a positive integer")
         if not self._keys:
@@ -1817,16 +1832,14 @@ class MyceliumKV:
             positions, distances = l2.nearest_subset_arrays(
                 matrix, ids, query, k, norms=norms
             )
-            return [
-                Match(
-                    self._keys[int(ids[int(position)])],
-                    float(distance),
-                    clone_payload(
-                        self._payloads[int(ids[int(position)])]
-                    ),
-                )
-                for position, distance in zip(positions, distances)
-            ]
+            matches = []
+            for position, distance in zip(positions, distances):
+                index = int(ids[int(position)])
+                payload = self._payloads[index]
+                if owned:
+                    payload = clone_payload(payload)
+                matches.append(Match(self._keys[index], float(distance), payload))
+            return matches
         if self._flat_fast_path():
             if search_kwargs:
                 raise TypeError(
@@ -1837,24 +1850,24 @@ class MyceliumKV:
             ids, distances = l2.nearest_arrays(
                 matrix, query, k, norms=norms
             )
-            return [
-                Match(
-                    self._keys[int(i)],
-                    float(d),
-                    clone_payload(self._payloads[int(i)]),
-                )
-                for i, d in zip(ids, distances)
-            ]
+            matches = []
+            for i, distance in zip(ids, distances):
+                index = int(i)
+                payload = self._payloads[index]
+                if owned:
+                    payload = clone_payload(payload)
+                matches.append(Match(self._keys[index], float(distance), payload))
+            return matches
         self._ensure_index()
         ids, distances = self._index.search(query, k=k, **search_kwargs)
-        return [
-            Match(
-                self._keys[int(i)],
-                float(d),
-                clone_payload(self._payloads[int(i)]),
-            )
-            for i, d in zip(ids, distances)
-        ]
+        matches = []
+        for i, distance in zip(ids, distances):
+            index = int(i)
+            payload = self._payloads[index]
+            if owned:
+                payload = clone_payload(payload)
+            matches.append(Match(self._keys[index], float(distance), payload))
+        return matches
 
     def nearest_batch_keys(self, queries, k: int, keys=None, **search_kwargs):
         """Rank a key subset for several queries without gathering candidate rows.
