@@ -248,7 +248,10 @@ class Catalog:
         schema_path: str | Path | None = None,
     ) -> "Catalog":
         rows: list[dict] = []
-        page = db.scan(limit=sample, include_vectors=False)
+        if type(db) is MyceliumDB:
+            page = db._scan_ref_page(limit=sample, include_vectors=False)
+        else:
+            page = db.scan(limit=sample, include_vectors=False)
         for item in page.items:
             payload = item.payload if isinstance(item.payload, dict) else {}
             row = {**payload, key: item.key}

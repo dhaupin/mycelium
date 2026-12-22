@@ -206,6 +206,13 @@ def _get_many_refs(db, keys):
     return db.get_many(keys)
 
 
+def _get_ref(db, key):
+    """Read one point without a payload copy when exact."""
+    if type(db) is MyceliumDB:
+        return db._get_ref(key)
+    return db.get(key)
+
+
 @dataclass(frozen=True)
 class ResultColumn:
     name: str
@@ -3336,7 +3343,8 @@ class Engine:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
         table = self._write_table(statement.table)
         target = table.db or self._base_db
-        page = target.scan(
+        page = _scan_ref_page(
+            target,
             prefix=table.prefix or None,
             limit=max(1, len(target)),
         )
@@ -3393,7 +3401,8 @@ class Engine:
 
         target = table.db or self._base_db
         operations = []
-        page = target.scan(
+        page = _scan_ref_page(
+            target,
             prefix=table.prefix or None,
             limit=max(1, len(target)),
             include_vectors=True,
@@ -3610,7 +3619,8 @@ class Engine:
         if not is_key and not is_vector:
             target = table.db or self._base_db
             operations = []
-            page = target.scan(
+            page = _scan_ref_page(
+                target,
                 prefix=table.prefix or None,
                 limit=max(1, len(target)),
                 include_vectors=True,
@@ -3698,7 +3708,8 @@ class Engine:
         ]
         target = table.db or self._base_db
         operations = []
-        page = target.scan(
+        page = _scan_ref_page(
+            target,
             prefix=table.prefix or None,
             limit=max(1, len(target)),
             include_vectors=True,
@@ -3740,7 +3751,8 @@ class Engine:
                 return Result((), (), "DROP TABLE")
             raise SQLError(f"relation does not exist: {statement.table}", "42P01")
         target = table.db or self._base_db
-        page = target.scan(
+        page = _scan_ref_page(
+            target,
             prefix=table.prefix or None,
             limit=max(1, len(target)),
         )
@@ -3764,8 +3776,8 @@ class Engine:
 
     def _existing_row(self, table: Table, key: str) -> dict | None:
         try:
-            vector, payload = (table.db or self.db).get(
-                self._storage_key(table, key)
+            vector, payload = _get_ref(
+                table.db or self.db, self._storage_key(table, key)
             )
         except KeyError:
             return None
@@ -3898,7 +3910,7 @@ class Engine:
             return True
         source = parent.db or self.db
         try:
-            source.get(self._storage_key(parent, parent_key))
+            _get_ref(source, self._storage_key(parent, parent_key))
         except KeyError:
             return False
         return True
@@ -5622,7 +5634,8 @@ class Engine:
                     return None
             after = None
             while True:
-                page = db.scan(
+                page = _scan_ref_page(
+                    db,
                     prefix=prefix,
                     limit=MAX_IN_KEY_VALUES,
                     after=after,
@@ -5688,7 +5701,8 @@ class Engine:
             prefix = f"{table.prefix}{_encode_composite_prefix(combination)}"
             after = None
             while True:
-                page = db.scan(
+                page = _scan_ref_page(
+                    db,
                     prefix=prefix,
                     limit=MAX_IN_KEY_VALUES,
                     after=after,
@@ -6279,7 +6293,7 @@ class Engine:
             if not self._table_key_visible(table, storage_key):
                 return []
             try:
-                vector, payload = db.get(storage_key)
+                vector, payload = _get_ref(db, storage_key)
             except KeyError:
                 return []
             return [
@@ -11786,7 +11800,7 @@ class Engine:
         return rows[:wanted] if wanted is not None else rows
 
     def _match_row(self, match, table: Table, alias: str, db) -> dict:
-        vector, payload = db.get(match.key)
+        vector, payload = _get_ref(db, match.key)
         payload = payload if isinstance(payload, dict) else {}
         storage_key = self._display_storage_key(table, match.key)
         row = {**payload}
