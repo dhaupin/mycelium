@@ -927,7 +927,28 @@ only offer `value x count`, which is a different expression. Switching both
 paths to a correctly rounded sum would make the answer order-independent and
 about 25x faster, but it would also move every float total by an ulp or two away
 from the engines this dialect targets. That is a compatibility decision to make
-deliberately, not a performance patch. A
+deliberately, not a performance patch.
+
+Grouped aggregates over one table now read column views of the payloads
+(T333-SQL-ENYQ0). The store keeps, per revision, a mask per table prefix, a
+float64 view and a coded int32 view per field, and the id-to-key-order rank map,
+all filled in one pass and all dropped by the next write. One table, a
+`GROUP BY` over plain columns, `count`/`sum`/`avg`/`min`/`max` over one column, a
+pushed payload filter, `ORDER BY` over a select position, and `LIMIT`/`OFFSET`
+then answer from a mask and array reductions, in the same group order and with
+the same `NULL` rules as the row path. `HAVING`, `DISTINCT` aggregates, CTEs,
+set operations, windows, a MySQL text group key, a payload key spelled two
+ways, a non-scalar value, and a store over 4,000,000 rows keep the row path; a
+transaction has no views, so its staged rows stay exact. Float sums accumulate
+in store id order, which is the order the grouped row path already used, so the
+answers are identical rather than merely close, and they stay naive
+accumulation rather than a correctly rounded sum. On 100,000 rows and 20
+groups, `sum(n)` falls from 38.1 to 1.18 ms, `min`/`max` from 46.5 to 1.75 ms,
+the five-aggregate shape from 44.2 to 2.82 ms, a group count from 6.1 to
+0.93 ms, and `count(*) WHERE n > 500 GROUP BY s ORDER BY s LIMIT 5` from 17.0 to
+0.39 ms; on a 50,000-row declared SQLite table the float group-by falls from
+46.1 to 0.54 ms. Receipts: `labs/data/sql_group_index_100k_t333.json`,
+`labs/data/sql_filtered_agg_50k_t333.json`. A
 descending key-ordered `LIMIT` reads one page
 (T296-SQL-MYVJM) and a `DISTINCT ... LIMIT` stops once the page is full
 (T297-SQL-PHASF); both were follow-ups recorded at T294.

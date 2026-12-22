@@ -127,6 +127,27 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Grouped SQL aggregates run as array work (T333-SQL-ENYQ0).** A filtered
+  `GROUP BY` used to answer from the payload index and then walk candidate rows
+  in Python: 38-46 ms for `sum`/`avg`/`min`/`max` over 20 groups at 100k rows.
+  `mycelium/store/columns.py` keeps revision-scoped column views over the
+  store's payloads (a table mask, a numeric float64 view and a coded int32 view
+  per field, and the id-to-key-order rank map), filled in one pass and dropped
+  on the next write. `Engine._column_group_aggregate` answers one table, a
+  plain-column `GROUP BY`, `count`/`sum`/`avg`/`min`/`max` over one column, a
+  pushed filter, `ORDER BY` over a select position, and `LIMIT`/`OFFSET` from a
+  mask and array reductions, and falls back to the row path for `HAVING`,
+  `DISTINCT` aggregates, CTEs, set operations, windows, MySQL text group keys,
+  and any field it cannot represent exactly. A transaction store has no views,
+  so staged rows stay exact. 100k rows, 20 groups: `sum` 38.1 -> 1.18 ms,
+  `min`/`max` 46.5 -> 1.75 ms, all five aggregates 44.2 -> 2.82 ms, group count
+  6.1 -> 0.93 ms, `WHERE n > 500 ... LIMIT 5` 17.0 -> 0.39 ms; 58x-574x against
+  the row path. 50k declared SQLite table: `group_by_float` 46.1 -> 0.54 ms,
+  `group_by_float_wide` 77.8 -> 0.80 ms, `filter_agg_float` 4.5 -> 0.24 ms,
+  with identical answer digests. MySQL group keys are now gated on the declared
+  type's OID, so `double precision` groups. Report
+  `labs/reports/T333_SQL_COLUMN_AGGREGATES.md`.
+
 - **One kernel table per runtime (T285-CORE-HPDZ8).** Python derives lane
   validation, canonical hashing, lane ids, CLI choices, lane selection, and
   receipts from one `KERNEL_TABLE` in `mycelium/store/lane_spec.py`. The edge

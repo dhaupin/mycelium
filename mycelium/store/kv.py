@@ -44,6 +44,7 @@ from .receipt import (
 )
 from .wal import append_records, code_bytes, read_records
 from ..jsonutil import clone_payload, validate_payload
+from .columns import PayloadColumns
 from ..payload_index import (
     EXTREME_UNKNOWN,
     PayloadIndex,
@@ -471,6 +472,7 @@ class MyceliumKV:
         # after its persisted index state is restored.
         self._dirty = not isinstance(self._index, FlatIndex)
         self._payload_index: PayloadIndex | None = None
+        self._payload_columns: PayloadColumns | None = None
         self.wal_repair: dict | None = None
         self._revision = 0
         self._ordered_keys_cache: list[str] | None = None
@@ -1874,6 +1876,12 @@ class MyceliumKV:
             self._payload_index = PayloadIndex(self._keys, self._payloads)
             self.mark_dirty()
         return self._payload_index.field_kinds(field)
+
+    def payload_columns(self) -> PayloadColumns:
+        """Return the revision-scoped column views over stored payloads."""
+        if self._payload_columns is None:
+            self._payload_columns = PayloadColumns(self)
+        return self._payload_columns
 
     def payload_index_stats(self) -> dict:
         if self._payload_index is None:

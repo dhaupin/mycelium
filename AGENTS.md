@@ -353,6 +353,33 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 
 ## Current notes (2026-12-22)
 
+- T333-SQL-ENYQ0: grouped SQL aggregates read column views of the payloads.
+  `mycelium/store/columns.py` (`PayloadColumns`) keeps a table mask, a float64
+  numeric view and a coded int32 view per field, and the id-to-key-order rank
+  map, all built in one pass per store revision and all dropped by the next
+  write; a payload key spelled two ways, a non-scalar value, or more than
+  4,000,000 rows makes the view report `None`. `Engine._column_group_aggregate`
+  answers one table, a plain-column `GROUP BY`, `count`/`sum`/`avg`/`min`/`max`
+  over one column, a pushed filter, `ORDER BY` over a select position, and
+  `LIMIT`/`OFFSET` from a mask and array reductions; it runs after the scalar
+  aggregate path and before the posting group paths, and declines `HAVING`,
+  `DISTINCT` aggregates, CTEs, set operations, windows, MySQL text group keys,
+  and anything else it cannot reproduce exactly. `_TransactionStore` reports no
+  views so staged rows keep the exact row path. Group order, `NULL` rules, the
+  ungrouped empty-match row, and float accumulation order (store id order) all
+  match the row path bit for bit. 100k rows / 20 groups: `sum` 38.1 -> 1.18 ms,
+  `min`/`max` 46.5 -> 1.75 ms, five aggregates 44.2 -> 2.82 ms, group count
+  6.1 -> 0.93 ms, `WHERE n > 500 ... LIMIT 5` 17.0 -> 0.39 ms; 50k declared
+  SQLite: `group_by_float` 46.1 -> 0.54 ms, `filter_agg_float` 4.5 -> 0.24 ms,
+  digests unchanged. Cold first aggregate 132 ms (payload-index build included),
+  1.0 ms warm. Still open: `HAVING` (5-17 ms), `count(DISTINCT ...)`, and
+  `filter_agg_int_pref` (the scalar path's own `min`/`max`, 5.3 ms).
+  `experiments/sql_index_counts.py` disables the column path in its fallback
+  engine, so its `fallback_ms` column is the true row path again. Tests
+  `tests/test_sql_column_aggregates.py` (40); reports
+  `labs/reports/T333_SQL_COLUMN_AGGREGATES.md`; receipts
+  `labs/data/sql_group_index_100k_t333.json`,
+  `labs/data/sql_filtered_agg_50k_t333.json`.
 - T326-SQL-0XRCN/PR #208 merged at `c4cc6a9`: a codec declares its fit at
   `float32`, the precision a snapshot stores, and encodes with it. Rounding
   lives in `fit()` (`declared_center`/`declared_scale` in

@@ -1,0 +1,229 @@
+{
+  "corpus": {
+    "count": 50000,
+    "repeats": 7
+  },
+  "results": [
+    {
+      "best_ms": 1.674,
+      "case": "cross_field_count",
+      "digest": "0a3153ab525a7a72",
+      "median_ms": 1.7257,
+      "params": [
+        "cat-01",
+        50
+      ],
+      "rows": 1,
+      "sample": [
+        [
+          1219
+        ]
+      ],
+      "sql": "SELECT count(*) FROM items WHERE category = ? AND qty > ?"
+    },
+    {
+      "best_ms": 0.2375,
+      "case": "filter_agg_float",
+      "digest": "44136be891b61b74",
+      "median_ms": 0.2976,
+      "params": [
+        "cat-01",
+        50
+      ],
+      "rows": 1,
+      "sample": [
+        [
+          1219,
+          91400,
+          496.893388
+        ]
+      ],
+      "sql": "SELECT count(*), sum(qty), avg(price) FROM items WHERE category = ? AND qty > ?"
+    },
+    {
+      "best_ms": 0.2343,
+      "case": "filter_agg_float_wide",
+      "digest": "236667c6b25b234a",
+      "median_ms": 0.2525,
+      "params": [
+        "cat-01",
+        10
+      ],
+      "rows": 1,
+      "sample": [
+        [
+          2219,
+          122669,
+          501.405804
+        ]
+      ],
+      "sql": "SELECT count(*), sum(qty), avg(price) FROM items WHERE category = ? AND qty > ?"
+    },
+    {
+      "best_ms": 5.2771,
+      "case": "filter_agg_int_pref",
+      "digest": "415563221c7e0b74",
+      "median_ms": 5.8615,
+      "params": [
+        "cat-01",
+        50
+      ],
+      "rows": 1,
+      "sample": [
+        [
+          1219,
+          91400,
+          74.979491,
+          51,
+          99
+        ]
+      ],
+      "sql": "SELECT count(*), sum(qty), avg(qty), min(qty), max(qty) FROM items WHERE category = ? AND qty > ?"
+    },
+    {
+      "best_ms": 0.1675,
+      "case": "filter_agg_empty",
+      "digest": "e0731dfb97b881d5",
+      "median_ms": 0.1788,
+      "params": [
+        "cat-01",
+        1000
+      ],
+      "rows": 1,
+      "sample": [
+        [
+          0,
+          null,
+          null
+        ]
+      ],
+      "sql": "SELECT count(*), sum(qty), avg(price) FROM items WHERE category = ? AND qty > ?"
+    },
+    {
+      "best_ms": 0.5438,
+      "case": "group_by_float",
+      "digest": "6f5f6cfc47238d64",
+      "median_ms": 0.5648,
+      "params": [
+        50
+      ],
+      "rows": 20,
+      "sample": [
+        [
+          "cat-00",
+          1214,
+          90761,
+          490.592661
+        ],
+        [
+          "cat-01",
+          1219,
+          91400,
+          496.893388
+        ],
+        [
+          "cat-02",
+          1221,
+          91063,
+          499.032711
+        ]
+      ],
+      "sql": "SELECT category, count(*), sum(qty), avg(price) FROM items WHERE qty > ? GROUP BY category ORDER BY category"
+    },
+    {
+      "best_ms": 0.8014,
+      "case": "group_by_float_wide",
+      "digest": "a8cce153025b0991",
+      "median_ms": 0.8119,
+      "params": [
+        10
+      ],
+      "rows": 20,
+      "sample": [
+        [
+          "cat-00",
+          2155,
+          119373,
+          491.881991
+        ],
+        [
+          "cat-01",
+          2219,
+          122669,
+          501.405804
+        ],
+        [
+          "cat-02",
+          2227,
+          122066,
+          494.323458
+        ]
+      ],
+      "sql": "SELECT category, count(*), sum(qty), avg(price) FROM items WHERE qty > ? GROUP BY category ORDER BY category"
+    },
+    {
+      "best_ms": 0.5281,
+      "case": "group_by_int",
+      "digest": "f076c048135d2413",
+      "median_ms": 0.5478,
+      "params": [
+        50
+      ],
+      "rows": 20,
+      "sample": [
+        [
+          "cat-00",
+          1214,
+          90761,
+          74.761944
+        ],
+        [
+          "cat-01",
+          1219,
+          91400,
+          74.979491
+        ],
+        [
+          "cat-02",
+          1221,
+          91063,
+          74.580672
+        ]
+      ],
+      "sql": "SELECT category, count(*), sum(qty), avg(qty) FROM items WHERE qty > ? GROUP BY category ORDER BY category"
+    },
+    {
+      "best_ms": 17.124,
+      "case": "group_by_int_having",
+      "digest": "f076c048135d2413",
+      "median_ms": 18.1112,
+      "params": [
+        50,
+        500
+      ],
+      "rows": 20,
+      "sample": [
+        [
+          "cat-00",
+          1214,
+          90761,
+          74.761944
+        ],
+        [
+          "cat-01",
+          1219,
+          91400,
+          74.979491
+        ],
+        [
+          "cat-02",
+          1221,
+          91063,
+          74.580672
+        ]
+      ],
+      "sql": "SELECT category, count(*), sum(qty), avg(qty) FROM items WHERE qty > ? GROUP BY category HAVING count(*) > ? ORDER BY category"
+    }
+  ],
+  "schema": "mycelium-sql-filtered-aggregate-speed@1"
+}

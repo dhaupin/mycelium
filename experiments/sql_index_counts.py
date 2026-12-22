@@ -90,6 +90,7 @@ def main(argv=None):
         slow._fast_group_counts = lambda *args, **kwargs: None
         slow._fast_group_aggregate = lambda *args, **kwargs: None
         slow._fast_aggregates = lambda *args, **kwargs: None
+        slow._column_group_aggregate = lambda *args, **kwargs: None
         report = {
             "count": args.count,
             "dim": args.dim,

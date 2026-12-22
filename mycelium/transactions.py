@@ -70,6 +70,10 @@ class _TransactionStore:
     def payload_candidate_count(self, where):
         return None
 
+    def payload_columns(self):
+        """Column views read committed payloads, so a transaction has none."""
+        return None
+
     def __getattr__(self, name):
         return getattr(self._store, name)
 

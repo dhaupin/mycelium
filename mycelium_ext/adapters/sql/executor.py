@@ -123,6 +123,14 @@ from .parser import (
 )
 
 AGGREGATES = {"count", "sum", "avg", "min", "max", "group_concat", "string_agg"}
+
+# MySQL refuses a text GROUP BY key because its collation is not the byte order
+# the index sorts by, so only a non-text declared type may group there; a column
+# view can also only sum, average, or compare a number.
+_NUMERIC_OIDS = frozenset({OID_INT8, OID_FLOAT8})
+# A radix GROUP BY over wide columns can name more groups than there are rows;
+# past this the row path is cheaper than a sparse array.
+_MAX_COLUMN_GROUPS = 4_000_000
 _INDEX_FLOAT_TYPES = frozenset(
     {"double", "double precision", "real", "float", "numeric", "decimal"}
 )
@@ -526,6 +534,43 @@ def _like_matches(name: str, pattern: str | None) -> bool:
         for char in pattern
     )
     return re.match(f"^{regex}$", name, re.IGNORECASE) is not None
+
+
+def _column_filter_roles(spec):
+    """Split the payload fields a filter names into numeric and coded views.
+
+    A comparison against a number reads the numeric view, one against text
+    reads the coded view, and ``$ne`` against null needs whichever view the
+    column turns out to have.
+    """
+    numeric: list[str] = []
+    coded: list[str] = []
+    if not isinstance(spec, dict):
+        return numeric, coded
+    for field, condition in spec.items():
+        if field in ("$and", "$or"):
+            for child in condition if isinstance(condition, (list, tuple)) else ():
+                child_numeric, child_coded = _column_filter_roles(child)
+                numeric.extend(child_numeric)
+                coded.extend(child_coded)
+            continue
+        if not isinstance(field, str) or field.startswith("$"):
+            continue
+        name = _bare_name(field).lower()
+        values = (
+            condition.values() if isinstance(condition, dict) else (condition,)
+        )
+        numeric.append(name)
+        if any(
+            isinstance(value, str)
+            or (
+                isinstance(value, (list, tuple))
+                and any(isinstance(item, str) for item in value)
+            )
+            for value in values
+        ):
+            coded.append(name)
+    return numeric, coded
 
 
 def _oid_for_type(data_type: str) -> int:
@@ -7490,6 +7535,11 @@ class Engine:
                     )
                     if fast_aggregates is not None:
                         return fast_aggregates
+                    column_groups = self._column_group_aggregate(
+                        statement, table, db, plan, params, sources, local_ctes
+                    )
+                    if column_groups is not None:
+                        return column_groups
                     fast_counts = self._fast_group_counts(
                         statement, table, db, plan, params, sources, local_ctes,
                         max_rows,
@@ -11768,6 +11818,413 @@ class Engine:
             return None
         return encoded[1]
 
+    def _column_filter_mask(self, spec, columns):
+        """Turn a pushed payload filter into an id mask, or None.
+
+        The mask is built from column views, so every operator here has to be
+        one the views represent exactly: equality and membership on one kind of
+        scalar, and ordered comparisons on numbers. Anything else returns None
+        and the caller runs the row path.
+        """
+        if not isinstance(spec, dict) or len(spec) != 1:
+            return None
+        ((field, condition),) = spec.items()
+        if field in ("$and", "$or"):
+            if not isinstance(condition, (list, tuple)) or not condition:
+                return None
+            masks = []
+            for child in condition:
+                mask = self._column_filter_mask(child, columns)
+                if mask is None:
+                    return None
+                masks.append(mask)
+            combined = masks[0]
+            for mask in masks[1:]:
+                combined = (
+                    combined & mask if field == "$and" else combined | mask
+                )
+            return combined
+        if not isinstance(field, str) or field.startswith("$"):
+            return None
+        name = _bare_name(field)
+        if not isinstance(condition, dict):
+            return self._column_compare(columns, name, "$eq", condition)
+        mask = None
+        for operator, value in condition.items():
+            part = self._column_compare(columns, name, operator, value)
+            if part is None:
+                return None
+            mask = part if mask is None else mask & part
+        return mask
+
+    def _column_compare(self, columns, field, operator, value):
+        """Compare one column view against a literal, or return None."""
+        if operator in ("$in", "$nin"):
+            if not isinstance(value, (list, tuple)) or not value:
+                return None
+            if any(
+                item is not None
+                and (isinstance(item, bool) or not isinstance(item, (int, float, str)))
+                for item in value
+            ):
+                return None
+            wanted = [item for item in value if item is not None]
+            if not wanted:
+                return None
+            if all(isinstance(item, str) for item in wanted):
+                coded = columns.coded(field)
+                if coded is None:
+                    return None
+                codes, uniques = coded
+                positions = {item: index for index, item in enumerate(uniques)}
+                keep = [
+                    positions[item] for item in wanted if item in positions
+                ]
+                inside = np.isin(codes, keep) if keep else np.zeros(
+                    codes.shape, dtype=bool
+                )
+                return inside if operator == "$in" else ~inside
+            if any(isinstance(item, str) for item in wanted):
+                return None
+            numeric = columns.numeric(field)
+            if numeric is None:
+                return None
+            data = numeric[0]
+            inside = np.isin(data, np.asarray(wanted, dtype=np.float64))
+            return inside if operator == "$in" else ~inside
+        if value is None:
+            if operator != "$ne":
+                return None
+            numeric = columns.numeric(field)
+            if numeric is not None:
+                return ~np.isnan(numeric[0])
+            coded = columns.coded(field)
+            if coded is None:
+                return None
+            return coded[0] >= 0
+        if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+            return None
+        if isinstance(value, str):
+            coded = columns.coded(field)
+            if coded is None:
+                return None
+            codes, uniques = coded
+            present = codes >= 0
+            position = uniques.index(value) if value in uniques else -1
+            if operator == "$eq":
+                return codes == position if position >= 0 else ~present
+            if operator == "$ne":
+                return present if position < 0 else present & (codes != position)
+            return None
+        numeric = columns.numeric(field)
+        if numeric is None:
+            return None
+        data = numeric[0]
+        present = ~np.isnan(data)
+        if operator == "$eq":
+            return present & (data == value)
+        if operator == "$ne":
+            return present & (data != value)
+        if operator == "$gt":
+            return data > value
+        if operator == "$gte":
+            return data >= value
+        if operator == "$lt":
+            return data < value
+        if operator == "$lte":
+            return data <= value
+        return None
+
+    def _column_group_aggregate(
+        self, statement, table: Table, db, plan, params, sources, local_ctes
+    ) -> Result | None:
+        """Answer a grouped aggregate from payload columns instead of rows.
+
+        The row path reads a payload dict, coerces a number, and takes an
+        interpreter step per row, which is most of a scan over a table whose
+        payloads already sit in memory. One table, a GROUP BY over plain
+        columns, and count/sum/avg/min/max over one column are a mask plus a
+        few array reductions. Every part of the shape has to be representable
+        exactly; otherwise this returns None and the row path answers.
+        """
+        if (
+            statement.ctes
+            or statement.set_ops
+            or statement.distinct
+            or statement.distinct_on
+            or statement.having is not None
+        ):
+            return None
+        store = getattr(db, "store", None)
+        if store is None or not hasattr(store, "payload_columns"):
+            return None
+        if any(
+            window
+            for item in statement.items
+            for window in _iter_windows(item.expression)
+        ):
+            return None
+        grouped = bool(statement.group_by)
+        if grouped:
+            group_expressions = self._resolved_group_expressions(
+                statement, sources
+            )
+            if not group_expressions or not all(
+                isinstance(expression, ColumnRef)
+                for expression in group_expressions
+            ):
+                return None
+        else:
+            group_expressions = ()
+        group_names = [
+            expression.name.lower() for expression in group_expressions
+        ]
+        if len(set(group_names)) != len(group_names):
+            return None
+        if self.dialect.name == "mysql" and any(
+            _oid_for_type(table.column(name).data_type) in (OID_TEXT, OID_JSON)
+            for name in group_names
+        ):
+            return None
+        specs = []
+        for item in statement.items:
+            expression = item.expression
+            if (
+                isinstance(expression, ColumnRef)
+                and expression.name.lower() in group_names
+            ):
+                specs.append(("group", group_names.index(expression.name.lower())))
+                continue
+            if (
+                not isinstance(expression, Function)
+                or expression.name.lower() not in AGGREGATES
+                or expression.distinct
+                or expression.filter is not None
+                or expression.order_by
+                or len(expression.args) != 1
+            ):
+                return None
+            name = expression.name.lower()
+            if name not in ("count", "sum", "avg", "min", "max"):
+                return None
+            argument = expression.args[0]
+            if isinstance(argument, Star):
+                if name != "count":
+                    return None
+                specs.append(("aggregate", name, None))
+                continue
+            if isinstance(argument, Literal):
+                if name != "count" or argument.value != 1:
+                    return None
+                specs.append(("aggregate", name, None))
+                continue
+            if not isinstance(argument, ColumnRef):
+                return None
+            try:
+                column = table.column(argument.name)
+            except KeyError:
+                return None
+            if name != "count" and not self._numeric_type(column.data_type):
+                return None
+            specs.append(("aggregate", name, column.name))
+        select_values = {
+            item.alias.lower(): index
+            for index, item in enumerate(statement.items)
+            if item.alias is not None
+        }
+        for index, item in enumerate(statement.items):
+            if isinstance(item.expression, ColumnRef):
+                select_values.setdefault(item.expression.name.lower(), index)
+        order = []
+        for item in statement.order:
+            target = self._positional_expression(
+                item.expression, statement, sources, "ORDER BY"
+            )
+            index = None
+            if isinstance(target, ColumnRef):
+                index = select_values.get(target.name.lower())
+            if index is None:
+                for position, select_item in enumerate(statement.items):
+                    if select_item.expression == target:
+                        index = position
+                        break
+            if index is None:
+                return None
+            order.append((index, item))
+        if statement.where is not None:
+            if plan.where is None:
+                return None
+            filter_spec = plan.where
+        else:
+            filter_spec = None
+        columns = store.payload_columns()
+        if columns is None or columns.over_budget:
+            return None
+        numeric_fields = [
+            spec[2].lower()
+            for spec in specs
+            if spec[0] == "aggregate"
+            and spec[2] is not None
+            and spec[1] in ("sum", "avg", "min", "max")
+        ]
+        coded_fields = list(group_names)
+        if filter_spec is not None:
+            numeric_filter, coded_filter = _column_filter_roles(filter_spec)
+            numeric_fields.extend(numeric_filter)
+            coded_fields.extend(coded_filter)
+        columns.ensure(numeric_fields, coded_fields)
+        mask = columns.table_mask(table.prefix)
+        if filter_spec is not None:
+            filtered = self._column_filter_mask(filter_spec, columns)
+            if filtered is None:
+                return None
+            mask = mask & filtered
+        ids = np.flatnonzero(mask)
+        group_ids = np.zeros(ids.size, dtype=np.int64)
+        group_uniques = []
+        group_count = 1
+        for name in group_names:
+            coded = columns.coded(name)
+            if coded is None:
+                return None
+            codes, uniques = coded
+            group_ids = group_ids * (len(uniques) + 1) + (
+                codes[ids].astype(np.int64) + 1
+            )
+            group_uniques.append(uniques)
+            group_count *= len(uniques) + 1
+        if group_count > _MAX_COLUMN_GROUPS:
+            return None
+        counts = np.bincount(group_ids, minlength=group_count)
+        computed = []
+        for spec in specs:
+            if spec[0] == "group":
+                computed.append(None)
+                continue
+            name, field = spec[1], spec[2]
+            if name == "count" and field is None:
+                computed.append(counts)
+                continue
+            if name == "count":
+                numeric = columns.numeric(field)
+                if numeric is not None:
+                    present = ~np.isnan(numeric[0])
+                else:
+                    coded = columns.coded(field)
+                    if coded is None:
+                        return None
+                    present = coded[0] >= 0
+                computed.append(
+                    np.bincount(group_ids[present[ids]], minlength=group_count)
+                )
+                continue
+            numeric = columns.numeric(field)
+            if numeric is None:
+                return None
+            data, all_int = numeric
+            values = data[ids]
+            valid = ~np.isnan(values)
+            if name in ("sum", "avg"):
+                totals = np.bincount(
+                    group_ids[valid], weights=values[valid], minlength=group_count
+                )
+                present = np.bincount(group_ids[valid], minlength=group_count)
+                computed.append((totals, present, all_int))
+                continue
+            limit = np.inf if name == "min" else -np.inf
+            extremes = np.full(group_count, limit, dtype=np.float64)
+            ufunc = np.minimum if name == "min" else np.maximum
+            ufunc.at(extremes, group_ids[valid], values[valid])
+            present = np.bincount(group_ids[valid], minlength=group_count)
+            computed.append((extremes, present, all_int))
+        if order:
+            positions = [index for index, _ in order]
+            rank_keys = []
+            for gid in range(group_count):
+                if not counts[gid]:
+                    continue
+                rank_keys.append(gid)
+        else:
+            ranks = columns.key_ranks()
+            first_seen = np.full(group_count, np.iinfo(np.int64).max, dtype=np.int64)
+            if ids.size:
+                np.minimum.at(first_seen, group_ids, ranks[ids])
+            rank_keys = [
+                int(gid)
+                for gid in np.argsort(first_seen, kind="stable")
+                if counts[gid]
+            ]
+        if not group_names:
+            # An ungrouped aggregate answers one row even when nothing matched.
+            rank_keys = [0]
+        output = []
+        for gid in rank_keys:
+            values = []
+            for position, spec in enumerate(specs):
+                if spec[0] == "group":
+                    uniques = group_uniques[spec[1]]
+                    radix = 1
+                    for later in group_uniques[spec[1] + 1:]:
+                        radix *= len(later) + 1
+                    code = (gid // radix) % (len(uniques) + 1) - 1
+                    values.append(None if code < 0 else uniques[code])
+                    continue
+                entry = computed[position]
+                name = spec[1]
+                if name == "count":
+                    values.append(int(entry[gid]))
+                elif name == "sum":
+                    totals, present, all_int = entry
+                    if not present[gid]:
+                        values.append(None)
+                    else:
+                        values.append(
+                            int(totals[gid]) if all_int else float(totals[gid])
+                        )
+                elif name == "avg":
+                    totals, present, all_int = entry
+                    values.append(
+                        self._average_result(
+                            float(totals[gid]), int(present[gid]), all_int
+                        )
+                    )
+                else:
+                    extremes, present, all_int = entry
+                    if not present[gid]:
+                        values.append(None)
+                    else:
+                        values.append(
+                            int(extremes[gid])
+                            if all_int
+                            else float(extremes[gid])
+                        )
+            output.append(tuple(values))
+        for index, item in reversed(order):
+            nulls_first = self._order_nulls_first(item)
+            output.sort(
+                key=lambda row, index=index, nulls_first=nulls_first: self._sort_key(
+                    row[index], nulls_first, item.descending
+                ),
+                reverse=item.descending,
+            )
+        offset = (
+            self._limit_value(statement.offset, params, "OFFSET")
+            if statement.offset is not None
+            else 0
+        )
+        limit = (
+            self._limit_value(statement.limit, params, "LIMIT")
+            if statement.limit is not None
+            else None
+        )
+        if offset:
+            output = output[offset:]
+        if limit is not None:
+            output = output[:limit]
+        columns_out = self._projection_columns(statement, sources, local_ctes)
+        self._apply_result_oids(columns_out, output)
+        return Result(tuple(columns_out), tuple(output), f"SELECT {len(output)}")
+
     def _fast_group_aggregate(
         self, statement, table: Table, db, plan, params, sources, local_ctes
     ) -> Result | None:
@@ -11805,19 +12262,7 @@ class Engine:
         if len(set(group_names)) != len(group_names):
             return None
         if self.dialect.name == "mysql" and any(
-            table.column(name).data_type
-            not in {
-                "bigint",
-                "integer",
-                "smallint",
-                "float",
-                "double",
-                "real",
-                "numeric",
-                "decimal",
-                "boolean",
-                "bool",
-            }
+            _oid_for_type(table.column(name).data_type) in (OID_TEXT, OID_JSON)
             for name in group_names
         ):
             return None
@@ -14412,6 +14857,9 @@ class Engine:
         if isinstance(expression, Function):
             return self._function(expression, row, params, aliases, group_rows)
         raise SQLError(f"unsupported expression: {expression.__class__.__name__}", "42601")
+
+    def _numeric_type(self, data_type) -> bool:
+        return _oid_for_type(str(data_type or "")) in _NUMERIC_OIDS
 
     def _aggregate_number(self, value):
         if self.dialect.name in ("sqlite", "mysql"):
