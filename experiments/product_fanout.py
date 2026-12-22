@@ -6,7 +6,9 @@ by ``ShardedDB.search`` rather than by the experiment loop. Pass
 ``--resident-shards N`` to measure ``ShardedSearch`` instead; that keeps only
 N shards decoded at a time and is the path for full-vector 10M sets. Add
 ``--batch-queries`` to send the whole query list to each shard's
-``nearest_batch`` and measure batch throughput.
+``nearest_batch`` and measure batch throughput. ``--resident-cache`` opts in
+to retaining loaded groups across batches; after a full fanout, memory equals
+an all-shard handle.
 
 The shard directory is the ``mycelium-shard-manifest@1`` output from
 ``experiments.stream_scale``. Queries and exact truth come from the same corpus
@@ -215,6 +217,9 @@ def run(args) -> dict:
         raise SystemExit(f"shard root does not exist: {args.root}")
     started = time.perf_counter()
     resident_shards = getattr(args, "resident_shards", None)
+    resident_cache = bool(getattr(args, "resident_cache", False))
+    if resident_cache and resident_shards is None:
+        raise SystemExit("--resident-cache requires --resident-shards")
     if resident_shards is not None:
         search = ShardedSearch(
             args.root,
@@ -222,6 +227,7 @@ def run(args) -> dict:
             resident_shards=resident_shards,
             search_workers=1,
             verify_checksums=not getattr(args, "no_verify_checksums", False),
+            resident_cache=resident_cache,
         )
         db = None
         load_s = round(time.perf_counter() - started, 3)
@@ -279,6 +285,7 @@ def run(args) -> dict:
         ),
         "bounded": resident_shards is not None,
         "resident_shards": resident_shards,
+        "resident_cache": resident_cache,
         "batch_queries": bool(getattr(args, "batch_queries", False)),
         "index": index,
         "dim": int(db.dim if db is not None else search.dim),
@@ -362,6 +369,11 @@ def main(argv=None) -> int:
         "--resident-shards",
         type=int,
         help="use ShardedSearch and keep this many shards decoded",
+    )
+    parser.add_argument(
+        "--resident-cache",
+        action="store_true",
+        help="retain loaded ShardedSearch groups across batches (all-shard memory)",
     )
     parser.add_argument(
         "--no-verify-checksums",

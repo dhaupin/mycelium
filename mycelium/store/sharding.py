@@ -1348,6 +1348,12 @@ class ShardedSearch:
     ``resident_shards`` shards decoded at once and fans a batch of queries out
     to each resident group. Checksums, counts, dimensions, codecs, and key
     routing are checked when a group loads.
+
+    Set ``resident_cache=True`` when repeated small batches should reuse loaded
+    groups instead of reloading them. The option is off by default. When on,
+    every loaded group stays decoded, so after one full fanout memory equals an
+    all-shard handle. Each group load still uses at most ``resident_shards``
+    shards at a time, and ``verify()`` always re-reads files from disk.
     """
 
     def __init__(
@@ -1359,7 +1365,10 @@ class ShardedSearch:
         resident_shards: int | None = None,
         search_workers: int = 1,
         verify_checksums: bool = True,
+        resident_cache: bool = False,
     ):
+        if not isinstance(resident_cache, bool):
+            raise ValueError("resident_cache must be a boolean")
         if (
             isinstance(search_workers, bool)
             or not isinstance(search_workers, int)
@@ -1401,6 +1410,7 @@ class ShardedSearch:
         )
         self.search_workers = search_workers
         self.verify_checksums = bool(verify_checksums)
+        self.resident_cache = resident_cache
         self.count = sum(int(entry.get("count", 0)) for entry in self._entries)
         self.last_timing: dict = {}
         self.last_query_ms: list[float] = []
@@ -1408,6 +1418,7 @@ class ShardedSearch:
         self.last_batch_ms: float = 0.0
         self._pools: dict[int, ThreadPoolExecutor] = {}
         self._full_cache: list[MyceliumKV] | None = None
+        self._group_cache: dict[int, MyceliumKV] = {}
 
     def _pool_for(self, workers: int) -> ThreadPoolExecutor:
         pool = self._pools.get(workers)
@@ -1433,6 +1444,11 @@ class ShardedSearch:
     def storage(self) -> dict:
         return dict(self._storage)
 
+    def _cached_shard_count(self) -> int:
+        if self._full_cache is not None:
+            return len(self._full_cache)
+        return len(self._group_cache)
+
     def stats(self) -> dict:
         return {
             "dim": self.dim,
@@ -1442,6 +1458,8 @@ class ShardedSearch:
             "resident_shards": self.resident_shards,
             "search_workers": self.search_workers,
             "load_vectors": self.load_vectors,
+            "resident_cache": self.resident_cache,
+            "cached_shards": self._cached_shard_count(),
             "lane_visibility": self.lane_visibility,
             "manifest": str(self.manifest_path),
         }
@@ -1452,8 +1470,12 @@ class ShardedSearch:
 
     def _load(self, number: int, *, use_cache: bool = True) -> MyceliumKV:
         self._check_open()
-        if use_cache and self._full_cache is not None:
-            return self._full_cache[number]
+        if use_cache:
+            if self._full_cache is not None:
+                return self._full_cache[number]
+            cached = self._group_cache.get(number)
+            if cached is not None:
+                return cached
         entry = self._entries[number]
         path = self.root / entry["file"]
         if path.is_symlink():
@@ -1622,6 +1644,8 @@ class ShardedSearch:
         query_ms: list[float] = []
         total_query_ms = [0.0] * len(query_list)
         groups = 0
+        loaded_shards = 0
+        cache_hits = 0
         keep_all = self.resident_shards >= self.spec.shards
         for start in range(0, self.spec.shards, self.resident_shards):
             numbers = list(
@@ -1632,6 +1656,35 @@ class ShardedSearch:
             try:
                 if self._full_cache is not None and start == 0:
                     stores = self._full_cache
+                    cache_hits += len(numbers)
+                elif self.resident_cache:
+                    missing = []
+                    for number in numbers:
+                        if number in self._group_cache:
+                            cache_hits += 1
+                        else:
+                            missing.append(number)
+                    if missing:
+                        loaded = _run_shard_loads(
+                            [
+                                lambda number=number: self._load(
+                                    number, use_cache=False
+                                )
+                                for number in missing
+                            ],
+                            work_bytes=sum(
+                                (
+                                    self.root / self._entries[number]["file"]
+                                ).stat().st_size
+                                for number in missing
+                            ),
+                        )
+                        for number, store in zip(missing, loaded):
+                            self._group_cache[number] = store
+                        loaded_shards += len(loaded)
+                    stores = [self._group_cache[number] for number in numbers]
+                    if keep_all:
+                        self._full_cache = stores
                 else:
                     stores = _run_shard_loads(
                         [
@@ -1643,6 +1696,7 @@ class ShardedSearch:
                             for number in numbers
                         ),
                     )
+                    loaded_shards += len(stores)
                     if keep_all:
                         self._full_cache = stores
                 load_s += time.perf_counter() - started
@@ -1665,26 +1719,33 @@ class ShardedSearch:
                 if group_ms is not None:
                     query_ms.extend(group_ms)
             finally:
-                if not keep_all:
+                if not keep_all and not self.resident_cache:
                     stores.clear()
         for matches in results:
             matches.sort(key=lambda match: (match.distance, match.key))
             del matches[k:]
+        timing = {
+            "load_s": load_s,
+            "search_s": search_s,
+            "groups": groups,
+            "loaded_shards": loaded_shards,
+            "cache_hits": cache_hits,
+            "cached_shards": self._cached_shard_count(),
+        }
         if batch_queries:
             self.last_timing = {
                 "load_s": load_s,
                 "batch_s": search_s,
                 "groups": groups,
+                "loaded_shards": loaded_shards,
+                "cache_hits": cache_hits,
+                "cached_shards": self._cached_shard_count(),
             }
             self.last_batch_ms = search_s * 1000.0
             self.last_query_ms = []
             self.last_total_query_ms = []
         else:
-            self.last_timing = {
-                "load_s": load_s,
-                "search_s": search_s,
-                "groups": groups,
-            }
+            self.last_timing = timing
             self.last_batch_ms = 0.0
             self.last_query_ms = query_ms
             self.last_total_query_ms = total_query_ms
@@ -1718,6 +1779,7 @@ class ShardedSearch:
         lock = getattr(self, "_lock", None)
         self._closed = True
         self._full_cache = None
+        self._group_cache.clear()
         self._shutdown_pools()
         if lock is not None:
             self._lock = None
