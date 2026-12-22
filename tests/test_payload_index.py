@@ -763,3 +763,104 @@ def test_binary_state_rejects_corruption():
             PayloadIndex.from_binary(keys, bad, payload_sha256=digest)
     with pytest.raises(ValueError):
         PayloadIndex.from_binary(keys, state, payload_sha256="0" * 64)
+
+
+def test_replace_many_delta_matches_rebuild_across_shapes():
+    keys = [f"k{number:02d}" for number in range(12)]
+    payloads = [
+        {"n": number, "s": f"v{number % 3}", "flag": number % 2 == 0}
+        for number in range(12)
+    ]
+    payloads[0]["note"] = None
+    payloads[1]["note"] = "old"
+    payloads[2]["tags"] = [1, "x"]
+    index = PayloadIndex(keys, payloads)
+    current = {key: dict(payload) for key, payload in zip(keys, payloads)}
+    changes = [
+        ("k00", current["k00"], {"n": 1, "s": "v0", "flag": True, "note": None}, ("n", "s", "flag", "note")),
+        ("k01", current["k01"], {"n": 1.0, "s": "v2", "flag": False, "tag": "new"}, ("n", "s", "flag", "note", "tag")),
+        ("k02", current["k02"], {"n": 2, "s": "v1", "flag": True}, ("n", "s", "flag", "tags")),
+        ("k03", current["k03"], {"n": None, "s": "v0", "flag": False}, ("n", "s", "flag")),
+        ("k04", current["k04"], {"n": 4, "s": "v1", "flag": True, "tags": [1, "x"]}, ("n", "s", "flag", "tags")),
+        ("k05", current["k05"], {"n": 7, "s": "v2", "flag": False, "note": "x"}, ("n", "s", "flag", "note")),
+        ("k06", current["k06"], {"n": 0, "s": "v0", "flag": True}, ("n", "s", "flag")),
+        ("k07", current["k07"], {"n": 8, "s": "v0", "flag": False}, ("n", "s", "flag")),
+    ]
+    for key, _old, new, _fields in changes:
+        current[key] = dict(new)
+    index.replace_many_delta(changes)
+    rebuilt = PayloadIndex(keys, [current[key] for key in keys])
+    assert index.stats() == rebuilt.stats()
+    assert index._exists == rebuilt._exists
+    assert index._values == rebuilt._values
+    assert index._ordered == rebuilt._ordered
+
+
+def test_replace_many_delta_keeps_ordered_duplicates_and_removes_all():
+    keys = [f"k{number}" for number in range(8)]
+    payloads = [
+        {"n": number % 3, "s": f"s{number % 2}", "flag": number == 3}
+        for number in range(8)
+    ]
+    index = PayloadIndex(keys, payloads)
+    rebuilt_payloads = [dict(payload) for payload in payloads]
+    changes = []
+    for key, old in zip(keys[:4], rebuilt_payloads[:4]):
+        new = {**old, "n": old["n"] + 10, "s": "z"}
+        rebuilt_payloads[int(key[1:])] = new
+        changes.append((key, old, new, ("n", "s")))
+    # Two keys share a value; removing one must leave the other's ordered entry.
+    for key, old in zip(keys[4:6], rebuilt_payloads[4:6]):
+        new = {**old}
+        new["n"] = 0
+        rebuilt_payloads[int(key[1:])] = new
+        changes.append((key, old, new, ("n",)))
+    index.replace_many_delta(changes)
+    rebuilt = PayloadIndex(keys, rebuilt_payloads)
+    assert index.stats() == rebuilt.stats()
+    assert index._ordered == rebuilt._ordered
+    # Remove every ordered number entry left by the delta.
+    final = []
+    for key, payload in zip(keys, rebuilt_payloads):
+        new = dict(payload)
+        new.pop("n", None)
+        final.append(new)
+        changes = [(key, payload, new, ("n",))]
+        index.replace_many_delta(changes)
+    rebuilt = PayloadIndex(keys, final)
+    assert index.stats() == rebuilt.stats()
+    assert index._ordered == rebuilt._ordered
+
+
+def test_exact_candidate_count_handles_same_field_ne_chain():
+    payloads = [
+        {"bucket": None},
+        {"bucket": 1},
+        {},
+        {"bucket": 1.0},
+        {"bucket": "1"},
+        {"bucket": 2},
+        {"bucket": None},
+    ]
+    keys = [f"k{index}" for index in range(len(payloads))]
+    index = PayloadIndex(keys, payloads)
+    filters = [
+        {"$and": [{"bucket": {"$ne": None}}, {"bucket": {"$ne": 1}}]},
+        {"$and": [{"bucket": {"$ne": 1}}, {"bucket": {"$ne": 1.0}}]},
+        {"$and": [{"bucket": {"$ne": None}}]},
+        {"$and": [{"bucket": {"$ne": "x"}}, {"bucket": {"$ne": 2}}]},
+    ]
+    for where in filters:
+        expected = sum(1 for payload in payloads if matches(payload, where))
+        assert exact_candidate_count(where, index) == expected, where
+        exact = exact_candidate_keys(where, index)
+        assert exact is not None and len(exact) == expected, where
+    unsupported = [
+        {"$and": [{"bucket": 1}]},
+        {"$and": [{"bucket": {"$ne": 1}}, {"bucket": {"$ne": 2}}, {"n": 1}]},
+        {"$and": [{"bucket": {"$ne": [1]}}]},
+        {"$and": []},
+        {"$or": [{"bucket": 1}, {"bucket": 2}]},
+    ]
+    for where in unsupported:
+        assert exact_candidate_count(where, index) is None, where

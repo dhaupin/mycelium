@@ -86,6 +86,26 @@ def _ordered_kind(value: Any) -> str | None:
     return None
 
 
+def _canonical_and_kind(value: Any) -> tuple[Canonical, str | None]:
+    """Return ``(canonical(value), ordered_kind)`` in one type pass."""
+    if isinstance(value, bool):
+        return ("bool", value), None
+    if value is None:
+        return ("null",), None
+    if isinstance(value, (int, float)):
+        if isinstance(value, float):
+            if math.isnan(value):
+                return ("number", repr(value)), None
+            if math.isinf(value):
+                return ("number", repr(value)), "number"
+            if value.is_integer():
+                return ("number", int(value)), "number"
+        return ("number", value), "number"
+    if isinstance(value, str):
+        return ("string", value), "string"
+    return canonical(value), None
+
+
 def _write_varint(buffer: bytearray, value: int) -> None:
     if value < 0:
         raise ValueError("payload index varint must be non-negative")
@@ -642,22 +662,32 @@ class PayloadIndex:
                     continue
                 old_value = old.get(field, _ABSENT)
                 new_value = new.get(field, _ABSENT)
-                if old_value is _ABSENT and new_value is _ABSENT:
+                if old_value is _ABSENT:
+                    if new_value is not _ABSENT:
+                        encoded, kind = _canonical_and_kind(new_value)
+                        additions.append(
+                            (key, field, new_value, encoded, kind)
+                        )
                     continue
-                if (
-                    old_value is not _ABSENT
-                    and new_value is not _ABSENT
-                    and canonical(old_value) == canonical(new_value)
-                ):
+                old_encoded, old_kind = _canonical_and_kind(old_value)
+                if new_value is _ABSENT:
+                    removals.append(
+                        (key, field, old_value, old_encoded, old_kind)
+                    )
                     continue
-                if old_value is not _ABSENT:
-                    removals.append((key, field, old_value))
-                if new_value is not _ABSENT:
-                    additions.append((key, field, new_value))
+                new_encoded, new_kind = _canonical_and_kind(new_value)
+                if old_encoded == new_encoded:
+                    continue
+                removals.append(
+                    (key, field, old_value, old_encoded, old_kind)
+                )
+                additions.append(
+                    (key, field, new_value, new_encoded, new_kind)
+                )
         if removals:
-            self._apply_flat(removals, add=False)
+            self._apply_flat_prepared(removals, add=False)
         if additions:
-            self._apply_flat(additions, add=True)
+            self._apply_flat_prepared(additions, add=True)
 
     def _apply_fields(self, items, *, add: bool) -> None:
         """Apply per-field postings, merging each ordered view once."""
@@ -671,48 +701,89 @@ class PayloadIndex:
 
     def _apply_flat(self, entries, *, add: bool) -> None:
         """Apply ``(key, field, value)`` postings, merging each ordered view once."""
-        ordered_changes: dict = {}
+        prepared = []
         for key, field, value in entries:
-            canonical_value = canonical(value)
+            encoded, kind = _canonical_and_kind(value)
+            prepared.append((key, field, value, encoded, kind))
+        if prepared:
+            self._apply_flat_prepared(prepared, add=add)
+
+    def _apply_flat_prepared(self, entries, *, add: bool) -> None:
+        """Apply entries that already carry canonical value and ordered kind.
+
+        ``entries`` yields ``(key, field, value, canonical_value, kind)``.
+        Posting containers are kept for consecutive entries on one field, and
+        ordered views merge sorted runs instead of sorting the whole list.
+        """
+        ordered_changes: dict = {}
+        values_by_field = self._values
+        exists_by_field = self._exists
+        last_field = _ABSENT
+        values = None
+        exists = None
+        for key, field, value, canonical_value, kind in entries:
+            if field != last_field:
+                last_field = field
+                values = values_by_field.get(field)
+                exists = exists_by_field.get(field)
             if add:
-                self._exists.setdefault(field, set()).add(key)
-                self._values.setdefault(field, {}).setdefault(
-                    canonical_value, set()
-                ).add(key)
+                if exists is None:
+                    exists = set()
+                    exists_by_field[field] = exists
+                exists.add(key)
+                if values is None:
+                    values = {}
+                    values_by_field[field] = values
+                posting = values.get(canonical_value)
+                if posting is None:
+                    posting = set()
+                    values[canonical_value] = posting
+                posting.add(key)
             else:
-                values = self._values.get(field)
                 if values is not None:
                     posting = values.get(canonical_value)
                     if posting is not None:
                         posting.discard(key)
                         if not posting:
                             del values[canonical_value]
-                    if not values:
-                        del self._values[field]
-                exists = self._exists.get(field)
+                            if not values:
+                                del values_by_field[field]
+                                values = None
                 if exists is not None:
                     exists.discard(key)
                     if not exists:
-                        del self._exists[field]
-            kind = _ordered_kind(value)
+                        del exists_by_field[field]
+                        exists = None
             if kind is not None:
                 ordered_changes.setdefault((field, kind), []).append(
                     (value, key)
                 )
         for (field, kind), changed in ordered_changes.items():
-            current = self._ordered.setdefault(field, {}).get(kind, [])
+            field_ordered = self._ordered.get(field)
+            if field_ordered is None:
+                field_ordered = {}
+                self._ordered[field] = field_ordered
+            current = field_ordered.get(kind)
             if add:
-                self._ordered.setdefault(field, {})[kind] = sorted(
-                    list(current) + changed
-                )
-            else:
-                drop = set(changed)
-                kept = [entry for entry in current if entry not in drop]
-                if kept:
-                    self._ordered[field][kind] = kept
+                changed.sort()
+                if current:
+                    # Timsort merges the two sorted runs in C.
+                    merged = current.copy()
+                    merged.extend(changed)
+                    merged.sort()
+                    field_ordered[kind] = merged
                 else:
-                    del self._ordered[field][kind]
-                    if not self._ordered[field]:
+                    field_ordered[kind] = changed
+            else:
+                if current is None:
+                    raise KeyError(kind)
+                changed.sort()
+                kept = _remove_sorted_entries(current, changed)
+                if kept:
+                    field_ordered[kind] = kept
+                else:
+                    del field_ordered[kind]
+                    if not field_ordered:
                         del self._ordered[field]
 
     def remove(self, key: str, payload) -> None:
@@ -1428,7 +1499,10 @@ def exact_candidate_count(where: Mapping | None, index: PayloadIndex):
     """Return an exact index match count without materializing keys, or ``None``."""
     if not isinstance(where, Mapping):
         return None
-    return _exact_node_count(index, where)
+    counted = _exact_node_count(index, where)
+    if counted is not None:
+        return counted
+    return _exact_and_ne_count(where, index, None, None)
 
 
 def estimate_candidate_count(where: Mapping | None, index: PayloadIndex):
@@ -1519,6 +1593,33 @@ def _exact_and_ne_count(
         if posting:
             total += _posting_count(posting, low, high)
     return exists - total
+
+
+def _remove_sorted_entries(current, changed):
+    """Remove sorted ``changed`` entries from sorted ``current`` in one pass."""
+    kept = []
+    i = 0
+    j = 0
+    n = len(current)
+    m = len(changed)
+    while i < n and j < m:
+        cur = current[i]
+        rem = changed[j]
+        if cur < rem:
+            kept.append(cur)
+            i += 1
+        elif rem < cur:
+            j += 1
+        else:
+            i += 1
+            while i < n and current[i] == cur:
+                i += 1
+            j += 1
+            while j < m and changed[j] == rem:
+                j += 1
+    if i < n:
+        kept.extend(current[i:])
+    return kept
 
 
 def exact_candidate_count_in_range(
