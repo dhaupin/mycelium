@@ -177,6 +177,36 @@ class _LazyDecodedVectors:
         rows = np.asarray(self._codec.decode_batch(codes), dtype=float)
         return self._cast(rows)
 
+    def rows_at(self, indices) -> np.ndarray:
+        """Decode selected row indices in bounded chunks, preserving order."""
+        positions = [int(index) for index in indices]
+        if not positions:
+            dim = getattr(self._codec, "dim", 0)
+            return np.empty((0, dim), dtype=self.dtype)
+        normalized = []
+        for position in positions:
+            if position < 0:
+                position += self._count
+            if position < 0 or position >= self._count:
+                raise IndexError("vector index out of range")
+            normalized.append(position)
+        chunks = []
+        for start in range(0, len(normalized), self._CHUNK):
+            chunk = normalized[start : start + self._CHUNK]
+            codes = []
+            for position in chunk:
+                code = self._codes[position]
+                if code is None:
+                    raise ValueError(
+                        f"missing compact code for record {position}"
+                    )
+                codes.append(code)
+            rows = np.asarray(self._codec.decode_batch(codes), dtype=float)
+            chunks.append(self._cast(rows))
+        if len(chunks) == 1:
+            return np.ascontiguousarray(chunks[0])
+        return np.ascontiguousarray(np.concatenate(chunks, axis=0))
+
     def __getitem__(self, index):
         if isinstance(index, slice):
             positions = range(*index.indices(self._count))
@@ -674,6 +704,25 @@ class MyceliumKV:
             self._index._payloads = self._payloads
             self._index._matrix = matrix
             self._index._norms = norms
+        return matrix, norms
+
+    def _lazy_subset_matrix(self, ids) -> tuple[np.ndarray, np.ndarray]:
+        """Decode only selected lazy rows and return their matrix and norms."""
+        vectors = self._vectors
+        assert isinstance(vectors, _LazyDecodedVectors)
+        matrix = vectors.rows_at(ids)
+        dtype = (
+            np.dtype(self.vector_dtype)
+            if self.vector_dtype is not None
+            else vectors.dtype
+        )
+        if matrix.dtype != dtype:
+            matrix = matrix.astype(dtype, copy=False)
+        if not matrix.flags.c_contiguous:
+            matrix = np.ascontiguousarray(matrix)
+        norms = np.einsum("ij,ij->i", matrix, matrix).astype(
+            matrix.dtype, copy=False
+        )
         return matrix, norms
 
     def _flat_fast_path(self) -> bool:
@@ -1842,14 +1891,21 @@ class MyceliumKV:
             )
             if not id_list:
                 return []
-            matrix, norms = self._vector_matrix()
-            ids = np.asarray(id_list, dtype=np.int64)
-            positions, distances = l2.nearest_subset_arrays(
-                matrix, ids, query, k, norms=norms
-            )
+            if isinstance(self._vectors, _LazyDecodedVectors):
+                matrix, norms = self._lazy_subset_matrix(id_list)
+                positions, distances = l2.nearest_arrays(
+                    matrix, query, k, norms=norms
+                )
+                rows = [id_list[int(position)] for position in positions]
+            else:
+                matrix, norms = self._vector_matrix()
+                ids = np.asarray(id_list, dtype=np.int64)
+                positions, distances = l2.nearest_subset_arrays(
+                    matrix, ids, query, k, norms=norms
+                )
+                rows = [int(ids[int(position)]) for position in positions]
             matches = []
-            for position, distance in zip(positions, distances):
-                index = int(ids[int(position)])
+            for index, distance in zip(rows, distances):
                 payload = self._payloads[index]
                 if owned:
                     payload = clone_payload(payload)
@@ -1943,8 +1999,8 @@ class MyceliumKV:
                 "nearest(keys=...) requires loaded vectors; "
                 "reopen with load_vectors=True"
             )
-        matrix, norms = self._vector_matrix()
         if keys is None:
+            matrix, norms = self._vector_matrix()
             ids = None
             raw = l2.nearest_batch_arrays(matrix, vectors, k, norms=norms)
         else:
@@ -1958,9 +2014,16 @@ class MyceliumKV:
             if not id_list:
                 return [[] for _ in queries]
             ids = np.asarray(id_list, dtype=np.int64)
-            raw = l2.nearest_batch_subset_arrays(
-                matrix, ids, vectors, k, norms=norms
-            )
+            if isinstance(self._vectors, _LazyDecodedVectors):
+                matrix, norms = self._lazy_subset_matrix(id_list)
+                raw = l2.nearest_batch_arrays(
+                    matrix, vectors, k, norms=norms
+                )
+            else:
+                matrix, norms = self._vector_matrix()
+                raw = l2.nearest_batch_subset_arrays(
+                    matrix, ids, vectors, k, norms=norms
+                )
         all_keys = self._keys
         payloads = self._payloads
         result = []

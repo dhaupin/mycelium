@@ -192,6 +192,11 @@ def test_lazy_decoded_vectors_rows_chunks_and_dtype():
         missing[0]
     with pytest.raises(ValueError, match="missing compact code"):
         missing.to_list()
+    selected = lazy.rows_at([5, 1, 5, 0])
+    for offset, position in enumerate([5, 1, 5, 0]):
+        np.testing.assert_array_equal(selected[offset], expected[position])
+    with pytest.raises(IndexError):
+        lazy.rows_at([19])
 
 
 def test_graph_snapshot_vectors_load_lazily(tmp_path, monkeypatch):
@@ -267,7 +272,9 @@ def test_graph_snapshot_vectors_load_lazily(tmp_path, monkeypatch):
     assert loaded.nearest(vectors[0], k=2)[0].key == "k0"
     filtered = loaded.nearest(vectors[2], k=2, keys=["k0", "k2"])[0]
     assert filtered.key == "k2"
-    assert isinstance(loaded._vectors, list)
+    batch = loaded.nearest_batch_keys([vectors[2]], k=2, keys=["k0", "k2"])
+    assert batch[0][0].key == "k2"
+    assert isinstance(loaded._vectors, kv_module._LazyDecodedVectors)
 
     writable = MyceliumKV.load(path, log=False)
     assert isinstance(writable._vectors, kv_module._LazyDecodedVectors)
