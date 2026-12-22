@@ -41,3 +41,29 @@ def test_replace_many_refuses_unknown_keys():
         pass
     else:
         raise AssertionError("expected KeyError")
+
+
+def test_replace_many_handles_added_and_removed_fields():
+    original = [("a", {"x": 1, "y": "s"}), ("b", {"x": 2})]
+    control = _index(original)
+    batch = _index(original)
+    changes = [
+        ("a", {"x": 1, "y": "s"}, {"x": 1, "z": 5}),
+        ("b", {"x": 2}, {"x": 3, "y": "t"}),
+    ]
+    for key, old, new in changes:
+        control.replace(key, old, new)
+    batch.replace_many(changes)
+    assert control.lookup("y", "s") == batch.lookup("y", "s") == set()
+    assert control.lookup("z", 5) == batch.lookup("z", 5) == {"a"}
+    assert control.lookup("y", "t") == batch.lookup("y", "t") == {"b"}
+    assert control.stats() == batch.stats()
+
+
+def test_replace_many_keeps_unchanged_field_postings():
+    original = [("a", {"level": 1, "faction": "human"}), ("b", {"level": 2, "faction": "human"})]
+    batch = _index(original)
+    before = batch.lookup("faction", "human")
+    batch.replace_many([("a", {"level": 1, "faction": "human"}, {"level": 9, "faction": "human"})])
+    assert batch.lookup("faction", "human") == before == {"a", "b"}
+    assert batch.lookup("level", 9) == {"a"}

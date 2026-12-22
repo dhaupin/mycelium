@@ -5328,3 +5328,12 @@ portable format is searchable from Rust without Python or Node.
   snapshot and writes `world:<id>:checkpoint:<tick>`; `restore(path)` opens the
   copy and verifies the same chain; `retain_checkpoints(keep)` drops stale
   manifests and their files. A non-compact store is refused by name.
+## 2026-12-21j -- replace_many diffs fields (T069-SYN-96MXM index lane)
+
+- A bulk replace now removes and re-adds **only the fields that changed**
+  (added, removed, or a different canonical value), in one pass of removals and
+  one of additions; each affected ordered view is merged once. Unchanged
+  fields keep their postings.
+- The SQL bulk `UPDATE` moves 8.8 -> **10.0 statements/s** (8.2 -> 10.0 across
+  both index steps). The profile now puts WAL encode and per-row predicate/SET
+  evaluation on top; the index is no longer a leading cost.

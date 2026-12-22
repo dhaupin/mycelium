@@ -16,6 +16,7 @@ from bisect import bisect_left, bisect_right, insort
 from collections.abc import Mapping
 from typing import Any
 
+_ABSENT = object()
 Canonical = tuple
 STATE_SCHEMA = "mycelium-payload-index@1"
 BINARY_MAGIC = b"MYPI"
@@ -599,11 +600,11 @@ class PayloadIndex:
         self._add_payload(key, new_payload)
 
     def replace_many(self, items) -> None:
-        """Replace many keys' postings with one merge per affected view.
+        """Replace many keys' postings, touching only the fields that changed.
 
         ``items`` yields ``(key, old_payload, new_payload)``. The result equals
-        calling :meth:`replace` on each item, but the ordered lists are merged
-        once instead of insorting per row.
+        calling :meth:`replace` on each item; an unchanged field keeps its
+        postings, and each affected ordered view is merged once.
         """
         prepared = list(items)
         if not prepared:
@@ -611,11 +612,81 @@ class PayloadIndex:
         for key, _old, _new in prepared:
             if key not in self._keys:
                 raise KeyError(key)
-        self.remove_many((key, old) for key, old, _new in prepared)
-        self.add_many(
-            [key for key, _old, _new in prepared],
-            [new for _key, _old, new in prepared],
-        )
+        removals = []
+        additions = []
+        for key, old, new in prepared:
+            old = old if isinstance(old, Mapping) else {}
+            new = new if isinstance(new, Mapping) else {}
+            removed = {}
+            added = {}
+            for field in set(old) | set(new):
+                if not isinstance(field, str):
+                    continue
+                old_value = old.get(field, _ABSENT)
+                new_value = new.get(field, _ABSENT)
+                if old_value is _ABSENT:
+                    if new_value is not _ABSENT:
+                        added[field] = new_value
+                elif new_value is _ABSENT:
+                    removed[field] = old_value
+                elif canonical(old_value) != canonical(new_value):
+                    removed[field] = old_value
+                    added[field] = new_value
+            if removed:
+                removals.append((key, removed))
+            if added:
+                additions.append((key, added))
+        if removals:
+            self._apply_fields(removals, add=False)
+        if additions:
+            self._apply_fields(additions, add=True)
+
+    def _apply_fields(self, items, *, add: bool) -> None:
+        """Apply per-field postings, merging each ordered view once."""
+        ordered_changes: dict = {}
+        for key, fields in items:
+            for field, value in fields.items():
+                if add:
+                    self._exists.setdefault(field, set()).add(key)
+                    self._values.setdefault(field, {}).setdefault(
+                        canonical(value), set()
+                    ).add(key)
+                else:
+                    values = self._values.get(field)
+                    if values is not None:
+                        posting = values.get(canonical(value))
+                        if posting is not None:
+                            posting.discard(key)
+                            if not posting:
+                                del values[canonical(value)]
+                        if not values:
+                            del self._values[field]
+                    exists = self._exists.get(field)
+                    if exists is not None:
+                        exists.discard(key)
+                        if not exists:
+                            del self._exists[field]
+                kind = _ordered_kind(value)
+                if kind is not None:
+                    ordered_changes.setdefault((field, kind), []).append(
+                        (value, key)
+                    )
+        for (field, kind), entries in ordered_changes.items():
+            current = self._ordered.setdefault(field, {}).get(kind, [])
+            if add:
+                self._ordered.setdefault(field, {})[kind] = sorted(
+                    list(current) + entries
+                )
+            else:
+                drop = set(entries)
+                kept = [entry for entry in current if entry not in drop]
+                if kept:
+                    self._ordered[field][kind] = kept
+                else:
+                    del self._ordered[field][kind]
+                    if not self._ordered[field]:
+                        del self._ordered[field]
+
     def remove(self, key: str, payload) -> None:
         """Remove one key's postings without rebuilding the index."""
         self._remove_payload(key, payload)
