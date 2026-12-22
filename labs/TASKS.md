@@ -6,6 +6,28 @@ part of the key. Legacy T1-T254 keys without a nonce stay valid. New keys are
 allocated by the main thread with `python scripts/task_ids.py next --lane <LANE>`
 and checked with `python scripts/task_ids.py check`. Do not choose your own ID.
 Next key: run the allocator; do not write a future key into this file.
+Session 2026-12-22 (T331-SITE-SPYB4, PR #227, branch
+`core/t364-mycelium-coreforge-1.10.4`): the tree moves from coreforge 1.9.0 to
+1.10.4 with the published package. `npm ci` 0; `coreforge update --check` up to
+date; `coreforge check` 40 gates 0 fail; `coreforge doctor` 47 gates 0 fail;
+`npm run build` 27/27 pages with HEAD and SHIPPED PASS; `eyes:gate` 24
+artifacts over 13 rows. The lockfile was left at 1.9.0 because the manifest was
+bumped before the tag existed (`notarget`), so `npm ci` refused the tree until
+the lock resolved 1.10.4. Four reds the move introduced, all closed: the docs
+lane's link check refused `release-lanes -> /mycelium/connectors/` because
+1.10.x renamed that permalink to `publish-connectors/`; `scripts/check_docs.py`
+read the landing's `web/src/shared/` bodies as docs sources, so `/what/` looked
+like a missing file (the docs half reads the `sync`-written `docs/<name>.md`
+copy, which is in the sweep); two tests pinned the pre-1.10 lane
+(`ALLOW="web/,docs/,.github/"` became `--allow auto` off the packaged `files`,
+coreforge#355) and the old "Back to <host>" sidebar label; and
+`docs/CONNECTORS.md` collided with the shell's `docs/connectors.md` on Windows'
+case-insensitive filesystem, which dropped one page and left four links dead
+there only - renamed to `docs/connector-contract.md` with `permalink:
+connectors` kept. Eyes were re-baselined from the CI runner's candidates
+(row-0013) rather than a local render, and reviewed before adopting. `test` is
+green on every leg; `scale-gate` failed once on `bytes_per_query` 38400 vs
+12800 and passed on re-run (environmental).
 Session 2026-12-20: PR #153 squash-merged at `916e2e7` (T259-SQL-QYCFV,
 T274-SQL-X48YA, T275-SQL-60JF7, T276-SQL-XVY73, T277-SQL-BNCFT) and PR #154 at
 `db48f19` (T278-SQL-4VB1D); `staging` and `main` are aligned at `db48f19`. Full
