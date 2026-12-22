@@ -367,3 +367,47 @@ def test_count_sees_staged_transaction_rows(tmp_path):
         transaction.rollback()
     finally:
         db.close()
+
+
+def test_sql_range_routes_use_one_shared_ordered_slice(tmp_path, monkeypatch):
+    db = MyceliumDB.open(
+        tmp_path / "range-slice.npz",
+        dim=2,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    keys = [f"k{index:03d}" for index in range(60)]
+    payloads = [{"n": index, "m": index % 20} for index in range(60)]
+    db.put_many(keys, [[0.0, 0.0]] * 60, payloads)
+    db.build_payload_index()
+    engine = Engine(
+        db,
+        Catalog.from_store(db, table="docs", key="id", vector=None),
+        dialect="postgres",
+    )
+
+    def fail(*args, **kwargs):
+        raise AssertionError("SQL range built one key set per bound")
+
+    monkeypatch.setattr(db.store._payload_index, "ordered", fail)
+    try:
+        assert count(
+            "SELECT count(*) FROM docs WHERE n >= 20 AND n < 40", engine
+        ) == 20
+        assert count(
+            "SELECT count(*) FROM docs WHERE m >= 5 AND m < 10", engine
+        ) == 15
+        rows = engine.execute(
+            "SELECT id, n, m FROM docs WHERE m >= 5 AND m < 10 "
+            "ORDER BY n LIMIT 4"
+        ).rows
+        assert [tuple(row) for row in rows] == [
+            ("k005", 5, 5),
+            ("k006", 6, 6),
+            ("k007", 7, 7),
+            ("k008", 8, 8),
+        ]
+    finally:
+        db.close()
