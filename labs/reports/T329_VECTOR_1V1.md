@@ -46,8 +46,9 @@ server with an HTTP hop, so that is the expected shape of the trade.
 | Qdrant hnsw_ef 128 | 21 s | 314 MB | 0.9954 | 5.07 ms | 8.07 ms | 193 |
 
 The shape holds: at 200k the snapshot is 7.9x smaller than pgvector's, the
-build is 23x shorter, and the lowest-latency point that clears 0.995 recall is
-Mycelium's 1.67 ms.
+build is 23x shorter, and the lowest p50 among the points that clear 0.995
+recall is Mycelium's 1.67 ms (`e8ivf` nprobe 8, table above; pgvector
+ef_search 100 is 3.13 ms at 0.9959).
 
 ## What the numbers do not say
 
