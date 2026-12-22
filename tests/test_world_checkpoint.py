@@ -71,3 +71,22 @@ def test_retention_keeps_the_newest_and_deletes_files(tmp_path):
         assert paths[2].exists() and paths[3].exists()
     finally:
         db.close()
+
+
+def test_checkpoint_can_be_a_mycs4_pack(tmp_path):
+    db = _db(tmp_path)
+    try:
+        world = World.create(db, "loam", seed=7)
+        _record(world, 20)
+        path = tmp_path / "range.mycs"
+        manifest = world.checkpoint(path, format="mycs4")
+        assert manifest["tick"] == 19
+        assert path.read_bytes()[:6] == b"MYCS4\n"
+        restored = World.restore(path, "loam")
+        try:
+            assert restored.head_tick == 19
+            assert restored.verify()["ok"] is True
+        finally:
+            restored.db.close()
+    finally:
+        db.close()

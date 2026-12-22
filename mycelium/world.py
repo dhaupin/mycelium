@@ -302,13 +302,17 @@ class World:
             self.db.delete(_presence_key(self.id, record["actor"]))
         return len(expired)
 
-    def checkpoint(self, path, tick=None) -> dict:
+    def checkpoint(self, path, tick=None, format=None) -> dict:
+        """Export a checkpoint; ``format="mycs4"`` writes a range-readable pack."""
         tick = self.head_tick if tick is None else int(tick)
         record = self.tick(tick) if tick >= 0 else None
         if tick >= 0 and record is None:
             raise WorldError(f"tick {tick} is missing", tick)
         try:
-            self.db.export_portable(path)
+            if format is None:
+                self.db.export_portable(path)
+            else:
+                self.db.export_portable(path, format=format)
         except ValueError as error:
             raise WorldError(
                 "checkpoint needs a compact store; open the world with compact=True"

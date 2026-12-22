@@ -1,0 +1,10 @@
+; Engine configuration file.
+; The G7 demo: read a MYCS4 world ledger over HTTP Range from Godot 4.7.2.
+
+config_version=5
+
+[application]
+
+config/name="mycelium godot demo"
+config/description="Reads a MYCS4 pack over byte ranges, verifies the world chain, and saves/restores a branch per playtest."
+config/features=PackedStringArray("4.7")
