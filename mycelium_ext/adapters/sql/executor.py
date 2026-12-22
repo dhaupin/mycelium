@@ -4790,6 +4790,11 @@ class Engine:
                         ],
                         [item[2] for item in prepared],
                         [item[3] for item in prepared],
+                        changed=tuple(
+                            column.name
+                            for column, _ in assignments
+                            if column.name != table.vector
+                        ),
                     )
             else:
                 for old_key, new_key, vector, payload, old_row, new_row in prepared:

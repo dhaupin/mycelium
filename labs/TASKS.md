@@ -5432,3 +5432,58 @@ Two defects the demo found in itself, both worth remembering:
 (`MYCELIUM_GODOT_BIN` or `godot` on PATH, else skip): it builds a pack, serves
 it, runs the demo, and flips one byte inside the head tick's payload to require
 a refusal. Both legs pass locally on 4.7.2.
+
+## 2026-12-21n - the delta door: an UPDATE says which columns it assigned
+
+Task key: `T069-SYN-96MXM`. Lane: the speed follow-up named in 2026-12-21l.
+
+`put_many` used to hand the payload index `(key, old_payload, new_payload)` and
+let it diff every field. An `UPDATE notes SET n = n + 1` on a ten-column table
+therefore paid for ten field comparisons per row to find the one field the
+statement had actually assigned - and the SQL executor already knew which
+columns those were.
+
+The door is now three layers of the same hint:
+
+- `PayloadIndex.replace_many_delta(items)` takes `(key, old, new, fields)` and
+  touches only the listed fields. `replace_many` remains the full-diff door and
+  is implemented as a delta over `set(old) | set(new)`, so there is one posting
+  law (`_apply_flat`), not two. `_apply_fields` is a thin adapter onto it.
+- `MyceliumKV.put_many(..., changed=None)` and
+  `MyceliumDB.put_many(..., changed=None)` forward the field set. A store that
+  cannot honour it (a `Transaction` buffer, a shard) advertises no
+  `accepts_changed_fields` and keeps the full diff, so the hint is speed only,
+  never correctness.
+- The executor's key-stable `UPDATE` fast path passes
+  `changed=tuple(column.name for column, _ in assignments)` (vector excluded).
+
+**The hint is a promise, and `verify()` is its oracle.** A field that changed
+but was not listed leaves a stale posting; `verify()` rebuilds the index from
+the payloads and compares, so the lie is caught rather than trusted.
+`tests/test_payload_index_delta.py` pins all three layers: a correct hint keeps
+`payload_index_ok` true, a lying hint makes it false, and an indexed
+`SELECT ... WHERE n = 19` after `UPDATE ... SET n = n + 10 WHERE n < 10`
+returns the moved row and not the old value. `tests/test_payload_index_batch.py`
+adds four index-level legs (rebuild equivalence, added/removed fields, a listed
+but unchanged field, and the stale-posting control).
+
+Measured on the 5,000-row `UPDATE notes SET n = n + 1` bench
+(`experiments/sql_bulk_update.py`):
+
+| run | bulk UPDATE | without the index | index cost |
+|---|---|---|---|
+| before (2026-12-21l) | 126.7 ms/stmt (7.9/s) | 98.9 ms/stmt | 27.8 ms |
+| after | 117.1 ms/stmt (8.5/s) | 103.8 ms/stmt | 13.3 ms |
+
+So the index apply halved (-52%) and the statement improved 7.5% (paired run,
+8 statements each). The isolated apply measures 25.8 -> 13.1 ms on 5,000 rows.
+The committed receipt (`labs/data/sql_bulk_update.json`, 10 statements) reads
+122.6 ms/stmt and 8.2 stmt/s.
+
+**The remaining lever is not the index.** The profile after the change puts
+the WAL frame encode at ~0.087 s (one `items` dict per row), `_update`'s own
+row loop at ~0.045 s and `_eval` at ~0.060 s (three calls per row) against
+~0.083 s for the index. A `put_many` log frame that stored the arrays once
+(`keys`, `vectors`, `payloads`) instead of 5,000 per-row dicts is the next
+structural task; it changes the WAL record shape, so it needs its own replay
+and portable-format round-trip tests.
