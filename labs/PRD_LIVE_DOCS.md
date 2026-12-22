@@ -1,7 +1,7 @@
 # PRD - live docs frame
 
 **Version:** 0.1 draft
-**Status:** proposed
+**Status:** active
 **Owner:** unassigned
 **Updated:** 2026-12-22
 **Related:** [PRD.md](PRD.md), [PRD_FEATURES.md](PRD_FEATURES.md),
@@ -14,9 +14,8 @@
 - **Build:** one generated live-stats frame from committed receipts, rendered
   through islands and hooks on the repo docs, docs site, labs, and web pages so
   current numbers are shown instead of typed into prose.
-- **Start here:** F1 in the work breakdown. Define the frame schema and a
-  `--check` generator for one frame from existing receipts before touching any
-  page.
+- **Start here:** no unblocked task. F1-F5 are done. F6 waits for the future
+  community codec status PRD.
 - **Do not:** type volatile numbers into new copy, fetch receipts at page load,
   add telemetry, infer or auto-promote lane status, change receipts or
   historical reports, create a second docs generator, or start a separate hooks
@@ -99,8 +98,11 @@ generator with a `--check` mode, and four adapters demonstrated on four pages:
 2. docs site: a Jekyll include reading generated `_data` on `/mycelium/lanes`.
 3. root docs: generated marker blocks in `README.md` for the current lane
    snapshot.
-4. labs: generated marker blocks or a compact link frame in a current-state
-   page. `labs/LAWS.md` remains historical and pinned.
+4. labs: generated marker blocks in `labs/README.md`. `labs/LAWS.md` remains
+   historical and pinned.
+
+The first docs-site target is `docs/LANES.md` (`/mycelium/lanes`), chosen in
+F3.
 
 Later slices add frames for scale, SQL, durability, and releases, and connect
 the community codec PRD's `frontrunner` rules.
@@ -225,8 +227,10 @@ generated JSON is optional for README badges, never for the full table.
 - The web page without JavaScript shows the generated frame values in the
   prerendered HTML. The island renders the same values from the same JSON.
 - The Jekyll docs build contains the frame table, scope line, and source links.
-- `README.md` and the chosen labs page show generated blocks, and a changed
+- `README.md` and `labs/README.md` show generated blocks, and a changed
   receipt fails the check until those blocks are regenerated.
+- The first pages carry no typed holdout table, and the stale-copy guards
+  reject the removed phrases.
 - No live or historical receipt file is modified by the generator.
 
 ## Risks
@@ -246,8 +250,6 @@ generated JSON is optional for README badges, never for the full table.
 - What exact rule separates `frontier` from `frontrunner`, and who records that
   status? The future community codec PRD should own this; the first slice should
   not guess.
-- Which docs page is the first docs-site target: `docs/LANES.md`, `docs/index.md`,
-  or a new stats page?
 - If a second Creadev site needs the same hook layer, what is the smallest
   shared contract to extract as the Hooks project?
 
@@ -262,9 +264,16 @@ generated JSON is optional for README badges, never for the full table.
   check in the docs deploy `sync-check` job and the root `docs` script. F4 added
   generated Markdown marker blocks in `README.md` and `labs/README.md` with
   relative source links; malformed, one-sided, and unknown-frame markers fail
-  closed, and `labs/LAWS.md` stays pinned. Receipts and historical reports are
+  closed, and `labs/LAWS.md` stays pinned. F5 removed the typed holdout table
+  and chip from `web/src/pages/Home.jsx` and the legacy home copy in
+  `experiments/web_marketing.py`, and both now link the live frame. The removed
+  phrases are backstopped in `packs/public/mycelium-content/index.mjs` and
+  `tests/test_web_marketing.py`; `docs/LANES.md` is in the root docs stale
+  check. The real docs build (`npm run docs`) passes locally and renders all 22
+  frame rows on `docs/_site/lanes.html`. Receipts and historical reports are
   untouched.
-- Next unblocked task: F5, stale-copy guard and removal pass.
+- Next unblocked task: none. F6 waits for the future community codec status
+  PRD.
 - Do not touch: `labs/data/` receipts, historical reports, lane defaults, or
   promotion data. Do not start a new hooks repository.
 - Docs to update before stopping: `labs/TASKS.md`; update `labs/PRD_INDEX.md`,

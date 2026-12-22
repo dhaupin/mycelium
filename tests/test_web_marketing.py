@@ -90,6 +90,7 @@ def test_root_and_docs_do_not_reintroduce_stale_claims():
         ROOT / "AGENTS.md",
         ROOT / "site.config.js",
         ROOT / "docs" / "index.md",
+        ROOT / "docs" / "LANES.md",
         ROOT / "docs" / "AUDIT.md",
         ROOT / "docs" / "BENCHMARK.md",
         ROOT / "docs" / "CODECS.md",
@@ -115,11 +116,42 @@ def test_root_and_docs_do_not_reintroduce_stale_claims():
         "nothing hidden",
         "no tracking",
         "ten minutes",
+        "93 B per 64D E8 code",
+        "bytes / 64D vector",
+        "real holdout recall@10",
+        "packed-d4 6-bit",
+        "packed-e8 7+5",
+        "| `packed-d4` 6-bit | 48 B | 92.9% | smallest code |",
+        "| `packed-residual-e8` 6+5 | 93 B | 96.8% | default |",
+        "| `packed-e8` 7+5 | 101 B | 97.4% | accuracy lane |",
     )
     for path in paths:
         text = path.read_text(encoding="utf-8")
         for phrase in stale:
             assert phrase not in text, f"{path.name}: {phrase}"
+
+
+def test_home_points_to_the_live_frame_instead_of_typed_holdout_rows():
+    home = _text("Home.jsx")
+    legacy = (ROOT / "experiments" / "web_marketing.py").read_text(encoding="utf-8")
+    pack = (ROOT / "packs" / "public" / "mycelium-content" / "index.mjs").read_text(
+        encoding="utf-8"
+    )
+    removed = (
+        "93 B per 64D E8 code",
+        "bytes / 64D vector",
+        "real holdout recall@10",
+        "packed-d4 6-bit",
+        "packed-e8 7+5",
+    )
+    for text in (home, legacy):
+        assert "/lanes" in text
+        assert "/data/live-frame.json" in text
+        for phrase in removed:
+            assert phrase not in text, phrase
+    for phrase in removed:
+        assert f"'{phrase}'" in pack, phrase
+    assert "<b>93 B</b>" not in legacy
 
 
 def test_docs_shell_keeps_the_static_bestiary_default():

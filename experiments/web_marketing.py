@@ -48,7 +48,6 @@ PY</code></pre>
 </section>
 
 <div class="stats">
-  <div class="stat"><b>93 B</b><span>per 64D E8 code</span></div>
   <div class="stat"><b>0.953 MB</b><span>compact snapshot</span></div>
   <div class="stat"><b>99.0%</b><span>recall@10</span></div>
   <div class="stat"><b>21.5 ms</b><span>Node load</span></div>
@@ -131,15 +130,10 @@ while you test if you want to contribute to the frontier.</p>
 
 <h2>Measured holdout</h2>
 <p class="lead">The public holdout is 20 Newsgroups LSA. Recall is against exact
-brute force, not a synthetic self-hit. These are lane receipts on one corpus,
-not universal ranking claims.</p>
-<table class="proof-table">
-<tr><th>lane</th><th>bytes / 64D vector</th><th>real holdout recall@10</th><th>role</th></tr>
-<tr><td><code>packed-d4</code> 6-bit</td><td>48 B</td><td>92.9%</td><td>compact</td></tr>
-<tr><td><code>packed-residual-e8</code> 6+5</td><td>93 B</td><td>96.8%</td><td>default</td></tr>
-<tr><td><code>packed-e8</code> 7+5</td><td>101 B</td><td>97.4%</td><td>higher recall</td></tr>
-</table>
-<p><a href="/lanes">Open the full lane leaderboard</a> &middot;
+brute force, not a synthetic self-hit. The live lane frame shows the default
+stable lane next to the measured frontier candidates from committed receipts.</p>
+<p><a href="/lanes">Open the live lane frame</a> &middot;
+<a href="/data/live-frame.json">Raw frame JSON</a> &middot;
 <a href="/d4-store">Read the benchmark receipts</a>.</p>
 
 <h2>What is real</h2>

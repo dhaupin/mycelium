@@ -32,7 +32,7 @@ goes into `DECISIONS.md`.
 | 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active; lane visibility, MYCS4 range reads, query budgets, branches, community dogfood, and browser arena shipped; remaining candidates open | engine Phase 2/3 | next feature review |
 | 5 | [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md) | managed single-writer serverless writes | proposed; decisions needed | runtimes + engine | S0 decisions |
 | 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, active pipeline lane | active; SQ0-SQ22 done; 56/56 corpus passes; D1 HTTP and in-process connectors live; functional PRAGMA/FK semantics and composite keys; 0 planned / 21 implemented / 5 non-goals | shared SQL core | no active SQLite gate; contract in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) |
-| 7 | [PRD_LIVE_DOCS.md](PRD_LIVE_DOCS.md) | live stats frame and docs freshness hooks across root docs, docs site, labs, and the web | proposed; F1-F4 done (web, docs, root docs, labs); F5-F6 open | PRD.md; future community codec status PRD | F5: stale-copy guard and removal pass |
+| 7 | [PRD_LIVE_DOCS.md](PRD_LIVE_DOCS.md) | live stats frame and docs freshness hooks across root docs, docs site, labs, and the web | active; F1-F5 done (web, docs, root docs, labs, stale-copy pass); F6 waits on the community codec status PRD | PRD.md; future community codec status PRD | no unblocked task; F6 waits on the community codec status PRD |
 
 Voice and audience guidance is cross-cutting: [USER_FLOWS.md](USER_FLOWS.md)
 defines the hobbyist, developer, and agent lanes, the shared marketing starter,
