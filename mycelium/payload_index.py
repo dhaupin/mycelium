@@ -261,6 +261,8 @@ _MAX_KEY = _MaxKey()
 class PayloadIndex:
     """Field -> canonical value -> keys, plus field-existence sets."""
 
+    _kinds_dirty = True
+
     def __init__(self, keys, payloads):
         key_set = set(keys)
         values: dict[str, dict[Canonical, set[str]]] = {}
@@ -555,6 +557,7 @@ class PayloadIndex:
                     del self._ordered[field]
 
     def add(self, key: str, payload) -> None:
+        self._invalidate_kinds()
         """Index a new key; the caller owns the new-key decision."""
         if key in self._keys:
             raise ValueError(f"key already indexed: {key!r}")
@@ -562,6 +565,7 @@ class PayloadIndex:
         self._add_payload(key, payload)
 
     def add_many(self, keys, payloads) -> None:
+        self._invalidate_kinds()
         """Index many new keys, merging each affected ordered list once.
 
         Sequential :meth:`add` calls use ``insort`` for every numeric or string
@@ -615,6 +619,7 @@ class PayloadIndex:
                 self._ordered[field][kind] = list(heapq.merge(existing, entries))
 
     def replace(self, key: str, old_payload, new_payload) -> None:
+        self._invalidate_kinds()
         """Replace one key's postings without rebuilding the index."""
         if key not in self._keys:
             raise KeyError(key)
@@ -622,6 +627,7 @@ class PayloadIndex:
         self._add_payload(key, new_payload)
 
     def replace_many(self, items) -> None:
+        self._invalidate_kinds()
         """Replace many keys' postings, diffing every field.
 
         ``items`` yields ``(key, old_payload, new_payload)``. The result equals
@@ -638,6 +644,7 @@ class PayloadIndex:
         self.replace_many_delta(prepared)
 
     def replace_many_delta(self, items) -> None:
+        self._invalidate_kinds()
         """Replace many keys' postings when the changed fields are known.
 
         ``items`` yields ``(key, old_payload, new_payload, fields)`` where
@@ -789,11 +796,13 @@ class PayloadIndex:
                         del self._ordered[field]
 
     def remove(self, key: str, payload) -> None:
+        self._invalidate_kinds()
         """Remove one key's postings without rebuilding the index."""
         self._remove_payload(key, payload)
         self._keys.discard(key)
 
     def remove_many(self, items) -> None:
+        self._invalidate_kinds()
         """Remove ``(key, payload)`` pairs in bulk without rebuilding the index."""
         removed: set[str] = set()
         ordered_keys: set[tuple[str, str]] = set()
@@ -879,12 +888,24 @@ class PayloadIndex:
         return {key for _, key in entries[start:end]}
 
     def field_kinds(self, field: str) -> set[str]:
-        """Return the value kinds (number/string/bool/null) held for ``field``."""
-        return {
-            key[0]
-            for key in self._values.get(field, {})
-            if isinstance(key, tuple)
-        }
+        """Return the value kinds (number/string/bool/null) held for ``field``.
+
+        The walk over every distinct value is done once per write, not once per
+        query: a range query asks this on the way to a plan, and a field with
+        one value per row made that walk the whole cost of the query.
+        """
+        if self._kinds_dirty or not hasattr(self, "_kind_cache"):
+            cache = {}
+            for name, values in self._values.items():
+                cache[name] = {
+                    key[0] for key in values if isinstance(key, tuple)
+                }
+            self._kind_cache = cache
+            self._kinds_dirty = False
+        return set(self._kind_cache.get(field, ()))
+
+    def _invalidate_kinds(self) -> None:
+        self._kinds_dirty = True
 
     def stats(self) -> dict:
         return {

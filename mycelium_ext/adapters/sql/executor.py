@@ -10371,17 +10371,32 @@ class Engine:
         store = db.store
         if getattr(store, "_payload_index", None) is None:
             return None
-        if table.prefix or self._store_has_separator(store):
+        prefix = table.prefix or None
+        if prefix is None and self._store_has_separator(store):
             return None
         candidates = None
         if where is not None:
             _conservative, exact = store.payload_plan(where)
             if exact is None:
                 return None
-            candidates = exact
+            candidates = (
+                exact
+                if prefix is None
+                else {key for key in exact if key.startswith(prefix)}
+            )
+        elif prefix is not None:
+            # Postings count every table in the store, so a prefix needs a
+            # candidate set to narrow them.
+            return None
         values = store._payload_index._values.get(field)
         if values is None:
             return {}, candidates
+        if candidates is not None and values:
+            # Counting per value means walking every posting, so a
+            # high-cardinality column costs more here than reading the rows.
+            postings = sum(len(posting) for posting in values.values())
+            if postings > 4 * max(len(candidates), 1):
+                return None
         counts = {}
         for value, posting in values.items():
             if not value or value[0] not in {"null", "number", "string", "bool"}:
@@ -10417,7 +10432,10 @@ class Engine:
             return None
         if getattr(db.store, "_payload_index", None) is None:
             return None
-        if table.prefix or self._store_has_separator(db.store):
+        if table.prefix:
+            if statement.where is None:
+                return None
+        elif self._store_has_separator(db.store):
             return None
         specs = []
         for position, item in enumerate(statement.items):
@@ -11415,7 +11433,27 @@ class Engine:
         key_visible = self._table_key_visible
         groups: dict[tuple, list] = {}
         store = db.store
-        if predicate is None and statement.order:
+        prefix = table.prefix or None
+        candidate_keys = None
+        if plan.where is not None:
+            _conservative, exact = store.payload_plan(plan.where)
+            # An exact index plan already applies the filter, so the compiled
+            # predicate does not run again on every row.
+            if exact is not None:
+                candidate_keys = exact
+                predicate = None
+            else:
+                candidate_keys = _conservative
+            if candidate_keys is not None and prefix is not None:
+                candidate_keys = {
+                    key for key in candidate_keys if key.startswith(prefix)
+                }
+        if candidate_keys is not None:
+            reader = _payload_reader(store)
+            source_rows = (
+                (key, reader(key)) for key in sorted(candidate_keys)
+            )
+        elif predicate is None and statement.order:
             source_rows = _payload_rows(store)
         else:
             reader = _payload_reader(store)
@@ -13496,6 +13534,48 @@ class Engine:
             return "mycelium"
         raise SQLError(f"column does not exist: {expression.name}", "42703")
 
+    def _eval_series(self, expression, rows, params, aliases):
+        """Evaluate one expression across rows, resolving a column once.
+
+        ``_eval`` resolves the column key on every row, which is most of the
+        cost of an aggregate over a wide result. A plain column resolves to one
+        row key, so it is found once and read directly; anything unusual (an
+        alias, a trigger or outer row, an ambiguous name) falls back.
+        """
+        if (
+            isinstance(expression, ColumnRef)
+            and rows
+            and not self._trigger_rows
+            and not self._outer_rows
+        ):
+            name = expression.name.lower()
+            if expression.name not in aliases and name not in aliases:
+                first = rows[0]
+                keys = (
+                    (_QUALIFIED_PREFIX + name,) if "." in name else (name,)
+                )
+                if "." not in name:
+                    suffix = "." + name
+                    matches = [
+                        candidate
+                        for candidate in first
+                        if candidate.startswith(_QUALIFIED_PREFIX)
+                        and candidate.endswith(suffix)
+                    ]
+                    if len(matches) == 1:
+                        keys = keys + (matches[0],)
+                for key in keys:
+                    if key not in first:
+                        continue
+                    values = [row.get(key, _MISSING) for row in rows]
+                    if any(
+                        value is _MISSING or value is AMBIGUOUS
+                        for value in values
+                    ):
+                        break
+                    return values
+        return [self._eval(expression, row, params, aliases, rows) for row in rows]
+
     def _eval(
         self,
         expression,
@@ -13960,10 +14040,7 @@ class Engine:
             return len(group_rows)
         if _is_aggregate(argument):
             raise SQLError("aggregate functions cannot be nested", "42803")
-        values = [
-            self._eval(argument, row, params, aliases, group_rows)
-            for row in group_rows
-        ]
+        values = self._eval_series(argument, group_rows, params, aliases)
         present = [value for value in values if value is not None]
         if expression.distinct:
             present = self._unique_values(present)
