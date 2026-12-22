@@ -7,6 +7,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
 ### Added
 
 - **The WAL row assembler is a Rust lane (T069-SYN-96MXM).** A bulk
@@ -28,39 +30,6 @@ and the project uses [Semantic Versioning](https://semver.org/).
   ints, floats, nesting, nulls), the ragged fallback, and a `shadow` run that
   must fail on a drifted frame.
 
-### Fixed
-
-- **A codec encodes at the fit precision its snapshot declares
-  (T326-SQL-0XRCN).** A compact store kept two fits: the snapshot stored
-  `compact_center`/`compact_scale` as `float32`, but the live codec encoded
-  with the `float64` fit it computed, so a reloaded codec produced different
-  code bytes for the same vector and `fit_sha256` moved on reload. Every codec
-  now declares its fit at `float32` and encodes with it: `fit()` rounds the
-  center and rounds the scale up so the fit still covers its training vectors,
-  and a fit loaded from an existing artifact is used exactly as that artifact
-  declares it, so Python, the browser, and the native bridge read one artifact
-  the same way. Python and
-  JavaScript declare the same numbers, so a `MYCS3`/`MYCS4` artifact from either
-  runtime carries the fit a reload reproduces. Code bytes and digests moved
-  once, with the conformance golden corpus regenerated; the harness now
-  compares the product writer exactly instead of "within float32". With one
-  declared precision, `export_portable()` writes from the open store instead of
-  reloading its snapshot: 1.60x at 200k x 64D and 1.73x at 1M x 64D with
-  identical bytes. `python -m experiments.export_cost` regenerates the receipt.
-
-- **`UPDATE ... FROM` and `DELETE ... USING` match through a key index
-  (T327-SQL-EERNJ).** Both statements merged the target with every source row,
-  so a 5,000 x 5,000 statement built 25M pairs before touching storage. The
-  equality conjuncts between the target and the source now bucket the source
-  once and each target row tests only its bucket; the exact predicate still
-  runs on every candidate, so the answers are unchanged. On 1,000 x 1,000 rows
-  the `UPDATE` falls from 5.447 s to 0.0208 s and the `DELETE` from 2.944 s to
-  0.0216 s; 5,000 x 5,000 runs in about 0.1 s. A statement without an equality
-  keeps the cartesian path and now fails fast above 1,000,000 row pairs with
-  `54000`. `python -m experiments.sql_update_from` regenerates the receipt.
-
-
-### Added
 
 - **Opt-in high-recall residual E8 codecs (T267-CORE-84WKW,
   T271-BRIDGE-1E9W9).** `packed-residual-e8-hp` adds a 2-16 bit packed scalar
@@ -70,6 +39,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   unchanged.   Python and Node read/write both pilots, round-trip `MYCS3` and
   `MYCS4` reads with Node `MYCS3` writes, and match golden bytes; Python and
   Node CLIs accept both codecs.
+
 - **Rust/native parity and opt-in high-recall lanes (T273-CORE-0GTJD).**
   Rust `E8HPCodec`/`E8E8Codec`, manifest validation, snapshot dispatch, PyO3
   `NativeE8HP`/`NativeE8E8`, and WASM exports match the golden fixtures and
@@ -81,6 +51,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   hashes and the default `packed-residual-e8` 6+5 lane are unchanged.
   `select_lane()` treats both new kernels as E8 family and recommends
   `e8pq`/`e8ivf`.
+
 - **Browser high-recall lane support (T283-CORE-99ZBK).** The shared browser
   codec core now fits `e8-hp` and `e8-e8` codecs, and the lane lab has an
   opt-in high-recall mode that adds the six reviewed 6+10, 6+14, and 6+16
@@ -88,6 +59,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `local-synthetic-62`, `corpus.high_recall: true`). The default sweep, task
   manifest, and existing receipts stay unchanged. The trusted verifier and
   receipt checks accept the opt-in receipts and recompute all 62 lanes.
+
 - **WASM execution and high-recall conformance coverage (T284-CORE-0G15F).**
   The Rust CI job now executes the WASM exports instead of only compiling them:
   the pinned wasm-bindgen 0.2.130 CLI runs `experiments/rust_wasm_check.mjs`
@@ -97,6 +69,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   golden snapshots with Python, Node, and browser parity (185/185 checks), and
   `tests/test_format_freeze.py` pins both high-recall lane ids and spec hashes.
   Existing lanes, defaults, golden bytes, and snapshot formats are unchanged.
+
 - **Hard-query and high-recall performance regression checks (T286-CORE-75GS4).**
   Added a deterministic near-tie query set (top-10 boundary gaps around
   4e-9-6.2e-9 squared L2) and Python/native/Node parity checks. At 6+14 both
@@ -106,6 +79,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   regression checks for both codecs across 6+10/14/16 at 64D/128D; code widths
   and raw code sections stay unchanged. `experiments/high_recall_perf.py`;
   receipt `labs/data/hard_query_speed_t286_75gs4.json`.
+
 - **Precision shelf and near-exact holdout evidence (T266-PERF-M7WWC,
   T272-PERF-CA4BF).** Decimal coordinate rounding reaches the recall shelf at
   3-4 places; score rounding reaches recall@10 0.9998-1.0 at 4 decimals.
@@ -115,15 +89,238 @@ and the project uses [Semantic Versioning](https://semver.org/).
   exact ordered top-10 on all 10,800 queries. Receipts:
   `labs/data/precision_shelf_t266_m7wwc.json`,
   `labs/data/near_exact_holdout_t272_ca4bf.json`.
+
 - **Community algorithm arena (T269-API-8ATSD).** A data-only algorithm
   registry, JSON submission schema, and deterministic four-corpus arena report
   Pareto fronts and high-recall shelves without executing submitted code. See
   `docs/ALGORITHMS.md` and `labs/data/algo_arena_t269_8atsd.json`.
+
 - **Rotation and 4D+ block study (T270-CORE-ZYMF3).** Seeded Hadamard, DCT,
   dense QR, and permutation sweeps show orthogonal mixing lowers reconstruction
   MSE by 20-93% at equal bytes, while no single basis wins everywhere. Existing
   opt-in Hadamard stays the shipped transform, and FWHT is now vectorized
   bitwise-identically.
+
+
+- **One collection contract (T260-API).** `mycelium.Collection`,
+  `collection_capabilities()`, and `open_collection()` give local, key-sharded,
+  vector-sharded, and portable handles one query surface. Sharded search,
+  batch search, count with key bounds, and merged key-ordered scan now accept
+  filters; vector-sharded search and scan do too. Capability metadata is
+  JSON-safe, and `open_collection()` detects local, sharded, vector-sharded,
+  and portable paths without a service or dynamic imports.
+
+- **Contiguous core search cache (T261-PERF).** `MyceliumKV` keeps one owned
+  contiguous vector matrix and cached squared norms, reuses it for exact flat
+  and filtered subset search, caches the decoded code matrix for
+  `source="codes"`, uses batch ordered payload-index updates, and skips WAL
+  base64 round-trips during replay. On 50k x 64D, filtered search is 1.4-1.8x
+  faster than the previous staging tree across equality, all-rows range, and
+  `$or` filters with identical digests. Receipt:
+  `labs/data/filtered_search_t261_mbwjj.json`.
+
+- **Payload-index bulk adds, IVF batch search, and subset L2 helpers
+  (T261-PERF).** `PayloadIndex.add_many()` merges ordered lists once, IVF
+  indexes batch centroid routing and grouped reranks, and `l2` exposes cached
+  norm subset top-k with exact tie order.
+
+- **Cross-runtime writes for all codecs (T263-BRIDGE).** Node now reads and
+  writes `packed-e8`, `packed-residual-e8`, `packed-d4`, and `scalar-int8`
+  snapshots. A snapshot loaded from `MYCS4` saves as a valid `MYCS3` manifest.
+  Node filtered search and `searchBatch()` match Python predicates, and the
+  canonical JSON encoder now matches Python half-even rounding for `MYCS4`
+  content hashes.
+
+- **Sidecar batch search and collection metadata (T263-BRIDGE).** The Vant
+  sidecar adds read-role `/search-batch`, returns explicit per-collection search
+  metadata, fixes `explain=true` without a filter, and the Vant connector adds
+  `searchBatchAsync()` plus snapshot `where`/batch forwarding.
+
+- **Lazy extension registries (T264-EXT).** Adapter and connector surfaces load
+  lazily, aliases register in process, and connector specs can carry optional
+  `supported_adapters` and `capabilities` metadata. The core import boundary is
+  unchanged.
+
+- **API and upgrade guides.** `docs/API.md` documents the public Python and
+  Node surfaces and collection handles; `docs/UPGRADING.md` records the
+  compatibility rules for moving from earlier releases.
+
+
+- **Task key allocation and collision checks (T254-OPS).** Task keys are now
+  `T###-LANE`; the lane suffix is part of the key. The main thread allocates a
+  key with `python scripts/task_ids.py next --lane LANE`, which scans TASKS,
+  reports, receipts, and open PR titles, bodies, and changed files. CI runs
+  `python scripts/task_ids.py check`, rejecting duplicate keys, missing lanes
+  from T249 onward, and artifacts without a TASKS mention. The draft collisions
+  are cleaned up as `T251-PERF` (from T249), `T250-PERF`, `T252-PERF` (from
+  T251), and `T253-PERF`. Report:
+  `labs/reports/T254_OPS_TASK_ID_PROTOCOL.md`; receipt:
+  `labs/data/task_ids_t254.json`.
+
+- **Five-character task key nonces (T255-OPS).** New task keys are
+  `T###-LANE-<nonce>`, with a five-character Crockford Base32 nonce generated
+  by `scripts/task_ids.py next`. Legacy T1-T254 keys without a nonce remain
+  valid. `check` rejects duplicate full keys, duplicate base keys, and new keys
+  without a nonce, and the checker now accepts `--root`, `--tasks`,
+  `--artifact-dir`, `--lane-required-from`, and `--nonce-required-from` for
+  other repositories.
+  The portable protocol is `docs/TASK_IDS.md`. Report:
+  `labs/reports/T255_OPS_TASK_ID_NONCE.md`; receipt:
+  `labs/data/task_ids_t255.json`.
+
+- **Composite equi-join keys (T256-SQL).** `_equi_join_keys()` collects every
+  equality pair from an `AND` tree and supports multi-column `USING`;
+  `_hash_join()` and the join-side `$in` filter use the tuple. `OR` subtrees and
+  extra `ON` predicates stay exact through the full condition check. On 5k x d8
+  the composite `ON` join drops from 156.63 ms to 0.41 ms (382x), `USING` from
+  30.82 ms to 0.42 ms (73x), and the composite count from 171.91 ms to
+  17.86 ms (9.6x). Tests: `tests/test_sql_c4.py`; report:
+  `labs/reports/T256_SQL_EVASZ_COMPOSITE_JOIN.md`; receipt:
+  `labs/data/join_probe_t256_evasz.json`.
+
+- **Composite fast join count (T257-SQL).** `_fast_join_count_direct()` accepts
+  key-column lists and hashes tuple keys; `_fast_join_count_single()` keeps the
+  scalar path. Composite `COUNT(*)` at 5k x d8 drops from 171.91 ms to 0.19 ms
+  against the nested-loop baseline, and from 205.77 ms to 0.75 ms at 50k.
+  Single-key controls stay flat. Tests: `tests/test_sql_c4.py`; report:
+  `labs/reports/T257_SQL_TVGD4_COMPOSITE_FAST_COUNT.md`; receipt:
+  `labs/data/join_count_probe_t257_tvgd4.json`.
+
+- **Subagent task-key contract (T258-OPS).** The lane scout, break hunter, and
+  Vant bridge contracts now require the full `T###-LANE-<nonce>` key from the
+  launch prompt in the PR title and commit, and fail closed when the prompt has
+  no key. `docs/SUBAGENTS.md` states the same rule.
+
+
+- **Exact payload candidates for filtered search (T253-PERF).**
+  `PayloadIndex.exact_candidate_keys()` returns the exact matching key set for
+  scalar equality, `$eq`, `$ne`, `$in`, `$nin`, `$exists`, ordered scalar
+  comparisons, and exact `$and`/`$or` trees. `MyceliumDB._matching_keys()` and
+  `count()` use it directly; conservative plans still apply the full predicate.
+  On 50k x 64D, single and batch filtered search improve 1.6-3.0x with identical
+  digests. Receipt: `labs/data/filtered_search_t253.json`; report:
+  `labs/reports/T253_FILTERED_SEARCH_EXACT_CANDIDATES.md`.
+
+
+- **Bulk delete with a loaded payload index (T252-PERF).** `PayloadIndex.remove_many()`
+  updates postings and existence entries per key and filters each affected
+  ordered list once. `MyceliumKV._delete_keys()` uses it when a batch covers at
+  least 1/32 of the store and compacts keys, vectors, basis, payloads, and codes
+  in one pass. On 50k x 16D with the payload index loaded, scattered-half
+  `delete_many` is 3.8-4.8x faster, a 10% delete is 2.7-3.4x faster, and
+  `delete_where({"g": 1})` is 2.3-3.1x faster. Receipt:
+  `labs/data/bulk_delete_t252.json`; report:
+  `labs/reports/T252_BULK_DELETE_PAYLOAD_INDEX.md`.
+
+
+- **Filtered search prefilter (T250-PERF).** `MyceliumDB.search()` and
+  `search_batch()` now apply the compiled payload predicate to the conservative
+  candidate set before vector ranking, then rank only matching keys with the
+  requested `k`. On 50k x 64D, filtered batch search is 9-21x faster for
+  equality, range, and `$or` filters with identical result digests. Receipt:
+  `labs/data/filtered_search_t250.json`; report:
+  `labs/reports/T250_FILTERED_SEARCH_PREFILTER.md`.
+
+- **Batched vector-shard search and faster routing (T251-PERF).** `VectorShardedDB`
+  now has `search_batch(..., batch_queries=True)`, which routes all queries in
+  one pass and sends each routed shard one `nearest_batch()` call. Routing,
+  k-means training, and partitioning also drop per-row Python loops. On a 50k
+  x 64D clustered corpus, batched search is 1.2-3.0x faster than the per-query
+  path at the same exact recall; training is 2.1-2.6x faster, `route_batch()` is
+  7.5-10x faster, and `partition_records()` is 4.8-5.3x faster. Seeded spec
+  hashes are unchanged. Receipt: `labs/data/vector_shard_batch_t251.json`;
+  report: `labs/reports/T251_VECTOR_SHARD_BATCH.md`.
+
+- **Filtered-right-side join-key pruning (T249-SQL).** The join-key filter is
+  symmetric now. An inner join with only the right side filtered materializes
+  that side first, then prunes the left side through its payload index; a left
+  join prunes only its right side and a right join only its left side, so
+  unmatched preserved rows stay. The fast join count does the same. On 50k rows
+  at d8, a right-filtered join falls from 46.26 ms to 6.94 ms and its count
+  from 28.47 ms to 5.50 ms; left-filtered controls stay flat. Primary-key and
+  vector keys, CTEs, views, full joins, broad value sets, and MySQL text
+  collations fall back. Report:
+  `labs/reports/T249_SQL_REVERSE_JOIN_INDEX.md`.
+
+
+- **Join-key payload-index pruning (T247-SQL).** A filtered inner or left join
+  side now feeds its distinct join values to the other side as an `$in`
+  candidate filter before materializing it, while the exact join still runs. On
+  50k rows at d8, a left-filtered join falls from 67.92 ms to 7.96 ms and its
+  count from 29.01 ms to 5.70 ms; right-filtered controls stay unchanged.
+  Primary-key and vector keys, CTEs, views, right/full joins, broad value sets,
+  and MySQL text collations fall back. Report:
+  `labs/reports/T247_SQL_JOIN_KEY_INDEX.md`.
+
+
+- **Join-side payload-index pushdown (T246).** SQL joins now translate the
+  predicates they can push down through the payload index and read candidates
+  with `db.scan(where=...)`, while the exact SQL predicate still guards every
+  row. The fast join count no longer disables itself for simple equality
+  filters. On 50k rows at d8, a filtered join falls from 83.71 ms to 44.76 ms
+  and its count from 141.72 ms to 26.78 ms; a range matching half the table is
+  unchanged. PostgreSQL, MySQL, and SQLite corpora stay green. Report:
+  `labs/reports/T246_SQL_JOIN_INDEX.md`.
+
+
+- **Durability failure matrix (T248).** The bounded reliability slice now
+  covers snapshot and backup `fsync` `ENOSPC`, read-only media, a failed shard
+  manifest commit, reader-blocks-writer lock order, and restore after a failed
+  backup. A failed manifest replace keeps the previous generation and replays
+  acknowledged WAL writes; the manifest remains the commit point. 23 scenarios,
+  0 failures, 0 fuzz non-`ValueError` crashes. Receipt:
+  `labs/data/t248_reliability.json`; report:
+  `labs/reports/T248_DURABILITY.md`.
+
+
+- **Local site/operations pre-pilot (T247).** `python -m
+  experiments.site_pilot` builds a site database, runs searches, kills and
+  restarts the writer, blocks WAN sockets for an interval, starts a read-only
+  HTTP replica, and verifies backup/restore into a `mycelium-site-pilot@1`
+  receipt. The 100k x 128D run reaches 255 QPS at p99 6.73 ms and survives
+  8 acknowledged writes through `SIGKILL`. Report:
+  `labs/reports/T247_SITE_PREPILOT.md`; the durable-host S7 gate is still open.
+
+
+- **Site security boundary (T247).** `docs/SITE_SECURITY.md` records the
+  threat model, authorization matrix, resource limits, artifact path rules,
+  test map, and residual risks. `tests/test_site_security.py` proves `/health`
+  and `/v1/metrics` never echo the bearer token.
+
+
+- **Batched all-resident shard search (T245).** `ShardedDB.search_batch()`
+  returns one top-k list per query. `batch_queries=True` sends the whole list to
+  each shard's `nearest_batch()` once, then merges each query by
+  `(distance, key)`; the default keeps the per-query path. On true SIFT 1M,
+  8 compact graph shards, the batch path reaches 928 QPS vs 594 QPS per-query
+  at four workers and 1.000 recall@10. `experiments/product_fanout.py
+  --batch-queries` measures it. Report:
+  `labs/reports/T245_SHARDEDDB_BATCH.md`.
+
+
+- **MySQL multi-expression `GROUP_CONCAT` (T244).** MySQL now accepts
+  `GROUP_CONCAT(expr [, expr ...])`. Each row's non-null argument values are
+  concatenated with no separator, and rows are joined by `SEPARATOR` or the
+  default comma. `DISTINCT` keys the whole argument tuple, and aggregate-local
+  `ORDER BY`, `FILTER`, and window frames still apply. SQLite keeps its
+  two-argument form where the second argument is the row separator. MySQL
+  corpus and wire coverage include the multi-argument form.
+
+
+- **Ordered string aggregates (T243).** PostgreSQL `string_agg`,
+  MySQL `GROUP_CONCAT`, and SQLite `group_concat` accept an aggregate-local
+  `ORDER BY` with `ASC`/`DESC` and multiple keys. `DISTINCT`, `FILTER`, and
+  window aggregates keep working, and `NULLS FIRST`/`NULLS LAST` is accepted
+  where the dialect allows it. The parser rejects nested aggregates in the
+  order key. Corpora: PostgreSQL 88/88, MySQL 88/88, SQLite 56/56. Tests:
+  `tests/test_sql_string_aggregates.py`.
+
+
+- **A per-route role matrix in the sidecar tests.** The old test spot-checked
+  `/index` and `/reset`; the matrix walks every write route with a read token,
+  every admin route with a write token, and every read route with a read token,
+  so a route added later cannot ship with the wrong floor.
+
 
 ### Changed
 
@@ -148,6 +345,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   type's OID, so `double precision` groups. Report
   `labs/reports/T333_SQL_COLUMN_AGGREGATES.md`.
 
+
 - **One kernel table per runtime (T285-CORE-HPDZ8).** Python derives lane
   validation, canonical hashing, lane ids, CLI choices, lane selection, and
   receipts from one `KERNEL_TABLE` in `mycelium/store/lane_spec.py`. The edge
@@ -156,11 +354,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
   validation code are removed; a cross-runtime audit found zero mismatches for
   282 valid specs and rejected invalid specs and lane ids identically. Existing
   lane ids, hashes, defaults, and snapshot formats are unchanged.
+
 - **Faster packed codec batch encode/decode (T268-CORE-NCYBP).** Vectorized
   D4/E8/residual batch packing, unpacking, and lattice parity keep encoded
   bytes unchanged. On 20k x 64D, residual E8 batch encode drops from 116.85 to
   65.67 ms and decode from 32.74 to 19.45 ms; scalar encode is about 4x faster.
   Benchmark: `experiments/codec_speed_bench.py`.
+
 - **SQLite `GLOB` is supported (T283-SQL).** The case-sensitive pattern operator
   takes `*`, `?`, and `[...]` classes with ranges, `^` negation, and a leading
   `]` literal, plus `NOT GLOB` and parameterized patterns. It is gated on the
@@ -174,6 +374,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   0.29 ms (535x); class, table-covering, and trailing-column controls stay at
   scan cost. `tests/test_sqlite_glob.py` (41 tests).
 
+
+- **Version and package metadata.** The Python, npm, Rust, native-wheel, and
+  lockfile versions move together; the package classifier moves to Beta and the
+  description names the fast, safe, portable focus.
+
 ### Performance
 
 - **The default native codecs decoded a row at a time (T292-CORE).** `D4Codec`,
@@ -185,6 +390,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   pinned rounds with matching SHA-256. A reusable encode scratch measured
   0.94x-1.03x and was dropped. `experiments/native_default_batch_speed.py`;
   receipts `labs/data/native_default_batch_speed*.json`.
+
 - **Native high-recall batch decode fills NumPy rows in place (T288-CORE-RGNC1).**
   `E8HighCodec::decode_into` decodes directly into one contiguous float64
   matrix, the PyO3 binding borrows input `PyBytes` without copying, and
@@ -197,6 +403,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `experiments/native_hp_decode_speed.py`; receipts
   `labs/data/native_hp_decode_baseline_t288_rgnc1.json` and
   `labs/data/native_hp_decode_speed_t288_rgnc1.json`.
+
 - **Native high-recall batch encode now beats Python (T287-CORE-E0Z1G).**
   Replaced bit-by-bit packing and per-block parity `Vec` sorts in the Rust
   codecs with piecewise bit I/O and a single-pass stable tie-order fix, and
@@ -205,6 +412,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   faster than the old native path, with byte-identical `codes_sha256` for all
   12 cases. `experiments/native_hp_encode_speed.py`; receipt
   `labs/data/native_hp_encode_speed_t287_e0z1g.json`.
+
 - **A comparison on a text key scanned the whole table (T284-SQL).** A
   one-column text key stores the value as its own bytes, so value order is
   storage order: `WHERE id > ?`, `>=`, `<`, `<=`, and `BETWEEN` now seek the
@@ -216,6 +424,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   from 39.96 ms to 4.28 ms (9.3x), a 100-row page from 51.37 ms to 0.75 ms
   (68.7x), and a 25% range from 40.20 ms to 12.28 ms (3.3x) while half and full
   ranges stay at scan cost. `tests/test_sql_key_range.py` (40 tests).
+
 - **A residual predicate over a key range read the whole range (T291-SQL).**
   `_split_key_bounds()` separates the bounds on the one key column from the
   residual conjuncts, and the residual becomes one payload filter for
@@ -230,6 +439,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   residual page from 246.20 ms to 3.41 ms, and a descending residual page from
   234.92 ms to 3.37 ms. `tests/test_sql_count_plan.py` (24 tests),
   `tests/test_sql_key_range.py` (60 tests).
+
 - **`count(*)` built a row for every match (T290-SQL).** A statement that is one
   `count(*)`, `count(1)`, or `count(key)` now counts without building rows when
   a predicate is nothing but bounds on the one key column, or when the payload
@@ -241,6 +451,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   1.84 ms, and `count(*) WHERE n > 500` from 146.99 ms to 7.25 ms.
   `tests/test_sql_count_plan.py` (22 tests), `tests/test_sql_key_range.py`
   (59 tests).
+
 - **A key-ordered `LIMIT` read the whole range first (T287-SQL).** The key order
   is the requested order, so `ORDER BY id LIMIT n` on a key range now reads only
   `OFFSET + LIMIT` rows, ascending or descending, and the quarter-table guard no
@@ -250,6 +461,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   193.17 ms to 0.98 ms (197x), a descending page from 208.60 ms to 0.47 ms, and a
   page at `OFFSET 500` from 195.75 ms to 2.98 ms. `tests/test_sql_key_range.py`
   (57 tests).
+
 - **`LIKE 'literal%'` on a key column scanned the whole table (T282-SQL).** A
   primary key is the storage key, so the pattern's literal head is a byte prefix
   of it. A case-sensitive `LIKE 's001%'` now seeks that range (or the leading
@@ -261,6 +473,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   a wildcard-free pattern from 146.39 ms to 0.29 ms (500x), and a table-covering
   pattern stays at the scan's own cost. `tests/test_sql_key_probe.py` (34
   tests) pins the shapes, the escape and folding fallbacks, and the guard.
+
 - **A leading key prefix scanned the whole table (T281-SQL).** T280 read a
   composite primary key by storage key only when every key column was
   constrained, so `WHERE sku = ?` on `(sku, region)` still scanned. The storage
@@ -272,6 +485,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   leading `IN` from 145.27 ms to 0.36 ms (402x), and a list of every leading
   value stays at the scan's own cost. `tests/test_sql_key_probe.py` (24 tests)
   pins the ranges, the collation gate, and the fallbacks.
+
 - **A composite primary key scanned the whole table (T280-SQL).** The key is
   the storage key, so a fully constrained predicate can read the named keys
   instead of scanning; T277 did that for a single-column key only. A key column
@@ -284,6 +498,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   of a composite key still scans. `tests/test_sql_key_probe.py` (17 tests) pins
   the shapes, the fallbacks, and that both paths return the same rows.
 
+
 - **The tokenizer was the largest cost of a bulk load (T278).** Comment
   prefixes were probed at every token position, twelve multi-character operators
   were tried in sequence for every punctuation character, and identifiers,
@@ -293,6 +508,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   594.220 ms. `tests/test_sql_tokenizer.py` pins the token stream, the dialect
   differences, and the error for a character no branch consumes.
 
+
 - **A primary-key `IN` list scanned the table instead of reading keys
   (T277).** The key is the storage key, so the payload index cannot serve it and
   `_primary_key_rows()` only understood `key = value`. A 1,000-key
@@ -300,15 +516,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
   keys with one `get_many()` and takes 5.863 ms. The list is bounded at 10,000
   values and falls back for a `NULL` candidate, a non-constant value, or a
   composite key; `UPDATE` and `DELETE` share the path.
+
 - **A constant `IN` list was re-evaluated for every row.** It is folded once per
   statement into a `frozenset` lookup. Mixed types, row-dependent candidates,
   and adapters that fold text (MySQL collation) keep the per-candidate
   comparison, so case-insensitive matching is unchanged.
+
 - **Literal-heavy statements parsed slower than they ran.** A literal followed
   by `,` or `)` skips the precedence ladder, and the parse-cache safety walk
   uses a stack with a per-type field cache. A 12,000-row bulk `INSERT` falls
   from 860.653 ms to 694.007 ms and parsing the same statements from 473.968 ms
   to 336.662 ms.
+
 - **A key-ordered page no longer reads the table (T294-SQL-TSXRN).** Every
   `ORDER BY` forced a full scan and a sort, even when the order was the single
   primary-key column ascending, which is already the storage order. On 50,000
@@ -373,6 +592,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   snapshot. A handle opened with `open_portable` can repackage its artifact
   (`MYCS3 <-> MYCS4`) without a writable copy; a fixed-`created` round trip is
   byte-identical.
+
 - Two proposed lanes have a written contract and no code:
   `labs/PRD_ENCRYPTION.md` (opt-in `MYCE1` sealed artifacts for stolen media and
   untrusted hosts, chunked AEAD, key wrapping, client-side search) and
@@ -381,6 +601,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   shares adopt Vant's horcrux shard record so its carriers can carry a paper
   share of a sealed artifact, and the games lane is pinned to Godot 4.7.2 with a
   specified C ABI for Unity and Unreal.
+
 - **Portable artifacts over both SQL wire doors (T324-SQL-0MMY0).**
   `--portable` was already on the SQL runner; `tests/test_sql_portable_wire.py`
   now proves it with real clients on both protocols. `pg8000` and `pymysql`
@@ -388,6 +609,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   DDL is refused with the artifact's SHA-256 unchanged and no WAL, lock, or
   delta created beside it. The MySQL door maps SQLSTATE `25006` to `1290`
   (`ER_OPTION_PREVENTS_STATEMENT`) instead of falling through to `1105`.
+
 - **The `/srv` filter language past equality (T325-SRV-TDDJ0).** The Rust
   sidecar evaluated `{"field": value}` and nothing else. It now runs the whole
   `mycelium/filters.py` language: `$eq`, `$ne`, `$in`, `$nin`, `$gt`, `$gte`,
@@ -397,7 +619,40 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `srv/rust/tests/filter.rs` pins the same nine predicates the SQL oracle pins
   on `corpus.mycs3`.
 
+
 ### Fixed
+
+- **A codec encodes at the fit precision its snapshot declares
+  (T326-SQL-0XRCN).** A compact store kept two fits: the snapshot stored
+  `compact_center`/`compact_scale` as `float32`, but the live codec encoded
+  with the `float64` fit it computed, so a reloaded codec produced different
+  code bytes for the same vector and `fit_sha256` moved on reload. Every codec
+  now declares its fit at `float32` and encodes with it: `fit()` rounds the
+  center and rounds the scale up so the fit still covers its training vectors,
+  and a fit loaded from an existing artifact is used exactly as that artifact
+  declares it, so Python, the browser, and the native bridge read one artifact
+  the same way. Python and
+  JavaScript declare the same numbers, so a `MYCS3`/`MYCS4` artifact from either
+  runtime carries the fit a reload reproduces. Code bytes and digests moved
+  once, with the conformance golden corpus regenerated; the harness now
+  compares the product writer exactly instead of "within float32". With one
+  declared precision, `export_portable()` writes from the open store instead of
+  reloading its snapshot: 1.60x at 200k x 64D and 1.73x at 1M x 64D with
+  identical bytes. `python -m experiments.export_cost` regenerates the receipt.
+
+
+- **`UPDATE ... FROM` and `DELETE ... USING` match through a key index
+  (T327-SQL-EERNJ).** Both statements merged the target with every source row,
+  so a 5,000 x 5,000 statement built 25M pairs before touching storage. The
+  equality conjuncts between the target and the source now bucket the source
+  once and each target row tests only its bucket; the exact predicate still
+  runs on every candidate, so the answers are unchanged. On 1,000 x 1,000 rows
+  the `UPDATE` falls from 5.447 s to 0.0208 s and the `DELETE` from 2.944 s to
+  0.0216 s; 5,000 x 5,000 runs in about 0.1 s. A statement without an equality
+  keeps the cartesian path and now fails fast above 1,000,000 row pairs with
+  `54000`. `python -m experiments.sql_update_from` regenerates the receipt.
+
+
 
 - **A pushed SQL filter now answers exactly what the predicate answers
   (T293-SQL-PPM6T).** `planner.to_json_filter` translated `x IS NULL` to
@@ -415,6 +670,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   every shortcut with the plain row path and reports 0 differences over 2,700
   statements; corpora gain a `null-comparison-semantics` case in all three
   dialects.
+
 - **`DISTINCT` with a `LIMIT` could return fewer rows than asked for
   (T294-SQL-TSXRN).** The scan stopped after `offset + limit` rows whenever the
   predicate was pushed, but `DISTINCT`, `GROUP BY`, `HAVING`, a window frame, a
@@ -423,18 +679,21 @@ and the project uses [Semantic Versioning](https://semver.org/).
   first two rows shared a tenant. The scan now reads every match whenever one
   scanned row is not one output row, and the same flag is what lets a plain
   projection stop early.
+
 - **A syntax error reported the wrong SQLSTATE (T293-SQL-PPM6T).**
   `SQLSyntaxError` was a bare `ValueError` with no code, so the HTTP API and
   the D1 envelope reported a syntax error as `22023` (invalid parameter value).
   It is now an `SQLError` subclass with `42601` (syntax_error), and both doors
   report it. `tests/test_sql_engine.py`, `tests/test_http_api.py`,
   `tests/test_sqlite_http.py`.
+
 - **`count(*)` inside a transaction saw only committed rows (T290-SQL).** The
   count fast paths read the store's key list and payload index, which a
   `Transaction` overlay stages rows into but does not update, so a staged
   `INSERT` was missing from `SELECT count(*)` until commit. The fast counts now
   decline for an overlay and the row path answers from `db.scan`, so staged
   rows are counted. `tests/test_sql_count_plan.py`.
+
 - **The same button rendered at two widths, so the visual gate was red in CI
   (T279-SITE-M6YYP).** A `<button>` does not inherit the page font; the
   user-agent sheet gives it Arial, and fontconfig substitutes that name per
@@ -446,6 +705,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   installing Liberation Sans: the four slots failed at the CI sizes (98,279 /
   98,951 / 87,485 / 87,769 bytes) before the rule and pass after it. Baselines
   are unchanged; the committed PNGs were already the inherited-font render.
+
 - **`docs/PUBLISHING.md` and `AGENTS.md` described a pin the tree had left.**
   Both said `coreforge: 1.8.1` and told the reader to wait for coreforge#240.
   The pin moved to 1.9.0 with the 0.3.1 cut, which carries the
@@ -453,92 +713,44 @@ and the project uses [Semantic Versioning](https://semver.org/).
   PASSes against the committed lane, and `check`, `sync:check`, `build`, and
   `doctor` are green on it.
 
-## [0.4.0] - 2026-12-19
-
-### Added
-
-- **One collection contract (T260-API).** `mycelium.Collection`,
-  `collection_capabilities()`, and `open_collection()` give local, key-sharded,
-  vector-sharded, and portable handles one query surface. Sharded search,
-  batch search, count with key bounds, and merged key-ordered scan now accept
-  filters; vector-sharded search and scan do too. Capability metadata is
-  JSON-safe, and `open_collection()` detects local, sharded, vector-sharded,
-  and portable paths without a service or dynamic imports.
-- **Contiguous core search cache (T261-PERF).** `MyceliumKV` keeps one owned
-  contiguous vector matrix and cached squared norms, reuses it for exact flat
-  and filtered subset search, caches the decoded code matrix for
-  `source="codes"`, uses batch ordered payload-index updates, and skips WAL
-  base64 round-trips during replay. On 50k x 64D, filtered search is 1.4-1.8x
-  faster than the previous staging tree across equality, all-rows range, and
-  `$or` filters with identical digests. Receipt:
-  `labs/data/filtered_search_t261_mbwjj.json`.
-- **Payload-index bulk adds, IVF batch search, and subset L2 helpers
-  (T261-PERF).** `PayloadIndex.add_many()` merges ordered lists once, IVF
-  indexes batch centroid routing and grouped reranks, and `l2` exposes cached
-  norm subset top-k with exact tie order.
-- **Cross-runtime writes for all codecs (T263-BRIDGE).** Node now reads and
-  writes `packed-e8`, `packed-residual-e8`, `packed-d4`, and `scalar-int8`
-  snapshots. A snapshot loaded from `MYCS4` saves as a valid `MYCS3` manifest.
-  Node filtered search and `searchBatch()` match Python predicates, and the
-  canonical JSON encoder now matches Python half-even rounding for `MYCS4`
-  content hashes.
-- **Sidecar batch search and collection metadata (T263-BRIDGE).** The Vant
-  sidecar adds read-role `/search-batch`, returns explicit per-collection search
-  metadata, fixes `explain=true` without a filter, and the Vant connector adds
-  `searchBatchAsync()` plus snapshot `where`/batch forwarding.
-- **Lazy extension registries (T264-EXT).** Adapter and connector surfaces load
-  lazily, aliases register in process, and connector specs can carry optional
-  `supported_adapters` and `capabilities` metadata. The core import boundary is
-  unchanged.
-- **API and upgrade guides.** `docs/API.md` documents the public Python and
-  Node surfaces and collection handles; `docs/UPGRADING.md` records the
-  compatibility rules for moving from earlier releases.
-
-### Fixed
 
 - **Owned records at every API boundary (T259-CORE).** Vectors and payloads are
   copied on write and returned as owned copies, so caller mutation cannot
   corrupt a store, a payload index, or a transaction savepoint. `json_equal()`
   treats JSON booleans and numbers as distinct everywhere.
+
 - **Crash-safe restore (T259-CORE).** `MyceliumDB.restore()` writes and fsyncs
   an intent marker and recovers it on the next open, so a crash between moving
   the old WAL aside and replacing the snapshot cannot lose acknowledged writes
   or apply stale WAL records to the restored snapshot. `verify()` now checks
   the live payload index and accepts intentional `load_vectors=False` handles;
   vector-requiring calls raise clear errors.
+
 - **Atomic journals and strict deltas (T262-REL).** Failed delta-journal or
   change-feed appends truncate back to the previous length and fsync, leaving
   no torn frame. Portable and delta payloads use strict JSON validation, and
   replication and branch diff/merge use JSON-semantic payload equality.
+
 - **Safer branches, backups, and read-only media (T262-REL).** Branch manifests
   record vector `space` and reject merges across mismatches. Backups and branch
   metadata fsync files and parent directories. Shared readers can open on
   read-only media without a writable lock sidecar instead of failing with a raw
   permission error.
+
 - **HTTP collection isolation (T264-EXT).** `/v1/collections/{name}/...`
   record, search, batch, transaction, delete, and stats routes now operate on
   that collection's key namespace, so multi-table databases cannot leak rows
   across collections. `/srv` validates arguments and results as strict bounded
   JSON, including finite numbers, cycles, and depth limits.
+
 - **Cross-runtime hardening (T263-BRIDGE).** Node shard and remote readers
   reject traversal, absolute paths, symlinks, bad hashes, and spec/lane/space
   mismatches. Rust caps manifest inflation at 256 MiB, checks section lengths
   before integer casts, and validates `packed-e8` manifests.
+
 - **The Vant sidecar's test suite now runs in the main suite.** `testpaths`
   contains the sidecar directory, and wire-contract tests pin routes, role sets,
   and both README tables.
-- **Earlier pre-release fixes** (from the previous Unreleased section) remain
-  below: sidecar contract drift coverage, task-key allocation and nonces,
-  composite SQL joins, and filtered/bulk-delete payload-index work.
-
-### Changed
-
-- **Version and package metadata.** The Python, npm, Rust, native-wheel, and
-  lockfile versions move together; the package classifier moves to Beta and the
-  description names the fast, safe, portable focus.
-- **Earlier Unreleased entries below are part of this release.**
-
-### Fixed (earlier pre-release entries)
 
 - **The Vant sidecar's test suite never ran.** `[tool.pytest.ini_options]`
   pinned `testpaths = ["tests"]`, so `python -m pytest -q` collected nothing
@@ -546,174 +758,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
   contract, token roles, WAL replay, lock loss, and backup - the whole server
   the connector talks to - sat idle. The sidecar directory is a testpath now, so
   every job that runs pytest runs them (8 seconds).
+
 - **The wire contract could drift from the server in three directions and
   nothing noticed.** Four tests pin it: every declared route has a dispatch
   branch, every dispatched route is in a role set, the sidecar README's table is
   exactly the route sets, and the shipped `integrations/vant/README.md` table is
   that same contract. A route declared with no branch, dispatched with no role,
   or documented with no route fails by name.
+
 - **The shipped Vant README's contract table was missing four routes** the
   server serves and the sidecar README documents: `/get`, `/get-many`, `/scan`,
   and `/count`.
 
-### Added
-
-- **Task key allocation and collision checks (T254-OPS).** Task keys are now
-  `T###-LANE`; the lane suffix is part of the key. The main thread allocates a
-  key with `python scripts/task_ids.py next --lane LANE`, which scans TASKS,
-  reports, receipts, and open PR titles, bodies, and changed files. CI runs
-  `python scripts/task_ids.py check`, rejecting duplicate keys, missing lanes
-  from T249 onward, and artifacts without a TASKS mention. The draft collisions
-  are cleaned up as `T251-PERF` (from T249), `T250-PERF`, `T252-PERF` (from
-  T251), and `T253-PERF`. Report:
-  `labs/reports/T254_OPS_TASK_ID_PROTOCOL.md`; receipt:
-  `labs/data/task_ids_t254.json`.
-- **Five-character task key nonces (T255-OPS).** New task keys are
-  `T###-LANE-<nonce>`, with a five-character Crockford Base32 nonce generated
-  by `scripts/task_ids.py next`. Legacy T1-T254 keys without a nonce remain
-  valid. `check` rejects duplicate full keys, duplicate base keys, and new keys
-  without a nonce, and the checker now accepts `--root`, `--tasks`,
-  `--artifact-dir`, `--lane-required-from`, and `--nonce-required-from` for
-  other repositories.
-  The portable protocol is `docs/TASK_IDS.md`. Report:
-  `labs/reports/T255_OPS_TASK_ID_NONCE.md`; receipt:
-  `labs/data/task_ids_t255.json`.
-- **Composite equi-join keys (T256-SQL).** `_equi_join_keys()` collects every
-  equality pair from an `AND` tree and supports multi-column `USING`;
-  `_hash_join()` and the join-side `$in` filter use the tuple. `OR` subtrees and
-  extra `ON` predicates stay exact through the full condition check. On 5k x d8
-  the composite `ON` join drops from 156.63 ms to 0.41 ms (382x), `USING` from
-  30.82 ms to 0.42 ms (73x), and the composite count from 171.91 ms to
-  17.86 ms (9.6x). Tests: `tests/test_sql_c4.py`; report:
-  `labs/reports/T256_SQL_EVASZ_COMPOSITE_JOIN.md`; receipt:
-  `labs/data/join_probe_t256_evasz.json`.
-- **Composite fast join count (T257-SQL).** `_fast_join_count_direct()` accepts
-  key-column lists and hashes tuple keys; `_fast_join_count_single()` keeps the
-  scalar path. Composite `COUNT(*)` at 5k x d8 drops from 171.91 ms to 0.19 ms
-  against the nested-loop baseline, and from 205.77 ms to 0.75 ms at 50k.
-  Single-key controls stay flat. Tests: `tests/test_sql_c4.py`; report:
-  `labs/reports/T257_SQL_TVGD4_COMPOSITE_FAST_COUNT.md`; receipt:
-  `labs/data/join_count_probe_t257_tvgd4.json`.
-- **Subagent task-key contract (T258-OPS).** The lane scout, break hunter, and
-  Vant bridge contracts now require the full `T###-LANE-<nonce>` key from the
-  launch prompt in the PR title and commit, and fail closed when the prompt has
-  no key. `docs/SUBAGENTS.md` states the same rule.
-
-- **Exact payload candidates for filtered search (T253-PERF).**
-  `PayloadIndex.exact_candidate_keys()` returns the exact matching key set for
-  scalar equality, `$eq`, `$ne`, `$in`, `$nin`, `$exists`, ordered scalar
-  comparisons, and exact `$and`/`$or` trees. `MyceliumDB._matching_keys()` and
-  `count()` use it directly; conservative plans still apply the full predicate.
-  On 50k x 64D, single and batch filtered search improve 1.6-3.0x with identical
-  digests. Receipt: `labs/data/filtered_search_t253.json`; report:
-  `labs/reports/T253_FILTERED_SEARCH_EXACT_CANDIDATES.md`.
-
-- **Bulk delete with a loaded payload index (T252-PERF).** `PayloadIndex.remove_many()`
-  updates postings and existence entries per key and filters each affected
-  ordered list once. `MyceliumKV._delete_keys()` uses it when a batch covers at
-  least 1/32 of the store and compacts keys, vectors, basis, payloads, and codes
-  in one pass. On 50k x 16D with the payload index loaded, scattered-half
-  `delete_many` is 3.8-4.8x faster, a 10% delete is 2.7-3.4x faster, and
-  `delete_where({"g": 1})` is 2.3-3.1x faster. Receipt:
-  `labs/data/bulk_delete_t252.json`; report:
-  `labs/reports/T252_BULK_DELETE_PAYLOAD_INDEX.md`.
-
-- **Filtered search prefilter (T250-PERF).** `MyceliumDB.search()` and
-  `search_batch()` now apply the compiled payload predicate to the conservative
-  candidate set before vector ranking, then rank only matching keys with the
-  requested `k`. On 50k x 64D, filtered batch search is 9-21x faster for
-  equality, range, and `$or` filters with identical result digests. Receipt:
-  `labs/data/filtered_search_t250.json`; report:
-  `labs/reports/T250_FILTERED_SEARCH_PREFILTER.md`.
-- **Batched vector-shard search and faster routing (T251-PERF).** `VectorShardedDB`
-  now has `search_batch(..., batch_queries=True)`, which routes all queries in
-  one pass and sends each routed shard one `nearest_batch()` call. Routing,
-  k-means training, and partitioning also drop per-row Python loops. On a 50k
-  x 64D clustered corpus, batched search is 1.2-3.0x faster than the per-query
-  path at the same exact recall; training is 2.1-2.6x faster, `route_batch()` is
-  7.5-10x faster, and `partition_records()` is 4.8-5.3x faster. Seeded spec
-  hashes are unchanged. Receipt: `labs/data/vector_shard_batch_t251.json`;
-  report: `labs/reports/T251_VECTOR_SHARD_BATCH.md`.
-- **Filtered-right-side join-key pruning (T249-SQL).** The join-key filter is
-  symmetric now. An inner join with only the right side filtered materializes
-  that side first, then prunes the left side through its payload index; a left
-  join prunes only its right side and a right join only its left side, so
-  unmatched preserved rows stay. The fast join count does the same. On 50k rows
-  at d8, a right-filtered join falls from 46.26 ms to 6.94 ms and its count
-  from 28.47 ms to 5.50 ms; left-filtered controls stay flat. Primary-key and
-  vector keys, CTEs, views, full joins, broad value sets, and MySQL text
-  collations fall back. Report:
-  `labs/reports/T249_SQL_REVERSE_JOIN_INDEX.md`.
-
-- **Join-key payload-index pruning (T247-SQL).** A filtered inner or left join
-  side now feeds its distinct join values to the other side as an `$in`
-  candidate filter before materializing it, while the exact join still runs. On
-  50k rows at d8, a left-filtered join falls from 67.92 ms to 7.96 ms and its
-  count from 29.01 ms to 5.70 ms; right-filtered controls stay unchanged.
-  Primary-key and vector keys, CTEs, views, right/full joins, broad value sets,
-  and MySQL text collations fall back. Report:
-  `labs/reports/T247_SQL_JOIN_KEY_INDEX.md`.
-
-- **Join-side payload-index pushdown (T246).** SQL joins now translate the
-  predicates they can push down through the payload index and read candidates
-  with `db.scan(where=...)`, while the exact SQL predicate still guards every
-  row. The fast join count no longer disables itself for simple equality
-  filters. On 50k rows at d8, a filtered join falls from 83.71 ms to 44.76 ms
-  and its count from 141.72 ms to 26.78 ms; a range matching half the table is
-  unchanged. PostgreSQL, MySQL, and SQLite corpora stay green. Report:
-  `labs/reports/T246_SQL_JOIN_INDEX.md`.
-
-- **Durability failure matrix (T248).** The bounded reliability slice now
-  covers snapshot and backup `fsync` `ENOSPC`, read-only media, a failed shard
-  manifest commit, reader-blocks-writer lock order, and restore after a failed
-  backup. A failed manifest replace keeps the previous generation and replays
-  acknowledged WAL writes; the manifest remains the commit point. 23 scenarios,
-  0 failures, 0 fuzz non-`ValueError` crashes. Receipt:
-  `labs/data/t248_reliability.json`; report:
-  `labs/reports/T248_DURABILITY.md`.
-
-- **Local site/operations pre-pilot (T247).** `python -m
-  experiments.site_pilot` builds a site database, runs searches, kills and
-  restarts the writer, blocks WAN sockets for an interval, starts a read-only
-  HTTP replica, and verifies backup/restore into a `mycelium-site-pilot@1`
-  receipt. The 100k x 128D run reaches 255 QPS at p99 6.73 ms and survives
-  8 acknowledged writes through `SIGKILL`. Report:
-  `labs/reports/T247_SITE_PREPILOT.md`; the durable-host S7 gate is still open.
-
-- **Site security boundary (T247).** `docs/SITE_SECURITY.md` records the
-  threat model, authorization matrix, resource limits, artifact path rules,
-  test map, and residual risks. `tests/test_site_security.py` proves `/health`
-  and `/v1/metrics` never echo the bearer token.
-
-- **Batched all-resident shard search (T245).** `ShardedDB.search_batch()`
-  returns one top-k list per query. `batch_queries=True` sends the whole list to
-  each shard's `nearest_batch()` once, then merges each query by
-  `(distance, key)`; the default keeps the per-query path. On true SIFT 1M,
-  8 compact graph shards, the batch path reaches 928 QPS vs 594 QPS per-query
-  at four workers and 1.000 recall@10. `experiments/product_fanout.py
-  --batch-queries` measures it. Report:
-  `labs/reports/T245_SHARDEDDB_BATCH.md`.
-
-- **MySQL multi-expression `GROUP_CONCAT` (T244).** MySQL now accepts
-  `GROUP_CONCAT(expr [, expr ...])`. Each row's non-null argument values are
-  concatenated with no separator, and rows are joined by `SEPARATOR` or the
-  default comma. `DISTINCT` keys the whole argument tuple, and aggregate-local
-  `ORDER BY`, `FILTER`, and window frames still apply. SQLite keeps its
-  two-argument form where the second argument is the row separator. MySQL
-  corpus and wire coverage include the multi-argument form.
-
-- **Ordered string aggregates (T243).** PostgreSQL `string_agg`,
-  MySQL `GROUP_CONCAT`, and SQLite `group_concat` accept an aggregate-local
-  `ORDER BY` with `ASC`/`DESC` and multiple keys. `DISTINCT`, `FILTER`, and
-  window aggregates keep working, and `NULLS FIRST`/`NULLS LAST` is accepted
-  where the dialect allows it. The parser rejects nested aggregates in the
-  order key. Corpora: PostgreSQL 88/88, MySQL 88/88, SQLite 56/56. Tests:
-  `tests/test_sql_string_aggregates.py`.
-
-- **A per-route role matrix in the sidecar tests.** The old test spot-checked
-  `/index` and `/reset`; the matrix walks every write route with a read token,
-  every admin route with a write token, and every read route with a read token,
-  so a route added later cannot ship with the wrong floor.
 
 ## [0.3.1] - 2026-12-20
 
