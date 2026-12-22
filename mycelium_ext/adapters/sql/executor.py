@@ -4445,6 +4445,106 @@ class Engine:
                 filled[qualified_name] = None
         return row if filled is None else filled
 
+    def _source_equality_pairs(
+        self, table: Table, where, source_rows
+    ) -> list[tuple[str, str]] | None:
+        """Target column to source reference pairs from ``t.col = s.col``.
+
+        ``UPDATE ... FROM`` and ``DELETE ... USING`` merged the target with every
+        source row, so a 5k x 5k statement built 25M pairs. These pairs let the
+        write path bucket the source once and test only the rows whose key
+        matches; the exact predicate still runs on each candidate.
+        """
+        if where is None or not source_rows:
+            return None
+        target_name = _bare_name(table.name).lower()
+        sample = source_rows[0]
+        source_aliases = {
+            key[len(_QUALIFIED_PREFIX) :].split(".", 1)[0]
+            for key in sample
+            if key.startswith(_QUALIFIED_PREFIX)
+        }
+        target_columns = {
+            column.name.lower(): column.name for column in table.columns
+        }
+
+        def side(reference) -> str | None:
+            lowered = reference.name.lower()
+            if "." in lowered:
+                qualifier = lowered.split(".", 1)[0]
+                if qualifier == target_name:
+                    return "target"
+                return "source" if qualifier in source_aliases else None
+            in_target = lowered in target_columns
+            in_source = lowered in sample
+            if in_target and not in_source:
+                return "target"
+            if in_source and not in_target:
+                return "source"
+            return None
+
+        found: list[tuple[str, str]] = []
+
+        def walk(node) -> None:
+            if not isinstance(node, Binary):
+                return
+            operator = node.op.lower()
+            if operator == "and":
+                walk(node.left)
+                walk(node.right)
+                return
+            if operator != "=":
+                return
+            if not isinstance(node.left, ColumnRef) or not isinstance(
+                node.right, ColumnRef
+            ):
+                return
+            left, right = side(node.left), side(node.right)
+            if left is None or right is None or left == right:
+                return
+            target_ref, source_ref = (
+                (node.left, node.right)
+                if left == "target"
+                else (node.right, node.left)
+            )
+            column = target_columns.get(target_ref.name.lower().split(".")[-1])
+            if column is not None:
+                found.append((column, source_ref.name))
+
+        walk(where)
+        return list(dict.fromkeys(found)) or None
+
+    def _source_index(self, source_rows, pairs) -> dict[tuple, list[dict]] | None:
+        """Bucket source rows by the equality pairs; ``None`` when unreadable."""
+        index: dict[tuple, list[dict]] = {}
+        value_key = self._value_key
+        for source in source_rows:
+            try:
+                values = tuple(
+                    self._side_value(source, reference) for _, reference in pairs
+                )
+            except SQLError:
+                return None
+            if any(value is None for value in values):
+                continue
+            index.setdefault(
+                tuple(value_key(value) for value in values), []
+            ).append(source)
+        return index
+
+    def _source_candidates(
+        self, target_context: dict, source_rows, pairs, source_index
+    ):
+        """The source rows that can match one target row."""
+        if source_index is None:
+            return source_rows
+        values = tuple(target_context.get(column) for column, _ in pairs)
+        if any(value is None for value in values):
+            return ()
+        return source_index.get(
+            tuple(self._value_key(value) for value in values), ()
+        )
+
     def _update(
         self, statement: UpdateStatement, params, max_rows: int | None = None
     ) -> Result:
@@ -4470,10 +4570,17 @@ class Engine:
         old_keys = set()
         new_keys = set()
         source_rows = None
+        source_pairs = None
+        source_index = None
         if statement.from_item is not None:
             source_rows, _ = self._relation_rows(
                 statement.from_item, self._cte_scope, params
             )
+            source_pairs = self._source_equality_pairs(
+                table, statement.where, source_rows
+            )
+            if source_pairs:
+                source_index = self._source_index(source_rows, source_pairs)
         predicate = None
         if source_rows is None:
             key_rows = self._primary_key_rows(
@@ -4499,16 +4606,27 @@ class Engine:
             predicate = self._compile_predicate(statement.where, params)
         else:
             rows = self._collection_rows(table, alias=_bare_name(table.name))
+        if (
+            source_index is None
+            and source_rows is not None
+            and len(rows) * len(source_rows) > MAX_JOIN_ROWS
+        ):
+            raise SQLError(
+                "UPDATE ... FROM would exceed 1000000 row pairs; "
+                "add an equality between the target and the source",
+                "54000",
+            )
         for row in rows:
             context = self._eval_row(table, row)
             if source_rows is not None:
                 context = None
-                for source in source_rows:
-                    merged = self._merge_rows(
-                        self._eval_row(table, row, _bare_name(table.name)),
-                        source,
-                        (),
-                    )
+                target_context = self._eval_row(
+                    table, row, _bare_name(table.name)
+                )
+                for source in self._source_candidates(
+                    target_context, source_rows, source_pairs, source_index
+                ):
+                    merged = self._merge_rows(target_context, source, ())
                     if statement.where is None or self._truth(
                         self._eval(statement.where, merged, params)
                     ):
@@ -4729,6 +4847,14 @@ class Engine:
                     for left in source_rows
                     for right in item_rows
                 ]
+        source_pairs = None
+        source_index = None
+        if source_rows is not None:
+            source_pairs = self._source_equality_pairs(
+                table, statement.where, source_rows
+            )
+            if source_pairs:
+                source_index = self._source_index(source_rows, source_pairs)
         predicate = None
         if source_rows is None:
             key_rows = self._primary_key_rows(
@@ -4760,12 +4886,13 @@ class Engine:
             context = self._eval_row(table, row)
             if source_rows is not None:
                 context = None
-                for source in source_rows:
-                    merged = self._merge_rows(
-                        self._eval_row(table, row, _bare_name(table.name)),
-                        source,
-                        (),
-                    )
+                target_context = self._eval_row(
+                    table, row, _bare_name(table.name)
+                )
+                for source in self._source_candidates(
+                    target_context, source_rows, source_pairs, source_index
+                ):
+                    merged = self._merge_rows(target_context, source, ())
                     if statement.where is None or self._truth(
                         self._eval(statement.where, merged, params)
                     ):

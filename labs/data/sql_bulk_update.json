@@ -1,0 +1,47 @@
+{
+  "generated_at": "2026-12-21T23:45:27.164616+00:00",
+  "result": {
+    "bulk_update": {
+      "per_statement_ms": 127.727,
+      "seconds": 1.277,
+      "statements": 10,
+      "statements_per_second": 7.8
+    },
+    "bulk_update_without_payload_index": {
+      "per_statement_ms": 94.531,
+      "seconds": 0.945,
+      "statements": 10,
+      "statements_per_second": 10.6
+    },
+    "dialect": "sqlite",
+    "fsync": false,
+    "profile": [
+      "",
+      "   ncalls  tottime  percall  cumtime  percall filename:lineno(function)",
+      "        1    0.000    0.000    0.440    0.440 /workspace/project/mycelium/mycelium_ext/adapters/sql/executor.py:2568(execute)",
+      "        1    0.002    0.002    0.440    0.440 /workspace/project/mycelium/mycelium_ext/adapters/sql/executor.py:2592(_run_statement)",
+      "        1    0.044    0.044    0.438    0.438 /workspace/project/mycelium/mycelium_ext/adapters/sql/executor.py:4548(_update)",
+      "        1    0.001    0.001    0.233    0.233 /workspace/project/mycelium/mycelium/db.py:677(put_many)",
+      "        1    0.006    0.006    0.231    0.231 /workspace/project/mycelium/mycelium/store/kv.py:1295(put_many)",
+      "        1    0.002    0.002    0.124    0.124 /workspace/project/mycelium/mycelium/store/kv.py:1230(_apply_payload_index_batch)",
+      "        1    0.001    0.001    0.122    0.122 /workspace/project/mycelium/mycelium/payload_index.py:601(replace_many)",
+      "        1    0.000    0.000    0.076    0.076 /workspace/project/mycelium/mycelium/store/kv.py:1005(_append_log)",
+      "        1    0.000    0.000    0.076    0.076 /workspace/project/mycelium/mycelium/store/kv.py:1000(_append_records)",
+      "        1    0.000    0.000    0.076    0.076 /workspace/project/mycelium/mycelium/store/wal.py:676(append_records)",
+      "        1    0.000    0.000    0.075    0.075 {method 'join' of 'bytes' objects}",
+      "        2    0.000    0.000    0.075    0.038 /workspace/project/mycelium/mycelium/store/wal.py:710(<genexpr>)",
+      "        1    0.005    0.005    0.075    0.075 /workspace/project/mycelium/mycelium/store/wal.py:183(encode_record)",
+      "        1    0.029    0.029    0.065    0.065 /workspace/project/mycelium/mycelium/payload_index.py:541(add_many)",
+      "",
+      ""
+    ],
+    "rows": 5000,
+    "single_row_update": {
+      "per_statement_ms": 0.212,
+      "seconds": 0.002,
+      "statements": 10,
+      "statements_per_second": 4714.6
+    }
+  },
+  "tool": "mycelium-sql-bulk-update@1"
+}

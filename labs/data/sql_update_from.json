@@ -1,0 +1,28 @@
+{
+  "generated_at": "2026-12-21T23:42:28.041186+00:00",
+  "result": {
+    "cartesian": {
+      "delete": {
+        "seconds": 2.8967,
+        "tag": "DELETE 1000"
+      },
+      "rows": 1000,
+      "update": {
+        "seconds": 5.3407,
+        "tag": "UPDATE 100"
+      }
+    },
+    "indexed": {
+      "delete": {
+        "seconds": 0.1115,
+        "tag": "DELETE 5000"
+      },
+      "update": {
+        "seconds": 0.0976,
+        "tag": "UPDATE 100"
+      }
+    },
+    "rows": 5000
+  },
+  "tool": "mycelium-sql-update-from@1"
+}

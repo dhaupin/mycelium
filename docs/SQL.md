@@ -770,6 +770,18 @@ a multi-condition filter: the smallest child count for `$and` and the sum for
 `$or` (T317-SQL-JTXZJ), so the plan no longer materializes a key set to count
 it. A two-range filter plans in 0.029 ms instead of 13.267 ms on 100,000 rows.
 
+`UPDATE ... FROM` and `DELETE ... USING` match through an equality index
+(T327-SQL-EERNJ). The equality conjuncts between the target and the source
+(`t.id = s.id`, qualified or not, one or several columns) bucket the source
+once, and each target row tests only its bucket; the exact predicate still runs
+on every candidate, so the answers do not change. On 1,000 x 1,000 rows the
+`UPDATE` falls from 5.447 s to 0.0208 s and the `DELETE` from 2.944 s to
+0.0216 s; 5,000 x 5,000, which used to build 25M pairs, runs in about 0.1 s.
+Without an equality pair the cartesian path stays and now fails fast above
+1,000,000 target x source pairs with `54000` instead of running for minutes.
+`UPDATE ... FROM` remains PostgreSQL and SQLite; `DELETE ... USING` remains
+PostgreSQL-only.
+
 ## Serving a portable snapshot
 
 `python -m mycelium_ext.connectors.sql --portable --db SNAPSHOT.myc` serves a
