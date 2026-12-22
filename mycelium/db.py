@@ -1563,6 +1563,21 @@ class MyceliumDB:
                 break
         return hits
 
+    def _scan_candidates(self, where, span: int):
+        """Return ``(empty, candidates)`` for a filtered scan page.
+
+        The estimate is an upper bound, so it can decide whether a filter is
+        selective without materializing a candidate key set for broad shapes.
+        """
+        if span <= 0:
+            return True, None
+        estimate = self.store.payload_estimate_count(where)
+        if estimate == 0:
+            return True, None
+        if estimate is not None and estimate * 4 < span:
+            return False, self.store.payload_candidates(where)
+        return False, None
+
     def scan_view(
         self,
         prefix: str | None = None,
@@ -1584,13 +1599,11 @@ class MyceliumDB:
         candidate_keys = None
         from_candidates = False
         if predicate is not None:
-            candidate_count = self.store.payload_candidate_count(where)
-            if candidate_count == 0:
+            empty, candidate_keys = self._scan_candidates(where, hi - lo)
+            if empty:
                 return ScanView(
                     [], {}, {} if include_vectors else None, reverse=reverse
                 )
-            if candidate_count is not None and candidate_count * 4 < hi - lo:
-                candidate_keys = self.store.payload_candidates(where)
         if candidate_keys is not None:
             key_list = sorted(candidate_keys)
             clo, chi = _key_range(key_list, prefix=prefix)
@@ -1718,11 +1731,9 @@ class MyceliumDB:
         candidate_keys = None
         from_candidates = False
         if predicate is not None:
-            candidate_count = self.store.payload_candidate_count(where)
-            if candidate_count == 0:
+            empty, candidate_keys = self._scan_candidates(where, hi - lo)
+            if empty:
                 return ScanPage(items=[], next_after=None, has_more=False)
-            if candidate_count is not None and candidate_count * 4 < hi - lo:
-                candidate_keys = self.store.payload_candidates(where)
         if candidate_keys is not None:
             key_list = sorted(candidate_keys)
             clo, chi = _key_range(
