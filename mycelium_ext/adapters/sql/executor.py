@@ -740,6 +740,17 @@ def _like_prefix_upper(literal: str) -> str | None:
     return literal[:-1] + chr(last + 1)
 
 
+def _key_prefix_upper(prefix: str) -> str | None:
+    """Return the smallest string above every key that starts with ``prefix``."""
+    chars = list(prefix)
+    for index in range(len(chars) - 1, -1, -1):
+        code = ord(chars[index])
+        if code < 0x10FFFF:
+            chars[index] = chr(code + 1)
+            return "".join(chars[: index + 1])
+    return None
+
+
 def _glob_prefix_literal(pattern: str):
     """Split a GLOB pattern into the literal it starts with.
 
@@ -11819,7 +11830,14 @@ class Engine:
         if plan is None or not hasattr(db, "count"):
             return None
         exact_count = getattr(store, "payload_exact_count", None)
-        if exact_count is not None and not table.prefix:
+        exact_range_count = getattr(store, "payload_exact_count_in_range", None)
+        if table.prefix:
+            upper = _key_prefix_upper(table.prefix)
+            if exact_range_count is not None and upper is not None:
+                counted = exact_range_count(where, table.prefix, upper)
+                if counted is not None:
+                    return counted
+        elif exact_count is not None:
             counted = exact_count(where)
             if counted is not None and not self._store_has_separator(store):
                 return counted
