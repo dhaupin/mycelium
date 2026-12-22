@@ -1603,11 +1603,13 @@ class MyceliumDB:
                 break
         return hits
 
-    def _scan_candidates(self, where, span: int):
+    def _scan_candidates(self, where, span: int, limit: int | None = None):
         """Return ``(empty, candidates)`` for a filtered scan page.
 
         The estimate is an upper bound, so it can decide whether a filter is
         selective without materializing a candidate key set for broad shapes.
+        A limited page walks keys directly when filling it takes fewer expected
+        reads than the number of candidates in the set.
         """
         if span <= 0:
             return True, None
@@ -1615,6 +1617,8 @@ class MyceliumDB:
         if estimate == 0:
             return True, None
         if estimate is not None and estimate * 4 < span:
+            if limit is not None and estimate * estimate > limit * span:
+                return False, None
             return False, self.store.payload_candidates(where)
         return False, None
 
@@ -1771,7 +1775,9 @@ class MyceliumDB:
         candidate_keys = None
         from_candidates = False
         if predicate is not None:
-            empty, candidate_keys = self._scan_candidates(where, hi - lo)
+            empty, candidate_keys = self._scan_candidates(
+                where, hi - lo, limit=limit
+            )
             if empty:
                 return ScanPage(items=[], next_after=None, has_more=False)
         if candidate_keys is not None:

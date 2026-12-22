@@ -93,9 +93,9 @@ PYTHONPATH=. python3 experiments/sql_like_prefix_speed.py \
 
 ## Limits
 
-- Measurements are one shared host; the LIKE scan page still pays the
-  existing scan-page candidate-set heuristic for a 22%-wide prefix (6 ms vs
-  0.11 ms for the ordered page). Count and ordered pages are the main wins.
+- Measurements are one shared host. The follow-up
+  `NEXT_LIKE_SCAN_PAGE_GATE.md` closes the remaining LIKE scan-page gap for a
+  22%-wide prefix.
 - LIKE pushdown requires an already loaded payload index. A store without one
   keeps the old scan.
 - LIKE on folding dialects (MySQL/SQLite), `ILIKE`, `NOT LIKE`, `ESCAPE`,

@@ -197,6 +197,58 @@ def test_like_prefix_unordered_page_reads_at_most_one_lookahead(tmp_path):
     assert len(reads) <= 4
 
 
+def _build_wide(path, count=200):
+    db = MyceliumDB.open(
+        path,
+        dim=2,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    keys = [f"k{number:04d}" for number in range(count)]
+    payloads = [
+        {"s": f"name{number % 50}", "n": number} for number in range(count)
+    ]
+    db.put_many(keys, [[0.0, 0.0]] * count, payloads)
+    db.build_payload_index()
+    catalog = Catalog.from_store(db, table="t", key="id", vector=None)
+    return db, catalog, keys, payloads
+
+
+def test_wide_like_scan_page_skips_the_candidate_set(tmp_path, monkeypatch):
+    db, catalog, keys, payloads = _build_wide(tmp_path / "wide-like.npz")
+    try:
+        sql = "SELECT id, s FROM t WHERE s LIKE 'name1%' LIMIT 3"
+        offset_sql = "SELECT id, s FROM t WHERE s LIKE 'name1%' LIMIT 3 OFFSET 2"
+        expected = scan_answer(db, catalog, "postgres", sql)
+        expected_offset = scan_answer(db, catalog, "postgres", offset_sql)
+
+        def fail(*args, **kwargs):
+            raise AssertionError("wide LIKE scan page built a candidate set")
+
+        monkeypatch.setattr(db.store, "payload_candidates", fail)
+        rows, engine = answer(db, catalog, "postgres", sql)
+        offset_rows, _ = answer(db, catalog, "postgres", offset_sql)
+        where = {"s": {"$gte": "name1", "$lt": "name2"}}
+        expected_keys = [
+            key
+            for key, payload in zip(keys, payloads)
+            if payload["s"].startswith("name1")
+        ]
+        page = db.scan(where=where, limit=3)
+        reverse = db.scan(where=where, limit=3, reverse=True)
+    finally:
+        db.close()
+    assert rows == expected
+    assert offset_rows == expected_offset
+    assert engine._last_plan["where"] == where
+    assert [item.key for item in page.items] == expected_keys[:3]
+    assert page.has_more is True
+    assert [item.key for item in reverse.items] == expected_keys[::-1][:3]
+    assert reverse.has_more is True
+
+
 FALLBACK_STATEMENTS = (
     ("postgres", "SELECT count(*) FROM t WHERE s LIKE '%name'"),
     ("postgres", "SELECT id, s FROM t WHERE s LIKE 'name_%' ORDER BY id"),
