@@ -59,13 +59,19 @@ A codec is an object with:
 | `dim` | vector dimension |
 | `nbytes` | exact code width in bytes |
 | `fit(vectors)` | learn any center/scale state from an `(N, dim)` array |
-| `fit_arrays()` | return the flat fit arrays a snapshot stores |
+| `fit_arrays()` | return the flat fit arrays a snapshot stores, rounded to the declared precision |
 | `load_fit(meta)` | restore the fit arrays from a manifest or snapshot |
-| `describe()` | manifest metadata, including `codec` and `code_nbytes` |
+| `describe()` | manifest metadata, including `codec` and `code_nbytes`; its fit fields match `fit_arrays()` |
 | `encode(vector)` | `bytes` of exactly `nbytes` |
 | `decode(code)` | finite `(dim,)` float array |
 | `encode_batch` / `decode_batch` | batch forms; lattice codecs vectorize in chunks and must match scalar bytes |
 | `compression_ratio` | versus float32 at the same dimension |
+
+A codec that fits from a corpus declares its fit at the precision a snapshot
+stores, `float32`, and encodes with it: the live codec and one restored from the
+manifest must produce the same code bytes. Rounding up a scale keeps the fit
+covering its training vectors, so a declared fit does not clip. See
+`docs/FORMAT.md` and `labs/reports/T326_CODEC_FIT_PRECISION.md`.
 
 `validate_codec(codec)` exercises the contract on a deterministic corpus. It
 checks width, determinism, finite decode, fit-array presence, and that

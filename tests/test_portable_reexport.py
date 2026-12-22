@@ -2,10 +2,13 @@
 
 import hashlib
 
+import numpy as np
 import pytest
 
 from mycelium import MyceliumDB
+from mycelium.portable import export_snapshot
 from mycelium.portable_reader import load_portable
+from mycelium.store.kv import MyceliumKV
 from mycelium_ext.adapters.sql.catalog import Catalog
 from mycelium_ext.adapters.sql.executor import Engine
 
@@ -134,3 +137,37 @@ def test_a_local_handle_reports_itself_as_not_portable(artifacts):
         assert handle.portable is True
     finally:
         handle.close()
+
+
+def test_a_local_export_never_reloads_the_snapshot(tmp_path, monkeypatch):
+    source = tmp_path / "source.npz"
+    _write_store(source)
+    direct = tmp_path / "direct.mycs4"
+    db = MyceliumDB.open(source)
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(
+                "mycelium.portable.MyceliumKV.load",
+                lambda *args, **kwargs: pytest.fail("export reloaded the snapshot"),
+            )
+            db.export_portable(direct, format="mycs4", created=CREATED)
+    finally:
+        db.close()
+    reloaded = tmp_path / "reloaded.mycs4"
+    export_snapshot(source, reloaded, created=CREATED, format="mycs4")
+    assert hashlib.sha256(direct.read_bytes()).hexdigest() == hashlib.sha256(
+        reloaded.read_bytes()
+    ).hexdigest()
+
+
+def test_a_snapshot_round_trip_keeps_the_exact_fit(tmp_path):
+    source = tmp_path / "source.npz"
+    _write_store(source)
+    db = MyceliumDB.open(source)
+    try:
+        live = db.store._codec.fit_arrays()
+    finally:
+        db.close()
+    restored = MyceliumKV.load(source, fsync=False)
+    for before, after in zip(live, restored._codec.fit_arrays()):
+        assert np.array_equal(before, after)

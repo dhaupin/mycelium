@@ -49,7 +49,7 @@ test('browser E8 bytes match the Python golden code', () => {
   assert.equal(codec.nbytes, 27);
   assert.equal(
     hex(encodeE8(codec, train[0])),
-    'dd09dffcefebeb76d4a284080099215943e32bfdc632a3bff5993a'
+    'dd09dffcefebeb76d4a284080099215943e32bfdc632a3b8f5993a'
   );
   const decoded = decodeE8(codec, encodeE8(codec, train[0]));
   assert.equal(decoded.length, 16);

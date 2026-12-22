@@ -29,7 +29,6 @@ from .jsonutil import clone_payload, validate_payload
 from .payload_index import PayloadIndex, canonical
 from .portable import (
     PORTABLE_MAGICS as _PORTABLE_MAGICS,
-    export_snapshot,
     export_store,
     read_snapshot,
 )
@@ -1809,20 +1808,8 @@ class MyceliumDB:
                 )
         else:
             self.flush()
-        if self.portable:
-            return export_store(
-                self.store,
-                output,
-                checksum=checksum,
-                fsync=fsync,
-                release_lane=release_lane,
-                created=created,
-                sort_keys=sort_keys,
-                timestamps=timestamps,
-                format=format,
-            )
-        return export_snapshot(
-            self.path,
+        return export_store(
+            self.store,
             output,
             checksum=checksum,
             fsync=fsync,

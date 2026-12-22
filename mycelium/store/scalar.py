@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from .packed import declared_center, declared_scale
+
 
 class ScalarInt8Codec:
     codec_id = "scalar-int8"
@@ -36,10 +38,13 @@ class ScalarInt8Codec:
             raise ValueError("cannot fit a codec on an empty corpus")
         if not np.isfinite(array).all():
             raise ValueError("codec input must be finite")
-        self.center = array.mean(axis=0)
-        self.scale = np.maximum(
-            np.abs(array - self.center[None]).max(axis=0) / self.limit,
-            1e-12,
+        center = declared_center(array.mean(axis=0))
+        self.center = center
+        self.scale = declared_scale(
+            np.maximum(
+                np.abs(array - center[None]).max(axis=0) / self.limit,
+                1e-12,
+            )
         )
         return self
 

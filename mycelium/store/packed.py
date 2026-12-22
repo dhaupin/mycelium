@@ -16,6 +16,20 @@ from . import native as _native
 _BATCH_CHUNK = 8192
 
 
+def declared_center(center) -> np.ndarray:
+    """Round block centers to the float32 a snapshot stores."""
+    return np.asarray(center, dtype=np.float32).astype(np.float64)
+
+
+def declared_scale(scale) -> np.ndarray:
+    """Round scales to float32, stepping up when rounding would shrink them."""
+    values = np.asarray(scale, dtype=np.float64)
+    narrow = values.astype(np.float32)
+    raised = np.nextafter(narrow, np.float32(np.inf))
+    step = np.where(np.float64(narrow) < values, raised, narrow)
+    return np.asarray(step, dtype=np.float64)
+
+
 def _iter_chunks(array: np.ndarray, size: int | None = None):
     size = _BATCH_CHUNK if size is None else size
     for start in range(0, len(array), size):
@@ -169,9 +183,10 @@ class PackedD4Codec:
         if array.ndim != 2 or array.shape[1] != self.dim:
             raise ValueError(f"expected an (N, {self.dim}) array")
         blocks = array.reshape(len(array), self.n_blocks, 4)
-        self.center = blocks.mean(axis=0)
-        max_abs = np.abs(blocks - self.center[None]).max(axis=(0, 2))
-        self.scale = np.maximum(max_abs / self.limit, 1e-9)
+        center = declared_center(blocks.mean(axis=0))
+        max_abs = np.abs(blocks - center[None]).max(axis=(0, 2))
+        self.center = center
+        self.scale = declared_scale(np.maximum(max_abs / self.limit, 1e-9))
         self._native_codec = None
         self._native_checked = False
         return self
@@ -475,9 +490,10 @@ class PackedE8Codec:
         if array.ndim != 2 or array.shape[1] != self.dim:
             raise ValueError(f"expected an (N, {self.dim}) array")
         blocks = array.reshape(len(array), self.n_blocks, 8)
-        self.center = blocks.mean(axis=0)
-        max_abs = np.abs(blocks - self.center[None]).max(axis=(0, 2))
-        self.scale = np.maximum(max_abs / self.limit, 1e-9)
+        center = declared_center(blocks.mean(axis=0))
+        max_abs = np.abs(blocks - center[None]).max(axis=(0, 2))
+        self.center = center
+        self.scale = declared_scale(np.maximum(max_abs / self.limit, 1e-9))
         self._native_codec = None
         self._native_checked = False
         return self
@@ -787,8 +803,12 @@ class PackedResidualE8Codec:
             "residual_offset": self.residual_offset,
             "base_mask": (1 << self.base_bits) - 1,
             "residual_mask": self.residual_mask,
-            "base_center": np.asarray(self.base.center, dtype=float).reshape(-1).tolist(),
-            "base_scale": np.asarray(self.base.scale, dtype=float).reshape(-1).tolist(),
+            "base_center": np.asarray(self.base.center, dtype=float)
+            .reshape(-1)
+            .tolist(),
+            "base_scale": np.asarray(self.base.scale, dtype=float)
+            .reshape(-1)
+            .tolist(),
         }
 
     def fit_arrays(self) -> tuple[np.ndarray, np.ndarray]:
