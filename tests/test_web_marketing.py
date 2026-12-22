@@ -58,6 +58,8 @@ def test_lanes_page_renders_the_live_frame_island():
     assert 'data-pre-island="live-frame"' in lanes
     assert "<LaneFrame payload={liveFrame} />" in lanes
     assert "'/data/live-frame.json'" in component
+    assert "useLocation" in lanes
+    assert "scrollIntoView" in lanes
     assert "payload.schema !== 'mycelium-live-frame@1'" in component
     assert frame["schema"] == "mycelium-live-frame@1"
     assert frame["frames"]["lanes"]["rows"]

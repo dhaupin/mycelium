@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
 import laneTables from '../data/lane_tables.json'
@@ -26,7 +27,16 @@ function LaneTable({ table, highlight }) {
 
 export default function Lanes() {
   const meta = routeMeta('/lanes')
+  const { hash } = useLocation()
   usePageMeta({ siteUrl: site.url, path: '/lanes', title: meta.title, description: meta.description })
+  useEffect(() => {
+    if (!hash) return
+    const timer = setTimeout(() => {
+      const target = document.getElementById(hash.slice(1))
+      if (target) target.scrollIntoView()
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [hash])
   return (
     <>
       <section className="hero">
