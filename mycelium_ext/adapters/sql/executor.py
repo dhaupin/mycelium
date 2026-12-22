@@ -2456,9 +2456,32 @@ class Engine:
         self._trigger_depth = 0
         self._parse_cache: dict[str, object] = {}
         self._parse_cache_bytes = 0
+        self._plan_memo: dict[tuple[int, int], tuple] = {}
 
     _PARSE_CACHE_LIMIT = 256
     _PARSE_CACHE_BYTES = 1_000_000
+    _PLAN_MEMO_LIMIT = 256
+
+    def _select_shape(self, statement, table) -> tuple[bool, frozenset[str] | None]:
+        """The two AST walks a plain SELECT needs, remembered per statement.
+
+        Both answers are pure functions of an immutable statement and the table
+        it reads, and the parse cache hands back the SAME object for repeated
+        SQL -- so a statement's shape is computed once. Together the walks were
+        38% of a 20-key IN select. Holding both objects in the entry keeps their
+        ids unique for as long as the entry lives.
+        """
+        key = (id(statement), id(table))
+        entry = self._plan_memo.get(key)
+        if entry is not None and entry[0] is statement and entry[1] is table:
+            return entry[2]
+        qualify = self._needs_qualified(statement)
+        needed = None if qualify else self._needed_columns(statement, table)
+        shape = (qualify, None if needed is None else frozenset(needed))
+        if len(self._plan_memo) >= self._PLAN_MEMO_LIMIT:
+            self._plan_memo.clear()
+        self._plan_memo[key] = (statement, table, shape)
+        return shape
 
     def _parse_cached(self, sql: str):
         statement = self._parse_cache.get(sql)
@@ -2906,6 +2929,7 @@ class Engine:
         return None
 
     def _create_table(self, statement: CreateTableStatement) -> Result:
+        self._plan_memo.clear()  # a table's shape may have changed
         self._write_check("CREATE TABLE")
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
@@ -3303,6 +3327,7 @@ class Engine:
         return Result((), (), "DROP INDEX")
 
     def _alter_table(self, statement: AlterTableStatement) -> Result:
+        self._plan_memo.clear()  # a table's shape may have changed
         self._write_check("ALTER TABLE")
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
@@ -3750,6 +3775,7 @@ class Engine:
         return Result((), (), "ALTER TABLE")
 
     def _drop_table(self, statement: DropTableStatement) -> Result:
+        self._plan_memo.clear()  # a table's shape may have changed
         self._write_check("DROP TABLE")
         if self._transaction is not None:
             raise SQLError(
@@ -7031,13 +7057,8 @@ class Engine:
                     for match in matches
                 ]
             else:
-                qualify = self._needs_qualified(statement)
+                qualify, needed_columns = self._select_shape(statement, table)
                 include_vectors = self._select_needs_vector(statement, table)
-                needed_columns = (
-                    None
-                    if qualify
-                    else self._needed_columns(statement, table)
-                )
                 if self._counts_rows(statement, table):
                     counted = self._key_range_count(
                         statement.where, table, db, params, alias
