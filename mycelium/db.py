@@ -1510,6 +1510,63 @@ class MyceliumDB:
         ``start`` is inclusive and ``end`` is exclusive, independent of
         ``reverse``. ``after``/``before`` remain cursor bounds.
         """
+        return self._scan_page(
+            prefix=prefix,
+            where=where,
+            limit=limit,
+            after=after,
+            before=before,
+            reverse=reverse,
+            include_vectors=include_vectors,
+            start=start,
+            end=end,
+            owned=True,
+        )
+
+    def _scan_ref_page(
+        self,
+        prefix: str | None = None,
+        where=None,
+        limit: int = 100,
+        after: str | None = None,
+        before: str | None = None,
+        reverse: bool = False,
+        include_vectors: bool = False,
+        start: str | None = None,
+        end: str | None = None,
+    ) -> ScanPage:
+        """Internal read-only page; payloads are references, not copies.
+
+        Callers must not mutate or expose returned payloads. Public ``scan()``
+        still clones each payload at the boundary.
+        """
+        return self._scan_page(
+            prefix=prefix,
+            where=where,
+            limit=limit,
+            after=after,
+            before=before,
+            reverse=reverse,
+            include_vectors=include_vectors,
+            start=start,
+            end=end,
+            owned=False,
+        )
+
+    def _scan_page(
+        self,
+        *,
+        prefix: str | None,
+        where,
+        limit: int,
+        after: str | None,
+        before: str | None,
+        reverse: bool,
+        include_vectors: bool,
+        start: str | None,
+        end: str | None,
+        owned: bool,
+    ) -> ScanPage:
         self._check_open()
         if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
             raise ValueError("limit must be a positive integer")
@@ -1573,7 +1630,7 @@ class MyceliumDB:
             items.append(
                 ScanItem(
                     key=key,
-                    payload=clone_payload(payload),
+                    payload=clone_payload(payload) if owned else payload,
                     vector=(
                         self.store.vector_for_key(key)
                         if include_vectors

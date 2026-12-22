@@ -30,13 +30,13 @@ def _ids(result):
 
 def _spy(db):
     scans = []
-    original = db.scan
+    original = db._scan_ref_page
 
     def spy(*args, **kwargs):
         scans.append(kwargs.get("where"))
         return original(*args, **kwargs)
 
-    db.scan = spy
+    db._scan_ref_page = spy
     return scans, original
 
 
@@ -74,7 +74,7 @@ def test_mixed_kind_range_is_not_pushed_down(tmp_path):
         pushed = _ids(engine.execute("SELECT id FROM items WHERE level > ?", [50]))
         assert all(where is None for where in scans)
     finally:
-        db.scan = original
+        db._scan_ref_page = original
     try:
         baseline_engine = Engine(db, engine.catalog, dialect="sqlite")
         baseline_engine._homogeneous_range_filter = lambda *a, **k: None

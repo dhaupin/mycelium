@@ -192,6 +192,13 @@ def _payload_rows(store):
     return rows() if rows is not None else store.iter_payloads()
 
 
+def _scan_ref_page(db, **kwargs):
+    """Read a pushed-filter scan page without payload copies when exact."""
+    if type(db) is MyceliumDB:
+        return db._scan_ref_page(**kwargs)
+    return db.scan(**kwargs)
+
+
 @dataclass(frozen=True)
 class ResultColumn:
     name: str
@@ -5748,8 +5755,13 @@ class Engine:
                 if span * MAX_KEY_RANGE_FRACTION > visible:
                     return None
         build = self._row_builder(table, alias, fill_columns=fill_columns)
+        scan = (
+            db._scan_ref_page
+            if where is not None and type(db) is MyceliumDB
+            else db.scan
+        )
         if stop_after is not None:
-            page = db.scan(
+            page = scan(
                 prefix=table.prefix or None,
                 start=start,
                 end=end,
@@ -5770,7 +5782,7 @@ class Engine:
         found: list[dict] = []
         after = None
         while True:
-            page = db.scan(
+            page = scan(
                 prefix=table.prefix or None,
                 start=start,
                 end=end,
@@ -9566,7 +9578,7 @@ class Engine:
                 for pushdown in pushdowns:
                     after = None
                     while True:
-                        page = source.scan(
+                        page = source._scan_ref_page(
                             prefix=table_prefix or None,
                             where=pushdown,
                             limit=max(1, len(source)),
@@ -9796,7 +9808,7 @@ class Engine:
                 for pushdown in pushdowns:
                     after = None
                     while True:
-                        page = source.scan(
+                        page = source._scan_ref_page(
                             prefix=table_prefix or None,
                             where=pushdown,
                             limit=max(1, len(source)),
@@ -11723,8 +11735,11 @@ class Engine:
         page_limit = max(1, len(db))
         if stop is not None:
             page_limit = min(page_limit, STOP_SCAN_CHUNK_ROWS)
+        scan_page = (
+            db._scan_ref_page if type(db) is MyceliumDB else db.scan
+        )
         while True:
-            page = db.scan(
+            page = scan_page(
                 prefix=scan_prefix,
                 where=plan.where,
                 limit=(
@@ -12434,7 +12449,7 @@ class Engine:
             for pushdown in pushdowns:
                 after = None
                 while True:
-                    page = source.scan(
+                    page = source._scan_ref_page(
                         prefix=table.prefix or None,
                         where=pushdown,
                         limit=max(1, len(source)),

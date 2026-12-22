@@ -1,0 +1,1077 @@
+{
+  "schema": "mycelium-sql-filter-scan-alternating@1",
+  "created_at": "2026-12-21T23:59:09.588225+00:00",
+  "corpus": {
+    "count": 50000,
+    "dim": 8,
+    "trials": 3,
+    "seed": 1,
+    "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+  },
+  "measurement": {
+    "rounds": 6,
+    "cpu": 0,
+    "platform": "Linux-7.0.0-38-generic-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "candidate_source": "/workspace/chats/082a3af6c60337dfb75df414/sql-filter-refs",
+    "baseline_source": "/workspace/chats/082a3af6c60337dfb75df414/filter-refs-base"
+  },
+  "results": [
+    {
+      "case": "filtered_scan_rows",
+      "sql": "SELECT id, n, s FROM docs WHERE n < 500",
+      "baseline_ms": [
+        107.7594,
+        122.7201,
+        116.9275,
+        118.6762,
+        117.9722,
+        119.4412
+      ],
+      "candidate_ms": [
+        89.7208,
+        103.4753,
+        83.5085,
+        106.222,
+        88.2762,
+        96.0089
+      ],
+      "baseline_median_ms": 118.3242,
+      "candidate_median_ms": 92.8648,
+      "speedup_median": 1.2226,
+      "speedup_min": 1.1172,
+      "speedup_max": 1.4002,
+      "digest_match": true,
+      "digest": "cd7e4fa7d19741b8967ef0d838b7a88e5131d5dbfa449ab503f6b0439adc6a8a",
+      "rows": 25000
+    },
+    {
+      "case": "filtered_range_rows",
+      "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500",
+      "baseline_ms": [
+        111.6784,
+        120.4885,
+        114.9755,
+        126.4565,
+        125.5683,
+        128.1704
+      ],
+      "candidate_ms": [
+        98.4638,
+        111.9645,
+        108.3882,
+        119.0955,
+        110.0792,
+        103.6187
+      ],
+      "baseline_median_ms": 123.0284,
+      "candidate_median_ms": 109.2337,
+      "speedup_median": 1.1052,
+      "speedup_min": 1.0608,
+      "speedup_max": 1.2369,
+      "digest_match": true,
+      "digest": "550f90198944f98c97c962aba5c65118c634259c5f2a9ddd80b61a8e85f5379b",
+      "rows": 20000
+    },
+    {
+      "case": "filtered_range_page",
+      "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500 ORDER BY id LIMIT 1000",
+      "baseline_ms": [
+        5.9241,
+        6.0902,
+        7.4934,
+        6.614,
+        6.4749,
+        6.9826
+      ],
+      "candidate_ms": [
+        5.4109,
+        5.3227,
+        5.5191,
+        5.676,
+        5.3528,
+        6.8023
+      ],
+      "baseline_median_ms": 6.5444,
+      "candidate_median_ms": 5.465,
+      "speedup_median": 1.1547,
+      "speedup_min": 1.0265,
+      "speedup_max": 1.3577,
+      "digest_match": true,
+      "digest": "2e7f368eea3664937c2b9b60fdc466826fe6a605ec6ffcffcfc490fad6f449eb",
+      "rows": 1000
+    },
+    {
+      "case": "filtered_join_rows",
+      "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.id = b.id WHERE a.n < 250 LIMIT 500",
+      "baseline_ms": [
+        141.7218,
+        152.2291,
+        174.3058,
+        180.1555,
+        155.2307,
+        168.8965
+      ],
+      "candidate_ms": [
+        138.4168,
+        147.625,
+        159.5185,
+        159.5934,
+        147.1326,
+        148.6601
+      ],
+      "baseline_median_ms": 162.0636,
+      "candidate_median_ms": 148.1425,
+      "speedup_median": 1.0739,
+      "speedup_min": 1.0239,
+      "speedup_max": 1.1361,
+      "digest_match": true,
+      "digest": "2f317f788de6f8ec3d4cf1f4b25576cafd63badcacd42088fa2b24d53f2169a7",
+      "rows": 500
+    },
+    {
+      "case": "filtered_join_probe_rows",
+      "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.id = 'k000001'",
+      "baseline_ms": [
+        172.5392,
+        193.6553,
+        188.2639,
+        205.3112,
+        172.4293,
+        193.887
+      ],
+      "candidate_ms": [
+        168.0279,
+        172.4923,
+        183.6996,
+        178.9363,
+        180.0726,
+        181.2653
+      ],
+      "baseline_median_ms": 190.9596,
+      "candidate_median_ms": 179.5044,
+      "speedup_median": 1.0482,
+      "speedup_min": 0.9576,
+      "speedup_max": 1.1474,
+      "digest_match": true,
+      "digest": "b0ddd53fdff00a57901bfcc05ea453b30d5c7ee8be39ee955613e6b57a90c6ae",
+      "rows": 2500
+    },
+    {
+      "case": "filtered_join_both_rows",
+      "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant AND a.n = b.n WHERE a.n < 250 AND b.n < 250 LIMIT 1000",
+      "baseline_ms": [
+        259.6699,
+        247.5455,
+        222.7613,
+        274.1086,
+        260.9706,
+        259.8632
+      ],
+      "candidate_ms": [
+        217.8068,
+        204.9024,
+        252.4891,
+        257.0671,
+        233.8458,
+        246.152
+      ],
+      "baseline_median_ms": 259.7665,
+      "candidate_median_ms": 239.9989,
+      "speedup_median": 1.0911,
+      "speedup_min": 0.8823,
+      "speedup_max": 1.2081,
+      "digest_match": true,
+      "digest": "cbaf6e00c5f6253e3418e0910cd2b21b062a67aac15cd9e0fee7e46c6c1994e1",
+      "rows": 1000
+    },
+    {
+      "case": "filtered_join_count",
+      "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n < 50 AND b.n < 50",
+      "baseline_ms": [
+        21.7614,
+        21.0493,
+        21.5832,
+        24.0145,
+        22.1064,
+        22.8148
+      ],
+      "candidate_ms": [
+        18.986,
+        19.6222,
+        19.5519,
+        17.8962,
+        18.7758,
+        25.1374
+      ],
+      "baseline_median_ms": 21.9339,
+      "candidate_median_ms": 19.269,
+      "speedup_median": 1.125,
+      "speedup_min": 0.9076,
+      "speedup_max": 1.3419,
+      "digest_match": true,
+      "digest": "a32050ba664c57e66391c824d1f22290a619d3303fae16f5f059bb09e4fa36ca",
+      "rows": 1
+    }
+  ],
+  "rounds": [
+    {
+      "round": 1,
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "baseline": {
+        "schema": "mycelium-sql-filter-scan-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "filtered_scan_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE n < 500",
+            "rows": 25000,
+            "best_ms": 107.7594,
+            "median_ms": 108.4934,
+            "digest": "cd7e4fa7d19741b8967ef0d838b7a88e5131d5dbfa449ab503f6b0439adc6a8a"
+          },
+          {
+            "case": "filtered_range_rows",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500",
+            "rows": 20000,
+            "best_ms": 111.6784,
+            "median_ms": 111.8847,
+            "digest": "550f90198944f98c97c962aba5c65118c634259c5f2a9ddd80b61a8e85f5379b"
+          },
+          {
+            "case": "filtered_range_page",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500 ORDER BY id LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 5.9241,
+            "median_ms": 5.9545,
+            "digest": "2e7f368eea3664937c2b9b60fdc466826fe6a605ec6ffcffcfc490fad6f449eb"
+          },
+          {
+            "case": "filtered_join_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.id = b.id WHERE a.n < 250 LIMIT 500",
+            "rows": 500,
+            "best_ms": 141.7218,
+            "median_ms": 144.3846,
+            "digest": "2f317f788de6f8ec3d4cf1f4b25576cafd63badcacd42088fa2b24d53f2169a7"
+          },
+          {
+            "case": "filtered_join_probe_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.id = 'k000001'",
+            "rows": 2500,
+            "best_ms": 172.5392,
+            "median_ms": 188.1707,
+            "digest": "b0ddd53fdff00a57901bfcc05ea453b30d5c7ee8be39ee955613e6b57a90c6ae"
+          },
+          {
+            "case": "filtered_join_both_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant AND a.n = b.n WHERE a.n < 250 AND b.n < 250 LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 259.6699,
+            "median_ms": 263.6529,
+            "digest": "cbaf6e00c5f6253e3418e0910cd2b21b062a67aac15cd9e0fee7e46c6c1994e1"
+          },
+          {
+            "case": "filtered_join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n < 50 AND b.n < 50",
+            "rows": 1,
+            "best_ms": 21.7614,
+            "median_ms": 21.8002,
+            "digest": "a32050ba664c57e66391c824d1f22290a619d3303fae16f5f059bb09e4fa36ca"
+          }
+        ]
+      },
+      "candidate": {
+        "schema": "mycelium-sql-filter-scan-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "filtered_scan_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE n < 500",
+            "rows": 25000,
+            "best_ms": 89.7208,
+            "median_ms": 93.2228,
+            "digest": "cd7e4fa7d19741b8967ef0d838b7a88e5131d5dbfa449ab503f6b0439adc6a8a"
+          },
+          {
+            "case": "filtered_range_rows",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500",
+            "rows": 20000,
+            "best_ms": 98.4638,
+            "median_ms": 100.0254,
+            "digest": "550f90198944f98c97c962aba5c65118c634259c5f2a9ddd80b61a8e85f5379b"
+          },
+          {
+            "case": "filtered_range_page",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500 ORDER BY id LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 5.4109,
+            "median_ms": 5.5319,
+            "digest": "2e7f368eea3664937c2b9b60fdc466826fe6a605ec6ffcffcfc490fad6f449eb"
+          },
+          {
+            "case": "filtered_join_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.id = b.id WHERE a.n < 250 LIMIT 500",
+            "rows": 500,
+            "best_ms": 138.4168,
+            "median_ms": 143.5092,
+            "digest": "2f317f788de6f8ec3d4cf1f4b25576cafd63badcacd42088fa2b24d53f2169a7"
+          },
+          {
+            "case": "filtered_join_probe_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.id = 'k000001'",
+            "rows": 2500,
+            "best_ms": 168.0279,
+            "median_ms": 168.5621,
+            "digest": "b0ddd53fdff00a57901bfcc05ea453b30d5c7ee8be39ee955613e6b57a90c6ae"
+          },
+          {
+            "case": "filtered_join_both_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant AND a.n = b.n WHERE a.n < 250 AND b.n < 250 LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 217.8068,
+            "median_ms": 218.0019,
+            "digest": "cbaf6e00c5f6253e3418e0910cd2b21b062a67aac15cd9e0fee7e46c6c1994e1"
+          },
+          {
+            "case": "filtered_join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n < 50 AND b.n < 50",
+            "rows": 1,
+            "best_ms": 18.986,
+            "median_ms": 26.1952,
+            "digest": "a32050ba664c57e66391c824d1f22290a619d3303fae16f5f059bb09e4fa36ca"
+          }
+        ]
+      }
+    },
+    {
+      "round": 2,
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "candidate": {
+        "schema": "mycelium-sql-filter-scan-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "filtered_scan_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE n < 500",
+            "rows": 25000,
+            "best_ms": 103.4753,
+            "median_ms": 104.7709,
+            "digest": "cd7e4fa7d19741b8967ef0d838b7a88e5131d5dbfa449ab503f6b0439adc6a8a"
+          },
+          {
+            "case": "filtered_range_rows",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500",
+            "rows": 20000,
+            "best_ms": 111.9645,
+            "median_ms": 111.9761,
+            "digest": "550f90198944f98c97c962aba5c65118c634259c5f2a9ddd80b61a8e85f5379b"
+          },
+          {
+            "case": "filtered_range_page",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500 ORDER BY id LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 5.3227,
+            "median_ms": 5.3518,
+            "digest": "2e7f368eea3664937c2b9b60fdc466826fe6a605ec6ffcffcfc490fad6f449eb"
+          },
+          {
+            "case": "filtered_join_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.id = b.id WHERE a.n < 250 LIMIT 500",
+            "rows": 500,
+            "best_ms": 147.625,
+            "median_ms": 155.69,
+            "digest": "2f317f788de6f8ec3d4cf1f4b25576cafd63badcacd42088fa2b24d53f2169a7"
+          },
+          {
+            "case": "filtered_join_probe_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.id = 'k000001'",
+            "rows": 2500,
+            "best_ms": 172.4923,
+            "median_ms": 173.6563,
+            "digest": "b0ddd53fdff00a57901bfcc05ea453b30d5c7ee8be39ee955613e6b57a90c6ae"
+          },
+          {
+            "case": "filtered_join_both_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant AND a.n = b.n WHERE a.n < 250 AND b.n < 250 LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 204.9024,
+            "median_ms": 224.0215,
+            "digest": "cbaf6e00c5f6253e3418e0910cd2b21b062a67aac15cd9e0fee7e46c6c1994e1"
+          },
+          {
+            "case": "filtered_join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n < 50 AND b.n < 50",
+            "rows": 1,
+            "best_ms": 19.6222,
+            "median_ms": 24.5446,
+            "digest": "a32050ba664c57e66391c824d1f22290a619d3303fae16f5f059bb09e4fa36ca"
+          }
+        ]
+      },
+      "baseline": {
+        "schema": "mycelium-sql-filter-scan-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "filtered_scan_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE n < 500",
+            "rows": 25000,
+            "best_ms": 122.7201,
+            "median_ms": 125.0597,
+            "digest": "cd7e4fa7d19741b8967ef0d838b7a88e5131d5dbfa449ab503f6b0439adc6a8a"
+          },
+          {
+            "case": "filtered_range_rows",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500",
+            "rows": 20000,
+            "best_ms": 120.4885,
+            "median_ms": 122.2642,
+            "digest": "550f90198944f98c97c962aba5c65118c634259c5f2a9ddd80b61a8e85f5379b"
+          },
+          {
+            "case": "filtered_range_page",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500 ORDER BY id LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 6.0902,
+            "median_ms": 6.3158,
+            "digest": "2e7f368eea3664937c2b9b60fdc466826fe6a605ec6ffcffcfc490fad6f449eb"
+          },
+          {
+            "case": "filtered_join_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.id = b.id WHERE a.n < 250 LIMIT 500",
+            "rows": 500,
+            "best_ms": 152.2291,
+            "median_ms": 157.4775,
+            "digest": "2f317f788de6f8ec3d4cf1f4b25576cafd63badcacd42088fa2b24d53f2169a7"
+          },
+          {
+            "case": "filtered_join_probe_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.id = 'k000001'",
+            "rows": 2500,
+            "best_ms": 193.6553,
+            "median_ms": 205.4214,
+            "digest": "b0ddd53fdff00a57901bfcc05ea453b30d5c7ee8be39ee955613e6b57a90c6ae"
+          },
+          {
+            "case": "filtered_join_both_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant AND a.n = b.n WHERE a.n < 250 AND b.n < 250 LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 247.5455,
+            "median_ms": 272.6947,
+            "digest": "cbaf6e00c5f6253e3418e0910cd2b21b062a67aac15cd9e0fee7e46c6c1994e1"
+          },
+          {
+            "case": "filtered_join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n < 50 AND b.n < 50",
+            "rows": 1,
+            "best_ms": 21.0493,
+            "median_ms": 21.4977,
+            "digest": "a32050ba664c57e66391c824d1f22290a619d3303fae16f5f059bb09e4fa36ca"
+          }
+        ]
+      }
+    },
+    {
+      "round": 3,
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "baseline": {
+        "schema": "mycelium-sql-filter-scan-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "filtered_scan_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE n < 500",
+            "rows": 25000,
+            "best_ms": 116.9275,
+            "median_ms": 127.9072,
+            "digest": "cd7e4fa7d19741b8967ef0d838b7a88e5131d5dbfa449ab503f6b0439adc6a8a"
+          },
+          {
+            "case": "filtered_range_rows",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500",
+            "rows": 20000,
+            "best_ms": 114.9755,
+            "median_ms": 122.867,
+            "digest": "550f90198944f98c97c962aba5c65118c634259c5f2a9ddd80b61a8e85f5379b"
+          },
+          {
+            "case": "filtered_range_page",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500 ORDER BY id LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 7.4934,
+            "median_ms": 7.5076,
+            "digest": "2e7f368eea3664937c2b9b60fdc466826fe6a605ec6ffcffcfc490fad6f449eb"
+          },
+          {
+            "case": "filtered_join_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.id = b.id WHERE a.n < 250 LIMIT 500",
+            "rows": 500,
+            "best_ms": 174.3058,
+            "median_ms": 189.1889,
+            "digest": "2f317f788de6f8ec3d4cf1f4b25576cafd63badcacd42088fa2b24d53f2169a7"
+          },
+          {
+            "case": "filtered_join_probe_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.id = 'k000001'",
+            "rows": 2500,
+            "best_ms": 188.2639,
+            "median_ms": 188.9639,
+            "digest": "b0ddd53fdff00a57901bfcc05ea453b30d5c7ee8be39ee955613e6b57a90c6ae"
+          },
+          {
+            "case": "filtered_join_both_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant AND a.n = b.n WHERE a.n < 250 AND b.n < 250 LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 222.7613,
+            "median_ms": 225.6126,
+            "digest": "cbaf6e00c5f6253e3418e0910cd2b21b062a67aac15cd9e0fee7e46c6c1994e1"
+          },
+          {
+            "case": "filtered_join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n < 50 AND b.n < 50",
+            "rows": 1,
+            "best_ms": 21.5832,
+            "median_ms": 21.9276,
+            "digest": "a32050ba664c57e66391c824d1f22290a619d3303fae16f5f059bb09e4fa36ca"
+          }
+        ]
+      },
+      "candidate": {
+        "schema": "mycelium-sql-filter-scan-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "filtered_scan_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE n < 500",
+            "rows": 25000,
+            "best_ms": 83.5085,
+            "median_ms": 100.5891,
+            "digest": "cd7e4fa7d19741b8967ef0d838b7a88e5131d5dbfa449ab503f6b0439adc6a8a"
+          },
+          {
+            "case": "filtered_range_rows",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500",
+            "rows": 20000,
+            "best_ms": 108.3882,
+            "median_ms": 116.9756,
+            "digest": "550f90198944f98c97c962aba5c65118c634259c5f2a9ddd80b61a8e85f5379b"
+          },
+          {
+            "case": "filtered_range_page",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500 ORDER BY id LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 5.5191,
+            "median_ms": 5.5223,
+            "digest": "2e7f368eea3664937c2b9b60fdc466826fe6a605ec6ffcffcfc490fad6f449eb"
+          },
+          {
+            "case": "filtered_join_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.id = b.id WHERE a.n < 250 LIMIT 500",
+            "rows": 500,
+            "best_ms": 159.5185,
+            "median_ms": 161.2511,
+            "digest": "2f317f788de6f8ec3d4cf1f4b25576cafd63badcacd42088fa2b24d53f2169a7"
+          },
+          {
+            "case": "filtered_join_probe_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.id = 'k000001'",
+            "rows": 2500,
+            "best_ms": 183.6996,
+            "median_ms": 223.7271,
+            "digest": "b0ddd53fdff00a57901bfcc05ea453b30d5c7ee8be39ee955613e6b57a90c6ae"
+          },
+          {
+            "case": "filtered_join_both_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant AND a.n = b.n WHERE a.n < 250 AND b.n < 250 LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 252.4891,
+            "median_ms": 296.3818,
+            "digest": "cbaf6e00c5f6253e3418e0910cd2b21b062a67aac15cd9e0fee7e46c6c1994e1"
+          },
+          {
+            "case": "filtered_join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n < 50 AND b.n < 50",
+            "rows": 1,
+            "best_ms": 19.5519,
+            "median_ms": 23.7592,
+            "digest": "a32050ba664c57e66391c824d1f22290a619d3303fae16f5f059bb09e4fa36ca"
+          }
+        ]
+      }
+    },
+    {
+      "round": 4,
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "candidate": {
+        "schema": "mycelium-sql-filter-scan-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "filtered_scan_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE n < 500",
+            "rows": 25000,
+            "best_ms": 106.222,
+            "median_ms": 109.2208,
+            "digest": "cd7e4fa7d19741b8967ef0d838b7a88e5131d5dbfa449ab503f6b0439adc6a8a"
+          },
+          {
+            "case": "filtered_range_rows",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500",
+            "rows": 20000,
+            "best_ms": 119.0955,
+            "median_ms": 122.8585,
+            "digest": "550f90198944f98c97c962aba5c65118c634259c5f2a9ddd80b61a8e85f5379b"
+          },
+          {
+            "case": "filtered_range_page",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500 ORDER BY id LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 5.676,
+            "median_ms": 5.8232,
+            "digest": "2e7f368eea3664937c2b9b60fdc466826fe6a605ec6ffcffcfc490fad6f449eb"
+          },
+          {
+            "case": "filtered_join_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.id = b.id WHERE a.n < 250 LIMIT 500",
+            "rows": 500,
+            "best_ms": 159.5934,
+            "median_ms": 161.7421,
+            "digest": "2f317f788de6f8ec3d4cf1f4b25576cafd63badcacd42088fa2b24d53f2169a7"
+          },
+          {
+            "case": "filtered_join_probe_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.id = 'k000001'",
+            "rows": 2500,
+            "best_ms": 178.9363,
+            "median_ms": 196.8534,
+            "digest": "b0ddd53fdff00a57901bfcc05ea453b30d5c7ee8be39ee955613e6b57a90c6ae"
+          },
+          {
+            "case": "filtered_join_both_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant AND a.n = b.n WHERE a.n < 250 AND b.n < 250 LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 257.0671,
+            "median_ms": 265.5647,
+            "digest": "cbaf6e00c5f6253e3418e0910cd2b21b062a67aac15cd9e0fee7e46c6c1994e1"
+          },
+          {
+            "case": "filtered_join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n < 50 AND b.n < 50",
+            "rows": 1,
+            "best_ms": 17.8962,
+            "median_ms": 18.7762,
+            "digest": "a32050ba664c57e66391c824d1f22290a619d3303fae16f5f059bb09e4fa36ca"
+          }
+        ]
+      },
+      "baseline": {
+        "schema": "mycelium-sql-filter-scan-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "filtered_scan_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE n < 500",
+            "rows": 25000,
+            "best_ms": 118.6762,
+            "median_ms": 121.6255,
+            "digest": "cd7e4fa7d19741b8967ef0d838b7a88e5131d5dbfa449ab503f6b0439adc6a8a"
+          },
+          {
+            "case": "filtered_range_rows",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500",
+            "rows": 20000,
+            "best_ms": 126.4565,
+            "median_ms": 146.8493,
+            "digest": "550f90198944f98c97c962aba5c65118c634259c5f2a9ddd80b61a8e85f5379b"
+          },
+          {
+            "case": "filtered_range_page",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500 ORDER BY id LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 6.614,
+            "median_ms": 8.0245,
+            "digest": "2e7f368eea3664937c2b9b60fdc466826fe6a605ec6ffcffcfc490fad6f449eb"
+          },
+          {
+            "case": "filtered_join_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.id = b.id WHERE a.n < 250 LIMIT 500",
+            "rows": 500,
+            "best_ms": 180.1555,
+            "median_ms": 186.3166,
+            "digest": "2f317f788de6f8ec3d4cf1f4b25576cafd63badcacd42088fa2b24d53f2169a7"
+          },
+          {
+            "case": "filtered_join_probe_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.id = 'k000001'",
+            "rows": 2500,
+            "best_ms": 205.3112,
+            "median_ms": 213.1212,
+            "digest": "b0ddd53fdff00a57901bfcc05ea453b30d5c7ee8be39ee955613e6b57a90c6ae"
+          },
+          {
+            "case": "filtered_join_both_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant AND a.n = b.n WHERE a.n < 250 AND b.n < 250 LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 274.1086,
+            "median_ms": 283.5193,
+            "digest": "cbaf6e00c5f6253e3418e0910cd2b21b062a67aac15cd9e0fee7e46c6c1994e1"
+          },
+          {
+            "case": "filtered_join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n < 50 AND b.n < 50",
+            "rows": 1,
+            "best_ms": 24.0145,
+            "median_ms": 24.4108,
+            "digest": "a32050ba664c57e66391c824d1f22290a619d3303fae16f5f059bb09e4fa36ca"
+          }
+        ]
+      }
+    },
+    {
+      "round": 5,
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "baseline": {
+        "schema": "mycelium-sql-filter-scan-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "filtered_scan_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE n < 500",
+            "rows": 25000,
+            "best_ms": 117.9722,
+            "median_ms": 125.1515,
+            "digest": "cd7e4fa7d19741b8967ef0d838b7a88e5131d5dbfa449ab503f6b0439adc6a8a"
+          },
+          {
+            "case": "filtered_range_rows",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500",
+            "rows": 20000,
+            "best_ms": 125.5683,
+            "median_ms": 137.8206,
+            "digest": "550f90198944f98c97c962aba5c65118c634259c5f2a9ddd80b61a8e85f5379b"
+          },
+          {
+            "case": "filtered_range_page",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500 ORDER BY id LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 6.4749,
+            "median_ms": 6.9648,
+            "digest": "2e7f368eea3664937c2b9b60fdc466826fe6a605ec6ffcffcfc490fad6f449eb"
+          },
+          {
+            "case": "filtered_join_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.id = b.id WHERE a.n < 250 LIMIT 500",
+            "rows": 500,
+            "best_ms": 155.2307,
+            "median_ms": 177.3701,
+            "digest": "2f317f788de6f8ec3d4cf1f4b25576cafd63badcacd42088fa2b24d53f2169a7"
+          },
+          {
+            "case": "filtered_join_probe_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.id = 'k000001'",
+            "rows": 2500,
+            "best_ms": 172.4293,
+            "median_ms": 177.792,
+            "digest": "b0ddd53fdff00a57901bfcc05ea453b30d5c7ee8be39ee955613e6b57a90c6ae"
+          },
+          {
+            "case": "filtered_join_both_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant AND a.n = b.n WHERE a.n < 250 AND b.n < 250 LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 260.9706,
+            "median_ms": 265.6733,
+            "digest": "cbaf6e00c5f6253e3418e0910cd2b21b062a67aac15cd9e0fee7e46c6c1994e1"
+          },
+          {
+            "case": "filtered_join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n < 50 AND b.n < 50",
+            "rows": 1,
+            "best_ms": 22.1064,
+            "median_ms": 22.4083,
+            "digest": "a32050ba664c57e66391c824d1f22290a619d3303fae16f5f059bb09e4fa36ca"
+          }
+        ]
+      },
+      "candidate": {
+        "schema": "mycelium-sql-filter-scan-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "filtered_scan_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE n < 500",
+            "rows": 25000,
+            "best_ms": 88.2762,
+            "median_ms": 118.063,
+            "digest": "cd7e4fa7d19741b8967ef0d838b7a88e5131d5dbfa449ab503f6b0439adc6a8a"
+          },
+          {
+            "case": "filtered_range_rows",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500",
+            "rows": 20000,
+            "best_ms": 110.0792,
+            "median_ms": 163.7554,
+            "digest": "550f90198944f98c97c962aba5c65118c634259c5f2a9ddd80b61a8e85f5379b"
+          },
+          {
+            "case": "filtered_range_page",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500 ORDER BY id LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 5.3528,
+            "median_ms": 5.3561,
+            "digest": "2e7f368eea3664937c2b9b60fdc466826fe6a605ec6ffcffcfc490fad6f449eb"
+          },
+          {
+            "case": "filtered_join_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.id = b.id WHERE a.n < 250 LIMIT 500",
+            "rows": 500,
+            "best_ms": 147.1326,
+            "median_ms": 165.2033,
+            "digest": "2f317f788de6f8ec3d4cf1f4b25576cafd63badcacd42088fa2b24d53f2169a7"
+          },
+          {
+            "case": "filtered_join_probe_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.id = 'k000001'",
+            "rows": 2500,
+            "best_ms": 180.0726,
+            "median_ms": 199.9857,
+            "digest": "b0ddd53fdff00a57901bfcc05ea453b30d5c7ee8be39ee955613e6b57a90c6ae"
+          },
+          {
+            "case": "filtered_join_both_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant AND a.n = b.n WHERE a.n < 250 AND b.n < 250 LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 233.8458,
+            "median_ms": 237.2756,
+            "digest": "cbaf6e00c5f6253e3418e0910cd2b21b062a67aac15cd9e0fee7e46c6c1994e1"
+          },
+          {
+            "case": "filtered_join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n < 50 AND b.n < 50",
+            "rows": 1,
+            "best_ms": 18.7758,
+            "median_ms": 19.1727,
+            "digest": "a32050ba664c57e66391c824d1f22290a619d3303fae16f5f059bb09e4fa36ca"
+          }
+        ]
+      }
+    },
+    {
+      "round": 6,
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "candidate": {
+        "schema": "mycelium-sql-filter-scan-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "filtered_scan_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE n < 500",
+            "rows": 25000,
+            "best_ms": 96.0089,
+            "median_ms": 100.8903,
+            "digest": "cd7e4fa7d19741b8967ef0d838b7a88e5131d5dbfa449ab503f6b0439adc6a8a"
+          },
+          {
+            "case": "filtered_range_rows",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500",
+            "rows": 20000,
+            "best_ms": 103.6187,
+            "median_ms": 109.3611,
+            "digest": "550f90198944f98c97c962aba5c65118c634259c5f2a9ddd80b61a8e85f5379b"
+          },
+          {
+            "case": "filtered_range_page",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500 ORDER BY id LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 6.8023,
+            "median_ms": 7.025,
+            "digest": "2e7f368eea3664937c2b9b60fdc466826fe6a605ec6ffcffcfc490fad6f449eb"
+          },
+          {
+            "case": "filtered_join_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.id = b.id WHERE a.n < 250 LIMIT 500",
+            "rows": 500,
+            "best_ms": 148.6601,
+            "median_ms": 149.5433,
+            "digest": "2f317f788de6f8ec3d4cf1f4b25576cafd63badcacd42088fa2b24d53f2169a7"
+          },
+          {
+            "case": "filtered_join_probe_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.id = 'k000001'",
+            "rows": 2500,
+            "best_ms": 181.2653,
+            "median_ms": 182.061,
+            "digest": "b0ddd53fdff00a57901bfcc05ea453b30d5c7ee8be39ee955613e6b57a90c6ae"
+          },
+          {
+            "case": "filtered_join_both_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant AND a.n = b.n WHERE a.n < 250 AND b.n < 250 LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 246.152,
+            "median_ms": 246.7838,
+            "digest": "cbaf6e00c5f6253e3418e0910cd2b21b062a67aac15cd9e0fee7e46c6c1994e1"
+          },
+          {
+            "case": "filtered_join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n < 50 AND b.n < 50",
+            "rows": 1,
+            "best_ms": 25.1374,
+            "median_ms": 26.6138,
+            "digest": "a32050ba664c57e66391c824d1f22290a619d3303fae16f5f059bb09e4fa36ca"
+          }
+        ]
+      },
+      "baseline": {
+        "schema": "mycelium-sql-filter-scan-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)"
+        },
+        "results": [
+          {
+            "case": "filtered_scan_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE n < 500",
+            "rows": 25000,
+            "best_ms": 119.4412,
+            "median_ms": 151.3019,
+            "digest": "cd7e4fa7d19741b8967ef0d838b7a88e5131d5dbfa449ab503f6b0439adc6a8a"
+          },
+          {
+            "case": "filtered_range_rows",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500",
+            "rows": 20000,
+            "best_ms": 128.1704,
+            "median_ms": 148.0846,
+            "digest": "550f90198944f98c97c962aba5c65118c634259c5f2a9ddd80b61a8e85f5379b"
+          },
+          {
+            "case": "filtered_range_page",
+            "sql": "SELECT id, n FROM docs WHERE id >= 'k005000' AND id < 'k045000' AND n < 500 ORDER BY id LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 6.9826,
+            "median_ms": 7.1017,
+            "digest": "2e7f368eea3664937c2b9b60fdc466826fe6a605ec6ffcffcfc490fad6f449eb"
+          },
+          {
+            "case": "filtered_join_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.id = b.id WHERE a.n < 250 LIMIT 500",
+            "rows": 500,
+            "best_ms": 168.8965,
+            "median_ms": 188.6984,
+            "digest": "2f317f788de6f8ec3d4cf1f4b25576cafd63badcacd42088fa2b24d53f2169a7"
+          },
+          {
+            "case": "filtered_join_probe_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.id = 'k000001'",
+            "rows": 2500,
+            "best_ms": 193.887,
+            "median_ms": 196.6467,
+            "digest": "b0ddd53fdff00a57901bfcc05ea453b30d5c7ee8be39ee955613e6b57a90c6ae"
+          },
+          {
+            "case": "filtered_join_both_rows",
+            "sql": "SELECT a.id, b.n FROM docs a JOIN docs b ON a.tenant = b.tenant AND a.n = b.n WHERE a.n < 250 AND b.n < 250 LIMIT 1000",
+            "rows": 1000,
+            "best_ms": 259.8632,
+            "median_ms": 286.95,
+            "digest": "cbaf6e00c5f6253e3418e0910cd2b21b062a67aac15cd9e0fee7e46c6c1994e1"
+          },
+          {
+            "case": "filtered_join_count",
+            "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n < 50 AND b.n < 50",
+            "rows": 1,
+            "best_ms": 22.8148,
+            "median_ms": 23.2054,
+            "digest": "a32050ba664c57e66391c824d1f22290a619d3303fae16f5f059bb09e4fa36ca"
+          }
+        ]
+      }
+    }
+  ]
+}
