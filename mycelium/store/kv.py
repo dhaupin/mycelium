@@ -299,6 +299,10 @@ class MyceliumKV:
     constructor.
     """
 
+    #: ``put_many`` accepts ``changed=``: the field names the caller assigned,
+    #: so the payload index can skip the per-row diff of untouched fields.
+    accepts_changed_fields = True
+
     def __init__(
         self,
         dim: int,
@@ -1228,9 +1232,13 @@ class MyceliumKV:
         }
 
     def _apply_payload_index_batch(
-        self, prepared_payloads, old_payloads: dict
+        self, prepared_payloads, old_payloads: dict, changed=None
     ) -> None:
-        """Update the payload index for a bulk put with one ordered merge."""
+        """Update the payload index for a bulk put with one ordered merge.
+
+        ``changed`` is the field set the caller assigned; it lets the index
+        skip diffing untouched fields. ``None`` diffs every field.
+        """
         index = self._payload_index
         if index is None:
             return
@@ -1245,7 +1253,12 @@ class MyceliumKV:
             if key in old_payloads
         ]
         if replaced:
-            index.replace_many(replaced)
+            if changed is None:
+                index.replace_many(replaced)
+            else:
+                index.replace_many_delta(
+                    (key, old, new, changed) for key, old, new in replaced
+                )
         new_keys = [key for key in final if key not in old_payloads]
         if new_keys:
             index.add_many(new_keys, [final[key] for key in new_keys])
@@ -1292,7 +1305,7 @@ class MyceliumKV:
         vector = self._vector_ref(key)
         return vector.copy() if copy else vector
 
-    def put_many(self, keys, vectors, payloads=None) -> "MyceliumKV":
+    def put_many(self, keys, vectors, payloads=None, changed=None) -> "MyceliumKV":
         self._require_vectors("put_many")
         key_list = list(keys)
         array = np.asarray(vectors)
@@ -1362,6 +1375,7 @@ class MyceliumKV:
             self._apply_payload_index_batch(
                 ((key, payload) for key, _, payload in prepared),
                 old_payloads,
+                changed,
             )
             self.refit()
             return self
@@ -1411,7 +1425,7 @@ class MyceliumKV:
                 index_payload=False,
             )
         self._apply_payload_index_batch(
-            ((key, payload) for key, _, payload in prepared), old_payloads
+            ((key, payload) for key, _, payload in prepared), old_payloads, changed
         )
         self._maybe_flush()
         return self

@@ -674,7 +674,12 @@ class MyceliumDB:
         self._record_change([{"op": "put", "key": key, "vector": vector, "payload": payload}])
         return self
 
-    def put_many(self, keys, vectors=None, payloads=None) -> "MyceliumDB":
+    def put_many(self, keys, vectors=None, payloads=None, changed=None) -> "MyceliumDB":
+        """Write many keys; ``changed`` names the payload fields the caller set.
+
+        The hint only speeds the payload index up (it skips the per-row diff of
+        untouched fields); a store that cannot honour it keeps the full diff.
+        """
         self._check_writable()
         keys = list(keys)
         if vectors is None:
@@ -682,7 +687,14 @@ class MyceliumDB:
         elif not isinstance(vectors, np.ndarray):
             vectors = list(vectors)
         payloads = [None] * len(keys) if payloads is None else list(payloads)
-        self.store.put_many(keys, vectors, payloads)
+        if changed is not None and not getattr(
+            self.store, "accepts_changed_fields", False
+        ):
+            changed = None
+        if changed is None:
+            self.store.put_many(keys, vectors, payloads)
+        else:
+            self.store.put_many(keys, vectors, payloads, changed=changed)
         if self.change_feed is not None:
             self._record_change(
                 [
