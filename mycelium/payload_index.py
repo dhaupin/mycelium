@@ -982,13 +982,35 @@ def _range_slice(index: PayloadIndex, field: str, bounds):
     return entries, start, end
 
 
-def _range_candidates(index: PayloadIndex, field: str, bounds):
-    """Build one key set for all range bounds on a field."""
+def _range_candidates(index: PayloadIndex, field: str, bounds, within=None):
+    """Build or filter one key set for all range bounds on a field.
+
+    When ``within`` is given, only keys already in that set are returned.
+    If the range covers most of the field's ordered keys and every existing
+    key is ordered, scan the small outside slice instead of the wide inside
+    slice.
+    """
     slice_info = _range_slice(index, field, bounds)
     if slice_info is None:
         return None
     entries, start, end = slice_info
-    return {key for _, key in entries[start:end]}
+    if within is None:
+        return {key for _, key in entries[start:end]}
+    if not within:
+        return set()
+    exists = index._exists.get(field)
+    if exists is not None and len(entries) == len(exists):
+        slice_len = end - start
+        complement_len = len(entries) - slice_len
+        if complement_len < slice_len:
+            if complement_len == 0 and len(exists) == len(index._keys):
+                return set(within)
+            outside = {key for _, key in entries[:start]}
+            outside.update(key for _, key in entries[end:])
+            return {
+                key for key in within if key in exists and key not in outside
+            }
+    return {key for _, key in entries[start:end] if key in within}
 
 
 def _flatten_exact_and(children):
@@ -1247,11 +1269,27 @@ def _exact_node_candidates(index: PayloadIndex, where: Mapping):
                 if candidates is None:
                     return None
                 and_checks.append(candidates)
-            for field, expected in range_groups.items():
-                candidates = _range_candidates(index, field, expected)
-                if candidates is None:
-                    return None
-                and_checks.append(candidates)
+            candidate_scope = _intersect(and_checks) if and_checks else None
+            if range_groups:
+                ordered_ranges = []
+                for field, expected in range_groups.items():
+                    slice_info = _range_slice(index, field, expected)
+                    if slice_info is None:
+                        return None
+                    entries, start, end = slice_info
+                    ordered_ranges.append((end - start, field, expected))
+                ordered_ranges.sort(key=lambda item: item[0])
+                for _width, field, expected in ordered_ranges:
+                    if candidate_scope is not None and not candidate_scope:
+                        break
+                    candidates = _range_candidates(
+                        index, field, expected, candidate_scope
+                    )
+                    if candidates is None:
+                        return None
+                    candidate_scope = candidates
+            if candidate_scope is not None:
+                and_checks = [candidate_scope]
             checks.append(_intersect(and_checks))
         elif key == "$or":
             if not isinstance(value, list):
@@ -1327,10 +1365,13 @@ def _field_candidates(index: PayloadIndex, field: str, expected: Any):
                 else:
                     return None
             if ranges:
-                candidates = _range_candidates(index, field, ranges)
+                candidate_scope = _intersect(checks) if checks else None
+                candidates = _range_candidates(
+                    index, field, ranges, candidate_scope
+                )
                 if candidates is None:
                     return None
-                checks.append(candidates)
+                return candidates
             return _intersect(checks) if checks else None
     posting = _posting(index, field, expected)
     return set(posting) if posting else set()

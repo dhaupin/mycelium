@@ -1,0 +1,118 @@
+{
+  "baseline_ref": "2509bac",
+  "corpus": {
+    "count": 50000,
+    "repeats": 7
+  },
+  "results": [
+    {
+      "baseline_best_ms": 2.5082,
+      "baseline_digest": "0a3153ab525a7a72",
+      "baseline_median_ms": 2.6503,
+      "candidate_best_ms": 1.7256,
+      "candidate_digest": "0a3153ab525a7a72",
+      "candidate_median_ms": 1.8504,
+      "case": "cross_field_count",
+      "digest_match": true,
+      "median_speedup": 1.43,
+      "rows": 1
+    },
+    {
+      "baseline_best_ms": 10.865,
+      "baseline_digest": "44136be891b61b74",
+      "baseline_median_ms": 11.1082,
+      "candidate_best_ms": 3.3988,
+      "candidate_digest": "44136be891b61b74",
+      "candidate_median_ms": 3.4678,
+      "case": "filter_agg_float",
+      "digest_match": true,
+      "median_speedup": 3.2,
+      "rows": 1
+    },
+    {
+      "baseline_best_ms": 19.8663,
+      "baseline_digest": "236667c6b25b234a",
+      "baseline_median_ms": 20.0445,
+      "candidate_best_ms": 3.1695,
+      "candidate_digest": "236667c6b25b234a",
+      "candidate_median_ms": 3.2619,
+      "case": "filter_agg_float_wide",
+      "digest_match": true,
+      "median_speedup": 6.15,
+      "rows": 1
+    },
+    {
+      "baseline_best_ms": 12.6927,
+      "baseline_digest": "415563221c7e0b74",
+      "baseline_median_ms": 12.9338,
+      "candidate_best_ms": 6.2353,
+      "candidate_digest": "415563221c7e0b74",
+      "candidate_median_ms": 6.3713,
+      "case": "filter_agg_int_pref",
+      "digest_match": true,
+      "median_speedup": 2.03,
+      "rows": 1
+    },
+    {
+      "baseline_best_ms": 0.1079,
+      "baseline_digest": "e0731dfb97b881d5",
+      "baseline_median_ms": 0.1118,
+      "candidate_best_ms": 0.1711,
+      "candidate_digest": "e0731dfb97b881d5",
+      "candidate_median_ms": 0.1843,
+      "case": "filter_agg_empty",
+      "digest_match": true,
+      "median_speedup": 0.61,
+      "rows": 1
+    },
+    {
+      "baseline_best_ms": 46.1519,
+      "baseline_digest": "6f5f6cfc47238d64",
+      "baseline_median_ms": 47.2508,
+      "candidate_best_ms": 32.2627,
+      "candidate_digest": "6f5f6cfc47238d64",
+      "candidate_median_ms": 32.4746,
+      "case": "group_by_float",
+      "digest_match": true,
+      "median_speedup": 1.46,
+      "rows": 20
+    },
+    {
+      "baseline_best_ms": 58.1391,
+      "baseline_digest": "a8cce153025b0991",
+      "baseline_median_ms": 58.7958,
+      "candidate_best_ms": 50.6543,
+      "candidate_digest": "a8cce153025b0991",
+      "candidate_median_ms": 51.0745,
+      "case": "group_by_float_wide",
+      "digest_match": true,
+      "median_speedup": 1.15,
+      "rows": 20
+    },
+    {
+      "baseline_best_ms": 44.6947,
+      "baseline_digest": "f076c048135d2413",
+      "baseline_median_ms": 45.266,
+      "candidate_best_ms": 16.512,
+      "candidate_digest": "f076c048135d2413",
+      "candidate_median_ms": 16.7857,
+      "case": "group_by_int",
+      "digest_match": true,
+      "median_speedup": 2.7,
+      "rows": 20
+    },
+    {
+      "baseline_best_ms": 127.3988,
+      "baseline_digest": "f076c048135d2413",
+      "baseline_median_ms": 128.2472,
+      "candidate_best_ms": 16.5251,
+      "candidate_digest": "f076c048135d2413",
+      "candidate_median_ms": 16.8154,
+      "case": "group_by_int_having",
+      "digest_match": true,
+      "median_speedup": 7.63,
+      "rows": 20
+    }
+  ],
+  "schema": "mycelium-sql-filtered-agg-comparison@1"
+}

@@ -1033,3 +1033,79 @@ def test_exact_candidate_count_handles_same_field_range_and():
         assert (
             exact_candidate_count_in_range(where, index, "k02", "k09") is None
         ), where
+
+
+def test_cross_field_and_filters_wide_range_with_small_posting(monkeypatch):
+    import mycelium.payload_index as payload_index_module
+
+    count = 200
+    keys = [f"k{index:03d}" for index in range(count)]
+    payloads = [
+        {
+            "g": "a" if index % 10 == 0 else "b",
+            "n": index,
+            "s": f"name{index:03d}",
+        }
+        for index in range(count)
+    ]
+    index = PayloadIndex(keys, payloads)
+    small_posting = {key for key, payload in zip(keys, payloads) if payload["g"] == "a"}
+    filters = [
+        {"$and": [{"g": "a"}, {"n": {"$gte": 0}}]},
+        {"$and": [{"g": "a"}, {"n": {"$lt": count}}]},
+        {"$and": [{"g": "a"}, {"n": {"$gte": 10}}]},
+        {"$and": [{"g": "a"}, {"n": {"$gte": 150}}]},
+        {
+            "$and": [
+                {"g": "a"},
+                {"n": {"$gte": 20}},
+                {"n": {"$lt": 180}},
+            ]
+        },
+        {"$and": [{"g": "a"}, {"s": {"$gte": "name100"}}]},
+        {"$and": [{"g": "a"}, {"s": {"$lt": "name190"}}]},
+        {"$and": [{"g": "a"}, {"n": {"$gte": 10, "$lte": 150}}]},
+        {
+            "$and": [
+                {"g": "a"},
+                {"$and": [{"n": {"$gte": 10}}, {"n": {"$lt": 50}}]},
+            ]
+        },
+    ]
+    calls = []
+    original_range = payload_index_module._range_candidates
+
+    def spy_range_candidates(index_arg, field, bounds, within=None):
+        calls.append((field, within))
+        return original_range(index_arg, field, bounds, within)
+
+    monkeypatch.setattr(
+        payload_index_module, "_range_candidates", spy_range_candidates
+    )
+    for where in filters:
+        expected = {
+            key for key, payload in zip(keys, payloads) if matches(payload, where)
+        }
+        assert exact_candidate_keys(where, index) == expected, where
+    assert any(
+        field == "n" and within == small_posting for field, within in calls
+    )
+    assert any(
+        field == "s" and within == small_posting for field, within in calls
+    )
+    mixed_keys = keys + ["m0", "m1", "m2", "m3", "m4"]
+    mixed_payloads = payloads + [
+        {"g": "a", "n": None},
+        {"g": "a"},
+        {"g": "a", "n": "50"},
+        {"g": "a", "n": True},
+        {"g": "a", "n": 99.0},
+    ]
+    mixed = PayloadIndex(mixed_keys, mixed_payloads)
+    for where in filters[:4]:
+        expected = {
+            key
+            for key, payload in zip(mixed_keys, mixed_payloads)
+            if matches(payload, where)
+        }
+        assert exact_candidate_keys(where, mixed) == expected, where
