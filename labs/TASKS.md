@@ -5337,3 +5337,17 @@ portable format is searchable from Rust without Python or Node.
 - The SQL bulk `UPDATE` moves 8.8 -> **10.0 statements/s** (8.2 -> 10.0 across
   both index steps). The profile now puts WAL encode and per-row predicate/SET
   evaluation on top; the index is no longer a leading cost.
+## 2026-12-21k -- the C ABI v2 reader (T069-SYN-96MXM G8)
+
+- `capi/` is a `cdylib` over `mycelium-rust-srv`: `myc_open`, `myc_stats`,
+  `myc_search`, `myc_verify`, `myc_close`, `myc_free`, `myc_last_error`, with
+  `include/myc.h` and a ctypes smoke test that matches Rust top-k against the
+  Python `db.search` on a real MYCS export.
+- Panics never cross the boundary (`catch_unwind` on every entry point); a
+  missing root returns null with a named error.
+- `myc_tick`/`myc_put_many` are the **write** door: they belong to the
+  authoritative Python store (`mycelium.world.World`) and answer
+  `MYC_E_UNSUPPORTED` with that reason on `myc_last_error` -- a named boundary,
+  not a stub pretending to write.
+- `test.yml` gains a `capi` job: fmt, clippy -D warnings, `cargo test`, build,
+  and the ctypes smoke.
