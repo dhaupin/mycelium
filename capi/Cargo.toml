@@ -1,6 +1,6 @@
 [package]
 name = "mycelium-capi"
-version = "0.1.0"
+version = "0.4.0"
 edition = "2021"
 license = "MIT"
 description = "C ABI v2 for Mycelium: snapshot open, stats, exact top-k and verify"
