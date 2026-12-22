@@ -411,3 +411,160 @@ def test_sql_range_routes_use_one_shared_ordered_slice(tmp_path, monkeypatch):
         ]
     finally:
         db.close()
+
+
+def test_sql_same_field_range_count_uses_bounds_without_candidates(
+    tmp_path, monkeypatch
+):
+    db = MyceliumDB.open(
+        tmp_path / "range-count.npz",
+        dim=2,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    keys = [f"k{index:03d}" for index in range(60)]
+    payloads = [{"n": index, "m": index % 20} for index in range(60)]
+    db.put_many(keys, [[0.0, 0.0]] * 60, payloads)
+    db.build_payload_index()
+    engine = Engine(
+        db,
+        Catalog.from_store(db, table="docs", key="id", vector=None),
+        dialect="postgres",
+    )
+    store = db.store
+    exact_calls = []
+    original_count = store.payload_exact_count
+
+    def spy_count(where):
+        result = original_count(where)
+        exact_calls.append((where, result))
+        return result
+
+    monkeypatch.setattr(store, "payload_exact_count", spy_count)
+
+    def fail_keys(*args, **kwargs):
+        raise AssertionError("SQL same-field range count built a candidate set")
+
+    monkeypatch.setattr(store, "payload_plan", fail_keys)
+    monkeypatch.setattr(store._payload_index, "ordered", fail_keys)
+    range_calls = []
+    original_range = store.payload_exact_count_in_range
+
+    def spy_range(where, low, high):
+        result = original_range(where, low, high)
+        range_calls.append((where, low, high, result))
+        return result
+
+    monkeypatch.setattr(store, "payload_exact_count_in_range", spy_range)
+    try:
+        assert count(
+            "SELECT count(*) FROM docs WHERE n >= 20 AND n < 40", engine
+        ) == 20
+        assert count(
+            "SELECT count(*) FROM docs "
+            "WHERE n >= 20 AND n < 40 AND n <> 30",
+            engine,
+        ) == 19
+        assert count(
+            "SELECT count(*) FROM docs "
+            "WHERE n >= 0 AND n < 60 AND n >= 10 AND n < 50",
+            engine,
+        ) == 40
+        assert count(
+            "SELECT count(*) FROM docs WHERE m >= 5 AND m < 10", engine
+        ) == 15
+        assert count(
+            "SELECT count(*) FROM docs WHERE id >= 'k020' AND id < 'k050' "
+            "AND n >= 30 AND n < 60",
+            engine,
+        ) == 20
+        assert any(
+            where == {"$and": [{"n": {"$gte": 20}}, {"n": {"$lt": 40}}]}
+            and result == 20
+            for where, result in exact_calls
+        )
+        assert any(
+            where == {"$and": [{"n": {"$gte": 30}}, {"n": {"$lt": 60}}]}
+            and result == 20
+            for where, _low, _high, result in range_calls
+        )
+    finally:
+        db.close()
+
+
+def test_prefixed_sql_range_count_uses_bounded_index_count(
+    tmp_path, monkeypatch
+):
+    db = MyceliumDB.open(
+        tmp_path / "prefixed-count.npz",
+        dim=2,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    engine = Engine(
+        db,
+        Catalog.from_store(db, table="docs", key="id", vector="embedding"),
+        dialect="postgres",
+    )
+    for table in ("items", "other"):
+        engine.execute(
+            f"CREATE TABLE {table} (id TEXT PRIMARY KEY, price REAL, "
+            "bucket TEXT, embedding BLOB)"
+        )
+        for index in range(30):
+            engine.execute(
+                f"INSERT INTO {table} (id, price, bucket, embedding) "
+                f"VALUES ('r{index}', {index}, 'b{index % 3}', '[0, 0]')"
+            )
+    db.build_payload_index()
+    store = db.store
+    range_calls = []
+    original_range = store.payload_exact_count_in_range
+
+    def spy_range(where, low, high):
+        result = original_range(where, low, high)
+        range_calls.append((where, low, high, result))
+        return result
+
+    monkeypatch.setattr(store, "payload_exact_count_in_range", spy_range)
+
+    def fail(*args, **kwargs):
+        raise AssertionError("prefixed SQL count built a candidate set")
+
+    monkeypatch.setattr(store, "payload_plan", fail)
+    monkeypatch.setattr(store._payload_index, "ordered", fail)
+    try:
+        assert count(
+            "SELECT count(*) FROM items WHERE price BETWEEN 10 AND 20",
+            engine,
+        ) == 11
+        assert count(
+            "SELECT count(*) FROM items WHERE price >= 10 AND price < 20",
+            engine,
+        ) == 10
+        assert count(
+            "SELECT count(*) FROM items "
+            "WHERE price BETWEEN 10 AND 20 AND price <> 15",
+            engine,
+        ) == 10
+        assert count(
+            "SELECT count(*) FROM items WHERE bucket = 'b1'", engine
+        ) == 10
+        assert count(
+            "SELECT count(*) FROM other WHERE price BETWEEN 10 AND 20",
+            engine,
+        ) == 11
+        assert any(
+            low == "items\x1f" and high == "items\x20" and result == 11
+            for where, low, high, result in range_calls
+        )
+        assert any(
+            low == "other\x1f" and high == "other\x20" and result == 11
+            for where, low, high, result in range_calls
+        )
+    finally:
+        db.close()

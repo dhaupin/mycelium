@@ -79,7 +79,7 @@ def test_a_two_range_plan_builds_no_key_set(store):
     plan = build_select_plan(
         store, statement, {}, table, 5, 0, engine.budget, engine.adapter
     )
-    assert plan.estimated_candidates == 30
+    assert plan.estimated_candidates == 20
 
 
 def test_the_estimate_is_an_upper_bound(store):

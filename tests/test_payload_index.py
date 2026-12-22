@@ -914,3 +914,122 @@ def test_exact_candidate_count_handles_same_field_ne_chain():
     ]
     for where in unsupported:
         assert exact_candidate_count(where, index) is None, where
+
+
+def test_exact_candidate_count_handles_same_field_range_and():
+    payloads = [
+        {"n": -2, "s": "a"},
+        {"n": -1, "s": "b"},
+        {"n": 0, "s": "a"},
+        {"n": 1, "s": "b"},
+        {"n": 1.0, "s": "a"},
+        {"n": 2, "s": "c"},
+        {"n": 2.5, "s": "b"},
+        {"n": 3, "s": "c"},
+        {"n": None, "s": "a"},
+        {"s": "a"},
+        {"n": True, "s": "b"},
+        {"n": "1", "s": "c"},
+    ]
+    keys = [f"k{index:02d}" for index in range(len(payloads))]
+    index = PayloadIndex(keys, payloads)
+    filters = [
+        {"$and": [{"n": {"$gte": 0}}, {"n": {"$lt": 3}}]},
+        {
+            "$and": [
+                {"n": {"$gt": -2}},
+                {"n": {"$lte": 2}},
+                {"n": {"$gte": 1}},
+            ]
+        },
+        {
+            "$and": [
+                {"n": {"$gte": 1}},
+                {"n": {"$gte": 2}},
+                {"n": {"$lt": 2.5}},
+            ]
+        },
+        {"$and": [{"n": {"$gte": 0, "$lt": 3}}, {"n": {"$gt": 1}}]},
+        {
+            "$and": [
+                {"n": {"$gte": 0}},
+                {"n": {"$lt": 3}},
+                {"n": {"$ne": 0}},
+            ]
+        },
+        {
+            "$and": [
+                {"n": {"$gte": 0}},
+                {"n": {"$lt": 3}},
+                {"n": {"$ne": 1}},
+                {"n": {"$ne": 1.0}},
+            ]
+        },
+        {
+            "$and": [
+                {"n": {"$gte": 0}},
+                {"n": {"$lt": 3}},
+                {"n": {"$ne": None}},
+                {"n": {"$ne": 2}},
+            ]
+        },
+        {
+            "$and": [
+                {"n": {"$gte": 0, "$lt": 3, "$ne": 1}},
+            ]
+        },
+        {"$and": [{"n": {"$gte": 0}}, {"n": {"$lt": 2}}, {"n": {"$ne": 5}}]},
+        {
+            "$and": [
+                {"s": {"$gte": "a"}},
+                {"s": {"$lt": "c"}},
+                {"s": {"$ne": "b"}},
+            ]
+        },
+        {"$and": [{"s": {"$gte": "a"}}, {"s": {"$lt": "c"}}]},
+        {
+            "$and": [
+                {"$and": [{"n": {"$gte": 0}}, {"n": {"$lt": 2}}]},
+                {"n": {"$lte": 1}},
+            ]
+        },
+        {"$and": [{"n": {"$gte": 2}}, {"n": {"$lt": 1}}]},
+        {"$and": [{"n": {"$gte": 0}}, {"n": {"$lt": "z"}}]},
+        {"$and": [{"n": {"$gte": 100}}, {"n": {"$lt": 200}}]},
+    ]
+    bounds = [(None, None), ("k02", "k09"), ("k05", None), (None, "k04")]
+    for where in filters:
+        expected = sum(1 for payload in payloads if matches(payload, where))
+        assert exact_candidate_count(where, index) == expected, where
+        exact = exact_candidate_keys(where, index)
+        assert exact is not None and len(exact) == expected, where
+        for low, high in bounds:
+            in_range = sum(
+                1
+                for key, payload in zip(keys, payloads)
+                if (low is None or key >= low)
+                and (high is None or key < high)
+                and matches(payload, where)
+            )
+            assert (
+                exact_candidate_count_in_range(where, index, low, high)
+                == in_range
+            ), (where, low, high)
+    unsupported = [
+        {"$and": [{"n": 1}]},
+        {"$and": [{"n": {"$ne": 1}}, {"n": {"$ne": 2}}, {"n": 1}]},
+        {"$and": [{"n": {"$gte": 0}}, {"s": {"$gte": "a"}}]},
+        {"$and": [{"n": {"$gte": 0}}, {"n": {"$eq": 1}}]},
+        {"$and": [{"n": {"$gte": 0}}, {"n": {"$ne": [1]}}]},
+        {"$and": [{"n": {"$gte": 0}}, {"n": {"$in": [1, 2]}}]},
+        {"$and": []},
+        {"$and": [{"n": {"$gte": True}}]},
+        {"$and": [{"n": {"$gte": float("nan")}}]},
+        {"$and": [{"n": {"$gte": [1]}}]},
+        {"$or": [{"n": {"$gte": 0}}, {"n": {"$lt": 3}}]},
+    ]
+    for where in unsupported:
+        assert exact_candidate_count(where, index) is None, where
+        assert (
+            exact_candidate_count_in_range(where, index, "k02", "k09") is None
+        ), where
