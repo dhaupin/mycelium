@@ -2,6 +2,8 @@ import { Link } from 'react-router-dom'
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
 import laneTables from '../data/lane_tables.json'
+import liveFrame from '../../public/data/live-frame.json'
+import { LaneFrame } from '../components/LiveFrame.jsx'
 
 function LaneTable({ table, highlight }) {
   return (
@@ -71,6 +73,19 @@ export default function Lanes() {
             Full real-corpus scores: <a href="/data/lane_real_scores.jsonl"><code>lane_real_scores.jsonl</code></a>.
             Raw report: <a href="/data/lane_real_report.json"><code>lane_real_report.json</code></a>.
           </p>
+        </div>
+      </section>
+
+      <section className="section" id="live-frame">
+        <div className="wrap">
+          <h2 className="section-title">Live lane frame</h2>
+          <p className="sub">
+            Generated from the committed lane receipts. The table is in the page HTML. After load,
+            the page reads the same JSON again and refreshes the rows if the file changed.
+          </p>
+          <pre-island data-pre-island="live-frame">
+            <LaneFrame payload={liveFrame} />
+          </pre-island>
         </div>
       </section>
 

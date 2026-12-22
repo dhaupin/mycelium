@@ -285,6 +285,7 @@ viewers are still public.
 | Publishing packages | [docs/PUBLISHING.md](docs/PUBLISHING.md): npm phone lane, PyPI, crates, OIDC, tag flow |
 | Choosing a host or fallback | [docs/HOSTS.md](docs/HOSTS.md): canonical, direct Pages origin, shard CORS |
 | Looking for product intent | [labs/PRD.md](labs/PRD.md) |
+| Keeping docs claims current | [labs/PRD_LIVE_DOCS.md](labs/PRD_LIVE_DOCS.md): generated live stats frame and freshness hooks for docs, labs, and web islands |
 | Understanding the audience lanes | [labs/USER_FLOWS.md](labs/USER_FLOWS.md): hobbyist, developer, and agent vocabulary and shared marketing starter |
 | Looking for runtime modes | [labs/PRD_RUNTIMES.md](labs/PRD_RUNTIMES.md): local, server, serverless, browser, site/operations |
 | Looking for scale and benchmarks | [docs/BENCHMARK.md](docs/BENCHMARK.md): corpus, schema, exact ground truth; [labs/PRD_SCALE.md](labs/PRD_SCALE.md): tiers, p99/QPS, reliability; [S2 baselines](labs/reports/S2_BASELINES.md): SIFT1M FAISS table and negative results |

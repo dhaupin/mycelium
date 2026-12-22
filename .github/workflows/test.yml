@@ -39,6 +39,8 @@ jobs:
         run: python scripts/check_extensions.py
       - if: matrix.python-version == '3.12'
         run: python scripts/generate_releases.py --check
+      - if: matrix.python-version == '3.12'
+        run: python scripts/live_frame.py --check
 
   sql-dialects:
     # Keep PostgreSQL, MySQL, and SQLite visible as one compatibility pipeline.
@@ -218,6 +220,7 @@ jobs:
       - run: npm ci --prefix web
       - run: npm run sync:check
       - run: python scripts/generate_releases.py --check
+      - run: python scripts/live_frame.py --check
       - run: npm run lint:packs
       - run: npm run build
       - run: npx --yes @puppeteer/browsers@3.3.2 install "chrome@159.0.8154.59" --path "$HOME/.cache/puppeteer"

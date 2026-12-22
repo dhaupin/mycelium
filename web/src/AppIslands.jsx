@@ -25,6 +25,8 @@
  *   <pre-island data-pre-island="promo-banner" data-pre-load="idle" />
  */
 
+import { LiveFrameIsland } from './components/LiveFrame.jsx'
+
 export const islands = {
-  // 'your-island': YourIsland,
+  'live-frame': LiveFrameIsland,
 }

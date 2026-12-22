@@ -7,6 +7,7 @@ cannot prove: route configuration, imports, docs layout, and stale source copy.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,6 +42,25 @@ def test_research_hub_links_the_geometry_and_store_proofs():
         assert f"href: '{slug}'" in research, slug
     assert "What is verified" in research
     assert "What is still open" in research
+
+
+def test_lanes_page_renders_the_live_frame_island():
+    islands = (ROOT / "web" / "src" / "AppIslands.jsx").read_text(encoding="utf-8")
+    lanes = _text("Lanes.jsx")
+    component = (ROOT / "web" / "src" / "components" / "LiveFrame.jsx").read_text(
+        encoding="utf-8"
+    )
+    frame = json.loads(
+        (ROOT / "web" / "public" / "data" / "live-frame.json").read_text(encoding="utf-8")
+    )
+    assert "'live-frame': LiveFrameIsland" in islands
+    assert "from '../../public/data/live-frame.json'" in lanes
+    assert 'data-pre-island="live-frame"' in lanes
+    assert "<LaneFrame payload={liveFrame} />" in lanes
+    assert "'/data/live-frame.json'" in component
+    assert "payload.schema !== 'mycelium-live-frame@1'" in component
+    assert frame["schema"] == "mycelium-live-frame@1"
+    assert frame["frames"]["lanes"]["rows"]
 
 
 def test_docs_sidebar_links_back_to_the_site():
