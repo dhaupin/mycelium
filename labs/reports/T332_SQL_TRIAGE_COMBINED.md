@@ -25,6 +25,12 @@ the baseline impact of each, and re-measures the combined tree.
 | `764a163` (T329-VECTOR) | `experiments/vector_1v1.py` | new lane of its own; no existing receipt |
 | `b89995e` + `69a8de3` | WAL clippy fix, rustfmt | none |
 
+PR #227 (`a390ef6`, T331-SITE-SPYB4) merged after this pass: coreforge 1.8.1 to
+1.10.4, the lockfile, an eyes adoption wave, and a docs permalink rename. It is
+site lane and moves no SQL or search number; it merged cleanly once the branch
+took current staging, with the vector 1v1 superlative resolved in staging's
+favour (the version that cites the 200k table).
+
 Two notes that matter for reading the numbers below:
 
 - **The Rust WAL lane is inactive in this sandbox.** The installed
