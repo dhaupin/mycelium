@@ -279,6 +279,115 @@ def test_sqlite_completion_ddl_autoincrement_and_savepoints(tmp_path):
         db.close()
 
 
+def test_autoincrement_transactional_inserts_scan_once(tmp_path, monkeypatch):
+    from mycelium.transactions import Transaction
+
+    db = _open(tmp_path / "auto-txn.npz")
+    engine = _engine(db, "sqlite")
+    try:
+        engine.execute(
+            "CREATE TABLE items ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)"
+        )
+        calls = {"refs": 0}
+        original_refs = Transaction._records_refs
+
+        def counting_refs(self):
+            calls["refs"] += 1
+            return original_refs(self)
+
+        def fail_records(self):
+            raise AssertionError("autoincrement must not clone transaction rows")
+
+        monkeypatch.setattr(Transaction, "_records_refs", counting_refs)
+        monkeypatch.setattr(Transaction, "_records", fail_records)
+
+        engine.execute("BEGIN")
+        for index in range(250):
+            engine.execute(
+                "INSERT INTO items (name) VALUES (?)", [f"n{index}"]
+            )
+        assert calls["refs"] == 1
+        engine.execute("COMMIT")
+        assert calls["refs"] == 1
+        assert engine.execute(
+            "SELECT count(*), min(id), max(id) FROM items"
+        ).rows == ((250, 1, 250),)
+        assert engine.execute("SELECT last_insert_rowid()").rows == ((250,),)
+        engine.execute("INSERT INTO items (name) VALUES ('after')")
+        assert engine.execute(
+            "SELECT id FROM items WHERE name = 'after'"
+        ).rows == ((251,),)
+    finally:
+        engine.close_transaction()
+        db.close()
+
+
+def test_autoincrement_ids_follow_explicit_ids_deletes_and_savepoints(
+    tmp_path,
+):
+    db = _open(tmp_path / "auto-sequence.npz")
+    engine = _engine(db, "sqlite")
+    try:
+        engine.execute(
+            "CREATE TABLE items ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)"
+        )
+        engine.execute(
+            "INSERT INTO items (name) VALUES ('a'), ('b'), ('c')"
+        )
+        engine.execute(
+            "INSERT INTO items (id, name) VALUES (10, 'ten'), (11, 'eleven')"
+        )
+        engine.execute("INSERT INTO items (name) VALUES ('after-explicit')")
+        assert engine.execute(
+            "SELECT id FROM items WHERE name = 'after-explicit'"
+        ).rows == ((12,),)
+        engine.execute("DELETE FROM items WHERE id = 12")
+        engine.execute("INSERT INTO items (name) VALUES ('reused')")
+        assert engine.execute(
+            "SELECT id FROM items WHERE name = 'reused'"
+        ).rows == ((12,),)
+
+        engine.execute("BEGIN")
+        engine.execute("INSERT INTO items (name) VALUES ('tx1')")
+        engine.execute("SAVEPOINT s1")
+        engine.execute("INSERT INTO items (name) VALUES ('tx2')")
+        engine.execute("ROLLBACK TO SAVEPOINT s1")
+        engine.execute("INSERT INTO items (name) VALUES ('tx3')")
+        engine.execute("COMMIT")
+        assert engine.execute(
+            "SELECT name, id FROM items WHERE name LIKE 'tx%' ORDER BY name"
+        ).rows == (("tx1", 13), ("tx3", 14))
+
+        engine.execute("BEGIN")
+        engine.execute("INSERT INTO items (name) VALUES ('rolled-back')")
+        engine.execute("ROLLBACK")
+        engine.execute("INSERT INTO items (name) VALUES ('post-rollback')")
+        assert engine.execute(
+            "SELECT id FROM items WHERE name = 'post-rollback'"
+        ).rows == ((15,),)
+
+        engine.execute("BEGIN")
+        engine.execute("INSERT INTO items (name) VALUES ('keep')")
+        engine.execute("INSERT INTO items (name) VALUES ('drop')")
+        table = engine.catalog.tables["items"]
+        engine.db.delete(engine._storage_key(table, "17"))
+        engine.execute(
+            "INSERT INTO items (name) VALUES ('after-direct-delete')"
+        )
+        assert engine.execute(
+            "SELECT id FROM items WHERE name = 'after-direct-delete'"
+        ).rows == ((17,),)
+        engine.execute("COMMIT")
+        assert engine.execute(
+            "SELECT id FROM items WHERE name = 'after-direct-delete'"
+        ).rows == ((17,),)
+    finally:
+        engine.close_transaction()
+        db.close()
+
+
 def test_completion_rejects_cross_dialect_grammar(tmp_path):
     db = _open(tmp_path / "gates.npz")
     _seed(db)

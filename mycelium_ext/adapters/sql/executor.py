@@ -2500,10 +2500,12 @@ class Engine:
         self._parse_cache: dict[str, object] = {}
         self._parse_cache_bytes = 0
         self._plan_memo: dict[tuple[int, int], tuple] = {}
+        self._autoincrement_cache: dict[tuple[int, int], tuple] = {}
 
     _PARSE_CACHE_LIMIT = 256
     _PARSE_CACHE_BYTES = 1_000_000
     _PLAN_MEMO_LIMIT = 256
+    _AUTOINCREMENT_CACHE_LIMIT = 256
 
     def _select_shape(self, statement, table) -> tuple[bool, frozenset[str] | None]:
         """The two AST walks a plain SELECT needs, remembered per statement.
@@ -4175,26 +4177,83 @@ class Engine:
                         )
         return rows
 
-    def _next_key(self, table: Table, pending: dict) -> str:
+    def _autoincrement_token(self, source):
+        """Cheap state token that changes when visible keys can change."""
+        store = getattr(source, "store", None)
+        base = getattr(store, "revision", None)
+        if base is None:
+            return None
+        revision = getattr(source, "revision", None)
+        if revision is None:
+            return base
+        return (base, revision)
+
+    def _scan_autoincrement_max(self, table: Table, source) -> int:
+        """Largest numeric key for a table, reading keys without payload copies."""
         largest = 0
-        source = table.db or self.db
         if hasattr(source, "keys"):
             keys = source.keys()
         else:
-            keys = [key for key, _, _ in source._records()]
+            records = getattr(source, "_records_refs", None)
+            if records is not None:
+                keys = (key for key, _vector, _payload in records())
+            else:
+                keys = (key for key, _vector, _payload in source._records())
         for key in keys:
             if not self._table_key_visible(table, key):
                 continue
             key = self._display_storage_key(table, key)
             try:
-                largest = max(largest, int(key))
+                value = int(key)
             except (TypeError, ValueError):
                 continue
+            if value > largest:
+                largest = value
+        return largest
+
+    def _remember_autoincrement(
+        self, table: Table, source, largest: int, token=None
+    ) -> None:
+        if token is None:
+            token = self._autoincrement_token(source)
+            if token is None:
+                return
+        if len(self._autoincrement_cache) >= self._AUTOINCREMENT_CACHE_LIMIT:
+            self._autoincrement_cache.clear()
+        self._autoincrement_cache[(id(table), id(source))] = (
+            table,
+            source,
+            token,
+            largest,
+        )
+
+    def _autoincrement_floor(self, table: Table, source) -> int:
+        """Cached largest numeric key; scan once until the source changes."""
+        token = self._autoincrement_token(source)
+        if token is None:
+            return self._scan_autoincrement_max(table, source)
+        entry = self._autoincrement_cache.get((id(table), id(source)))
+        if (
+            entry is not None
+            and entry[0] is table
+            and entry[1] is source
+            and entry[2] == token
+        ):
+            return entry[3]
+        largest = self._scan_autoincrement_max(table, source)
+        self._remember_autoincrement(table, source, largest, token=token)
+        return largest
+
+    def _next_key(self, table: Table, pending: dict) -> str:
+        source = table.db or self.db
+        largest = self._autoincrement_floor(table, source)
         for key in pending:
             try:
-                largest = max(largest, int(key))
+                value = int(key)
             except (TypeError, ValueError):
                 continue
+            if value > largest:
+                largest = value
         return str(largest + 1)
 
     def _conflict_target(self, table: Table, columns) -> None:
@@ -4264,6 +4323,8 @@ class Engine:
         prepared = []
         replace_keys = []
         pending: dict[str, dict] = {}
+        pending_largest = 0
+        autoincrement_largest = None
         primary_key = table.primary_key()
         for values in source_rows:
             if len(values) != len(columns):
@@ -4301,7 +4362,13 @@ class Engine:
             missing = [name for name in primary_key if row.get(name) is None]
             if missing:
                 if table.autoincrement and len(primary_key) == 1:
-                    row[table.key] = self._next_key(table, pending)
+                    if autoincrement_largest is None:
+                        autoincrement_largest = max(
+                            self._autoincrement_floor(table, target),
+                            pending_largest,
+                        )
+                    row[table.key] = str(autoincrement_largest + 1)
+                    autoincrement_largest += 1
                 else:
                     raise SQLError(f"INSERT needs a {missing[0]} value", "23502")
             if table.declared:
@@ -4386,6 +4453,18 @@ class Engine:
                     for name, value in row.items()
                     if name not in (*primary_key, table.vector)
                 }
+            try:
+                accepted_id = int(key)
+            except (TypeError, ValueError):
+                accepted_id = None
+            if accepted_id is not None:
+                if accepted_id > pending_largest:
+                    pending_largest = accepted_id
+                if (
+                    autoincrement_largest is not None
+                    and accepted_id > autoincrement_largest
+                ):
+                    autoincrement_largest = accepted_id
             result_row = {**payload}
             self._apply_key(table, result_row, key)
             if table.vector is not None:
@@ -4490,6 +4569,15 @@ class Engine:
                 self._fire_triggers(
                     table, "after", "insert", None, result_row, params
                 )
+        if (
+            autoincrement_largest is not None
+            and not has_triggers
+            and not cascade_deletes
+            and not cascade_updates
+        ):
+            self._remember_autoincrement(
+                table, target, autoincrement_largest
+            )
         if prepared:
             last_key = self._display_storage_key(table, prepared[-1][0])
             self._last_insert_rowid = self._rowid_value(table, last_key)
