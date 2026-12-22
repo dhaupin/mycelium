@@ -39,6 +39,30 @@ def test_staged_reads_and_commit(tmp_path):
         db.close()
 
 
+def test_transaction_revision_tracks_staged_changes(tmp_path):
+    db = open_db(tmp_path / "tx_rev.npz")
+    try:
+        tx = db.transaction()
+        assert tx.revision == 0
+        tx.put("a", [1, 0, 0, 0], {"v": 1})
+        assert tx.revision == 1
+        tx.put_many(["b", "c"], [[0, 1, 0, 0], [0, 0, 1, 0]])
+        assert tx.revision == 2
+        tx.delete("a")
+        assert tx.revision == 3
+        tx.delete_many(["b"])
+        assert tx.revision == 4
+        tx.savepoint("s")
+        tx.put("d", [0, 0, 0, 1])
+        assert tx.revision == 5
+        tx.rollback_to_savepoint("s")
+        assert tx.revision == 6
+        tx.rollback()
+        assert tx.revision == 7
+    finally:
+        db.close()
+
+
 def test_rollback_and_context_manager(tmp_path):
     db = open_db(tmp_path / "tx.npz")
     try:

@@ -80,11 +80,16 @@ class Transaction:
         self._operations = {}
         self._savepoints: list[tuple[str, dict]] = []
         self._closed = False
+        self._revision = 0
         self._store_view = _TransactionStore(db.store)
 
     @property
     def closed(self) -> bool:
         return self._closed
+
+    @property
+    def revision(self) -> int:
+        return self._revision
 
     @property
     def path(self):
@@ -135,6 +140,7 @@ class Transaction:
         self._check_open()
         array, owned_payload = self._prepare_put(key, vector, payload)
         self._operations[key] = ("put", array, owned_payload)
+        self._revision += 1
         return self
 
     def put_many(self, keys, vectors, payloads=None) -> "Transaction":
@@ -156,6 +162,8 @@ class Transaction:
             prepared.append((key, array, owned_payload))
         for key, array, owned_payload in prepared:
             self._operations[key] = ("put", array, owned_payload)
+        if prepared:
+            self._revision += 1
         return self
 
     def delete(self, key: str) -> "Transaction":
@@ -163,6 +171,7 @@ class Transaction:
         if not isinstance(key, str):
             raise TypeError("keys must be strings")
         self._operations[key] = ("delete",)
+        self._revision += 1
         return self
 
     def delete_many(self, keys) -> "Transaction":
@@ -184,6 +193,8 @@ class Transaction:
             if key in self:
                 deleted += 1
             self._operations[key] = ("delete",)
+        if seen:
+            self._revision += 1
         return deleted
 
     def __contains__(self, key: str) -> bool:
@@ -851,6 +862,7 @@ class Transaction:
                 self._operations = self._clone_operations(
                     self._savepoints[index][1]
                 )
+                self._revision += 1
                 del self._savepoints[index + 1 :]
                 return
         raise KeyError(name)
@@ -874,12 +886,14 @@ class Transaction:
         self._closed = True
         self._operations.clear()
         self._savepoints.clear()
+        self._revision += 1
         return result
 
     def rollback(self):
         self._closed = True
         self._operations.clear()
         self._savepoints.clear()
+        self._revision += 1
 
     def close(self):
         if not self._closed:

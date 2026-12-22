@@ -1,0 +1,38 @@
+{
+  "cases": [
+    {
+      "best_ms": 91.774,
+      "best_rows_per_s": 21793,
+      "count": 2000,
+      "digest": "67c184ced1cf5491",
+      "first_id": 1,
+      "last_id": 2000,
+      "median_ms": 93.505,
+      "median_rows_per_s": 21389,
+      "mode": "auto",
+      "name": "txn_autoincrement_insert",
+      "repeats": 3,
+      "rows": 2000
+    },
+    {
+      "best_ms": 91.753,
+      "best_rows_per_s": 21798,
+      "count": 2000,
+      "digest": "67c184ced1cf5491",
+      "first_id": 1,
+      "last_id": 2000,
+      "median_ms": 94.311,
+      "median_rows_per_s": 21207,
+      "mode": "explicit",
+      "name": "txn_explicit_id_insert",
+      "repeats": 3,
+      "rows": 2000
+    }
+  ],
+  "digest_match": true,
+  "explicit_time_ratio_best": 1.0,
+  "explicit_time_ratio_median": 1.01,
+  "format": "mycelium-sql-autoincrement-insert@1",
+  "repeats": 3,
+  "rows": 2000
+}
