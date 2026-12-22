@@ -199,6 +199,13 @@ def _scan_ref_page(db, **kwargs):
     return db.scan(**kwargs)
 
 
+def _get_many_refs(db, keys):
+    """Read a key-probe batch without payload copies when exact."""
+    if type(db) is MyceliumDB:
+        return db._get_many_refs(keys)
+    return db.get_many(keys)
+
+
 @dataclass(frozen=True)
 class ResultColumn:
     name: str
@@ -6023,7 +6030,7 @@ class Engine:
                     for key in store.ordered_keys()
                     if TABLE_SEPARATOR not in key
                 )
-        items = db.get_many(storage_keys) if storage_keys else []
+        items = _get_many_refs(db, storage_keys) if storage_keys else []
         if predicate is None:
             excluded = sum(1 for item in items if item.found)
         else:
@@ -6314,7 +6321,7 @@ class Engine:
         """Read one bounded batch of storage keys in key order."""
         storage_keys = sorted(storage_keys)
         rows = []
-        for item in db.get_many(storage_keys):
+        for item in _get_many_refs(db, storage_keys):
             if not item.found:
                 continue
             rows.append(
@@ -6463,7 +6470,7 @@ class Engine:
                     break
         build = self._row_builder(table, alias, fill_columns=fill_columns)
         rows = []
-        for found in db.get_many(page):
+        for found in _get_many_refs(db, page):
             if not found.found:
                 continue
             rows.append(

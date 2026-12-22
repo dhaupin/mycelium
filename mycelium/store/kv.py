@@ -1552,6 +1552,13 @@ class MyceliumKV:
 
     def get_many(self, keys):
         """Read keys in input order; return ``(vector, payload)`` or ``None``."""
+        return self._get_many(keys, owned=True)
+
+    def _get_many_refs(self, keys):
+        """Internal read-only batch; payloads are references, not copies."""
+        return self._get_many(keys, owned=False)
+
+    def _get_many(self, keys, *, owned: bool):
         key_to_id = self._key_to_id
         vectors = self._vectors
         payloads = self._payloads
@@ -1566,7 +1573,10 @@ class MyceliumKV:
                 raise ValueError(
                     "vectors are not loaded; reopen with load_vectors=True"
                 )
-            results.append((vectors[index].copy(), clone_payload(payloads[index])))
+            payload = payloads[index]
+            if owned:
+                payload = clone_payload(payload)
+            results.append((vectors[index].copy(), payload))
         return results
 
     def delete(self, key: str) -> "MyceliumKV":

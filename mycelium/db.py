@@ -726,13 +726,32 @@ class MyceliumDB:
 
     def get_many(self, keys) -> list[GetItem]:
         """Read keys in input order, preserving duplicates and misses."""
+        return self._get_many(keys, owned=True)
+
+    def _get_many_refs(self, keys) -> list[GetItem]:
+        """Internal read-only batch; payloads are references, not copies.
+
+        Callers must not mutate or expose returned payloads. Public
+        ``get_many()`` still clones each payload at the boundary.
+        """
+        return self._get_many(keys, owned=False)
+
+    def _get_many(self, keys, *, owned: bool) -> list[GetItem]:
         self._check_open()
         if isinstance(keys, (str, bytes)):
             raise TypeError("keys must be an iterable of strings")
         key_list = list(keys)
         if any(not isinstance(key, str) for key in key_list):
             raise TypeError("keys must be strings")
-        records = self.store.get_many(key_list)
+        if owned:
+            records = self.store.get_many(key_list)
+        else:
+            reader = getattr(self.store, "_get_many_refs", None)
+            records = (
+                reader(key_list)
+                if reader is not None
+                else self.store.get_many(key_list)
+            )
         items = []
         for key, record in zip(key_list, records):
             if record is None:

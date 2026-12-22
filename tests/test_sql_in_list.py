@@ -178,6 +178,7 @@ def test_not_in_count_declines_a_folding_text_key(engine, monkeypatch):
         raise AssertionError("a folding text key should keep the scan")
 
     monkeypatch.setattr(engine.db, "get_many", boom)
+    monkeypatch.setattr(engine.db, "_get_many_refs", boom)
     assert engine.execute(sql).rows == ((ROWS - 1,),)
 
 
@@ -367,13 +368,13 @@ def test_vectors_are_returned_for_a_primary_key_list(tmp_path):
 
 def test_primary_key_in_list_reads_the_named_keys(engine, monkeypatch):
     calls = []
-    original = MyceliumDB.get_many
+    original = MyceliumDB._get_many_refs
 
     def recording(self, keys):
         calls.append(list(keys))
         return original(self, keys)
 
-    monkeypatch.setattr(MyceliumDB, "get_many", recording)
+    monkeypatch.setattr(MyceliumDB, "_get_many_refs", recording)
     engine.execute("SELECT id FROM dims WHERE id IN ('t000','t002')")
     assert calls, "the primary-key list did not read keys"
     assert len(calls[-1]) == 2
