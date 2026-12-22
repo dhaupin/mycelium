@@ -472,10 +472,12 @@ conditional writes, batch writes, snapshots, portable export, and succession.
 It also proves the product on the product.
 
 **Status.** C1 shipped. `experiments.community_store` writes 26 community
-records to MyceliumDB and exports a public `MYCS3` snapshot for `/community`.
-The roster and vote records are empty. T42/T52 recorded a maintainer decision
-to keep 6+5; no community ballot was opened. Issue #119 remains the future
-four-seat recruitment path.
+records to MyceliumDB and exports a public `MYCS3` snapshot for `/community`,
+which is linked from the site nav. The page shows the roster, ballot, vote, and
+tally flow. Roster collection is open with 0 of 4 seats confirmed; the roster
+and vote records stay empty until real people join. T42/T52 recorded a
+maintainer decision to keep 6+5; ballots stay closed until four real people
+fill the seats. Issue #119 and the `/community` form are the nomination paths.
 
 **Acceptance.**
 

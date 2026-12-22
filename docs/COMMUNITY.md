@@ -9,7 +9,9 @@ description: "The community layer uses MyceliumDB as its source of truth and exp
 
 The community layer uses MyceliumDB as its source of truth. It does not use a
 second database, a writable edge, or a hand-edited JSON file. The public site
-reads one generated, read-only `MYCS3` snapshot.
+reads one generated, read-only `MYCS3` snapshot at
+[mycelium.creadev.org/community](https://mycelium.creadev.org/community), linked
+from the site navigation.
 
 ## Build
 
@@ -30,6 +32,33 @@ The generator writes:
 `web/public/data/community/`; `npm run build` renders `/community` from
 `web/src/pages/Community.jsx`.
 
+## Roster, ballot, and vote flow
+
+`/community` shows the stored state and the next step:
+
+1. **Roster collection is open.** The page shows four seat cards and a
+   nomination form. A completed form opens a prefilled public GitHub
+   nomination issue. A maintainer checks the handle, role, and conflict-of-
+   interest declaration, then records the seat with
+   `python -m experiments.lane_vote_collect roster-add`.
+2. **The roster is fixed when ballots open.** All four seats must be filled
+   with real people before `python -m experiments.lane_vote_collect open`
+   fixes the roster and opens the ballot.
+3. **Ballots.** While ballots are open, the page shows a ballot form for
+   confirmed voters. A completed form opens a prefilled GitHub issue with the
+   exact ballot object. A maintainer checks the handle, role, declaration, and
+   ownership, then records the ballot with
+   `python -m experiments.lane_vote_collect ballot-add`.
+4. **Tally and votes.** Recorded ballots and the published tally appear on the
+   page. `python -m experiments.lane_vote_collect tally` closes the ballot and
+   publishes the counts, quorum, and result. A published tally is advisory
+   until `signoff --role maintainer`, `signoff --role release-maintainer`, and
+   `community-decide` record the signed decision, and a release updates the
+   default.
+
+The page has no backend and makes no automatic upload. The nomination and
+ballot forms only build GitHub issue links after local validation.
+
 ## Records
 
 Every record uses the envelope `mycelium-community-record@1`:
@@ -49,11 +78,12 @@ The MyceliumDB key is `<type>/<id>`. The store is 8-dimensional and compact; the
 records are payload-first and use zero vectors so the slice stays small while
 still exercising the codec, snapshot, WAL, and portable reader.
 
-The first snapshot contains 26 records from the T52 decision packet, the lane
-worker submission, and the evidence gate. The roster and vote records are empty
-on purpose. No names, aliases, or generated voters are added. The T41 panel is
-stored as synthetic evidence with no authority. The `decision` record carries
-the maintainer decision and its basis.
+The committed snapshot contains 26 records from the T52 decision packet, the
+lane worker submission, and the evidence gate. Roster collection is open with
+0 of 4 seats confirmed, so the snapshot has no roster or vote records yet. No
+names, aliases, or generated voters are added. The T41 panel is stored as
+synthetic evidence with no authority. The `decision` record carries the
+maintainer decision and its basis.
 
 ## Fail-closed path
 
@@ -70,16 +100,22 @@ The browser reader (`web/public/js/community-reader.mjs`) checks:
 
 A stale pointer (hash, byte size, or record count), tampered byte, unknown
 schema, invalid `lane_visibility`, or malformed record fails closed. The page
-shows no records. The generator rejects a non-public snapshot before publishing;
-the committed snapshot is public. The generator also runs a byte flip and a
-stale-pointer check and writes both results into the receipt.
+shows no records. The page also shows an inconsistent stage, such as a
+published tally while ballots are open, as not current instead of guessing.
+The generator validates the vote packet (structure, roster recusal, votes,
+tally counts against the recorded votes, and sign-off shape) before it builds
+records, so an inconsistent packet fails closed there too. The generator
+rejects a non-public snapshot before publishing; the committed snapshot is
+public. The generator also runs a byte flip and a stale-pointer check and
+writes both results into the receipt.
 
 ## T42 and T52
 
 C1 removes the storage objection to opening real community collection. T42/T52
-is now `decided` by a single-maintainer decision: the default stays 6+5, the
-roster is empty, and ballots were never opened. `binding` is true for that
-maintainer decision, not for a community vote. Issue #119 remains the future
-recruitment path if four distinct real people join. A future vote must keep the
+keeps the single-maintainer decision of 2026-12-16: the default stays 6+5 and
+`binding` is true for that decision, not for a community vote. Roster
+collection reopened on 2026-12-22 with 0 of 4 seats confirmed. Ballots stay
+closed until four distinct real people fill the four seats. Issue #119 and the
+`/community` nomination form are the public paths. A future vote must keep the
 conflict-of-interest, quorum, tally, and sign-off rules in
 `labs/data/lane_vote_packet.json`.

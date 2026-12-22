@@ -263,7 +263,8 @@ aggregates.
 
 T225 records a single-maintainer decision to keep the 6+5 default
 (`e8.v1.d64.b8.q6.r5`) because no four distinct real voters exist;
-`community_vote` is false and issue #119 remains the future four-seat path.
+`community_vote` is false. Roster collection is open at `/community` with 0 of
+4 seats confirmed; ballots stay closed until four real people fill the seats.
 T226 adds the optional faiss HNSW graph lane, batch search, and larger IVF
 lists. T227 adds the chained GitHub-hosted 24-hour soak workflow; T228 completed
 the real 24-hour gate run `49800274737` with 4,182,770 cycles, 403,635,305

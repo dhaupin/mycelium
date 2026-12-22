@@ -75,17 +75,18 @@ real roster exists. Both require a mandatory conflict-of-interest record, a
 keep/promote outcome, and the authority boundary. The machine-readable packet is
 `labs/data/lane_vote_packet.json`.
 
-Status: **`decided` by maintainer decision**. On 2026-12-16 the maintainer
-recorded `keep-e8.v1.d64.b8.q6.r5`. `binding` is `true` for that decision; the
-decision record sets `community_vote` and `quorum_met` to `false`. The roster is
-empty, and ballots were never opened. No aliases or same-owner accounts were
-used.
+Status: **`decided` by maintainer decision; roster collection open**. On
+2026-12-16 the maintainer recorded `keep-e8.v1.d64.b8.q6.r5`. `binding` is `true`
+for that decision; the decision record sets `community_vote` and `quorum_met` to
+`false`. The roster is empty, and ballots stay closed. No aliases or same-owner
+accounts were used.
 
-The community layer still stores the proposal, roles, evidence, decision, and
-receipts in MyceliumDB and exports a read-only `MYCS3` snapshot for the site. A
-future packet may reopen the four-seat vote at
-[issue #119](https://github.com/dhaupin/mycelium/issues/119) if four distinct
-real people join. The current decision does not claim community consent.
+The community layer stores the proposal, roles, evidence, decision, and
+receipts in MyceliumDB and exports a read-only `MYCS3` snapshot for `/community`.
+Roster collection reopened on 2026-12-22 at `/community` and
+[issue #119](https://github.com/dhaupin/mycelium/issues/119). Ballots open only
+after four distinct real people fill the four seats. The current decision does
+not claim community consent.
 
 ## Mechanism
 

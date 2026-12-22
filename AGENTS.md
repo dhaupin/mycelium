@@ -915,8 +915,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   exports `labs/data/community/community.mycs` with a pointer and receipt.
   `web/src/pages/Community.jsx` reads it through
   `web/public/js/community-reader.mjs`; stale pointers, tampered bytes, and
-  non-public lanes fail closed. Roster and vote records are empty on purpose;
-  the decision record carries the T225 maintainer decision.
+  non-public lanes fail closed. `/community` is in the site nav and exposes the
+  roster, ballot, and vote flow. Roster collection is open with 0 of 4 seats
+  confirmed; roster and vote records stay empty until real people join. The
+  decision record carries the T225 maintainer decision.
 - B1: `web/src/pages/Bench.jsx` runs six fixed workloads at 1k/10k/100k/1M
   rows in `web/public/js/bench-worker.mjs`. Results are `field`, include
   p50/p95/p99 and QPS. Every tier is checked against a 512 MiB memory estimate;
@@ -1117,8 +1119,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   kill-switch drill passes.
 - T42/T52: evidence gates are clear and C1 supplies the MyceliumDB store. The
   maintainer recorded a single-authority decision to keep 6+5 on 2026-12-16;
-  `binding` is true for that decision, `community_vote` is false, and no roster
-  or ballot exists. Issue #119 remains the future four-seat path.
+  `binding` is true for that decision and `community_vote` is false. Roster
+  collection is open at `/community` with 0 of 4 seats confirmed; ballots stay
+  closed until four real people fill the seats. Issue #119 remains the future
+  four-seat path. The packet validator checks roster-role match, roster
+  recusal, tally counts against the recorded votes, and sign-off shape;
+  `signoff` and `community-decide` close the community tally path.
 - T50/T51: read-only shared readers use a read-only sidecar lock and never
   repair a torn WAL; Vant rejects mixed-lane portable shards. T52: decision
   packet is decided by maintainer; default remains 6+5.

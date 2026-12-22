@@ -1,7 +1,8 @@
 """T52: collect real roster entries and ballots for the lane vote packet.
 
 The tool writes only what a caller provides. It never generates voters or
-votes, and it refuses a ballot before the roster is fixed.
+votes, and it refuses a ballot before the roster is fixed. Every write is
+validated on a copy first, so a refused call leaves the packet unchanged.
 
 Run:
     python -m experiments.lane_vote_collect status
@@ -9,6 +10,8 @@ Run:
     python -m experiments.lane_vote_collect open
     python -m experiments.lane_vote_collect ballot-add --voter-id HANDLE --choice CHOICE --confidence 0.8 --reason TEXT --coi-detail TEXT
     python -m experiments.lane_vote_collect tally
+    python -m experiments.lane_vote_collect signoff --role maintainer --name HANDLE --basis TEXT
+    python -m experiments.lane_vote_collect community-decide --decided-by HANDLE --basis TEXT
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ import math
 import os
 import re
 import tempfile
+from copy import deepcopy
 from datetime import date
 from pathlib import Path
 
@@ -28,11 +32,14 @@ from experiments.lane_vote_packet import (
     ROLE_IDS,
     load,
     quorum_met,
+    signoff_ready,
     structure_errors,
+    tally_from_votes,
     vote_errors,
 )
 
 HANDLE_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
+SIGNOFF_ROLES = {"maintainer": "maintainer", "release-maintainer": "release_maintainer"}
 
 
 class CollectionError(ValueError):
@@ -80,6 +87,32 @@ def _coi(detail: str, relationships: list[str] | None, recusal: bool) -> dict:
     }
 
 
+def _commit(packet: dict, candidate: dict) -> None:
+    packet.clear()
+    packet.update(candidate)
+
+
+def _full_roster(packet: dict, roster: list) -> bool:
+    seats = int(packet.get("eligibility", {}).get("seats_per_role", 1))
+    return all(
+        sum(1 for item in roster if isinstance(item, dict) and item.get("role") == role_id)
+        >= seats
+        for role_id in ROLE_IDS
+    )
+
+
+def _signoff_state(signoff: dict) -> str:
+    maintainer = isinstance(signoff.get("maintainer"), dict)
+    release = isinstance(signoff.get("release_maintainer"), dict)
+    if maintainer and release:
+        return "complete"
+    if maintainer:
+        return "maintainer-recorded"
+    if release:
+        return "release-recorded"
+    return "missing"
+
+
 def add_roster(
     packet: dict,
     voter_id: str,
@@ -90,15 +123,23 @@ def add_roster(
     recusal: bool = False,
 ) -> dict:
     """Add one real person to the roster before the ballot opens."""
-    if packet.get("status") != "awaiting-votes":
+    candidate = deepcopy(packet)
+    collection = candidate.get("collection")
+    if not isinstance(collection, dict):
+        collection = {}
+        candidate["collection"] = collection
+    collecting = candidate.get("status") == "awaiting-votes" or (
+        candidate.get("status") == "decided" and collection.get("roster_open") is True
+    )
+    if not collecting or collection.get("ballots_open") is True:
         raise CollectionError("the roster is fixed once the packet is open")
     handle = _handle(voter_id)
     if role not in ROLE_IDS:
         raise CollectionError(f"role must be one of {ROLE_IDS}")
-    roster = _roster(packet)
+    roster = _roster(candidate)
     if any(entry.get("voter_id") == handle for entry in roster if isinstance(entry, dict)):
         raise CollectionError(f"{handle} is already on the roster")
-    seats = int(packet.get("eligibility", {}).get("seats_per_role", 1))
+    seats = int(candidate.get("eligibility", {}).get("seats_per_role", 1))
     filled = sum(1 for entry in roster if isinstance(entry, dict) and entry.get("role") == role)
     if filled >= seats:
         raise CollectionError(f"role {role!r} already has {filled} seat(s)")
@@ -108,45 +149,64 @@ def add_roster(
         "coi": _coi(coi_detail, relationships, recusal),
     }
     roster.append(entry)
-    packet["eligibility"]["roster_status"] = (
-        "filled"
-        if all(
-            sum(1 for item in roster if isinstance(item, dict) and item.get("role") == role_id)
-            >= seats
-            for role_id in ROLE_IDS
-        )
-        else "collecting"
+    candidate["eligibility"]["roster_status"] = (
+        "filled" if _full_roster(candidate, roster) else "collecting"
     )
-    packet["vote_count"] = len(packet.get("votes", []))
-    errors = structure_errors(packet)
+    candidate["vote_count"] = len(candidate.get("votes", []))
+    errors = structure_errors(candidate) + vote_errors(candidate)
     if errors:
         raise CollectionError("; ".join(errors))
+    _commit(packet, candidate)
     return entry
 
 
 def open_packet(packet: dict, *, opened: str | None = None) -> dict:
     """Fix the roster and open the ballot once every seat is filled."""
-    if packet.get("status") != "awaiting-votes":
-        raise CollectionError("only an awaiting-votes packet can open")
-    roster = _roster(packet)
+    candidate = deepcopy(packet)
+    collection = candidate.get("collection")
+    if not isinstance(collection, dict):
+        collection = {}
+        candidate["collection"] = collection
+    can_open = candidate.get("status") == "awaiting-votes" or (
+        candidate.get("status") == "decided" and collection.get("roster_open") is True
+    )
+    if not can_open:
+        raise CollectionError("only an awaiting-votes packet or an open roster collection can open")
+    roster = _roster(candidate)
+    seats = int(candidate.get("eligibility", {}).get("seats_per_role", 1))
     by_role = {role: 0 for role in ROLE_IDS}
     for entry in roster:
         if isinstance(entry, dict) and entry.get("role") in by_role:
             by_role[entry["role"]] += 1
-    missing = [role for role in ROLE_IDS if by_role[role] < 1]
+    missing = [role for role in ROLE_IDS if by_role[role] < seats]
     if missing:
         raise CollectionError(f"cannot open; seats are empty: {', '.join(missing)}")
-    if packet.get("votes"):
+    if candidate.get("votes"):
         raise CollectionError("an awaiting-votes packet must not contain ballots")
-    packet["status"] = "open"
-    packet["eligibility"]["roster_status"] = "fixed"
-    collection = packet.setdefault("collection", {})
+    day = opened or date.today().isoformat()
+    candidate["status"] = "open"
+    candidate["binding"] = False
+    candidate["default_changed"] = False
+    candidate["eligibility"]["roster_status"] = "fixed"
     collection["roster_open"] = False
     collection["ballots_open"] = True
-    collection["roster_fixed_at"] = opened or date.today().isoformat()
-    errors = structure_errors(packet) + vote_errors(packet)
+    collection["roster_fixed_at"] = day
+    collection["ballots_opened"] = day
+    collection["note"] = (
+        "Roster fixed; ballots are open until the maintainer publishes the tally."
+    )
+    # A new ballot round starts with no community sign-off. The old maintainer
+    # decision stays in `decision` as history, but its sign-off does not carry
+    # into a community vote.
+    signoff = candidate.get("signoff")
+    if isinstance(signoff, dict):
+        signoff["state"] = "missing"
+        signoff["maintainer"] = None
+        signoff["release_maintainer"] = None
+    errors = structure_errors(candidate) + vote_errors(candidate)
     if errors:
         raise CollectionError("; ".join(errors))
+    _commit(packet, candidate)
     return packet
 
 
@@ -164,8 +224,12 @@ def add_ballot(
     objection: str = "",
 ) -> dict:
     """Append one real ballot from a voter on the fixed roster."""
-    if packet.get("status") != "open":
+    candidate = deepcopy(packet)
+    collection = candidate.get("collection") if isinstance(candidate.get("collection"), dict) else {}
+    if candidate.get("status") != "open":
         raise CollectionError("ballots are accepted only while status=open")
+    if collection.get("ballots_open") is not True:
+        raise CollectionError("ballots are accepted only while collection.ballots_open=true")
     handle = _handle(voter_id)
     if choice not in OPTION_IDS:
         raise CollectionError(f"choice must be one of {OPTION_IDS}")
@@ -176,16 +240,23 @@ def add_ballot(
     text = reason.strip()
     if not text:
         raise CollectionError("reason must answer the role question")
-    roster = _roster(packet)
+    roster = _roster(candidate)
     entry = next(
         (item for item in roster if isinstance(item, dict) and item.get("voter_id") == handle),
         None,
     )
     if entry is None:
         raise CollectionError(f"{handle} is not on the fixed roster")
+    roster_recused = isinstance(entry.get("coi"), dict) and entry["coi"].get("recusal") is True
+    if roster_recused and (not recusal or choice != "abstain"):
+        raise CollectionError(
+            "this roster seat is recorded as recused; use choice=abstain with recusal"
+        )
     if recusal and choice != "abstain":
         raise CollectionError("a recusal must use choice=abstain")
-    votes = packet.setdefault("votes", [])
+    if blocking_objection and not objection.strip():
+        raise CollectionError("a blocking objection needs objection text")
+    votes = candidate.setdefault("votes", [])
     if any(item.get("voter_id") == handle for item in votes if isinstance(item, dict)):
         raise CollectionError(f"{handle} already cast a ballot")
     ballot = {
@@ -199,62 +270,43 @@ def add_ballot(
         "objection": objection.strip(),
     }
     votes.append(ballot)
-    packet["vote_count"] = len(votes)
-    errors = vote_errors(packet)
+    candidate["vote_count"] = len(votes)
+    errors = structure_errors(candidate) + vote_errors(candidate)
     if errors:
         raise CollectionError("; ".join(errors))
+    _commit(packet, candidate)
     return ballot
 
 
 def tally_packet(packet: dict) -> dict:
     """Close the ballot and publish a tally from the recorded votes."""
-    if packet.get("status") not in ("open", "closed"):
+    candidate = deepcopy(packet)
+    if candidate.get("status") not in ("open", "closed"):
         raise CollectionError("only an open packet can be tallied")
-    errors = vote_errors(packet)
+    errors = vote_errors(candidate)
     if errors:
         raise CollectionError("; ".join(errors))
-    ballot = packet.get("ballot") or {}
-    labels = {
-        option.get("id"): option.get("label")
-        for option in ballot.get("options", [])
-        if isinstance(option, dict)
-    }
-    counts = {"keep": 0, "promote": 0, "abstain": 0}
-    by_role = {role: {"keep": 0, "promote": 0, "abstain": 0} for role in ROLE_IDS}
-    for vote in packet.get("votes", []):
-        if not isinstance(vote, dict):
-            continue
-        label = labels.get(vote.get("choice"))
-        if label not in counts:
-            continue
-        counts[label] += 1
-        role = vote.get("role")
-        if role in by_role:
-            by_role[role][label] += 1
-    met = quorum_met(packet)
-    blocked = any(
-        vote.get("blocking_objection") is True
-        for vote in packet.get("votes", [])
-        if isinstance(vote, dict)
-    )
-    if not met:
-        result = "no-quorum"
-    elif blocked:
-        result = "blocked"
-    elif counts["promote"] > counts["keep"]:
-        result = "promote"
-    else:
-        result = "keep"
-    packet["status"] = "closed"
-    packet["tally"] = {
-        **packet.get("tally", {}),
+    computed = tally_from_votes(candidate)
+    collection = candidate.setdefault("collection", {})
+    collection["roster_open"] = False
+    collection["ballots_open"] = False
+    collection["closed_at"] = date.today().isoformat()
+    collection["note"] = "Ballots are closed; the tally is published."
+    candidate["status"] = "closed"
+    candidate["binding"] = False
+    candidate["tally"] = {
+        **candidate.get("tally", {}),
         "state": "published",
-        "counts": counts,
-        "by_role": by_role,
-        "quorum_met": met,
-        "result": result,
+        "counts": computed["counts"],
+        "by_role": computed["by_role"],
+        "quorum_met": computed["quorum_met"],
+        "result": computed["result"],
     }
-    packet["vote_count"] = len(packet.get("votes", []))
+    candidate["vote_count"] = len(candidate.get("votes", []))
+    errors = structure_errors(candidate) + vote_errors(candidate)
+    if errors:
+        raise CollectionError("; ".join(errors))
+    _commit(packet, candidate)
     return packet["tally"]
 
 
@@ -266,22 +318,37 @@ def record_maintainer_decision(
     *,
     signed_at: str | None = None,
 ) -> dict:
-    """Record a single-maintainer decision when no real roster exists."""
-    if packet.get("status") not in ("awaiting-votes", "open", "closed"):
-        raise CollectionError("a maintainer decision needs an undecided packet")
-    if packet.get("votes"):
+    """Record a single-maintainer decision when no ballot is under way."""
+    candidate = deepcopy(packet)
+    collection = candidate.get("collection") if isinstance(candidate.get("collection"), dict) else {}
+    status = candidate.get("status")
+    if candidate.get("votes"):
         raise CollectionError("a maintainer decision cannot override recorded ballots")
-    handle = _handle(decided_by)
+    if collection.get("ballots_open") is True or status == "open":
+        raise CollectionError("a maintainer decision cannot override an open ballot")
+    roster = _roster(candidate)
+    if (
+        candidate.get("eligibility", {}).get("roster_status") in ("filled", "fixed")
+        or _full_roster(candidate, roster)
+    ):
+        raise CollectionError("a maintainer decision cannot override a full roster")
+    if status not in ("awaiting-votes", "decided") or (
+        status == "decided" and collection.get("roster_open") is not True
+    ):
+        raise CollectionError(
+            "a maintainer decision needs an undecided packet or an open roster collection"
+        )
     if result not in OPTION_IDS[:2]:
         raise CollectionError("result must be a keep or promote option")
     text = basis.strip()
     if not text:
         raise CollectionError("basis must record what was reviewed")
+    handle = _handle(decided_by)
     signed = signed_at or date.today().isoformat()
-    packet["status"] = "decided"
-    packet["binding"] = True
-    packet["default_changed"] = False
-    packet["decision"] = {
+    candidate["status"] = "decided"
+    candidate["binding"] = True
+    candidate["default_changed"] = False
+    candidate["decision"] = {
         "authority": "maintainer",
         "decided_by": handle,
         "decided_at": signed,
@@ -289,11 +356,10 @@ def record_maintainer_decision(
         "community_vote": False,
         "quorum_met": False,
         "basis": text,
-        "reviewed_evidence": sorted((packet.get("evidence") or {}).keys()),
+        "reviewed_evidence": sorted((candidate.get("evidence") or {}).keys()),
     }
-    signoff = packet.setdefault("signoff", {})
+    signoff = candidate.setdefault("signoff", {})
     signoff["required"] = True
-    signoff["state"] = "maintainer-recorded"
     signoff["maintainer"] = {
         "name": handle,
         "role": "maintainer",
@@ -301,32 +367,146 @@ def record_maintainer_decision(
         "basis": text,
     }
     signoff["release_maintainer"] = None
+    signoff["state"] = _signoff_state(signoff)
     signoff["note"] = (
         "A maintainer decision requires the maintainer sign-off only. "
         "A community vote requires both maintainer and release-maintainer sign-offs."
     )
-    collection = packet.setdefault("collection", {})
     collection["roster_open"] = False
     collection["ballots_open"] = False
     collection["closed_at"] = signed
-    collection["note"] = (
-        "No four-person real roster exists. Aliases and same-owner accounts "
-        "were not used; the maintainer decision path is active."
-    )
-    packet["vote_count"] = len(packet.get("votes", []))
-    errors = structure_errors(packet) + vote_errors(packet)
+    if roster:
+        collection["note"] = (
+            f"Roster collection ended with {len(roster)} of 4 seats confirmed and no "
+            "ballot opened; the maintainer decision path is active. Aliases and "
+            "same-owner accounts were not used."
+        )
+    else:
+        collection["note"] = (
+            "No four-person real roster exists. Aliases and same-owner accounts "
+            "were not used; the maintainer decision path is active."
+        )
+    candidate["vote_count"] = len(candidate.get("votes", []))
+    errors = structure_errors(candidate) + vote_errors(candidate)
     if errors:
         raise CollectionError("; ".join(errors))
+    _commit(packet, candidate)
+    return packet["decision"]
+
+
+def record_signoff(
+    packet: dict,
+    role: str,
+    name: str,
+    basis: str,
+    *,
+    signed_at: str | None = None,
+) -> dict:
+    """Record a maintainer or release-maintainer sign-off on a community tally."""
+    if role not in SIGNOFF_ROLES:
+        raise CollectionError(f"role must be one of {tuple(SIGNOFF_ROLES)}")
+    candidate = deepcopy(packet)
+    if candidate.get("status") != "closed":
+        raise CollectionError("sign-off is recorded only after the ballot closes and the tally is published")
+    tally = candidate.get("tally") if isinstance(candidate.get("tally"), dict) else {}
+    if tally.get("state") != "published":
+        raise CollectionError("sign-off needs a published tally")
+    if tally.get("result") not in ("keep", "promote") or tally.get("quorum_met") is not True:
+        raise CollectionError("sign-off needs a keep or promote tally with quorum met")
+    errors = vote_errors(candidate)
+    if errors:
+        raise CollectionError("; ".join(errors))
+    handle = _handle(name)
+    text = basis.strip()
+    if not text:
+        raise CollectionError("basis must record what was reviewed")
+    signed = signed_at or date.today().isoformat()
+    signoff = candidate.setdefault("signoff", {})
+    if not isinstance(signoff, dict):
+        raise CollectionError("packet signoff must be an object")
+    field = SIGNOFF_ROLES[role]
+    signoff[field] = {
+        "name": handle,
+        "role": role,
+        "signed_at": signed,
+        "basis": text,
+    }
+    signoff["required"] = True
+    signoff["state"] = _signoff_state(signoff)
+    errors = structure_errors(candidate) + vote_errors(candidate)
+    if errors:
+        raise CollectionError("; ".join(errors))
+    _commit(packet, candidate)
+    return packet["signoff"][field]
+
+
+def record_community_decision(
+    packet: dict,
+    decided_by: str,
+    basis: str,
+    *,
+    decided_at: str | None = None,
+) -> dict:
+    """Record a signed community tally as the packet decision. No default change."""
+    candidate = deepcopy(packet)
+    if candidate.get("status") != "closed":
+        raise CollectionError("a community decision needs a closed packet with a published tally")
+    tally = candidate.get("tally") if isinstance(candidate.get("tally"), dict) else {}
+    if tally.get("state") != "published" or tally.get("quorum_met") is not True:
+        raise CollectionError("a community decision needs a published tally with quorum met")
+    if tally.get("result") not in ("keep", "promote"):
+        raise CollectionError("a blocked or no-quorum tally cannot be recorded as a decision")
+    errors = vote_errors(candidate)
+    if errors:
+        raise CollectionError("; ".join(errors))
+    if not signoff_ready(candidate):
+        raise CollectionError(
+            "a community decision needs maintainer and release-maintainer sign-off"
+        )
+    handle = _handle(decided_by)
+    text = basis.strip()
+    if not text:
+        raise CollectionError("basis must record what was reviewed")
+    day = decided_at or date.today().isoformat()
+    candidate["status"] = "decided"
+    candidate["binding"] = True
+    candidate["default_changed"] = False
+    candidate["decision"] = {
+        "authority": "community",
+        "decided_by": handle,
+        "decided_at": day,
+        "result": tally["result"],
+        "community_vote": True,
+        "quorum_met": True,
+        "basis": text,
+        "reviewed_evidence": sorted((candidate.get("evidence") or {}).keys()),
+    }
+    collection = candidate.setdefault("collection", {})
+    collection["roster_open"] = False
+    collection["ballots_open"] = False
+    collection["note"] = (
+        "Community tally signed off and recorded; the default changes only in a release."
+    )
+    candidate["vote_count"] = len(candidate.get("votes", []))
+    errors = structure_errors(candidate) + vote_errors(candidate)
+    if errors:
+        raise CollectionError("; ".join(errors))
+    _commit(packet, candidate)
     return packet["decision"]
 
 
 def status(packet: dict) -> dict:
     roster = packet.get("eligibility", {}).get("roster", [])
+    collection = packet.get("collection") if isinstance(packet.get("collection"), dict) else {}
     decision = packet.get("decision") if isinstance(packet.get("decision"), dict) else {}
+    tally = packet.get("tally") if isinstance(packet.get("tally"), dict) else {}
+    signoff = packet.get("signoff") if isinstance(packet.get("signoff"), dict) else {}
     return {
         "packet": packet.get("packet_id"),
         "status": packet.get("status"),
         "roster_status": packet.get("eligibility", {}).get("roster_status"),
+        "roster_open": collection.get("roster_open"),
+        "ballots_open": collection.get("ballots_open"),
         "roster": len(roster),
         "seats": {
             role: sum(
@@ -337,7 +517,19 @@ def status(packet: dict) -> dict:
             for role in ROLE_IDS
         },
         "votes": len(packet.get("votes", [])),
+        "tally": {
+            "state": tally.get("state"),
+            "quorum_met": tally.get("quorum_met"),
+            "result": tally.get("result"),
+        }
+        if tally
+        else None,
         "quorum_met": quorum_met(packet),
+        "signoff": {
+            "state": signoff.get("state"),
+            "maintainer": isinstance(signoff.get("maintainer"), dict),
+            "release_maintainer": isinstance(signoff.get("release_maintainer"), dict),
+        },
         "decision": {
             "authority": decision.get("authority"),
             "result": decision.get("result"),
@@ -384,9 +576,20 @@ def main() -> None:
     decide.add_argument("--basis", required=True)
     decide.add_argument("--signed-at", default=None)
 
+    signoff = sub.add_parser("signoff")
+    signoff.add_argument("--role", required=True, choices=tuple(SIGNOFF_ROLES))
+    signoff.add_argument("--name", required=True)
+    signoff.add_argument("--basis", required=True)
+    signoff.add_argument("--signed-at", default=None)
+
+    community = sub.add_parser("community-decide")
+    community.add_argument("--decided-by", required=True)
+    community.add_argument("--basis", required=True)
+    community.add_argument("--decided-at", default=None)
+
     args = parser.parse_args()
-    packet = load(args.packet)
     try:
+        packet = load(args.packet)
         if args.command == "status":
             print(json.dumps(status(packet), indent=2))
             return
@@ -423,6 +626,21 @@ def main() -> None:
                 args.result,
                 args.basis,
                 signed_at=args.signed_at,
+            )
+        elif args.command == "signoff":
+            record_signoff(
+                packet,
+                args.role,
+                args.name,
+                args.basis,
+                signed_at=args.signed_at,
+            )
+        elif args.command == "community-decide":
+            record_community_decision(
+                packet,
+                args.decided_by,
+                args.basis,
+                decided_at=args.decided_at,
             )
         _save(args.packet, packet)
         print(json.dumps(status(packet), indent=2))

@@ -105,6 +105,7 @@ export default {
     { label: 'Developer', to: '/developer', group: 'site' },
     { label: 'Agent', to: '/agent', group: 'site' },
     { label: 'Lanes', to: '/lanes', group: 'site' },
+    { label: 'Community', to: '/community', group: 'site' },
     { label: 'Lab', to: '/lab', group: 'site' },
     { label: 'Docs', href: 'https://docs.creadev.org/mycelium', group: 'out' },
     ...(npmUrl ? [{ label: 'npm', href: npmUrl, group: 'out' }] : []),
@@ -266,7 +267,7 @@ export default {
       meta: {
         title: 'Community store | mycelium',
         description:
-          'A read-only MYCS3 snapshot generated from MyceliumDB: proposal, evidence, decision, and receipt records, with no invented votes.',
+          'A read-only MYCS3 snapshot generated from MyceliumDB: open roster collection, ballot, vote, tally, decision, and receipt records, with no invented voters.',
       },
     },
     {

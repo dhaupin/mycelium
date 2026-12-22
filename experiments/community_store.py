@@ -2,8 +2,9 @@
 
 The community layer is deliberately small. The T52 decision packet is the source
 for the proposal, roles, ballot, decision, quorum, sign-off, and evidence
-records. The packet records a maintainer decision; no roster or ballots exist.
-This module does not invent voters or votes.
+records. The packet records a maintainer decision and open roster collection;
+no roster or ballots exist until real people join. This module validates the
+packet before publishing and does not invent voters or votes.
 
 Run:
     python -m experiments.community_store
@@ -24,6 +25,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from experiments.lane_vote_packet import structure_errors, vote_errors
 from mycelium import MyceliumDB
 from mycelium.portable import read_snapshot
 from mycelium.portable_reader import load_portable
@@ -95,6 +97,9 @@ def build_records(root: Path = ROOT) -> tuple[list[dict], dict]:
     """Return deterministic community records and their source metadata."""
     packet_path = root / "labs/data/lane_vote_packet.json"
     packet = _read_json(packet_path)
+    errors = structure_errors(packet, root=root) + vote_errors(packet)
+    if errors:
+        raise CommunityError("lane vote packet is invalid: " + "; ".join(errors))
     generated = str(packet.get("created") or "2026-12-12")
     records: list[dict] = []
     seen: set[str] = set()

@@ -138,6 +138,15 @@ def test_lanes_page_prerenders_the_live_frame_and_ships_its_data():
     assert "labs/data/lane_real_report.json" in html
 
 
+def test_community_link_ships_in_the_site_nav():
+    for relative in ("index.html", "lanes/index.html", "community/index.html"):
+        html = (WEB / relative).read_text(encoding="utf-8")
+        assert 'href="/community"' in html, relative
+    community = (WEB / "community" / "index.html").read_text(encoding="utf-8")
+    assert "The store is the source of truth." in community
+    assert "No voters, aliases," in community
+
+
 def test_theme_boot_source_keeps_the_bestiary_fallback():
     boot = (ROOT / "web" / "public" / "theme-boot.js").read_text(encoding="utf-8")
     assert "var fallback = 'bestiary'" in boot
