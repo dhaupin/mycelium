@@ -925,6 +925,59 @@ def _exact_scalar(value: Any) -> bool:
     return False
 
 
+_RANGE_OPERATORS = ("$gt", "$gte", "$lt", "$lte")
+
+
+def _range_candidates(index: PayloadIndex, field: str, bounds):
+    """Build one key set for all range bounds on a field.
+
+    Each bound narrows the same sorted ordered list, so the intersection is
+    one slice from the largest lower bound to the smallest upper bound.
+    """
+    intervals = []
+    kinds = set()
+    for operator, operand in bounds:
+        if isinstance(operand, bool) or not isinstance(
+            operand, (int, float, str)
+        ):
+            return None
+        if isinstance(operand, float) and math.isnan(operand):
+            return None
+        kinds.add("number" if isinstance(operand, (int, float)) else "string")
+        pair = index.ordered_bounds(field, operator, operand)
+        if pair is None:
+            return None
+        intervals.append(pair)
+    if len(kinds) > 1:
+        return set()
+    start = max(interval[0] for interval in intervals)
+    end = min(interval[1] for interval in intervals)
+    if end <= start:
+        return set()
+    kind = next(iter(kinds))
+    entries = index._ordered.get(field, {}).get(kind, [])
+    return {key for _, key in entries[start:end]}
+
+
+def _flatten_exact_and(children):
+    """Flatten nested exact ``$and`` nodes so their bounds can share a slice."""
+    flat = []
+    for child in children:
+        if not isinstance(child, Mapping):
+            return None
+        if len(child) == 1 and "$and" in child:
+            nested = child["$and"]
+            if not isinstance(nested, list) or not nested:
+                return None
+            sub = _flatten_exact_and(nested)
+            if sub is None:
+                return None
+            flat.extend(sub)
+        else:
+            flat.append(child)
+    return flat
+
+
 def _exact_field_candidates(index: PayloadIndex, field: str, expected: Any):
     if not isinstance(expected, Mapping):
         if not _exact_scalar(expected):
@@ -937,6 +990,7 @@ def _exact_field_candidates(index: PayloadIndex, field: str, expected: Any):
     if not operators or len(operators) != len(expected):
         return None
     checks = []
+    ranges = []
     for operator, operand in expected.items():
         if operator == "$exists":
             if not isinstance(operand, bool):
@@ -977,19 +1031,15 @@ def _exact_field_candidates(index: PayloadIndex, field: str, expected: Any):
                         candidates.difference_update(posting)
             checks.append(candidates)
             continue
-        if operator in {"$gt", "$gte", "$lt", "$lte"}:
-            if isinstance(operand, bool) or not isinstance(
-                operand, (int, float, str)
-            ):
-                return None
-            if isinstance(operand, float) and math.isnan(operand):
-                return None
-            candidates = index.ordered(field, operator, operand)
-            if candidates is None:
-                return None
-            checks.append(candidates)
+        if operator in _RANGE_OPERATORS:
+            ranges.append((operator, operand))
             continue
         return None
+    if ranges:
+        candidates = _range_candidates(index, field, ranges)
+        if candidates is None:
+            return None
+        checks.append(candidates)
     return _intersect(checks) if checks else None
 
 
@@ -1156,11 +1206,35 @@ def _exact_node_candidates(index: PayloadIndex, where: Mapping):
         if key == "$and":
             if not isinstance(value, list) or not value:
                 return None
+            flat = _flatten_exact_and(value)
+            if flat is None:
+                return None
             and_checks = []
-            for child in value:
-                if not isinstance(child, Mapping):
-                    return None
+            range_groups = {}
+            for child in flat:
+                if len(child) == 1:
+                    field, expected = next(iter(child.items()))
+                    if (
+                        isinstance(field, str)
+                        and not field.startswith("$")
+                        and isinstance(expected, Mapping)
+                        and expected
+                        and all(
+                            isinstance(operator, str)
+                            and operator in _RANGE_OPERATORS
+                            for operator in expected
+                        )
+                    ):
+                        range_groups.setdefault(field, []).extend(
+                            expected.items()
+                        )
+                        continue
                 candidates = _exact_node_candidates(index, child)
+                if candidates is None:
+                    return None
+                and_checks.append(candidates)
+            for field, expected in range_groups.items():
+                candidates = _range_candidates(index, field, expected)
                 if candidates is None:
                     return None
                 and_checks.append(candidates)
@@ -1196,6 +1270,7 @@ def _field_candidates(index: PayloadIndex, field: str, expected: Any):
         ]
         if operators:
             checks = []
+            ranges = []
             for operator, operand in expected.items():
                 if operator == "$eq":
                     posting = _posting(index, field, operand)
@@ -1233,13 +1308,15 @@ def _field_candidates(index: PayloadIndex, field: str, expected: Any):
                         if posting:
                             candidates.difference_update(posting)
                     checks.append(candidates)
-                elif operator in {"$gt", "$gte", "$lt", "$lte"}:
-                    candidates = index.ordered(field, operator, operand)
-                    if candidates is None:
-                        return None
-                    checks.append(candidates)
+                elif operator in _RANGE_OPERATORS:
+                    ranges.append((operator, operand))
                 else:
                     return None
+            if ranges:
+                candidates = _range_candidates(index, field, ranges)
+                if candidates is None:
+                    return None
+                checks.append(candidates)
             return _intersect(checks) if checks else None
     posting = _posting(index, field, expected)
     return set(posting) if posting else set()

@@ -199,6 +199,56 @@ def test_exact_candidate_planner_matches_real_matches_or_falls_back():
     assert exact_candidate_keys({"bucket": 1, "i": {"$gt": 1.5}}, index) == {"k2", "k4"}
 
 
+def test_exact_range_candidates_use_one_shared_ordered_slice(monkeypatch):
+    payloads = [
+        {"n": 0, "s": "a"},
+        {"n": 1, "s": "b"},
+        {"n": 2, "s": "a"},
+        {"n": 3, "s": "c"},
+        {"n": 4, "s": "b"},
+        {"n": 5, "s": "d"},
+        {"n": 2.0, "s": "a"},
+        {"n": None, "s": "b"},
+        {"s": "z"},
+        {},
+    ]
+    keys = [f"k{index}" for index in range(len(payloads))]
+    index = PayloadIndex(keys, payloads)
+
+    def fail(*args, **kwargs):
+        raise AssertionError("built one key set per range bound")
+
+    monkeypatch.setattr(index, "ordered", fail)
+    cases = [
+        {"n": {"$gte": 2, "$lt": 5}},
+        {"n": {"$gt": 2, "$lte": 5}},
+        {"n": {"$gte": 1, "$gte": 3, "$lt": 5}},
+        {"n": {"$gte": 5, "$lt": 2}},
+        {"s": {"$gte": "b", "$lt": "d"}},
+        {"n": {"$gte": 1, "$lt": 5, "$ne": 2}},
+        {"$and": [{"n": {"$gte": 1}}, {"n": {"$lt": 5}}]},
+        {
+            "$and": [
+                {"$and": [{"n": {"$gte": 1}}, {"n": {"$lt": 5}}]},
+                {"n": {"$gt": 2}},
+            ]
+        },
+        {"$and": [{"n": {"$gte": 1}}, {"s": {"$lt": "d"}}]},
+    ]
+    for where in cases:
+        expected = {
+            key
+            for key, payload in zip(keys, payloads)
+            if matches(payload, where)
+        }
+        assert exact_candidate_keys(where, index) == expected, where
+        assert candidate_keys(where, index) == expected, where
+    assert exact_candidate_keys({"n": {"$gt": 0, "$lt": "z"}}, index) == set()
+    assert candidate_keys({"n": {"$gt": 0, "$lt": "z"}}, index) == set()
+    assert exact_candidate_keys({"n": {"$gt": True}}, index) is None
+    assert candidate_keys({"n": {"$gt": [1]}}, index) is None
+
+
 def test_candidate_count_matches_candidate_keys_for_counted_shapes():
     keys = [f"k{index}" for index in range(8)]
     payloads = [
