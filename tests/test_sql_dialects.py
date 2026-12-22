@@ -390,3 +390,44 @@ def test_engine_uses_adapter_grammar_hooks(tmp_path):
             engine.describe("CREATE TABLE custom_table (id TEXT PRIMARY KEY)")
     finally:
         db.close()
+
+
+def test_postgres_rejects_sum_and_avg_of_text(tmp_path):
+    """PostgreSQL has no sum(text): name the type instead of concatenating."""
+    db = MyceliumDB.open(
+        tmp_path / "numeric-aggregates.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    db.put("a", [1, 0, 0, 0], {"n": 2, "title": "alpha"})
+    db.put("b", [0, 1, 0, 0], {"n": 3, "title": "beta"})
+    catalog = Catalog.from_store(db)
+    postgres = Engine(db, catalog, dialect="postgres")
+    mysql = Engine(db, catalog, dialect="mysql")
+    sqlite = Engine(db, catalog, dialect="sqlite")
+    try:
+        assert postgres.execute("SELECT sum(n) FROM documents").rows == ((5,),)
+        for name in ("sum", "avg"):
+            with pytest.raises(SQLError) as error:
+                postgres.execute(f"SELECT {name}(title) FROM documents")
+            assert error.value.code == "42883"
+            assert str(error.value) == f"function {name}(text) does not exist"
+            with pytest.raises(SQLError) as window:
+                postgres.execute(
+                    f"SELECT {name}(title) OVER () FROM documents"
+                )
+            assert window.value.code == "42883"
+        with pytest.raises(SQLError) as grouped:
+            postgres.execute("SELECT sum(title) FROM documents GROUP BY title")
+        assert grouped.value.code == "42883"
+        assert mysql.execute(
+            "SELECT sum(title) FROM documents GROUP BY title"
+        ).rows == ((0,), (0,))
+        # MySQL and SQLite coerce text to a number, so both stay answers.
+        assert mysql.execute("SELECT sum(title) FROM documents").rows == ((0,),)
+        assert sqlite.execute("SELECT sum(title) FROM documents").rows == ((0.0,),)
+    finally:
+        db.close()

@@ -12296,6 +12296,13 @@ class Engine:
                     column.name.lower() for column in table.columns
                 }:
                     return None
+                if name in ("sum", "avg") and self._refuses_non_numeric_aggregate():
+                    try:
+                        argument_column = table.column(_bare_name(argument.name))
+                    except (KeyError, TypeError):
+                        return None
+                    if not self._numeric_type(argument_column.data_type):
+                        return None
             else:
                 return None
             specs.append(("aggregate", expression))
@@ -14186,10 +14193,12 @@ class Engine:
                         elif not present:
                             value = None
                         elif name == "sum":
+                            self._require_numeric_aggregate(name, present)
                             value = sum(
                                 self._aggregate_number(item) for item in present
                             )
                         elif name == "avg":
+                            self._require_numeric_aggregate(name, present)
                             exact = all(
                                 isinstance(item, int)
                                 and not isinstance(item, bool)
@@ -14870,6 +14879,28 @@ class Engine:
             return 0
         return value
 
+    def _refuses_non_numeric_aggregate(self) -> bool:
+        """PostgreSQL has no sum(text) or avg(text); MySQL and SQLite coerce."""
+        return self.dialect.name not in ("sqlite", "mysql")
+
+    def _require_numeric_aggregate(self, name, present):
+        """Name the offending type instead of concatenating or leaking a bound error."""
+        if not self._refuses_non_numeric_aggregate():
+            return
+        for item in present:
+            value = _unwrap_value(item)
+            if isinstance(value, bool):
+                kind = "boolean"
+            elif isinstance(value, (int, float)):
+                continue
+            elif isinstance(value, str):
+                kind = "text"
+            elif isinstance(value, (bytes, bytearray, memoryview)):
+                kind = "bytea"
+            else:
+                kind = type(value).__name__
+            raise SQLError(f"function {name}({kind}) does not exist", "42883")
+
     def _aggregate_extreme(self, present, name):
         if self.dialect.name in ("sqlite", "mysql") or any(
             isinstance(value, _Collated) for value in present
@@ -15030,8 +15061,10 @@ class Engine:
         if not present:
             return None
         if name == "sum":
+            self._require_numeric_aggregate(name, present)
             return sum(self._aggregate_number(value) for value in present)
         if name == "avg":
+            self._require_numeric_aggregate(name, present)
             exact = all(
                 isinstance(value, int) and not isinstance(value, bool)
                 for value in present
