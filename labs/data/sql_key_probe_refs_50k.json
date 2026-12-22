@@ -1,0 +1,1197 @@
+{
+  "schema": "mycelium-sql-key-probe-refs-alternating@1",
+  "created_at": "2026-12-22T01:49:42.275759+00:00",
+  "corpus": {
+    "count": 50000,
+    "dim": 8,
+    "trials": 3,
+    "repeats": 3,
+    "seed": 1,
+    "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)",
+    "probe_keys": "first min(10000, count // 4) keys"
+  },
+  "measurement": {
+    "rounds": 6,
+    "repeats": 3,
+    "clock": "process_time",
+    "cpu": 0,
+    "platform": "Linux-7.0.0-38-generic-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "candidate_source": "/workspace/chats/082a3af6c60337dfb75df414/sql-key-probe-refs",
+    "baseline_source": "/workspace/chats/082a3af6c60337dfb75df414/key-probe-base"
+  },
+  "results": [
+    {
+      "case": "primary_key_in_rows",
+      "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100039 chars)",
+      "baseline_cpu_ms": [
+        98.1429,
+        117.0423,
+        185.6175,
+        120.6998,
+        143.0083,
+        103.8937
+      ],
+      "candidate_cpu_ms": [
+        85.6181,
+        99.5761,
+        132.2033,
+        92.8968,
+        161.1472,
+        98.9474
+      ],
+      "baseline_median_cpu_ms": 118.871,
+      "candidate_median_cpu_ms": 99.2618,
+      "speedup_median": 1.1608,
+      "speedup_min": 0.8874,
+      "speedup_max": 1.404,
+      "digest_match": true,
+      "digest": "0e6953a411250a52fe002359a47c337a0b74029d0f5048ca887ef911329627e3",
+      "rows": 10000
+    },
+    {
+      "case": "filtered_primary_key_in_rows",
+      "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100052 chars)",
+      "baseline_cpu_ms": [
+        97.0675,
+        113.518,
+        115.1906,
+        139.2902,
+        148.9596,
+        103.49
+      ],
+      "candidate_cpu_ms": [
+        85.3088,
+        112.7167,
+        98.2426,
+        101.5161,
+        114.5067,
+        144.7918
+      ],
+      "baseline_median_cpu_ms": 114.3543,
+      "candidate_median_cpu_ms": 107.1164,
+      "speedup_median": 1.1552,
+      "speedup_min": 0.7148,
+      "speedup_max": 1.3721,
+      "digest_match": true,
+      "digest": "80fc2a9c10139eb1593c71325927c312596c48ac4ded1075120304c6d1705c7b",
+      "rows": 5000
+    },
+    {
+      "case": "not_in_count",
+      "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100043 chars)",
+      "baseline_cpu_ms": [
+        63.2581,
+        62.4288,
+        78.2214,
+        91.6851,
+        51.6056,
+        92.216
+      ],
+      "candidate_cpu_ms": [
+        54.8762,
+        55.8235,
+        53.8672,
+        37.8466,
+        47.0712,
+        70.12
+      ],
+      "baseline_median_cpu_ms": 70.7398,
+      "candidate_median_cpu_ms": 54.3717,
+      "speedup_median": 1.2339,
+      "speedup_min": 1.0963,
+      "speedup_max": 2.4225,
+      "digest_match": true,
+      "digest": "8eade10ca300fc7f8576fdca7ed590afcbcb5f600cccce01e5d6645ad0a15e3a",
+      "rows": 1
+    },
+    {
+      "case": "filtered_not_in_count",
+      "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100056 chars)",
+      "baseline_cpu_ms": [
+        83.5333,
+        66.3029,
+        72.0817,
+        58.8452,
+        86.0394,
+        112.5732
+      ],
+      "candidate_cpu_ms": [
+        85.0047,
+        56.3694,
+        48.9807,
+        81.8151,
+        48.7389,
+        50.7883
+      ],
+      "baseline_median_cpu_ms": 77.8075,
+      "candidate_median_cpu_ms": 53.5789,
+      "speedup_median": 1.3239,
+      "speedup_min": 0.7192,
+      "speedup_max": 2.2165,
+      "digest_match": true,
+      "digest": "0d083c476d301439b0560abdc7b33f2cdb5ac9ff577d682676b8f732d74d2acf",
+      "rows": 1
+    },
+    {
+      "case": "ordered_index_page",
+      "sql": "SELECT id, n, s FROM docs WHERE n >= 500 ORDER BY n LIMIT 10000",
+      "baseline_cpu_ms": [
+        70.5317,
+        102.8794,
+        72.669,
+        87.255,
+        81.9039,
+        68.7847
+      ],
+      "candidate_cpu_ms": [
+        88.6066,
+        69.0478,
+        86.9099,
+        79.8912,
+        50.4028,
+        45.9603
+      ],
+      "baseline_median_cpu_ms": 77.2865,
+      "candidate_median_cpu_ms": 74.4695,
+      "speedup_median": 1.2911,
+      "speedup_min": 0.796,
+      "speedup_max": 1.625,
+      "digest_match": true,
+      "digest": "81b6c69987fee59823fbbc24101737b49295fad93dd133f05464a1cbbb46376c",
+      "rows": 10000
+    },
+    {
+      "case": "filtered_ordered_index_page",
+      "sql": "SELECT id, n, s FROM docs WHERE tenant IN ('t1','t2','t3') ORDER BY n LIMIT 5000",
+      "baseline_cpu_ms": [
+        44.0359,
+        51.448,
+        48.6613,
+        59.1567,
+        42.2044,
+        61.165
+      ],
+      "candidate_cpu_ms": [
+        49.9839,
+        35.647,
+        29.938,
+        36.5886,
+        33.1541,
+        34.864
+      ],
+      "baseline_median_cpu_ms": 50.0546,
+      "candidate_median_cpu_ms": 35.2555,
+      "speedup_median": 1.53,
+      "speedup_min": 0.881,
+      "speedup_max": 1.7544,
+      "digest_match": true,
+      "digest": "f6b63746c6a3d43044de3c303423340e607889a9e835d8d7817a48ba74de52f0",
+      "rows": 5000
+    }
+  ],
+  "rounds": [
+    {
+      "round": 1,
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "baseline": {
+        "schema": "mycelium-sql-key-probe-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)",
+          "probe_keys": "first min(10000, count // 4) keys"
+        },
+        "results": [
+          {
+            "case": "primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100039 chars)",
+            "sql_chars": 100039,
+            "rows": 10000,
+            "best_cpu_ms": 98.1429,
+            "median_cpu_ms": 113.2422,
+            "best_wall_ms": 98.1474,
+            "median_wall_ms": 113.2455,
+            "digest": "0e6953a411250a52fe002359a47c337a0b74029d0f5048ca887ef911329627e3"
+          },
+          {
+            "case": "filtered_primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100052 chars)",
+            "sql_chars": 100052,
+            "rows": 5000,
+            "best_cpu_ms": 97.0675,
+            "median_cpu_ms": 110.0601,
+            "best_wall_ms": 97.0689,
+            "median_wall_ms": 110.0679,
+            "digest": "80fc2a9c10139eb1593c71325927c312596c48ac4ded1075120304c6d1705c7b"
+          },
+          {
+            "case": "not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100043 chars)",
+            "sql_chars": 100043,
+            "rows": 1,
+            "best_cpu_ms": 63.2581,
+            "median_cpu_ms": 66.1233,
+            "best_wall_ms": 63.2631,
+            "median_wall_ms": 66.1253,
+            "digest": "8eade10ca300fc7f8576fdca7ed590afcbcb5f600cccce01e5d6645ad0a15e3a"
+          },
+          {
+            "case": "filtered_not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100056 chars)",
+            "sql_chars": 100056,
+            "rows": 1,
+            "best_cpu_ms": 83.5333,
+            "median_cpu_ms": 108.8897,
+            "best_wall_ms": 83.5402,
+            "median_wall_ms": 108.9027,
+            "digest": "0d083c476d301439b0560abdc7b33f2cdb5ac9ff577d682676b8f732d74d2acf"
+          },
+          {
+            "case": "ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE n >= 500 ORDER BY n LIMIT 10000",
+            "sql_chars": 63,
+            "rows": 10000,
+            "best_cpu_ms": 70.5317,
+            "median_cpu_ms": 77.6157,
+            "best_wall_ms": 70.5333,
+            "median_wall_ms": 77.6227,
+            "digest": "81b6c69987fee59823fbbc24101737b49295fad93dd133f05464a1cbbb46376c"
+          },
+          {
+            "case": "filtered_ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant IN ('t1','t2','t3') ORDER BY n LIMIT 5000",
+            "sql_chars": 80,
+            "rows": 5000,
+            "best_cpu_ms": 44.0359,
+            "median_cpu_ms": 47.2281,
+            "best_wall_ms": 44.0407,
+            "median_wall_ms": 47.231,
+            "digest": "f6b63746c6a3d43044de3c303423340e607889a9e835d8d7817a48ba74de52f0"
+          }
+        ]
+      },
+      "candidate": {
+        "schema": "mycelium-sql-key-probe-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)",
+          "probe_keys": "first min(10000, count // 4) keys"
+        },
+        "results": [
+          {
+            "case": "primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100039 chars)",
+            "sql_chars": 100039,
+            "rows": 10000,
+            "best_cpu_ms": 85.6181,
+            "median_cpu_ms": 93.6056,
+            "best_wall_ms": 85.6311,
+            "median_wall_ms": 93.6073,
+            "digest": "0e6953a411250a52fe002359a47c337a0b74029d0f5048ca887ef911329627e3"
+          },
+          {
+            "case": "filtered_primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100052 chars)",
+            "sql_chars": 100052,
+            "rows": 5000,
+            "best_cpu_ms": 85.3088,
+            "median_cpu_ms": 95.7681,
+            "best_wall_ms": 85.3266,
+            "median_wall_ms": 95.77,
+            "digest": "80fc2a9c10139eb1593c71325927c312596c48ac4ded1075120304c6d1705c7b"
+          },
+          {
+            "case": "not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100043 chars)",
+            "sql_chars": 100043,
+            "rows": 1,
+            "best_cpu_ms": 54.8762,
+            "median_cpu_ms": 61.327,
+            "best_wall_ms": 54.8822,
+            "median_wall_ms": 61.3287,
+            "digest": "8eade10ca300fc7f8576fdca7ed590afcbcb5f600cccce01e5d6645ad0a15e3a"
+          },
+          {
+            "case": "filtered_not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100056 chars)",
+            "sql_chars": 100056,
+            "rows": 1,
+            "best_cpu_ms": 85.0047,
+            "median_cpu_ms": 90.8921,
+            "best_wall_ms": 85.0062,
+            "median_wall_ms": 90.9025,
+            "digest": "0d083c476d301439b0560abdc7b33f2cdb5ac9ff577d682676b8f732d74d2acf"
+          },
+          {
+            "case": "ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE n >= 500 ORDER BY n LIMIT 10000",
+            "sql_chars": 63,
+            "rows": 10000,
+            "best_cpu_ms": 88.6066,
+            "median_cpu_ms": 94.4031,
+            "best_wall_ms": 88.6078,
+            "median_wall_ms": 94.4048,
+            "digest": "81b6c69987fee59823fbbc24101737b49295fad93dd133f05464a1cbbb46376c"
+          },
+          {
+            "case": "filtered_ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant IN ('t1','t2','t3') ORDER BY n LIMIT 5000",
+            "sql_chars": 80,
+            "rows": 5000,
+            "best_cpu_ms": 49.9839,
+            "median_cpu_ms": 50.6425,
+            "best_wall_ms": 49.9896,
+            "median_wall_ms": 50.6439,
+            "digest": "f6b63746c6a3d43044de3c303423340e607889a9e835d8d7817a48ba74de52f0"
+          }
+        ]
+      }
+    },
+    {
+      "round": 2,
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "candidate": {
+        "schema": "mycelium-sql-key-probe-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)",
+          "probe_keys": "first min(10000, count // 4) keys"
+        },
+        "results": [
+          {
+            "case": "primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100039 chars)",
+            "sql_chars": 100039,
+            "rows": 10000,
+            "best_cpu_ms": 99.5761,
+            "median_cpu_ms": 101.9385,
+            "best_wall_ms": 99.5808,
+            "median_wall_ms": 101.9401,
+            "digest": "0e6953a411250a52fe002359a47c337a0b74029d0f5048ca887ef911329627e3"
+          },
+          {
+            "case": "filtered_primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100052 chars)",
+            "sql_chars": 100052,
+            "rows": 5000,
+            "best_cpu_ms": 112.7167,
+            "median_cpu_ms": 128.2928,
+            "best_wall_ms": 112.7239,
+            "median_wall_ms": 128.2959,
+            "digest": "80fc2a9c10139eb1593c71325927c312596c48ac4ded1075120304c6d1705c7b"
+          },
+          {
+            "case": "not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100043 chars)",
+            "sql_chars": 100043,
+            "rows": 1,
+            "best_cpu_ms": 55.8235,
+            "median_cpu_ms": 59.068,
+            "best_wall_ms": 55.8264,
+            "median_wall_ms": 59.0865,
+            "digest": "8eade10ca300fc7f8576fdca7ed590afcbcb5f600cccce01e5d6645ad0a15e3a"
+          },
+          {
+            "case": "filtered_not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100056 chars)",
+            "sql_chars": 100056,
+            "rows": 1,
+            "best_cpu_ms": 56.3694,
+            "median_cpu_ms": 62.5409,
+            "best_wall_ms": 56.3866,
+            "median_wall_ms": 62.5431,
+            "digest": "0d083c476d301439b0560abdc7b33f2cdb5ac9ff577d682676b8f732d74d2acf"
+          },
+          {
+            "case": "ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE n >= 500 ORDER BY n LIMIT 10000",
+            "sql_chars": 63,
+            "rows": 10000,
+            "best_cpu_ms": 69.0478,
+            "median_cpu_ms": 72.257,
+            "best_wall_ms": 69.049,
+            "median_wall_ms": 72.2585,
+            "digest": "81b6c69987fee59823fbbc24101737b49295fad93dd133f05464a1cbbb46376c"
+          },
+          {
+            "case": "filtered_ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant IN ('t1','t2','t3') ORDER BY n LIMIT 5000",
+            "sql_chars": 80,
+            "rows": 5000,
+            "best_cpu_ms": 35.647,
+            "median_cpu_ms": 40.838,
+            "best_wall_ms": 35.6488,
+            "median_wall_ms": 40.8399,
+            "digest": "f6b63746c6a3d43044de3c303423340e607889a9e835d8d7817a48ba74de52f0"
+          }
+        ]
+      },
+      "baseline": {
+        "schema": "mycelium-sql-key-probe-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)",
+          "probe_keys": "first min(10000, count // 4) keys"
+        },
+        "results": [
+          {
+            "case": "primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100039 chars)",
+            "sql_chars": 100039,
+            "rows": 10000,
+            "best_cpu_ms": 117.0423,
+            "median_cpu_ms": 120.7416,
+            "best_wall_ms": 117.0527,
+            "median_wall_ms": 120.7474,
+            "digest": "0e6953a411250a52fe002359a47c337a0b74029d0f5048ca887ef911329627e3"
+          },
+          {
+            "case": "filtered_primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100052 chars)",
+            "sql_chars": 100052,
+            "rows": 5000,
+            "best_cpu_ms": 113.518,
+            "median_cpu_ms": 132.5577,
+            "best_wall_ms": 113.5254,
+            "median_wall_ms": 132.5638,
+            "digest": "80fc2a9c10139eb1593c71325927c312596c48ac4ded1075120304c6d1705c7b"
+          },
+          {
+            "case": "not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100043 chars)",
+            "sql_chars": 100043,
+            "rows": 1,
+            "best_cpu_ms": 62.4288,
+            "median_cpu_ms": 74.9439,
+            "best_wall_ms": 62.4332,
+            "median_wall_ms": 74.9467,
+            "digest": "8eade10ca300fc7f8576fdca7ed590afcbcb5f600cccce01e5d6645ad0a15e3a"
+          },
+          {
+            "case": "filtered_not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100056 chars)",
+            "sql_chars": 100056,
+            "rows": 1,
+            "best_cpu_ms": 66.3029,
+            "median_cpu_ms": 68.8325,
+            "best_wall_ms": 66.3084,
+            "median_wall_ms": 68.835,
+            "digest": "0d083c476d301439b0560abdc7b33f2cdb5ac9ff577d682676b8f732d74d2acf"
+          },
+          {
+            "case": "ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE n >= 500 ORDER BY n LIMIT 10000",
+            "sql_chars": 63,
+            "rows": 10000,
+            "best_cpu_ms": 102.8794,
+            "median_cpu_ms": 107.4463,
+            "best_wall_ms": 102.8864,
+            "median_wall_ms": 107.4484,
+            "digest": "81b6c69987fee59823fbbc24101737b49295fad93dd133f05464a1cbbb46376c"
+          },
+          {
+            "case": "filtered_ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant IN ('t1','t2','t3') ORDER BY n LIMIT 5000",
+            "sql_chars": 80,
+            "rows": 5000,
+            "best_cpu_ms": 51.448,
+            "median_cpu_ms": 76.9506,
+            "best_wall_ms": 51.4527,
+            "median_wall_ms": 76.9523,
+            "digest": "f6b63746c6a3d43044de3c303423340e607889a9e835d8d7817a48ba74de52f0"
+          }
+        ]
+      }
+    },
+    {
+      "round": 3,
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "baseline": {
+        "schema": "mycelium-sql-key-probe-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)",
+          "probe_keys": "first min(10000, count // 4) keys"
+        },
+        "results": [
+          {
+            "case": "primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100039 chars)",
+            "sql_chars": 100039,
+            "rows": 10000,
+            "best_cpu_ms": 185.6175,
+            "median_cpu_ms": 190.8995,
+            "best_wall_ms": 185.6216,
+            "median_wall_ms": 190.9131,
+            "digest": "0e6953a411250a52fe002359a47c337a0b74029d0f5048ca887ef911329627e3"
+          },
+          {
+            "case": "filtered_primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100052 chars)",
+            "sql_chars": 100052,
+            "rows": 5000,
+            "best_cpu_ms": 115.1906,
+            "median_cpu_ms": 147.6772,
+            "best_wall_ms": 115.2036,
+            "median_wall_ms": 147.6789,
+            "digest": "80fc2a9c10139eb1593c71325927c312596c48ac4ded1075120304c6d1705c7b"
+          },
+          {
+            "case": "not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100043 chars)",
+            "sql_chars": 100043,
+            "rows": 1,
+            "best_cpu_ms": 78.2214,
+            "median_cpu_ms": 78.8815,
+            "best_wall_ms": 78.2263,
+            "median_wall_ms": 78.8827,
+            "digest": "8eade10ca300fc7f8576fdca7ed590afcbcb5f600cccce01e5d6645ad0a15e3a"
+          },
+          {
+            "case": "filtered_not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100056 chars)",
+            "sql_chars": 100056,
+            "rows": 1,
+            "best_cpu_ms": 72.0817,
+            "median_cpu_ms": 73.7766,
+            "best_wall_ms": 72.0828,
+            "median_wall_ms": 73.7856,
+            "digest": "0d083c476d301439b0560abdc7b33f2cdb5ac9ff577d682676b8f732d74d2acf"
+          },
+          {
+            "case": "ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE n >= 500 ORDER BY n LIMIT 10000",
+            "sql_chars": 63,
+            "rows": 10000,
+            "best_cpu_ms": 72.669,
+            "median_cpu_ms": 135.9103,
+            "best_wall_ms": 72.6787,
+            "median_wall_ms": 135.9166,
+            "digest": "81b6c69987fee59823fbbc24101737b49295fad93dd133f05464a1cbbb46376c"
+          },
+          {
+            "case": "filtered_ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant IN ('t1','t2','t3') ORDER BY n LIMIT 5000",
+            "sql_chars": 80,
+            "rows": 5000,
+            "best_cpu_ms": 48.6613,
+            "median_cpu_ms": 55.0719,
+            "best_wall_ms": 48.6631,
+            "median_wall_ms": 55.0751,
+            "digest": "f6b63746c6a3d43044de3c303423340e607889a9e835d8d7817a48ba74de52f0"
+          }
+        ]
+      },
+      "candidate": {
+        "schema": "mycelium-sql-key-probe-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)",
+          "probe_keys": "first min(10000, count // 4) keys"
+        },
+        "results": [
+          {
+            "case": "primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100039 chars)",
+            "sql_chars": 100039,
+            "rows": 10000,
+            "best_cpu_ms": 132.2033,
+            "median_cpu_ms": 135.878,
+            "best_wall_ms": 132.232,
+            "median_wall_ms": 135.8866,
+            "digest": "0e6953a411250a52fe002359a47c337a0b74029d0f5048ca887ef911329627e3"
+          },
+          {
+            "case": "filtered_primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100052 chars)",
+            "sql_chars": 100052,
+            "rows": 5000,
+            "best_cpu_ms": 98.2426,
+            "median_cpu_ms": 111.2896,
+            "best_wall_ms": 98.2443,
+            "median_wall_ms": 111.2916,
+            "digest": "80fc2a9c10139eb1593c71325927c312596c48ac4ded1075120304c6d1705c7b"
+          },
+          {
+            "case": "not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100043 chars)",
+            "sql_chars": 100043,
+            "rows": 1,
+            "best_cpu_ms": 53.8672,
+            "median_cpu_ms": 59.092,
+            "best_wall_ms": 53.8838,
+            "median_wall_ms": 59.0933,
+            "digest": "8eade10ca300fc7f8576fdca7ed590afcbcb5f600cccce01e5d6645ad0a15e3a"
+          },
+          {
+            "case": "filtered_not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100056 chars)",
+            "sql_chars": 100056,
+            "rows": 1,
+            "best_cpu_ms": 48.9807,
+            "median_cpu_ms": 49.4177,
+            "best_wall_ms": 48.9923,
+            "median_wall_ms": 49.4187,
+            "digest": "0d083c476d301439b0560abdc7b33f2cdb5ac9ff577d682676b8f732d74d2acf"
+          },
+          {
+            "case": "ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE n >= 500 ORDER BY n LIMIT 10000",
+            "sql_chars": 63,
+            "rows": 10000,
+            "best_cpu_ms": 86.9099,
+            "median_cpu_ms": 127.1355,
+            "best_wall_ms": 86.9127,
+            "median_wall_ms": 127.1406,
+            "digest": "81b6c69987fee59823fbbc24101737b49295fad93dd133f05464a1cbbb46376c"
+          },
+          {
+            "case": "filtered_ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant IN ('t1','t2','t3') ORDER BY n LIMIT 5000",
+            "sql_chars": 80,
+            "rows": 5000,
+            "best_cpu_ms": 29.938,
+            "median_cpu_ms": 44.1449,
+            "best_wall_ms": 29.9399,
+            "median_wall_ms": 44.1492,
+            "digest": "f6b63746c6a3d43044de3c303423340e607889a9e835d8d7817a48ba74de52f0"
+          }
+        ]
+      }
+    },
+    {
+      "round": 4,
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "candidate": {
+        "schema": "mycelium-sql-key-probe-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)",
+          "probe_keys": "first min(10000, count // 4) keys"
+        },
+        "results": [
+          {
+            "case": "primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100039 chars)",
+            "sql_chars": 100039,
+            "rows": 10000,
+            "best_cpu_ms": 92.8968,
+            "median_cpu_ms": 123.1177,
+            "best_wall_ms": 92.8983,
+            "median_wall_ms": 123.1339,
+            "digest": "0e6953a411250a52fe002359a47c337a0b74029d0f5048ca887ef911329627e3"
+          },
+          {
+            "case": "filtered_primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100052 chars)",
+            "sql_chars": 100052,
+            "rows": 5000,
+            "best_cpu_ms": 101.5161,
+            "median_cpu_ms": 105.1328,
+            "best_wall_ms": 101.5177,
+            "median_wall_ms": 105.1495,
+            "digest": "80fc2a9c10139eb1593c71325927c312596c48ac4ded1075120304c6d1705c7b"
+          },
+          {
+            "case": "not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100043 chars)",
+            "sql_chars": 100043,
+            "rows": 1,
+            "best_cpu_ms": 37.8466,
+            "median_cpu_ms": 40.2956,
+            "best_wall_ms": 37.8486,
+            "median_wall_ms": 40.2986,
+            "digest": "8eade10ca300fc7f8576fdca7ed590afcbcb5f600cccce01e5d6645ad0a15e3a"
+          },
+          {
+            "case": "filtered_not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100056 chars)",
+            "sql_chars": 100056,
+            "rows": 1,
+            "best_cpu_ms": 81.8151,
+            "median_cpu_ms": 94.4912,
+            "best_wall_ms": 81.8226,
+            "median_wall_ms": 94.5104,
+            "digest": "0d083c476d301439b0560abdc7b33f2cdb5ac9ff577d682676b8f732d74d2acf"
+          },
+          {
+            "case": "ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE n >= 500 ORDER BY n LIMIT 10000",
+            "sql_chars": 63,
+            "rows": 10000,
+            "best_cpu_ms": 79.8912,
+            "median_cpu_ms": 84.5828,
+            "best_wall_ms": 79.8943,
+            "median_wall_ms": 84.5845,
+            "digest": "81b6c69987fee59823fbbc24101737b49295fad93dd133f05464a1cbbb46376c"
+          },
+          {
+            "case": "filtered_ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant IN ('t1','t2','t3') ORDER BY n LIMIT 5000",
+            "sql_chars": 80,
+            "rows": 5000,
+            "best_cpu_ms": 36.5886,
+            "median_cpu_ms": 38.6492,
+            "best_wall_ms": 36.594,
+            "median_wall_ms": 38.6592,
+            "digest": "f6b63746c6a3d43044de3c303423340e607889a9e835d8d7817a48ba74de52f0"
+          }
+        ]
+      },
+      "baseline": {
+        "schema": "mycelium-sql-key-probe-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)",
+          "probe_keys": "first min(10000, count // 4) keys"
+        },
+        "results": [
+          {
+            "case": "primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100039 chars)",
+            "sql_chars": 100039,
+            "rows": 10000,
+            "best_cpu_ms": 120.6998,
+            "median_cpu_ms": 186.4054,
+            "best_wall_ms": 120.7094,
+            "median_wall_ms": 186.4071,
+            "digest": "0e6953a411250a52fe002359a47c337a0b74029d0f5048ca887ef911329627e3"
+          },
+          {
+            "case": "filtered_primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100052 chars)",
+            "sql_chars": 100052,
+            "rows": 5000,
+            "best_cpu_ms": 139.2902,
+            "median_cpu_ms": 163.4203,
+            "best_wall_ms": 139.2975,
+            "median_wall_ms": 163.4221,
+            "digest": "80fc2a9c10139eb1593c71325927c312596c48ac4ded1075120304c6d1705c7b"
+          },
+          {
+            "case": "not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100043 chars)",
+            "sql_chars": 100043,
+            "rows": 1,
+            "best_cpu_ms": 91.6851,
+            "median_cpu_ms": 95.0411,
+            "best_wall_ms": 91.6867,
+            "median_wall_ms": 95.0422,
+            "digest": "8eade10ca300fc7f8576fdca7ed590afcbcb5f600cccce01e5d6645ad0a15e3a"
+          },
+          {
+            "case": "filtered_not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100056 chars)",
+            "sql_chars": 100056,
+            "rows": 1,
+            "best_cpu_ms": 58.8452,
+            "median_cpu_ms": 59.9125,
+            "best_wall_ms": 58.8476,
+            "median_wall_ms": 59.9137,
+            "digest": "0d083c476d301439b0560abdc7b33f2cdb5ac9ff577d682676b8f732d74d2acf"
+          },
+          {
+            "case": "ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE n >= 500 ORDER BY n LIMIT 10000",
+            "sql_chars": 63,
+            "rows": 10000,
+            "best_cpu_ms": 87.255,
+            "median_cpu_ms": 90.2117,
+            "best_wall_ms": 87.2565,
+            "median_wall_ms": 90.2147,
+            "digest": "81b6c69987fee59823fbbc24101737b49295fad93dd133f05464a1cbbb46376c"
+          },
+          {
+            "case": "filtered_ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant IN ('t1','t2','t3') ORDER BY n LIMIT 5000",
+            "sql_chars": 80,
+            "rows": 5000,
+            "best_cpu_ms": 59.1567,
+            "median_cpu_ms": 59.2648,
+            "best_wall_ms": 59.1604,
+            "median_wall_ms": 59.2692,
+            "digest": "f6b63746c6a3d43044de3c303423340e607889a9e835d8d7817a48ba74de52f0"
+          }
+        ]
+      }
+    },
+    {
+      "round": 5,
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "baseline": {
+        "schema": "mycelium-sql-key-probe-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)",
+          "probe_keys": "first min(10000, count // 4) keys"
+        },
+        "results": [
+          {
+            "case": "primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100039 chars)",
+            "sql_chars": 100039,
+            "rows": 10000,
+            "best_cpu_ms": 143.0083,
+            "median_cpu_ms": 150.4122,
+            "best_wall_ms": 143.0551,
+            "median_wall_ms": 150.4138,
+            "digest": "0e6953a411250a52fe002359a47c337a0b74029d0f5048ca887ef911329627e3"
+          },
+          {
+            "case": "filtered_primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100052 chars)",
+            "sql_chars": 100052,
+            "rows": 5000,
+            "best_cpu_ms": 148.9596,
+            "median_cpu_ms": 155.5617,
+            "best_wall_ms": 148.9666,
+            "median_wall_ms": 155.5735,
+            "digest": "80fc2a9c10139eb1593c71325927c312596c48ac4ded1075120304c6d1705c7b"
+          },
+          {
+            "case": "not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100043 chars)",
+            "sql_chars": 100043,
+            "rows": 1,
+            "best_cpu_ms": 51.6056,
+            "median_cpu_ms": 63.3468,
+            "best_wall_ms": 51.6072,
+            "median_wall_ms": 63.3674,
+            "digest": "8eade10ca300fc7f8576fdca7ed590afcbcb5f600cccce01e5d6645ad0a15e3a"
+          },
+          {
+            "case": "filtered_not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100056 chars)",
+            "sql_chars": 100056,
+            "rows": 1,
+            "best_cpu_ms": 86.0394,
+            "median_cpu_ms": 92.3431,
+            "best_wall_ms": 86.0407,
+            "median_wall_ms": 92.3488,
+            "digest": "0d083c476d301439b0560abdc7b33f2cdb5ac9ff577d682676b8f732d74d2acf"
+          },
+          {
+            "case": "ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE n >= 500 ORDER BY n LIMIT 10000",
+            "sql_chars": 63,
+            "rows": 10000,
+            "best_cpu_ms": 81.9039,
+            "median_cpu_ms": 141.85,
+            "best_wall_ms": 81.9068,
+            "median_wall_ms": 141.8513,
+            "digest": "81b6c69987fee59823fbbc24101737b49295fad93dd133f05464a1cbbb46376c"
+          },
+          {
+            "case": "filtered_ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant IN ('t1','t2','t3') ORDER BY n LIMIT 5000",
+            "sql_chars": 80,
+            "rows": 5000,
+            "best_cpu_ms": 42.2044,
+            "median_cpu_ms": 49.7566,
+            "best_wall_ms": 42.2062,
+            "median_wall_ms": 49.7611,
+            "digest": "f6b63746c6a3d43044de3c303423340e607889a9e835d8d7817a48ba74de52f0"
+          }
+        ]
+      },
+      "candidate": {
+        "schema": "mycelium-sql-key-probe-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)",
+          "probe_keys": "first min(10000, count // 4) keys"
+        },
+        "results": [
+          {
+            "case": "primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100039 chars)",
+            "sql_chars": 100039,
+            "rows": 10000,
+            "best_cpu_ms": 161.1472,
+            "median_cpu_ms": 168.1302,
+            "best_wall_ms": 161.1672,
+            "median_wall_ms": 168.1583,
+            "digest": "0e6953a411250a52fe002359a47c337a0b74029d0f5048ca887ef911329627e3"
+          },
+          {
+            "case": "filtered_primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100052 chars)",
+            "sql_chars": 100052,
+            "rows": 5000,
+            "best_cpu_ms": 114.5067,
+            "median_cpu_ms": 187.4902,
+            "best_wall_ms": 114.5523,
+            "median_wall_ms": 187.4925,
+            "digest": "80fc2a9c10139eb1593c71325927c312596c48ac4ded1075120304c6d1705c7b"
+          },
+          {
+            "case": "not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100043 chars)",
+            "sql_chars": 100043,
+            "rows": 1,
+            "best_cpu_ms": 47.0712,
+            "median_cpu_ms": 50.4603,
+            "best_wall_ms": 47.0724,
+            "median_wall_ms": 50.4651,
+            "digest": "8eade10ca300fc7f8576fdca7ed590afcbcb5f600cccce01e5d6645ad0a15e3a"
+          },
+          {
+            "case": "filtered_not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100056 chars)",
+            "sql_chars": 100056,
+            "rows": 1,
+            "best_cpu_ms": 48.7389,
+            "median_cpu_ms": 49.3519,
+            "best_wall_ms": 48.7476,
+            "median_wall_ms": 49.3532,
+            "digest": "0d083c476d301439b0560abdc7b33f2cdb5ac9ff577d682676b8f732d74d2acf"
+          },
+          {
+            "case": "ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE n >= 500 ORDER BY n LIMIT 10000",
+            "sql_chars": 63,
+            "rows": 10000,
+            "best_cpu_ms": 50.4028,
+            "median_cpu_ms": 55.5486,
+            "best_wall_ms": 50.4044,
+            "median_wall_ms": 55.5532,
+            "digest": "81b6c69987fee59823fbbc24101737b49295fad93dd133f05464a1cbbb46376c"
+          },
+          {
+            "case": "filtered_ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant IN ('t1','t2','t3') ORDER BY n LIMIT 5000",
+            "sql_chars": 80,
+            "rows": 5000,
+            "best_cpu_ms": 33.1541,
+            "median_cpu_ms": 34.3733,
+            "best_wall_ms": 33.1558,
+            "median_wall_ms": 34.378,
+            "digest": "f6b63746c6a3d43044de3c303423340e607889a9e835d8d7817a48ba74de52f0"
+          }
+        ]
+      }
+    },
+    {
+      "round": 6,
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "candidate": {
+        "schema": "mycelium-sql-key-probe-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)",
+          "probe_keys": "first min(10000, count // 4) keys"
+        },
+        "results": [
+          {
+            "case": "primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100039 chars)",
+            "sql_chars": 100039,
+            "rows": 10000,
+            "best_cpu_ms": 98.9474,
+            "median_cpu_ms": 101.3378,
+            "best_wall_ms": 98.9548,
+            "median_wall_ms": 101.3394,
+            "digest": "0e6953a411250a52fe002359a47c337a0b74029d0f5048ca887ef911329627e3"
+          },
+          {
+            "case": "filtered_primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100052 chars)",
+            "sql_chars": 100052,
+            "rows": 5000,
+            "best_cpu_ms": 144.7918,
+            "median_cpu_ms": 197.7548,
+            "best_wall_ms": 144.7955,
+            "median_wall_ms": 197.7733,
+            "digest": "80fc2a9c10139eb1593c71325927c312596c48ac4ded1075120304c6d1705c7b"
+          },
+          {
+            "case": "not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100043 chars)",
+            "sql_chars": 100043,
+            "rows": 1,
+            "best_cpu_ms": 70.12,
+            "median_cpu_ms": 79.6533,
+            "best_wall_ms": 70.1215,
+            "median_wall_ms": 79.6572,
+            "digest": "8eade10ca300fc7f8576fdca7ed590afcbcb5f600cccce01e5d6645ad0a15e3a"
+          },
+          {
+            "case": "filtered_not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100056 chars)",
+            "sql_chars": 100056,
+            "rows": 1,
+            "best_cpu_ms": 50.7883,
+            "median_cpu_ms": 65.4273,
+            "best_wall_ms": 50.8004,
+            "median_wall_ms": 65.4335,
+            "digest": "0d083c476d301439b0560abdc7b33f2cdb5ac9ff577d682676b8f732d74d2acf"
+          },
+          {
+            "case": "ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE n >= 500 ORDER BY n LIMIT 10000",
+            "sql_chars": 63,
+            "rows": 10000,
+            "best_cpu_ms": 45.9603,
+            "median_cpu_ms": 83.9759,
+            "best_wall_ms": 45.9631,
+            "median_wall_ms": 83.9819,
+            "digest": "81b6c69987fee59823fbbc24101737b49295fad93dd133f05464a1cbbb46376c"
+          },
+          {
+            "case": "filtered_ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant IN ('t1','t2','t3') ORDER BY n LIMIT 5000",
+            "sql_chars": 80,
+            "rows": 5000,
+            "best_cpu_ms": 34.864,
+            "median_cpu_ms": 40.0818,
+            "best_wall_ms": 34.8655,
+            "median_wall_ms": 40.0899,
+            "digest": "f6b63746c6a3d43044de3c303423340e607889a9e835d8d7817a48ba74de52f0"
+          }
+        ]
+      },
+      "baseline": {
+        "schema": "mycelium-sql-key-probe-refs-speed@1",
+        "corpus": {
+          "count": 50000,
+          "dim": 8,
+          "trials": 3,
+          "repeats": 3,
+          "seed": 1,
+          "payload": "tenant = t(index % 20); n = index % 1000; s = name(index % 1000:04d); score = float(index % 100)",
+          "probe_keys": "first min(10000, count // 4) keys"
+        },
+        "results": [
+          {
+            "case": "primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100039 chars)",
+            "sql_chars": 100039,
+            "rows": 10000,
+            "best_cpu_ms": 103.8937,
+            "median_cpu_ms": 109.5611,
+            "best_wall_ms": 103.8954,
+            "median_wall_ms": 109.5658,
+            "digest": "0e6953a411250a52fe002359a47c337a0b74029d0f5048ca887ef911329627e3"
+          },
+          {
+            "case": "filtered_primary_key_in_rows",
+            "sql": "SELECT id, n, s FROM docs WHERE id IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k000011','... (100052 chars)",
+            "sql_chars": 100052,
+            "rows": 5000,
+            "best_cpu_ms": 103.49,
+            "median_cpu_ms": 139.2855,
+            "best_wall_ms": 103.4974,
+            "median_wall_ms": 139.2953,
+            "digest": "80fc2a9c10139eb1593c71325927c312596c48ac4ded1075120304c6d1705c7b"
+          },
+          {
+            "case": "not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100043 chars)",
+            "sql_chars": 100043,
+            "rows": 1,
+            "best_cpu_ms": 92.216,
+            "median_cpu_ms": 94.1058,
+            "best_wall_ms": 92.2249,
+            "median_wall_ms": 94.1081,
+            "digest": "8eade10ca300fc7f8576fdca7ed590afcbcb5f600cccce01e5d6645ad0a15e3a"
+          },
+          {
+            "case": "filtered_not_in_count",
+            "sql": "SELECT count(*) FROM docs WHERE id NOT IN ('k000000','k000001','k000002','k000003','k000004','k000005','k000006','k000007','k000008','k000009','k000010','k00001... (100056 chars)",
+            "sql_chars": 100056,
+            "rows": 1,
+            "best_cpu_ms": 112.5732,
+            "median_cpu_ms": 152.9354,
+            "best_wall_ms": 112.5761,
+            "median_wall_ms": 152.937,
+            "digest": "0d083c476d301439b0560abdc7b33f2cdb5ac9ff577d682676b8f732d74d2acf"
+          },
+          {
+            "case": "ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE n >= 500 ORDER BY n LIMIT 10000",
+            "sql_chars": 63,
+            "rows": 10000,
+            "best_cpu_ms": 68.7847,
+            "median_cpu_ms": 106.1962,
+            "best_wall_ms": 68.7907,
+            "median_wall_ms": 106.198,
+            "digest": "81b6c69987fee59823fbbc24101737b49295fad93dd133f05464a1cbbb46376c"
+          },
+          {
+            "case": "filtered_ordered_index_page",
+            "sql": "SELECT id, n, s FROM docs WHERE tenant IN ('t1','t2','t3') ORDER BY n LIMIT 5000",
+            "sql_chars": 80,
+            "rows": 5000,
+            "best_cpu_ms": 61.165,
+            "median_cpu_ms": 70.7346,
+            "best_wall_ms": 61.1879,
+            "median_wall_ms": 70.7401,
+            "digest": "f6b63746c6a3d43044de3c303423340e607889a9e835d8d7817a48ba74de52f0"
+          }
+        ]
+      }
+    }
+  ]
+}

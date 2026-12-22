@@ -198,13 +198,13 @@ def test_the_page_reads_only_the_rows_it_returns(tmp_path):
     try:
         engine = Engine(db, catalog, dialect="postgres")
         reads = []
-        original = db.get_many
+        original = db._get_many_refs
 
         def traced(keys):
             reads.append(len(keys))
             return original(keys)
 
-        db.get_many = traced
+        db._get_many_refs = traced
         rows = engine.execute(
             "SELECT id, n FROM t ORDER BY n LIMIT 4"
         ).rows
@@ -331,13 +331,13 @@ def test_a_range_starts_the_walk_at_its_first_value(tmp_path):
             db, statement, {}, table, 2, 0, engine.budget, engine.adapter
         )
         reads = []
-        original = db.get_many
+        original = db._get_many_refs
 
         def traced(keys):
             reads.append(list(keys))
             return original(keys)
 
-        db.get_many = traced
+        db._get_many_refs = traced
         rows = engine._order_index_rows(
             statement,
             table,
