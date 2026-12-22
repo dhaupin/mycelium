@@ -26,6 +26,6 @@ bad port, a missing field, and an unexpected connector field.
 ## Guides
 
 - [Adapter contract](../docs/ADAPTERS.md)
-- [Connector contract](../docs/CONNECTORS.md)
+- [Connector contract](../docs/connector-contract.md)
 - [`/srv` and EFI](../docs/SRV.md)
 - [Algorithm arena](../docs/ALGORITHMS.md)
