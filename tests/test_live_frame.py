@@ -100,6 +100,9 @@ def test_committed_lanes_frame_matches_receipts():
     assert sources["receipt"]["path"] == "labs/data/lane_real_report.json"
     assert sources["receipt"]["sha256"] == _sha256(REAL_REPORT)
 
+    web_output, docs_output = module.output_paths()
+    assert docs_output.read_bytes() == web_output.read_bytes()
+
 
 def test_build_is_deterministic_and_stable_is_first():
     module = _module()
@@ -217,7 +220,7 @@ def test_malformed_receipts_fail_closed(tmp_path, monkeypatch, mutate, needle):
     assert module.main(["--quiet"]) == 1
 
 
-def test_site_prebuild_and_ci_check_the_frame():
+def test_prebuild_ci_and_docs_deploy_check_the_frame():
     package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
     prebuild = package["scripts"]["prebuild"]
     assert "scripts/live_frame.py --check" in prebuild
@@ -225,48 +228,14 @@ def test_site_prebuild_and_ci_check_the_frame():
     assert package["scripts"]["docs"].startswith("python3 scripts/live_frame.py --check &&")
     workflow = (ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
     assert "scripts/live_frame.py --check" in workflow
-
-
-def test_docs_data_copy_matches_the_canonical_frame():
-    module = _module()
-    web_output, docs_output = module.output_paths()
-    assert docs_output.is_file()
-    assert docs_output.read_bytes() == web_output.read_bytes()
-    frame = _load_json(docs_output)
-    module.validate_payload(frame)
-    assert frame["frames"]["lanes"]["rows"]
-
-
-def test_docs_page_includes_the_lanes_frame_from_data():
-    include = (ROOT / "docs" / "_includes" / "live-frame.html").read_text(encoding="utf-8")
-    page = (ROOT / "docs" / "LANES.md").read_text(encoding="utf-8")
-    assert '{% include live-frame.html id="lanes" %}' in page
-    assert "site.data.live_frame.frames[include.id]" in include
-    for needle in (
-        "frame.title",
-        "frame.scope",
-        "frame.columns",
-        "frame.rows",
-        "row.cells",
-        "row.status",
-        "frame.sources",
-        "site.repo",
-        "site.site_url",
-        "stable",
-        "frontier",
+    deploy = (ROOT / ".github" / "workflows" / "docs-deploy.yml").read_text(encoding="utf-8")
+    assert "scripts/live_frame.py --check" in deploy
+    for path in (
+        "labs/data/lane_default.json",
+        "labs/data/lane_real_report.json",
+        "web/public/data/live-frame.json",
     ):
-        assert needle in include, needle
-    assert "var(--" in include, "the docs include must use docs theme tokens"
-
-
-def test_docs_deploy_checks_the_frame_before_jekyll():
-    workflow = (ROOT / ".github" / "workflows" / "docs-deploy.yml").read_text(
-        encoding="utf-8"
-    )
-    assert "scripts/live_frame.py --check" in workflow
-    assert "labs/data/lane_default.json" in workflow
-    assert "labs/data/lane_real_report.json" in workflow
-    assert "web/public/data/live-frame.json" in workflow
+        assert path in deploy, path
 
 
 def test_invalid_json_receipt_fails_closed(tmp_path, monkeypatch):
@@ -536,9 +505,13 @@ def _docs_site_env() -> dict:
 
 
 def test_docs_include_renders_the_lanes_frame_html():
+    page = (ROOT / "docs" / "LANES.md").read_text(encoding="utf-8")
     template = (ROOT / "docs" / "_includes" / "live-frame.html").read_text(
         encoding="utf-8"
     )
+    assert '{% include live-frame.html id="lanes" %}' in page
+    assert "site.data.live_frame.frames[include.id]" in template
+    assert "var(--" in template, "the docs include must use docs theme tokens"
     env = _docs_site_env()
     html_out = _render_liquid(template, env)
     lanes = env["site"]["data"]["live_frame"]["frames"]["lanes"]
@@ -566,3 +539,107 @@ def test_docs_include_renders_the_lanes_frame_html():
 
     empty = _render_liquid(template, {"site": env["site"], "include": {"id": "missing"}})
     assert "data-live-frame" not in empty
+
+
+def test_root_and_labs_marker_blocks_match_the_frame():
+    module = _module()
+    payload = module.build_payload()
+    rendered = module.render_marker_files(ROOT, payload)
+    readme = ROOT / "README.md"
+    labs_readme = ROOT / "labs" / "README.md"
+    assert readme in rendered
+    assert labs_readme in rendered
+    assert rendered[readme] == readme.read_text(encoding="utf-8")
+    assert rendered[labs_readme] == labs_readme.read_text(encoding="utf-8")
+    assert "<!-- live-frame:" not in (ROOT / "labs" / "LAWS.md").read_text(
+        encoding="utf-8"
+    )
+
+    lanes = payload["frames"]["lanes"]
+    marker = "<!-- live-frame:lanes -->"
+    readme_text = rendered[readme]
+    labs_text = rendered[labs_readme]
+    assert readme_text.count(marker) == 2
+    assert labs_text.count(marker) == 2
+    header = "| " + " | ".join(lanes["columns"]) + " |"
+    for text in (readme_text, labs_text):
+        assert lanes["title"] in text
+        assert f"scope {lanes['scope']}" in text
+        assert header in text
+        for row in lanes["rows"]:
+            assert "| " + " | ".join(row["cells"]) + " |" in text
+    assert (
+        "[labs/data/lane_default.json](labs/data/lane_default.json)" in readme_text
+    )
+    assert (
+        "[labs/data/lane_real_report.json](labs/data/lane_real_report.json)"
+        in readme_text
+    )
+    assert "[live-frame.json](web/public/data/live-frame.json)" in readme_text
+    assert "[labs/data/lane_default.json](data/lane_default.json)" in labs_text
+    assert (
+        "[labs/data/lane_real_report.json](data/lane_real_report.json)" in labs_text
+    )
+    assert (
+        "[live-frame.json](../web/public/data/live-frame.json)" in labs_text
+    )
+
+
+def test_marker_block_regenerates_and_check_detects_drift(tmp_path, monkeypatch):
+    module, root = _temp_tree(tmp_path, monkeypatch)
+    readme = root / "README.md"
+    marker = "<!-- live-frame:lanes -->"
+    readme.write_text(
+        f"# Test\n\n{marker}\nstale value\n{marker}\n\nTail.\n", encoding="utf-8"
+    )
+    assert module.main(["--quiet"]) == 0
+    payload = module.build_payload(root)
+    lanes = payload["frames"]["lanes"]
+    text = readme.read_text(encoding="utf-8")
+    assert "stale value" not in text
+    assert text.count(marker) == 2
+    assert lanes["title"] in text
+    assert f"scope {lanes['scope']}" in text
+    for row in lanes["rows"]:
+        assert "| " + " | ".join(row["cells"]) + " |" in text
+    assert text.startswith("# Test\n\n")
+    assert text.endswith("\n\nTail.\n")
+    assert module.main(["--check", "--quiet"]) == 0
+
+    # Manual edits inside the block fail the check until regeneration.
+    readme.write_text(text.replace(lanes["scope"], "old scope"), encoding="utf-8")
+    assert module.main(["--check", "--quiet"]) == 1
+    assert module.main(["--quiet"]) == 0
+    assert module.main(["--check", "--quiet"]) == 0
+
+    # A receipt edit changes the rendered block and must force a regen too.
+    report_path = root / "labs" / "data" / "lane_real_report.json"
+    report = _load_json(report_path)
+    report["pareto"][0]["metrics"]["recall_at_10"] = 0.123
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    assert module.main(["--check", "--quiet"]) == 1
+    assert module.main(["--quiet"]) == 0
+    assert module.main(["--check", "--quiet"]) == 0
+    assert "12.3%" in readme.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("content", "needle"),
+    [
+        ("# Test\n<!-- live-frame:lanes -->\n", "expected a start and end marker"),
+        (
+            "# Test\n<!-- live-frame:lanes-->\n<!-- live-frame:lanes-->\n",
+            "malformed live-frame marker",
+        ),
+        (
+            "# Test\n<!-- live-frame:missing -->\n<!-- live-frame:missing -->\n",
+            "unknown frame",
+        ),
+    ],
+)
+def test_marker_mistakes_fail_closed(tmp_path, monkeypatch, content, needle):
+    module, root = _temp_tree(tmp_path, monkeypatch)
+    (root / "README.md").write_text(content, encoding="utf-8")
+    with pytest.raises(module.FrameError, match=needle):
+        module.render_marker_files(root, module.build_payload(root))
+    assert module.main(["--quiet"]) == 1

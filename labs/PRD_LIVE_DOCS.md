@@ -179,7 +179,8 @@ generated JSON is optional for README badges, never for the full table.
   `build` reads the frame manifest and receipts, then writes:
   - `web/public/data/live-frame.json` (canonical browser data),
   - `docs/_data/live_frame.json` (Jekyll copy),
-  - generated Markdown blocks in files that declare `live-frame` markers.
+  - generated Markdown blocks in files that declare two standalone
+    `<!-- live-frame:<id> -->` markers.
 - `check` recomputes all outputs in memory and fails if any file differs, a
   source is missing, or a status is unknown. Run it in CI on every push and PR,
   and from the site prebuild so a stale frame cannot ship.
@@ -245,7 +246,6 @@ generated JSON is optional for README badges, never for the full table.
 - What exact rule separates `frontier` from `frontrunner`, and who records that
   status? The future community codec PRD should own this; the first slice should
   not guess.
-- Should root docs use generated Markdown blocks, static SVG badges, or both?
 - Which docs page is the first docs-site target: `docs/LANES.md`, `docs/index.md`,
   or a new stats page?
 - If a second Creadev site needs the same hook layer, what is the smallest
@@ -259,9 +259,12 @@ generated JSON is optional for README badges, never for the full table.
   `scripts/live_frame.py --check` into the root `prebuild` and CI. F3 added the
   generated `docs/_data/live_frame.json` copy, the
   `docs/_includes/live-frame.html` include on `/mycelium/lanes`, and the frame
-  check in the docs deploy `sync-check` job and the root `docs` script. Receipts
-  and historical reports are untouched.
-- Next unblocked task: F4, generated marker blocks in root docs and labs.
+  check in the docs deploy `sync-check` job and the root `docs` script. F4 added
+  generated Markdown marker blocks in `README.md` and `labs/README.md` with
+  relative source links; malformed, one-sided, and unknown-frame markers fail
+  closed, and `labs/LAWS.md` stays pinned. Receipts and historical reports are
+  untouched.
+- Next unblocked task: F5, stale-copy guard and removal pass.
 - Do not touch: `labs/data/` receipts, historical reports, lane defaults, or
   promotion data. Do not start a new hooks repository.
 - Docs to update before stopping: `labs/TASKS.md`; update `labs/PRD_INDEX.md`,

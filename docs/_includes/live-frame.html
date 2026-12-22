@@ -47,7 +47,6 @@ keeps this data fresh. {%- endcomment -%}
       {%- endfor %}
     </tbody>
   </table>
-  {%- if frame.sources.size > 0 %}
   <p class="live-frame__sources">
     Generated from
     {%- for source in frame.sources %}
@@ -56,6 +55,5 @@ keeps this data fresh. {%- endcomment -%}
     {%- endfor %}.
     Raw frame: <a href="{{ site.site_url }}/data/live-frame.json"><code>live-frame.json</code></a>.
   </p>
-  {%- endif %}
 </div>
 {%- endif -%}

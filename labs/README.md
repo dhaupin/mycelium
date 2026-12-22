@@ -42,6 +42,42 @@ Start here:
 6. `labs/data/` holds small committed reports the site can read without
    rerunning a download.
 
+## Live lane frame
+
+<!-- live-frame:lanes -->
+**Lane frontier** · scope 20newsgroups-lsa holdout, 64D · `stable` is the default lane; `frontier` rows are measured candidates.
+
+| lane | status | bytes | recall@10 |
+| --- | --- | --- | --- |
+| packed-residual-e8 6+5 | stable | 93 B | 96.8% |
+| d4.v1.d64.b4.q2 | frontier | 16 B | 11.6% |
+| d4.v1.d64.b4.q3 | frontier | 24 B | 55.0% |
+| d4.v1.d64.b4.q4 | frontier | 32 B | 77.1% |
+| d4.v1.d64.b4.q5 | frontier | 40 B | 88.5% |
+| d4.v1.d64.b4.q6 | frontier | 48 B | 92.9% |
+| d4.v1.d64.b4.q7 | frontier | 56 B | 94.9% |
+| d4.v1.d64.b4.q8 | frontier | 64 B | 96.3% |
+| e8.v1.d64.b8.q3.r6 | frontier | 77 B | 96.0% |
+| e8.v1.d64.b8.q4.r5 | frontier | 77 B | 95.9% |
+| e8.v1.d64.b8.q5.r4 | frontier | 77 B | 95.8% |
+| e8.v1.d64.b8.q6.r3 | frontier | 77 B | 95.9% |
+| e8.v1.d64.b8.q5.r5 | frontier | 85 B | 96.9% |
+| e8.v1.d64.b8.q8.r3 | frontier | 93 B | 97.2% |
+| e8.v1.d64.b8.q5.r7 | frontier | 101 B | 97.6% |
+| e8.v1.d64.b8.q6.r6 | frontier | 101 B | 97.3% |
+| e8.v1.d64.b8.q7.r5 | frontier | 101 B | 97.4% |
+| e8.v1.d64.b8.q6.r7 | frontier | 109 B | 97.3% |
+| e8.v1.d64.b8.q8.r5 | frontier | 109 B | 97.5% |
+| e8.v1.d64.b8.q6.r8 | frontier | 117 B | 97.8% |
+| e8.v1.d64.b8.q7.r8 | frontier | 125 B | 98.3% |
+| e8.v1.d64.b8.q8.r8 | frontier | 133 B | 98.4% |
+
+Generated from [labs/data/lane_default.json](data/lane_default.json) and [labs/data/lane_real_report.json](data/lane_real_report.json). Raw frame: [live-frame.json](../web/public/data/live-frame.json).
+<!-- live-frame:lanes -->
+
+The frame is generated from committed receipts by `scripts/live_frame.py`.
+[`LAWS.md`](LAWS.md) stays the pinned historical record.
+
 ## Current state (2026-12-17)
 
 - D4 quantizer: exact decoder, integer keys, 24-cell Voronoi cell.

@@ -8,8 +8,8 @@ committed JSON is missing, invalid, stale, or was not regenerated after a
 receipt edit.
 
 Usage:
-  python scripts/live_frame.py          # build the web and docs frame copies
-  python scripts/live_frame.py --check  # fail if a committed copy drifted
+  python scripts/live_frame.py          # build the JSON copies and Markdown blocks
+  python scripts/live_frame.py --check  # fail if a committed output drifted
 """
 
 from __future__ import annotations
@@ -17,6 +17,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -38,6 +40,18 @@ def output_paths(root: Path = ROOT) -> tuple[Path, Path]:
 ALLOWED_STATUSES = ("stable", "frontier", "frontrunner", "deprecated")
 COLUMNS = ["lane", "status", "bytes", "recall@10"]
 HEADER = "Lane frontier"
+MARKER_RE = re.compile(r"<!-- live-frame:([a-z0-9-]+) -->")
+SKIP_DIRS = {
+    "node_modules",
+    "target",
+    "build",
+    "dist",
+    "_site",
+    "_includes",
+    "site-packages",
+    "venv",
+}
+RAW_FRAME_PATH = "web/public/data/live-frame.json"
 
 
 class FrameError(ValueError):
@@ -357,23 +371,131 @@ def serialize(payload: dict[str, Any]) -> str:
     return json.dumps(payload, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
 
 
-def _check_output(output: Path, expected: str) -> bool:
-    if not output.is_file():
-        print(f"{output} is missing; run scripts/live_frame.py", file=sys.stderr)
+def _markdown_cell(value: str) -> str:
+    return value.replace("|", "\\|")
+
+
+def _relative_href(target: Path, destination: Path) -> str:
+    return Path(os.path.relpath(destination, target.parent)).as_posix()
+
+
+def render_markdown_block(frame: dict[str, Any], target: Path, root: Path) -> str:
+    """Render one frame as a Markdown table with links relative to ``target``."""
+    columns = frame["columns"]
+    lines = [
+        f"**{frame['title']}** · scope {frame['scope']} · `stable` is the default lane; "
+        "`frontier` rows are measured candidates.",
+        "",
+        "| " + " | ".join(_markdown_cell(column) for column in columns) + " |",
+        "| " + " | ".join("---" for _ in columns) + " |",
+    ]
+    for row in frame["rows"]:
+        cells = " | ".join(_markdown_cell(cell) for cell in row["cells"])
+        lines.append(f"| {cells} |")
+    source_links = []
+    for source in frame["sources"]:
+        href = _relative_href(target, root / source["path"])
+        source_links.append(f"[{source['path']}]({href})")
+    if len(source_links) == 1:
+        sources_text = source_links[0]
+    else:
+        sources_text = ", ".join(source_links[:-1]) + " and " + source_links[-1]
+    raw_href = _relative_href(target, root / RAW_FRAME_PATH)
+    lines.extend(
+        [
+            "",
+            f"Generated from {sources_text}. Raw frame: [live-frame.json]({raw_href}).",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def _marker_files(root: Path) -> list[Path]:
+    files: list[Path] = []
+    for current, dirs, names in os.walk(root):
+        dirs[:] = sorted(
+            name for name in dirs if not name.startswith(".") and name not in SKIP_DIRS
+        )
+        for name in sorted(names):
+            if not name.endswith(".md"):
+                continue
+            path = Path(current) / name
+            if not path.is_file():
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+            except OSError as exc:
+                raise FrameError(f"cannot read {path}: {exc}") from exc
+            if any(
+                line.strip().startswith("<!-- live-frame:") for line in text.splitlines()
+            ):
+                files.append(path)
+    return sorted(files)
+
+
+def _declared_markers(text: str, rel: str) -> list[str]:
+    ids: list[str] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("<!-- live-frame:"):
+            continue
+        match = MARKER_RE.fullmatch(stripped)
+        if not match:
+            raise FrameError(f"{rel} has a malformed live-frame marker")
+        ids.append(match.group(1))
+    return ids
+
+
+def _replace_marker_block(text: str, rel: str, frame_id: str, block: str) -> str:
+    marker = f"<!-- live-frame:{frame_id} -->"
+    pattern = re.compile(rf"(?m)^[ \t]*{re.escape(marker)}[ \t]*$")
+    positions = [(match.start(), match.end()) for match in pattern.finditer(text)]
+    if len(positions) != 2:
+        raise FrameError(
+            f"{rel} has {len(positions)} {marker} markers; expected a start and end marker"
+        )
+    (_, first_end), (second_start, _) = positions
+    return text[:first_end] + "\n" + block + "\n" + text[second_start:]
+
+
+def render_marker_files(root: Path, payload: dict[str, Any]) -> dict[Path, str]:
+    """Return the expected text for every Markdown file with live-frame markers."""
+    frames = payload["frames"]
+    rendered: dict[Path, str] = {}
+    for path in _marker_files(root):
+        rel = _relative(path, root)
+        try:
+            original = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise FrameError(f"cannot read {path}: {exc}") from exc
+        ids = _declared_markers(original, rel)
+        text = original
+        for frame_id in sorted(set(ids)):
+            if frame_id not in frames:
+                raise FrameError(f"{rel} references unknown frame {frame_id!r}")
+            block = render_markdown_block(frames[frame_id], path, root)
+            text = _replace_marker_block(text, rel, frame_id, block)
+        rendered[path] = text
+    return rendered
+
+
+def _check_file(path: Path, expected: str, *, json_output: bool = False) -> bool:
+    if not path.is_file():
+        print(f"{path} is missing; run scripts/live_frame.py", file=sys.stderr)
         return False
     try:
-        existing_text = output.read_text(encoding="utf-8")
-        existing = json.loads(existing_text)
-    except (OSError, ValueError) as exc:
-        print(f"{output} is not valid JSON: {exc}", file=sys.stderr)
+        actual = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        print(f"error: cannot read {path}: {exc}", file=sys.stderr)
         return False
-    try:
-        validate_payload(existing)
-    except FrameError as exc:
-        print(f"{output}: {exc}", file=sys.stderr)
-        return False
-    if existing_text != expected:
-        print(f"{output} is stale; run scripts/live_frame.py", file=sys.stderr)
+    if json_output:
+        try:
+            validate_payload(json.loads(actual))
+        except ValueError as exc:
+            print(f"{path} is not a valid frame: {exc}", file=sys.stderr)
+            return False
+    if actual != expected:
+        print(f"{path} is stale; run scripts/live_frame.py", file=sys.stderr)
         return False
     return True
 
@@ -390,37 +512,41 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         payload = build_payload(ROOT)
+        expected = serialize(payload)
+        markers = render_marker_files(ROOT, payload)
     except FrameError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    expected = serialize(payload)
     outputs = output_paths(ROOT)
+    targets = [(output, expected, True) for output in outputs]
+    targets += [(path, text, False) for path, text in markers.items()]
 
     if args.check:
-        for output in outputs:
-            if not _check_output(output, expected):
+        for path, expected_text, json_output in targets:
+            if not _check_file(path, expected_text, json_output=json_output):
                 return 1
         if not args.quiet:
-            print(f"{outputs[0]} and {outputs[1]} match the lane receipts")
+            print(
+                f"{outputs[0]}, {outputs[1]}, and {len(markers)} marker file(s) "
+                "match the lane receipts"
+            )
         return 0
 
     wrote: list[Path] = []
-    for output in outputs:
-        existing_text = ""
-        if output.is_file():
-            try:
-                existing_text = output.read_text(encoding="utf-8")
-            except OSError:
-                existing_text = ""
-        if existing_text == expected:
+    for path, expected_text, _ in targets:
+        try:
+            actual_text = path.read_text(encoding="utf-8") if path.is_file() else None
+        except OSError:
+            actual_text = None
+        if actual_text == expected_text:
             continue
         try:
-            output.parent.mkdir(parents=True, exist_ok=True)
-            output.write_text(expected, encoding="utf-8")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(expected_text, encoding="utf-8")
         except OSError as exc:
-            print(f"error: cannot write {output}: {exc}", file=sys.stderr)
+            print(f"error: cannot write {path}: {exc}", file=sys.stderr)
             return 1
-        wrote.append(output)
+        wrote.append(path)
 
     if not args.quiet:
         lanes = payload["frames"].get("lanes", {})
@@ -428,7 +554,9 @@ def main(argv: list[str] | None = None) -> int:
         if wrote:
             print(f"wrote {', '.join(str(path) for path in wrote)} ({summary})")
         else:
-            print(f"{outputs[0]} and {outputs[1]} are current")
+            print(
+                f"{outputs[0]}, {outputs[1]}, and {len(markers)} marker file(s) are current"
+            )
     return 0
 
 

@@ -81,11 +81,36 @@ The public holdout is 20 Newsgroups LSA. Recall is against exact brute force,
 not a synthetic self-hit. These are lane receipts on one corpus, not universal
 ranking claims.
 
-| lane | bytes / 64D vector | real holdout recall@10 | role |
-| --- | ---: | ---: | --- |
-| `packed-d4` 6-bit | 48 B | 92.9% | smallest code |
-| `packed-residual-e8` 6+5 | 93 B | 96.8% | default |
-| `packed-e8` 7+5 | 101 B | 97.4% | accuracy lane |
+<!-- live-frame:lanes -->
+**Lane frontier** · scope 20newsgroups-lsa holdout, 64D · `stable` is the default lane; `frontier` rows are measured candidates.
+
+| lane | status | bytes | recall@10 |
+| --- | --- | --- | --- |
+| packed-residual-e8 6+5 | stable | 93 B | 96.8% |
+| d4.v1.d64.b4.q2 | frontier | 16 B | 11.6% |
+| d4.v1.d64.b4.q3 | frontier | 24 B | 55.0% |
+| d4.v1.d64.b4.q4 | frontier | 32 B | 77.1% |
+| d4.v1.d64.b4.q5 | frontier | 40 B | 88.5% |
+| d4.v1.d64.b4.q6 | frontier | 48 B | 92.9% |
+| d4.v1.d64.b4.q7 | frontier | 56 B | 94.9% |
+| d4.v1.d64.b4.q8 | frontier | 64 B | 96.3% |
+| e8.v1.d64.b8.q3.r6 | frontier | 77 B | 96.0% |
+| e8.v1.d64.b8.q4.r5 | frontier | 77 B | 95.9% |
+| e8.v1.d64.b8.q5.r4 | frontier | 77 B | 95.8% |
+| e8.v1.d64.b8.q6.r3 | frontier | 77 B | 95.9% |
+| e8.v1.d64.b8.q5.r5 | frontier | 85 B | 96.9% |
+| e8.v1.d64.b8.q8.r3 | frontier | 93 B | 97.2% |
+| e8.v1.d64.b8.q5.r7 | frontier | 101 B | 97.6% |
+| e8.v1.d64.b8.q6.r6 | frontier | 101 B | 97.3% |
+| e8.v1.d64.b8.q7.r5 | frontier | 101 B | 97.4% |
+| e8.v1.d64.b8.q6.r7 | frontier | 109 B | 97.3% |
+| e8.v1.d64.b8.q8.r5 | frontier | 109 B | 97.5% |
+| e8.v1.d64.b8.q6.r8 | frontier | 117 B | 97.8% |
+| e8.v1.d64.b8.q7.r8 | frontier | 125 B | 98.3% |
+| e8.v1.d64.b8.q8.r8 | frontier | 133 B | 98.4% |
+
+Generated from [labs/data/lane_default.json](labs/data/lane_default.json) and [labs/data/lane_real_report.json](labs/data/lane_real_report.json). Raw frame: [live-frame.json](web/public/data/live-frame.json).
+<!-- live-frame:lanes -->
 
 [Open the full lane leaderboard](https://mycelium.creadev.org/lanes) ·
 [Read the benchmark receipts](https://mycelium.creadev.org/d4-store).
