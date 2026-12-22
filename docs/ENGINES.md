@@ -1,4 +1,6 @@
 ---
+permalink: engines
+layout: default
 title: "Engine SDKs: Unity and Unreal"
 description: "Consume the Mycelium C ABI v2 from Unity (C#) and Unreal (C++)."
 ---
