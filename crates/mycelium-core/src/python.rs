@@ -761,9 +761,9 @@ fn wal_rows<'a>(
             "encode_wal_put_many: keys, payloads and vectors must be the same length",
         ));
     }
-    let data = matrix
-        .as_slice()
-        .ok_or_else(|| PyValueError::new_err("encode_wal_put_many: vectors must be C-contiguous"))?;
+    let data = matrix.as_slice().ok_or_else(|| {
+        PyValueError::new_err("encode_wal_put_many: vectors must be C-contiguous")
+    })?;
     let dim = matrix.ncols();
     Ok(keys
         .iter()

@@ -144,7 +144,10 @@ pub fn split_json_array(text: &[u8]) -> Result<Vec<&[u8]>> {
 }
 
 fn skip_whitespace(text: &[u8], mut index: usize) -> usize {
-    while matches!(text.get(index), Some(b' ') | Some(b'\t') | Some(b'\n') | Some(b'\r')) {
+    while matches!(
+        text.get(index),
+        Some(b' ') | Some(b'\t') | Some(b'\n') | Some(b'\r')
+    ) {
         index += 1;
     }
     index
@@ -213,9 +216,7 @@ pub fn encode_put_many_json(
 ) -> Result<Vec<u8>> {
     let payloads = split_json_array(payload_blob)?;
     if payloads.len() != keys.len() {
-        return Err(Error::new(
-            "payload blob does not have one element per key",
-        ));
+        return Err(Error::new("payload blob does not have one element per key"));
     }
     if keys.len().checked_mul(dim) != Some(vectors.len()) {
         return Err(Error::new("vector matrix does not match the row count"));
@@ -267,10 +268,8 @@ mod tests {
     fn put_many_matches_the_documented_layout() {
         let a = [1.0f32, -2.5, 3.25];
         let b = [0.0f32];
-        let rows: Vec<(&[u8], Option<&[u8]>, &[f32])> = vec![
-            (b"row:1", Some(br#"{"n":1}"#), &a),
-            (b"row:2", None, &b),
-        ];
+        let rows: Vec<(&[u8], Option<&[u8]>, &[f32])> =
+            vec![(b"row:1", Some(br#"{"n":1}"#), &a), (b"row:2", None, &b)];
         let built = encode_put_many(
             &rows
                 .iter()
@@ -393,8 +392,7 @@ mod tests {
         let blob = br#"[{"i":0},null]"#;
         let flat = [1.0f32, 2.0, 3.0, 4.0];
         let keys: Vec<&[u8]> = vec![b"a", b"b"];
-        let via_json =
-            encode_put_many_json(&keys, blob, &flat, 2, WAL_VERSION_2).expect("json");
+        let via_json = encode_put_many_json(&keys, blob, &flat, 2, WAL_VERSION_2).expect("json");
         assert_eq!(direct, via_json);
     }
 
@@ -402,7 +400,9 @@ mod tests {
     fn put_many_json_refuses_a_row_count_mismatch() {
         let keys: Vec<&[u8]> = vec![b"a"];
         let flat = [1.0f32, 2.0];
-        assert!(encode_put_many_json(&keys, br#"[{"i":0},null]"#, &flat, 2, WAL_VERSION_2).is_err());
+        assert!(
+            encode_put_many_json(&keys, br#"[{"i":0},null]"#, &flat, 2, WAL_VERSION_2).is_err()
+        );
         assert!(encode_put_many_json(&keys, br#"[{"i":0}]"#, &flat, 4, WAL_VERSION_2).is_err());
     }
 }
