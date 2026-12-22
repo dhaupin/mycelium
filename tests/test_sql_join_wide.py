@@ -232,12 +232,54 @@ def test_composite_join_key_probe(engine, tmp_path):
         pairs.close()
 
 
-def test_probe_is_skipped_when_both_sides_are_filtered(engine):
+def test_probe_is_used_when_both_sides_are_filtered(engine):
     sql = (
         "SELECT d.id, t.name FROM documents d JOIN tenants t "
         "ON d.tenant = t.id WHERE d.n < 10 AND t.region = 'r1'"
     )
-    assert _probe(engine, sql) is None
+    probe = _probe(engine, sql)
+    assert isinstance(probe, JoinProbe)
+    assert probe.keys == tuple(f"t{index}" for index in range(10))
+    assert rows(engine, sql) == fallback_rows(engine, sql)
+    assert rows(engine, sql) == (("d0001", "Tenant 1"), ("d0008", "Tenant 8"))
+
+
+def test_probe_is_skipped_for_too_many_keys_when_both_sides_are_filtered(
+    tmp_path,
+):
+    count = MAX_JOIN_INDEX_VALUES + 1
+    docs = _open(tmp_path / "many.npz", 2)
+    tenants = _open(tmp_path / "few.npz", 2)
+    docs.put_many(
+        [f"d{index:05d}" for index in range(count)],
+        np.zeros((count, 2)),
+        [{"tenant": f"t{index:05d}", "n": index} for index in range(count)],
+    )
+    tenants.put_many(
+        [f"t{index:05d}" for index in range(count)],
+        np.zeros((count, 2)),
+        [{"region": "r0", "name": f"T{index}"} for index in range(count)],
+    )
+    catalog = Catalog.from_store(docs, table="documents", key="id", vector="embedding")
+    extra = Catalog.from_store(
+        tenants, table="tenants", key="id", vector="embedding"
+    )
+    catalog.add(replace(extra.table("tenants"), db=tenants))
+    wide = Engine(docs, catalog)
+    try:
+        sql = (
+            "SELECT d.id, t.name FROM documents d JOIN tenants t "
+            "ON d.tenant = t.id WHERE d.n >= 0 AND t.region = 'r0' LIMIT 3"
+        )
+        assert _probe(wide, sql) is None
+        assert wide.execute(sql).rows == (
+            ("d00000", "T0"),
+            ("d00001", "T1"),
+            ("d00002", "T2"),
+        )
+    finally:
+        tenants.close()
+        docs.close()
 
 
 def test_probe_is_skipped_without_a_driving_filter(engine):
