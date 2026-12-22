@@ -436,7 +436,39 @@ class Transaction:
             return store
         return None
 
-    def _base_candidate_indices(self, store, predicate):
+    def _indexed_candidate_indices(self, store, where):
+        """Return exact base row ids from a loaded payload index, or ``None``.
+
+        Only an already-loaded index that can answer ``where`` exactly is used.
+        The base rows staged in the overlay are removed here; their staged puts
+        are added separately after the compiled predicate judges them.  Any
+        missing API, unloaded index, conservative plan, or uncertain shape
+        returns ``None`` so the caller keeps the exact payload scan.
+        """
+        if where is None:
+            return None
+        exact = getattr(store, "exact_payload_candidates", None)
+        if not callable(exact):
+            return None
+        try:
+            keys = exact(where)
+        except Exception:
+            # The index is an optional shortcut; an uncertain index answer
+            # must never weaken the exact transaction scan.
+            return None
+        if keys is None:
+            return None
+        operations = self._operations
+        key_to_id = store._key_to_id
+        ids = [
+            key_to_id[key]
+            for key in keys
+            if key in key_to_id and key not in operations
+        ]
+        ids.sort()
+        return ids
+
+    def _base_candidate_indices(self, store, predicate, where=None):
         """Return matching base row ids, or ``None`` when all base rows match."""
         keys = store._keys
         if predicate is None:
@@ -450,6 +482,9 @@ class Transaction:
             if not excluded:
                 return None
             return [index for index in range(len(keys)) if index not in excluded]
+        indexed = self._indexed_candidate_indices(store, where)
+        if indexed is not None:
+            return indexed
         payloads = store._payloads
         operations = self._operations
         matching = []
@@ -484,14 +519,16 @@ class Transaction:
             return sum(
                 1 for _, _, payload in self._records_refs() if predicate(payload)
             )
-        base_ids = self._base_candidate_indices(store, predicate)
+        base_ids = self._base_candidate_indices(store, predicate, where)
         base_count = len(store._keys) if base_ids is None else len(base_ids)
         return base_count + len(self._staged_candidates(predicate))
 
     def _search_candidate_count(self, where) -> int:
         return self._candidate_count(where)
 
-    def _fast_search_rows(self, query, predicate, *, squared: bool, k: int):
+    def _fast_search_rows(
+        self, query, predicate, *, squared: bool, k: int, where=None
+    ):
         """Rank exact base arrays plus the staged overlay without row copies.
 
         Returns ``(ordered rows, candidate_count)`` where each row is
@@ -503,7 +540,7 @@ class Transaction:
             return None
         if not np.all(np.isfinite(query)):
             return None
-        base_ids = self._base_candidate_indices(store, predicate)
+        base_ids = self._base_candidate_indices(store, predicate, where)
         staged = self._staged_candidates(predicate)
         base_count = len(store._keys) if base_ids is None else len(base_ids)
         candidate_count = base_count + len(staged)
@@ -596,7 +633,9 @@ class Transaction:
         if not np.all(np.isfinite(query)):
             raise ValueError("query vector must contain finite values")
         predicate = compile_where(where)
-        fast = self._fast_search_rows(query, predicate, squared=True, k=k)
+        fast = self._fast_search_rows(
+            query, predicate, squared=True, k=k, where=where
+        )
         if fast is not None:
             rows, _candidates = fast
             return [
@@ -711,7 +750,9 @@ class Transaction:
             raise ValueError(f"query must have {self.dim} dimensions")
         predicate = compile_where(where)
         started = time.perf_counter()
-        fast = self._fast_search_rows(query, predicate, squared=False, k=k)
+        fast = self._fast_search_rows(
+            query, predicate, squared=False, k=k, where=where
+        )
         if fast is not None:
             rows, candidate_count = fast
             matches = tuple(
