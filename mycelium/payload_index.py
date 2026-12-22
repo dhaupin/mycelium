@@ -16,6 +16,8 @@ from bisect import bisect_left, bisect_right, insort
 from collections.abc import Mapping
 from typing import Any
 
+import numpy as np
+
 _ABSENT = object()
 Canonical = tuple
 STATE_SCHEMA = "mycelium-payload-index@1"
@@ -1644,3 +1646,263 @@ def exact_candidate_count_in_range(
     if counted is not None:
         return counted
     return _exact_and_ne_count(where, index, low, high)
+
+
+def _empty_ids() -> np.ndarray:
+    return np.empty(0, dtype=np.int64)
+
+
+def _ids_from_keys(keys, key_to_id: Mapping[str, int]) -> np.ndarray:
+    count = len(keys)
+    if not count:
+        return _empty_ids()
+    return np.fromiter(
+        (key_to_id[key] for key in keys), dtype=np.int64, count=count
+    )
+
+
+def _sorted_unique_ids(ids: np.ndarray, total: int) -> np.ndarray:
+    """Return sorted unique row ids, using a mask for wide postings."""
+    if not len(ids):
+        return _empty_ids()
+    if len(ids) * 4 < total:
+        return np.sort(ids)
+    mask = np.zeros(total, dtype=bool)
+    mask[ids] = True
+    return np.flatnonzero(mask)
+
+
+def _posting_ids(posting, key_to_id: Mapping[str, int], total: int) -> np.ndarray:
+    if not posting:
+        return _empty_ids()
+    return _sorted_unique_ids(_ids_from_keys(posting, key_to_id), total)
+
+
+def _ordered_slice_ids(
+    entries,
+    start: int,
+    end: int,
+    key_to_id: Mapping[str, int],
+    total: int,
+) -> np.ndarray:
+    if end <= start:
+        return _empty_ids()
+    ids = np.fromiter(
+        (key_to_id[entries[position][1]] for position in range(start, end)),
+        dtype=np.int64,
+        count=end - start,
+    )
+    return _sorted_unique_ids(ids, total)
+
+
+def _union_id_arrays(arrays, total: int) -> np.ndarray:
+    arrays = [array for array in arrays if len(array)]
+    if not arrays:
+        return _empty_ids()
+    if len(arrays) == 1:
+        return arrays[0]
+    combined = sum(len(array) for array in arrays)
+    if combined * 4 < total:
+        return np.unique(np.concatenate(arrays)).astype(np.int64, copy=False)
+    mask = np.zeros(total, dtype=bool)
+    for array in arrays:
+        mask[array] = True
+    return np.flatnonzero(mask)
+
+
+def _intersect_id_arrays(arrays, total: int) -> np.ndarray:
+    arrays = [array for array in arrays if array is not None]
+    if not arrays:
+        return _empty_ids()
+    if any(not len(array) for array in arrays):
+        return _empty_ids()
+    if len(arrays) == 1:
+        return arrays[0]
+    arrays.sort(key=len)
+    result = arrays[0]
+    for array in arrays[1:]:
+        if len(result) * 4 < total:
+            keep = np.isin(result, array, assume_unique=True)
+            result = result[keep]
+        else:
+            mask = np.zeros(total, dtype=bool)
+            mask[array] = True
+            result = result[mask[result]]
+        if not len(result):
+            return _empty_ids()
+    return result
+
+
+def _exact_field_ids(
+    index: PayloadIndex,
+    field: str,
+    expected: Any,
+    key_to_id: Mapping[str, int],
+    total: int,
+):
+    if not isinstance(expected, Mapping):
+        if not _exact_scalar(expected):
+            return None
+        return _posting_ids(
+            _posting(index, field, expected), key_to_id, total
+        )
+    operators = [
+        key for key in expected if isinstance(key, str) and key.startswith("$")
+    ]
+    if not operators or len(operators) != len(expected):
+        return None
+    checks = []
+    for operator, operand in expected.items():
+        if operator == "$exists":
+            if not isinstance(operand, bool):
+                return None
+            exists = index._exists.get(field)
+            exists_len = len(exists) if exists is not None else 0
+            if operand:
+                if exists_len == total and len(index._keys) == total:
+                    checks.append(np.arange(total, dtype=np.int64))
+                else:
+                    checks.append(_posting_ids(exists, key_to_id, total))
+            else:
+                if len(index._keys) != total:
+                    return None
+                if exists_len == total:
+                    checks.append(_empty_ids())
+                else:
+                    mask = np.ones(total, dtype=bool)
+                    if exists:
+                        mask[_ids_from_keys(exists, key_to_id)] = False
+                    checks.append(np.flatnonzero(mask))
+            continue
+        if operator in {"$eq", "$ne"}:
+            if not _exact_scalar(operand):
+                return None
+            posting = _posting(index, field, operand)
+            if operator == "$eq":
+                checks.append(_posting_ids(posting, key_to_id, total))
+                continue
+            exists = index._exists.get(field)
+            exists_len = len(exists) if exists is not None else 0
+            if exists_len == total and len(index._keys) == total:
+                mask = np.ones(total, dtype=bool)
+            else:
+                mask = np.zeros(total, dtype=bool)
+                if exists:
+                    mask[_ids_from_keys(exists, key_to_id)] = True
+            if posting:
+                mask[_ids_from_keys(posting, key_to_id)] = False
+            checks.append(np.flatnonzero(mask))
+            continue
+        if operator in {"$in", "$nin"}:
+            if not isinstance(operand, (list, tuple)):
+                return None
+            if not all(_exact_scalar(item) for item in operand):
+                return None
+            seen: set[Canonical] = set()
+            postings = []
+            for item in operand:
+                encoded = canonical(item)
+                if encoded in seen:
+                    continue
+                seen.add(encoded)
+                posting = _posting(index, field, item)
+                if posting:
+                    postings.append(posting)
+            exists = index._exists.get(field)
+            exists_len = len(exists) if exists is not None else 0
+            exists_all = exists_len == total and len(index._keys) == total
+            if operator == "$in":
+                if not postings:
+                    checks.append(_empty_ids())
+                else:
+                    mask = np.zeros(total, dtype=bool)
+                    for posting in postings:
+                        mask[_ids_from_keys(posting, key_to_id)] = True
+                    checks.append(np.flatnonzero(mask))
+            else:
+                if exists_all:
+                    mask = np.ones(total, dtype=bool)
+                else:
+                    mask = np.zeros(total, dtype=bool)
+                    if exists:
+                        mask[_ids_from_keys(exists, key_to_id)] = True
+                for posting in postings:
+                    mask[_ids_from_keys(posting, key_to_id)] = False
+                checks.append(np.flatnonzero(mask))
+            continue
+        if operator in {"$gt", "$gte", "$lt", "$lte"}:
+            if isinstance(operand, bool) or not isinstance(
+                operand, (int, float, str)
+            ):
+                return None
+            if isinstance(operand, float) and math.isnan(operand):
+                return None
+            bounds = index.ordered_bounds(field, operator, operand)
+            if bounds is None:
+                return None
+            start, end = bounds
+            kind = "number" if isinstance(operand, (int, float)) else "string"
+            entries = index._ordered.get(field, {}).get(kind, [])
+            checks.append(
+                _ordered_slice_ids(entries, start, end, key_to_id, total)
+            )
+            continue
+        return None
+    if not checks:
+        return None
+    return _intersect_id_arrays(checks, total)
+
+
+def exact_candidate_ids(
+    where: Mapping | None,
+    index: PayloadIndex,
+    key_to_id: Mapping[str, int],
+):
+    """Return exact matches as sorted row ids, without key-string sets.
+
+    The shape rules match :func:`exact_candidate_keys`. Any shape that the
+    key-set path cannot prove exact returns ``None`` so the caller keeps the
+    existing payload-plan path. ``key_to_id`` maps each indexed store key to
+    its current row id.
+    """
+    if not isinstance(where, Mapping):
+        return None
+    total = len(key_to_id)
+    checks = []
+    for key, value in where.items():
+        if key == "$and":
+            if not isinstance(value, list) or not value:
+                return None
+            child_checks = []
+            for child in value:
+                if not isinstance(child, Mapping):
+                    return None
+                child_ids = exact_candidate_ids(child, index, key_to_id)
+                if child_ids is None:
+                    return None
+                child_checks.append(child_ids)
+            checks.append(_intersect_id_arrays(child_checks, total))
+        elif key == "$or":
+            if not isinstance(value, list):
+                return None
+            child_checks = []
+            for child in value:
+                if not isinstance(child, Mapping):
+                    return None
+                child_ids = exact_candidate_ids(child, index, key_to_id)
+                if child_ids is None:
+                    return None
+                child_checks.append(child_ids)
+            checks.append(_union_id_arrays(child_checks, total))
+        elif isinstance(key, str) and not key.startswith("$"):
+            ids = _exact_field_ids(
+                index, key, value, key_to_id, total
+            )
+            if ids is None:
+                return None
+            checks.append(ids)
+        else:
+            return None
+    if not checks:
+        return None
+    return _intersect_id_arrays(checks, total)

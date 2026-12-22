@@ -1306,6 +1306,16 @@ class MyceliumDB:
             return nearest_batch(queries, k=k, **kwargs)
         if not len(self):
             return [[] for _ in queries]
+        row_ids = getattr(self.store, "_exact_payload_row_ids", None)
+        nearest_ids = getattr(self.store, "_nearest_batch_ids", None)
+        if not kwargs and row_ids is not None and nearest_ids is not None:
+            exact_ids = row_ids(where)
+            if exact_ids is not None:
+                if not len(exact_ids):
+                    return [[] for _ in queries]
+                return nearest_ids(
+                    queries, k, exact_ids, owned=owned
+                )
         matching_keys = self._matching_keys(where, predicate)
         if not matching_keys:
             return [[] for _ in queries]
