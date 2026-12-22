@@ -180,6 +180,8 @@ def test_exact_payload_count_matches_the_rows(many):
     for where, expected in (
         ("body = 'odd'", 50),
         ("body <> 'odd'", 50),
+        ("body <> 'missing'", 100),
+        ("body <> 'odd' AND body <> 'even'", 0),
         ("body IN ('odd', 'even')", 100),
         ("body = 'odd' AND id > 'k050'", 25),
         ("body = 'missing'", 0),
@@ -230,6 +232,15 @@ def test_exact_payload_count_uses_the_index(many, monkeypatch):
     assert count(
         "SELECT count(*) FROM docs WHERE body IN ('odd', 'even')", engine
     ) == 100
+    assert all(result is not None for _, result in calls)
+    assert plans == []
+    assert candidate_calls == []
+    calls.clear()
+    plans.clear()
+    assert count(
+        "SELECT count(*) FROM docs WHERE body = 'odd' AND body = 'even'",
+        engine,
+    ) == 0
     assert any(result is None for _, result in calls)
     assert len(plans) >= 1
 
@@ -293,6 +304,12 @@ def test_count_respects_the_table_prefix(tmp_path):
             "SELECT count(*) FROM alpha WHERE n > 1", engine
         ) == 3
         assert count(
+            "SELECT count(*) FROM alpha WHERE n <> 1", engine
+        ) == 4
+        assert count(
+            "SELECT count(*) FROM beta WHERE n <> 1", engine
+        ) == 2
+        assert count(
             "SELECT count(*) FROM alpha WHERE id > 'alpha1' AND n > 1",
             engine,
         ) == 3
@@ -323,6 +340,8 @@ def test_documents_count_ignores_prefixed_keys(tmp_path):
         assert count("SELECT count(*) FROM docs", engine) == 2
         assert count("SELECT count(*) FROM docs WHERE id >= ''", engine) == 2
         assert count("SELECT count(*) FROM docs WHERE id > 'plain1'", engine) == 1
+        assert count("SELECT count(*) FROM docs WHERE body <> 'x'", engine) == 1
+        assert count("SELECT count(*) FROM docs WHERE body <> 'missing'", engine) == 2
         assert count(
             "SELECT count(*) FROM docs WHERE id > 'plain1' AND body = 'y'",
             engine,
@@ -346,5 +365,49 @@ def test_count_sees_staged_transaction_rows(tmp_path):
         assert count("SELECT count(*) FROM docs WHERE body = 'x'", engine) == 2
         assert count("SELECT count(*) FROM docs WHERE id > 'a'", engine) == 2
         transaction.rollback()
+    finally:
+        db.close()
+
+
+def test_sql_range_routes_use_one_shared_ordered_slice(tmp_path, monkeypatch):
+    db = MyceliumDB.open(
+        tmp_path / "range-slice.npz",
+        dim=2,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    keys = [f"k{index:03d}" for index in range(60)]
+    payloads = [{"n": index, "m": index % 20} for index in range(60)]
+    db.put_many(keys, [[0.0, 0.0]] * 60, payloads)
+    db.build_payload_index()
+    engine = Engine(
+        db,
+        Catalog.from_store(db, table="docs", key="id", vector=None),
+        dialect="postgres",
+    )
+
+    def fail(*args, **kwargs):
+        raise AssertionError("SQL range built one key set per bound")
+
+    monkeypatch.setattr(db.store._payload_index, "ordered", fail)
+    try:
+        assert count(
+            "SELECT count(*) FROM docs WHERE n >= 20 AND n < 40", engine
+        ) == 20
+        assert count(
+            "SELECT count(*) FROM docs WHERE m >= 5 AND m < 10", engine
+        ) == 15
+        rows = engine.execute(
+            "SELECT id, n, m FROM docs WHERE m >= 5 AND m < 10 "
+            "ORDER BY n LIMIT 4"
+        ).rows
+        assert [tuple(row) for row in rows] == [
+            ("k005", 5, 5),
+            ("k006", 6, 6),
+            ("k007", 7, 7),
+            ("k008", 8, 8),
+        ]
     finally:
         db.close()

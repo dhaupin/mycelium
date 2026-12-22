@@ -1,0 +1,89 @@
+{
+  "corpus": {
+    "build_ms": 7278.026,
+    "candidates": 2500,
+    "count": 50000,
+    "dim": 64,
+    "dtype": "float64",
+    "k": 10,
+    "snapshot_bytes": 4770773
+  },
+  "digest_match": true,
+  "eager": {
+    "median_decoded_rows": 50000,
+    "median_ms": 845.9504999999999,
+    "median_peak_rss_kb": 285532.0,
+    "median_rss_delta_kb": 231656.0,
+    "median_search_rss_delta_kb": 61728.0
+  },
+  "lazy": {
+    "lazy_after": true,
+    "median_decoded_rows": 2500,
+    "median_ms": 15.5405,
+    "median_peak_rss_kb": 285532.0,
+    "median_rss_delta_kb": 231590.0,
+    "median_search_rss_delta_kb": 2194.0
+  },
+  "rounds": [
+    {
+      "results": {
+        "eager": {
+          "decode_calls": 7,
+          "decoded_rows": 50000,
+          "digest": "8c26c95760432bd158b6b05133038d2cdf287f1c25133c7255ccce25a2383526",
+          "elapsed_ms": 626.947,
+          "lazy_after": false,
+          "mode": "eager",
+          "peak_rss_kb": 285532,
+          "returned": 10,
+          "rss_delta_kb": 231652,
+          "search_rss_delta_kb": 61692
+        },
+        "lazy": {
+          "decode_calls": 1,
+          "decoded_rows": 2500,
+          "digest": "8c26c95760432bd158b6b05133038d2cdf287f1c25133c7255ccce25a2383526",
+          "elapsed_ms": 13.18,
+          "lazy_after": true,
+          "mode": "lazy",
+          "peak_rss_kb": 285532,
+          "returned": 10,
+          "rss_delta_kb": 231612,
+          "search_rss_delta_kb": 2208
+        }
+      },
+      "round": 1
+    },
+    {
+      "results": {
+        "eager": {
+          "decode_calls": 7,
+          "decoded_rows": 50000,
+          "digest": "8c26c95760432bd158b6b05133038d2cdf287f1c25133c7255ccce25a2383526",
+          "elapsed_ms": 1064.954,
+          "lazy_after": false,
+          "mode": "eager",
+          "peak_rss_kb": 285532,
+          "returned": 10,
+          "rss_delta_kb": 231660,
+          "search_rss_delta_kb": 61764
+        },
+        "lazy": {
+          "decode_calls": 1,
+          "decoded_rows": 2500,
+          "digest": "8c26c95760432bd158b6b05133038d2cdf287f1c25133c7255ccce25a2383526",
+          "elapsed_ms": 17.901,
+          "lazy_after": true,
+          "mode": "lazy",
+          "peak_rss_kb": 285532,
+          "returned": 10,
+          "rss_delta_kb": 231568,
+          "search_rss_delta_kb": 2180
+        }
+      },
+      "round": 2
+    }
+  ],
+  "schema": "mycelium-lazy-graph-filtered@1",
+  "speedup_median": 54.44
+}

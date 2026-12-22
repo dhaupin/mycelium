@@ -1,7 +1,10 @@
-import { Link } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
 import laneTables from '../data/lane_tables.json'
+import liveFrame from '../../public/data/live-frame.json'
+import { LaneFrame } from '../components/LiveFrame.jsx'
 
 function LaneTable({ table, highlight }) {
   return (
@@ -24,7 +27,16 @@ function LaneTable({ table, highlight }) {
 
 export default function Lanes() {
   const meta = routeMeta('/lanes')
+  const { hash } = useLocation()
   usePageMeta({ siteUrl: site.url, path: '/lanes', title: meta.title, description: meta.description })
+  useEffect(() => {
+    if (!hash) return
+    const timer = setTimeout(() => {
+      const target = document.getElementById(hash.slice(1))
+      if (target) target.scrollIntoView()
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [hash])
   return (
     <>
       <section className="hero">
@@ -71,6 +83,19 @@ export default function Lanes() {
             Full real-corpus scores: <a href="/data/lane_real_scores.jsonl"><code>lane_real_scores.jsonl</code></a>.
             Raw report: <a href="/data/lane_real_report.json"><code>lane_real_report.json</code></a>.
           </p>
+        </div>
+      </section>
+
+      <section className="section" id="live-frame">
+        <div className="wrap">
+          <h2 className="section-title">Live lane frame</h2>
+          <p className="sub">
+            Generated from the committed lane receipts. The table is in the page HTML. After load,
+            the page reads the same JSON again and refreshes the rows if the file changed.
+          </p>
+          <pre-island data-pre-island="live-frame">
+            <LaneFrame payload={liveFrame} />
+          </pre-island>
         </div>
       </section>
 

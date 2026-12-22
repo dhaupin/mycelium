@@ -405,8 +405,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   projections cover `min`/`max` over the key, integer, text, and boolean
   columns (3,600 statements, 0 differences; a wrong answer is caught).
   T305-SQL-WXK5N answers `GROUP BY` counts and `count(DISTINCT col)` from the
-  index's posting lengths: 100k rows, a 50-group `GROUP BY` 251.6 -> 4.62 ms
-  and `count(DISTINCT s)` 384.5 -> 0.047 ms. Groups sort by `min(posting)` so
+  index's posting lengths. Current 100k-row timings live in the generated `sql`
+  frame (`web/public/data/live-frame.json`) and the
+  [docs live measurements](docs/index.md#live-measurements) section. Groups sort
+  by `min(posting)` so
   the row order matches the row path; a filtered group, another aggregate,
   `HAVING`, `ORDER BY`, or a transaction keeps the row path.
   T306-SQL-Z8E5X extends that to `sum`/`avg`/`min`/`max`: one index pass per

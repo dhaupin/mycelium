@@ -1,0 +1,62 @@
+{
+  "baseline_ref": "925b404",
+  "corpus": {
+    "count": 50000,
+    "repeats": 7
+  },
+  "results": [
+    {
+      "baseline_best_ms": 6.3285,
+      "baseline_digest": "d67dc6e9b1f1889b5266ee2b1f146b2746da51025c89215485db50705c839290",
+      "baseline_median_ms": 6.5188,
+      "candidate_best_ms": 0.1041,
+      "candidate_digest": "d67dc6e9b1f1889b5266ee2b1f146b2746da51025c89215485db50705c839290",
+      "candidate_median_ms": 0.1219,
+      "case": "like_scan_page",
+      "digest_match": true,
+      "kind": "sql",
+      "limit": 3,
+      "median_speedup": 53.48
+    },
+    {
+      "baseline_best_ms": 6.3294,
+      "baseline_digest": "e95276ca41b35c7ab81c843fdd395e712862add987abde3aa96969c42ac788cd",
+      "baseline_median_ms": 6.6922,
+      "candidate_best_ms": 0.1082,
+      "candidate_digest": "e95276ca41b35c7ab81c843fdd395e712862add987abde3aa96969c42ac788cd",
+      "candidate_median_ms": 0.1146,
+      "case": "like_scan_page_offset",
+      "digest_match": true,
+      "kind": "sql",
+      "limit": 3,
+      "median_speedup": 58.4
+    },
+    {
+      "baseline_best_ms": 6.7894,
+      "baseline_digest": "083efe10ceae8c72cbd04e1c4e8fffdb6b0bca6b25246c96c3c38ff1ac4aa699",
+      "baseline_median_ms": 7.4753,
+      "candidate_best_ms": 0.2868,
+      "candidate_digest": "083efe10ceae8c72cbd04e1c4e8fffdb6b0bca6b25246c96c3c38ff1ac4aa699",
+      "candidate_median_ms": 0.3003,
+      "case": "like_scan_page_limit_50",
+      "digest_match": true,
+      "kind": "sql",
+      "limit": 50,
+      "median_speedup": 24.89
+    },
+    {
+      "baseline_best_ms": 6.5751,
+      "baseline_digest": "7f33c5693331d7feab86e449b561b09e3490662985c7362afabe3f1b3df9ae73",
+      "baseline_median_ms": 7.0098,
+      "candidate_best_ms": 0.0314,
+      "candidate_digest": "7f33c5693331d7feab86e449b561b09e3490662985c7362afabe3f1b3df9ae73",
+      "candidate_median_ms": 0.0324,
+      "case": "db_scan_reverse_limit",
+      "digest_match": true,
+      "kind": "db_scan",
+      "limit": 3,
+      "median_speedup": 216.35
+    }
+  ],
+  "schema": "mycelium-sql-like-scan-page-comparison@1"
+}

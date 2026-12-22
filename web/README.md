@@ -46,7 +46,9 @@ per host, so the same button renders at two widths.
 ## Data
 
 `public/data/` holds the public reports, community snapshot, and geometry
-payloads. `python -m experiments.community_store` refreshes the community
+payloads. `python3 scripts/live_frame.py` builds `public/data/live-frame.json`
+from the committed lane receipts; `--check` runs in the site prebuild and CI so
+a stale frame fails the build. `python -m experiments.community_store` refreshes the community
 snapshot in both `labs/data/community/` and `public/data/community/`.
 `public/js/codec-core.js` is a generated copy of `shared/codec-core.js`; the
 legacy Python data copier (`python -m experiments.build_web`) refreshes it.

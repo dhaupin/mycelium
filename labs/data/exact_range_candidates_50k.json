@@ -1,0 +1,75 @@
+{
+  "baseline_ref": "00b81d8",
+  "corpus": {
+    "count": 50000,
+    "repeats": 7
+  },
+  "results": [
+    {
+      "baseline_best_ms": 4.4988,
+      "baseline_digest": "a76385003ecd548fe71403eef98eae38f85ff692825f1cc33d1077758125c8ca",
+      "baseline_median_ms": 6.0573,
+      "candidate_best_ms": 0.1864,
+      "candidate_digest": "a76385003ecd548fe71403eef98eae38f85ff692825f1cc33d1077758125c8ca",
+      "candidate_keys": 5000,
+      "candidate_median_ms": 0.236,
+      "case": "exact_n_range",
+      "digest_match": true,
+      "keys": 5000,
+      "median_speedup": 25.67
+    },
+    {
+      "baseline_best_ms": 4.9801,
+      "baseline_digest": "a76385003ecd548fe71403eef98eae38f85ff692825f1cc33d1077758125c8ca",
+      "baseline_median_ms": 7.9055,
+      "candidate_best_ms": 0.1856,
+      "candidate_digest": "a76385003ecd548fe71403eef98eae38f85ff692825f1cc33d1077758125c8ca",
+      "candidate_keys": 5000,
+      "candidate_median_ms": 0.233,
+      "case": "exact_n_range_and",
+      "digest_match": true,
+      "keys": 5000,
+      "median_speedup": 33.93
+    },
+    {
+      "baseline_best_ms": 4.8304,
+      "baseline_digest": "c3dfe46054ddfdbc506ff4332c76b11ef5cf63e0002700c042e1a403bb9c0311",
+      "baseline_median_ms": 5.3017,
+      "candidate_best_ms": 0.1143,
+      "candidate_digest": "c3dfe46054ddfdbc506ff4332c76b11ef5cf63e0002700c042e1a403bb9c0311",
+      "candidate_keys": 4000,
+      "candidate_median_ms": 0.1312,
+      "case": "exact_n_range_nested_and",
+      "digest_match": true,
+      "keys": 4000,
+      "median_speedup": 40.41
+    },
+    {
+      "baseline_best_ms": 8.0198,
+      "baseline_digest": "d2b894f416fbe03b6e39ceaef27530ecd4402227a8d94d96ea4a88f8243f146a",
+      "baseline_median_ms": 9.1463,
+      "candidate_best_ms": 0.2757,
+      "candidate_digest": "d2b894f416fbe03b6e39ceaef27530ecd4402227a8d94d96ea4a88f8243f146a",
+      "candidate_keys": 5000,
+      "candidate_median_ms": 0.2835,
+      "case": "exact_s_range",
+      "digest_match": true,
+      "keys": 5000,
+      "median_speedup": 32.26
+    },
+    {
+      "baseline_best_ms": 0.1876,
+      "baseline_digest": "a76385003ecd548fe71403eef98eae38f85ff692825f1cc33d1077758125c8ca",
+      "baseline_median_ms": 0.292,
+      "candidate_best_ms": 0.1742,
+      "candidate_digest": "a76385003ecd548fe71403eef98eae38f85ff692825f1cc33d1077758125c8ca",
+      "candidate_keys": 5000,
+      "candidate_median_ms": 0.2242,
+      "case": "exact_n_single_bound",
+      "digest_match": true,
+      "keys": 5000,
+      "median_speedup": 1.3
+    }
+  ],
+  "schema": "mycelium-exact-range-candidates-comparison@1"
+}

@@ -16,6 +16,8 @@ from bisect import bisect_left, bisect_right, insort
 from collections.abc import Mapping
 from typing import Any
 
+import numpy as np
+
 _ABSENT = object()
 Canonical = tuple
 STATE_SCHEMA = "mycelium-payload-index@1"
@@ -84,6 +86,26 @@ def _ordered_kind(value: Any) -> str | None:
     if isinstance(value, str):
         return "string"
     return None
+
+
+def _canonical_and_kind(value: Any) -> tuple[Canonical, str | None]:
+    """Return ``(canonical(value), ordered_kind)`` in one type pass."""
+    if isinstance(value, bool):
+        return ("bool", value), None
+    if value is None:
+        return ("null",), None
+    if isinstance(value, (int, float)):
+        if isinstance(value, float):
+            if math.isnan(value):
+                return ("number", repr(value)), None
+            if math.isinf(value):
+                return ("number", repr(value)), "number"
+            if value.is_integer():
+                return ("number", int(value)), "number"
+        return ("number", value), "number"
+    if isinstance(value, str):
+        return ("string", value), "string"
+    return canonical(value), None
 
 
 def _write_varint(buffer: bytearray, value: int) -> None:
@@ -642,22 +664,32 @@ class PayloadIndex:
                     continue
                 old_value = old.get(field, _ABSENT)
                 new_value = new.get(field, _ABSENT)
-                if old_value is _ABSENT and new_value is _ABSENT:
+                if old_value is _ABSENT:
+                    if new_value is not _ABSENT:
+                        encoded, kind = _canonical_and_kind(new_value)
+                        additions.append(
+                            (key, field, new_value, encoded, kind)
+                        )
                     continue
-                if (
-                    old_value is not _ABSENT
-                    and new_value is not _ABSENT
-                    and canonical(old_value) == canonical(new_value)
-                ):
+                old_encoded, old_kind = _canonical_and_kind(old_value)
+                if new_value is _ABSENT:
+                    removals.append(
+                        (key, field, old_value, old_encoded, old_kind)
+                    )
                     continue
-                if old_value is not _ABSENT:
-                    removals.append((key, field, old_value))
-                if new_value is not _ABSENT:
-                    additions.append((key, field, new_value))
+                new_encoded, new_kind = _canonical_and_kind(new_value)
+                if old_encoded == new_encoded:
+                    continue
+                removals.append(
+                    (key, field, old_value, old_encoded, old_kind)
+                )
+                additions.append(
+                    (key, field, new_value, new_encoded, new_kind)
+                )
         if removals:
-            self._apply_flat(removals, add=False)
+            self._apply_flat_prepared(removals, add=False)
         if additions:
-            self._apply_flat(additions, add=True)
+            self._apply_flat_prepared(additions, add=True)
 
     def _apply_fields(self, items, *, add: bool) -> None:
         """Apply per-field postings, merging each ordered view once."""
@@ -671,48 +703,89 @@ class PayloadIndex:
 
     def _apply_flat(self, entries, *, add: bool) -> None:
         """Apply ``(key, field, value)`` postings, merging each ordered view once."""
-        ordered_changes: dict = {}
+        prepared = []
         for key, field, value in entries:
-            canonical_value = canonical(value)
+            encoded, kind = _canonical_and_kind(value)
+            prepared.append((key, field, value, encoded, kind))
+        if prepared:
+            self._apply_flat_prepared(prepared, add=add)
+
+    def _apply_flat_prepared(self, entries, *, add: bool) -> None:
+        """Apply entries that already carry canonical value and ordered kind.
+
+        ``entries`` yields ``(key, field, value, canonical_value, kind)``.
+        Posting containers are kept for consecutive entries on one field, and
+        ordered views merge sorted runs instead of sorting the whole list.
+        """
+        ordered_changes: dict = {}
+        values_by_field = self._values
+        exists_by_field = self._exists
+        last_field = _ABSENT
+        values = None
+        exists = None
+        for key, field, value, canonical_value, kind in entries:
+            if field != last_field:
+                last_field = field
+                values = values_by_field.get(field)
+                exists = exists_by_field.get(field)
             if add:
-                self._exists.setdefault(field, set()).add(key)
-                self._values.setdefault(field, {}).setdefault(
-                    canonical_value, set()
-                ).add(key)
+                if exists is None:
+                    exists = set()
+                    exists_by_field[field] = exists
+                exists.add(key)
+                if values is None:
+                    values = {}
+                    values_by_field[field] = values
+                posting = values.get(canonical_value)
+                if posting is None:
+                    posting = set()
+                    values[canonical_value] = posting
+                posting.add(key)
             else:
-                values = self._values.get(field)
                 if values is not None:
                     posting = values.get(canonical_value)
                     if posting is not None:
                         posting.discard(key)
                         if not posting:
                             del values[canonical_value]
-                    if not values:
-                        del self._values[field]
-                exists = self._exists.get(field)
+                            if not values:
+                                del values_by_field[field]
+                                values = None
                 if exists is not None:
                     exists.discard(key)
                     if not exists:
-                        del self._exists[field]
-            kind = _ordered_kind(value)
+                        del exists_by_field[field]
+                        exists = None
             if kind is not None:
                 ordered_changes.setdefault((field, kind), []).append(
                     (value, key)
                 )
         for (field, kind), changed in ordered_changes.items():
-            current = self._ordered.setdefault(field, {}).get(kind, [])
+            field_ordered = self._ordered.get(field)
+            if field_ordered is None:
+                field_ordered = {}
+                self._ordered[field] = field_ordered
+            current = field_ordered.get(kind)
             if add:
-                self._ordered.setdefault(field, {})[kind] = sorted(
-                    list(current) + changed
-                )
-            else:
-                drop = set(changed)
-                kept = [entry for entry in current if entry not in drop]
-                if kept:
-                    self._ordered[field][kind] = kept
+                changed.sort()
+                if current:
+                    # Timsort merges the two sorted runs in C.
+                    merged = current.copy()
+                    merged.extend(changed)
+                    merged.sort()
+                    field_ordered[kind] = merged
                 else:
-                    del self._ordered[field][kind]
-                    if not self._ordered[field]:
+                    field_ordered[kind] = changed
+            else:
+                if current is None:
+                    raise KeyError(kind)
+                changed.sort()
+                kept = _remove_sorted_entries(current, changed)
+                if kept:
+                    field_ordered[kind] = kept
+                else:
+                    del field_ordered[kind]
+                    if not field_ordered:
                         del self._ordered[field]
 
     def remove(self, key: str, payload) -> None:
@@ -852,6 +925,59 @@ def _exact_scalar(value: Any) -> bool:
     return False
 
 
+_RANGE_OPERATORS = ("$gt", "$gte", "$lt", "$lte")
+
+
+def _range_candidates(index: PayloadIndex, field: str, bounds):
+    """Build one key set for all range bounds on a field.
+
+    Each bound narrows the same sorted ordered list, so the intersection is
+    one slice from the largest lower bound to the smallest upper bound.
+    """
+    intervals = []
+    kinds = set()
+    for operator, operand in bounds:
+        if isinstance(operand, bool) or not isinstance(
+            operand, (int, float, str)
+        ):
+            return None
+        if isinstance(operand, float) and math.isnan(operand):
+            return None
+        kinds.add("number" if isinstance(operand, (int, float)) else "string")
+        pair = index.ordered_bounds(field, operator, operand)
+        if pair is None:
+            return None
+        intervals.append(pair)
+    if len(kinds) > 1:
+        return set()
+    start = max(interval[0] for interval in intervals)
+    end = min(interval[1] for interval in intervals)
+    if end <= start:
+        return set()
+    kind = next(iter(kinds))
+    entries = index._ordered.get(field, {}).get(kind, [])
+    return {key for _, key in entries[start:end]}
+
+
+def _flatten_exact_and(children):
+    """Flatten nested exact ``$and`` nodes so their bounds can share a slice."""
+    flat = []
+    for child in children:
+        if not isinstance(child, Mapping):
+            return None
+        if len(child) == 1 and "$and" in child:
+            nested = child["$and"]
+            if not isinstance(nested, list) or not nested:
+                return None
+            sub = _flatten_exact_and(nested)
+            if sub is None:
+                return None
+            flat.extend(sub)
+        else:
+            flat.append(child)
+    return flat
+
+
 def _exact_field_candidates(index: PayloadIndex, field: str, expected: Any):
     if not isinstance(expected, Mapping):
         if not _exact_scalar(expected):
@@ -864,6 +990,7 @@ def _exact_field_candidates(index: PayloadIndex, field: str, expected: Any):
     if not operators or len(operators) != len(expected):
         return None
     checks = []
+    ranges = []
     for operator, operand in expected.items():
         if operator == "$exists":
             if not isinstance(operand, bool):
@@ -904,19 +1031,15 @@ def _exact_field_candidates(index: PayloadIndex, field: str, expected: Any):
                         candidates.difference_update(posting)
             checks.append(candidates)
             continue
-        if operator in {"$gt", "$gte", "$lt", "$lte"}:
-            if isinstance(operand, bool) or not isinstance(
-                operand, (int, float, str)
-            ):
-                return None
-            if isinstance(operand, float) and math.isnan(operand):
-                return None
-            candidates = index.ordered(field, operator, operand)
-            if candidates is None:
-                return None
-            checks.append(candidates)
+        if operator in _RANGE_OPERATORS:
+            ranges.append((operator, operand))
             continue
         return None
+    if ranges:
+        candidates = _range_candidates(index, field, ranges)
+        if candidates is None:
+            return None
+        checks.append(candidates)
     return _intersect(checks) if checks else None
 
 
@@ -1083,11 +1206,35 @@ def _exact_node_candidates(index: PayloadIndex, where: Mapping):
         if key == "$and":
             if not isinstance(value, list) or not value:
                 return None
+            flat = _flatten_exact_and(value)
+            if flat is None:
+                return None
             and_checks = []
-            for child in value:
-                if not isinstance(child, Mapping):
-                    return None
+            range_groups = {}
+            for child in flat:
+                if len(child) == 1:
+                    field, expected = next(iter(child.items()))
+                    if (
+                        isinstance(field, str)
+                        and not field.startswith("$")
+                        and isinstance(expected, Mapping)
+                        and expected
+                        and all(
+                            isinstance(operator, str)
+                            and operator in _RANGE_OPERATORS
+                            for operator in expected
+                        )
+                    ):
+                        range_groups.setdefault(field, []).extend(
+                            expected.items()
+                        )
+                        continue
                 candidates = _exact_node_candidates(index, child)
+                if candidates is None:
+                    return None
+                and_checks.append(candidates)
+            for field, expected in range_groups.items():
+                candidates = _range_candidates(index, field, expected)
                 if candidates is None:
                     return None
                 and_checks.append(candidates)
@@ -1123,6 +1270,7 @@ def _field_candidates(index: PayloadIndex, field: str, expected: Any):
         ]
         if operators:
             checks = []
+            ranges = []
             for operator, operand in expected.items():
                 if operator == "$eq":
                     posting = _posting(index, field, operand)
@@ -1160,13 +1308,15 @@ def _field_candidates(index: PayloadIndex, field: str, expected: Any):
                         if posting:
                             candidates.difference_update(posting)
                     checks.append(candidates)
-                elif operator in {"$gt", "$gte", "$lt", "$lte"}:
-                    candidates = index.ordered(field, operator, operand)
-                    if candidates is None:
-                        return None
-                    checks.append(candidates)
+                elif operator in _RANGE_OPERATORS:
+                    ranges.append((operator, operand))
                 else:
                     return None
+            if ranges:
+                candidates = _range_candidates(index, field, ranges)
+                if candidates is None:
+                    return None
+                checks.append(candidates)
             return _intersect(checks) if checks else None
     posting = _posting(index, field, expected)
     return set(posting) if posting else set()
@@ -1428,7 +1578,10 @@ def exact_candidate_count(where: Mapping | None, index: PayloadIndex):
     """Return an exact index match count without materializing keys, or ``None``."""
     if not isinstance(where, Mapping):
         return None
-    return _exact_node_count(index, where)
+    counted = _exact_node_count(index, where)
+    if counted is not None:
+        return counted
+    return _exact_and_ne_count(where, index, None, None)
 
 
 def estimate_candidate_count(where: Mapping | None, index: PayloadIndex):
@@ -1521,6 +1674,33 @@ def _exact_and_ne_count(
     return exists - total
 
 
+def _remove_sorted_entries(current, changed):
+    """Remove sorted ``changed`` entries from sorted ``current`` in one pass."""
+    kept = []
+    i = 0
+    j = 0
+    n = len(current)
+    m = len(changed)
+    while i < n and j < m:
+        cur = current[i]
+        rem = changed[j]
+        if cur < rem:
+            kept.append(cur)
+            i += 1
+        elif rem < cur:
+            j += 1
+        else:
+            i += 1
+            while i < n and current[i] == cur:
+                i += 1
+            j += 1
+            while j < m and changed[j] == rem:
+                j += 1
+    if i < n:
+        kept.extend(current[i:])
+    return kept
+
+
 def exact_candidate_count_in_range(
     where: Mapping | None,
     index: PayloadIndex,
@@ -1543,3 +1723,263 @@ def exact_candidate_count_in_range(
     if counted is not None:
         return counted
     return _exact_and_ne_count(where, index, low, high)
+
+
+def _empty_ids() -> np.ndarray:
+    return np.empty(0, dtype=np.int64)
+
+
+def _ids_from_keys(keys, key_to_id: Mapping[str, int]) -> np.ndarray:
+    count = len(keys)
+    if not count:
+        return _empty_ids()
+    return np.fromiter(
+        (key_to_id[key] for key in keys), dtype=np.int64, count=count
+    )
+
+
+def _sorted_unique_ids(ids: np.ndarray, total: int) -> np.ndarray:
+    """Return sorted unique row ids, using a mask for wide postings."""
+    if not len(ids):
+        return _empty_ids()
+    if len(ids) * 4 < total:
+        return np.sort(ids)
+    mask = np.zeros(total, dtype=bool)
+    mask[ids] = True
+    return np.flatnonzero(mask)
+
+
+def _posting_ids(posting, key_to_id: Mapping[str, int], total: int) -> np.ndarray:
+    if not posting:
+        return _empty_ids()
+    return _sorted_unique_ids(_ids_from_keys(posting, key_to_id), total)
+
+
+def _ordered_slice_ids(
+    entries,
+    start: int,
+    end: int,
+    key_to_id: Mapping[str, int],
+    total: int,
+) -> np.ndarray:
+    if end <= start:
+        return _empty_ids()
+    ids = np.fromiter(
+        (key_to_id[entries[position][1]] for position in range(start, end)),
+        dtype=np.int64,
+        count=end - start,
+    )
+    return _sorted_unique_ids(ids, total)
+
+
+def _union_id_arrays(arrays, total: int) -> np.ndarray:
+    arrays = [array for array in arrays if len(array)]
+    if not arrays:
+        return _empty_ids()
+    if len(arrays) == 1:
+        return arrays[0]
+    combined = sum(len(array) for array in arrays)
+    if combined * 4 < total:
+        return np.unique(np.concatenate(arrays)).astype(np.int64, copy=False)
+    mask = np.zeros(total, dtype=bool)
+    for array in arrays:
+        mask[array] = True
+    return np.flatnonzero(mask)
+
+
+def _intersect_id_arrays(arrays, total: int) -> np.ndarray:
+    arrays = [array for array in arrays if array is not None]
+    if not arrays:
+        return _empty_ids()
+    if any(not len(array) for array in arrays):
+        return _empty_ids()
+    if len(arrays) == 1:
+        return arrays[0]
+    arrays.sort(key=len)
+    result = arrays[0]
+    for array in arrays[1:]:
+        if len(result) * 4 < total:
+            keep = np.isin(result, array, assume_unique=True)
+            result = result[keep]
+        else:
+            mask = np.zeros(total, dtype=bool)
+            mask[array] = True
+            result = result[mask[result]]
+        if not len(result):
+            return _empty_ids()
+    return result
+
+
+def _exact_field_ids(
+    index: PayloadIndex,
+    field: str,
+    expected: Any,
+    key_to_id: Mapping[str, int],
+    total: int,
+):
+    if not isinstance(expected, Mapping):
+        if not _exact_scalar(expected):
+            return None
+        return _posting_ids(
+            _posting(index, field, expected), key_to_id, total
+        )
+    operators = [
+        key for key in expected if isinstance(key, str) and key.startswith("$")
+    ]
+    if not operators or len(operators) != len(expected):
+        return None
+    checks = []
+    for operator, operand in expected.items():
+        if operator == "$exists":
+            if not isinstance(operand, bool):
+                return None
+            exists = index._exists.get(field)
+            exists_len = len(exists) if exists is not None else 0
+            if operand:
+                if exists_len == total and len(index._keys) == total:
+                    checks.append(np.arange(total, dtype=np.int64))
+                else:
+                    checks.append(_posting_ids(exists, key_to_id, total))
+            else:
+                if len(index._keys) != total:
+                    return None
+                if exists_len == total:
+                    checks.append(_empty_ids())
+                else:
+                    mask = np.ones(total, dtype=bool)
+                    if exists:
+                        mask[_ids_from_keys(exists, key_to_id)] = False
+                    checks.append(np.flatnonzero(mask))
+            continue
+        if operator in {"$eq", "$ne"}:
+            if not _exact_scalar(operand):
+                return None
+            posting = _posting(index, field, operand)
+            if operator == "$eq":
+                checks.append(_posting_ids(posting, key_to_id, total))
+                continue
+            exists = index._exists.get(field)
+            exists_len = len(exists) if exists is not None else 0
+            if exists_len == total and len(index._keys) == total:
+                mask = np.ones(total, dtype=bool)
+            else:
+                mask = np.zeros(total, dtype=bool)
+                if exists:
+                    mask[_ids_from_keys(exists, key_to_id)] = True
+            if posting:
+                mask[_ids_from_keys(posting, key_to_id)] = False
+            checks.append(np.flatnonzero(mask))
+            continue
+        if operator in {"$in", "$nin"}:
+            if not isinstance(operand, (list, tuple)):
+                return None
+            if not all(_exact_scalar(item) for item in operand):
+                return None
+            seen: set[Canonical] = set()
+            postings = []
+            for item in operand:
+                encoded = canonical(item)
+                if encoded in seen:
+                    continue
+                seen.add(encoded)
+                posting = _posting(index, field, item)
+                if posting:
+                    postings.append(posting)
+            exists = index._exists.get(field)
+            exists_len = len(exists) if exists is not None else 0
+            exists_all = exists_len == total and len(index._keys) == total
+            if operator == "$in":
+                if not postings:
+                    checks.append(_empty_ids())
+                else:
+                    mask = np.zeros(total, dtype=bool)
+                    for posting in postings:
+                        mask[_ids_from_keys(posting, key_to_id)] = True
+                    checks.append(np.flatnonzero(mask))
+            else:
+                if exists_all:
+                    mask = np.ones(total, dtype=bool)
+                else:
+                    mask = np.zeros(total, dtype=bool)
+                    if exists:
+                        mask[_ids_from_keys(exists, key_to_id)] = True
+                for posting in postings:
+                    mask[_ids_from_keys(posting, key_to_id)] = False
+                checks.append(np.flatnonzero(mask))
+            continue
+        if operator in {"$gt", "$gte", "$lt", "$lte"}:
+            if isinstance(operand, bool) or not isinstance(
+                operand, (int, float, str)
+            ):
+                return None
+            if isinstance(operand, float) and math.isnan(operand):
+                return None
+            bounds = index.ordered_bounds(field, operator, operand)
+            if bounds is None:
+                return None
+            start, end = bounds
+            kind = "number" if isinstance(operand, (int, float)) else "string"
+            entries = index._ordered.get(field, {}).get(kind, [])
+            checks.append(
+                _ordered_slice_ids(entries, start, end, key_to_id, total)
+            )
+            continue
+        return None
+    if not checks:
+        return None
+    return _intersect_id_arrays(checks, total)
+
+
+def exact_candidate_ids(
+    where: Mapping | None,
+    index: PayloadIndex,
+    key_to_id: Mapping[str, int],
+):
+    """Return exact matches as sorted row ids, without key-string sets.
+
+    The shape rules match :func:`exact_candidate_keys`. Any shape that the
+    key-set path cannot prove exact returns ``None`` so the caller keeps the
+    existing payload-plan path. ``key_to_id`` maps each indexed store key to
+    its current row id.
+    """
+    if not isinstance(where, Mapping):
+        return None
+    total = len(key_to_id)
+    checks = []
+    for key, value in where.items():
+        if key == "$and":
+            if not isinstance(value, list) or not value:
+                return None
+            child_checks = []
+            for child in value:
+                if not isinstance(child, Mapping):
+                    return None
+                child_ids = exact_candidate_ids(child, index, key_to_id)
+                if child_ids is None:
+                    return None
+                child_checks.append(child_ids)
+            checks.append(_intersect_id_arrays(child_checks, total))
+        elif key == "$or":
+            if not isinstance(value, list):
+                return None
+            child_checks = []
+            for child in value:
+                if not isinstance(child, Mapping):
+                    return None
+                child_ids = exact_candidate_ids(child, index, key_to_id)
+                if child_ids is None:
+                    return None
+                child_checks.append(child_ids)
+            checks.append(_union_id_arrays(child_checks, total))
+        elif isinstance(key, str) and not key.startswith("$"):
+            ids = _exact_field_ids(
+                index, key, value, key_to_id, total
+            )
+            if ids is None:
+                return None
+            checks.append(ids)
+        else:
+            return None
+    if not checks:
+        return None
+    return _intersect_id_arrays(checks, total)

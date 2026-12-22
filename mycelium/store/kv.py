@@ -53,6 +53,7 @@ from ..payload_index import (
     exact_candidate_count,
     exact_candidate_count_in_range,
     estimate_candidate_count,
+    exact_candidate_ids,
     exact_candidate_keys,
     is_plannable,
 )
@@ -176,6 +177,36 @@ class _LazyDecodedVectors:
                 )
         rows = np.asarray(self._codec.decode_batch(codes), dtype=float)
         return self._cast(rows)
+
+    def rows_at(self, indices) -> np.ndarray:
+        """Decode selected row indices in bounded chunks, preserving order."""
+        positions = [int(index) for index in indices]
+        if not positions:
+            dim = getattr(self._codec, "dim", 0)
+            return np.empty((0, dim), dtype=self.dtype)
+        normalized = []
+        for position in positions:
+            if position < 0:
+                position += self._count
+            if position < 0 or position >= self._count:
+                raise IndexError("vector index out of range")
+            normalized.append(position)
+        chunks = []
+        for start in range(0, len(normalized), self._CHUNK):
+            chunk = normalized[start : start + self._CHUNK]
+            codes = []
+            for position in chunk:
+                code = self._codes[position]
+                if code is None:
+                    raise ValueError(
+                        f"missing compact code for record {position}"
+                    )
+                codes.append(code)
+            rows = np.asarray(self._codec.decode_batch(codes), dtype=float)
+            chunks.append(self._cast(rows))
+        if len(chunks) == 1:
+            return np.ascontiguousarray(chunks[0])
+        return np.ascontiguousarray(np.concatenate(chunks, axis=0))
 
     def __getitem__(self, index):
         if isinstance(index, slice):
@@ -674,6 +705,25 @@ class MyceliumKV:
             self._index._payloads = self._payloads
             self._index._matrix = matrix
             self._index._norms = norms
+        return matrix, norms
+
+    def _lazy_subset_matrix(self, ids) -> tuple[np.ndarray, np.ndarray]:
+        """Decode only selected lazy rows and return their matrix and norms."""
+        vectors = self._vectors
+        assert isinstance(vectors, _LazyDecodedVectors)
+        matrix = vectors.rows_at(ids)
+        dtype = (
+            np.dtype(self.vector_dtype)
+            if self.vector_dtype is not None
+            else vectors.dtype
+        )
+        if matrix.dtype != dtype:
+            matrix = matrix.astype(dtype, copy=False)
+        if not matrix.flags.c_contiguous:
+            matrix = np.ascontiguousarray(matrix)
+        norms = np.einsum("ij,ij->i", matrix, matrix).astype(
+            matrix.dtype, copy=False
+        )
         return matrix, norms
 
     def _flat_fast_path(self) -> bool:
@@ -1712,6 +1762,26 @@ class MyceliumKV:
             return None
         return exact_candidate_keys(where, self._payload_index)
 
+    def _exact_payload_row_ids(self, where):
+        """Return exact filter matches as sorted row ids, or ``None``.
+
+        This is the row-id counterpart of ``exact_payload_candidates`` for
+        callers that rank a key subset. It builds the payload index lazily like
+        ``payload_plan`` and returns ``None`` for conservative or unsupported
+        shapes so the caller keeps the key-set path.
+        """
+        if not is_plannable(where):
+            return None
+        if self._payload_index is None:
+            self._payload_index = PayloadIndex(self._keys, self._payloads)
+            self.mark_dirty()
+        try:
+            return exact_candidate_ids(
+                where, self._payload_index, self._key_to_id
+            )
+        except KeyError:
+            return None
+
     def payload_extreme(self, field, highest=False, where=None):
         """Answer ``min``/``max`` of a payload field from a loaded index.
 
@@ -1842,14 +1912,21 @@ class MyceliumKV:
             )
             if not id_list:
                 return []
-            matrix, norms = self._vector_matrix()
-            ids = np.asarray(id_list, dtype=np.int64)
-            positions, distances = l2.nearest_subset_arrays(
-                matrix, ids, query, k, norms=norms
-            )
+            if isinstance(self._vectors, _LazyDecodedVectors):
+                matrix, norms = self._lazy_subset_matrix(id_list)
+                positions, distances = l2.nearest_arrays(
+                    matrix, query, k, norms=norms
+                )
+                rows = [id_list[int(position)] for position in positions]
+            else:
+                matrix, norms = self._vector_matrix()
+                ids = np.asarray(id_list, dtype=np.int64)
+                positions, distances = l2.nearest_subset_arrays(
+                    matrix, ids, query, k, norms=norms
+                )
+                rows = [int(ids[int(position)]) for position in positions]
             matches = []
-            for position, distance in zip(positions, distances):
-                index = int(ids[int(position)])
+            for index, distance in zip(rows, distances):
                 payload = self._payloads[index]
                 if owned:
                     payload = clone_payload(payload)
@@ -1920,20 +1997,23 @@ class MyceliumKV:
             **search_kwargs,
         )
 
-    def _nearest_batch_keys(
-        self,
-        queries,
-        k: int,
-        keys,
-        *,
-        owned: bool,
-        unique_keys: bool,
-        **search_kwargs,
+    def _nearest_batch_ids(
+        self, queries, k: int, ids, *, owned: bool, **search_kwargs
     ):
+        """Rank an already-resolved sorted row-id subset.
+
+        Filtered batch search resolves exact payload-index matches directly to
+        row ids, so it does not need to build a key set or map keys back to ids.
+        """
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
             raise ValueError("k must be a positive integer")
         queries = list(queries)
         if not queries or not self._keys:
+            return [[] for _ in queries]
+        id_array = np.asarray(ids, dtype=np.int64)
+        if id_array.ndim != 1:
+            raise ValueError("ids must be one-dimensional")
+        if not len(id_array):
             return [[] for _ in queries]
         vectors = [
             self._vector(query, learn_dtype=False) for query in queries
@@ -1943,24 +2023,27 @@ class MyceliumKV:
                 "nearest(keys=...) requires loaded vectors; "
                 "reopen with load_vectors=True"
             )
-        matrix, norms = self._vector_matrix()
-        if keys is None:
-            ids = None
-            raw = l2.nearest_batch_arrays(matrix, vectors, k, norms=norms)
+        return self._nearest_batch_rank(
+            vectors, k, id_array, owned=owned
+        )
+
+    def _nearest_batch_rank(
+        self, vectors, k: int, ids, *, owned: bool
+    ):
+        if isinstance(self._vectors, _LazyDecodedVectors):
+            id_list = ids.tolist()
+            matrix, norms = self._lazy_subset_matrix(id_list)
+            raw = l2.nearest_batch_arrays(
+                matrix, vectors, k, norms=norms
+            )
         else:
-            id_map = self._key_to_id
-            if unique_keys or isinstance(keys, (set, frozenset)):
-                id_list = sorted(id_map[key] for key in keys if key in id_map)
-            else:
-                id_list = sorted(
-                    {id_map[key] for key in keys if key in id_map}
-                )
-            if not id_list:
-                return [[] for _ in queries]
-            ids = np.asarray(id_list, dtype=np.int64)
+            matrix, norms = self._vector_matrix()
             raw = l2.nearest_batch_subset_arrays(
                 matrix, ids, vectors, k, norms=norms
             )
+        return self._nearest_batch_mapped(raw, ids, owned=owned)
+
+    def _nearest_batch_mapped(self, raw, ids, *, owned: bool):
         all_keys = self._keys
         payloads = self._payloads
         result = []
@@ -2001,6 +2084,45 @@ class MyceliumKV:
                     ]
                 )
         return result
+
+    def _nearest_batch_keys(
+        self,
+        queries,
+        k: int,
+        keys,
+        *,
+        owned: bool,
+        unique_keys: bool,
+        **search_kwargs,
+    ):
+        if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
+            raise ValueError("k must be a positive integer")
+        queries = list(queries)
+        if not queries or not self._keys:
+            return [[] for _ in queries]
+        vectors = [
+            self._vector(query, learn_dtype=False) for query in queries
+        ]
+        if not self.vectors_loaded or not self._vectors:
+            raise ValueError(
+                "nearest(keys=...) requires loaded vectors; "
+                "reopen with load_vectors=True"
+            )
+        if keys is None:
+            matrix, norms = self._vector_matrix()
+            raw = l2.nearest_batch_arrays(matrix, vectors, k, norms=norms)
+            return self._nearest_batch_mapped(raw, None, owned=owned)
+        id_map = self._key_to_id
+        if unique_keys or isinstance(keys, (set, frozenset)):
+            id_list = sorted(id_map[key] for key in keys if key in id_map)
+        else:
+            id_list = sorted(
+                {id_map[key] for key in keys if key in id_map}
+            )
+        if not id_list:
+            return [[] for _ in queries]
+        ids = np.asarray(id_list, dtype=np.int64)
+        return self._nearest_batch_rank(vectors, k, ids, owned=owned)
 
     def nearest_batch(self, queries, k: int = 1, **search_kwargs):
         """Search several queries while sharing one warmed index."""

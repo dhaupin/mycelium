@@ -1,0 +1,75 @@
+{
+  "baseline_ref": "00b81d8",
+  "corpus": {
+    "count": 50000,
+    "repeats": 7
+  },
+  "results": [
+    {
+      "baseline_best_ms": 3.6931,
+      "baseline_digest": "80cd6f7f5191176db732ddfd1136dcd3588c08eb9b0fd09c25441b8e25e10c88",
+      "baseline_median_ms": 3.7562,
+      "candidate_best_ms": 0.3408,
+      "candidate_digest": "80cd6f7f5191176db732ddfd1136dcd3588c08eb9b0fd09c25441b8e25e10c88",
+      "candidate_median_ms": 0.3668,
+      "case": "sql_range_count_n_and",
+      "digest_match": true,
+      "median_speedup": 10.24,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM t WHERE n >= 45000 AND n < 50000"
+    },
+    {
+      "baseline_best_ms": 5.8481,
+      "baseline_digest": "80cd6f7f5191176db732ddfd1136dcd3588c08eb9b0fd09c25441b8e25e10c88",
+      "baseline_median_ms": 5.9292,
+      "candidate_best_ms": 0.378,
+      "candidate_digest": "80cd6f7f5191176db732ddfd1136dcd3588c08eb9b0fd09c25441b8e25e10c88",
+      "candidate_median_ms": 0.4101,
+      "case": "sql_range_count_m_and",
+      "digest_match": true,
+      "median_speedup": 14.46,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM t WHERE m >= 500 AND m < 600"
+    },
+    {
+      "baseline_best_ms": 7.0916,
+      "baseline_digest": "80cd6f7f5191176db732ddfd1136dcd3588c08eb9b0fd09c25441b8e25e10c88",
+      "baseline_median_ms": 7.2183,
+      "candidate_best_ms": 0.3573,
+      "candidate_digest": "80cd6f7f5191176db732ddfd1136dcd3588c08eb9b0fd09c25441b8e25e10c88",
+      "candidate_median_ms": 0.3891,
+      "case": "sql_range_count_s_and",
+      "digest_match": true,
+      "median_speedup": 18.55,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM t WHERE s >= 'name0500' AND s < 'name0600'"
+    },
+    {
+      "baseline_best_ms": 7.0923,
+      "baseline_digest": "562df0ff69ac9975583b33bae9393b33af045936a6300466a7ccf381567a1764",
+      "baseline_median_ms": 7.5912,
+      "candidate_best_ms": 1.166,
+      "candidate_digest": "562df0ff69ac9975583b33bae9393b33af045936a6300466a7ccf381567a1764",
+      "candidate_median_ms": 1.2678,
+      "case": "sql_range_scan_order_m",
+      "digest_match": true,
+      "median_speedup": 5.99,
+      "rows": 10,
+      "sql": "SELECT id, n, m FROM t WHERE m >= 500 AND m < 600 ORDER BY n LIMIT 10"
+    },
+    {
+      "baseline_best_ms": 0.4013,
+      "baseline_digest": "562df0ff69ac9975583b33bae9393b33af045936a6300466a7ccf381567a1764",
+      "baseline_median_ms": 0.4258,
+      "candidate_best_ms": 0.3921,
+      "candidate_digest": "562df0ff69ac9975583b33bae9393b33af045936a6300466a7ccf381567a1764",
+      "candidate_median_ms": 0.4064,
+      "case": "sql_range_scan_key_control",
+      "digest_match": true,
+      "median_speedup": 1.05,
+      "rows": 10,
+      "sql": "SELECT id, n, m FROM t WHERE m >= 500 AND m < 600 ORDER BY id LIMIT 10"
+    }
+  ],
+  "schema": "mycelium-sql-range-candidates-e2e-comparison@1"
+}
