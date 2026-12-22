@@ -20,6 +20,8 @@ Rules:
 - JSON results are allocated by the library and released with `myc_free`.
 - Panics never cross the boundary: every entry point is wrapped in
   `catch_unwind` and reports `MYC_E_INTERNAL`.
+- Engine recipes (Unity P/Invoke, Unreal `Build.cs`) are in
+  [`docs/ENGINES.md`](../docs/ENGINES.md).
 - The write door belongs to the authoritative Python store
   (`mycelium.world.World`); this runtime names that boundary instead of
   pretending to own a writer.
