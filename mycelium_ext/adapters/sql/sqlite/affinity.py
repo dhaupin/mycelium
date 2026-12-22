@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 import re
+from functools import lru_cache
 
 from ..base import numeric_value
 
@@ -30,6 +31,7 @@ _MIN_INT = -(2**63)
 _MAX_INT = 2**63 - 1
 
 
+@lru_cache(maxsize=256)
 def affinity_for(declared_type: str) -> str:
     """Return the SQLite affinity for a declared column type."""
     upper = (declared_type or "").upper()

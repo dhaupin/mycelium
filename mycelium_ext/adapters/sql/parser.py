@@ -1831,7 +1831,12 @@ class Parser:
                 values = []
                 if not self.match("PUNCT", ")"):
                     while True:
-                        values.append(self.parse_expression())
+                        literal = self._bare_literal()
+                        values.append(
+                            literal
+                            if literal is not None
+                            else self.parse_expression()
+                        )
                         if not self.match("PUNCT", ","):
                             break
                     self.expect("PUNCT", ")")
@@ -2752,15 +2757,31 @@ class Parser:
 
         A 1,000-row ``VALUES`` clause holds 5,000 bare literals. When the token
         after a literal is ``,`` or ``)`` no operator can follow it, so the
-        precedence chain cannot add anything.
+        precedence chain cannot add anything. Scalar literals are built here
+        directly instead of walking ``parse_primary``.
         """
         token = self.peek()
-        if token.kind not in ("NUMBER", "STRING"):
+        if token.kind not in ("NUMBER", "STRING") and not (
+            token.kind == "KEYWORD" and token.value in ("TRUE", "FALSE", "NULL")
+        ):
             return None
         following = self.peek(1)
         if following.kind != "PUNCT" or following.value not in (",", ")"):
             return None
-        return self.parse_primary()
+        token = self.advance()
+        if token.kind == "NUMBER":
+            try:
+                if any(c in token.value for c in ".eE"):
+                    value = float(token.value)
+                    if not math.isfinite(value):
+                        raise SQLSyntaxError("numeric literal is out of range")
+                    return Literal(value)
+                return Literal(int(token.value))
+            except (ValueError, OverflowError):
+                raise SQLSyntaxError("numeric literal is out of range") from None
+        if token.kind == "STRING":
+            return Literal(token.value)
+        return Literal({"TRUE": True, "FALSE": False, "NULL": None}[token.value])
 
     def parse_primary(self):
         token = self.peek()

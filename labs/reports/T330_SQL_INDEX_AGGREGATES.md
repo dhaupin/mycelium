@@ -44,25 +44,36 @@ key falls back to `_eval`.
 
 | op | before | after | sqlite | postgres | mysql |
 | --- | --- | --- | --- | --- | --- |
-| range_count | 6.72 ms | 2.87 ms | 0.29 ms | 1.95 ms | 1.40 ms |
-| order_limit | 2.92 ms | 0.17 ms | 0.02 ms | 0.23 ms | 16.36 ms |
-| group_by | 135.94 ms | 93.92 ms | 65.30 ms | 11.75 ms | 73.22 ms |
-| filter_agg | 35.78 ms | 11.82 ms | 3.21 ms | 1.40 ms | 4.21 ms |
-| join | 118.89 ms | 114.15 ms | 3.71 ms | 2.05 ms | 4.95 ms |
-| point_get | 0.06 ms | 0.06 ms | 0.01 ms | 0.17 ms | 0.25 ms |
-| bulk_insert | 24,486 rows/s | 23,730 rows/s | 413,339 | 46,858 | 89,705 |
-| update | 3,136 ops/s | 3,252 ops/s | 8,773 | 1,631 | 384 |
-| delete | 2,676 ops/s | 2,808 ops/s | 16,724 | 1,818 | 452 |
+| range_count | 6.72 ms | 3.24 ms | 0.29 ms | 1.89 ms | 1.43 ms |
+| order_limit | 2.92 ms | 0.18 ms | 0.02 ms | 0.22 ms | 16.09 ms |
+| group_by | 135.94 ms | 91.66 ms | 64.86 ms | 11.43 ms | 73.08 ms |
+| filter_agg | 35.78 ms | 11.70 ms | 3.20 ms | 1.52 ms | 4.24 ms |
+| join | 118.89 ms | 85.25 ms | 4.26 ms | 1.93 ms | 4.24 ms |
+| point_get | 0.06 ms | 0.06 ms | 0.01 ms | 0.17 ms | 0.24 ms |
+| bulk_insert | 24,486 rows/s | 27,669 rows/s | 414,433 | 45,828 | 89,083 |
+| update | 3,136 ops/s | 3,360 ops/s | 8,693 | 1,503 | 337 |
+| delete | 2,676 ops/s | 2,567 ops/s | 17,491 | 1,711 | 487 |
 
-The `filter_agg` row is 3x better than the change above accounts for on its
-own: PR #222 landed the same day and added exact-key iteration to the
-non-grouped aggregate path, so the two changes compose. Its own guard
-(`_index_counts`) needed the loosening described above before it would engage
-at all, which is why the first measurement of this branch showed no gain.
+`range_count` moves between 2.9 and 3.2 ms across runs; the other rows are
+stable to a few percent.
 
-Mycelium now leads PostgreSQL on `order_limit` (0.17 ms against 0.23 ms),
-`point_get` (0.06 against 0.17), `update` (3,252 against 1,631), and `delete`
-(2,808 against 1,818). It trails on the aggregate shapes and the join.
+Two of the biggest rows are not this branch alone. PR #222 added exact-key
+iteration to the non-grouped aggregate path and PR #223 streams simple joins
+with a limit, both landed the same day, so the three compose:
+
+* `filter_agg` 35.78 -> 11.70 ms is mostly #222, once its `_index_counts` guard
+  stopped refusing the query.
+* `join` 118.89 -> 85.25 ms is #223's streaming join.
+* `bulk_insert` 24,486 -> 27,669 rows/s is #223's batch path.
+
+The guard is the interesting part: #222 shipped a test asserting a prefixed
+aggregate never touches the row path, and that test passed on its own branch
+and failed the moment it met the guard added here. Counting postings instead of
+distinct values was the wrong measure.
+
+Mycelium now leads PostgreSQL on `order_limit` (0.18 ms against 0.22 ms),
+`point_get` (0.06 against 0.17), `update` (3,360 against 1,503), and `delete`
+(2,567 against 1,711). It trails on the aggregate shapes and the join.
 
 The `order_limit` jump is the kind cache, not a new plan: `ORDER BY price DESC
 LIMIT 10` was already answered from the ordered index, but it asked
@@ -71,7 +82,7 @@ returns ten rows.
 
 ## What is left, and why it is left
 
-`join` (114 ms) is the generic pipeline: rows are
+`join` (85 ms) is the generic pipeline: rows are
 materialized as dicts, merged, then evaluated per row by `_eval`. A profile of
 the join query shows 1.35M calls across `_eval`, the row builder,
 `_merge_rows`, and the comparison helpers, with no single hot spot above 15%.
@@ -79,7 +90,7 @@ Closing that gap means a compiled join-aggregate path that never builds the
 intermediate rows, which is a rewrite rather than a tune. It is the next task
 if the join stays on the list.
 
-`group_by` at 94 ms against SQLite's 65 ms is now the closest aggregate shape;
+`group_by` at 92 ms against SQLite's 65 ms is now the closest aggregate shape;
 `_fast_group_aggregate` is already the fast path there, and what remains is the
 per-row payload read plus the accumulator dispatch.
 
@@ -96,6 +107,8 @@ per-row payload read plus the accumulator dispatch.
   the site first.
 * SQL corpora: PostgreSQL 90/90, MySQL 90/90, SQLite 59/59; shared conformance
   15/15. `tests/test_sql_filtered_aggregates.py` (PR #222) and
-  `tests/test_sql_index_aggregates.py` both pass on the merged tree.
+  `tests/test_sql_index_aggregates.py` both pass on the merged tree, and the
+  full suite on the merged tree is 3,493 passed, 31 skipped, 1 failed (the
+  `web/dist` artifact above).
 * All six read digests match across mycelium, sqlite3, PostgreSQL, and MySQL at
   100k rows.
