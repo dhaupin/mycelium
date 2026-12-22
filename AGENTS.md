@@ -613,6 +613,30 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   2026-12-20 from 32,602.7 s cumulative with 0 errors (target 86,400 s,
   `--retain-cycles 100`). Do not commit or delete `.soak-24h/`.
 
+## Current notes (2026-12-22)
+
+- **The current release is live.** Tagged at `b84d5d3`; publish run
+  `51119248038` green on all nine jobs, and `check_published.py` plus
+  `verify_release.py` agree on npm, PyPI, PyPI native (four wheels), and
+  crates.io. The changelog needed a fold first: the version section had been
+  drafted days earlier and everything after it piled into `[Unreleased]`, so
+  two 39-item sections described one release. Fold them, keep the items
+  byte-identical, drop the pointers that only point at the other section, and
+  regenerate `releases.json` and both live-frame files before tagging.
+  Report: `labs/reports/T336_OPS_040_RELEASE.md`.
+- PostgreSQL has no `sum(text)`/`avg(text)`: `_refuses_non_numeric_aggregate()`
+  gates the fast group path and `_require_numeric_aggregate()` raises `42883`
+  on the row and window paths, while MySQL and SQLite still coerce. Two of the
+  three aggregate paths could previously concatenate strings or leak a Python
+  float message as `22023` (T334-SQL-W4BJG).
+- macOS runners stall intermittently with `runner_name: ""` and zero steps;
+  no step ever fails, and a rerun takes a runner. Rerun the job rather than
+  chasing the tree.
+- `scripts/check_release.py` wants the changelog to name the version (or
+  `[Unreleased]`), and `scripts/check_docs.py` rejects a version literal
+  outside its allowlist, so keep version numbers in `CHANGELOG.md`,
+  `labs/TASKS.md`, and `labs/reports/`, never in `AGENTS.md`.
+
 ## Current notes (2026-12-18)
 
 - T248/T247 merged through PR #147 (`c4b1453`); `main` and `staging` are aligned
