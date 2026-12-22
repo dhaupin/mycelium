@@ -7,6 +7,27 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **The WAL row assembler is a Rust lane (T069-SYN-96MXM).** A bulk
+  `put_many` spent most of its encode time in a per-row Python loop: key length
+  prefixes, the float32 vector copy, the frame header and its CRC32. That
+  assembly is now `mycelium_core.encode_wal_put_many_json` (and
+  `encode_wal_put` for a single row), reached through the same
+  `MYCELIUM_NATIVE` switch as the codec and scan lanes, with the pure-Python
+  encoder kept as the fallback and as the `shadow` oracle. `encode_record` on a
+  5,000-row batch went 27.2 ms -> 7.8 ms (3.5x) and a whole `put_many` 43.4 ms
+  -> 22.7 ms (1.9x) at 32D. The payload JSON stays Python's: one `json.dumps`
+  of the whole batch (instead of one call per row) is cut back into per-row
+  slices by a structural scan in Rust, so the payload bytes are byte-identical
+  by construction rather than by a second implementation of CPython's escaping
+  and float repr. A ragged batch -- the frame format allows a different width
+  per row, a matrix does not -- stays on the Python encoder instead of being
+  refused. `tests/test_wal_native.py` pins byte equality across every record
+  shape, a 200-payload randomized corpus (unicode, control characters, big
+  ints, floats, nesting, nulls), the ragged fallback, and a `shadow` run that
+  must fail on a drifted frame.
+
 ### Fixed
 
 - **A codec encodes at the fit precision its snapshot declares

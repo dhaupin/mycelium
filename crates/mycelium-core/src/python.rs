@@ -751,6 +751,74 @@ fn write_delta_records(records: Vec<DeltaTuple>) -> PyResult<Vec<u8>> {
     encode_journal(&records).map_err(py_error)
 }
 
+fn wal_rows<'a>(
+    keys: &'a [Vec<u8>],
+    payloads: &'a [Option<Vec<u8>>],
+    matrix: &'a numpy::ndarray::ArrayView2<'a, f32>,
+) -> PyResult<Vec<crate::wal::Row<'a>>> {
+    if keys.len() != payloads.len() || keys.len() != matrix.nrows() {
+        return Err(PyValueError::new_err(
+            "encode_wal_put_many: keys, payloads and vectors must be the same length",
+        ));
+    }
+    let data = matrix
+        .as_slice()
+        .ok_or_else(|| PyValueError::new_err("encode_wal_put_many: vectors must be C-contiguous"))?;
+    let dim = matrix.ncols();
+    Ok(keys
+        .iter()
+        .zip(payloads.iter())
+        .enumerate()
+        .map(|(index, (key, payload))| crate::wal::Row {
+            key: key.as_slice(),
+            payload: payload.as_deref(),
+            vector: &data[index * dim..(index + 1) * dim],
+        })
+        .collect())
+}
+
+#[pyfunction]
+#[pyo3(signature = (keys, payloads, vectors, version = 2))]
+fn encode_wal_put_many(
+    keys: Vec<Vec<u8>>,
+    payloads: Vec<Option<Vec<u8>>>,
+    vectors: PyReadonlyArray2<'_, f32>,
+    version: u8,
+) -> PyResult<Vec<u8>> {
+    let matrix = vectors.as_array();
+    let rows = wal_rows(&keys, &payloads, &matrix)?;
+    crate::wal::encode_put_many(&rows, version).map_err(py_error)
+}
+
+#[pyfunction]
+#[pyo3(signature = (keys, payload_blob, vectors, version = 2))]
+fn encode_wal_put_many_json(
+    keys: Vec<Vec<u8>>,
+    payload_blob: &[u8],
+    vectors: PyReadonlyArray2<'_, f32>,
+    version: u8,
+) -> PyResult<Vec<u8>> {
+    let matrix = vectors.as_array();
+    let data = matrix.as_slice().ok_or_else(|| {
+        PyValueError::new_err("encode_wal_put_many_json: vectors must be C-contiguous")
+    })?;
+    let borrowed: Vec<&[u8]> = keys.iter().map(|key| key.as_slice()).collect();
+    crate::wal::encode_put_many_json(&borrowed, payload_blob, data, matrix.ncols(), version)
+        .map_err(py_error)
+}
+
+#[pyfunction]
+#[pyo3(signature = (key, payload, vector, version = 2))]
+fn encode_wal_put(
+    key: &[u8],
+    payload: Option<&[u8]>,
+    vector: PyReadonlyArray1<'_, f32>,
+    version: u8,
+) -> PyResult<Vec<u8>> {
+    let values = vector.as_slice()?;
+    crate::wal::encode_put(key, payload, values, version).map_err(py_error)
+}
+
 #[pyclass]
 pub struct NativeD4 {
     codec: D4Codec,
@@ -1069,6 +1137,9 @@ fn mycelium_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(write_portable_snapshot, module)?)?;
     module.add_function(wrap_pyfunction!(read_delta_records, module)?)?;
     module.add_function(wrap_pyfunction!(write_delta_records, module)?)?;
+    module.add_function(wrap_pyfunction!(encode_wal_put, module)?)?;
+    module.add_function(wrap_pyfunction!(encode_wal_put_many, module)?)?;
+    module.add_function(wrap_pyfunction!(encode_wal_put_many_json, module)?)?;
     module.add_class::<NativeD4>()?;
     module.add_class::<NativeE8Base>()?;
     module.add_class::<NativeE8>()?;

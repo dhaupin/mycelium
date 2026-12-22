@@ -19,6 +19,8 @@ from typing import Iterator
 
 import numpy as np
 
+from . import native
+
 MAGIC = b"MYCW2\n"
 MAGIC_V1 = b"MYCW1\n"
 
@@ -180,9 +182,121 @@ def _frame(body: bytes, version: int) -> bytes:
     raise ValueError(f"unknown WAL version: {version}")
 
 
+def _payload_bytes(payload) -> bytes | None:
+    """The payload's JSON bytes, or ``None`` for the ``null`` sentinel.
+
+    The payload stays Python's: CPython's escaping and float repr are the bytes
+    every existing WAL was written with, so the native row assembler takes them
+    ready-made instead of re-implementing that contract.
+    """
+    if payload is None:
+        return None
+    encoded = json.dumps(payload, separators=(",", ":"), allow_nan=False).encode(
+        "utf-8"
+    )
+    if len(encoded) > 0xFFFFFFFF:
+        raise ValueError("payload is too long")
+    return encoded
+
+
+def _flat_vector(vector):
+    """A row's float32 values as one contiguous 1-D array, or ``None``."""
+    try:
+        return np.ascontiguousarray(np.asarray(vector, dtype=np.float32).reshape(-1))
+    except (TypeError, ValueError):
+        return None
+
+
+def _uniform_matrix(vectors):
+    """Rows as one C-contiguous matrix, or ``None`` when they are ragged.
+
+    The frame format allows a different width per row; a matrix does not, so a
+    ragged (or oddly nested) batch stays on the Python encoder instead of being
+    refused. One ``asarray`` over the whole list is what keeps this cheap: a
+    per-row conversion costs more than the assembly it feeds.
+    """
+    try:
+        matrix = np.asarray(vectors, dtype=np.float32)
+    except (TypeError, ValueError):
+        return None
+    if matrix.ndim != 2:
+        return None
+    return np.ascontiguousarray(matrix, dtype=np.float32)
+
+
+def _payload_blob(payloads) -> bytes:
+    """Every payload as ONE JSON array, in row order.
+
+    One ``json.dumps`` call over the whole list costs a fraction of one call
+    per row, and the encoder's output for a value does not depend on its
+    position, so the native side can cut the elements back out byte-for-byte.
+    """
+    blob = json.dumps(list(payloads), separators=(",", ":"), allow_nan=False)
+    return blob.encode("utf-8")
+
+
+def _native_frame(record: dict, operation: str, version: int) -> bytes | None:
+    """The native frame for a ``put``/``put_many`` record, or ``None``.
+
+    The native lane owns the row assembly (key prefixes, the float32 copy, the
+    frame header and its CRC32). Everything else -- ``batch``, the code lanes,
+    deletes -- stays on the Python encoder, where a per-row interpreter loop is
+    not the bill.
+    """
+    if not native.supports_wal_encode():
+        return None
+    if operation == "put":
+        vector = _flat_vector(record["vector"])
+        if vector is None:
+            return None
+        return native.wal_put(
+            record["key"].encode("utf-8"),
+            _payload_bytes(record.get("payload")),
+            vector,
+            version,
+            expected=lambda: _frame(_put_body(record), version),
+        )
+    if operation == "put_many":
+        items = record.get("items", [])
+        vectors = _uniform_matrix([item["vector"] for item in items])
+        if vectors is None:
+            return None
+        return native.wal_put_many_json(
+            [item["key"].encode("utf-8") for item in items],
+            _payload_blob([item.get("payload") for item in items]),
+            vectors,
+            version,
+            expected=lambda: _frame(_put_many_body(items), version),
+        )
+    return None
+
+
+def _put_body(record: dict) -> bytes:
+    body = bytearray()
+    body.append(OP_PUT)
+    _write_key(body, record["key"])
+    _write_payload(body, record.get("payload"))
+    _write_vector(body, record["vector"])
+    return bytes(body)
+
+
+def _put_many_body(items) -> bytes:
+    body = bytearray()
+    body.append(OP_PUT_MANY)
+    body.extend(_PACK_U32(len(items)))
+    for item in items:
+        _write_key(body, item["key"])
+        _write_payload(body, item.get("payload"))
+        _write_vector(body, item["vector"])
+    return bytes(body)
+
+
 def encode_record(record: dict, version: int = 2) -> bytes:
     """Encode one record as a length-prefixed frame."""
     operation = record["op"]
+    native_frame = _native_frame(record, operation, version)
+    if native_frame is not None:
+        return native_frame
     body = bytearray()
     if operation == "put":
         body.append(OP_PUT)

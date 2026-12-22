@@ -13,6 +13,7 @@ pub mod error;
 #[cfg(feature = "format")]
 pub mod format;
 pub mod manifest;
+pub mod wal;
 
 pub use codec::{D4Codec, E8BaseCodec, E8Codec, E8E8Codec, E8HPCodec};
 pub use error::{Error, Result};

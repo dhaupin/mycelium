@@ -74,6 +74,61 @@ def supports_i8_quantize() -> bool:
     )
 
 
+def supports_wal_encode() -> bool:
+    return (
+        mode() != "off"
+        and _core is not None
+        and hasattr(_core, "encode_wal_put_many")
+    )
+
+
+def _shadow_check(expected, frame) -> None:
+    """Raise when the native frame is not byte-identical to the Python one."""
+    if expected is None:
+        return
+    wanted = expected() if callable(expected) else expected
+    if bytes(frame) != bytes(wanted):
+        raise RuntimeError("wal encode native/Python mismatch")
+
+
+def wal_put(key, payload, vector, version: int = 2, expected=None):
+    """Assemble one ``put`` frame natively, or return ``None``.
+
+    ``payload`` is the JSON body already encoded by the caller; ``None`` means
+    the ``null`` sentinel. ``expected`` (a callable or bytes) is only used in
+    ``shadow`` mode, where the Python frame must match byte for byte.
+    """
+    current = mode()
+    if current == "off" or _core is None or not hasattr(_core, "encode_wal_put"):
+        if current == "on" and _core is None:
+            raise RuntimeError("MYCELIUM_NATIVE=on but mycelium_core is not installed")
+        return None
+    frame = _core.encode_wal_put(bytes(key), payload, vector, int(version))
+    if current == "shadow":
+        _shadow_check(expected, frame)
+        return None
+    return frame
+
+
+def wal_put_many_json(keys, payload_blob, vectors, version: int = 2, expected=None):
+    """Assemble a whole ``put_many`` frame from one JSON array of payloads."""
+    current = mode()
+    if current == "off" or _core is None or not hasattr(_core, "encode_wal_put_many_json"):
+        if current == "on" and _core is None:
+            raise RuntimeError("MYCELIUM_NATIVE=on but mycelium_core is not installed")
+        return None
+    frame = _core.encode_wal_put_many_json(
+        [bytes(key) for key in keys],
+        bytes(payload_blob),
+        np.ascontiguousarray(vectors, dtype=np.float32),
+        int(version),
+    )
+    if current == "shadow":
+        _shadow_check(expected, frame)
+        return None
+    return frame
+
+
 def _python_quantize_i8(matrix):
     matrix = np.asarray(matrix, dtype=np.float32)
     scale = np.abs(matrix).max(axis=0).astype(np.float32) / 127.0

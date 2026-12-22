@@ -27,7 +27,17 @@ switch covers `PackedD4Codec`, `PackedE8Codec`, `PackedResidualE8Codec`,
 `PackedResidualE8HPCodec`, and `PackedResidualE8LatticeCodec`.
 The native squared-L2 scan backs the non-graph store indexes: flat, D4, E8, and
 IVF. The optional graph lane uses faiss HNSW over float32 vectors. Fit, state
-loading, manifests, WAL, locks, and shard routing remain Python-owned.
+loading, manifests, locks, and shard routing remain Python-owned.
+
+The write-ahead log splits the same way. `encode_wal_put` and
+`encode_wal_put_many_json` assemble the frame rows -- key prefixes, the float32
+copy, the frame header and its CRC32 -- while the payload JSON stays Python's:
+the batch's payloads go through ONE `json.dumps` and the native side cuts the
+array back into per-row slices with a structural scan, so the stored payload
+bytes are identical to the Python encoder's by construction. A batch whose rows
+are ragged (the format allows a different width per row) stays on the Python
+encoder. Reading, replay, repair, and the legacy `MYCW1`/JSON logs remain
+Python-owned.
 
 ## Portable snapshots
 
