@@ -5388,3 +5388,47 @@ executor knows which columns it assigned, so a delta door
 (`put_many(..., deltas=...)` applying the changed postings directly) would skip
 the per-row old-payload diff and canonicalisation entirely. That is the next
 speed task, named here so it is not re-guessed.
+
+## 2026-12-21m - G7: the Godot 4.7.2 demo runs (range reads, chain, branches)
+
+Task key: `T069-SYN-96MXM`. Lane: PRD_GAMES G7, run for real on Godot
+`4.7.2.stable.official.ed1daf0bf` (headless) against a `MYCS4` pack served over
+HTTP Range.
+
+`examples/godot/` holds the demo: `make_pack.py` builds a 300-tick world ledger
+and exports it as MYCS4, `serve.py` serves that one file with 206 responses,
+and `demo.gd` (a `SceneTree` script) reads the header, the section directory,
+the manifest, the record index and the key blob over ranges, then one tick
+record per read. It recomputes every chain hash in GDScript
+(`sha256(canonical({actions_digest, prev_hash, state_hash, tick}))`), walks the
+`prev_hash` links, and writes/restores one branch file per playtest.
+
+Receipt (`labs/reports/godot_demo_2026-12-21.md`), 165,320-byte pack, 601 keys:
+
+| run | ranges | bytes read | of pack | chain | head record | branches |
+|---|---|---|---|---|---|---|
+| `--chain=64 --playtests=3` | 146 | 62,787 | 38.0% | 64 ticks, 0 failures | 356 B | 3/3 |
+| `--chain=1 --playtests=1` | 12 | 36,791 | 22.3% | 1 tick, 0 failures | 356 B | 1/1 |
+
+The 22.3% floor is the DIRECTORY (record index + key blob), read once; a tick
+record is 356 B, so a client that caches the directory reads one small range
+per tick. The full run's 38.0% is the 64-tick chain check plus 3 branch
+writes and 3 restores - never the whole pack.
+
+Two defects the demo found in itself, both worth remembering:
+
+- **A downward chain walk compares the record ABOVE's `prev_hash`, not the
+  current record's.** The first version checked `record.prev_hash == previous
+  hash` while walking from the head down and failed loudly at tick 298; the
+  fix compares the tick above's declared `prev_hash` with the current record's
+  `hash`. The leg is therefore proven able to fail.
+- **`World.checkpoint` only wrote MYCS3, and MYCS3 has no section directory or
+  record index** - so it cannot be range-read at all. `checkpoint(path, tick,
+  format="mycs4")` is the door now (`tests/test_world_checkpoint.py` asserts the
+  magic and a restore round trip); a demo that re-exported by hand would have
+  hidden the gap.
+
+`tests/test_examples_godot_demo.py` is the gate where a Godot binary exists
+(`MYCELIUM_GODOT_BIN` or `godot` on PATH, else skip): it builds a pack, serves
+it, runs the demo, and flips one byte inside the head tick's payload to require
+a refusal. Both legs pass locally on 4.7.2.
