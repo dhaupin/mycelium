@@ -711,6 +711,18 @@ class MyceliumDB:
         self._check_open()
         return self.store.get(key)
 
+    def _get_ref(self, key: str):
+        """Internal read-only point; payload is a reference, not a copy.
+
+        Callers must not mutate or expose the returned payload. Public
+        ``get()`` still clones the payload at the boundary.
+        """
+        self._check_open()
+        reader = getattr(self.store, "_get_ref", None)
+        if reader is not None:
+            return reader(key)
+        return self.store.get(key)
+
     def try_get(self, key: str):
         """Return ``(vector, payload)``, or ``None`` when the key is absent.
 

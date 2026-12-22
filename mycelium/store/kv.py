@@ -1540,6 +1540,13 @@ class MyceliumKV:
         return {"written": written, "deleted": deleted, "count": len(self)}
 
     def get(self, key: str):
+        return self._get(key, owned=True)
+
+    def _get_ref(self, key: str):
+        """Internal read-only point; payload is a reference, not a copy."""
+        return self._get(key, owned=False)
+
+    def _get(self, key: str, *, owned: bool):
         try:
             index = self._key_to_id[key]
         except KeyError:
@@ -1548,7 +1555,10 @@ class MyceliumKV:
             raise ValueError(
                 "vectors are not loaded; reopen with load_vectors=True"
             )
-        return self._vectors[index].copy(), clone_payload(self._payloads[index])
+        payload = self._payloads[index]
+        if owned:
+            payload = clone_payload(payload)
+        return self._vectors[index].copy(), payload
 
     def get_many(self, keys):
         """Read keys in input order; return ``(vector, payload)`` or ``None``."""
