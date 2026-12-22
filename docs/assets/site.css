@@ -1,1 +1,17 @@
 /* site.css - this tree's own styles. coreforge sync wrote this stub once and never touches it again; the shell loads it after its own stylesheets. */
+
+/* Live frame styles shared by every docs include (lanes and docs index). */
+.live-frame { margin: 14px 0; }
+.live-frame__scope, .live-frame__sources { color: var(--ink-soft); font-size: 13px; }
+.live-frame__table { margin-bottom: 0; }
+.live-frame__table th, .live-frame__table td { white-space: nowrap; }
+.live-frame__table th:not(:first-child), .live-frame__table td:not(:first-child) { text-align: right; }
+.live-frame[data-live-frame="sql"] .live-frame__table td.live-frame__lane { white-space: normal; overflow-wrap: anywhere; }
+.live-frame[data-live-frame="sql"] .live-frame__table td.live-frame__lane code { white-space: normal; overflow-wrap: anywhere; }
+.live-frame__stable { background: var(--raised); }
+.live-frame__lane code { background: none; border: none; padding: 0; font-size: 12.5px; }
+.live-frame__chip { display: inline-block; padding: 1px 8px; border-radius: var(--radius-8);
+  border: 1px solid var(--line); font-size: 12px; }
+.live-frame__chip--stable { color: var(--moss); border-color: var(--moss); }
+.live-frame__chip--frontier { color: var(--ink-soft); }
+.live-frame__chip--frontrunner, .live-frame__chip--deprecated { color: var(--err); border-color: var(--err); }

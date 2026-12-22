@@ -1,5 +1,80 @@
 {
   "frames": {
+    "durability": {
+      "columns": [
+        "run",
+        "active",
+        "cycles",
+        "operations",
+        "errors",
+        "p99",
+        "peak RSS"
+      ],
+      "note": "Each row is a completed mycelium-soak@1 receipt with verify_ok true and zero errors.",
+      "rows": [
+        {
+          "cells": [
+            "t227_soak_smoke",
+            "60.098 s",
+            "2,580",
+            "246,970",
+            "0",
+            "85.79 ms",
+            "61.3 MB"
+          ],
+          "scope": "complete committed soak receipts with zero errors",
+          "source": "labs/data/t227_soak_smoke.json",
+          "task": "T227"
+        },
+        {
+          "cells": [
+            "s5_soak_600",
+            "600.035 s",
+            "27,476",
+            "2,649,435",
+            "0",
+            "81.63 ms",
+            "59.7 MB"
+          ],
+          "scope": "complete committed soak receipts with zero errors",
+          "source": "labs/data/s5_soak_600.json",
+          "task": "T191"
+        },
+        {
+          "cells": [
+            "t228_soak_24h",
+            "86400.048 s",
+            "4,182,770",
+            "403,635,305",
+            "0",
+            "71.989 ms",
+            "242.6 MB"
+          ],
+          "scope": "complete committed soak receipts with zero errors",
+          "source": "labs/data/t228_soak_24h.json",
+          "task": "T228"
+        }
+      ],
+      "scope": "complete committed soak receipts with zero errors",
+      "sources": [
+        {
+          "label": "t227_soak_smoke",
+          "path": "labs/data/t227_soak_smoke.json",
+          "sha256": "5d3817882660d9f3c5a8649e59bdc093a8eabaffbe0ea6e0dddf6dc20837aacf"
+        },
+        {
+          "label": "s5_soak_600",
+          "path": "labs/data/s5_soak_600.json",
+          "sha256": "087106513f9ee50da3cadb6f5cdf304d90128e3175717dc7a9071f89be183c91"
+        },
+        {
+          "label": "t228_soak_24h",
+          "path": "labs/data/t228_soak_24h.json",
+          "sha256": "be2a9371b9dd4e9f3a2c52a0ef8d92c98782f3b331505a965b47375082d3dcd1"
+        }
+      ],
+      "title": "Durability soak runs"
+    },
     "lanes": {
       "columns": [
         "lane",
@@ -7,6 +82,7 @@
         "bytes",
         "recall@10"
       ],
+      "note": "Stable is the default lane; frontier rows are measured candidates.",
       "rows": [
         {
           "cells": [
@@ -18,7 +94,8 @@
           "lane_id": "e8.v1.d64.b8.q6.r5",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "stable"
+          "status": "stable",
+          "task": "T39"
         },
         {
           "cells": [
@@ -30,7 +107,8 @@
           "lane_id": "d4.v1.d64.b4.q2",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -42,7 +120,8 @@
           "lane_id": "d4.v1.d64.b4.q3",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -54,7 +133,8 @@
           "lane_id": "d4.v1.d64.b4.q4",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -66,7 +146,8 @@
           "lane_id": "d4.v1.d64.b4.q5",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -78,7 +159,8 @@
           "lane_id": "d4.v1.d64.b4.q6",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -90,7 +172,8 @@
           "lane_id": "d4.v1.d64.b4.q7",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -102,7 +185,8 @@
           "lane_id": "d4.v1.d64.b4.q8",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -114,7 +198,8 @@
           "lane_id": "e8.v1.d64.b8.q3.r6",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -126,7 +211,8 @@
           "lane_id": "e8.v1.d64.b8.q4.r5",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -138,7 +224,8 @@
           "lane_id": "e8.v1.d64.b8.q5.r4",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -150,7 +237,8 @@
           "lane_id": "e8.v1.d64.b8.q6.r3",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -162,7 +250,8 @@
           "lane_id": "e8.v1.d64.b8.q5.r5",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -174,7 +263,8 @@
           "lane_id": "e8.v1.d64.b8.q8.r3",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -186,7 +276,8 @@
           "lane_id": "e8.v1.d64.b8.q5.r7",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -198,7 +289,8 @@
           "lane_id": "e8.v1.d64.b8.q6.r6",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -210,7 +302,8 @@
           "lane_id": "e8.v1.d64.b8.q7.r5",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -222,7 +315,8 @@
           "lane_id": "e8.v1.d64.b8.q6.r7",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -234,7 +328,8 @@
           "lane_id": "e8.v1.d64.b8.q8.r5",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -246,7 +341,8 @@
           "lane_id": "e8.v1.d64.b8.q6.r8",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -258,7 +354,8 @@
           "lane_id": "e8.v1.d64.b8.q7.r8",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         },
         {
           "cells": [
@@ -270,7 +367,8 @@
           "lane_id": "e8.v1.d64.b8.q8.r8",
           "scope": "20newsgroups-lsa holdout, 64D",
           "source": "labs/data/lane_real_report.json",
-          "status": "frontier"
+          "status": "frontier",
+          "task": "T39"
         }
       ],
       "scope": "20newsgroups-lsa holdout, 64D",
@@ -287,11 +385,333 @@
         }
       ],
       "title": "Lane frontier"
+    },
+    "releases": {
+      "columns": [
+        "registry",
+        "published",
+        "state"
+      ],
+      "note": "Local version is compared with the published registry snapshot; run releases:sync to refresh.",
+      "rows": [
+        {
+          "cells": [
+            "crates.io",
+            "0.3.1",
+            "behind"
+          ],
+          "scope": "local version 0.4.0; live registry snapshot 2026-12-20",
+          "source": "web/src/data/releases.json"
+        },
+        {
+          "cells": [
+            "Native PyPI",
+            "0.3.1",
+            "behind"
+          ],
+          "scope": "local version 0.4.0; live registry snapshot 2026-12-20",
+          "source": "web/src/data/releases.json"
+        },
+        {
+          "cells": [
+            "npm",
+            "0.3.1",
+            "behind"
+          ],
+          "scope": "local version 0.4.0; live registry snapshot 2026-12-20",
+          "source": "web/src/data/releases.json"
+        },
+        {
+          "cells": [
+            "PyPI",
+            "0.3.1",
+            "behind"
+          ],
+          "scope": "local version 0.4.0; live registry snapshot 2026-12-20",
+          "source": "web/src/data/releases.json"
+        }
+      ],
+      "scope": "local version 0.4.0; live registry snapshot 2026-12-20",
+      "sources": [
+        {
+          "label": "ledger",
+          "path": "web/src/data/releases.json",
+          "sha256": "137703911f3d6fd29ee001256e0947994860b1bc2d38aed69f9130036af57375"
+        }
+      ],
+      "title": "Release registry status"
+    },
+    "scale": {
+      "columns": [
+        "run",
+        "corpus",
+        "recall@10",
+        "p50",
+        "QPS",
+        "RSS"
+      ],
+      "note": "Committed SIFT scale and fanout receipts measured on the common host in scope.",
+      "rows": [
+        {
+          "cells": [
+            "product_fanout_sift10m_bounded_vectors_r4 w4",
+            "sift10m",
+            "99.6%",
+            "2.167 ms",
+            "446.09",
+            "9793.7 MB"
+          ],
+          "scope": "SIFT 1M/10M, 128D, 4 cores, 15.6 GB RAM",
+          "source": "labs/data/product_fanout_sift10m_bounded_vectors_r4.json",
+          "task": "T240-PERF"
+        },
+        {
+          "cells": [
+            "stream_sift10m_q8_np40_r3",
+            "sift10m",
+            "99.0%",
+            "35.392 ms",
+            "27.89",
+            "3393.2 MB"
+          ],
+          "scope": "SIFT 1M/10M, 128D, 4 cores, 15.6 GB RAM",
+          "source": "labs/data/stream_sift10m_q8_np40_r3.json",
+          "task": "T216"
+        },
+        {
+          "cells": [
+            "product_fanout_sift1m_vectors_t245 w1",
+            "sift10m-subset",
+            "100.0%",
+            "3.795 ms",
+            "272.99",
+            "2485.9 MB"
+          ],
+          "scope": "SIFT 1M/10M, 128D, 4 cores, 15.6 GB RAM",
+          "source": "labs/data/product_fanout_sift1m_vectors_t245.json",
+          "task": "T245"
+        },
+        {
+          "cells": [
+            "product_fanout_sift1m_vectors_t245 w2",
+            "sift10m-subset",
+            "100.0%",
+            "2.303 ms",
+            "439.62",
+            "2485.9 MB"
+          ],
+          "scope": "SIFT 1M/10M, 128D, 4 cores, 15.6 GB RAM",
+          "source": "labs/data/product_fanout_sift1m_vectors_t245.json",
+          "task": "T245"
+        },
+        {
+          "cells": [
+            "product_fanout_sift1m_vectors_t245 w4",
+            "sift10m-subset",
+            "100.0%",
+            "1.652 ms",
+            "594.01",
+            "2485.9 MB"
+          ],
+          "scope": "SIFT 1M/10M, 128D, 4 cores, 15.6 GB RAM",
+          "source": "labs/data/product_fanout_sift1m_vectors_t245.json",
+          "task": "T245"
+        },
+        {
+          "cells": [
+            "product_fanout_sift1m_vectors_t245 w8",
+            "sift10m-subset",
+            "100.0%",
+            "1.906 ms",
+            "513",
+            "2485.9 MB"
+          ],
+          "scope": "SIFT 1M/10M, 128D, 4 cores, 15.6 GB RAM",
+          "source": "labs/data/product_fanout_sift1m_vectors_t245.json",
+          "task": "T245"
+        },
+        {
+          "cells": [
+            "stream_sift1m_graph_m12_batch8",
+            "sift10m-subset",
+            "100.0%",
+            "1.52 ms",
+            "658.03",
+            "1819.6 MB"
+          ],
+          "scope": "SIFT 1M/10M, 128D, 4 cores, 15.6 GB RAM",
+          "source": "labs/data/stream_sift1m_graph_m12_batch8.json",
+          "task": "T234"
+        }
+      ],
+      "scope": "SIFT 1M/10M, 128D, 4 cores, 15.6 GB RAM",
+      "sources": [
+        {
+          "label": "stream_sift10m_q8_np40_r3",
+          "path": "labs/data/stream_sift10m_q8_np40_r3.json",
+          "sha256": "8ff55ba34dc57bebac78eec124cd7562ed88af286e49b6c3c55c9cb1e4125e54"
+        },
+        {
+          "label": "stream_sift1m_graph_m12_batch8",
+          "path": "labs/data/stream_sift1m_graph_m12_batch8.json",
+          "sha256": "35b65f1fc121250285b6dd6f8a3ca6752bb9206f52dc06a42a22b4452c73082e"
+        },
+        {
+          "label": "product_fanout_sift1m_vectors_t245",
+          "path": "labs/data/product_fanout_sift1m_vectors_t245.json",
+          "sha256": "c221592e7970935f4f839f715e99e5482895af43da6f01414d99c427bd24d621"
+        },
+        {
+          "label": "product_fanout_sift10m_bounded_vectors_r4",
+          "path": "labs/data/product_fanout_sift10m_bounded_vectors_r4.json",
+          "sha256": "292cb1bce8f1752dbfc661c86acd08282b35a74d6854be20e7897b91293d123a"
+        }
+      ],
+      "title": "SIFT scale receipts"
+    },
+    "sql": {
+      "columns": [
+        "sql",
+        "fast ms",
+        "fallback ms",
+        "speedup"
+      ],
+      "note": "Fewer milliseconds means faster. Every row comes from the same receipt.",
+      "rows": [
+        {
+          "cells": [
+            "SELECT count(DISTINCT s) FROM t",
+            "0.051 ms",
+            "378.473 ms",
+            "7358.99x"
+          ],
+          "scope": "postgres 100000 rows, dim 8; build 0.427 s, index 1.192 s",
+          "source": "labs/data/sql_index_counts_t305.json",
+          "task": "T305-SQL-WXK5N"
+        },
+        {
+          "cells": [
+            "SELECT count(s) FROM t",
+            "0.077 ms",
+            "370.036 ms",
+            "4830.13x"
+          ],
+          "scope": "postgres 100000 rows, dim 8; build 0.427 s, index 1.192 s",
+          "source": "labs/data/sql_index_counts_t305.json",
+          "task": "T305-SQL-WXK5N"
+        },
+        {
+          "cells": [
+            "SELECT count(DISTINCT n) FROM t",
+            "0.202 ms",
+            "402.957 ms",
+            "1998.1x"
+          ],
+          "scope": "postgres 100000 rows, dim 8; build 0.427 s, index 1.192 s",
+          "source": "labs/data/sql_index_counts_t305.json",
+          "task": "T305-SQL-WXK5N"
+        },
+        {
+          "cells": [
+            "SELECT avg(n) FROM t",
+            "0.327 ms",
+            "391.442 ms",
+            "1197.29x"
+          ],
+          "scope": "postgres 100000 rows, dim 8; build 0.427 s, index 1.192 s",
+          "source": "labs/data/sql_index_counts_t305.json",
+          "task": "T306-SQL-Z8E5X"
+        },
+        {
+          "cells": [
+            "SELECT sum(n) FROM t",
+            "0.331 ms",
+            "382.14 ms",
+            "1155.09x"
+          ],
+          "scope": "postgres 100000 rows, dim 8; build 0.427 s, index 1.192 s",
+          "source": "labs/data/sql_index_counts_t305.json",
+          "task": "T306-SQL-Z8E5X"
+        },
+        {
+          "cells": [
+            "SELECT count(*), sum(n), avg(n), min(n), max(n) FROM t",
+            "0.839 ms",
+            "696.456 ms",
+            "829.66x"
+          ],
+          "scope": "postgres 100000 rows, dim 8; build 0.427 s, index 1.192 s",
+          "source": "labs/data/sql_index_counts_t305.json",
+          "task": "T306-SQL-Z8E5X"
+        },
+        {
+          "cells": [
+            "SELECT s, count(*) FROM t GROUP BY s",
+            "4.784 ms",
+            "245.648 ms",
+            "51.35x"
+          ],
+          "scope": "postgres 100000 rows, dim 8; build 0.427 s, index 1.192 s",
+          "source": "labs/data/sql_index_counts_t305.json",
+          "task": "T305-SQL-WXK5N"
+        },
+        {
+          "cells": [
+            "SELECT n, count(*) FROM t GROUP BY n",
+            "5.54 ms",
+            "250.341 ms",
+            "45.18x"
+          ],
+          "scope": "postgres 100000 rows, dim 8; build 0.427 s, index 1.192 s",
+          "source": "labs/data/sql_index_counts_t305.json",
+          "task": "T305-SQL-WXK5N"
+        },
+        {
+          "cells": [
+            "SELECT sum(n) FROM t WHERE s = 's7'",
+            "3.758 ms",
+            "13.994 ms",
+            "3.72x"
+          ],
+          "scope": "postgres 100000 rows, dim 8; build 0.427 s, index 1.192 s",
+          "source": "labs/data/sql_index_counts_t305.json",
+          "task": "T306-SQL-Z8E5X"
+        },
+        {
+          "cells": [
+            "SELECT count(*) FROM t",
+            "0.031 ms",
+            "0.03 ms",
+            "0.97x"
+          ],
+          "scope": "postgres 100000 rows, dim 8; build 0.427 s, index 1.192 s",
+          "source": "labs/data/sql_index_counts_t305.json",
+          "task": "T306-SQL-Z8E5X"
+        }
+      ],
+      "scope": "postgres 100000 rows, dim 8; build 0.427 s, index 1.192 s",
+      "sources": [
+        {
+          "label": "receipt",
+          "path": "labs/data/sql_index_counts_t305.json",
+          "sha256": "5a2ffabf92cd6f8f21c92082e07fbdeed1f825162419a1c97f7cbc4c94b55b36"
+        }
+      ],
+      "title": "SQL payload-index cases"
     }
   },
   "generated_from": [
     "labs/data/lane_default.json",
-    "labs/data/lane_real_report.json"
+    "labs/data/lane_real_report.json",
+    "labs/data/product_fanout_sift10m_bounded_vectors_r4.json",
+    "labs/data/product_fanout_sift1m_vectors_t245.json",
+    "labs/data/s5_soak_600.json",
+    "labs/data/sql_index_counts_t305.json",
+    "labs/data/stream_sift10m_q8_np40_r3.json",
+    "labs/data/stream_sift1m_graph_m12_batch8.json",
+    "labs/data/t227_soak_smoke.json",
+    "labs/data/t228_soak_24h.json",
+    "web/src/data/releases.json"
   ],
   "schema": "mycelium-live-frame@1"
 }

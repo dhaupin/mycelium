@@ -93,6 +93,7 @@ def test_root_and_docs_do_not_reintroduce_stale_claims():
         ROOT / "site.config.js",
         ROOT / "docs" / "index.md",
         ROOT / "docs" / "LANES.md",
+        ROOT / "docs" / "SQL.md",
         ROOT / "docs" / "AUDIT.md",
         ROOT / "docs" / "BENCHMARK.md",
         ROOT / "docs" / "CODECS.md",
@@ -126,6 +127,12 @@ def test_root_and_docs_do_not_reintroduce_stale_claims():
         "| `packed-d4` 6-bit | 48 B | 92.9% | smallest code |",
         "| `packed-residual-e8` 6+5 | 93 B | 96.8% | default |",
         "| `packed-e8` 7+5 | 101 B | 97.4% | accuracy lane |",
+        "251.6 ms",
+        "384.5 ms",
+        "to 4.62 ms",
+        "to 0.047 ms",
+        "251.6 -> 4.62 ms",
+        "384.5 -> 0.047 ms",
     )
     for path in paths:
         text = path.read_text(encoding="utf-8")

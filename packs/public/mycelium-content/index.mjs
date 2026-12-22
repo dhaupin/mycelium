@@ -31,6 +31,8 @@ const STALE = [
   'real holdout recall@10',
   'packed-d4 6-bit',
   'packed-e8 7+5',
+  '251.6 -> 4.62 ms',
+  '384.5 -> 0.047 ms',
   'SHA-256 checksum over the compressed body',
   'Errors are structured JSON with a code and a message',
   'Every local CLI command has a stable JSON form',

@@ -5,6 +5,7 @@
 [![PyPI](https://img.shields.io/pypi/v/mycelium-db)](https://pypi.org/project/mycelium-db/)
 [![npm](https://img.shields.io/npm/v/mycelium-db)](https://www.npmjs.com/package/mycelium-db)
 [![crates.io](https://img.shields.io/crates/v/mycelium-db)](https://crates.io/crates/mycelium-db)
+[![Default lane](https://mycelium.creadev.org/data/live-frame-lanes.svg)](https://mycelium.creadev.org/lanes#live-frame)
 
 **[Website](https://mycelium.creadev.org)** ·
 **[Docs](https://docs.creadev.org/mycelium)** ·
@@ -82,7 +83,7 @@ not a synthetic self-hit. These are lane receipts on one corpus, not universal
 ranking claims.
 
 <!-- live-frame:lanes -->
-**Lane frontier** · scope 20newsgroups-lsa holdout, 64D · `stable` is the default lane; `frontier` rows are measured candidates.
+**Lane frontier** · scope 20newsgroups-lsa holdout, 64D · Stable is the default lane; frontier rows are measured candidates.
 
 | lane | status | bytes | recall@10 |
 | --- | --- | --- | --- |
@@ -310,7 +311,8 @@ viewers are still public.
 | Publishing packages | [docs/PUBLISHING.md](docs/PUBLISHING.md): npm phone lane, PyPI, crates, OIDC, tag flow |
 | Choosing a host or fallback | [docs/HOSTS.md](docs/HOSTS.md): canonical, direct Pages origin, shard CORS |
 | Looking for product intent | [labs/PRD.md](labs/PRD.md) |
-| Keeping docs claims current | [labs/PRD_LIVE_DOCS.md](labs/PRD_LIVE_DOCS.md): generated live stats frame and freshness hooks for docs, labs, and web islands |
+| Keeping docs claims current | [labs/PRD_LIVE_DOCS.md](labs/PRD_LIVE_DOCS.md): generated live stats frames and freshness hooks for docs, labs, and web islands |
+| Choosing or promoting a codec lane | [labs/PRD_CODEC_STATUS.md](labs/PRD_CODEC_STATUS.md): declared frontrunner/deprecated status, multiple profiles, and public promotion records outside GitHub |
 | Understanding the audience lanes | [labs/USER_FLOWS.md](labs/USER_FLOWS.md): hobbyist, developer, and agent vocabulary and shared marketing starter |
 | Looking for runtime modes | [labs/PRD_RUNTIMES.md](labs/PRD_RUNTIMES.md): local, server, serverless, browser, site/operations |
 | Looking for scale and benchmarks | [docs/BENCHMARK.md](docs/BENCHMARK.md): corpus, schema, exact ground truth; [labs/PRD_SCALE.md](labs/PRD_SCALE.md): tiers, p99/QPS, reliability; [S2 baselines](labs/reports/S2_BASELINES.md): SIFT1M FAISS table and negative results |

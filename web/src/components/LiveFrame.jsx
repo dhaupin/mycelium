@@ -22,8 +22,7 @@ export function LaneFrame({ payload }) {
   return (
     <div className="live-frame" data-live-frame={FRAME_ID}>
       <p className="sub">
-        {frame.title} · scope {frame.scope} · <code>stable</code> is the default lane;{' '}
-        <code>frontier</code> rows are measured candidates.
+        {frame.title} · scope {frame.scope}{frame.note ? ` · ${frame.note}` : ''}
       </p>
       <div className="table-wrap">
         <table className="attacks">

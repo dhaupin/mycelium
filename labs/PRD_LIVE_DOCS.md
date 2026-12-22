@@ -6,26 +6,27 @@
 **Updated:** 2026-12-22
 **Related:** [PRD.md](PRD.md), [PRD_FEATURES.md](PRD_FEATURES.md),
 [PRD_SCALE.md](PRD_SCALE.md), [CODEC_SEARCH.md](CODEC_SEARCH.md),
-[LANE_DEFAULT.md](LANE_DEFAULT.md), [TASKS.md](TASKS.md),
-[../docs/index.md](../docs/index.md)
+[LANE_DEFAULT.md](LANE_DEFAULT.md), [PRD_CODEC_STATUS.md](PRD_CODEC_STATUS.md),
+[TASKS.md](TASKS.md), [../docs/index.md](../docs/index.md)
 
 ## Agent brief
 
 - **Build:** one generated live-stats frame from committed receipts, rendered
   through islands and hooks on the repo docs, docs site, labs, and web pages so
   current numbers are shown instead of typed into prose.
-- **Start here:** no unblocked task. F1-F5 are done. F6 waits for the future
-  community codec status PRD.
+- **Start here:** no unblocked task. F1-F5 and follow-up frames F7-F11 are
+  done. F6 moved to [PRD_CODEC_STATUS.md](PRD_CODEC_STATUS.md) (proposed).
 - **Do not:** type volatile numbers into new copy, fetch receipts at page load,
   add telemetry, infer or auto-promote lane status, change receipts or
   historical reports, create a second docs generator, or start a separate hooks
   repo before a second adopter exists.
-- **Done when:** one frame renders on the web, the docs site, root docs, and
-  labs from one generated JSON file; the check fails when a source receipt
-  changes and generated output does not; the replaced prose values are gone.
-- **Blocked by:** no gate for the first slice. `stable` and `frontier` labels
-  come from existing receipts. The future community codec PRD owns the
-  `frontrunner` rule and promotion changes.
+- **Done when:** one generated JSON file holds the lanes, SQL, durability,
+  scale, and releases frames; adapters render them on the web, docs site, root
+  docs, and labs; the check fails when a source receipt changes and generated
+  output does not; the replaced prose values and T305 timings are gone.
+- **Blocked by:** no gate. `stable` and `frontier` labels come from existing
+  receipts. `frontrunner` and `deprecated` wait for
+  [PRD_CODEC_STATUS.md](PRD_CODEC_STATUS.md).
 - **Read next:** `PRD_INDEX.md`, `CODEC_SEARCH.md`, `LANE_DEFAULT.md`,
   `TASKS.md`.
 
@@ -35,10 +36,11 @@ Public pages and docs carry current stats as prose or constants. Agents update
 receipts and code many times per day. The text does not move with them.
 
 Current evidence: T306 updated `labs/data/sql_index_counts_t305.json`, while
-`docs/SQL.md`, `AGENTS.md`, and the T305 row in `labs/TASKS.md` still carry the
-earlier timings. The T303 site pass and the receipt update in `docs/FINDINGS.md`
-and `labs/LAWS.md` were correct snapshots, and both need another manual pass
-when the next receipts land.
+`docs/SQL.md` and `AGENTS.md` carried the earlier T305 timings. F7 moved the
+SQL cases into the generated `sql` frame and removed those typed timings. The
+T303 site pass and the receipt update in `docs/FINDINGS.md` and `labs/LAWS.md`
+were correct snapshots, and both need another manual pass when the next
+receipts land.
 
 Existing guards are helpful but reactive:
 
@@ -69,10 +71,10 @@ stats in prose and give every surface one frame to render.
   receipts and fails CI when the committed frame, docs include data, or
   generated blocks are stale. A receipt edit in a PR forces the frame to move.
 - **G5 - Stable and frontier are visible side by side.** The frame separates the
-  shipped or released stable lane from measured frontier candidates. A future
-  community codec PRD defines `frontrunner`, promotion, and retirement. This
-  lane only displays declared status and never turns a candidate into a
-  default.
+  shipped or released stable lane from measured frontier candidates.
+  [PRD_CODEC_STATUS.md](PRD_CODEC_STATUS.md) owns `frontrunner`, promotion, and
+  retirement. This lane only displays declared status and never turns a
+  candidate into a default.
 
 ## Non-goals
 
@@ -104,8 +106,9 @@ generator with a `--check` mode, and four adapters demonstrated on four pages:
 The first docs-site target is `docs/LANES.md` (`/mycelium/lanes`), chosen in
 F3.
 
-Later slices add frames for scale, SQL, durability, and releases, and connect
-the community codec PRD's `frontrunner` rules.
+SQL, durability, scale, and releases frames landed in F7-F11. The community
+codec status and promotion path moved to
+[PRD_CODEC_STATUS.md](PRD_CODEC_STATUS.md).
 
 ## Design
 
@@ -150,10 +153,13 @@ Rules:
   receipt path fails the check.
 - Output is stable across runs: sort keys and rows, omit run timestamps, and
   compare bytes in `--check`.
-- `status` is one of `stable`, `frontier`, `frontrunner`, or `deprecated`.
-  Unknown statuses fail closed. The first slice emits only statuses present in
-  the receipts (`stable` and `frontier`); `frontrunner` waits for the community
-  codec PRD.
+- `lanes` rows carry `status` with one of `stable`, `frontier`, `frontrunner`,
+  or `deprecated`; unknown statuses fail closed. The generator emits only
+  `stable` and `frontier` from receipts today; `frontrunner` and `deprecated`
+  wait for [PRD_CODEC_STATUS.md](PRD_CODEC_STATUS.md).
+- Non-lane frames describe their receipts and state in columns and `scope`.
+  Rows carry `source` and `scope`; `task` is an optional validated task key,
+  and `note` is an optional frame line rendered by every adapter.
 - The frame is a view. Receipts and tests remain the authority. A frame never
   changes a receipt, a default, or a promotion state.
 
@@ -162,8 +168,8 @@ Rules:
 | Surface | Adapter | Static behavior | Upgrade behavior |
 | --- | --- | --- | --- |
 | coreforge site (`web/src`) | `pre-island` registered in `AppIslands.jsx` | prerendered frame markup in the page fallback | island fetches same-origin `/data/live-frame.json` and re-renders |
-| Docs site (`docs/`) | `{% include live-frame.html id="..." %}` reading `docs/_data/live_frame.json` | full frame and provenance at build time | none required; docs content is static |
-| Root docs (`README.md`, etc.) | generated block between `<!-- live-frame:lanes -->` markers | readable Markdown table with links | optional static SVG badge served from the site |
+| Docs site (`docs/`) | `{% include live-frame.html id="..." %}` reading `docs/_data/live_frame.json` | full frame and provenance at build time | frames on `docs/LANES.md` and `docs/index.md`; docs content is static |
+| Root docs (`README.md`, etc.) | generated block between `<!-- live-frame:lanes -->` markers | readable Markdown table with links | generated SVG badge at `/data/live-frame-lanes.svg` for README |
 | Labs | same generated Markdown block, or a compact link frame | pinned task report links stay historical | none required |
 
 Shared presentation rules: same title order, status chips, metric cells,
@@ -172,8 +178,9 @@ CSS uses existing site tokens; the docs include uses docs tokens. A surface
 without JavaScript still shows the last generated frame.
 
 GitHub Markdown cannot run islands. For root docs, the generated block is the
-truth on commit, and `--check` keeps it fresh. A static SVG endpoint from the
-generated JSON is optional for README badges, never for the full table.
+truth on commit, and `--check` keeps it fresh. The static SVG badge is
+generated from the lanes frame JSON for the README link, never for the full
+table.
 
 ### Hooks and freshness
 
@@ -181,6 +188,7 @@ generated JSON is optional for README badges, never for the full table.
   `build` reads the frame manifest and receipts, then writes:
   - `web/public/data/live-frame.json` (canonical browser data),
   - `docs/_data/live_frame.json` (Jekyll copy),
+  - `web/public/data/live-frame-lanes.svg` (static SVG badge from the lanes frame),
   - generated Markdown blocks in files that declare two standalone
     `<!-- live-frame:<id> -->` markers.
 - `check` recomputes all outputs in memory and fails if any file differs, a
@@ -188,7 +196,9 @@ generated JSON is optional for README badges, never for the full table.
   and from the site prebuild so a stale frame cannot ship.
 - The docs deploy path commits `docs/_data/live_frame.json` and runs
   `scripts/live_frame.py --check` in the docs deploy `sync-check` job, the root
-  `docs` script, the root prebuild, and CI. Never rely on a manual copy.
+  `docs` script, the root prebuild, and CI. Never rely on a manual copy. The
+  root prebuild runs `scripts/generate_releases.py --offline --quiet` before the
+  frame check so the `releases` frame is checked against the refreshed ledger.
 - The hook contract is intentionally small: named frame -> source receipts ->
   adapters -> `--check`. A second adopter may justify extracting it as a shared
   suite project (working name: Hooks). Until then it stays a repo script.
@@ -214,12 +224,23 @@ generated JSON is optional for README badges, never for the full table.
 | F3 | Docs adapter: Jekyll include plus generated `docs/_data` data; run or check the generator in the docs path | F1 | `npm run content`; docs build; rendered HTML test |
 | F4 | Root docs and labs adapter: generated marker blocks for the current lane snapshot; keep `labs/LAWS.md` pinned | F1 | `scripts/live_frame.py --check`; root docs test; marker failure test |
 | F5 | Stale-copy guard and removal pass: delete replaced volatile values from the first pages and add backstops | F2, F3, F4 | `npm run content`; `pytest`; `scripts/check_docs.py`; `git diff --check` |
-| F6 | Community codec integration: render `frontrunner` and promotion links once the status PRD exists | future community codec PRD | status validation tests; no inferred labels |
+| F6 | Moved to [PRD_CODEC_STATUS.md](PRD_CODEC_STATUS.md): declared `frontrunner`, multiple profiles, and promotion links | C1-C6 in that PRD | see that PRD |
+| F7 | SQL frame from `labs/data/sql_index_counts_t305.json`; remove stale T305 timings from `docs/SQL.md` and `AGENTS.md` | F1 | frame rows match receipt; stale guards; `tests/test_live_frame.py` |
+| F8 | Durability frame from committed soak receipts (`t227_soak_smoke.json`, `s5_soak_600.json`, `t228_soak_24h.json`); `.soak-24h/` stays untouched | F1 | frame rows match receipts; task fields; tests |
+| F9 | Scale and releases frames from committed SIFT/fanout receipts and `web/src/data/releases.json` | F1 | frame rows match receipts; hashes; tests |
+| F10 | Second docs page frames on `docs/index.md` and row-level `task` provenance | F3, F7-F9 | rendered docs include test; frame task validation |
+| F11 | Static SVG badge endpoint generated from the lanes frame JSON | F1, F2 | badge check, README badge link, `--check` drift test |
 
 ## Acceptance evidence
 
 - `python scripts/live_frame.py --check` passes on a clean tree and fails when
   a referenced receipt changes without regenerated output.
+- The frame JSON carries `lanes`, `sql`, `durability`, `scale`, and `releases`
+  frames; every row has a source and scope, and rows with receipts that name a
+  task carry a validated `task`.
+- The generated badge at `web/public/data/live-frame-lanes.svg` matches the
+  lanes frame and fails `--check` when missing or stale.
+- `docs/index.md` renders the new frames through the Jekyll include.
 - `python -m pytest -q tests/test_live_frame.py` passes, including missing
   receipt, unknown status, deterministic output, and marker-block drift.
 - `npm run build`, `npm run content`, `npm run doctor`, and
@@ -239,7 +260,7 @@ generated JSON is optional for README badges, never for the full table.
 | --- | --- |
 | Generated JSON drifts from receipts | `--check` in CI and prebuild; byte comparison; fail on missing source |
 | Adapters show slightly different labels or numbers | One schema and shared presentation rules; DOM-level render tests; no adapter-side formatting logic |
-| GitHub Markdown cannot refresh a live island | Generated blocks checked on commit; optional static SVG for badges; link to the live page |
+| GitHub Markdown cannot refresh a live island | Generated blocks checked on commit; static SVG badge generated from the lanes frame; link to the live page |
 | A widget makes a weak result look authoritative | Show corpus, scope, and source links in every frame; stable versus frontier labels; receipts remain authority |
 | Visual baselines churn | Refresh through the existing eyes ledger in the same PR that changes the frame markup |
 | Scope grows into a generic platform | Keep the hook contract small; extract to a separate project only after a second adopter exists |
@@ -247,11 +268,9 @@ generated JSON is optional for README badges, never for the full table.
 
 ## Open questions
 
-- What exact rule separates `frontier` from `frontrunner`, and who records that
-  status? The future community codec PRD should own this; the first slice should
-  not guess.
 - If a second Creadev site needs the same hook layer, what is the smallest
-  shared contract to extract as the Hooks project?
+  shared contract to extract as the Hooks project? The hook script stays in
+  this repo until a second adopter exists.
 
 ## Handoff
 
@@ -272,10 +291,24 @@ generated JSON is optional for README badges, never for the full table.
   check. The real docs build (`npm run docs`) passes locally and renders all 22
   frame rows on `docs/_site/lanes.html`. Receipts and historical reports are
   untouched.
-- Next unblocked task: none. F6 waits for the future community codec status
-  PRD.
+  Follow-ups F7-F11 added `sql` (10 rows), `durability` (3 rows), `scale`
+  (7 rows), and `releases` (4 rows) frames to the same JSON (5 frames, 46 rows)
+  with source hashes and row-level `task` provenance where receipts name a
+  task. Stale T305 timings were removed from `docs/SQL.md` and `AGENTS.md` and
+  added to stale guards. `docs/_includes/live-frame.html` renders any frame
+  generically, `docs/index.md` includes the four new frames under Live
+  measurements, and `web/public/data/live-frame-lanes.svg` is generated from
+  the lanes frame and linked from the README. Row task fields are validated;
+  `web/src/components/LiveFrame.jsx` uses the frame note. The root prebuild
+  runs `scripts/generate_releases.py --offline --quiet` before the frame check,
+  and the docs deploy trigger paths list the new receipt sources, releases
+  ledger, and badge. F6 moved to [PRD_CODEC_STATUS.md](PRD_CODEC_STATUS.md).
+- Next unblocked task: none. [PRD_CODEC_STATUS.md](PRD_CODEC_STATUS.md) is
+  proposed and waits for review of the status tree and receipt shape with
+  dhaupin and tresridge.
 - Do not touch: `labs/data/` receipts, historical reports, lane defaults, or
-  promotion data. Do not start a new hooks repository.
+  promotion data. Do not start a new hooks repository. The hook script stays in
+  this repo until a second adopter exists.
 - Docs to update before stopping: `labs/TASKS.md`; update `labs/PRD_INDEX.md`,
   `labs/README.md`, and `README.md` when the PRD status changes.
 

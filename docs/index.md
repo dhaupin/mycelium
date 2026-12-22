@@ -63,6 +63,20 @@ The exported `MYCS3` file is checksummed and readable from Node. See
 - [Releases and registry status](/mycelium/releases) for the generated release
   ledger and the registry checks behind it.
 
+## Live measurements
+
+These frames are generated from committed receipts and the release ledger by
+`scripts/live_frame.py`. Each table names its scope and sources; the receipts
+remain the authority.
+
+{% include live-frame.html id="sql" %}
+
+{% include live-frame.html id="durability" %}
+
+{% include live-frame.html id="scale" %}
+
+{% include live-frame.html id="releases" %}
+
 ## Search and lanes
 
 - [Lanes](/mycelium/lanes) for `LaneSpec`, codec lanes, and the fit lifecycle.

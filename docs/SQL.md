@@ -855,13 +855,13 @@ MySQL text-key prefix path waits behind collation folding. `min(col)` and
 on 100k rows `min(n)` falls from 353.8 ms to 0.035 ms and
 `min(n) WHERE s = 's7'` from 12.7 ms to 0.107 ms, with identical answers.
 `GROUP BY` counts and `count(DISTINCT col)` read the payload index's posting
-lengths (T305-SQL-WXK5N): on 100k rows a 50-group `GROUP BY` falls from
-251.6 ms to 4.62 ms and `count(DISTINCT s)` from 384.5 ms to 0.047 ms, in the
-same row order; a filtered group, another aggregate, `HAVING`, or `ORDER BY`
-keeps the row path. `sum`, `avg`, `min`, and `max` share one index pass
-(T306-SQL-Z8E5X): on 100k rows a five-aggregate statement falls from 696.5 ms
-to 0.839 ms and `sum(n)` from 382.1 ms to 0.331 ms. Sums and averages need
-integer values, and MySQL's four-decimal integer average is preserved. A float
+lengths (T305-SQL-WXK5N), in the same row order; a filtered group, another
+aggregate, `HAVING`, or `ORDER BY` keeps the row path. `sum`, `avg`, `min`, and
+`max` share one index pass (T306-SQL-Z8E5X). The live SQL frame in
+[Mycelium docs live measurements](/mycelium/#live-measurements) carries the
+current 100k-row timings from `labs/data/sql_index_counts_t305.json`. Sums and
+averages need integer values, and MySQL's four-decimal integer average is
+preserved. A float
 column keeps the row path on purpose: `sum` over floats depends on the order the
 rows are added, PostgreSQL and MySQL both accumulate naively, and the index can
 only offer `value x count`, which is a different expression. Switching both

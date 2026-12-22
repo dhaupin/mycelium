@@ -32,7 +32,8 @@ goes into `DECISIONS.md`.
 | 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active; lane visibility, MYCS4 range reads, query budgets, branches, community dogfood, and browser arena shipped; remaining candidates open | engine Phase 2/3 | next feature review |
 | 5 | [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md) | managed single-writer serverless writes | proposed; decisions needed | runtimes + engine | S0 decisions |
 | 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, active pipeline lane | active; SQ0-SQ22 done; 56/56 corpus passes; D1 HTTP and in-process connectors live; functional PRAGMA/FK semantics and composite keys; 0 planned / 21 implemented / 5 non-goals | shared SQL core | no active SQLite gate; contract in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) |
-| 7 | [PRD_LIVE_DOCS.md](PRD_LIVE_DOCS.md) | live stats frame and docs freshness hooks across root docs, docs site, labs, and the web | active; F1-F5 done (web, docs, root docs, labs, stale-copy pass); F6 waits on the community codec status PRD | PRD.md; future community codec status PRD | no unblocked task; F6 waits on the community codec status PRD |
+| 7 | [PRD_LIVE_DOCS.md](PRD_LIVE_DOCS.md) | live stats frames and docs freshness hooks across root docs, docs site, labs, and the web | active; F1-F5 and follow-up frames F7-F11 done (lanes, SQL, durability, scale, releases; docs index; SVG badge); F6 moved to PRD_CODEC_STATUS.md | PRD.md; PRD_CODEC_STATUS.md | no unblocked task; F6 moved to PRD_CODEC_STATUS.md |
+| 8 | [PRD_CODEC_STATUS.md](PRD_CODEC_STATUS.md) | declared codec lane status, multiple frontrunners, and public promotion records not tied to GitHub | proposed; status tree and receipt shape need dhaupin/tresridge review | PRD.md; PRD_LIVE_DOCS.md | C1 review with dhaupin and tresridge |
 
 Voice and audience guidance is cross-cutting: [USER_FLOWS.md](USER_FLOWS.md)
 defines the hobbyist, developer, and agent lanes, the shared marketing starter,
@@ -211,7 +212,8 @@ A PRD slice is done when:
   browser, and site/operations.
 - **Scale:** `PRD_SCALE.md`. Tiers, external benchmarks, p99/QPS, reliability.
 - **Serverless writes:** `PRD_SERVERLESS_WRITES.md`. Decisions before code.
-- **Live docs:** `PRD_LIVE_DOCS.md`. A generated stats frame rendered through islands and hooks on the web, docs site, root docs, and labs, so current stats come from receipts instead of typed prose. Works with the future community codec frontier/stable status PRD; the first slice is read-only from committed receipts with a `--check` freshness gate.
+- **Live docs:** `PRD_LIVE_DOCS.md`. Generated stats frames rendered through islands and hooks on the web, docs site, root docs, and labs, so current stats come from receipts instead of typed prose. The frames are read-only from committed receipts with a `--check` freshness gate; the lanes, SQL, durability, scale, and releases frames are live.
+- **Codec status:** `PRD_CODEC_STATUS.md`. Proposed lane for declared `frontrunner` and `deprecated` status, multiple concurrent frontrunners with profiles, and public promotion records that do not depend on GitHub. Starts with review of the status tree and receipt shape by dhaupin and tresridge.
 - **Features:** `PRD_FEATURES.md`. Differentiators after the core is stable.
 
 ## No-go list

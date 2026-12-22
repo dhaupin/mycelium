@@ -6,21 +6,9 @@ The frame is a view of committed receipts; scripts/live_frame.py --check
 keeps this data fresh. {%- endcomment -%}
 {%- assign frame = site.data.live_frame.frames[include.id] -%}
 {%- if frame -%}
-<style>
-  .live-frame { margin: 14px 0; }
-  .live-frame__scope, .live-frame__sources { color: var(--ink-soft); font-size: 13px; }
-  .live-frame__table th:not(:first-child), .live-frame__table td:not(:first-child) { text-align: right; }
-  .live-frame__stable { background: var(--raised); }
-  .live-frame__lane code { background: none; border: none; padding: 0; font-size: 12.5px; }
-  .live-frame__chip { display: inline-block; padding: 1px 8px; border-radius: var(--radius-8);
-    border: 1px solid var(--line); font-size: 12px; }
-  .live-frame__chip--stable { color: var(--moss); border-color: var(--moss); }
-  .live-frame__chip--frontier { color: var(--ink-soft); }
-  .live-frame__chip--frontrunner, .live-frame__chip--deprecated { color: var(--err); border-color: var(--err); }
-</style>
 <div class="live-frame" data-live-frame="{{ include.id | escape }}">
   <p class="live-frame__scope">
-    {{ frame.title | escape }} · scope {{ frame.scope | escape }} · <code>stable</code> is the default lane; <code>frontier</code> rows are measured candidates.
+    {{ frame.title | escape }} · scope {{ frame.scope | escape }}{% if frame.note %} · {{ frame.note | escape }}{% endif %}
   </p>
   <table class="live-frame__table">
     <thead>
@@ -32,7 +20,7 @@ keeps this data fresh. {%- endcomment -%}
     </thead>
     <tbody>
       {%- for row in frame.rows %}
-      <tr data-status="{{ row.status | escape }}"{% if row.status == 'stable' %} class="live-frame__stable"{% endif %}>
+      <tr{% if row.status %} data-status="{{ row.status | escape }}"{% endif %}{% if row.status == 'stable' %} class="live-frame__stable"{% endif %}{% if row.task %} data-task="{{ row.task | escape }}"{% endif %}>
         {%- for cell in row.cells %}
         {%- assign column = frame.columns[forloop.index0] %}
         {%- if column == 'status' %}

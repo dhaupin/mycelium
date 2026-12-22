@@ -14,7 +14,8 @@ Start here:
 - [`PRD_ENGINE.md`](PRD_ENGINE.md) - shared Python/Node engine architecture and phased plan.
 - [`PRD_RUNTIMES.md`](PRD_RUNTIMES.md) - packaging, local/server/serverless/browser/site operations, and sharding.
 - [`PRD_SCALE.md`](PRD_SCALE.md) - scale tiers, external benchmarks, p99/QPS, and reliability gates.
-- [`PRD_LIVE_DOCS.md`](PRD_LIVE_DOCS.md) - live stats frame and docs freshness hooks across root docs, docs site, labs, and the web.
+- [`PRD_LIVE_DOCS.md`](PRD_LIVE_DOCS.md) - live stats frames and docs freshness hooks across root docs, docs site, labs, and the web.
+- [`PRD_CODEC_STATUS.md`](PRD_CODEC_STATUS.md) - declared codec lane status, multiple frontrunners, and public promotion records outside GitHub.
 - [`PRD_FEATURES.md`](PRD_FEATURES.md) - differentiated features and prioritization.
 - [`PRD_COMPATIBILITY.md`](PRD_COMPATIBILITY.md) - PostgreSQL + `pgwire`; Supabase HTTP stage 2.
 - [`PRD_CONNECTORS.md`](PRD_CONNECTORS.md) - engine-side adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges.
@@ -45,7 +46,7 @@ Start here:
 ## Live lane frame
 
 <!-- live-frame:lanes -->
-**Lane frontier** · scope 20newsgroups-lsa holdout, 64D · `stable` is the default lane; `frontier` rows are measured candidates.
+**Lane frontier** · scope 20newsgroups-lsa holdout, 64D · Stable is the default lane; frontier rows are measured candidates.
 
 | lane | status | bytes | recall@10 |
 | --- | --- | --- | --- |

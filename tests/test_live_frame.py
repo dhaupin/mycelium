@@ -17,6 +17,20 @@ SCRIPT = ROOT / "scripts" / "live_frame.py"
 COMMITTED = ROOT / "web" / "public" / "data" / "live-frame.json"
 DEFAULT_RECEIPT = ROOT / "labs" / "data" / "lane_default.json"
 REAL_REPORT = ROOT / "labs" / "data" / "lane_real_report.json"
+SQL_RECEIPT = ROOT / "labs" / "data" / "sql_index_counts_t305.json"
+RELEASES_LEDGER = ROOT / "web" / "src" / "data" / "releases.json"
+SOAK_RECEIPTS = (
+    ROOT / "labs" / "data" / "t227_soak_smoke.json",
+    ROOT / "labs" / "data" / "s5_soak_600.json",
+    ROOT / "labs" / "data" / "t228_soak_24h.json",
+)
+SCALE_RECEIPTS = (
+    ROOT / "labs" / "data" / "stream_sift10m_q8_np40_r3.json",
+    ROOT / "labs" / "data" / "stream_sift1m_graph_m12_batch8.json",
+    ROOT / "labs" / "data" / "product_fanout_sift1m_vectors_t245.json",
+    ROOT / "labs" / "data" / "product_fanout_sift10m_bounded_vectors_r4.json",
+)
+BADGE = ROOT / "web" / "public" / "data" / "live-frame-lanes.svg"
 
 
 def _module():
@@ -33,10 +47,18 @@ def _sha256(path: Path) -> str:
 
 def _temp_tree(tmp_path, monkeypatch):
     module = _module()
-    data = tmp_path / "labs" / "data"
-    data.mkdir(parents=True)
-    shutil.copy2(DEFAULT_RECEIPT, data / "lane_default.json")
-    shutil.copy2(REAL_REPORT, data / "lane_real_report.json")
+    rels = [
+        module.LANE_DEFAULT,
+        module.LANE_REPORT,
+        module.SQL_RECEIPT,
+        module.RELEASES_LEDGER,
+        *[path for path, _task in module.SOAK_RECEIPTS],
+        *[path for path, _task in module.SCALE_RECEIPTS],
+    ]
+    for rel in rels:
+        destination = tmp_path / rel
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / rel, destination)
     monkeypatch.setattr(module, "ROOT", tmp_path)
     return module, tmp_path
 
@@ -52,15 +74,28 @@ def test_committed_lanes_frame_matches_receipts():
     frame = _load_json(COMMITTED)
     module.validate_payload(frame)
     assert frame["schema"] == "mycelium-live-frame@1"
-    assert frame["generated_from"] == [
-        "labs/data/lane_default.json",
-        "labs/data/lane_real_report.json",
-    ]
+    assert frame["generated_from"] == sorted(
+        [
+            "labs/data/lane_default.json",
+            "labs/data/lane_real_report.json",
+            "labs/data/sql_index_counts_t305.json",
+            "labs/data/t227_soak_smoke.json",
+            "labs/data/s5_soak_600.json",
+            "labs/data/t228_soak_24h.json",
+            "labs/data/stream_sift10m_q8_np40_r3.json",
+            "labs/data/stream_sift1m_graph_m12_batch8.json",
+            "labs/data/product_fanout_sift1m_vectors_t245.json",
+            "labs/data/product_fanout_sift10m_bounded_vectors_r4.json",
+            "web/src/data/releases.json",
+        ]
+    )
+    assert set(frame["frames"]) == {"lanes", "sql", "durability", "scale", "releases"}
 
     default = _load_json(DEFAULT_RECEIPT)
     report = _load_json(REAL_REPORT)
     lanes = frame["frames"]["lanes"]
     assert lanes["title"] == "Lane frontier"
+    assert lanes["note"] == module.LANE_NOTE
     assert lanes["columns"] == ["lane", "status", "bytes", "recall@10"]
     assert lanes["scope"] == "20newsgroups-lsa holdout, 64D"
     assert lanes["rows"]
@@ -84,6 +119,7 @@ def test_committed_lanes_frame_matches_receipts():
     for row in lanes["rows"]:
         assert row["source"] == "labs/data/lane_real_report.json"
         assert row["scope"] == lanes["scope"]
+        assert row["task"] == "T39"
         assert row["status"] in module.ALLOWED_STATUSES
         if row["status"] == "frontier":
             metrics = report_rows[row["lane_id"]]["metrics"]
@@ -102,6 +138,208 @@ def test_committed_lanes_frame_matches_receipts():
 
     web_output, docs_output = module.output_paths()
     assert docs_output.read_bytes() == web_output.read_bytes()
+    assert BADGE.is_file()
+
+
+def _trim(value: float, digits: int) -> str:
+    text = f"{value:.{digits}f}".rstrip("0").rstrip(".")
+    return text if text else "0"
+
+
+def test_sql_frame_matches_the_t305_receipt():
+    module = _module()
+    frame = _load_json(COMMITTED)
+    module.validate_payload(frame)
+    sql_frame = frame["frames"]["sql"]
+    receipt = _load_json(SQL_RECEIPT)
+
+    assert sql_frame["title"] == "SQL payload-index cases"
+    assert sql_frame["note"] == module.SQL_NOTE
+    assert sql_frame["columns"] == ["sql", "fast ms", "fallback ms", "speedup"]
+    assert sql_frame["scope"] == (
+        f"{receipt['dialect']} {receipt['count']} rows, dim {receipt['dim']}; "
+        f"build {_trim(receipt['build_s'], 3)} s, index {_trim(receipt['index_s'], 3)} s"
+    )
+    assert len(sql_frame["rows"]) == len(receipt["cases"]) == 10
+    cases = {case["sql"]: case for case in receipt["cases"]}
+    assert {row["cells"][0] for row in sql_frame["rows"]} == set(cases)
+    speedups = []
+    tasks = set()
+    for row in sql_frame["rows"]:
+        case = cases[row["cells"][0]]
+        speedups.append(case["speedup"])
+        assert row["source"] == "labs/data/sql_index_counts_t305.json"
+        assert row["scope"] == sql_frame["scope"]
+        assert row["cells"][1:] == [
+            f"{_trim(case['fast_ms'], 3)} ms",
+            f"{_trim(case['fallback_ms'], 3)} ms",
+            f"{_trim(case['speedup'], 2)}x",
+        ]
+        tasks.add(row["task"])
+    assert speedups == sorted(speedups, reverse=True)
+    assert tasks == {"T305-SQL-WXK5N", "T306-SQL-Z8E5X"}
+    by_sql = {row["cells"][0]: row for row in sql_frame["rows"]}
+    assert by_sql["SELECT s, count(*) FROM t GROUP BY s"]["task"] == "T305-SQL-WXK5N"
+    assert by_sql["SELECT count(*) FROM t"]["task"] == "T306-SQL-Z8E5X"
+    sources = {source["label"]: source for source in sql_frame["sources"]}
+    assert sources["receipt"]["path"] == "labs/data/sql_index_counts_t305.json"
+    assert sources["receipt"]["sha256"] == _sha256(SQL_RECEIPT)
+
+
+def test_durability_frame_matches_the_committed_soak_receipts():
+    module = _module()
+    frame = _load_json(COMMITTED)
+    module.validate_payload(frame)
+    durability = frame["frames"]["durability"]
+
+    assert durability["columns"] == [
+        "run",
+        "active",
+        "cycles",
+        "operations",
+        "errors",
+        "p99",
+        "peak RSS",
+    ]
+    assert durability["scope"] == "complete committed soak receipts with zero errors"
+    assert durability["note"] == module.DURABILITY_NOTE
+    assert len(durability["rows"]) == 3
+    expected_tasks = {"T227", "T191", "T228"}
+    assert {row["task"] for row in durability["rows"]} == expected_tasks
+    by_label = {row["cells"][0]: row for row in durability["rows"]}
+    assert list(by_label) == ["t227_soak_smoke", "s5_soak_600", "t228_soak_24h"]
+    for path in SOAK_RECEIPTS:
+        receipt = _load_json(path)
+        soak = receipt["soak"]
+        row = by_label[path.stem]
+        assert row["source"] == path.relative_to(ROOT).as_posix()
+        assert row["cells"][1:] == [
+            f"{_trim(soak['cumulative_seconds'], 3)} s",
+            f"{soak['cycles']:,}",
+            f"{soak['operations']:,}",
+            "0",
+            f"{_trim(soak['p99_ms'], 3)} ms",
+            f"{_trim(soak['rss_peak_mb'], 1)} MB",
+        ]
+    assert ".soak-24h" not in json.dumps(durability)
+    sources = {source["label"]: source for source in durability["sources"]}
+    for path in SOAK_RECEIPTS:
+        assert sources[path.stem]["sha256"] == _sha256(path)
+
+
+def test_scale_frame_matches_the_committed_sift_receipts():
+    module = _module()
+    frame = _load_json(COMMITTED)
+    module.validate_payload(frame)
+    scale = frame["frames"]["scale"]
+
+    assert scale["title"] == "SIFT scale receipts"
+    assert scale["note"] == module.SCALE_NOTE
+    assert scale["columns"] == ["run", "corpus", "recall@10", "p50", "QPS", "RSS"]
+    assert scale["scope"] == "SIFT 1M/10M, 128D, 4 cores, 15.6 GB RAM"
+    assert len(scale["rows"]) == 7
+    expected = {}
+    for path in SCALE_RECEIPTS:
+        receipt = _load_json(path)
+        rel = path.relative_to(ROOT).as_posix()
+        corpus = receipt["corpus"]
+        if receipt["schema"] == "mycelium-scale-run@1":
+            metrics = receipt["metrics"]
+            expected[(rel, path.stem)] = [
+                path.stem,
+                corpus["name"],
+                f"{metrics['recall_at_10'] * 100:.1f}%",
+                f"{_trim(metrics['p50_ms'], 3)} ms",
+                _trim(metrics["qps"], 2),
+                f"{_trim(metrics['rss_mb'], 1)} MB",
+            ]
+        else:
+            assert receipt["schema"] == "mycelium-product-fanout@1"
+            for result in receipt["results"]:
+                label = f"{path.stem} w{result['workers']}"
+                expected[(rel, label)] = [
+                    label,
+                    corpus["name"],
+                    f"{result['recall_at_k'] * 100:.1f}%",
+                    f"{_trim(result['p50_ms'], 3)} ms",
+                    _trim(result["qps"], 2),
+                    f"{_trim(result['rss_mb'], 1)} MB",
+                ]
+    actual = {(row["source"], row["cells"][0]): row["cells"] for row in scale["rows"]}
+    assert actual == expected
+    assert {row["task"] for row in scale["rows"]} == {
+        "T216",
+        "T234",
+        "T245",
+        "T240-PERF",
+    }
+    sources = {source["label"]: source for source in scale["sources"]}
+    for path in SCALE_RECEIPTS:
+        assert sources[path.stem]["sha256"] == _sha256(path)
+
+
+def test_releases_frame_matches_the_generated_ledger():
+    module = _module()
+    frame = _load_json(COMMITTED)
+    module.validate_payload(frame)
+    releases = frame["frames"]["releases"]
+    ledger = _load_json(RELEASES_LEDGER)
+
+    assert releases["title"] == "Release registry status"
+    assert releases["note"] == module.RELEASES_NOTE
+    assert releases["columns"] == ["registry", "published", "state"]
+    assert releases["scope"] == (
+        f"local version {ledger['local_version']}; {ledger['registry_status']} "
+        f"registry snapshot {ledger['registry_checked_at'][:10]}"
+    )
+    expected = sorted(
+        ([entry["id"], entry["version"], entry["status"]] for entry in ledger["registries"]),
+        key=lambda cells: cells[0].lower(),
+    )
+    assert [row["cells"] for row in releases["rows"]] == expected
+    assert all("task" not in row for row in releases["rows"])
+    assert {row["source"] for row in releases["rows"]} == {"web/src/data/releases.json"}
+    sources = {source["label"]: source for source in releases["sources"]}
+    assert sources["ledger"]["path"] == "web/src/data/releases.json"
+    assert sources["ledger"]["sha256"] == _sha256(RELEASES_LEDGER)
+
+
+def test_badge_svg_is_derived_from_the_lanes_frame(tmp_path, monkeypatch):
+    module = _module()
+    payload = module.build_payload()
+    svg = BADGE.read_text(encoding="utf-8")
+    lanes = payload["frames"]["lanes"]
+    columns = lanes["columns"]
+    stable = next(row for row in lanes["rows"] if row["status"] == "stable")
+    bytes_cell = stable["cells"][columns.index("bytes")]
+    recall_cell = stable["cells"][columns.index("recall@10")]
+    expected_badge = f"default {bytes_cell} · {recall_cell}"
+    assert svg == module.render_badge_svg(payload)
+    assert '<svg xmlns="http://www.w3.org/2000/svg"' in svg
+    assert f'aria-label="mycelium lanes: {expected_badge}"' in svg
+    assert expected_badge in svg
+
+    changed = json.loads(json.dumps(payload))
+    stable_changed = next(
+        row for row in changed["frames"]["lanes"]["rows"] if row["status"] == "stable"
+    )
+    stable_changed["cells"][columns.index("recall@10")] = "12.3%"
+    changed_svg = module.render_badge_svg(changed)
+    assert "12.3%" in changed_svg
+    assert changed_svg != svg
+
+    module, root = _temp_tree(tmp_path, monkeypatch)
+    assert module.main(["--quiet"]) == 0
+    output_badge = module.badge_output_path(root)
+    assert output_badge.is_file()
+    assert module.main(["--check", "--quiet"]) == 0
+    output_badge.unlink()
+    assert module.main(["--check", "--quiet"]) == 1
+    assert module.main(["--quiet"]) == 0
+    output_badge.write_text(output_badge.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    assert module.main(["--check", "--quiet"]) == 1
+    assert module.main(["--quiet"]) == 0
+    assert module.main(["--check", "--quiet"]) == 0
 
 
 def test_build_is_deterministic_and_stable_is_first():
@@ -223,7 +461,11 @@ def test_malformed_receipts_fail_closed(tmp_path, monkeypatch, mutate, needle):
 def test_prebuild_ci_and_docs_deploy_check_the_frame():
     package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
     prebuild = package["scripts"]["prebuild"]
+    assert "scripts/generate_releases.py --offline --quiet" in prebuild
     assert "scripts/live_frame.py --check" in prebuild
+    assert prebuild.index("scripts/generate_releases.py") < prebuild.index(
+        "scripts/live_frame.py --check"
+    )
     assert prebuild.index("scripts/live_frame.py --check") < prebuild.index("npm ci --prefix web")
     assert package["scripts"]["docs"].startswith("python3 scripts/live_frame.py --check &&")
     workflow = (ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
@@ -233,7 +475,17 @@ def test_prebuild_ci_and_docs_deploy_check_the_frame():
     for path in (
         "labs/data/lane_default.json",
         "labs/data/lane_real_report.json",
+        "labs/data/sql_index_counts_t305.json",
+        "labs/data/t227_soak_smoke.json",
+        "labs/data/s5_soak_600.json",
+        "labs/data/t228_soak_24h.json",
+        "labs/data/stream_sift10m_q8_np40_r3.json",
+        "labs/data/stream_sift1m_graph_m12_batch8.json",
+        "labs/data/product_fanout_sift1m_vectors_t245.json",
+        "labs/data/product_fanout_sift10m_bounded_vectors_r4.json",
+        "web/src/data/releases.json",
         "web/public/data/live-frame.json",
+        "web/public/data/live-frame-lanes.svg",
     ):
         assert path in deploy, path
 
@@ -489,7 +741,7 @@ def _render_liquid(template: str, env: dict) -> str:
     return _render_liquid_nodes(_parse_liquid(_liquid_tokens(template)), env)
 
 
-def _docs_site_env() -> dict:
+def _docs_site_env(frame_id: str = "lanes") -> dict:
     config = (ROOT / "docs" / "_config.yml").read_text(encoding="utf-8")
     repo = re.search(r"^repo:\s*(\S+)", config, re.M)
     site_url = re.search(r"^site_url:\s*(\S+)", config, re.M)
@@ -500,7 +752,7 @@ def _docs_site_env() -> dict:
             "site_url": site_url.group(1),
             "data": {"live_frame": _load_json(ROOT / "docs" / "_data" / "live_frame.json")},
         },
-        "include": {"id": "lanes"},
+        "include": {"id": frame_id},
     }
 
 
@@ -511,7 +763,10 @@ def test_docs_include_renders_the_lanes_frame_html():
     )
     assert '{% include live-frame.html id="lanes" %}' in page
     assert "site.data.live_frame.frames[include.id]" in template
-    assert "var(--" in template, "the docs include must use docs theme tokens"
+    styles = (ROOT / "docs" / "assets" / "site.css").read_text(encoding="utf-8")
+    assert ".live-frame__table" in styles
+    assert "var(--" in styles, "the docs live frame styles must use docs theme tokens"
+    assert "<style>" not in template
     env = _docs_site_env()
     html_out = _render_liquid(template, env)
     lanes = env["site"]["data"]["live_frame"]["frames"]["lanes"]
@@ -528,10 +783,12 @@ def test_docs_include_renders_the_lanes_frame_html():
     assert html_out.count('data-status="stable"') == 1
     assert html_out.count('data-status="frontier"') == len(lanes["rows"]) - 1
     assert 'class="live-frame__stable"' in html_out
+    assert lanes["note"] in html_out
+    assert 'data-task="T39"' in html_out
+    assert html_out.count('data-task="T39"') == len(lanes["rows"])
     for row in lanes["rows"]:
         for cell in row["cells"]:
             assert cell in html_out, cell
-    assert html_out.count('<code>stable</code>') >= 1
     repo = env["site"]["repo"]
     assert f'href="{repo}/blob/main/labs/data/lane_default.json"' in html_out
     assert f'href="{repo}/blob/main/labs/data/lane_real_report.json"' in html_out
@@ -539,6 +796,35 @@ def test_docs_include_renders_the_lanes_frame_html():
 
     empty = _render_liquid(template, {"site": env["site"], "include": {"id": "missing"}})
     assert "data-live-frame" not in empty
+
+
+def test_docs_index_renders_the_new_frames():
+    page = (ROOT / "docs" / "index.md").read_text(encoding="utf-8")
+    template = (ROOT / "docs" / "_includes" / "live-frame.html").read_text(
+        encoding="utf-8"
+    )
+    for frame_id in ("sql", "durability", "scale", "releases"):
+        assert f'{{% include live-frame.html id="{frame_id}" %}}' in page
+
+    env = _docs_site_env("sql")
+    html_out = _render_liquid(template, env)
+    sql_frame = env["site"]["data"]["live_frame"]["frames"]["sql"]
+    assert "{{" not in html_out and "{%" not in html_out
+    assert 'data-live-frame="sql"' in html_out
+    assert sql_frame["title"] in html_out
+    assert f"scope {sql_frame['scope']}" in html_out
+    assert sql_frame["note"] in html_out
+    assert '<span class="live-frame__chip' not in html_out
+    assert html_out.count("<tr ") == len(sql_frame["rows"])
+    assert html_out.count("data-task=") == len(sql_frame["rows"])
+    rendered_text = html.unescape(html_out)
+    for row in sql_frame["rows"]:
+        for cell in row["cells"]:
+            assert cell in rendered_text, cell
+        assert f'data-task="{row["task"]}"' in html_out
+    repo = env["site"]["repo"]
+    assert f'href="{repo}/blob/main/labs/data/sql_index_counts_t305.json"' in html_out
+    assert f'href="{env["site"]["site_url"]}/data/live-frame.json"' in html_out
 
 
 def test_root_and_labs_marker_blocks_match_the_frame():
@@ -621,6 +907,27 @@ def test_marker_block_regenerates_and_check_detects_drift(tmp_path, monkeypatch)
     assert module.main(["--quiet"]) == 0
     assert module.main(["--check", "--quiet"]) == 0
     assert "12.3%" in readme.read_text(encoding="utf-8")
+
+
+def test_marker_blocks_can_render_a_new_frame(tmp_path, monkeypatch):
+    module, root = _temp_tree(tmp_path, monkeypatch)
+    readme = root / "README.md"
+    marker = "<!-- live-frame:sql -->"
+    readme.write_text(f"# Test\n\n{marker}\nold value\n{marker}\n", encoding="utf-8")
+    assert module.main(["--quiet"]) == 0
+    payload = module.build_payload(root)
+    sql_frame = payload["frames"]["sql"]
+    text = readme.read_text(encoding="utf-8")
+    assert sql_frame["title"] in text
+    assert sql_frame["note"] in text
+    assert f"scope {sql_frame['scope']}" in text
+    for row in sql_frame["rows"]:
+        assert "| " + " | ".join(row["cells"]) + " |" in text
+    assert (
+        "[labs/data/sql_index_counts_t305.json](labs/data/sql_index_counts_t305.json)"
+        in text
+    )
+    assert module.main(["--check", "--quiet"]) == 0
 
 
 @pytest.mark.parametrize(
