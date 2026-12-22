@@ -14,6 +14,8 @@
     url: /db
   - title: Releases and registry status
     url: /releases
+  - title: Upgrading
+    url: /upgrading
 - title: Storage
   items:
   - title: Mycelium byte formats
@@ -36,6 +38,10 @@
     url: /scan
   - title: Prefix deletion and clear
     url: /prefix-delete
+  - title: Algorithm arena
+    url: /algorithms
+  - title: High-recall lanes
+    url: /high-recall
 - title: Search and lanes
   items:
   - title: Payload filters
@@ -104,6 +110,10 @@
     url: /connectors
   - title: "/srv and EFI"
     url: /srv
+  - title: API reference
+    url: /api
+  - title: "Engine SDKs: Unity and Unreal"
+    url: /engines
 - title: Site rig
   items:
   - title: Coreforge site CLI
@@ -112,6 +122,22 @@
     url: /theme/
   - title: Visual regression with eyestruct
     url: /visual/
+  - title: Why a shell
+    url: /why/
+  - title: What the shell is
+    url: /what/
+  - title: How a site joins the shell
+    url: /how/
+  - title: A monorepo's docs
+    url: /packages/
+  - title: Publish and release, two lanes
+    url: /release-lanes/
+  - title: Connectors, one per registry
+    url: /publish-connectors/
+  - title: Site security boundary
+    url: /site-security
+  - title: Task IDs
+    url: /task-ids
 - title: Research
   items:
   - title: Storage succession

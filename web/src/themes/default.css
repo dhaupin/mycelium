@@ -43,6 +43,13 @@
   --text-15: 22px; --text-16: 24px; --text-17: 26px; --text-18: 30px; --text-19: 32px; --text-20: 46px;
   --leading-tight: 1.15; --leading-snug: 1.2; --leading-normal: 1.5;
   --leading-relaxed: 1.6; --leading-loose: 1.7;
+  /* The faces and the display leading the 1.10 layout reads. The shell ships
+     Inter Variable (SIL OFL) and preloads it on both halves; a pack that swaps
+     the face ships its own file and points --font-sans at it. */
+  --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-sans);
+  --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  --leading-display: 1.1;
   --z-sticky: 10; --z-overlay: 40; --z-modal: 50; --z-tooltip: 60;
   --dur-fast: .25s; --dur-base: .28s;
   --ease-out: ease;

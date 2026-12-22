@@ -3,8 +3,7 @@ permalink: theme/
 layout: default
 title: The theme and its primitives
 description: The token scales, the primitives that consume them, and the gates that refuse a literal.
-nav_order: 3
-version: 0.3.1
+version: 0.4.0
 ---
 
 # The theme and its primitives
@@ -20,11 +19,14 @@ Every pack declares these, and `check-theme-pack` refuses a layout that reads a 
 | color | `--paper`, `--surface`, `--raised`, `--ink`, `--ink-soft`, `--accent`, `--moss`, `--err`, `--line` | nine semantic names, five schemes, two halves. Nothing names a hue. |
 | space | `--space-1` … `--space-27` | padding, margin, gap. A layout never writes a pixel. |
 | radius | `--radius-1` … `--radius-8` | corners. |
-| type | `--text-1` … `--text-20` | font sizes, plus `--leading-*` for the rhythm. |
+| type | `--text-1` … `--text-20` | font sizes, plus `--leading-*` for the rhythm (`--leading-display` is the headline's: a 46px line wants less than body's 1.5). |
+| faces | `--font-sans`, `--font-display`, `--font-mono` | the families, not a stack in the layout. `--font-display` defaults to `--font-sans`; a pack may swap it (a serif for a print pack) as long as it ships the file. |
 | measure | `--measure`, `--measure-tight` | the line length a paragraph is allowed. |
 | motion | `--dur-fast`, `--dur-base`, `--ease-out` | the only durations and easings. |
 | layering | `--z-sticky`, `--z-overlay`, `--z-modal`, `--z-tooltip` | who sits above whom. |
 | icons | `--icon-sm`, `--icon-md`, `--icon-lg` | the three icon sizes. |
+
+The face itself ships with the shell: `web/public/fonts/inter-var-latin.woff2` (Inter Variable, latin subset, SIL OFL, one 48 KB file) with its licence beside it, declared once per lane - `@font-face` in `web/src/styles.css` for the landing and in `docs/_layouts/default.html` for the docs, where it is resolved through `relative_url` because the docs deploy on its own host - and preloaded in both heads. Before it shipped, every stack named `Inter` first and nothing ever loaded it, so each machine drew its own fallback: the display type came out wide and heavy on DejaVu, fine on SF Pro, and no two family sites looked alike. A pack that swaps `--font-display` ships its own file; `tests/typography.test.cjs` holds the tokens, the two byte-identical copies and the display weights.
 
 `check-tokens` reads the stylesheets and refuses a literal in any of those properties, and it prints the declaration count it read - a number this page does not keep, because the count moves whenever the layout does. A literal that slips in is a value no theme can retune.
 
@@ -78,7 +80,7 @@ The map is validated at the authoring point: keys must be CSS custom properties 
 
 Two packs ship today. `default` is the sea-ink theme the family uses, carried as the site's own `web/src/themes/default.css`. `coreforge-ledger` is a print-derived theme under `packs/public/coreforge-ledger/`: warm paper and graphite, a rust accent, and a compact rhythm. Pack names carry the project that owns them (`<project>-<pack>`), so two trees can never collide on a bare `ledger` - the rule the family is moving to, and the reason the shell renamed its own pack (the manifest keeps `renamedFrom: ["ledger"]` as the record). Pick one with `theme.pack` in `site.config.js`; `check-pack` validates the name, the manifest, and every shipped pack, and `tests/theme-swap.test.cjs` proves a swap changes rhythm as well as color.
 
-In a stamped site, `packs/public/` is the site's own slot: the template ships it empty, and the pack you pick is a file the site owns, so a retune is a local edit and a rollback is a name change. To add a pack, create `packs/public/<name>/` with a `pack.json` (`schemaVersion: 1`, `name` matching the directory, `version`, `entry`) and the CSS it names. The pack must declare every color token and every scale token the layout reads, and each of its four schemes needs both halves; `node lib/gates/check-theme-pack.cjs --pack <name>` tells you what is missing.
+In a stamped site, `packs/public/` is the site's own slot: the template ships it empty, and the pack you pick is a file the site owns, so a retune is a local edit and a rollback is a name change. To add a pack, create `packs/public/<name>/` with a `pack.json` (`schemaVersion: 1`, `name` matching the directory, `version`, `entry`) and the CSS it names. The pack must declare every color token and every scale token the layout reads, and each of its schemes needs both halves; `node lib/gates/check-theme-pack.cjs --pack <name>` tells you what is missing.
 
 ## Picking a pack when you stamp
 
@@ -103,6 +105,18 @@ To see where a tree stands, run the census:
     node lib/gates/shell-fork.cjs --root <tree> [--json]
 
 It classifies the tree's `docs/_layouts/default.html` as `template` (matches the shipped layout), `forked` (differs, and the report names the lines), or `absent`. It always exits 0: a fork is a fact to migrate, not a failure. The `--json` shape is what railyard's `doctor` renders.
+
+## A package section can style itself
+
+A projected package section is part of the one docs site and rides the site's single pack, which is what keeps the brand census possible. What it still needs is a hook, because "this section wants a wider table" should not cost a site-wide rule.
+
+`sync` writes the mount onto every page it projects as `section:`, and the layout turns that into `<html data-section="<mount>">`. A site's `docs/assets/site.css` can then scope a rule to one section, using the pack's tokens like every other rule:
+
+```css
+[data-section="security"] .table { --measure: var(--measure-wide); }
+```
+
+The attribute is derived, never authored: a package declares its `dir` and optional `mount` in `site.config.js`, and the section follows. A page the site writes itself has no `section`, so the attribute is simply absent.
 
 ## The paper, and the boot that paints it
 

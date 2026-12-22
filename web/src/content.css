@@ -16,7 +16,7 @@
   border-radius: var(--radius-6);
   padding: var(--space-14) var(--space-15);
   margin: 0 0 var(--space-21);
-  font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: var(--text-8);
   line-height: var(--leading-loose);
   color: var(--ink);
@@ -37,7 +37,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-2);
   padding: 0 var(--space-2);
-  font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: inherit;
   overflow-wrap: anywhere;
 }

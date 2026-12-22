@@ -127,6 +127,9 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Install (hermetic when a lockfile ships)
+        # A workspace installs once, at the root: run inside one member, npm
+        # reifies that member alone and every sibling import misses.
+        working-directory: .
         run: |
           if [ -f package-lock.json ]; then npm ci --no-fund --no-audit
           else npm install --no-fund --no-audit; fi
@@ -160,10 +163,26 @@ jobs:
           # verify-release reads the same tag back.
           DIST_TAG=latest
           case "$LOCAL" in *-*) DIST_TAG=next ;; esac
+          # npm publishes a scoped name (@scope/pkg) RESTRICTED unless it is
+          # told otherwise: it fails outright on a free plan, and on a paid one
+          # it quietly ships a package `npm install @scope/pkg` cannot fetch.
+          # Derived from the name the lane already reads, so no package has to
+          # remember `publishConfig.access`.
+          ACCESS=''
+          case "$NAME" in @*) ACCESS='--access public' ;; esac
+          # The pre-check reads an index, and an index can lag the version store:
+          # a re-cut then publishes over a version the registry already has and
+          # reds a run whose artifact is fine. The registry is the authority, so
+          # its own refusal is read as the answer - and any other refusal still
+          # fails the step.
           if [ "$REMOTE" = "$LOCAL" ]; then
             echo "$NAME@$LOCAL already on the registry -- skipping publish"
-          else
-            npm publish --provenance --tag "$DIST_TAG"
+          elif ! PUB=$(npm publish --provenance $ACCESS --tag "$DIST_TAG" 2>&1); then
+            case "$PUB" in
+              *"cannot publish over the previously published versions"*|*EPUBLISHCONFLICT*)
+                echo "$NAME@$LOCAL already on the registry -- skipping publish" ;;
+              *) echo "$PUB" | tail -5; exit 1 ;;
+            esac
           fi
           echo "npm: $NAME@$LOCAL -> dist-tag $DIST_TAG"
 
@@ -371,8 +390,10 @@ jobs:
                exit 1 ;;
           esac
 
-      - if: inputs.mode == 'dry-run' || steps.probe.outputs.skip != 'true'
-        name: package the crate this build produced
+      # Package even when the version is already served: the release job
+      # attaches this artifact, and a rerun/verify dispatch must not leave the
+      # release without the crate the registry received.
+      - name: package the crate this build produced
         run: cargo package -p mycelium-db
 
       - if: inputs.mode != 'dry-run' && (steps.probe.outputs.skip != 'true')
@@ -505,6 +526,14 @@ jobs:
       - name: npm floor - the packer the publish job used
         run: npm install -g npm@^11
       - run: npm install --no-audit --no-fund
+      # The ladder packs the release commit and compares it to the served
+      # tarball, and a package whose artifacts are built packs an empty dist/
+      # unless the build ran - so this leg runs the hook the publish ran
+      # (`prepublishOnly`, npm's pre-pack hook). Same hook, same tree, same
+      # bytes; a tree without one packs the same thing the publish packed.
+      - name: build what the pack must contain (the hook the publish ran)
+        working-directory: .
+        run: npm run prepublishOnly --if-present
       - name: the post-publish trust ladder (npm + GH release)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -513,14 +542,21 @@ jobs:
           set -e
           V="$(node -p "require('./package.json').version")"
           NAME=$(node -p "require('./package.json').name")
-          # This is a SITE, not a library: the tarball legitimately carries the
-          # built site halves. An adopter narrows --allow to its own shape; the
-          # family defaults still refuse source maps, .env*, and node_modules.
-          ALLOW="web/,docs/,.github/"
-          npx --no-install coreforge verify-release --npm --version "$V" --allow "$ALLOW"
+          # `--allow auto` derives the prefixes from `files`, the field npm
+          # publishes from - the same derivation the shell's own lane uses. A
+          # hand-kept list rots against the tarball: a package-shaped adopter
+          # (`files: ["bin","examples"]`) reds on examples/ AFTER the cut has
+          # landed, and this lane is re-rendered by `publish declare`, so a hand
+          # edit here is lost on the next declare (coreforge#355). A tree with
+          # no `files` list gets a named refusal: declare what ships.
+          npx --no-install coreforge verify-release --npm --version "$V" --allow auto
           # npm flattens the scope into the filename it packs (@acme/widget ->
           # acme-widget-1.2.3.tgz), and the release attaches that basename, so
           # the asset this leg looks for is flattened the same way.
           ASSET="${NAME#@}"
           ASSET="${ASSET//\//-}-$V.tgz"
-          npx --no-install coreforge verify-release --gh --tag "v$V" --asset "$ASSET"
+          # The GH leg reads the repository's source tarball, which is rooted at
+          # the repo - so it runs from the root, not from the package dir.
+          cd "$(git rev-parse --show-toplevel)"
+          npx --no-install coreforge verify-release --gh --tag "v$V" --asset "$ASSET" \
+            --name "$NAME" --version "$V"
