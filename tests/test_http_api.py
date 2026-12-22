@@ -151,7 +151,7 @@ def test_health_tables_and_query(server):
 
 def _instrument_search(db):
     state = {"active": 0, "max_active": 0, "lock": threading.Lock()}
-    original = db.search_with_budget
+    original = db._search_with_budget_refs
 
     def wrapped(*args, **kwargs):
         with state["lock"]:
@@ -164,7 +164,7 @@ def _instrument_search(db):
             with state["lock"]:
                 state["active"] -= 1
 
-    db.search_with_budget = wrapped
+    db._search_with_budget_refs = wrapped
     return state
 
 

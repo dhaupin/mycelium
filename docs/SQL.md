@@ -751,7 +751,66 @@ rows `ORDER BY n LIMIT 10` falls from 288.3 ms to 2.08 ms, `DESC LIMIT 10` from
 page from 11.49 ms to 2.56 ms. Ties keep key order in both directions, `NULL`
 placement follows the dialect, and a page covering the whole table, a second
 order key, an expression, a folded text column, or an inexact filter keeps the
-sort. A
+sort. `SELECT DISTINCT col ... ORDER BY col` reads the distinct values straight
+from the index (T311-SQL-JZP9S): on 100,000 rows it falls from 456.5 ms to
+0.060 ms, and a filtered version from 14.41 ms to 3.43 ms. Without an `ORDER
+BY` the row path emits values in first-seen order, so that shape, a
+multi-column `DISTINCT`, and the key or vector column keep the scan. The primary
+key may be the second `ORDER BY` item, since the index stores ties by key, so
+`ORDER BY n, id LIMIT 10` and `ORDER BY n DESC, id DESC LIMIT 10` read the same
+page (T313-SQL-KAH51): on 100,000 rows they fall from 440.7 ms to 1.92 ms and
+from 454.0 ms to 1.90 ms. An integer key, a non-key second item, or a second
+`NULLS` clause keeps the sort. A range on the ordering column starts the page at
+its first matching value, so `WHERE n >= 500 ORDER BY n LIMIT 10` builds no
+candidate set (T315-SQL-K9GV3): on 100,000 rows it falls from 324.7 ms to
+0.160 ms and the text form from 119.5 ms to 0.167 ms. A comparison on another
+column, `$or`, `$ne`, `$in`, `$exists`, a bool, or a bound of the wrong type
+keeps the candidate path. `EXPLAIN` reports `estimated_candidates` as a bound for
+a multi-condition filter: the smallest child count for `$and` and the sum for
+`$or` (T317-SQL-JTXZJ), so the plan no longer materializes a key set to count
+it. A two-range filter plans in 0.029 ms instead of 13.267 ms on 100,000 rows.
+
+`UPDATE ... FROM` and `DELETE ... USING` match through an equality index
+(T327-SQL-EERNJ). The equality conjuncts between the target and the source
+(`t.id = s.id`, qualified or not, one or several columns) bucket the source
+once, and each target row tests only its bucket; the exact predicate still runs
+on every candidate, so the answers do not change. On 1,000 x 1,000 rows the
+`UPDATE` falls from 5.447 s to 0.0208 s and the `DELETE` from 2.944 s to
+0.0216 s; 5,000 x 5,000, which used to build 25M pairs, runs in about 0.1 s.
+Without an equality pair the cartesian path stays and now fails fast above
+1,000,000 target x source pairs with `54000` instead of running for minutes.
+`UPDATE ... FROM` remains PostgreSQL and SQLite; `DELETE ... USING` remains
+PostgreSQL-only.
+
+## Serving a portable snapshot
+
+`python -m mycelium_ext.connectors.sql --portable --db SNAPSHOT.myc` serves a
+portable `MYCS3`/`MYCS4` snapshot in place. `--portable` implies `--read-only`,
+so writes and DDL answer `25006`. `mycelium serve-http --portable SNAPSHOT.myc`
+is the same door over the JSON API, and `/health` reports `portable: true`
+(T318-SQL-45K78). `--workers` and `--warm-index` are refused with `--portable`:
+the replica cluster needs a writable snapshot, and a portable index is rebuilt
+on open.
+
+Both wire doors serve the artifact read-only by construction
+(T324-SQL-0MMY0). `pg8000` and `pymysql` run the same checks in
+`tests/test_sql_portable_wire.py`: `SELECT`, `SHOW`, and the catalog read the
+snapshot, a write or DDL is refused, the artifact's SHA-256 is unchanged
+afterwards, and no `.wal`, `.lock`, or delta file appears beside it. pgwire
+answers SQLSTATE `25006`; the MySQL door maps it to `1290`
+(`ER_OPTION_PREVENTS_STATEMENT`, the code a `--read-only` MySQL server sends),
+where it previously fell through to `1105`.
+
+The shared `/srv` fixture `srv/rust/tests/fixtures/corpus.mycs3` is also a SQL
+oracle: `tests/test_srv_fixture_sql.py` requires a `WHERE` clause and the JSON
+filter language the sidecar `search` takes to select the same keys on those
+bytes, for `=`, `<>`, `>`, `>=`, `<`, `<=`, `IN`, `AND`, and `OR`
+(T319-SQL-S2FQQ).
+
+`ATTACH DATABASE '<path>' AS <schema>` also accepts a portable
+`MYCS3`/`MYCS4` artifact. The attached schema is read-only, so a write answers
+`0A000`, and the artifact is never modified. That lets one session join local
+rows with a shipped snapshot (T320-SQL-3TGG5). A
 prefix range costs a seek per value tuple, which is about a dozen scanned rows,
 so it declines past a sixteenth of the table (`MAX_KEY_PREFIX_FRACTION`). On
 36,000 rows a composite equality falls from 167 ms to 0.26 ms, a leading

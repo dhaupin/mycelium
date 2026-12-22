@@ -186,3 +186,55 @@ def test_planner_keeps_the_dialect_keyword(engine):
         engine.db, statement, [], table, 2, 0, dialect="sqlite"
     )
     assert plan.where is None
+
+
+def test_a_loaded_index_pushes_a_range_on_a_single_kind_column(tmp_path):
+    """A range is pushable once the index proves one storage class."""
+    db = MyceliumDB.open(
+        tmp_path / "range.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    catalog = Catalog.from_store(db)
+    engine = Engine(db, catalog, dialect="sqlite")
+    try:
+        engine.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)")
+        engine.execute("INSERT INTO t (id, n) VALUES (1, 1)")
+        engine.execute("INSERT INTO t (id, n) VALUES (2, 2)")
+        engine.execute("SELECT id FROM t WHERE n > 1")
+        assert engine._last_plan["where"] is None
+        assert engine._last_plan["fallback"] == "where_not_pushable"
+        engine.execute("CREATE INDEX t_n_idx ON t (n)")
+        assert db.payload_index_stats()["built"] is True
+        engine.execute("SELECT id FROM t WHERE n > 1")
+        assert engine._last_plan["where"] == {"n": {"$gt": 1}}
+        assert engine.execute("SELECT id FROM t WHERE n > 1").rows == ((2,),)
+    finally:
+        db.close()
+
+
+def test_a_mixed_column_keeps_the_exact_scan(tmp_path):
+    """Text sorts above every number, so a mixed column cannot use the range."""
+    db = MyceliumDB.open(
+        tmp_path / "mixed.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    catalog = Catalog.from_store(db)
+    engine = Engine(db, catalog, dialect="sqlite")
+    try:
+        engine.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)")
+        engine.execute("INSERT INTO t (id, n) VALUES (1, 1)")
+        engine.execute("INSERT INTO t (id, n) VALUES (2, 'abc')")
+        engine.execute("CREATE INDEX t_n_idx ON t (n)")
+        engine.execute("SELECT id FROM t WHERE n > 1")
+        assert engine._last_plan["where"] is None
+        assert engine.execute("SELECT id FROM t WHERE n > 1").rows == ((2,),)
+    finally:
+        db.close()

@@ -325,6 +325,8 @@ viewers are still public.
 | Merging delta journals in git | [docs/GIT_DELTA.md](docs/GIT_DELTA.md): driver, replay order, duplicate counts |
 | Running SQL over Mycelium | [docs/SQL.md](docs/SQL.md): PostgreSQL and MySQL wire, prepared statements, L1 writes, adapters/connectors, `INSERT ... SELECT`, set operations, recursive CTEs, read-only views, `LATERAL` and table functions, JSON operators and `JSON_TABLE`, dialect string aggregates, SQLite catalog/`PRAGMA`, D1 HTTP, planner, `EXPLAIN` |
 | Calling the PostgREST-style read API | [docs/POSTGREST.md](docs/POSTGREST.md): `/rest/v1/{table}` read slice, filters, ordering, limits |
+| Planning encrypted or airgapped artifacts | [labs/PRD_ENCRYPTION.md](labs/PRD_ENCRYPTION.md): `MYCE1` sealed artifacts, key wrapping, client-side search |
+| Planning game or real-time world state | [labs/PRD_GAMES.md](labs/PRD_GAMES.md): world, tick, action, heartbeat, checkpoint, replay; Godot slice and C ABI |
 | Designing a new SQL dialect or connector | [labs/PRD_CONNECTORS.md](labs/PRD_CONNECTORS.md): engine adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges |
 | Running a sidecar or typed external function | [srv/CONTRACT.md](srv/CONTRACT.md): `/health`, `/call`, `/stop`, tokens, bounds, EFI registry |
 | Calling Mycelium over HTTP | [docs/HTTP_API.md](docs/HTTP_API.md): JSON query, search, records, auth, CORS |

@@ -276,3 +276,115 @@ def test_scan_view_reverse_pagination_and_vector_copies(tmp_path):
         assert [item.key for item in second.items] == ["ab", "aa"]
         assert second.items[0].vector.tolist() == [4.0, 0.0]
         assert view.page(limit=2, after=second.next_after).items[0].key == "a"
+
+
+def _fill_many(db, count=40):
+    keys = [f"k{index:03d}" for index in range(count)]
+    payloads = [
+        {"n": index % 10, "s": f"s{index % 5}"} for index in range(count)
+    ]
+    db.put_many(
+        keys,
+        [[float(index), 0.0] for index in range(count)],
+        payloads,
+    )
+    return keys, payloads
+
+
+def test_scan_broad_cross_field_or_walks_without_candidate_set(
+    tmp_path, monkeypatch
+):
+    with _open(tmp_path) as db:
+        keys, payloads = _fill_many(db)
+        where = {"$or": [{"n": {"$gt": 1}}, {"s": "s3"}]}
+        matched = [
+            key
+            for key, payload in zip(keys, payloads)
+            if payload["n"] > 1 or payload["s"] == "s3"
+        ]
+        assert len(matched) * 4 > len(keys)
+
+        def fail(where):
+            raise AssertionError("materialized a candidate key set")
+
+        monkeypatch.setattr(db.store, "payload_candidate_count", fail)
+        monkeypatch.setattr(db.store, "payload_candidates", fail)
+        page = db.scan(where=where, limit=3)
+        assert [item.key for item in page.items] == matched[:3]
+        assert page.next_after == matched[2]
+        assert page.has_more is True
+        first = page.items[0]
+        expected_n = payloads[keys.index(first.key)]["n"]
+        first.payload["n"] = 999
+        assert db.get(first.key)[1]["n"] == expected_n
+        second = db.scan(where=where, limit=3, after=page.next_after)
+        assert [item.key for item in second.items] == matched[3:6]
+        reverse = db.scan(where=where, limit=3, reverse=True)
+        assert [item.key for item in reverse.items] == matched[::-1][:3]
+        assert reverse.has_more is True
+        view = db.scan_view(where=where)
+        assert view.keys == matched
+        reverse_view = db.scan_view(where=where, reverse=True)
+        assert reverse_view.keys == matched[::-1]
+
+
+def test_scan_broad_and_filter_walks_without_candidate_set(
+    tmp_path, monkeypatch
+):
+    with _open(tmp_path) as db:
+        keys, payloads = _fill_many(db)
+        where = {"$and": [{"n": {"$lt": 8}}, {"s": {"$ne": "s4"}}]}
+        matched = [
+            key
+            for key, payload in zip(keys, payloads)
+            if payload["n"] < 8 and payload["s"] != "s4"
+        ]
+        assert len(matched) * 4 > len(keys)
+
+        def fail(where):
+            raise AssertionError("materialized a candidate key set")
+
+        monkeypatch.setattr(db.store, "payload_candidate_count", fail)
+        monkeypatch.setattr(db.store, "payload_candidates", fail)
+        page = db.scan(where=where, limit=5, reverse=True)
+        assert [item.key for item in page.items] == matched[::-1][:5]
+        view = db.scan_view(where=where)
+        assert view.keys == matched
+
+
+def test_scan_selective_filter_uses_candidates_and_zero_estimate_is_empty(
+    tmp_path, monkeypatch
+):
+    with _open(tmp_path) as db:
+        keys, payloads = _fill_many(db)
+        selected_where = {"$and": [{"n": 3}, {"s": "s3"}]}
+        selected = [
+            key
+            for key, payload in zip(keys, payloads)
+            if payload["n"] == 3 and payload["s"] == "s3"
+        ]
+        original = db.store.payload_candidates
+        calls = []
+
+        def spy(where):
+            calls.append(where)
+            return original(where)
+
+        def fail(where):
+            raise AssertionError("materialized a candidate key set")
+
+        monkeypatch.setattr(db.store, "payload_candidates", spy)
+        monkeypatch.setattr(db.store, "payload_candidate_count", fail)
+        page = db.scan(where=selected_where, limit=2)
+        assert calls == [selected_where]
+        assert [item.key for item in page.items] == selected[:2]
+        assert page.has_more is True
+        assert db.scan_view(where=selected_where).keys == selected
+
+        monkeypatch.setattr(db.store, "payload_candidates", fail)
+        zero_where = {"$or": [{"n": 999}, {"s": "missing"}]}
+        empty_page = db.scan(where=zero_where)
+        assert empty_page.items == []
+        assert empty_page.next_after is None
+        assert empty_page.has_more is False
+        assert db.scan_view(where=zero_where).keys == []

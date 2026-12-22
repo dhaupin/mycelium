@@ -52,6 +52,7 @@ from ..payload_index import (
     ordered_extreme,
     exact_candidate_count,
     exact_candidate_count_in_range,
+    estimate_candidate_count,
     exact_candidate_keys,
     is_plannable,
 )
@@ -125,6 +126,96 @@ class Match(NamedTuple):
     key: str
     distance: float
     payload: Any
+
+
+class _LazyDecodedVectors:
+    """Decode compact snapshot codes to vectors one row or chunk at a time."""
+
+    _CHUNK = 8192
+
+    def __init__(self, codes, codec, dtype=None):
+        self._codes = codes
+        self._codec = codec
+        self._dtype = np.dtype(dtype) if dtype is not None else None
+        self._count = len(codes)
+
+    @property
+    def dtype(self):
+        if self._dtype is not None:
+            return self._dtype
+        return np.dtype(np.float64)
+
+    def __len__(self) -> int:
+        return self._count
+
+    def __bool__(self) -> bool:
+        return self._count > 0
+
+    def _cast(self, rows: np.ndarray) -> np.ndarray:
+        if self._dtype is not None and rows.dtype != self._dtype:
+            return rows.astype(self._dtype, copy=False)
+        return rows
+
+    def _row(self, index: int) -> np.ndarray:
+        code = self._codes[index]
+        if code is None:
+            raise ValueError(f"missing compact code for record {index}")
+        row = self._codec.decode(code)
+        if self._dtype is not None:
+            row = np.asarray(row, dtype=self._dtype)
+        else:
+            row = np.asarray(row, dtype=float)
+        return row
+
+    def _rows(self, start: int, stop: int) -> np.ndarray:
+        codes = self._codes[start:stop]
+        for offset, code in enumerate(codes):
+            if code is None:
+                raise ValueError(
+                    f"missing compact code for record {start + offset}"
+                )
+        rows = np.asarray(self._codec.decode_batch(codes), dtype=float)
+        return self._cast(rows)
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            positions = range(*index.indices(self._count))
+            if index.step in (None, 1) and len(positions):
+                rows = self._rows(positions.start, positions.stop)
+                return [rows[offset] for offset in range(len(rows))]
+            return [self._row(position) for position in positions]
+        if isinstance(index, bool) or not isinstance(
+            index, (int, np.integer)
+        ):
+            raise TypeError("vector index must be an integer")
+        index = int(index)
+        if index < 0:
+            index += self._count
+        if index < 0 or index >= self._count:
+            raise IndexError("vector index out of range")
+        return self._row(index)
+
+    def __iter__(self):
+        for start in range(0, self._count, self._CHUNK):
+            rows = self._rows(start, min(start + self._CHUNK, self._count))
+            for offset in range(len(rows)):
+                yield rows[offset]
+
+    def __array__(self, dtype=None, copy=None):
+        rows = self.to_list()
+        array = np.asarray(
+            rows, dtype=dtype if dtype is not None else self.dtype
+        )
+        if copy:
+            array = array.copy()
+        return array
+
+    def to_list(self) -> list[np.ndarray]:
+        result: list[np.ndarray] = []
+        for start in range(0, self._count, self._CHUNK):
+            rows = self._rows(start, min(start + self._CHUNK, self._count))
+            result.extend(rows[offset] for offset in range(len(rows)))
+        return result
 
 
 class FlatIndex:
@@ -207,6 +298,10 @@ class MyceliumKV:
     for 4-aligned dimensions. Extra keyword arguments go to the index
     constructor.
     """
+
+    #: ``put_many`` accepts ``changed=``: the field names the caller assigned,
+    #: so the payload index can skip the per-row diff of untouched fields.
+    accepts_changed_fields = True
 
     def __init__(
         self,
@@ -435,12 +530,26 @@ class MyceliumKV:
     def _mark_saved(self) -> None:
         self._unsaved = False
 
+    def _materialize_vectors(self):
+        vectors = self._vectors
+        if isinstance(vectors, _LazyDecodedVectors):
+            self._vectors = vectors.to_list()
+            self._matrix_cache = None
+            self._matrix_norms = None
+            self._matrix_rows = 0
+            if isinstance(self._index, FlatIndex):
+                self._index._vectors = self._vectors
+            return self._vectors
+        return vectors
+
     def _require_vectors(self, action: str) -> None:
         if not self.vectors_loaded:
             raise ValueError(
                 f"cannot {action} a store loaded with load_vectors=False; "
                 "reopen with load_vectors=True"
             )
+        if isinstance(self._vectors, _LazyDecodedVectors):
+            self._materialize_vectors()
 
     def has_pending_wal(self) -> bool:
         return bool(
@@ -916,6 +1025,8 @@ class MyceliumKV:
         for record in read_records(
             self.log_path, repair=repair, report=report, raw_codes=True
         ):
+            if isinstance(self._vectors, _LazyDecodedVectors):
+                self._materialize_vectors()
             operation = record.get("op")
             if operation == "put":
                 self._put_array(
@@ -1114,30 +1225,44 @@ class MyceliumKV:
     def _capture_old_payloads(self, keys) -> dict:
         if self._payload_index is None:
             return {}
+        key_to_id = self._key_to_id
+        payloads = self._payloads
         return {
-            key: self._payloads[self._key_to_id[key]]
-            for key in set(keys)
-            if key in self._key_to_id
+            key: payloads[key_to_id[key]]
+            for key in keys
+            if key in key_to_id
         }
 
     def _apply_payload_index_batch(
-        self, prepared_payloads, old_payloads: dict
+        self, prepared_payloads, old_payloads: dict, changed=None
     ) -> None:
-        """Update the payload index for a bulk put with one ordered merge."""
+        """Update the payload index for a bulk put with one ordered merge.
+
+        ``changed`` is the field set the caller assigned; it lets the index
+        skip diffing untouched fields. ``None`` diffs every field.
+        """
         index = self._payload_index
         if index is None:
             return
-        final = {}
-        for key, payload in prepared_payloads:
-            final[key] = payload
+        final = dict(prepared_payloads)
         if not final:
             return
-        for key, payload in final.items():
-            if key in old_payloads:
-                index.replace(key, old_payloads[key], payload)
-        new_keys = [key for key in final if key not in old_payloads]
-        if new_keys:
-            index.add_many(new_keys, [final[key] for key in new_keys])
+        replaced = [
+            (key, old_payloads[key], payload)
+            for key, payload in final.items()
+            if key in old_payloads
+        ]
+        if replaced:
+            if changed is None:
+                index.replace_many(replaced)
+            else:
+                index.replace_many_delta(
+                    (key, old, new, changed) for key, old, new in replaced
+                )
+        if len(replaced) != len(final):
+            new_keys = [key for key in final if key not in old_payloads]
+            if new_keys:
+                index.add_many(new_keys, [final[key] for key in new_keys])
 
     def _bump_revision(self) -> None:
         self._revision += 1
@@ -1181,7 +1306,7 @@ class MyceliumKV:
         vector = self._vector_ref(key)
         return vector.copy() if copy else vector
 
-    def put_many(self, keys, vectors, payloads=None) -> "MyceliumKV":
+    def put_many(self, keys, vectors, payloads=None, changed=None) -> "MyceliumKV":
         self._require_vectors("put_many")
         key_list = list(keys)
         array = np.asarray(vectors)
@@ -1251,6 +1376,7 @@ class MyceliumKV:
             self._apply_payload_index_batch(
                 ((key, payload) for key, _, payload in prepared),
                 old_payloads,
+                changed,
             )
             self.refit()
             return self
@@ -1300,7 +1426,7 @@ class MyceliumKV:
                 index_payload=False,
             )
         self._apply_payload_index_batch(
-            ((key, payload) for key, _, payload in prepared), old_payloads
+            ((key, payload) for key, _, payload in prepared), old_payloads, changed
         )
         self._maybe_flush()
         return self
@@ -1319,9 +1445,10 @@ class MyceliumKV:
                 key = operation.get("key")
                 if not isinstance(key, str):
                     raise TypeError(f"operation {position} key must be a string")
-                array = self._vector(
-                    operation.get("vector"), learn_dtype=True, copy=True
-                )
+                vector = operation.get("vector")
+                if vector is None:
+                    vector = np.zeros(self.dim, dtype=float)
+                array = self._vector(vector, learn_dtype=True, copy=True)
                 payload = clone_payload(
                     operation.get("payload"), f"payload for {key!r}"
                 )
@@ -1428,6 +1555,13 @@ class MyceliumKV:
         return {"written": written, "deleted": deleted, "count": len(self)}
 
     def get(self, key: str):
+        return self._get(key, owned=True)
+
+    def _get_ref(self, key: str):
+        """Internal read-only point; payload is a reference, not a copy."""
+        return self._get(key, owned=False)
+
+    def _get(self, key: str, *, owned: bool):
         try:
             index = self._key_to_id[key]
         except KeyError:
@@ -1436,10 +1570,20 @@ class MyceliumKV:
             raise ValueError(
                 "vectors are not loaded; reopen with load_vectors=True"
             )
-        return self._vectors[index].copy(), clone_payload(self._payloads[index])
+        payload = self._payloads[index]
+        if owned:
+            payload = clone_payload(payload)
+        return self._vectors[index].copy(), payload
 
     def get_many(self, keys):
         """Read keys in input order; return ``(vector, payload)`` or ``None``."""
+        return self._get_many(keys, owned=True)
+
+    def _get_many_refs(self, keys):
+        """Internal read-only batch; payloads are references, not copies."""
+        return self._get_many(keys, owned=False)
+
+    def _get_many(self, keys, *, owned: bool):
         key_to_id = self._key_to_id
         vectors = self._vectors
         payloads = self._payloads
@@ -1454,7 +1598,10 @@ class MyceliumKV:
                 raise ValueError(
                     "vectors are not loaded; reopen with load_vectors=True"
                 )
-            results.append((vectors[index].copy(), clone_payload(payloads[index])))
+            payload = payloads[index]
+            if owned:
+                payload = clone_payload(payload)
+            results.append((vectors[index].copy(), payload))
         return results
 
     def delete(self, key: str) -> "MyceliumKV":
@@ -1621,6 +1768,15 @@ class MyceliumKV:
             where, self._payload_index, low, high
         )
 
+    def payload_estimate_count(self, where):
+        """Bound a filter's match count without building a key set."""
+        if not is_plannable(where):
+            return None
+        if self._payload_index is None:
+            self._payload_index = PayloadIndex(self._keys, self._payloads)
+            self.mark_dirty()
+        return estimate_candidate_count(where, self._payload_index)
+
     def payload_candidate_count(self, where):
         """Count a filter's index candidates without building a key set."""
         if not is_plannable(where):
@@ -1638,12 +1794,38 @@ class MyceliumKV:
             return None
         return len(candidates)
 
+    def payload_field_kinds(self, field):
+        """Return the value kinds held for one payload field.
+
+        A range is only safe to push into the index when the field holds a
+        single kind, because the index orders same-kind values.
+        """
+        if self._payload_index is None:
+            self._payload_index = PayloadIndex(self._keys, self._payloads)
+            self.mark_dirty()
+        return self._payload_index.field_kinds(field)
+
     def payload_index_stats(self) -> dict:
         if self._payload_index is None:
             return {"built": False}
         return {"built": True, **self._payload_index.stats()}
 
     def nearest(self, vector, k: int = 10, keys=None, **search_kwargs) -> list[Match]:
+        return self._nearest(
+            vector, k=k, keys=keys, owned=True, **search_kwargs
+        )
+
+    def _nearest_refs(
+        self, vector, k: int = 10, keys=None, **search_kwargs
+    ) -> list[Match]:
+        """Internal read-only search; payloads are references, not copies."""
+        return self._nearest(
+            vector, k=k, keys=keys, owned=False, **search_kwargs
+        )
+
+    def _nearest(
+        self, vector, k: int, keys, owned: bool, **search_kwargs
+    ) -> list[Match]:
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
             raise ValueError("k must be a positive integer")
         if not self._keys:
@@ -1665,16 +1847,14 @@ class MyceliumKV:
             positions, distances = l2.nearest_subset_arrays(
                 matrix, ids, query, k, norms=norms
             )
-            return [
-                Match(
-                    self._keys[int(ids[int(position)])],
-                    float(distance),
-                    clone_payload(
-                        self._payloads[int(ids[int(position)])]
-                    ),
-                )
-                for position, distance in zip(positions, distances)
-            ]
+            matches = []
+            for position, distance in zip(positions, distances):
+                index = int(ids[int(position)])
+                payload = self._payloads[index]
+                if owned:
+                    payload = clone_payload(payload)
+                matches.append(Match(self._keys[index], float(distance), payload))
+            return matches
         if self._flat_fast_path():
             if search_kwargs:
                 raise TypeError(
@@ -1685,24 +1865,24 @@ class MyceliumKV:
             ids, distances = l2.nearest_arrays(
                 matrix, query, k, norms=norms
             )
-            return [
-                Match(
-                    self._keys[int(i)],
-                    float(d),
-                    clone_payload(self._payloads[int(i)]),
-                )
-                for i, d in zip(ids, distances)
-            ]
+            matches = []
+            for i, distance in zip(ids, distances):
+                index = int(i)
+                payload = self._payloads[index]
+                if owned:
+                    payload = clone_payload(payload)
+                matches.append(Match(self._keys[index], float(distance), payload))
+            return matches
         self._ensure_index()
         ids, distances = self._index.search(query, k=k, **search_kwargs)
-        return [
-            Match(
-                self._keys[int(i)],
-                float(d),
-                clone_payload(self._payloads[int(i)]),
-            )
-            for i, d in zip(ids, distances)
-        ]
+        matches = []
+        for i, distance in zip(ids, distances):
+            index = int(i)
+            payload = self._payloads[index]
+            if owned:
+                payload = clone_payload(payload)
+            matches.append(Match(self._keys[index], float(distance), payload))
+        return matches
 
     def nearest_batch_keys(self, queries, k: int, keys=None, **search_kwargs):
         """Rank a key subset for several queries without gathering candidate rows.
@@ -1712,6 +1892,44 @@ class MyceliumKV:
         Index search options are accepted for parity with ``nearest_batch()``;
         the subset scan is exact and does not use an index.
         """
+        return self._nearest_batch_keys(
+            queries,
+            k,
+            keys=keys,
+            owned=True,
+            unique_keys=False,
+            **search_kwargs,
+        )
+
+    def _nearest_batch_keys_refs(
+        self,
+        queries,
+        k: int,
+        keys=None,
+        *,
+        unique_keys: bool = False,
+        **search_kwargs,
+    ):
+        """Internal read-only keyed batch search; payloads are references."""
+        return self._nearest_batch_keys(
+            queries,
+            k,
+            keys=keys,
+            owned=False,
+            unique_keys=unique_keys,
+            **search_kwargs,
+        )
+
+    def _nearest_batch_keys(
+        self,
+        queries,
+        k: int,
+        keys,
+        *,
+        owned: bool,
+        unique_keys: bool,
+        **search_kwargs,
+    ):
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
             raise ValueError("k must be a positive integer")
         queries = list(queries)
@@ -1730,37 +1948,91 @@ class MyceliumKV:
             ids = None
             raw = l2.nearest_batch_arrays(matrix, vectors, k, norms=norms)
         else:
-            id_list = sorted(
-                {self._key_to_id[key] for key in keys if key in self._key_to_id}
-            )
+            id_map = self._key_to_id
+            if unique_keys or isinstance(keys, (set, frozenset)):
+                id_list = sorted(id_map[key] for key in keys if key in id_map)
+            else:
+                id_list = sorted(
+                    {id_map[key] for key in keys if key in id_map}
+                )
             if not id_list:
                 return [[] for _ in queries]
             ids = np.asarray(id_list, dtype=np.int64)
             raw = l2.nearest_batch_subset_arrays(
                 matrix, ids, vectors, k, norms=norms
             )
+        all_keys = self._keys
+        payloads = self._payloads
         result = []
         for positions, distances in raw:
-            matches = []
-            for position, distance in zip(positions, distances):
-                row = int(position) if ids is None else int(ids[int(position)])
-                matches.append(
-                    Match(
-                        self._keys[row],
-                        float(distance),
-                        clone_payload(self._payloads[row]),
-                    )
+            if hasattr(positions, "tolist"):
+                positions = positions.tolist()
+            if hasattr(distances, "tolist"):
+                distances = distances.tolist()
+            if ids is None:
+                result.append(
+                    [
+                        Match(
+                            all_keys[position],
+                            distance,
+                            (
+                                clone_payload(payloads[position])
+                                if owned
+                                else payloads[position]
+                            ),
+                        )
+                        for position, distance in zip(positions, distances)
+                    ]
                 )
-            result.append(matches)
+            else:
+                rows = [int(ids[position]) for position in positions]
+                result.append(
+                    [
+                        Match(
+                            all_keys[row],
+                            distance,
+                            (
+                                clone_payload(payloads[row])
+                                if owned
+                                else payloads[row]
+                            ),
+                        )
+                        for row, distance in zip(rows, distances)
+                    ]
+                )
         return result
 
     def nearest_batch(self, queries, k: int = 1, **search_kwargs):
         """Search several queries while sharing one warmed index."""
+        return self._nearest_batch(
+            queries, k=k, owned=True, **search_kwargs
+        )
+
+    def _nearest_batch_refs(self, queries, k: int = 1, **search_kwargs):
+        """Internal read-only batch search; payloads are references."""
+        return self._nearest_batch(
+            queries, k=k, owned=False, **search_kwargs
+        )
+
+    def _nearest_batch(self, queries, k: int, *, owned: bool, **search_kwargs):
         vectors = [
             self._vector(query, learn_dtype=False) for query in queries
         ]
         if not vectors:
             return []
+
+        def matches(ids, distances):
+            rows = []
+            for i, distance in zip(ids, distances):
+                index = int(i)
+                payload = self._payloads[index]
+                if owned:
+                    payload = clone_payload(payload)
+                rows.append(
+                    Match(self._keys[index], float(distance), payload)
+                )
+            return rows
+
         if self._flat_fast_path():
             if search_kwargs:
                 raise TypeError(
@@ -1771,33 +2043,14 @@ class MyceliumKV:
             raw = l2.nearest_batch_arrays(
                 matrix, vectors, k, norms=norms
             )
-            return [
-                [
-                    Match(
-                        self._keys[int(i)],
-                        float(d),
-                        clone_payload(self._payloads[int(i)]),
-                    )
-                    for i, d in zip(ids, distances)
-                ]
-                for ids, distances in raw
-            ]
+            return [matches(ids, distances) for ids, distances in raw]
         self._ensure_index()
         batch = getattr(self._index, "search_batch", None)
         if batch is None:
-            return [self.nearest(vector, k=k, **search_kwargs) for vector in vectors]
+            nearest = self.nearest if owned else self._nearest_refs
+            return [nearest(vector, k=k, **search_kwargs) for vector in vectors]
         raw = batch(vectors, k=k, **search_kwargs)
-        return [
-            [
-                Match(
-                    self._keys[int(i)],
-                    float(d),
-                    clone_payload(self._payloads[int(i)]),
-                )
-                for i, d in zip(ids, distances)
-            ]
-            for ids, distances in raw
-        ]
+        return [matches(ids, distances) for ids, distances in raw]
 
     def __len__(self) -> int:
         return len(self._keys)
@@ -1822,12 +2075,14 @@ class MyceliumKV:
         yield from zip(self._keys, self._payloads)
 
     def flush(self, path=None) -> Path:
-        self._require_vectors("flush")
+        if not self.vectors_loaded:
+            self._require_vectors("flush")
         target = Path(path) if path is not None else self.path
         if target is None:
             raise ValueError("no path configured; call save(path) or set path=")
         if target == self.path and target.exists() and not self.is_dirty():
             return target
+        self._require_vectors("flush")
         for key, payload in zip(self._keys, self._payloads):
             validate_payload(payload, f"payload for {key!r}")
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -1995,9 +2250,13 @@ class MyceliumKV:
         ``load_vectors=False`` is a search-oriented load for graph snapshots.
         It requires a persisted graph index blob and an empty WAL. It skips
         vector materialization, so ``get()`` and ``nearest(keys=...)`` fail
-        until the snapshot is reopened with ``load_vectors=True``.
+        until the snapshot is reopened with ``load_vectors=True``. A compact
+        graph snapshot with a persisted index and an empty WAL decodes codes on
+        demand and materializes vectors only for mutation or filtered scans.
         """
         source = Path(path)
+        lazy_vectors = False
+        lazy_vectors_dtype = None
         with _open_snapshot(source) as data:
             meta = json.loads(str(data["meta"]))
             if not isinstance(meta, dict):
@@ -2064,6 +2323,17 @@ class MyceliumKV:
                 for key in data.files
                 if key.startswith("idx_")
             }
+            lazy_candidate = (
+                load_vectors
+                and index_meta.get("type") == "graph"
+                and "index_blob" in index_arrays
+                and bool(compact_meta)
+                and "codes" in data.files
+            )
+            if lazy_candidate:
+                wal_path = source.parent / (source.name + ".wal")
+                if wal_path.exists() and wal_path.stat().st_size:
+                    lazy_candidate = False
             compact_codes = None
             compact_codec = None
             if not load_vectors:
@@ -2105,7 +2375,20 @@ class MyceliumKV:
                             )
                         compact_codes = [bytes(row) for row in codes]
                         compact_codec = codec
-                        vectors = codec.decode_batch(compact_codes)
+                        if lazy_candidate:
+                            if not (
+                                np.all(np.isfinite(center))
+                                and np.all(np.isfinite(scale))
+                            ):
+                                raise ValueError(
+                                    "snapshot vectors contain non-finite values"
+                                )
+                            if len(compact_codes) != count_meta:
+                                raise ValueError("snapshot count mismatch")
+                            vectors = None
+                            lazy_vectors = True
+                        else:
+                            vectors = codec.decode_batch(compact_codes)
                     else:
                         compact_codes = []
                         vectors = np.empty((0, dim_meta), dtype=float)
@@ -2117,7 +2400,12 @@ class MyceliumKV:
                         vectors = vectors.astype(np.float32)
                 declared_dtype = meta.get("vector_dtype")
                 if declared_dtype in ("float32", "float64"):
-                    vectors = vectors.astype(np.dtype(declared_dtype), copy=False)
+                    if lazy_vectors:
+                        lazy_vectors_dtype = np.dtype(declared_dtype)
+                    else:
+                        vectors = vectors.astype(
+                            np.dtype(declared_dtype), copy=False
+                        )
             payload_index_raw = (
                 data["payload_index"].copy()
                 if load_vectors and "payload_index" in data.files
@@ -2167,14 +2455,26 @@ class MyceliumKV:
         store.snapshot_count = count_meta
         store._key_to_id = {key: index for index, key in enumerate(store._keys)}
         store.vectors_loaded = load_vectors
-        store.vector_dtype = (
-            vectors.dtype if vectors is not None else np.dtype("float32")
-        )
-        store._vectors = (
-            [vectors[index] for index in range(len(vectors))]
-            if vectors is not None
-            else []
-        )
+        if lazy_vectors:
+            store.vector_dtype = (
+                lazy_vectors_dtype
+                if lazy_vectors_dtype is not None
+                else np.dtype("float64")
+            )
+        else:
+            store.vector_dtype = (
+                vectors.dtype if vectors is not None else np.dtype("float32")
+            )
+        if lazy_vectors:
+            store._vectors = _LazyDecodedVectors(
+                compact_codes, compact_codec, dtype=lazy_vectors_dtype
+            )
+        elif vectors is not None:
+            store._vectors = [
+                vectors[index] for index in range(len(vectors))
+            ]
+        else:
+            store._vectors = []
         if vectors is not None and len(vectors):
             matrix = np.ascontiguousarray(vectors)
             store._matrix_cache = matrix

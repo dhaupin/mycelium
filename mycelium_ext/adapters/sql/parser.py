@@ -31,6 +31,21 @@ class Token:
 MAX_EXPRESSION_DEPTH = 200
 MAX_SQL_BYTES = 4_000_000
 
+# Spellings a DEFAULT may use for the engine clock. Each maps onto the one
+# temporal name the executor answers, so a default and a SELECT NOW() can
+# never disagree about what "now" is.
+_TEMPORAL_DEFAULT_NAMES = {
+    "now": "current_timestamp",
+    "current_timestamp": "current_timestamp",
+    "localtimestamp": "current_timestamp",
+    "sysdate": "current_timestamp",
+    "current_date": "current_date",
+    "curdate": "current_date",
+    "current_time": "current_time",
+    "curtime": "current_time",
+    "localtime": "current_time",
+}
+
 
 KEYWORDS = {
     "SELECT",
@@ -421,6 +436,19 @@ class Literal:
 @dataclass(frozen=True)
 class DefaultValue:
     pass
+
+
+@dataclass(frozen=True)
+class TemporalDefault:
+    """A column DEFAULT evaluated on every INSERT, not once at CREATE.
+
+    Only the temporal forms are expressions here: ``NOW()``,
+    ``CURRENT_TIMESTAMP`` and friends. ``name`` is the canonical temporal
+    name the executor's clock answers (``current_timestamp``,
+    ``current_date``, ``current_time``).
+    """
+
+    name: str
 
 
 @dataclass(frozen=True)
@@ -1351,7 +1379,13 @@ class Parser:
             self.expect("PUNCT", ")")
         else:
             expression = self.parse_unary()
-        return self._literal_default(expression)
+        try:
+            return self._literal_default(expression)
+        except SQLSyntaxError:
+            temporal = self._temporal_default(expression)
+            if temporal is None:
+                raise
+            return temporal
 
     @staticmethod
     def _literal_default(expression):
@@ -1368,7 +1402,23 @@ class Parser:
                 if expression.op == "+"
                 else -expression.operand.value
             )
-        raise SQLSyntaxError("only literal DEFAULT values are supported")
+        raise SQLSyntaxError(
+            "only literal DEFAULT values and temporal defaults "
+            "(NOW(), CURRENT_TIMESTAMP, CURRENT_DATE, CURRENT_TIME) are supported"
+        )
+
+    @staticmethod
+    def _temporal_default(expression):
+        if isinstance(expression, Function):
+            if expression.args or expression.distinct or expression.filter:
+                return None
+            key = expression.name.lower()
+        elif isinstance(expression, ColumnRef):
+            key = expression.name.lower()
+        else:
+            return None
+        name = _TEMPORAL_DEFAULT_NAMES.get(key)
+        return TemporalDefault(name) if name is not None else None
 
     def parse_column_definition(self) -> ColumnDef:
         name = self.parse_identifier()

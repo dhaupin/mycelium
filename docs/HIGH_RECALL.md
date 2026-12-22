@@ -157,6 +157,10 @@ data as T278, and kept all lanes, defaults, codecs, and formats unchanged.
   failures) while removing some too (float16 removed 5, bfloat16 removed 4).
   Use float32 fit storage if a compact fit is needed; keep float64 fit
   storage if exact-order results must match the T278 baseline at 14-16 bits.
+  The product now takes the first option (T326): every codec declares its fit
+  at float32, so a snapshot's codes, `fit_sha256`, and a reloaded codec agree.
+  The float32 row above is the cost of that choice, and it is the row that
+  added no missed queries.
 
 These are finite-holdout results from an experiment-only harness. Details:
 `labs/data/high_recall_scale_fit_t279_gzxbd.json` and

@@ -351,6 +351,25 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     key from staging without checking open PRs. `python scripts/task_ids.py
     check` must pass.
 
+## Current notes (2026-12-22)
+
+- T326-SQL-0XRCN/PR #208 merged at `c4cc6a9`: a codec declares its fit at
+  `float32`, the precision a snapshot stores, and encodes with it. Rounding
+  lives in `fit()` (`declared_center`/`declared_scale` in
+  `mycelium/store/packed.py`, `declareCenter`/`declareScale` in
+  `shared/codec-core.js`); `fit_arrays()` and `describe()` report the stored fit
+  unchanged, because a fit loaded from an existing artifact must be used
+  exactly as that artifact declares it. Rounding in `describe()` instead made
+  the native bridge build its codec from a float32 copy of a legacy float64
+  manifest and broke the last bit against the Python path on the committed
+  e8-hp/e8-e8 goldens. With one precision, `export_portable()` writes from the
+  open store: 1.60x at 200k x 64D, 1.73x at 1M x 64D, identical bytes. Report:
+  `labs/reports/T326_CODEC_FIT_PRECISION.md`. Full suite on staging: 3,366
+  passed, 18 skipped; native wheel 3,337 passed, 16 skipped at `auto` and at
+  `shadow`; Node 304; conformance 185/185. `native-wheel-matrix
+  (macos-latest)` still needs the occasional third rerun: two attempts can be
+  cancelled after ~15 minutes with `runner_name: ""` and zero steps.
+
 ## Current notes (2026-12-20)
 
 - Head `4417403` includes the SQL key reads, residual key-range pushdown
@@ -411,6 +430,131 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `OFFSET 5000` 313.7 -> 29.31 ms, filtered 11.49 -> 2.559 ms; a page covering
   the whole table declines. Ties keep key order both ways and NULLs follow the
   dialect default, both pinned by tests; the fuzz toggles the shortcut.
+  T311-SQL-JZP9S answers `SELECT DISTINCT col ... ORDER BY col` from the same
+  index: the distinct values are the posting keys, so 100k rows, `DISTINCT s
+  ORDER BY s` 456.5 -> 0.060 ms (7,650x), `DISTINCT n` 519.0 -> 0.396 ms,
+  `DESC LIMIT 5` 522.0 -> 0.360 ms, filtered 14.41 -> 3.431 ms. Without an
+  `ORDER BY` the row path's first-seen order would change, so that shape, `1`
+  against `1.0`, the key/vector column, and a folded text column keep the scan.
+  The fuzz caught a `SELECT 1` tag where the row path returns `SELECT <rows>`;
+  `test_the_command_tag_counts_the_rows` pins it.
+  T313-SQL-KAH51 lets the primary key be the `ORDER BY` tiebreak: the index
+  stores ties by key, so `ORDER BY n, id` and all four direction combinations
+  are walk/reverse-run variants of one index order. 100k rows, `n, id LIMIT 10`
+  440.7 -> 1.923 ms (229.2x), `n DESC, id DESC` 454.0 -> 1.904 ms, `n, id DESC`
+  442.6 -> 2.117 ms. An integer key and a non-key second item keep the sort.
+  T315-SQL-K9GV3 starts that page at a range on the same column:
+  `_ordered_range_bounds` reduces `$gt`/`$gte`/`$lt`/`$lte`/`$eq` (flat or under
+  `$and`) to bounds and `_ordered_bound_index` bisects, so no candidate set is
+  built. 100k rows, `WHERE n >= 500 ORDER BY n LIMIT 10` 324.7 -> 0.160 ms
+  (2,030x), `DESC` 324.8 -> 0.171 ms, text 119.5 -> 0.167 ms, `n >= 990`
+  5.586 -> 0.167 ms. A two-range window still pays `build_select_plan`'s `$and`
+  estimate: 16.9 ms against 0.05 ms for a single range.
+  T317-SQL-JTXZJ removes that cost: `estimate_candidate_count` bounds a filter
+  (single field exact, `$and` = smallest child, `$or` = sum) and
+  `_scan_candidates` prefers it over `candidate_keys()`. 100k rows, two-range
+  plan 13.267 -> 0.029 ms and the query 15.10 -> 0.233 ms; `$or` plan
+  12.786 -> 0.028 ms, though its query still builds the union key set (13.4 ms).
+  `EXPLAIN` reports an upper bound for multi-condition filters. The same task
+  adds `tests/test_http_sql_paths.py`, which holds the four index-backed SQL
+  paths to the row path over `/v1/query`, the surface a connector consumer uses.
+- T318-SQL-45K78: `serve-http --portable PATH` and
+  `python -m mycelium_ext.connectors.sql --portable` open a portable
+  `MYCS3`/`MYCS4` snapshot with `open_portable` instead of refusing it, so a
+  sidecar consumer can serve SQL read-only from the artifact it already holds.
+  `/health` reports `portable`; `--workers` and `--warm-index` are refused with
+  a reason. This is the Python/HTTP half of the `/srv` scenario
+  `T316-SYN-P0QY8` opened for the Rust runtime. Tests:
+  `tests/test_sql_portable.py`.
+- T319-SQL-S2FQQ: `srv/rust/tests/fixtures/corpus.mycs3` (the `/srv` contract
+  from `T318-SYN-R7HTM`) is also a SQL oracle. `tests/test_srv_fixture_sql.py`
+  runs nine `WHERE` predicates (`=`, `<>`, `>`, `>=`, `<`, `<=`, `IN`, `AND`,
+  `OR`) and requires the same keys as `mycelium.filters.compile_where`, the
+  matcher the `/srv` `where` filter is defined by. The Rust `where` is
+  equality-only today; this table is the contract to grow into, and it runs on
+  every Python CI job. No engine or format change.
+- T320-SQL-3TGG5: `ATTACH DATABASE` accepts a portable `MYCS3`/`MYCS4` artifact
+  as a read-only schema, so one SQL session can join local rows with a shipped
+  snapshot. `mycelium/portable.py` now owns the single `PORTABLE_MAGICS` tuple
+  and `looks_portable()`; `db.py`, `collection.py`, and `cli.py` imported three
+  copies before. A write to the attached schema answers `0A000` and the artifact
+  stays byte-identical. Tests: `tests/test_sqlite_attach_portable.py`.
+- T321-SQL-ZHZ03: a portable handle repackages its own artifact.
+  `portable.export_store(store, ...)` is the writer body that
+  `export_snapshot(path, ...)` now delegates to, and `export_portable()` writes
+  from the in-memory store when `db.portable` is true (a class attribute now).
+  `MYCS3 -> MYCS4` keeps keys, payloads, codes, and codec; `MYCS3 -> MYCS3` with
+  a fixed `created` is byte-identical; a repackaged artifact still serves SQL.
+  Tests: `tests/test_portable_reexport.py`.
+- Two proposed lanes have contracts but no code (T322-CRYPTO-HP1PV,
+  T323-GAMES-8XSVV). `labs/PRD_ENCRYPTION.md`: an opt-in `MYCE1` envelope over
+  any artifact, chunked XChaCha20-Poly1305 so `MYCS4` range reads survive,
+  Argon2id/X25519/Shamir wrapping, a detached receipt that needs no key, and
+  client-side search so the host stays a dumb blob store. Threat models are T1
+  (stolen media) and T2 (untrusted host). Hard no-gos: SSE, convergent
+  encryption, plaintext routing with encrypted codes, and any change to the
+  default run mode; it costs the native wheel, which is why it cannot be the
+  default. `labs/PRD_GAMES.md`: six nouns (`World`, `Tick`, `Action`,
+  `Heartbeat`, `Checkpoint`, `Replay`) over `BranchStore`, `ChangeFeed`,
+  `Transaction`, and `MYCS4` packs, one WAL frame per tick, at-most-once
+  actions through CAS, and a receipt that measures the real-time boundary. It is
+  not an ECS and not netcode; Synmergia is the first consumer and the Godot 4
+  slice comes before the C ABI for Unity/Unreal.
+- Interop decisions (2026-12-21). Vant does not define an envelope; it defines
+  Shamir shards (`index/total/threshold/payloadHash/data/shardHash`, GF(256),
+  per-shard hash, named corrupt shards, quorum, strict read) and carrier lanes
+  (`svg`, `qr`, `json`, `stone`, `nsc9`). So `MYCE1` stays Mycelium's envelope,
+  shares copy Vant's shard record byte for byte, and carriers stay Vant's layer:
+  a paper share of a sealed artifact needs no Mycelium stego code. Synmergia is
+  on Godot 4.7.2, so the games demo pins 4.7 and Unity/Unreal wait behind the
+  C ABI (`myc_*`, opaque handle, caller-owned `myc_bytes`, no callbacks,
+  `cbindgen` header diff).
+- T327-SQL-EERNJ: `UPDATE ... FROM` and `DELETE ... USING` matched the target
+  with every source row (a 5,000 x 5,000 statement built 25M pairs, and
+  `UPDATE` had no row-pair cap at all). `_source_equality_pairs()` reads the
+  `t.col = s.col` conjuncts, `_source_index()` buckets the source once on
+  `self._value_key`, and `_source_candidates()` gives each target row one
+  bucket; the exact predicate still runs on every candidate, so answers are
+  unchanged. 1,000 x 1,000: update 5.447 -> 0.0208 s (262x), delete
+  2.944 -> 0.0216 s (136x); 5,000 x 5,000 runs in ~0.1 s. No equality pair
+  keeps the cartesian path behind a `54000` cap. Tests
+  `tests/test_sql_update_from_index.py`; experiment
+  `python -m experiments.sql_update_from`; report
+  `labs/reports/T327_SQL_UPDATE_FROM_INDEX.md`. Bulk `UPDATE` after
+  T069-SYN-96MXM's `replace_many`: 144.4 -> 127.7 ms per 5,000-row statement
+  (7.8/s), and the index-free profile is flat, so the next lever is the store's
+  per-row `put_many`, not the executor.
+- T324-SQL-0MMY0: `--portable` on the SQL runner is now pinned at the wire level
+  for pgwire and MySQL (`tests/test_sql_portable_wire.py`: reads work, writes and
+  DDL refuse, artifact digest unchanged, no sidecars created). MySQL maps
+  SQLSTATE `25006` to `1290`; it used to fall through to `1105`. Report:
+  `labs/reports/T324_PORTABLE_WIRE_EXPORT.md`.
+- Export without a reload is a **negative result** (T324-SQL-0MMY0). Writing
+  `handle.store` instead of reloading the snapshot is 1.64x faster at 200k x 64D
+  (1.75x at 1M)
+  and emits identical codes, but the two paths declare different codec fit
+  parameters: a live store holds `base_center`/`base_scale` at full precision,
+  the snapshot stores them as `float32`, so the reload hands back rounded
+  values. `content_hash` follows the manifest, and
+  `tests/test_vector_fanout.py` caught a last-bit `RemoteSnapshot.search`
+  divergence between the chunked and whole paths. Reverted. Do not re-attempt
+  without deciding which fit precision an artifact declares (T326-SQL-0XRCN).
+  `python -m experiments.export_cost` measures both paths and reports
+  `same_bytes`/`same_codes`/`same_fit`; measure from the handle that wrote the
+  data, because exporting a *reloaded* store hides the divergence.
+- T325-SRV-TDDJ0: the Rust `/srv` filter is no longer equality-only. It runs the
+  `mycelium/filters.py` language (typed comparisons, `$in`/`$nin`/`$exists`,
+  nested `$and`/`$or`), and a malformed or unknown operator matches nothing so a
+  bad request narrows. `srv/rust/tests/filter.rs` pins the nine SQL-oracle
+  predicates on `corpus.mycs3`. Rust is not installed in a fresh sandbox; the
+  official rustup minimal toolchain is needed to run `cargo test --workspace`
+  locally. Report: `labs/reports/T325_SRV_FILTER_LANGUAGE.md`.
+- PR hygiene lesson (#186): a `git push -q` that fails plus a PR whose head is
+  the already-merged commit produced an empty squash merge — the work never
+  landed while the PR showed "merged". After opening a PR, confirm the head
+  commit contains the new files (`gh pr view N --json headRefOid` and compare
+  with `git rev-parse HEAD`), and never commit a task on local `staging`: create
+  the `hypha/<topic>` branch first.
 - T274-SQL-X48YA: join probes for a wide filtered side use storage keys or
   chunked payload-index filters, and calibrated recall is carried on `Engine`,
   the SQL wire servers, `serve-http`, and replicas. Report:

@@ -1,0 +1,20 @@
+{
+  "schema": "mycelium-service-defaults@1",
+  "formula": {
+    "native_threads": "1 when max_concurrent is unset; None when max_concurrent == 1; otherwise max(1, cpu_count // (max_concurrent * workers))",
+    "nprobe": "min(stored, max(4, round(nlist / 20)))",
+    "candidates": "min(stored, max(150, stored // 2))",
+    "skip_when": "max_concurrent == 1 or service_defaults is false"
+  },
+  "verified": [
+    {"surface": "cli", "max_concurrent": 4, "nlist": 100, "stored": [10, 300], "effective": [5, 150]},
+    {"surface": "cli", "max_concurrent": 1, "nlist": 100, "stored": [10, 300], "effective": [10, 300]},
+    {"surface": "cli", "max_concurrent": 4, "nprobe_override": 7, "nlist": 100, "effective": [7, 150]},
+    {"surface": "cli", "max_concurrent": 4, "service_defaults": false, "nlist": 100, "effective": [10, 300]},
+    {"surface": "replicas", "workers": 2, "max_concurrent": 4, "nlist": 100, "stored": [10, 300], "effective": [5, 150]},
+    {"surface": "replicas", "workers": 2, "max_concurrent": 1, "nlist": 100, "stored": [10, 300], "effective": [10, 300]}
+  ],
+  "test_suite": "tests/test_auto_index.py tests/test_http_replicas.py tests/test_http_api.py tests/test_service_contract.py",
+  "test_result": "60 passed",
+  "benchmark_source": "labs/reports/T166_SERVICE_THREADS.md"
+}

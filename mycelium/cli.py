@@ -28,6 +28,7 @@ from .lane_catalog import LaneCatalog
 from .snapshot_server import SnapshotServer
 from .lane_select import LaneSelector
 from .vector_shard import VectorShardSpec, train_vector_shards
+from .portable import looks_portable as _looks_portable
 from .portable_reader import load_portable
 from .remote import HttpRangeSource, RemoteSnapshot
 from .search_calibration import SearchCalibration
@@ -61,7 +62,6 @@ INDEX_CHOICES = ("auto", "flat", "d4", "d4pq", "e8pq", "ivf", "e8ivf", "graph")
 # Static so importing mycelium.cli never loads mycelium_ext.
 SQL_DIALECT_CHOICES = ("postgres", "mysql", "sqlite")
 LANE_VISIBILITY_CHOICES = ("public", "private")
-PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n", b"MYCS4\n")
 BATCH_SIZE = 512
 
 
@@ -120,14 +120,6 @@ class _ArgumentParser(argparse.ArgumentParser):
 
 def _result(command: str, **fields) -> dict:
     return {"schema": SCHEMA, "ok": True, "command": command, **fields}
-
-
-def _looks_portable(path: Path) -> bool:
-    try:
-        with open(path, "rb") as handle:
-            return handle.read(6) in PORTABLE_MAGICS
-    except OSError:
-        return False
 
 
 def _existing_db(value) -> Path:
@@ -1197,10 +1189,19 @@ def _parse_api_keys(values):
 def cmd_serve_http(args) -> dict:
     from mycelium_ext.adapters.sql.catalog import Catalog
     from mycelium_ext.adapters.sql.executor import Engine
+    from mycelium.service_defaults import (
+        apply_index_defaults,
+        auto_native_threads,
+    )
     from mycelium_ext.connectors.http_api_server import HttpApiServer
     from mycelium_ext.connectors.http_replicas import HttpReplicaCluster
 
-    native.configure_threads(getattr(args, "native_threads", None))
+    native_threads = getattr(args, "native_threads", None)
+    if native_threads is None and getattr(args, "service_defaults", True):
+        native_threads = auto_native_threads(
+            args.max_concurrent, workers=args.workers
+        )
+    native.configure_threads(native_threads)
     for name in ("nprobe", "candidates"):
         value = getattr(args, name, None)
         if value is not None and value < 1:
@@ -1211,6 +1212,10 @@ def cmd_serve_http(args) -> dict:
         if args.calibration is not None
         else None
     )
+    if getattr(args, "portable", False) and args.workers > 1:
+        raise ValidationError(
+            "--portable serves one process; --workers needs a writable snapshot"
+        )
     if args.workers < 1:
         raise ValidationError("--workers must be positive")
     if args.workers > 1:
@@ -1236,6 +1241,7 @@ def cmd_serve_http(args) -> dict:
             warm_index=args.warm_index,
             preload=args.preload,
             native_in_workers=args.native_in_workers,
+            service_defaults=getattr(args, "service_defaults", True),
             calibration=calibration,
             dialect=args.sql_dialect,
         )
@@ -1259,15 +1265,24 @@ def cmd_serve_http(args) -> dict:
             workers=args.workers,
             preloaded=cluster.preloaded,
         )
-    db = MyceliumDB.open(
-        args.path, readonly=args.read_only, warm_index=args.warm_index
+    if getattr(args, "portable", False):
+        if args.warm_index:
+            raise ValidationError(
+                "--portable rebuilds its index on open; --warm-index has nothing to save"
+            )
+        db = MyceliumDB.open_portable(args.path)
+    else:
+        db = MyceliumDB.open(
+            args.path, readonly=args.read_only, warm_index=args.warm_index
+        )
+    apply_index_defaults(
+        db,
+        max_concurrent=args.max_concurrent,
+        workers=args.workers,
+        nprobe=args.nprobe,
+        candidates=args.candidates,
+        service_defaults=getattr(args, "service_defaults", True),
     )
-    if args.nprobe is not None or args.candidates is not None:
-        db.store._ensure_index()
-        if args.nprobe is not None:
-            db.store._index.nprobe = args.nprobe
-        if args.candidates is not None:
-            db.store._index.candidates = args.candidates
     engine = Engine(
         db,
         Catalog.from_store(
@@ -1291,7 +1306,8 @@ def cmd_serve_http(args) -> dict:
     try:
         print(
             f"serving mycelium HTTP on http://{server.host}:{server.port} "
-            f"({'read-only' if args.read_only else 'read-write'})",
+            f"({'read-only' if db.readonly else 'read-write'})"
+            + (" from a portable snapshot" if getattr(db, "portable", False) else ""),
             file=sys.stderr,
         )
         server.serve_forever()
@@ -1300,7 +1316,12 @@ def cmd_serve_http(args) -> dict:
     finally:
         server.stop()
         db.close()
-    return _result("serve-http", host=server.host, port=server.port)
+    return _result(
+        "serve-http",
+        host=server.host,
+        port=server.port,
+        portable=bool(getattr(db, "portable", False)),
+    )
 
 
 def _parse_snapshots(values, directory) -> dict:
@@ -2068,6 +2089,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         help="native scan threads; use 1 for one query per HTTP worker",
     )
+    serve_http.add_argument(
+        "--no-auto-defaults",
+        dest="service_defaults",
+        action="store_false",
+        help="keep stored index settings and the default native thread pool",
+    )
     serve_http.add_argument("--nprobe", type=int)
     serve_http.add_argument("--candidates", type=int)
     serve_http.add_argument(
@@ -2080,6 +2107,11 @@ def build_parser() -> argparse.ArgumentParser:
     serve_http.add_argument("--warm-index", action="store_true")
     serve_http.add_argument("--no-preload", dest="preload", action="store_false")
     serve_http.add_argument("--read-only", action="store_true")
+    serve_http.add_argument(
+        "--portable",
+        action="store_true",
+        help="serve a portable MYCS3/MYCS4 snapshot read-only",
+    )
     serve_http.add_argument(
         "--sql-dialect",
         choices=SQL_DIALECT_CHOICES,

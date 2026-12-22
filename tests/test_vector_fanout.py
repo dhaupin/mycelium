@@ -1,6 +1,7 @@
 """MYCS4 shard export and vector-routed remote fanout."""
 
 import json
+import math
 
 import numpy as np
 import pytest
@@ -173,5 +174,10 @@ def test_remote_search_chunks_match_the_whole_code_section(tmp_path):
     whole = snapshot.search(vectors[3], k=5)
     snapshot.clear_cache()
     chunked = snapshot.search(vectors[3], k=5, chunk=7)
-    assert [(hit[0], hit[1]) for hit in chunked] == [(hit[0], hit[1]) for hit in whole]
+    # The ranking is the contract. Distance bits are not: the reader feeds a
+    # different row count to BLAS per chunk, and kernel selection can round the
+    # last bit differently.
+    assert [hit[0] for hit in chunked] == [hit[0] for hit in whole]
+    for chunked_hit, whole_hit in zip(chunked, whole):
+        assert math.isclose(chunked_hit[1], whole_hit[1], rel_tol=1e-12, abs_tol=1e-12)
     database.close()

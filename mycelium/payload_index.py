@@ -16,6 +16,7 @@ from bisect import bisect_left, bisect_right, insort
 from collections.abc import Mapping
 from typing import Any
 
+_ABSENT = object()
 Canonical = tuple
 STATE_SCHEMA = "mycelium-payload-index@1"
 BINARY_MAGIC = b"MYPI"
@@ -598,6 +599,122 @@ class PayloadIndex:
         self._remove_payload(key, old_payload)
         self._add_payload(key, new_payload)
 
+    def replace_many(self, items) -> None:
+        """Replace many keys' postings, diffing every field.
+
+        ``items`` yields ``(key, old_payload, new_payload)``. The result equals
+        calling :meth:`replace` on each item; an unchanged field keeps its
+        postings, and each affected ordered view is merged once. A caller that
+        already knows which fields changed uses :meth:`replace_many_delta`
+        instead of paying for the diff.
+        """
+        prepared = []
+        for key, old, new in items:
+            old = old if isinstance(old, Mapping) else {}
+            new = new if isinstance(new, Mapping) else {}
+            prepared.append((key, old, new, set(old) | set(new)))
+        self.replace_many_delta(prepared)
+
+    def replace_many_delta(self, items) -> None:
+        """Replace many keys' postings when the changed fields are known.
+
+        ``items`` yields ``(key, old_payload, new_payload, fields)`` where
+        ``fields`` names every field the caller may have changed; fields
+        outside it keep their postings untouched. The CALLER owns that
+        invariant: a field that changed but is not listed leaves a stale
+        posting, which a rebuilt index reports as a mismatch. ``verify()``
+        compares against a rebuild, so a wrong hint is caught there rather
+        than silently trusted forever.
+        """
+        prepared = list(items)
+        if not prepared:
+            return
+        for key, _old, _new, _fields in prepared:
+            if key not in self._keys:
+                raise KeyError(key)
+        removals = []
+        additions = []
+        for key, old, new, fields in prepared:
+            old = old if isinstance(old, Mapping) else {}
+            new = new if isinstance(new, Mapping) else {}
+            for field in fields:
+                if not isinstance(field, str):
+                    continue
+                old_value = old.get(field, _ABSENT)
+                new_value = new.get(field, _ABSENT)
+                if old_value is _ABSENT and new_value is _ABSENT:
+                    continue
+                if (
+                    old_value is not _ABSENT
+                    and new_value is not _ABSENT
+                    and canonical(old_value) == canonical(new_value)
+                ):
+                    continue
+                if old_value is not _ABSENT:
+                    removals.append((key, field, old_value))
+                if new_value is not _ABSENT:
+                    additions.append((key, field, new_value))
+        if removals:
+            self._apply_flat(removals, add=False)
+        if additions:
+            self._apply_flat(additions, add=True)
+
+    def _apply_fields(self, items, *, add: bool) -> None:
+        """Apply per-field postings, merging each ordered view once."""
+        flat = [
+            (key, field, value)
+            for key, fields in items
+            for field, value in fields.items()
+        ]
+        if flat:
+            self._apply_flat(flat, add=add)
+
+    def _apply_flat(self, entries, *, add: bool) -> None:
+        """Apply ``(key, field, value)`` postings, merging each ordered view once."""
+        ordered_changes: dict = {}
+        for key, field, value in entries:
+            canonical_value = canonical(value)
+            if add:
+                self._exists.setdefault(field, set()).add(key)
+                self._values.setdefault(field, {}).setdefault(
+                    canonical_value, set()
+                ).add(key)
+            else:
+                values = self._values.get(field)
+                if values is not None:
+                    posting = values.get(canonical_value)
+                    if posting is not None:
+                        posting.discard(key)
+                        if not posting:
+                            del values[canonical_value]
+                    if not values:
+                        del self._values[field]
+                exists = self._exists.get(field)
+                if exists is not None:
+                    exists.discard(key)
+                    if not exists:
+                        del self._exists[field]
+            kind = _ordered_kind(value)
+            if kind is not None:
+                ordered_changes.setdefault((field, kind), []).append(
+                    (value, key)
+                )
+        for (field, kind), changed in ordered_changes.items():
+            current = self._ordered.setdefault(field, {}).get(kind, [])
+            if add:
+                self._ordered.setdefault(field, {})[kind] = sorted(
+                    list(current) + changed
+                )
+            else:
+                drop = set(changed)
+                kept = [entry for entry in current if entry not in drop]
+                if kept:
+                    self._ordered[field][kind] = kept
+                else:
+                    del self._ordered[field][kind]
+                    if not self._ordered[field]:
+                        del self._ordered[field]
+
     def remove(self, key: str, payload) -> None:
         """Remove one key's postings without rebuilding the index."""
         self._remove_payload(key, payload)
@@ -687,6 +804,14 @@ class PayloadIndex:
         entries = self._ordered.get(field, {}).get(kind, [])
         start, end = bounds
         return {key for _, key in entries[start:end]}
+
+    def field_kinds(self, field: str) -> set[str]:
+        """Return the value kinds (number/string/bool/null) held for ``field``."""
+        return {
+            key[0]
+            for key in self._values.get(field, {})
+            if isinstance(key, tuple)
+        }
 
     def stats(self) -> dict:
         return {
@@ -1304,6 +1429,51 @@ def exact_candidate_count(where: Mapping | None, index: PayloadIndex):
     if not isinstance(where, Mapping):
         return None
     return _exact_node_count(index, where)
+
+
+def estimate_candidate_count(where: Mapping | None, index: PayloadIndex):
+    """Bound a filter's match count without materializing key sets.
+
+    A single field is counted exactly. ``$and`` takes the smallest child count,
+    which bounds the intersection, and ``$or`` adds them, which bounds the
+    union. The planner wants a cheap number for a plan estimate, not a key set.
+    """
+    if not isinstance(where, Mapping) or not where:
+        return None
+    return _estimate_node_count(index, where)
+
+
+def _estimate_node_count(index: PayloadIndex, where: Mapping):
+    if not isinstance(where, Mapping) or not where:
+        return None
+    if len(where) != 1:
+        if not all(
+            isinstance(key, str) and not key.startswith("$") for key in where
+        ):
+            return None
+        counts = [
+            _exact_field_count(index, key, value) for key, value in where.items()
+        ]
+        counts = [count for count in counts if count is not None]
+        return min(counts) if counts else None
+    key, value = next(iter(where.items()))
+    if key == "$and":
+        if not isinstance(value, list) or not value:
+            return None
+        counts = [_estimate_node_count(index, child) for child in value]
+        if any(count is None for count in counts):
+            return None
+        return min(counts)
+    if key == "$or":
+        if not isinstance(value, list) or not value:
+            return None
+        counts = [_estimate_node_count(index, child) for child in value]
+        if any(count is None for count in counts):
+            return None
+        return sum(counts)
+    if isinstance(key, str) and not key.startswith("$"):
+        return _exact_field_count(index, key, value)
+    return None
 
 
 def _exact_and_ne_count(

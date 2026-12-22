@@ -8,6 +8,7 @@ reader outside the transaction; Mycelium still has one writer.
 
 from __future__ import annotations
 
+import heapq
 import time
 
 import numpy as np
@@ -16,6 +17,41 @@ from .filters import compile_where
 from .jsonutil import clone_payload
 from .search_budget import BudgetedSearch, SearchBudget, SearchExplain
 from .store.kv import Match
+
+
+def _exact_distances(matrix: np.ndarray, query: np.ndarray, squared: bool) -> np.ndarray:
+    if not len(matrix):
+        return np.empty(0, dtype=float)
+    if squared:
+        return np.sum((matrix - query[None, :]) ** 2, axis=1)
+    return np.linalg.norm(matrix - query, axis=1)
+
+
+def _top_indices(keys, distances: np.ndarray, k: int) -> list[int]:
+    """Return the exact ``k`` best positions ordered by ``(distance, key)``."""
+    count = len(keys)
+    if not count:
+        return []
+    if k >= count:
+        return sorted(
+            range(count),
+            key=lambda index: (float(distances[index]), keys[index]),
+        )
+    threshold = np.partition(distances, k - 1)[k - 1]
+    below = np.flatnonzero(distances < threshold).tolist()
+    below.sort(key=lambda index: (float(distances[index]), keys[index]))
+    remaining = k - len(below)
+    if remaining > 0:
+        equal = np.flatnonzero(distances == threshold)
+        if len(equal) > remaining:
+            chosen = heapq.nsmallest(
+                remaining, equal.tolist(), key=keys.__getitem__
+            )
+        else:
+            chosen = equal.tolist()
+            chosen.sort(key=keys.__getitem__)
+        below.extend(chosen)
+    return below
 
 
 class _TransactionStore:
@@ -49,6 +85,10 @@ class Transaction:
     @property
     def closed(self) -> bool:
         return self._closed
+
+    @property
+    def path(self):
+        return self.db.path
 
     @property
     def store(self):
@@ -175,10 +215,70 @@ class Transaction:
             )
         return self.db.get(key)
 
-    def _records(self):
-        page = self.db.scan(
-            limit=max(1, len(self.db)), include_vectors=True
-        )
+    def _get_ref(self, key: str):
+        """Internal point read; staged or stored payload is a reference."""
+        self._check_open()
+        operation = self._operations.get(key)
+        if operation is not None:
+            if operation[0] == "delete":
+                raise KeyError(key)
+            return operation[1].copy(), operation[2]
+        reader = getattr(self.db, "_get_ref", None)
+        if reader is not None:
+            return reader(key)
+        return self.db.get(key)
+
+    def _get_many_refs(self, keys):
+        """Internal batch read; staged or stored payloads are references."""
+        self._check_open()
+        if isinstance(keys, (str, bytes)):
+            raise TypeError("keys must be an iterable of strings")
+        key_list = list(keys)
+        if any(not isinstance(key, str) for key in key_list):
+            raise TypeError("keys must be strings")
+        from .db import GetItem
+
+        items = []
+        reader = getattr(self.db, "_get_ref", None)
+        for key in key_list:
+            operation = self._operations.get(key)
+            if operation is not None:
+                if operation[0] == "delete":
+                    items.append(
+                        GetItem(key=key, vector=None, payload=None, found=False)
+                    )
+                else:
+                    items.append(
+                        GetItem(
+                            key=key,
+                            vector=operation[1].copy(),
+                            payload=operation[2],
+                            found=True,
+                        )
+                    )
+                continue
+            try:
+                vector, payload = (
+                    reader(key) if reader is not None else self.db.get(key)
+                )
+            except KeyError:
+                items.append(
+                    GetItem(key=key, vector=None, payload=None, found=False)
+                )
+            else:
+                items.append(
+                    GetItem(key=key, vector=vector, payload=payload, found=True)
+                )
+        return items
+
+    def _records_refs(self):
+        reader = getattr(self.db, "_scan_ref_page", None)
+        if reader is not None:
+            page = reader(limit=max(1, len(self.db)), include_vectors=True)
+        else:
+            page = self.db.scan(
+                limit=max(1, len(self.db)), include_vectors=True
+            )
         for item in page.items:
             operation = self._operations.get(item.key)
             if operation is None:
@@ -188,6 +288,10 @@ class Transaction:
         for key, operation in self._operations.items():
             if operation[0] == "put" and key not in self.db:
                 yield key, operation[1], operation[2]
+
+    def _records(self):
+        for key, vector, payload in self._records_refs():
+            yield key, vector, clone_payload(payload, f"payload for {key!r}")
 
     def scan(
         self,
@@ -200,6 +304,59 @@ class Transaction:
         include_vectors: bool = False,
         start: str | None = None,
         end: str | None = None,
+    ):
+        return self._scan(
+            prefix=prefix,
+            where=where,
+            limit=limit,
+            after=after,
+            before=before,
+            reverse=reverse,
+            include_vectors=include_vectors,
+            start=start,
+            end=end,
+            owned=True,
+        )
+
+    def _scan_ref_page(
+        self,
+        prefix: str | None = None,
+        where=None,
+        limit: int = 100,
+        after: str | None = None,
+        before: str | None = None,
+        reverse: bool = False,
+        include_vectors: bool = False,
+        start: str | None = None,
+        end: str | None = None,
+    ):
+        """Internal scan page; payloads are references, not copies."""
+        return self._scan(
+            prefix=prefix,
+            where=where,
+            limit=limit,
+            after=after,
+            before=before,
+            reverse=reverse,
+            include_vectors=include_vectors,
+            start=start,
+            end=end,
+            owned=False,
+        )
+
+    def _scan(
+        self,
+        *,
+        prefix: str | None,
+        where,
+        limit: int,
+        after: str | None,
+        before: str | None,
+        reverse: bool,
+        include_vectors: bool,
+        start: str | None,
+        end: str | None,
+        owned: bool,
     ):
         self._check_open()
         if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
@@ -216,7 +373,7 @@ class Transaction:
         predicate = compile_where(where)
         records = {
             key: (vector, payload)
-            for key, vector, payload in self._records()
+            for key, vector, payload in self._records_refs()
         }
 
         def keep(key: str) -> bool:
@@ -241,8 +398,12 @@ class Transaction:
         items = [
             ScanItem(
                 key=key,
-                payload=clone_payload(
-                    records[key][1], f"payload for {key!r}"
+                payload=(
+                    clone_payload(
+                        records[key][1], f"payload for {key!r}"
+                    )
+                    if owned
+                    else records[key][1]
                 ),
                 vector=(
                     np.asarray(records[key][0], dtype=float).copy()
@@ -258,11 +419,130 @@ class Transaction:
             has_more=len(keys) > limit,
         )
 
-    def _search_candidate_count(self, where) -> int:
+    def _exact_store(self):
+        """Return the base store when its exact vector arrays are available."""
+        store = getattr(self.db, "store", None)
+        matrix = getattr(store, "_vector_matrix", None)
+        keys = getattr(store, "_keys", None)
+        payloads = getattr(store, "_payloads", None)
+        key_to_id = getattr(store, "_key_to_id", None)
+        if (
+            callable(matrix)
+            and isinstance(keys, list)
+            and isinstance(payloads, (list, tuple))
+            and isinstance(key_to_id, dict)
+            and len(keys) == len(payloads)
+        ):
+            return store
+        return None
+
+    def _base_candidate_indices(self, store, predicate):
+        """Return matching base row ids, or ``None`` when all base rows match."""
+        keys = store._keys
+        if predicate is None:
+            if not self._operations:
+                return None
+            excluded = set()
+            for key in self._operations:
+                row_id = store._key_to_id.get(key)
+                if row_id is not None:
+                    excluded.add(row_id)
+            if not excluded:
+                return None
+            return [index for index in range(len(keys)) if index not in excluded]
+        payloads = store._payloads
+        operations = self._operations
+        matching = []
+        if operations:
+            for index, (key, payload) in enumerate(zip(keys, payloads)):
+                if key in operations:
+                    continue
+                if predicate(payload):
+                    matching.append(index)
+        else:
+            for index, payload in enumerate(payloads):
+                if predicate(payload):
+                    matching.append(index)
+        return matching
+
+    def _staged_candidates(self, predicate):
+        """Return ``(key, vector, payload)`` for staged puts visible to where."""
+        staged = []
+        for key, operation in self._operations.items():
+            if operation[0] != "put":
+                continue
+            if predicate is None or predicate(operation[2]):
+                staged.append((key, operation[1], operation[2]))
+        return staged
+
+    def _candidate_count(self, where) -> int:
         if where is None:
             return len(self)
         predicate = compile_where(where)
-        return sum(1 for _, _, payload in self._records() if predicate(payload))
+        store = self._exact_store()
+        if store is None:
+            return sum(
+                1 for _, _, payload in self._records_refs() if predicate(payload)
+            )
+        base_ids = self._base_candidate_indices(store, predicate)
+        base_count = len(store._keys) if base_ids is None else len(base_ids)
+        return base_count + len(self._staged_candidates(predicate))
+
+    def _search_candidate_count(self, where) -> int:
+        return self._candidate_count(where)
+
+    def _fast_search_rows(self, query, predicate, *, squared: bool, k: int):
+        """Rank exact base arrays plus the staged overlay without row copies.
+
+        Returns ``(ordered rows, candidate_count)`` where each row is
+        ``(distance, key, payload reference)``. ``None`` means the caller must
+        use the row-scan fallback.
+        """
+        store = self._exact_store()
+        if store is None:
+            return None
+        if not np.all(np.isfinite(query)):
+            return None
+        base_ids = self._base_candidate_indices(store, predicate)
+        staged = self._staged_candidates(predicate)
+        base_count = len(store._keys) if base_ids is None else len(base_ids)
+        candidate_count = base_count + len(staged)
+        rows: list[tuple[float, str, object]] = []
+        if base_count:
+            matrix, _norms = store._vector_matrix()
+            matrix = np.asarray(matrix, dtype=float)
+            if base_ids is None:
+                base_matrix = matrix
+                base_keys = store._keys
+                base_payloads = store._payloads
+            else:
+                ids = np.asarray(base_ids, dtype=np.int64)
+                base_matrix = matrix[ids]
+                base_keys = [store._keys[int(index)] for index in ids]
+                base_payloads = [store._payloads[int(index)] for index in ids]
+            distances = _exact_distances(base_matrix, query, squared)
+            for index in _top_indices(base_keys, distances, k):
+                rows.append(
+                    (
+                        float(distances[index]),
+                        base_keys[index],
+                        base_payloads[index],
+                    )
+                )
+        if staged:
+            vectors = np.asarray([item[1] for item in staged], dtype=float)
+            distances = _exact_distances(vectors, query, squared)
+            staged_keys = [item[0] for item in staged]
+            for index in _top_indices(staged_keys, distances, k):
+                rows.append(
+                    (
+                        float(distances[index]),
+                        staged_keys[index],
+                        staged[index][2],
+                    )
+                )
+        rows.sort(key=lambda item: (item[0], item[1]))
+        return rows[:k], candidate_count
 
     def search(
         self,
@@ -273,6 +553,33 @@ class Transaction:
         **kwargs,
     ) -> list[Match]:
         """Exact squared-L2 search over the transaction overlay."""
+        return self._search(
+            vector, k=k, where=where, source=source, owned=True, **kwargs
+        )
+
+    def _search_refs(
+        self,
+        vector,
+        k: int = 10,
+        where=None,
+        source: str | None = None,
+        **kwargs,
+    ) -> list[Match]:
+        """Internal read-only search; staged and stored payloads are refs."""
+        return self._search(
+            vector, k=k, where=where, source=source, owned=False, **kwargs
+        )
+
+    def _search(
+        self,
+        vector,
+        k: int,
+        where,
+        source,
+        *,
+        owned: bool,
+        **kwargs,
+    ) -> list[Match]:
         self._check_open()
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
             raise ValueError("k must be a positive integer")
@@ -289,10 +596,25 @@ class Transaction:
         if not np.all(np.isfinite(query)):
             raise ValueError("query vector must contain finite values")
         predicate = compile_where(where)
+        fast = self._fast_search_rows(query, predicate, squared=True, k=k)
+        if fast is not None:
+            rows, _candidates = fast
+            return [
+                Match(
+                    key,
+                    distance,
+                    (
+                        clone_payload(payload, f"payload for {key!r}")
+                        if owned
+                        else payload
+                    ),
+                )
+                for distance, key, payload in rows
+            ]
         keys = []
         payloads = []
         vectors = []
-        for key, value, payload in self._records():
+        for key, value, payload in self._records_refs():
             if predicate is not None and not predicate(payload):
                 continue
             keys.append(key)
@@ -310,7 +632,13 @@ class Transaction:
             Match(
                 keys[index],
                 float(distances[index]),
-                clone_payload(payloads[index], f"payload for {keys[index]!r}"),
+                (
+                    clone_payload(
+                        payloads[index], f"payload for {keys[index]!r}"
+                    )
+                    if owned
+                    else payloads[index]
+                ),
             )
             for index in order
         ]
@@ -323,6 +651,51 @@ class Transaction:
         budget=None,
         source: str | None = None,
         calibration=None,
+        **kwargs,
+    ) -> BudgetedSearch:
+        return self._search_with_budget(
+            vector,
+            k=k,
+            where=where,
+            budget=budget,
+            source=source,
+            calibration=calibration,
+            owned=True,
+            **kwargs,
+        )
+
+    def _search_with_budget_refs(
+        self,
+        vector,
+        k: int = 10,
+        where=None,
+        budget=None,
+        source: str | None = None,
+        calibration=None,
+        **kwargs,
+    ) -> BudgetedSearch:
+        """Internal budgeted search; staged and stored payloads are refs."""
+        return self._search_with_budget(
+            vector,
+            k=k,
+            where=where,
+            budget=budget,
+            source=source,
+            calibration=calibration,
+            owned=False,
+            **kwargs,
+        )
+
+    def _search_with_budget(
+        self,
+        vector,
+        k: int,
+        where,
+        budget,
+        source,
+        calibration,
+        *,
+        owned: bool,
         **kwargs,
     ) -> BudgetedSearch:
         self._check_open()
@@ -338,34 +711,55 @@ class Transaction:
             raise ValueError(f"query must have {self.dim} dimensions")
         predicate = compile_where(where)
         started = time.perf_counter()
-        keys = []
-        payloads = []
-        vectors = []
-        for key, value, payload in self._records():
-            if predicate is not None and not predicate(payload):
-                continue
-            keys.append(key)
-            payloads.append(payload)
-            vectors.append(value)
-        candidate_count = len(keys)
-        matches = ()
-        if candidate_count:
-            matrix = np.asarray(vectors, dtype=float)
-            distances = np.linalg.norm(matrix - query, axis=1)
-            order = sorted(
-                range(candidate_count),
-                key=lambda index: (float(distances[index]), keys[index]),
-            )[:k]
+        fast = self._fast_search_rows(query, predicate, squared=False, k=k)
+        if fast is not None:
+            rows, candidate_count = fast
             matches = tuple(
                 Match(
-                    keys[index],
-                    float(distances[index]),
-                    clone_payload(
-                        payloads[index], f"payload for {keys[index]!r}"
+                    key,
+                    distance,
+                    (
+                        clone_payload(payload, f"payload for {key!r}")
+                        if owned
+                        else payload
                     ),
                 )
-                for index in order
+                for distance, key, payload in rows
             )
+        else:
+            keys = []
+            payloads = []
+            vectors = []
+            for key, value, payload in self._records_refs():
+                if predicate is not None and not predicate(payload):
+                    continue
+                keys.append(key)
+                payloads.append(payload)
+                vectors.append(value)
+            candidate_count = len(keys)
+            matches = ()
+            if candidate_count:
+                matrix = np.asarray(vectors, dtype=float)
+                distances = np.linalg.norm(matrix - query, axis=1)
+                order = sorted(
+                    range(candidate_count),
+                    key=lambda index: (float(distances[index]), keys[index]),
+                )[:k]
+                matches = tuple(
+                    Match(
+                        keys[index],
+                        float(distances[index]),
+                        (
+                            clone_payload(
+                                payloads[index],
+                                f"payload for {keys[index]!r}",
+                            )
+                            if owned
+                            else payloads[index]
+                        ),
+                    )
+                    for index in order
+                )
         latency_ms = (time.perf_counter() - started) * 1000.0
         budget_met = (
             (budget.latency_budget_ms is None or latency_ms <= budget.latency_budget_ms)

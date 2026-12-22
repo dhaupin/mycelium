@@ -24,6 +24,12 @@ This document is the contract the conformance harness checks. If the code and
 this document disagree, the code is wrong until the format is deliberately
 revised. Run `python -m experiments.conformance` to see the current verdict.
 
+A portable snapshot can be repackaged in place: `db.export_portable(out,
+format="mycs4")` on a handle opened with `open_portable` rewrites the same
+records from memory, so `MYCS3` and `MYCS4` convert in either direction without
+a writable copy. With a fixed `created` timestamp the `MYCS3` round trip is
+byte-identical (T321-SQL-ZHZ03).
+
 ## 1. Rules
 
 - All integers are unsigned little-endian unless stated otherwise.
@@ -607,7 +613,9 @@ The native Python snapshot is a `numpy.savez_compressed` archive containing:
 - `vectors`: `float32` or `float64` array `(N, dim)` when non-compact, matching
   `meta.vector_dtype`;
 - `codes`: `uint8` array `(N, code_nbytes)` when compact;
-- `compact_center`, `compact_scale`: `float32` fit arrays;
+- `compact_center`, `compact_scale`: `float32` fit arrays. The codec fits at
+  that precision, so the codes a live store writes are the codes a reload
+  reproduces and `fit_sha256` does not move;
 - optional `idx_*` arrays for index state;
 - optional `payload_index`: `uint8` array holding the binary `MYPI` payload
   index state.

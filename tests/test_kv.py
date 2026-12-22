@@ -159,6 +159,128 @@ def test_stale_snapshot_rebuilds(tmp_path):
     assert loaded.nearest(data[0], k=3)[0].key == "k0"
 
 
+def test_lazy_decoded_vectors_rows_chunks_and_dtype():
+    from mycelium.store.codecs import make_codec
+    from mycelium.store.kv import _LazyDecodedVectors
+
+    rng = np.random.default_rng(22)
+    vectors = rng.normal(size=(19, 8))
+    codec = make_codec("packed-residual-e8", 8, 6, 5)
+    codec.fit(vectors)
+    codes = codec.encode_batch(vectors)
+    expected = codec.decode_batch(codes)
+    lazy = _LazyDecodedVectors(codes, codec)
+    assert len(lazy) == 19 and bool(lazy)
+    assert lazy.dtype == np.dtype(np.float64)
+    np.testing.assert_array_equal(lazy[0], expected[0])
+    np.testing.assert_array_equal(lazy[-1], expected[-1])
+    np.testing.assert_array_equal(np.asarray(lazy), expected)
+    assert len(lazy[2:11:2]) == 5
+    for offset, position in enumerate(range(2, 11, 2)):
+        np.testing.assert_array_equal(lazy[2:11:2][offset], expected[position])
+    np.testing.assert_array_equal(np.asarray(lazy.to_list()), expected)
+    np.testing.assert_array_equal(np.asarray(list(lazy)), expected)
+    cast = _LazyDecodedVectors(codes, codec, dtype=np.float32)
+    assert cast[0].dtype == np.float32
+    np.testing.assert_allclose(cast.to_list(), expected.astype(np.float32))
+    with pytest.raises(TypeError):
+        lazy[True]
+    with pytest.raises(IndexError):
+        lazy[19]
+    missing = _LazyDecodedVectors([None], codec)
+    with pytest.raises(ValueError, match="missing compact code"):
+        missing[0]
+    with pytest.raises(ValueError, match="missing compact code"):
+        missing.to_list()
+
+
+def test_graph_snapshot_vectors_load_lazily(tmp_path, monkeypatch):
+    import mycelium.store.kv as kv_module
+
+    class _FakeGraph:
+        persist_q8 = False
+
+        def __init__(self, dim, **kwargs):
+            self.dim = dim
+            self._payloads = []
+            self._length = 0
+
+        def fit(self, vectors):
+            return self
+
+        def add(self, vectors, payloads=None):
+            self._length += len(vectors)
+            return self
+
+        def add_matrix(self, matrix, payloads=None, keep_vectors=True):
+            return self.add(matrix, payloads)
+
+        def set_vector_rows(self, rows):
+            return None
+
+        def warm(self):
+            return None
+
+        def state_dict(self):
+            return {
+                "type": "graph",
+                "index_blob": np.array([1], dtype=np.uint8),
+            }
+
+        def load_state(self, meta, arrays, vectors, payloads):
+            assert arrays["index_blob"].size == 1
+            self._payloads = list(payloads)
+            self._length = len(payloads)
+            return self
+
+        def search(self, query, k=1, **kwargs):
+            return ([0], [0.0])
+
+        def search_batch(self, queries, k=1, **kwargs):
+            return [([0], [0.0]) for _ in queries]
+
+    monkeypatch.setattr(kv_module, "GraphIndex", _FakeGraph)
+    path = tmp_path / "fake-graph.npz"
+    rng = np.random.default_rng(23)
+    vectors = rng.normal(size=(6, 8))
+    keys = [f"k{index}" for index in range(6)]
+    store = MyceliumKV(
+        8,
+        index="graph",
+        compact=True,
+        path=path,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    store.put_many(keys, vectors, [{"index": index} for index in range(6)])
+    store._ensure_index()
+    store.flush()
+
+    loaded = MyceliumKV.load(path, log=False)
+    assert isinstance(loaded._vectors, kv_module._LazyDecodedVectors)
+    assert loaded.index_name == "graph"
+    assert loaded.keys() == keys
+    np.testing.assert_allclose(loaded.get("k3")[0], vectors[3], atol=1e-2)
+    assert loaded.get("k3")[1] == {"index": 3}
+    assert isinstance(loaded._vectors, kv_module._LazyDecodedVectors)
+    assert loaded.nearest(vectors[0], k=2)[0].key == "k0"
+    filtered = loaded.nearest(vectors[2], k=2, keys=["k0", "k2"])[0]
+    assert filtered.key == "k2"
+    assert isinstance(loaded._vectors, list)
+
+    writable = MyceliumKV.load(path, log=False)
+    assert isinstance(writable._vectors, kv_module._LazyDecodedVectors)
+    writable.put("extra", vectors[0], {"extra": True})
+    assert isinstance(writable._vectors, list)
+    assert writable.get("extra")[1] == {"extra": True}
+
+    closed = MyceliumKV.load(path, log=False, auto_flush=False, fsync=False)
+    assert isinstance(closed._vectors, kv_module._LazyDecodedVectors)
+    assert closed.flush() == path
+    assert isinstance(closed._vectors, kv_module._LazyDecodedVectors)
+
+
 def test_validation():
     with pytest.raises(ValueError):
         MyceliumKV(16, index="d4")

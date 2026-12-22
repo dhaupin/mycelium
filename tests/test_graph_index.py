@@ -41,6 +41,35 @@ def test_graph_search_batch_and_persistence(tmp_path):
         reopened.close()
 
 
+def test_graph_load_vectors_lazily_until_needed(tmp_path):
+    from mycelium.store.kv import _LazyDecodedVectors
+
+    path = tmp_path / "graph-lazy.myc"
+    db, vectors = _fill(path)
+    db.warm_index()
+    db.close()
+
+    store = MyceliumKV.load(path, log=False)
+    assert isinstance(store._vectors, _LazyDecodedVectors)
+    np.testing.assert_allclose(store.get("5")[0], vectors[5], atol=5e-3)
+    assert store.nearest(vectors[0], k=3)[0].key == "0"
+    assert isinstance(store._vectors, _LazyDecodedVectors)
+    assert store.nearest(vectors[1], k=2, keys=["0", "1", "2"])[0].key == "1"
+    assert isinstance(store._vectors, list)
+
+    mutable = MyceliumKV.load(path, log=False)
+    assert isinstance(mutable._vectors, _LazyDecodedVectors)
+    mutable.put("extra", vectors[0], {"tag": "extra"})
+    assert isinstance(mutable._vectors, list)
+    assert mutable.nearest(vectors[0], k=1)[0].key in ("0", "extra")
+
+    reopened = MyceliumDB(path, dim=8, readonly=False, log=False)
+    try:
+        assert isinstance(reopened.store._vectors, _LazyDecodedVectors)
+    finally:
+        reopened.close()
+
+
 def test_graph_load_without_vectors(tmp_path):
     path = tmp_path / "graph-index-only.myc"
     db, vectors = _fill(path)

@@ -49,6 +49,26 @@ def _e8_snapshot(tmp_path):
     return path
 
 
+def _service_snapshot(tmp_path):
+    path = tmp_path / "replicas-service.db"
+    with MyceliumDB(
+        path,
+        dim=8,
+        index="e8ivf",
+        compact=True,
+        nlist=100,
+        nprobe=10,
+        candidates=300,
+        persist_index=False,
+    ) as db:
+        db.put_many(
+            [f"s{index}" for index in range(250)],
+            [[index / 250 + offset / 100 for offset in range(8)] for index in range(250)],
+        )
+        db.flush()
+    return path
+
+
 def _get(port, path):
     with urllib.request.urlopen(
         f"http://127.0.0.1:{port}{path}", timeout=3
@@ -101,6 +121,52 @@ def test_replicas_can_open_a_snapshot_per_worker(tmp_path):
         status, raw = _get(cluster.port, "/health")
         assert status == 200
         assert json.loads(raw)["count"] == 3
+    finally:
+        cluster.stop()
+
+
+def test_replicas_apply_automatic_service_defaults(tmp_path):
+    cluster = HttpReplicaCluster(
+        _service_snapshot(tmp_path), workers=2, port=0, max_concurrent=4
+    )
+    try:
+        cluster.start()
+        status, raw = _get(cluster.port, "/health")
+        assert status == 200
+        index = json.loads(raw)["index"]
+        assert index["nprobe"] == 5
+        assert index["candidates"] == 150
+    finally:
+        cluster.stop()
+
+
+def test_replicas_keep_stored_settings_for_one_request_or_opt_out(tmp_path):
+    cluster = HttpReplicaCluster(
+        _service_snapshot(tmp_path), workers=2, port=0, max_concurrent=1
+    )
+    try:
+        cluster.start()
+        status, raw = _get(cluster.port, "/health")
+        assert status == 200
+        index = json.loads(raw)["index"]
+        assert index["nprobe"] == 10
+        assert index["candidates"] == 300
+    finally:
+        cluster.stop()
+    cluster = HttpReplicaCluster(
+        _service_snapshot(tmp_path),
+        workers=2,
+        port=0,
+        max_concurrent=4,
+        service_defaults=False,
+    )
+    try:
+        cluster.start()
+        status, raw = _get(cluster.port, "/health")
+        assert status == 200
+        index = json.loads(raw)["index"]
+        assert index["nprobe"] == 10
+        assert index["candidates"] == 300
     finally:
         cluster.stop()
 

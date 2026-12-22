@@ -1,0 +1,68 @@
+{
+  "count": 100000,
+  "cases": [
+    {
+      "case": "page-10",
+      "sql": "SELECT id, n FROM t ORDER BY n LIMIT 10",
+      "index_ms": 2.067,
+      "sort_ms": 291.881,
+      "speedup": 141.19
+    },
+    {
+      "case": "page-10-desc",
+      "sql": "SELECT id, n FROM t ORDER BY n DESC LIMIT 10",
+      "index_ms": 2.027,
+      "sort_ms": 292.824,
+      "speedup": 144.44
+    },
+    {
+      "case": "page-100",
+      "sql": "SELECT id, n FROM t ORDER BY n LIMIT 100",
+      "index_ms": 3.159,
+      "sort_ms": 294.647,
+      "speedup": 93.27
+    },
+    {
+      "case": "page-10-offset",
+      "sql": "SELECT id, n FROM t ORDER BY n LIMIT 10 OFFSET 5000",
+      "index_ms": 29.975,
+      "sort_ms": 322.381,
+      "speedup": 10.76
+    },
+    {
+      "case": "page-10-filtered",
+      "sql": "SELECT id, n FROM t WHERE s = 's7' ORDER BY n LIMIT 10",
+      "index_ms": 2.369,
+      "sort_ms": 11.537,
+      "speedup": 4.87
+    },
+    {
+      "case": "page-10-tie",
+      "sql": "SELECT id, n FROM t ORDER BY n, id LIMIT 10",
+      "index_ms": 1.923,
+      "sort_ms": 440.737,
+      "speedup": 229.2
+    },
+    {
+      "case": "page-10-tie-desc",
+      "sql": "SELECT id, n FROM t ORDER BY n DESC, id DESC LIMIT 10",
+      "index_ms": 1.904,
+      "sort_ms": 453.998,
+      "speedup": 238.44
+    },
+    {
+      "case": "page-10-tie-mixed",
+      "sql": "SELECT id, n FROM t ORDER BY n, id DESC LIMIT 10",
+      "index_ms": 2.117,
+      "sort_ms": 442.565,
+      "speedup": 209.05
+    },
+    {
+      "case": "full-sort",
+      "sql": "SELECT id, n FROM t ORDER BY n LIMIT 100000",
+      "index_ms": 503.382,
+      "sort_ms": 513.074,
+      "speedup": 1.02
+    }
+  ]
+}

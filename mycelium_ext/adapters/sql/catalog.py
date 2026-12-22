@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from mycelium.db import MyceliumDB
+from .parser import TemporalDefault
 from .types import (
     TYPE_BYVAL,
     TYPE_CATEGORY,
@@ -72,6 +73,21 @@ CONSTRAINT_OID_BASE = 21000
 OWNER_OID = 10
 BTREE_AM_OID = 403
 HASH_AM_OID = 405
+
+
+def _encode_default(default: object) -> object:
+    """A temporal default is stored as its canonical name, so a reopen re-arms it."""
+    if isinstance(default, TemporalDefault):
+        return {"temporal": default.name}
+    return default
+
+
+def _decode_default(value: object) -> object:
+    if isinstance(value, dict) and set(value) == {"temporal"}:
+        name = value["temporal"]
+        if isinstance(name, str):
+            return TemporalDefault(name)
+    return value
 
 
 @dataclass(frozen=True)
@@ -184,7 +200,9 @@ def _infer_columns(rows: list[dict], key: str, vector: str) -> list[Column]:
     order: list[str] = []
     types: dict[str, str] = {}
     nullable: dict[str, bool] = {}
-    reserved = {key.lower(), vector.lower()}
+    reserved = {key.lower()}
+    if vector is not None:
+        reserved.add(vector.lower())
     for row in rows:
         for name, value in row.items():
             if name.lower() in reserved:
@@ -200,7 +218,9 @@ def _infer_columns(rows: list[dict], key: str, vector: str) -> list[Column]:
                 )
             if value is None:
                 nullable[name] = True
-    columns = [Column(key, "text", False), Column(vector, "vector", False)]
+    columns = [Column(key, "text", False)]
+    if vector is not None:
+        columns.append(Column(vector, "vector", False))
     for name in order:
         columns.append(Column(name, types.get(name, "text"), nullable.get(name, True)))
     return columns
@@ -239,17 +259,24 @@ class Catalog:
         db: MyceliumDB,
         table: str = "documents",
         key: str = "id",
-        vector: str = "embedding",
+        vector: str | None = "embedding",
         sample: int = 200,
         schema_path: str | Path | None = None,
     ) -> "Catalog":
         rows: list[dict] = []
-        page = db.scan(limit=sample, include_vectors=False)
+        reader = getattr(db, "_scan_ref_page", None)
+        if reader is not None:
+            page = reader(limit=sample, include_vectors=False)
+        else:
+            page = db.scan(limit=sample, include_vectors=False)
         for item in page.items:
             payload = item.payload if isinstance(item.payload, dict) else {}
-            rows.append({**payload, key: item.key, vector: None})
+            row = {**payload, key: item.key}
+            if vector is not None:
+                row[vector] = None
+            rows.append(row)
         if not rows:
-            rows = [{key: "id", vector: None}]
+            rows = [{key: "id"} | ({vector: None} if vector is not None else {})]
         columns = _infer_columns(rows, key, vector)
         path = Path(schema_path) if schema_path is not None else Path(
             f"{db.path}.schema.json"
@@ -489,7 +516,7 @@ class Catalog:
                     "data_type": column.data_type,
                     "nullable": column.nullable,
                     "declared_type": column.declared_type,
-                    "default": column.default,
+                    "default": _encode_default(column.default),
                     "has_default": column.has_default,
                 }
                 for column in table.columns
@@ -639,7 +666,7 @@ class Catalog:
             nullable = column_spec.get("nullable", True)
             declared_type = column_spec.get("declared_type")
             has_default = column_spec.get("has_default", False)
-            default = column_spec.get("default")
+            default = _decode_default(column_spec.get("default"))
             if (
                 not isinstance(column_name, str)
                 or not column_name

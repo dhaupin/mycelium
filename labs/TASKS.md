@@ -742,6 +742,21 @@ the engine gates; S1+ need the current release work to settle.
 | T287-SQL-RG50M | A key-ordered LIMIT reads only its page | done | `_key_range_rows(..., stop_after=..., reverse=...)` reads one bounded page with `scan(limit=..., reverse=...)` instead of paging the whole range, and `_select_impl` sets `stop_after = offset + limit` only when there is a positive `LIMIT`, no `GROUP BY`/`HAVING`/`DISTINCT`/aggregate/window, the `ORDER BY` is exactly the one key column (`_key_order`, or absent), and the predicate is nothing but bounds on that column (`_key_bounds_only`); a residual predicate reads the whole range so the filter still runs before the page. The quarter-table guard is skipped only for a bounded read, which walks `offset + limit` rows whatever the range covers. 50,000 rows: 100-row page 193.17 -> 0.98 ms (197x), descending 208.60 -> 0.47 ms (449x), `OFFSET 500` 195.75 -> 2.98 ms (66x), 8% range count 170.70 -> 17.37 ms (9.8x), 25% range 3.4x; 50%, full, and composite controls 0.95-1.01x. Tests `tests/test_sql_key_range.py` (57); receipts `labs/data/sql_key_probe_t287.json` and `labs/data/sql_key_probe_t287_50k.json`; report `labs/reports/T287_SQL_KEY_PAGE.md`; `docs/SQL.md`. Next candidates measured but not started: a `count(*)` pushdown needs an exact JSON translation (70.90 ms executor versus 2.91 ms `db.count`), and a residual payload predicate over a key range still reads the whole range (228.06 ms). |
 | T290-SQL-09BCN | Count a key range or an exact payload plan without building rows | done | `_counts_rows(statement, table)` is the shared shape test for one `count(*)`/`count(1)`/`count(key)`: one item, no `GROUP BY`/`HAVING`/`DISTINCT`/`ORDER BY`/`LIMIT`/`OFFSET`/CTE/set operation. `_key_bound_expressions` returns the comparison bounds on the one key column and `_key_bounds_only` is now its `is not None`, so `_key_range_count` can reuse `_key_range_bounds` (factored out of `_key_range_rows`) and count the range instead of reading it; the quarter-table guard does not apply because nothing walks the range. `_exact_payload_count` counts `store.payload_plan(where)`'s exact match set and leaves the candidate loop to conservative plans, so the filter semantics do not change. `_visible_count` keeps both shortcuts inside the queried table: a prefixed table filters by prefix, and the `documents` namespace scans the key list once (above `EXACT_COUNT_VISIBILITY_LIMIT`) or declines a key range when the store holds other tables' keys. 50,000 rows: full range count 183.80 -> 1.83 ms (101x), 50% range 183.47 -> 1.81 ms (101x), 4,167-row `BETWEEN` 489.38 -> 1.84 ms (266x), 8% range 185.35 -> 1.81 ms (102x), `n > 500` 146.99 -> 7.25 ms (20x); residual predicate, three-value `IN`, and composite-key controls 1.0x. 12,000 rows: 8% range 45.94 -> 0.55 ms, 25% 41.39 -> 0.54 ms, 100-row window 111.97 -> 0.56 ms. Tests `tests/test_sql_count_plan.py` (22) and `tests/test_sql_key_range.py` (59); receipts `labs/data/sql_key_probe_t290.json` and `labs/data/sql_key_probe_t290_50k.json`; report `labs/reports/T290_SQL_COUNT_PLAN.md`; `docs/SQL.md`. |
 | T291-SQL-WNYDQ | A residual predicate over a key range reads the range | done | `_split_key_bounds()` splits a predicate into the bounds on the one key column and the residual conjuncts, and `_payload_filter()` translates the residual into one JSON filter. `_key_range_count()` passes that filter to `db.count(where=..., start=..., end=...)`, so `count(*) WHERE id > ? AND n > 500` intersects the range with the payload plan instead of reading every row of the range; `_key_range_rows()` passes it to `db.scan(where=...)`, so a page is a page of matches and `ORDER BY id LIMIT n` stops after n matches rather than after n keys. A page is trusted only when the residual translated; an untranslatable residual (LIKE, a folding dialect) keeps the old read of the whole range, and the quarter-table guard stays on the unfiltered read because a pushed filter is never more expensive than the read it replaces. The exact SQL predicate still runs over the rows returned. 50,000 rows: residual count 201.67 -> 6.85 ms (29x), full-range residual count 223.28 -> 8.43 ms (26x), `BETWEEN` residual count 502.36 -> 4.86 ms (104x), residual page 246.20 -> 3.41 ms (72x), at `OFFSET 100` 242.18 -> 3.91 ms (62x), descending 234.92 -> 3.37 ms (70x); composite-key and untranslatable controls 1.0x. Tests `tests/test_sql_count_plan.py` (24) and `tests/test_sql_key_range.py` (60); receipts `labs/data/sql_key_probe_t290.json` and `labs/data/sql_key_probe_t290_50k.json`; report `labs/reports/T291_SQL_RESIDUAL_PLAN.md`; `docs/SQL.md`. |
+| T328-SQL-QSQMP | A 1-v-1 SQL benchmark against real engines, and the three gaps it exposed | done | `experiments/sql_1v1.py` runs one workload over the embedded `sql.embedded` engine, a real `sqlite3` file, PostgreSQL 17, and MySQL 8.4, recording p50/p95/p99 and a row digest per operation. 100k rows, 200 queries: all six read digests match across the four engines. The first pass exposed three defects. (1) A range predicate never reached the payload index on the SQLite dialect, because `supports_payload_range_pushdown()` is False for mixed storage classes; `planner.range_pushdown_allowed()` now pushes the range when the loaded index proves the column holds one kind (numbers for a numeric bound, strings for a text bound), and the exact predicate still re-checks every candidate. (2) `CREATE INDEX` was metadata only, so `Engine._ensure_payload_index()` builds and persists the payload index a declared index implies. (3) The `ORDER BY col LIMIT n` ordered walk bailed on `table.prefix` and `_store_has_separator()`, so it was dead code for every declared table; it now walks with a prefix filter (an unprefixed table still bails when other tables share the store) and sorts a tie group numerically when the key column is an integer. 100k rows: `range_count` 897 -> 31.5 ms (28x), `filter_agg` 285 -> 38.4 ms (7.4x), `group_by` 469 -> 131 ms (3.6x), `order_limit` 464 -> 2.90 ms (160x), with identical digests. Remaining gaps, in order: insert throughput 23.2k rows/s vs SQLite 371k, join 117 ms vs 3.8/2.0 ms, `group_by` 131 ms vs Postgres 11.5 ms, and `range_count` still materializing candidate rows. Tests `tests/test_sql_planner.py`, `tests/test_sql_order_limit.py`; report `labs/reports/T328_SQL_1V1.md`. |
+| T327-SQL-EERNJ | UPDATE ... FROM and DELETE ... USING match through a key index | done | Both statements built the cartesian product of the target and the source in Python and merged every pair, so 5,000 x 5,000 meant 25M dicts; `DELETE ... USING` capped the source product but never the target x source one, and `UPDATE ... FROM` had no cap at all. `_source_equality_pairs()` reads the `t.col = s.col` conjuncts (qualified, unqualified, or several columns), `_source_index()` buckets the source once on `self._value_key`, and `_source_candidates()` gives each target row one bucket; the exact predicate still runs on every candidate and source order inside a bucket is preserved, so answers and 'first match wins' do not change. Without an equality pair the cartesian path stays behind a `54000` cap of 1,000,000 target x source pairs. 1,000 x 1,000: update 5.447 -> 0.0208 s (262x), delete 2.944 -> 0.0216 s (136x); 5,000 x 5,000 runs in 0.098 / 0.112 s. Tests `tests/test_sql_update_from_index.py` (9); experiments `sql_update_from.py`, `sql_bulk_update.py`; receipts `labs/data/sql_update_from.json`, `sql_update_from_1k.json`, `sql_bulk_update.json`; report `labs/reports/T327_SQL_UPDATE_FROM_INDEX.md`. Also re-measured the bulk UPDATE residual after T069-SYN-96MXM's `replace_many`: 144.4 -> 127.7 ms per 5,000-row statement, and a flat profile with the index held out (no single next lever in the executor). |
+| T326-SQL-0XRCN | One declared fit precision: the codec encodes at the float32 a snapshot stores | done | A compact store kept two fits. `MyceliumKV` wrote `compact_center`/`compact_scale` as `float32` but the live codec encoded with its `float64` `fit()`, so a reloaded codec produced different code bytes, `fit_sha256` moved on reload, `describe()` declared a fit the snapshot did not hold, and the JavaScript codecs declared `float64` while Python declared `float32` (the conformance harness compared manifests "within float32" to tolerate it). `docs/FORMAT.md` already said `float32`; the codec now honours it. `declared_center`/`declared_scale` in `mycelium/store/packed.py` round the fit, and a scale steps one float32 up when rounding would shrink it so the fit still covers its training vectors; `fit()` rounds the center before measuring `max_abs`; `fit_arrays()`/`describe()` report the stored fit unchanged, so a fitted codec reports its declared float32 fit while a codec loaded from an existing artifact keeps exactly the fit that artifact declares. Applied to D4, E8, residual-E8, both high-recall bases, and scalar-int8 in Python, to `shared/codec-core.js` (`declareCenter`/`declareScale` in `fitCommon`, `fitD4`, `fitE8`, `fitE8HP`, `fitE8E8`, `fitScalarInt8`) and the inline E8 fit in `mycelium-snapshot.js`; `web/public/js/codec-core.js` regenerated. Python and JavaScript declare the same fit for 64 random centers and scales. Codes and digests moved, so the golden corpus, `conformance_phase0.json`, the packed-e8 node artifacts, `node_init_receipt.json`, `update_range_receipt.json` (drift 0.00053764 -> 0.00053762), and one `lane_lab.test.mjs` golden were regenerated; the harness is now 185/185 parity with an exact `product_writer` check. With one declared precision the T324 export reopens: `export_portable()` always writes from the open store, 200k x 64D 1.721 -> 1.072 s (1.60x) and 1M x 64D 9.402 -> 5.445 s (1.73x) with identical bytes, codes, and fit. Two fixtures were repaired rather than regenerated: `node_init_receipt` seeded three vectors tied at distance 2 and `b` is now strictly closer, and `test_remote_search_chunks_match_the_whole_code_section` pins the ranking exactly and the distances within 1e-12 because a BLAS gemv rounds per batch shape. Tests `tests/test_fit_precision.py` (6); full suite 3,296 passed, 56 skipped pure Python and 3,337 passed, 16 skipped with the native wheel at `auto` and at `shadow`; Node 304 passed; sidecar 36; docs 351 files, 0 missing. Report `labs/reports/T326_CODEC_FIT_PRECISION.md`; receipt `labs/data/export_cost.json`. |
+| T325-SRV-TDDJ0 | Grow the `/srv` filter language past equality | done | `srv/rust/src/lib.rs` `matches()` was equality-only. It now evaluates the shared predicate language from `mycelium/filters.py`: `$eq/$ne/$in/$nin/$gt/$gte/$lt/$lte/$exists`, top-level `$and`/`$or`, typed comparisons (bool is never a number, numbers compare across int/float, strings compare by code point), structural equality for arrays and objects, missing fields never match a field operator, and a malformed or unknown operator narrows to no match. Tests: six unit tests in `lib.rs` plus `srv/rust/tests/filter.rs`, which drives `search` over the committed `corpus.mycs3` fixture and pins the same nine counts the SQL oracle pins. `cargo test --workspace` green. |
+| T324-SQL-0MMY0 | Portable artifact over both SQL wire doors | done | `--portable` on `python -m mycelium_ext.connectors.sql` already existed; this pins it at the wire level for pgwire and MySQL (`tests/test_sql_portable_wire.py`: `SELECT`, `SHOW`, and the catalog read, writes and DDL refused, artifact digest unchanged, no WAL/lock/delta beside it) and maps SQLSTATE `25006` to MySQL `1290` (`ER_OPTION_PREVENTS_STATEMENT`), which used to fall through to `1105`. The paired export-without-reload idea is a recorded negative result: 1.64x at 200k x 64D (1.75x at 1M) with identical codes, but the live store declares full-precision codec fit parameters while the snapshot stores `float32`, so artifact bytes and `content_hash` change and `tests/test_vector_fanout.py` catches a last-bit chunked/whole divergence. Reverted; receipt `labs/data/export_cost.json`, harness `python -m experiments.export_cost`. |
+| T323-GAMES-8XSVV | Write the games/world-state PRD (proposed, no code) | prd-written | `labs/PRD_GAMES.md` defines six nouns over primitives that already ship: `World` (seed, ruleset), `Tick` (hash-chained ledger, one WAL frame per tick), `Action` (idempotency key with CAS), `Heartbeat` (lease TTL), `Checkpoint` (tick to `BranchStore` branch), `Replay` (hash comparison with first divergence). A Godot 4 slice loads a `MYCS4` pack over range reads and branches a save per playtest; a C ABI covers Unity/Unreal. Non-goals pin the ECS, netcode, renderer, and cross-platform float determinism. First unblocked task: G1, `mycelium/world.py`. Refinement: Synmergia is on Godot 4.7.2, so G7 is pinned to 4.7 and the C ABI is specified (`myc_open/put/get/search/branch/flush`, opaque handle, caller-owned `myc_bytes`, no callbacks, `cbindgen` header diff). |
+| T322-CRYPTO-HP1PV | Write the encryption PRD (proposed, no code) | prd-written | `labs/PRD_ENCRYPTION.md` defines the opt-in `MYCE1` envelope: chunked XChaCha20-Poly1305 over `MYCS3`/`MYCS4`/backup files, Argon2id/X25519/Shamir key wrapping, a detached integrity receipt that needs no key, and client-side search so the host stays a dumb blob store. Threat models T1 (stolen media) and T2 (untrusted host); non-goals pin SSE, convergent encryption, plaintext routing, and any default change. First unblocked task: E1, the Rust cipher. Refinement: shares adopt `dhaupin/vant`'s horcrux shard record (`index/total/threshold/payloadHash/data/shardHash`, census, quorum, strict read) so a Vant carrier can print or scan them, and carriers stay Vant's layer (E5b). |
+| T321-SQL-ZHZ03 | Repackage a portable artifact without a writable copy | done | `export_portable()` re-loaded `self.path`, so on a portable handle it failed with a pickle message (the open item from T320). `portable.py` splits `export_store(store, ...)` out of `export_snapshot(path, ...)`, and `MyceliumDB.export_portable()` writes from the in-memory store when the handle is portable; `MyceliumDB.portable` is a class attribute now. `tests/test_portable_reexport.py` (6) proves MYCS3->MYCS4 and MYCS4->MYCS3 repackaging keeps keys, payloads, codes, and codec, that MYCS3->MYCS3 with a fixed `created` is byte-identical, and that a repackaged artifact serves SQL. Report `labs/reports/T321_SQL_PORTABLE_REEXPORT.md`. |
+| T320-SQL-3TGG5 | Attach a portable artifact as a read-only schema | done | `ATTACH DATABASE` always opened writable, so attaching a `MYCS3`/`MYCS4` artifact answered `58030` with a pickle message. `mycelium.portable` now owns the one `PORTABLE_MAGICS` tuple and `looks_portable()` (removing three copies in `db.py`, `collection.py`, `cli.py`), and `_attach` opens a portable path with `open_portable`, so the attached schema is read-only and the existing gate answers `0A000` for writes. `tests/test_sqlite_attach_portable.py` (8) covers MYCS3/MYCS4 attach, join with the primary table, refused writes that leave the artifact byte-identical, `DETACH`, `58030` on a truncated artifact, and the shared magic tuple. Report `labs/reports/T320_SQL_ATTACH_PORTABLE.md`. |
+| T319-SQL-S2FQQ | The SQL door and the /srv filter agree on the shared fixture | done | `T318-SYN-R7HTM` committed `srv/rust/tests/fixtures/corpus.mycs3` as the /srv contract and gave the Rust `search` an equality-only `where`. `tests/test_srv_fixture_sql.py` pins the same bytes to the SQL surface: nine predicates (`=`, `<>`, `>`, `>=`, `<`, `<=`, `IN`, `AND`, `OR`) select the same keys as `mycelium.filters.compile_where`, the four index paths answer from the portable artifact, and `/v1/query` over `HttpApiServer(open_collection())` agrees. One test module; no engine or format change. Report `labs/reports/T319_SQL_SRV_FIXTURE.md`. |
+| T318-SQL-45K78 | Serve SQL and HTTP from a portable snapshot | done | A sidecar consumer holds a MYCS3 artifact, but `serve-http` and the SQL runner both called `MyceliumDB.open()` and refused a portable path. `serve-http --portable` opens with `open_portable` (read-only by construction, `/health` reports `portable`), refuses `--workers` and `--warm-index` with a reason, and `python -m mycelium_ext.connectors.sql --portable` implies `--read-only`. No storage or format change. `tests/test_sql_portable.py` (11) covers the four index paths over a snapshot, `25006` on a write, the HTTP door (`42501`), and a real `serve-http --portable` process. Report `labs/reports/T318_SQL_PORTABLE_DOOR.md`. |
+| T317-SQL-JTXZJ | A plan estimate without a key set | done | `estimated_candidates` materialized the whole intersection or union of a multi-condition filter just to take its length: a two-range window spent 13.3 ms planning. `estimate_candidate_count` bounds a filter instead (single field exact, `$and` = smallest child, `$or` = sum) and `_scan_candidates` prefers it. 100k rows: two-range plan 13.267 -> 0.029 ms and the query 15.10 -> 0.233 ms; `$or` plan 12.786 -> 0.028 ms (its 13.4 ms query is the union key set the executor still needs); single-range and unfiltered plans unchanged. `EXPLAIN` reports an upper bound for multi-condition filters. Also adds `tests/test_http_sql_paths.py`, which proves the four index-backed SQL paths answer the row path over `/v1/query` for connector consumers. Tests `tests/test_sql_plan_estimate.py` (13), `tests/test_http_sql_paths.py` (8); report `labs/reports/T317_SQL_PLAN_ESTIMATE.md`. |
+| T315-SQL-K9GV3 | An ORDER BY page inside a range | done | `WHERE n >= 500 ORDER BY n LIMIT 10` built a 50k-key candidate set and walked 50k entries to find ten rows. `_ordered_range_bounds` reduces a filter to bounds on the ordering column and `_ordered_bound_index` bisects the ordered list, so the walk starts at the first match and no candidate set is built. 100k rows: `n >= 500 LIMIT 10` 324.7 -> 0.160 ms (2,030x), `n DESC` 324.8 -> 0.171 ms, text `s >= 's45'` 119.5 -> 0.167 ms, `n >= 990` 5.586 -> 0.167 ms, a two-range window 198.2 -> 15.10 ms (the remaining cost is the planner's `$and` estimate). A contradictory range, another column, `$or`, `$ne`, `$in`, `$exists`, a bool, or a wrong-typed bound keep the candidate path. Tests `tests/test_sql_order_limit.py` (134); fuzz 1,350 statements, 0 differences; report `labs/reports/T315_SQL_ORDER_RANGE.md`. |
+| T313-SQL-KAH51 | The key as an ORDER BY tiebreak | done | `ORDER BY n, id LIMIT 10` is how a page is paged, and T309 accepted only one order item. `_order_index_rows` now accepts the single-column primary key as a second item: ties are stored by key, so the four direction combinations are walk/reverse-run variants of the same index order. 100k rows: `ORDER BY n, id LIMIT 10` 440.7 -> 1.923 ms (229.2x), `n DESC, id DESC LIMIT 10` 454.0 -> 1.904 ms (238.4x), `n, id DESC LIMIT 10` 442.6 -> 2.117 ms (209.1x). An integer key and a non-key second item keep the sort. Tests `tests/test_sql_order_limit.py` (84); fuzz ORDERS gains five two-key shapes, 1,350 statements, 0 differences; report `labs/reports/T313_SQL_ORDER_TIEBREAK.md`. |
+| T311-SQL-JZP9S | DISTINCT values read from the payload index | done | `SELECT DISTINCT s FROM t ORDER BY s` scanned, projected, deduplicated, and sorted every row. `_fast_distinct_values` reads the column's posting keys, sorts the distinct values, and intersects each posting with an exact filter. 100k rows: `DISTINCT s ORDER BY s` 456.5 -> 0.060 ms (7,650x), `LIMIT 5` 491.4 -> 0.061 ms, `DISTINCT n` 519.0 -> 0.396 ms, `DESC LIMIT 5` 522.0 -> 0.360 ms, filtered 14.41 -> 3.431 ms. Refuses no ORDER BY, another order column, multi-column DISTINCT, the key/vector column, a folded text column, a mixed-type column, an inexact filter, and a transaction overlay. Tests `tests/test_sql_distinct_values.py` (57); fuzz 1,350 statements, 0 differences (it caught a `SELECT n` tag mismatch first); report `labs/reports/T311_SQL_DISTINCT_VALUES.md`. |
 | T309-SQL-SR0MZ | ORDER BY page read from the ordered index | done | `SELECT ... ORDER BY n LIMIT 10` built and sorted every row. `_order_index_rows` reads the first `OFFSET + LIMIT` matches in the column's sorted `(value, key)` list and fetches only those rows; ties keep key order both ways, NULLs follow the dialect default, and an exact filter narrows the walk. 100k rows: `LIMIT 10` 288.3 -> 2.076 ms (138.9x), `DESC LIMIT 10` 288.1 -> 2.367 ms, `LIMIT 100` 294.2 -> 3.077 ms, `OFFSET 5000` 313.7 -> 29.31 ms, filtered 11.49 -> 2.559 ms. Refuses a second key, an expression, the key/vector column, no LIMIT, a page covering the table, a folded text column, a mixed-type column, an inexact filter, and a transaction overlay. Tests `tests/test_sql_order_limit.py` (58); fuzz 1,350 statements, 0 differences; report `labs/reports/T309_SQL_ORDER_LIMIT.md`. |
 | T307-SQL-K3Q7B | Key IN and NOT IN lists measured, both closed | done | A key `NOT IN` complement walk was implemented, measured, and reverted: it pays the same O(list) setup as the scan and the row work it saves is small, so 30-97% coverage all measure 0.99-1.05x (50k text keys, `SELECT id`, parse excluded). A key `IN` list sweep confirms the existing quarter-table rule: 6.34x at 5%, 1.64x at 25%, 1.04x at 33%, 0.97x at 50%, so the crossover is near 30% and the rule stands. The MySQL/SQLite text-key prefix stays refused because a case- and accent-insensitive match is not a contiguous byte range; a correct fast path needs a folded key column. Tests `tests/test_sql_in_list.py`; experiment `experiments/sql_key_lists.py`; receipt `labs/data/sql_key_lists_t307.json`; report `labs/reports/T307_SQL_KEY_LISTS.md`. |
 | T306-SQL-Z8E5X | sum/avg/min/max in one index pass | done | A five-aggregate statement built every row once per aggregate. `_fast_aggregates` (which replaces `_fast_distinct_count`) reads the index once per column and answers `count(*)`, `count(col)`, `count(DISTINCT col)`, `sum(col)`, `avg(col)`, `min(col)`, and `max(col)` from posting lengths, `value x count`, `ordered_extreme`, and `_average_result` (so MySQL still rounds an integer average to four decimals, which the fuzz caught). Integer values only: a float sum depends on row order and keeps the row path. 100k rows: the five-item statement 696.5 -> 0.839 ms, `sum(n)` 382.1 -> 0.331 ms, `avg(n)` 391.4 -> 0.327 ms, filtered `sum(n)` 14.0 -> 3.76 ms. Tests `tests/test_sql_index_aggregates.py` (82); report `labs/reports/T306_SQL_INDEX_AGGREGATES.md`. |
@@ -5211,3 +5226,303 @@ Issue #119 (T42/T52) remains open; do not invent voters.
   `labs/reports/T259_SQL_VECTOR_JOIN.md`.
 - Next SQL work: per-row probes above the 10k bound, composite join keys for
   the vector join, and calibrated recall.
+
+## 2026-12-21 -- Rust /srv runtime (T316-SYN-P0QY8)
+
+`srv/rust/` is the optional third `/srv` runtime, beside Python and Julia. It
+serves `/health`, `/call`, and `/stop` with `echo`, `l2_topk`,
+`snapshot_stats`, and `search`. `search` reads a `MYCS3` snapshot under
+`MYCELIUM_SRV_DATA` and decodes its codes with `mycelium-core`, so the
+portable format is searchable from Rust without Python or Node.
+
+- 8 tests: golden `l2_topk` (`[0,0]`, `[[1,0],[0,2]]` -> `[0,1]`, `[1.0,4.0]`),
+  `echo`, reserved/unknown names, manifest, `snapshot_stats` + `search` +
+  `search_batch` over a real `MYCS3` fixture, path-traversal refusals, HTTP
+  round-trip + token auth.
+- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`
+  clean; `rust-srv` CI job added.
+- `search_batch` and a decoded-snapshot cache (path/length/mtime, up to eight)
+  landed for synmergia, the first consumer: `search` p50 3.74 ms (267 q/s),
+  `search_batch` 339 q/s, above the 236 q/s numpy baseline over the same rows.
+- `labs/PRD_RUST_SRV.md` records what the core must keep public (`read_snapshot`,
+  `Snapshot::codec`/`codec_codes`, `Codec::decode`/`encode`, `write_snapshot`),
+  the fixture ask, and the extension scenarios.
+
+## 2026-12-21d -- /srv shared fixture + payload filter (T318-SYN-R7HTM)
+
+- `srv/rust/tests/fixtures/`: a committed `MYCS3` (`corpus.mycs3`) and its
+  `expected.json`, regenerated by `make_fixture.py`. `tests/test_srv_fixture.py`
+  (Python) and `committed_fixture_matches_expected` (Rust) assert the same
+  top-k, so the fixture is the three-runtime contract.
+- `search`/`search_batch` take an optional `where` payload equality filter;
+  the decoded snapshot cache carries `keys`/`payloads` beside the rows.
+- 11/11 Rust tests, the Python fixture test, `coreforge check` and `doctor`
+  clean.
+
+## 2026-12-21e -- SQL engine honours open fsync (T319-SYN-B91GQ)
+
+- `Engine.__init__`/`fork` forced `store.fsync` on from the synchronous
+  PRAGMA default, so a `MyceliumDB.open(fsync=False)` still fsynced every
+  WAL append: the migration benchmark measured 0.25 s of 0.35 s in
+  `posix.fsync` for 200 updates. The engine now leaves `fsync` off when the
+  caller disabled it; `PRAGMA synchronous` still sets it explicitly.
+- `tests/test_sql_fsync_guard.py` pins all three legs (off stays off, on
+  stays on, the pragma wins). Corpora: sqlite 59/59, postgres 90/90, mysql
+  90/90.
+- synmergia's migration benchmark: update 820 -> 5,166/s, delete 435 ->
+  972/s. The remaining range gap (68 vs 2,210/s) needs the payload-index
+  pushdown lane.
+
+## 2026-12-21f -- pushdown, cache, batch and vectorless lanes (T322-SYN-78VEE)
+
+- **SQL range pushdown with a homogeneity guard.** `Engine._homogeneous_range_filter`
+  pushes `<`/`<=`/`>`/`>=` into the payload index only when the field holds a
+  single kind (`MyceliumDB.payload_field_kinds`), because the store's `$gt` is
+  same-kind while SQL orders across storage classes. A mixed field keeps the
+  exact full scan. `range` 116 -> 232 q/s.
+- **Batch KV door measured.** `put_many` 306k/s, `delete_many` 478k/s vs
+  789/s per key; eviction must batch.
+- **Cache arm.** `mycelium.cache.MyceliumCache` (TTL, `incr`, `set_nx`,
+  `evict_expired`) over reserved payload fields, with an injectable clock.
+- **Vector-less tables.** `put(None)`/`put_many(None)`,
+  `Catalog.from_store(vector=None)` and an INSERT without a vector.
+- Tests: 3 + 7 + 2 new legs; corpora sqlite 59/59, postgres 90/90, mysql 90/90.
+
+## 2026-12-21g -- ANN, try_get and the DDL receipt (T069-SYN-X9RDB)
+
+- **`db.try_get()`** is the soft door (`None` on a miss); `get` stays strict
+  (`KeyError`). The strict contract is load-bearing: the HTTP layer maps it to
+  a 404, the CLI to an exit code, and the FK checks to a refusal -- a baseline
+  run with `get` returning None failed 17 of those protocol tests.
+- **`mycelium.ann.IvfIndex`**: a numpy k-means coarse quantizer plus inverted
+  file, no new dependency. Clustered 5k x 64: recall@10 1.000 at 2.2x exact
+  (nprobe=2); random data needs nprobe=32 for 0.91 and is slower than exact
+  at 5k rows, so exact stays the default.
+- **DDL persists**: `CREATE TABLE` already writes the catalog's `schema.json`;
+  `tests/test_sql_ddl.py` proves an empty declared table survives a reopen and
+  accepts an INSERT. The report's DDL gap was stale.
+- **Bulk `UPDATE` measured** (synmergia's benchmark): 8.2 statements/s vs
+  sqlite's 2,271; the per-row payload-index `replace` is 33% of a bulk
+  statement, the next lever.
+
+## 2026-12-21h -- the world ledger and batched index replace (T069-SYN-96MXM)
+
+- **`mycelium/world.py`** implements the PRD_GAMES G1 ledger: `World.create/open`,
+  `record_tick` (one `write_batch` frame: tick + actions + head), `verify`
+  (gap / chain / hash / head, naming the first bad tick), and
+  `replay(handler)` (hash-checked, naming the first divergence). A 1,000-tick
+  ledger with two actions per tick commits at **16,392 ticks/s** (0.06 ms per
+  tick) and verifies in 10 ms.
+- **`PayloadIndex.replace_many`**: a batch replace merges each affected ordered
+  view once instead of insorting per row, and the SQL bulk-put path uses it.
+  The multi-row UPDATE is still ~9 statements/s: per-row Python evaluation and
+  WAL encode dominate, not the index (profiled).
+- **`store.write_batch` accepts `vector: None`**, so ledger records are
+  vectorless through the batch door the same way `db.put(None)` allows it.
+
+## 2026-12-21i -- world schema, idem, presence, checkpoints (T069-SYN-96MXM G2-G5)
+
+- **G2 `schemas/world.schema.json`** covers the world meta, tick and action
+  records; the test validates real records and refuses a missing hash, a bad
+  hex digest, a negative tick, a wrong schema const and an action without
+  `actor`/`op`/`args`.
+- **G3 idem index**: `world:<id>:idem:<key>` is written in the tick's own frame;
+  a re-sent key is counted in `duplicates` and dropped, `World.applied(key)`
+  resolves the first application, and a duplicate inside one tick counts once.
+- **G4 presence leases**: `heartbeat` folds with `compare_and_set` (three
+  attempts, then a named refusal); `presence(now)` splits live/expired and
+  `collect_expired(now)` collects. An expired lease is re-takeable by design.
+- **G5 checkpoints**: `checkpoint(path)` exports the compact store to a MYCS
+  snapshot and writes `world:<id>:checkpoint:<tick>`; `restore(path)` opens the
+  copy and verifies the same chain; `retain_checkpoints(keep)` drops stale
+  manifests and their files. A non-compact store is refused by name.
+## 2026-12-21j -- replace_many diffs fields (T069-SYN-96MXM index lane)
+
+- A bulk replace now removes and re-adds **only the fields that changed**
+  (added, removed, or a different canonical value), in one pass of removals and
+  one of additions; each affected ordered view is merged once. Unchanged
+  fields keep their postings.
+- The SQL bulk `UPDATE` moves 8.8 -> **10.0 statements/s** (8.2 -> 10.0 across
+  both index steps). The profile now puts WAL encode and per-row predicate/SET
+  evaluation on top; the index is no longer a leading cost.
+## 2026-12-21k -- the C ABI v2 reader (T069-SYN-96MXM G8)
+
+- `capi/` is a `cdylib` over `mycelium-rust-srv`: `myc_open`, `myc_stats`,
+  `myc_search`, `myc_verify`, `myc_close`, `myc_free`, `myc_last_error`, with
+  `include/myc.h` and a ctypes smoke test that matches Rust top-k against the
+  Python `db.search` on a real MYCS export.
+- Panics never cross the boundary (`catch_unwind` on every entry point); a
+  missing root returns null with a named error.
+- `myc_tick`/`myc_put_many` are the **write** door: they belong to the
+  authoritative Python store (`mycelium.world.World`) and answer
+  `MYC_E_UNSUPPORTED` with that reason on `myc_last_error` -- a named boundary,
+  not a stub pretending to write.
+- `test.yml` gains a `capi` job: fmt, clippy -D warnings, `cargo test`, build,
+  and the ctypes smoke.
+## 2026-12-21l - G6 replay test, G10 tick receipt, and the SET-evaluation A/B
+
+Task key: `T069-SYN-96MXM`. Lane: PRD_GAMES G6 (replay with first-divergence
+reporting) and G10 (the 1,000-tick receipt), both over the merged G1-G5 ledger.
+
+**G6.** `tests/test_world_replay.py` drives a handler with non-trivial state
+(position, gold, inventory) through four legs: a full 60-tick replay matches
+every hash; a handler that drifts at tick 30 is reported as
+`first_divergence: 30` with `hashes_checked: 30`; a mid-chain replay from tick
+10 works when the caller seeds the prefix state (the PRD's replay is from
+genesis by default); and a tampered tick record fails `verify()` at that tick
+AND shows up as the replay's first divergence.
+
+**G10.** `python -m experiments.game_tick_receipt` commits 1,000 ticks at 10 Hz
+and at 20 Hz through `record_tick` (one `write_batch` frame each), measures the
+per-tick commit latency, the store bytes per tick, `verify()`, a full replay,
+and a checkpoint write/restore. `labs/data/game_tick_receipt.json` is the
+committed receipt (`--no-sleep` exists for CI; the receipt uses the wall-clock
+cadence):
+
+| rate | p50 | p99 | budget | bytes/tick | verify | replay | checkpoint | restore |
+|---|---|---|---|---|---|---|---|---|
+| 10 Hz | 0.17 ms | 0.25 ms | 100 ms | 157.6 | ok | verified | 38 ms | 14 ms |
+| 20 Hz | 0.15 ms | 0.21 ms | 50 ms | 157.6 | ok | verified | 37 ms | 13 ms |
+
+**The SET-evaluation A/B was neutral and the change was reverted.** Hoisting
+constant (`Literal`/`Param`) assignments out of `_update`'s row loop measured
+7.8 vs 7.7 statements/s on the 5k x 10 bulk bench - noise, so the change was
+dropped rather than kept as unmeasured complexity. The profile after the
+changed-fields index apply, per 5,000-row statement (0.405 s): `_update` own
+0.041, `put_many` 0.207 (half), `_apply_payload_index_batch` 0.100 with
+`replace_many` 0.098, `_append_log` 0.073. The index is still ~24% of a bulk
+statement, and the honest remaining lever is STRUCTURAL, not micro: the
+executor knows which columns it assigned, so a delta door
+(`put_many(..., deltas=...)` applying the changed postings directly) would skip
+the per-row old-payload diff and canonicalisation entirely. That is the next
+speed task, named here so it is not re-guessed.
+
+## 2026-12-21m - G7: the Godot 4.7.2 demo runs (range reads, chain, branches)
+
+Task key: `T069-SYN-96MXM`. Lane: PRD_GAMES G7, run for real on Godot
+`4.7.2.stable.official.ed1daf0bf` (headless) against a `MYCS4` pack served over
+HTTP Range.
+
+`examples/godot/` holds the demo: `make_pack.py` builds a 300-tick world ledger
+and exports it as MYCS4, `serve.py` serves that one file with 206 responses,
+and `demo.gd` (a `SceneTree` script) reads the header, the section directory,
+the manifest, the record index and the key blob over ranges, then one tick
+record per read. It recomputes every chain hash in GDScript
+(`sha256(canonical({actions_digest, prev_hash, state_hash, tick}))`), walks the
+`prev_hash` links, and writes/restores one branch file per playtest.
+
+Receipt (`labs/reports/godot_demo_2026-12-21.md`), 165,320-byte pack, 601 keys:
+
+| run | ranges | bytes read | of pack | chain | head record | branches |
+|---|---|---|---|---|---|---|
+| `--chain=64 --playtests=3` | 146 | 62,787 | 38.0% | 64 ticks, 0 failures | 356 B | 3/3 |
+| `--chain=1 --playtests=1` | 12 | 36,791 | 22.3% | 1 tick, 0 failures | 356 B | 1/1 |
+
+The 22.3% floor is the DIRECTORY (record index + key blob), read once; a tick
+record is 356 B, so a client that caches the directory reads one small range
+per tick. The full run's 38.0% is the 64-tick chain check plus 3 branch
+writes and 3 restores - never the whole pack.
+
+Two defects the demo found in itself, both worth remembering:
+
+- **A downward chain walk compares the record ABOVE's `prev_hash`, not the
+  current record's.** The first version checked `record.prev_hash == previous
+  hash` while walking from the head down and failed loudly at tick 298; the
+  fix compares the tick above's declared `prev_hash` with the current record's
+  `hash`. The leg is therefore proven able to fail.
+- **`World.checkpoint` only wrote MYCS3, and MYCS3 has no section directory or
+  record index** - so it cannot be range-read at all. `checkpoint(path, tick,
+  format="mycs4")` is the door now (`tests/test_world_checkpoint.py` asserts the
+  magic and a restore round trip); a demo that re-exported by hand would have
+  hidden the gap.
+
+`tests/test_examples_godot_demo.py` is the gate where a Godot binary exists
+(`MYCELIUM_GODOT_BIN` or `godot` on PATH, else skip): it builds a pack, serves
+it, runs the demo, and flips one byte inside the head tick's payload to require
+a refusal. Both legs pass locally on 4.7.2.
+
+## 2026-12-21n - the delta door: an UPDATE says which columns it assigned
+
+Task key: `T069-SYN-96MXM`. Lane: the speed follow-up named in 2026-12-21l.
+
+`put_many` used to hand the payload index `(key, old_payload, new_payload)` and
+let it diff every field. An `UPDATE notes SET n = n + 1` on a ten-column table
+therefore paid for ten field comparisons per row to find the one field the
+statement had actually assigned - and the SQL executor already knew which
+columns those were.
+
+The door is now three layers of the same hint:
+
+- `PayloadIndex.replace_many_delta(items)` takes `(key, old, new, fields)` and
+  touches only the listed fields. `replace_many` remains the full-diff door and
+  is implemented as a delta over `set(old) | set(new)`, so there is one posting
+  law (`_apply_flat`), not two. `_apply_fields` is a thin adapter onto it.
+- `MyceliumKV.put_many(..., changed=None)` and
+  `MyceliumDB.put_many(..., changed=None)` forward the field set. A store that
+  cannot honour it (a `Transaction` buffer, a shard) advertises no
+  `accepts_changed_fields` and keeps the full diff, so the hint is speed only,
+  never correctness.
+- The executor's key-stable `UPDATE` fast path passes
+  `changed=tuple(column.name for column, _ in assignments)` (vector excluded).
+
+**The hint is a promise, and `verify()` is its oracle.** A field that changed
+but was not listed leaves a stale posting; `verify()` rebuilds the index from
+the payloads and compares, so the lie is caught rather than trusted.
+`tests/test_payload_index_delta.py` pins all three layers: a correct hint keeps
+`payload_index_ok` true, a lying hint makes it false, and an indexed
+`SELECT ... WHERE n = 19` after `UPDATE ... SET n = n + 10 WHERE n < 10`
+returns the moved row and not the old value. `tests/test_payload_index_batch.py`
+adds four index-level legs (rebuild equivalence, added/removed fields, a listed
+but unchanged field, and the stale-posting control).
+
+Measured on the 5,000-row `UPDATE notes SET n = n + 1` bench
+(`experiments/sql_bulk_update.py`):
+
+| run | bulk UPDATE | without the index | index cost |
+|---|---|---|---|
+| before (2026-12-21l) | 126.7 ms/stmt (7.9/s) | 98.9 ms/stmt | 27.8 ms |
+| after | 117.1 ms/stmt (8.5/s) | 103.8 ms/stmt | 13.3 ms |
+
+So the index apply halved (-52%) and the statement improved 7.5% (paired run,
+8 statements each). The isolated apply measures 25.8 -> 13.1 ms on 5,000 rows.
+The committed receipt (`labs/data/sql_bulk_update.json`, 10 statements) reads
+122.6 ms/stmt and 8.2 stmt/s.
+
+**The remaining lever is not the index.** The profile after the change puts
+the WAL frame encode at ~0.087 s (one `items` dict per row), `_update`'s own
+row loop at ~0.045 s and `_eval` at ~0.060 s (three calls per row) against
+~0.083 s for the index. A `put_many` log frame that stored the arrays once
+(`keys`, `vectors`, `payloads`) instead of 5,000 per-row dicts is the next
+structural task; it changes the WAL record shape, so it needs its own replay
+and portable-format round-trip tests.
+
+## 2026-12-21o - a DEFAULT that is an expression, because the consumer's schema is
+
+Task key: `T069-SYN-96MXM`. Lane: synmergia's persistence arm on mycelium.
+
+synmergia's migration `V20260909_001__init_kv.sql` ends with
+`updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`, and mycelium refused it:
+`only literal DEFAULT values are supported`. That single refusal made the
+consumer's own schema unappliable, so no bridge could sit behind it.
+
+The default is now ONE temporal default, not a literal folded at CREATE:
+
+- `TemporalDefault(name)` is the parser's marker; `_TEMPORAL_DEFAULT_NAMES` maps
+  every spelling (`NOW()`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, `SYSDATE`,
+  `CURRENT_DATE`, `CURRENT_TIME`, `CURTIME`, ...) onto the three names the
+  executor's clock already answers, so a default and a `SELECT NOW()` cannot
+  disagree about what now is.
+- `Engine._column_default(column)` is the ONE reader of a column default; the
+  four sites that used to read `column.default` directly (INSERT VALUES,
+  the omitted-column loop, `ON CONFLICT DO UPDATE SET c = DEFAULT`, and
+  `UPDATE ... SET c = DEFAULT`) all route through it.
+- The catalog stores `{"temporal": "<name>"}` and re-arms it on load, so a
+  reopened store keeps stamping. A literal default is untouched.
+- Anything else non-literal is still refused, and the message now names what is
+  supported instead of just saying no.
+
+`tests/test_sql_temporal_default.py` (9 legs) pins the consumer's `kv` DDL
+verbatim, proves the default is evaluated PER ROW (a patched clock stamps two
+inserts one second apart, which a CREATE-time fold could not do), pins the
+`DEFAULT` keyword in an UPDATE, the reopen round-trip, the catalog's recorded
+form, and the refusal. SQL slice: 1,911 passed.

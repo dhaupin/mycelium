@@ -1257,7 +1257,7 @@ class MyceliumSnapshot {
                         center[index] += vector[index];
                     }
                 }
-                for (let index = 0; index < dim; index += 1) center[index] /= vectors.length;
+                for (let index = 0; index < dim; index += 1) center[index] = Math.fround(center[index] / vectors.length);
                 const maxAbs = new Float64Array(blocks);
                 for (const vector of vectors) {
                     for (let index = 0; index < dim; index += 1) {
@@ -1269,11 +1269,19 @@ class MyceliumSnapshot {
                 }
                 for (let block = 0; block < blocks; block += 1) {
                     const baseLimit = (1 << (baseBits - 1)) - 1;
-                    scale[block] = highCodec
+                    const raw = highCodec
                         ? Math.max(maxAbs[block] / baseLimit, 1e-9)
                         : (maxAbs[block] > 0
                             ? maxAbs[block] / baseLimit
                             : 1);
+                    const narrowed = Math.fround(raw);
+                    if (narrowed >= raw) {
+                        scale[block] = narrowed;
+                    } else {
+                        const bits = new Uint32Array(new Float32Array([narrowed]).buffer);
+                        bits[0] += 1;
+                        scale[block] = new Float32Array(bits.buffer)[0];
+                    }
                 }
             }
             if (codecId === 'packed-e8') {

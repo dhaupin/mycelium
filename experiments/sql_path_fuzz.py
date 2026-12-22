@@ -98,6 +98,7 @@ def variants(engine, db):
         "group_aggregate": engine._fast_group_aggregate,
         "aggregates": engine._fast_aggregates,
         "order": engine._order_index_rows,
+        "distinct_values": engine._fast_distinct_values,
         "plan": store.payload_plan,
     }
 
@@ -117,6 +118,7 @@ def variants(engine, db):
         engine._fast_group_aggregate = saved["group_aggregate"]
         engine._fast_aggregates = saved["aggregates"]
         engine._order_index_rows = saved["order"]
+        engine._fast_distinct_values = saved["distinct_values"]
         store.payload_plan = saved["plan"]
 
     def row_path():
@@ -130,6 +132,7 @@ def variants(engine, db):
         engine._fast_group_aggregate = decline
         engine._fast_aggregates = decline
         engine._order_index_rows = decline
+        engine._fast_distinct_values = decline
         store.payload_plan = no_plan
 
     return fast, row_path
@@ -248,6 +251,11 @@ ORDERS = (
     " ORDER BY s",
     " ORDER BY n NULLS FIRST",
     " ORDER BY n NULLS LAST",
+    " ORDER BY n, id",
+    " ORDER BY n DESC, id DESC",
+    " ORDER BY n, id DESC",
+    " ORDER BY n DESC, id",
+    " ORDER BY s, id DESC",
 )
 LIMITS = ("", " LIMIT 1", " LIMIT 5", " LIMIT 3 OFFSET 2", " LIMIT 0", " LIMIT 100")
 

@@ -1,0 +1,12 @@
+{
+  "schema": "mycelium-sql-key-not-in@1",
+  "corpus": {"rows": 50000, "dim": 4, "key": "text", "runs": 3},
+  "queries": [
+    {"name": "not_in_3", "before_ms": 148.069, "after_ms": 0.102, "rows": 49997},
+    {"name": "not_in_3_and_payload", "before_ms": 238.617, "after_ms": 0.282, "rows": 24999},
+    {"name": "not_in_null", "after_ms": 0.113, "rows": 0},
+    {"name": "in_3_control", "before_ms": 0.119, "after_ms": 0.215, "rows": 3}
+  ],
+  "test_suite": "tests/test_sql_in_list.py tests/test_sql_key_probe.py tests/test_sql_key_range.py tests/test_sql_count_plan.py tests/test_sql_scan_limit.py",
+  "test_result": "253 passed"
+}

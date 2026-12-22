@@ -2,7 +2,7 @@
 permalink: srv
 layout: default
 title: "/srv and EFI"
-description: "The typed sidecar process contract, function manifest, argument validation, error codes, and the Python and Julia implementations."
+description: "The typed sidecar process contract, function manifest, argument validation, error codes, and the Python, Julia, and Rust implementations."
 ---
 
 # /srv and EFI
@@ -141,7 +141,7 @@ source text.
 | `store_stats` | object | backend stats, when a backend is bound |
 | `count` | optional filters | `{count}`, when a backend is bound |
 
-## Python and Julia
+## Python, Julia, and Rust
 
 The reference Python sidecar lives at
 `integrations/vant/srv/mycelium-sidecar/`. It serves `/call`, reports
@@ -150,6 +150,39 @@ path.
 
 `srv/julia/` is the optional second runtime spike. It mirrors `l2_topk` and the
 same golden vector. Julia is not a base dependency and is not required in CI.
+
+The committed fixture `srv/rust/tests/fixtures/corpus.mycs3` is the shared
+contract: the Rust sidecar and `tests/test_srv_fixture.py` both assert
+`expected.json`, and `tests/test_srv_fixture_sql.py` pins the same bytes to the
+SQL surface. A `WHERE` clause and the JSON `where` filter must select the same
+keys for `=`, `<>`, `>`, `>=`, `<`, `<=`, `IN`, `AND`, and `OR`
+(T319-SQL-S2FQQ), so a runtime adopting an operator has an oracle.
+
+`srv/rust/` is the optional third runtime. It mirrors `l2_topk` and the same
+golden vector, and adds `snapshot_stats` and `search` over a `MYCS3` snapshot
+decoded by `mycelium-core`. Rust is not a base dependency and is not required
+in CI.
+
+## Filter language
+
+`search` and `search_batch` take a `where` object that is the same language as
+`mycelium/filters.py`, not a subset (T325-SRV-TDDJ0):
+
+| Form | Meaning |
+| --- | --- |
+| `{"field": value}` | equality; arrays and objects compare structurally |
+| `{"field": {"$eq": v}}` | equality |
+| `{"field": {"$ne": v}}` | inequality |
+| `{"field": {"$in": [...]}}` / `$nin` | membership |
+| `{"field": {"$gt": v}}`, plus `$gte`, `$lt`, `$lte` | typed range: numbers compare numerically, strings by code point |
+| `{"field": {"$exists": true}}` (or `false`) | presence, the explicit way to select a missing field |
+| `{"$and": [...]}` / `{"$or": [...]}` | combinators, nestable |
+
+A missing field never matches a field operator, a boolean is never a number, and
+an unknown or malformed operator matches nothing so a bad request narrows
+instead of widening. The Rust tests in `srv/rust/src/lib.rs` and
+`srv/rust/tests/filter.rs` pin the nine predicates the SQL oracle uses on
+`corpus.mycs3`, so the two surfaces stay on one language.
 
 ## Gate
 
@@ -167,4 +200,4 @@ duplicate rejection, unknown functions, bad arguments, and bad output.
 - Return a raw exception object, a callable, or a non-finite number.
 - Put storage ownership in a sidecar. It may call a backend; it does not become
   the database.
-- Require Julia, or any optional runtime, for the base install or required CI.
+- Require Julia, Rust, or any optional runtime, for the base install or required CI.

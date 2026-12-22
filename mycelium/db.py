@@ -27,7 +27,11 @@ from .filters import compile_where
 from .fsutil import fsync_directory, sha256_file
 from .jsonutil import clone_payload, validate_payload
 from .payload_index import PayloadIndex, canonical
-from .portable import export_snapshot, read_snapshot
+from .portable import (
+    PORTABLE_MAGICS as _PORTABLE_MAGICS,
+    export_store,
+    read_snapshot,
+)
 from .portable_reader import load_portable
 from .search_budget import BudgetedSearch, SearchBudget, SearchExplain
 from .search_calibration import SearchCalibration
@@ -36,7 +40,6 @@ from .store.l2 import nearest_arrays as _nearest_l2_arrays
 from .store.locking import FileLock
 from .store.receipt import RESIDUAL_CODECS, lane_block
 
-_PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n", b"MYCS4\n")
 _UNSET = object()
 
 
@@ -276,6 +279,8 @@ def _recover_interrupted_install(target: Path) -> bool:
 
 class MyceliumDB:
     """Open or create a persistent Mycelium database."""
+
+    portable = False
 
     def __init__(
         self,
@@ -660,19 +665,35 @@ class MyceliumDB:
         if self.change_feed is not None:
             self.change_feed.append(operations)
 
-    def put(self, key: str, vector, payload=None) -> "MyceliumDB":
+    def put(self, key: str, vector=None, payload=None) -> "MyceliumDB":
         self._check_writable()
+        if vector is None:
+            vector = np.zeros(self.dim, dtype=float)
         self.store.put(key, vector, payload)
         self._record_change([{"op": "put", "key": key, "vector": vector, "payload": payload}])
         return self
 
-    def put_many(self, keys, vectors, payloads=None) -> "MyceliumDB":
+    def put_many(self, keys, vectors=None, payloads=None, changed=None) -> "MyceliumDB":
+        """Write many keys; ``changed`` names the payload fields the caller set.
+
+        The hint only speeds the payload index up (it skips the per-row diff of
+        untouched fields); a store that cannot honour it keeps the full diff.
+        """
         self._check_writable()
         keys = list(keys)
-        if not isinstance(vectors, np.ndarray):
+        if vectors is None:
+            vectors = [np.zeros(self.dim, dtype=float) for _ in keys]
+        elif not isinstance(vectors, np.ndarray):
             vectors = list(vectors)
         payloads = [None] * len(keys) if payloads is None else list(payloads)
-        self.store.put_many(keys, vectors, payloads)
+        if changed is not None and not getattr(
+            self.store, "accepts_changed_fields", False
+        ):
+            changed = None
+        if changed is None:
+            self.store.put_many(keys, vectors, payloads)
+        else:
+            self.store.put_many(keys, vectors, payloads, changed=changed)
         if self.change_feed is not None:
             self._record_change(
                 [
@@ -701,15 +722,59 @@ class MyceliumDB:
         self._check_open()
         return self.store.get(key)
 
+    def _get_ref(self, key: str):
+        """Internal read-only point; payload is a reference, not a copy.
+
+        Callers must not mutate or expose the returned payload. Public
+        ``get()`` still clones the payload at the boundary.
+        """
+        self._check_open()
+        reader = getattr(self.store, "_get_ref", None)
+        if reader is not None:
+            return reader(key)
+        return self.store.get(key)
+
+    def try_get(self, key: str):
+        """Return ``(vector, payload)``, or ``None`` when the key is absent.
+
+        ``get`` keeps raising ``KeyError`` because protocol layers map it to
+        a 404 or an exit code; a caller that treats a miss as a normal answer
+        uses this door instead.
+        """
+        self._check_open()
+        try:
+            return self.get(key)
+        except KeyError:
+            return None
+
     def get_many(self, keys) -> list[GetItem]:
         """Read keys in input order, preserving duplicates and misses."""
+        return self._get_many(keys, owned=True)
+
+    def _get_many_refs(self, keys) -> list[GetItem]:
+        """Internal read-only batch; payloads are references, not copies.
+
+        Callers must not mutate or expose returned payloads. Public
+        ``get_many()`` still clones each payload at the boundary.
+        """
+        return self._get_many(keys, owned=False)
+
+    def _get_many(self, keys, *, owned: bool) -> list[GetItem]:
         self._check_open()
         if isinstance(keys, (str, bytes)):
             raise TypeError("keys must be an iterable of strings")
         key_list = list(keys)
         if any(not isinstance(key, str) for key in key_list):
             raise TypeError("keys must be strings")
-        records = self.store.get_many(key_list)
+        if owned:
+            records = self.store.get_many(key_list)
+        else:
+            reader = getattr(self.store, "_get_many_refs", None)
+            records = (
+                reader(key_list)
+                if reader is not None
+                else self.store.get_many(key_list)
+            )
         items = []
         for key, record in zip(key_list, records):
             if record is None:
@@ -1087,10 +1152,10 @@ class MyceliumDB:
             return 0
         return self.delete_many(keys)
 
-    def _matching_keys(self, where, predicate) -> list[str]:
+    def _matching_keys(self, where, predicate) -> list[str] | set[str]:
         candidate_keys, exact = self.store.payload_plan(where)
         if exact is not None:
-            return list(exact)
+            return exact
         if candidate_keys is None:
             return [
                 key
@@ -1144,11 +1209,38 @@ class MyceliumDB:
             else 0,
         }
 
+    def payload_field_kinds(self, field):
+        """Return the value kinds (number/string/bool/null) of one payload field."""
+        self._check_open()
+        return self.store.payload_field_kinds(field)
+
     def payload_index_stats(self) -> dict:
         self._check_open()
         return self.store.payload_index_stats()
 
     def search(self, vector, k: int = 10, where=None, source=None, **kwargs) -> list[Match]:
+        return self._search(
+            vector, k=k, where=where, source=source, owned=True, **kwargs
+        )
+
+    def _search_refs(
+        self, vector, k: int = 10, where=None, source=None, **kwargs
+    ) -> list[Match]:
+        """Internal read-only search; payloads are references, not copies."""
+        return self._search(
+            vector, k=k, where=where, source=source, owned=False, **kwargs
+        )
+
+    def _search(
+        self,
+        vector,
+        k: int,
+        where,
+        source,
+        *,
+        owned: bool,
+        **kwargs,
+    ) -> list[Match]:
         self._check_open()
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
             raise ValueError("k must be a positive integer")
@@ -1156,43 +1248,78 @@ class MyceliumDB:
             raise ValueError("source must be 'vectors', 'codes', or None")
         predicate = compile_where(where)
         if source == "codes":
-            return self._search_codes(vector, k, predicate)
+            return self._search_codes(vector, k, predicate, owned=owned)
+        nearest = (
+            self.store.nearest
+            if owned
+            else getattr(self.store, "_nearest_refs", self.store.nearest)
+        )
         if predicate is None:
-            return self.store.nearest(vector, k=k, **kwargs)
+            return nearest(vector, k=k, **kwargs)
         if not len(self):
             return []
         matching_keys = self._matching_keys(where, predicate)
         if not matching_keys:
             return []
-        return self.store.nearest(vector, k=k, keys=matching_keys, **kwargs)
+        return nearest(vector, k=k, keys=matching_keys, **kwargs)
 
     def search_batch(self, vectors, k: int = 10, **kwargs) -> list[list[Match]]:
         """Search several vectors against the same warmed index."""
+        return self._search_batch(vectors, k=k, owned=True, **kwargs)
+
+    def _search_batch_refs(
+        self, vectors, k: int = 10, **kwargs
+    ) -> list[list[Match]]:
+        """Internal batch search; payloads are references, not copies."""
+        return self._search_batch(vectors, k=k, owned=False, **kwargs)
+
+    def _search_batch(
+        self, vectors, k: int, *, owned: bool, **kwargs
+    ) -> list[list[Match]]:
         self._check_open()
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
             raise ValueError("k must be a positive integer")
         where = kwargs.pop("where", None)
         source = kwargs.pop("source", None)
+        nearest_batch = (
+            self.store.nearest_batch
+            if owned
+            else getattr(
+                self.store, "_nearest_batch_refs", self.store.nearest_batch
+            )
+        )
         if where is None and source is None:
-            return self.store.nearest_batch(vectors, k=k, **kwargs)
+            return nearest_batch(vectors, k=k, **kwargs)
         queries = list(vectors)
         if not queries:
             return []
         if source not in (None, "vectors", "codes"):
             raise ValueError("source must be 'vectors', 'codes', or None")
         if source == "codes" or where is None:
+            search = self.search if owned else self._search_refs
             return [
-                self.search(vector, k=k, where=where, source=source, **kwargs)
+                search(vector, k=k, where=where, source=source, **kwargs)
                 for vector in queries
             ]
         predicate = compile_where(where)
         if predicate is None:
-            return self.store.nearest_batch(queries, k=k, **kwargs)
+            return nearest_batch(queries, k=k, **kwargs)
         if not len(self):
             return [[] for _ in queries]
         matching_keys = self._matching_keys(where, predicate)
         if not matching_keys:
             return [[] for _ in queries]
+        if not owned:
+            nearest_keys = getattr(self.store, "_nearest_batch_keys", None)
+            if nearest_keys is not None:
+                return nearest_keys(
+                    queries,
+                    k,
+                    matching_keys,
+                    owned=False,
+                    unique_keys=True,
+                    **kwargs,
+                )
         return self.store.nearest_batch_keys(
             queries, k, matching_keys, **kwargs
         )
@@ -1221,6 +1348,51 @@ class MyceliumDB:
         lowest-latency measured fixed plan under the p99 and byte limits. The
         reported recall is measured evidence, not a guarantee.
         """
+        return self._search_with_budget(
+            vector,
+            k=k,
+            where=where,
+            budget=budget,
+            source=source,
+            calibration=calibration,
+            owned=True,
+            **kwargs,
+        )
+
+    def _search_with_budget_refs(
+        self,
+        vector,
+        k: int = 10,
+        where=None,
+        budget=None,
+        source: str | None = None,
+        calibration=None,
+        **kwargs,
+    ) -> BudgetedSearch:
+        """Internal budgeted search; payloads are references, not copies."""
+        return self._search_with_budget(
+            vector,
+            k=k,
+            where=where,
+            budget=budget,
+            source=source,
+            calibration=calibration,
+            owned=False,
+            **kwargs,
+        )
+
+    def _search_with_budget(
+        self,
+        vector,
+        k: int,
+        where,
+        budget,
+        source,
+        calibration,
+        *,
+        owned: bool,
+        **kwargs,
+    ) -> BudgetedSearch:
         self._check_open()
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
             raise ValueError("k must be a positive integer")
@@ -1309,7 +1481,14 @@ class MyceliumDB:
                 else:
                     fallback = fallback or "bytes_budget_exceeded"
         start = time.perf_counter()
-        matches = self.search(vector, k=k, where=where, source=source, **call_kwargs)
+        if owned:
+            matches = self.search(
+                vector, k=k, where=where, source=source, **call_kwargs
+            )
+        else:
+            matches = self._search_refs(
+                vector, k=k, where=where, source=source, **call_kwargs
+            )
         latency_ms = (time.perf_counter() - start) * 1000.0
         bytes_read = candidates * per_candidate
         bytes_ok = budget.bytes_budget is None or bytes_read <= budget.bytes_budget
@@ -1372,7 +1551,9 @@ class MyceliumDB:
             return int(codec.nbytes) if codec is not None else 0
         return self.dim * 8
 
-    def _search_codes(self, vector, k: int, predicate) -> list[Match]:
+    def _search_codes(
+        self, vector, k: int, predicate, *, owned: bool = True
+    ) -> list[Match]:
         """Rank the decoded codes themselves, as a reader of the file would.
 
         A writable compact store keeps the original vectors and the ``flat``
@@ -1399,16 +1580,33 @@ class MyceliumDB:
             payload = self.store._payloads[int(index)]
             if predicate is not None and not predicate(payload):
                 continue
+            if owned:
+                payload = clone_payload(payload)
             hits.append(
                 Match(
                     self.store._keys[int(index)],
                     float(distance),
-                    clone_payload(payload),
+                    payload,
                 )
             )
             if len(hits) >= k:
                 break
         return hits
+
+    def _scan_candidates(self, where, span: int):
+        """Return ``(empty, candidates)`` for a filtered scan page.
+
+        The estimate is an upper bound, so it can decide whether a filter is
+        selective without materializing a candidate key set for broad shapes.
+        """
+        if span <= 0:
+            return True, None
+        estimate = self.store.payload_estimate_count(where)
+        if estimate == 0:
+            return True, None
+        if estimate is not None and estimate * 4 < span:
+            return False, self.store.payload_candidates(where)
+        return False, None
 
     def scan_view(
         self,
@@ -1431,13 +1629,11 @@ class MyceliumDB:
         candidate_keys = None
         from_candidates = False
         if predicate is not None:
-            candidate_count = self.store.payload_candidate_count(where)
-            if candidate_count == 0:
+            empty, candidate_keys = self._scan_candidates(where, hi - lo)
+            if empty:
                 return ScanView(
                     [], {}, {} if include_vectors else None, reverse=reverse
                 )
-            if candidate_count is not None and candidate_count * 4 < hi - lo:
-                candidate_keys = self.store.payload_candidates(where)
         if candidate_keys is not None:
             key_list = sorted(candidate_keys)
             clo, chi = _key_range(key_list, prefix=prefix)
@@ -1482,6 +1678,63 @@ class MyceliumDB:
         ``start`` is inclusive and ``end`` is exclusive, independent of
         ``reverse``. ``after``/``before`` remain cursor bounds.
         """
+        return self._scan_page(
+            prefix=prefix,
+            where=where,
+            limit=limit,
+            after=after,
+            before=before,
+            reverse=reverse,
+            include_vectors=include_vectors,
+            start=start,
+            end=end,
+            owned=True,
+        )
+
+    def _scan_ref_page(
+        self,
+        prefix: str | None = None,
+        where=None,
+        limit: int = 100,
+        after: str | None = None,
+        before: str | None = None,
+        reverse: bool = False,
+        include_vectors: bool = False,
+        start: str | None = None,
+        end: str | None = None,
+    ) -> ScanPage:
+        """Internal read-only page; payloads are references, not copies.
+
+        Callers must not mutate or expose returned payloads. Public ``scan()``
+        still clones each payload at the boundary.
+        """
+        return self._scan_page(
+            prefix=prefix,
+            where=where,
+            limit=limit,
+            after=after,
+            before=before,
+            reverse=reverse,
+            include_vectors=include_vectors,
+            start=start,
+            end=end,
+            owned=False,
+        )
+
+    def _scan_page(
+        self,
+        *,
+        prefix: str | None,
+        where,
+        limit: int,
+        after: str | None,
+        before: str | None,
+        reverse: bool,
+        include_vectors: bool,
+        start: str | None,
+        end: str | None,
+        owned: bool,
+    ) -> ScanPage:
         self._check_open()
         if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
             raise ValueError("limit must be a positive integer")
@@ -1508,11 +1761,9 @@ class MyceliumDB:
         candidate_keys = None
         from_candidates = False
         if predicate is not None:
-            candidate_count = self.store.payload_candidate_count(where)
-            if candidate_count == 0:
+            empty, candidate_keys = self._scan_candidates(where, hi - lo)
+            if empty:
                 return ScanPage(items=[], next_after=None, has_more=False)
-            if candidate_count is not None and candidate_count * 4 < hi - lo:
-                candidate_keys = self.store.payload_candidates(where)
         if candidate_keys is not None:
             key_list = sorted(candidate_keys)
             clo, chi = _key_range(
@@ -1545,7 +1796,7 @@ class MyceliumDB:
             items.append(
                 ScanItem(
                     key=key,
-                    payload=clone_payload(payload),
+                    payload=clone_payload(payload) if owned else payload,
                     vector=(
                         self.store.vector_for_key(key)
                         if include_vectors
@@ -1610,8 +1861,8 @@ class MyceliumDB:
                 )
         else:
             self.flush()
-        return export_snapshot(
-            self.path,
+        return export_store(
+            self.store,
             output,
             checksum=checksum,
             fsync=fsync,

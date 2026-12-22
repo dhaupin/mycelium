@@ -117,4 +117,26 @@ def embed_text(
     if components < dim:
         train = np.pad(train, ((0, 0), (0, dim - components)))
         queries = np.pad(queries, ((0, 0), (0, dim - components)))
-    return normalize(train), normalize(queries)
+    train = normalize(train)
+    queries = normalize(queries)
+    _unit_rows(train_texts, train)
+    _unit_rows(query_texts, queries)
+    return train, queries
+
+
+def _unit_rows(texts: list[str], rows: np.ndarray) -> None:
+    """A text with no in-vocabulary terms embeds to zero; cosine needs one.
+
+    Replace such a row with a deterministic unit direction derived from the
+    text's own digest, so the embedding contract (unit length) holds for every
+    input instead of depending on the current TF-IDF vocabulary.
+    """
+    for index, row in enumerate(rows):
+        if row.any():
+            continue
+        digest = hashlib.blake2b(
+            texts[index].encode("utf-8"), digest_size=8
+        ).digest()
+        rng = np.random.default_rng(int.from_bytes(digest, "big"))
+        direction = rng.standard_normal(len(row))
+        rows[index] = direction / np.linalg.norm(direction)

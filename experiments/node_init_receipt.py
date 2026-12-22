@@ -39,7 +39,9 @@ def build(output: Path) -> dict:
             json.dumps(
                 [
                     {"key": "a", "vector": [1] + [0.0] * (DIM - 1), "payload": {"k": "a"}},
-                    {"key": "b", "vector": [0, 1] + [0.0] * (DIM - 2), "payload": {"k": "b"}},
+                    # b is deliberately closer than c/d: the one-hot vectors
+                    # tie at distance 2, and a tie cannot be ranked exactly.
+                    {"key": "b", "vector": [0.5, 0.5] + [0.0] * (DIM - 2), "payload": {"k": "b"}},
                     {"key": "c", "vector": [0, 0, 1] + [0.0] * (DIM - 3), "payload": {"k": "c"}},
                     {"key": "d", "vector": [0, 0, 0, 1] + [0.0] * (DIM - 4), "payload": {"k": "d"}},
                 ]

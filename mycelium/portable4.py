@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import mmap
 import struct
 import zlib
 from dataclasses import dataclass
@@ -79,6 +80,61 @@ class FileRangeSource:
         with open(self.path, "rb") as handle:
             handle.seek(offset)
             return handle.read(length)
+
+
+class MMapRangeSource:
+    """Read-only memory-mapped range source for a local snapshot file."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self._size = self.path.stat().st_size
+        self._closed = False
+        if self._size:
+            with open(self.path, "rb") as handle:
+                self._map = mmap.mmap(
+                    handle.fileno(), 0, access=mmap.ACCESS_READ
+                )
+        else:
+            self._map = None
+
+    def size(self) -> int:
+        return self._size
+
+    def read(self, offset: int, length: int) -> bytes:
+        if offset < 0 or length < 0 or offset + length > self._size:
+            raise ValueError("range is outside the snapshot")
+        if length == 0:
+            return b""
+        if self._closed or self._map is None:
+            raise ValueError("snapshot is closed")
+        return self._map[offset : offset + length]
+
+    def view(self, offset: int, length: int):
+        if offset < 0 or length < 0 or offset + length > self._size:
+            raise ValueError("range is outside the snapshot")
+        if self._closed or self._map is None:
+            raise ValueError("snapshot is closed")
+        return memoryview(self._map)[offset : offset + length]
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        if self._map is not None:
+            self._map.close()
+            self._map = None
+
+    def __enter__(self) -> "MMapRangeSource":
+        return self
+
+    def __exit__(self, *exc_info) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
 
 
 @dataclass(frozen=True)
@@ -410,14 +466,108 @@ def _validate_manifest(manifest) -> dict:
     return manifest
 
 
+def _range_source(source):
+    if hasattr(source, "read"):
+        return source
+    if isinstance(source, (bytes, bytearray, memoryview)):
+        return BytesRangeSource(source)
+    return FileRangeSource(source)
+
+
+def _verify_section_crc(source, header: Header, section_id: int) -> None:
+    section = header.section(section_id)
+    view = getattr(source, "view", None)
+    if view is not None:
+        with view(section.offset, section.length) as data:
+            crc = zlib.crc32(data) & 0xFFFFFFFF
+    else:
+        payload = source.read(section.offset, section.length)
+        if len(payload) != section.length:
+            raise ValueError(f"truncated MYCS4 section {section_id}")
+        crc = zlib.crc32(payload) & 0xFFFFFFFF
+    if crc != section.crc32:
+        raise ValueError(f"MYCS4 section {section_id} checksum mismatch")
+
+
+def inspect_snapshot(source) -> tuple[dict, Header, list[str]]:
+    """Validate a MYCS4 snapshot without keeping payloads, codes, or vectors.
+
+    The header, manifest, section CRCs, record ranges, keys, and strict JSON
+    payloads are checked. The caller gets the manifest, header, and keys; the
+    other sections stay on the range source so local mmap reads can decode one
+    record at a time.
+    """
+    source = _range_source(source)
+    header = read_header(source)
+    manifest_bytes = read_section(source, header, SECTION_MANIFEST)
+    manifest = json.loads(
+        manifest_bytes.decode("utf-8"), parse_constant=_reject_constant
+    )
+    _validate_manifest(manifest)
+    if manifest.get("content_hash") != content_hash(manifest):
+        raise ValueError("MYCS4 manifest content hash mismatch")
+    count = int(manifest["count"])
+    code_nbytes = int(manifest["code_nbytes"])
+    index_section = header.section(SECTION_RECORD_INDEX)
+    key_section = header.section(SECTION_KEY_BLOB)
+    payload_section = header.section(SECTION_PAYLOAD_BLOB)
+    code_section = header.section(SECTION_CODES)
+    if index_section.length != (count + 1) * 16:
+        raise ValueError("MYCS4 record index has the wrong length")
+    if code_section.length != count * code_nbytes:
+        raise ValueError("MYCS4 codes length does not match the manifest")
+    for section_id in (
+        SECTION_RECORD_INDEX,
+        SECTION_KEY_BLOB,
+        SECTION_PAYLOAD_BLOB,
+        SECTION_CODES,
+    ):
+        _verify_section_crc(source, header, section_id)
+    index = read_section(source, header, SECTION_RECORD_INDEX, verify=False)
+    if struct.unpack_from("<QQ", index, 0) != (0, 0):
+        raise ValueError("MYCS4 record index must start at zero")
+    keys: list[str] = []
+    seen: set[str] = set()
+    key_start = payload_start = 0
+    for position in range(count):
+        key_end, payload_end = struct.unpack_from(
+            "<QQ", index, (position + 1) * 16
+        )
+        if key_start > key_end or key_end > key_section.length:
+            raise ValueError("MYCS4 key offsets are invalid")
+        if payload_start > payload_end or payload_end > payload_section.length:
+            raise ValueError("MYCS4 payload offsets are invalid")
+        key_raw = source.read(
+            key_section.offset + key_start, key_end - key_start
+        )
+        if len(key_raw) != key_end - key_start:
+            raise ValueError("truncated MYCS4 record key")
+        key = key_raw.decode("utf-8")
+        if key in seen:
+            raise ValueError("MYCS4 keys must be unique")
+        seen.add(key)
+        keys.append(key)
+        payload_raw = source.read(
+            payload_section.offset + payload_start,
+            payload_end - payload_start,
+        )
+        if len(payload_raw) != payload_end - payload_start:
+            raise ValueError("truncated MYCS4 record payload")
+        if payload_raw:
+            json.loads(
+                payload_raw.decode("utf-8"),
+                parse_constant=_reject_constant,
+            )
+        key_start = key_end
+        payload_start = payload_end
+    if key_start != key_section.length or payload_start != payload_section.length:
+        raise ValueError("MYCS4 record index does not cover the blobs")
+    return manifest, header, keys
+
+
 def parse_snapshot(source) -> tuple[dict, bytes]:
     """Read every section, verify it, and return the manifest and codes."""
-    if not hasattr(source, "read"):
-        source = (
-            BytesRangeSource(source)
-            if isinstance(source, (bytes, bytearray, memoryview))
-            else FileRangeSource(source)
-        )
+    source = _range_source(source)
     header = read_header(source)
     manifest_bytes = read_section(source, header, SECTION_MANIFEST)
     manifest = json.loads(manifest_bytes.decode("utf-8"), parse_constant=_reject_constant)

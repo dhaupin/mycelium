@@ -1,0 +1,103 @@
+{
+  "count": 100000,
+  "cases": [
+    {
+      "case": "page-10",
+      "sql": "SELECT id, n FROM t ORDER BY n LIMIT 10",
+      "index_ms": 1.86,
+      "sort_ms": 288.78,
+      "speedup": 155.28
+    },
+    {
+      "case": "page-10-desc",
+      "sql": "SELECT id, n FROM t ORDER BY n DESC LIMIT 10",
+      "index_ms": 2.131,
+      "sort_ms": 289.77,
+      "speedup": 135.97
+    },
+    {
+      "case": "page-100",
+      "sql": "SELECT id, n FROM t ORDER BY n LIMIT 100",
+      "index_ms": 2.717,
+      "sort_ms": 290.652,
+      "speedup": 106.98
+    },
+    {
+      "case": "page-10-offset",
+      "sql": "SELECT id, n FROM t ORDER BY n LIMIT 10 OFFSET 5000",
+      "index_ms": 29.942,
+      "sort_ms": 315.223,
+      "speedup": 10.53
+    },
+    {
+      "case": "page-10-filtered",
+      "sql": "SELECT id, n FROM t WHERE s = 's7' ORDER BY n LIMIT 10",
+      "index_ms": 2.391,
+      "sort_ms": 11.542,
+      "speedup": 4.83
+    },
+    {
+      "case": "page-10-tie",
+      "sql": "SELECT id, n FROM t ORDER BY n, id LIMIT 10",
+      "index_ms": 1.949,
+      "sort_ms": 437.192,
+      "speedup": 224.35
+    },
+    {
+      "case": "page-10-tie-desc",
+      "sql": "SELECT id, n FROM t ORDER BY n DESC, id DESC LIMIT 10",
+      "index_ms": 2.195,
+      "sort_ms": 450.685,
+      "speedup": 205.33
+    },
+    {
+      "case": "page-10-tie-mixed",
+      "sql": "SELECT id, n FROM t ORDER BY n, id DESC LIMIT 10",
+      "index_ms": 2.125,
+      "sort_ms": 440.984,
+      "speedup": 207.51
+    },
+    {
+      "case": "range-tail",
+      "sql": "SELECT id, n FROM t WHERE n >= 990 ORDER BY n LIMIT 10",
+      "index_ms": 0.167,
+      "sort_ms": 5.586,
+      "speedup": 33.43
+    },
+    {
+      "case": "range-half",
+      "sql": "SELECT id, n FROM t WHERE n >= 500 ORDER BY n LIMIT 10",
+      "index_ms": 0.16,
+      "sort_ms": 324.665,
+      "speedup": 2029.53
+    },
+    {
+      "case": "range-half-desc",
+      "sql": "SELECT id, n FROM t WHERE n >= 500 ORDER BY n DESC LIMIT 10",
+      "index_ms": 0.171,
+      "sort_ms": 324.809,
+      "speedup": 1896.25
+    },
+    {
+      "case": "range-window",
+      "sql": "SELECT id, n FROM t WHERE n >= 400 AND n < 600 ORDER BY n LIMIT 10",
+      "index_ms": 15.101,
+      "sort_ms": 198.229,
+      "speedup": 13.13
+    },
+    {
+      "case": "range-text",
+      "sql": "SELECT id, s FROM t WHERE s >= 's45' ORDER BY s LIMIT 10",
+      "index_ms": 0.167,
+      "sort_ms": 119.54,
+      "speedup": 713.76
+    },
+    {
+      "case": "full-sort",
+      "sql": "SELECT id, n FROM t ORDER BY n LIMIT 100000",
+      "index_ms": 516.71,
+      "sort_ms": 509.442,
+      "speedup": 0.99
+    }
+  ]
+}

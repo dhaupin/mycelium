@@ -19,6 +19,11 @@ import time
 from pathlib import Path
 
 from mycelium.db import MyceliumDB
+from mycelium.service_defaults import (
+    apply_index_defaults,
+    auto_native_threads,
+)
+from mycelium.store import native
 from .http_api_server import MAX_BODY, HttpApiServer
 from ..adapters.sql.catalog import Catalog
 from ..adapters.sql.executor import Engine
@@ -48,8 +53,13 @@ def _worker_main(
     server = None
     owns_db = db is None
     try:
-        if config["rayon_threads"]:
-            os.environ["RAYON_NUM_THREADS"] = str(config["rayon_threads"])
+        threads = config["rayon_threads"]
+        if threads is None and config.get("service_defaults", True):
+            threads = auto_native_threads(
+                config.get("max_concurrent"),
+                workers=config.get("workers", 1),
+            )
+        native.configure_threads(threads)
         if db is not None and not config.get("native_in_workers"):
             # A forked child cannot safely use the parent's native Rayon pool.
             # Keep the shared arrays, but use the Python scan path in workers.
@@ -60,12 +70,14 @@ def _worker_main(
                 readonly=True,
                 warm_index=config["warm_index"],
             )
-        if config["nprobe"] is not None or config["candidates"] is not None:
-            db.store._ensure_index()
-            if config["nprobe"] is not None:
-                db.store._index.nprobe = config["nprobe"]
-            if config["candidates"] is not None:
-                db.store._index.candidates = config["candidates"]
+        apply_index_defaults(
+            db,
+            max_concurrent=config.get("max_concurrent"),
+            workers=config.get("workers", 1),
+            nprobe=config["nprobe"],
+            candidates=config["candidates"],
+            service_defaults=config.get("service_defaults", True),
+        )
         engine = Engine(
             db,
             Catalog.from_store(
@@ -143,6 +155,7 @@ class HttpReplicaCluster:
         warm_index: bool = False,
         preload: bool = True,
         native_in_workers: bool = False,
+        service_defaults: bool = True,
         calibration=None,
         dialect: str = "postgres",
     ):
@@ -179,6 +192,8 @@ class HttpReplicaCluster:
             "rayon_threads": rayon_threads,
             "warm_index": warm_index,
             "native_in_workers": bool(native_in_workers),
+            "service_defaults": bool(service_defaults),
+            "workers": workers,
             "calibration": calibration,
             "dialect": dialect,
         }
@@ -204,21 +219,26 @@ class HttpReplicaCluster:
         context = mp.get_context("fork" if use_fork else "spawn")
         self._stop_event = context.Event()
         self._ready = context.Barrier(self.workers + 1)
+        threads = self.config["rayon_threads"]
+        if threads is None and self.config.get("service_defaults", True):
+            threads = auto_native_threads(
+                self.config.get("max_concurrent"), workers=self.workers
+            )
+        native.configure_threads(threads)
         if self.preload and use_fork:
             self._db = MyceliumDB.open(
                 self.path,
                 readonly=True,
                 warm_index=self.config["warm_index"],
             )
-            if (
-                self.config["nprobe"] is not None
-                or self.config["candidates"] is not None
-            ):
-                self._db.store._ensure_index()
-                if self.config["nprobe"] is not None:
-                    self._db.store._index.nprobe = self.config["nprobe"]
-                if self.config["candidates"] is not None:
-                    self._db.store._index.candidates = self.config["candidates"]
+            apply_index_defaults(
+                self._db,
+                max_concurrent=self.config.get("max_concurrent"),
+                workers=self.workers,
+                nprobe=self.config["nprobe"],
+                candidates=self.config["candidates"],
+                service_defaults=self.config.get("service_defaults", True),
+            )
             self.preloaded = True
         for worker_id in range(self.workers):
             process = context.Process(
