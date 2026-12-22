@@ -113,14 +113,14 @@ def docs_permalinks() -> dict[str, Path]:
     return mapping
 
 
-SHARED_SOURCE_PREFIX = "web/src/shared/"
+SHARED_SOURCE_PARTS = ("web", "src", "shared")
 
 
 def local_missing(files: list[Path]) -> list[tuple[str, str]]:
     missing = []
     permalinks = docs_permalinks()
     for path in files:
-        shared_source = str(path.relative_to(ROOT)).startswith(SHARED_SOURCE_PREFIX)
+        shared_source = path.relative_to(ROOT).parts[:3] == SHARED_SOURCE_PARTS
         text = path.read_text(encoding="utf-8", errors="replace")
         for pattern in (LINK, IMAGE):
             for match in pattern.finditer(text):
