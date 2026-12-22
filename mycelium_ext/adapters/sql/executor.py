@@ -84,6 +84,7 @@ from .parser import (
     CreateTriggerStatement,
     CreateViewStatement,
     DefaultValue,
+    TemporalDefault,
     DeleteStatement,
     DetachStatement,
     DropIndexStatement,
@@ -4115,6 +4116,18 @@ class Engine:
         ):
             raise SQLError("ON CONFLICT target must be the primary key", "0A000")
 
+    def _column_default(self, column):
+        """The value a column takes when a statement omits it or says DEFAULT.
+
+        A literal default is the value itself. A temporal default
+        (``DEFAULT NOW()``) is evaluated here, per row, so every insert
+        stamped by the default carries its own timestamp.
+        """
+        default = column.default
+        if isinstance(default, TemporalDefault):
+            return _current_temporal(default.name)
+        return default if column.has_default else None
+
     def _insert(
         self, statement: InsertStatement, params, max_rows: int | None = None
     ) -> Result:
@@ -4168,7 +4181,7 @@ class Engine:
             row = {}
             for column, expression in zip(columns, values):
                 if isinstance(expression, DefaultValue):
-                    value = column.default if column.has_default else None
+                    value = self._column_default(column)
                 else:
                     value = (
                         expression
@@ -4191,7 +4204,7 @@ class Engine:
                     and column.name != table.vector
                 ):
                     row[column.name] = self.adapter.coerce_value(
-                        column.default,
+                        self._column_default(column),
                         column.data_type,
                         column.declared_type,
                     )
@@ -4259,7 +4272,7 @@ class Engine:
                 }
                 for column, expression in conflict_assignments:
                     if isinstance(expression, DefaultValue):
-                        value = column.default if column.has_default else None
+                        value = self._column_default(column)
                     else:
                         value = self._eval(
                             expression, existing, params, aliases=aliases
@@ -4694,9 +4707,7 @@ class Engine:
             }
             for column, expression in assignments:
                 value = (
-                    column.default
-                    if isinstance(expression, DefaultValue) and column.has_default
-                    else None
+                    self._column_default(column)
                     if isinstance(expression, DefaultValue)
                     else self._eval(expression, context, params)
                 )

@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from mycelium.db import MyceliumDB
+from .parser import TemporalDefault
 from .types import (
     TYPE_BYVAL,
     TYPE_CATEGORY,
@@ -72,6 +73,21 @@ CONSTRAINT_OID_BASE = 21000
 OWNER_OID = 10
 BTREE_AM_OID = 403
 HASH_AM_OID = 405
+
+
+def _encode_default(default: object) -> object:
+    """A temporal default is stored as its canonical name, so a reopen re-arms it."""
+    if isinstance(default, TemporalDefault):
+        return {"temporal": default.name}
+    return default
+
+
+def _decode_default(value: object) -> object:
+    if isinstance(value, dict) and set(value) == {"temporal"}:
+        name = value["temporal"]
+        if isinstance(name, str):
+            return TemporalDefault(name)
+    return value
 
 
 @dataclass(frozen=True)
@@ -500,7 +516,7 @@ class Catalog:
                     "data_type": column.data_type,
                     "nullable": column.nullable,
                     "declared_type": column.declared_type,
-                    "default": column.default,
+                    "default": _encode_default(column.default),
                     "has_default": column.has_default,
                 }
                 for column in table.columns
@@ -650,7 +666,7 @@ class Catalog:
             nullable = column_spec.get("nullable", True)
             declared_type = column_spec.get("declared_type")
             has_default = column_spec.get("has_default", False)
-            default = column_spec.get("default")
+            default = _decode_default(column_spec.get("default"))
             if (
                 not isinstance(column_name, str)
                 or not column_name

@@ -5487,3 +5487,34 @@ row loop at ~0.045 s and `_eval` at ~0.060 s (three calls per row) against
 (`keys`, `vectors`, `payloads`) instead of 5,000 per-row dicts is the next
 structural task; it changes the WAL record shape, so it needs its own replay
 and portable-format round-trip tests.
+
+## 2026-12-21o - a DEFAULT that is an expression, because the consumer's schema is
+
+Task key: `T069-SYN-96MXM`. Lane: synmergia's persistence arm on mycelium.
+
+synmergia's migration `V20260909_001__init_kv.sql` ends with
+`updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`, and mycelium refused it:
+`only literal DEFAULT values are supported`. That single refusal made the
+consumer's own schema unappliable, so no bridge could sit behind it.
+
+The default is now ONE temporal default, not a literal folded at CREATE:
+
+- `TemporalDefault(name)` is the parser's marker; `_TEMPORAL_DEFAULT_NAMES` maps
+  every spelling (`NOW()`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, `SYSDATE`,
+  `CURRENT_DATE`, `CURRENT_TIME`, `CURTIME`, ...) onto the three names the
+  executor's clock already answers, so a default and a `SELECT NOW()` cannot
+  disagree about what now is.
+- `Engine._column_default(column)` is the ONE reader of a column default; the
+  four sites that used to read `column.default` directly (INSERT VALUES,
+  the omitted-column loop, `ON CONFLICT DO UPDATE SET c = DEFAULT`, and
+  `UPDATE ... SET c = DEFAULT`) all route through it.
+- The catalog stores `{"temporal": "<name>"}` and re-arms it on load, so a
+  reopened store keeps stamping. A literal default is untouched.
+- Anything else non-literal is still refused, and the message now names what is
+  supported instead of just saying no.
+
+`tests/test_sql_temporal_default.py` (9 legs) pins the consumer's `kv` DDL
+verbatim, proves the default is evaluated PER ROW (a patched clock stamps two
+inserts one second apart, which a CREATE-time fold could not do), pins the
+`DEFAULT` keyword in an UPDATE, the reopen round-trip, the catalog's recorded
+form, and the refusal. SQL slice: 1,911 passed.
