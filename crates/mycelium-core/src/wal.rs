@@ -242,7 +242,10 @@ pub fn encode_put_many_json(
 mod tests {
     use super::*;
 
-    fn expected_put_many(rows: &[(&[u8], Option<&[u8]>, &[f32])], version: u8) -> Vec<u8> {
+    /// One row as the tests spell it: key, payload, vector.
+    type RowSpec<'a> = (&'a [u8], Option<&'a [u8]>, &'a [f32]);
+
+    fn expected_put_many(rows: &[RowSpec<'_>], version: u8) -> Vec<u8> {
         let mut body = vec![OP_PUT_MANY];
         body.extend_from_slice(&(rows.len() as u32).to_le_bytes());
         for (key, payload, vector) in rows {
@@ -268,7 +271,7 @@ mod tests {
     fn put_many_matches_the_documented_layout() {
         let a = [1.0f32, -2.5, 3.25];
         let b = [0.0f32];
-        let rows: Vec<(&[u8], Option<&[u8]>, &[f32])> =
+        let rows: Vec<RowSpec<'_>> =
             vec![(b"row:1", Some(br#"{"n":1}"#), &a), (b"row:2", None, &b)];
         let built = encode_put_many(
             &rows
