@@ -2,15 +2,15 @@
 
 Verdict: **parity**
 
-Corpus: `experiments/conformance/golden/corpus.json` (6 x 64D, 32457 bytes of golden files).
+Corpus: `experiments/conformance/golden/corpus.json` (6 x 64D, 32476 bytes of golden files).
 
 | lane | codec | bytes | codes sha256 | decoded sha256 | top-1 |
 | --- | --- | ---: | --- | --- | --- |
-| d4_6 | packed-d4 | 48 | `0b6a5cacf71f8d2f` | `7b27cc6ea692217e` | vec-000 |
-| e8_6_5 | packed-residual-e8 | 93 | `60c473c2637da806` | `9f570d1836b1889c` | vec-000 |
-| e8_7_5 | packed-residual-e8 | 101 | `97061fdf6ed0738c` | `145a932af8e4a287` | vec-000 |
-| e8_e8_6_10 | packed-residual-e8-e8 | 134 | `bbbf3da2c7bfd061` | `82c1139dddf9aa55` | vec-000 |
-| e8_hp_6_10 | packed-residual-e8-hp | 133 | `f91caf0f235ff822` | `d951bb8cea3ec205` | vec-000 |
+| d4_6 | packed-d4 | 48 | `0b6a5cacf71f8d2f` | `87a1100d10d7153a` | vec-000 |
+| e8_6_5 | packed-residual-e8 | 93 | `fc4d5177d6bcfbc1` | `7b2f378f8f8dc8c0` | vec-000 |
+| e8_7_5 | packed-residual-e8 | 101 | `a5deb4778fe375da` | `55d42da43538590f` | vec-000 |
+| e8_e8_6_10 | packed-residual-e8-e8 | 134 | `fafa1b5ee859dfe2` | `d1f2a4fa6fc5d081` | vec-000 |
+| e8_hp_6_10 | packed-residual-e8-hp | 133 | `54ad535b3332d2a1` | `d41aa6efba1d4d28` | vec-000 |
 
 Checks: 185/185 passed.
 

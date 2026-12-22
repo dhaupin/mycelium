@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from .packed import declared_center, declared_scale
+
 
 class ScalarInt8Codec:
     codec_id = "scalar-int8"
@@ -36,17 +38,20 @@ class ScalarInt8Codec:
             raise ValueError("cannot fit a codec on an empty corpus")
         if not np.isfinite(array).all():
             raise ValueError("codec input must be finite")
-        self.center = array.mean(axis=0)
-        self.scale = np.maximum(
-            np.abs(array - self.center[None]).max(axis=0) / self.limit,
-            1e-12,
+        center = declared_center(array.mean(axis=0))
+        self.center = center
+        self.scale = declared_scale(
+            np.maximum(
+                np.abs(array - center[None]).max(axis=0) / self.limit,
+                1e-12,
+            )
         )
         return self
 
     def fit_arrays(self) -> tuple[np.ndarray, np.ndarray]:
         if self.center is None or self.scale is None:
             raise RuntimeError("fit the codec before reading its fit data")
-        return np.asarray(self.center, dtype=float), np.asarray(self.scale, dtype=float)
+        return declared_center(self.center), declared_scale(self.scale)
 
     def load_fit(self, meta: dict) -> "ScalarInt8Codec":
         center = np.asarray(meta["center"], dtype=float)
@@ -67,6 +72,7 @@ class ScalarInt8Codec:
     def describe(self) -> dict:
         if self.center is None or self.scale is None:
             raise RuntimeError("fit the codec before describing it")
+        center, scale = self.fit_arrays()
         return {
             "codec": self.codec_id,
             "bits": self.bits,
@@ -75,8 +81,8 @@ class ScalarInt8Codec:
             "code_nbytes": self.nbytes,
             "fit": self.fit_kind,
             "packing": self.packing,
-            "center": self.center.tolist(),
-            "scale": self.scale.tolist(),
+            "center": center.tolist(),
+            "scale": scale.tolist(),
         }
 
     def encode(self, vector) -> bytes:

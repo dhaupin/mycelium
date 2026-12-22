@@ -266,6 +266,7 @@
                 center[start + index] = sum / train.length;
             }
         }
+        declareCenter(center);
         for (let block = 0; block < blocks; block += 1) {
             const start = block * blockSize;
             let maxAbs = 0;
@@ -274,9 +275,26 @@
                     maxAbs = Math.max(maxAbs, Math.abs(vector[start + index] - center[start + index]));
                 }
             }
-            scale[block] = Math.max(maxAbs / ((1 << 8) - 1), 1e-9);
+            scale[block] = declareScale(Math.max(maxAbs / ((1 << 8) - 1), 1e-9));
         }
         return { dim, blocks, center, scale };
+    }
+
+    // The fit a snapshot declares is float32, so encode from that precision
+    // too: a restored codec must produce the same codes as the live one.
+    function declareCenter(center) {
+        for (let index = 0; index < center.length; index += 1) center[index] = Math.fround(center[index]);
+        return center;
+    }
+
+    // Round a scale up, so the fit still covers every training vector.
+    function declareScale(value) {
+        const narrowed = Math.fround(value);
+        if (narrowed >= value) return narrowed;
+        const view = new Float32Array([narrowed]);
+        const bits = new Uint32Array(view.buffer);
+        bits[0] += narrowed >= 0 ? 1 : -1;
+        return view[0];
     }
 
     function fitD4(train, dim = 64, bits = 6) {
@@ -292,7 +310,7 @@
                     maxAbs = Math.max(maxAbs, Math.abs(vector[start + index] - base.center[start + index]));
                 }
             }
-            base.scale[block] = Math.max(maxAbs / limit, 1e-9);
+            base.scale[block] = declareScale(Math.max(maxAbs / limit, 1e-9));
         }
         return {
             codec: 'packed-d4', dim, bits, blocks: base.blocks,
@@ -316,7 +334,7 @@
                     maxAbs = Math.max(maxAbs, Math.abs(vector[start + index] - base.center[start + index]));
                 }
             }
-            base.scale[block] = Math.max(maxAbs / limit, 1e-9);
+            base.scale[block] = declareScale(Math.max(maxAbs / limit, 1e-9));
         }
         const baseNbytes = Math.ceil((base.blocks * (baseBits * 8 + 1)) / 8);
         const residualNbytes = Math.ceil((dim * residualBits) / 8);
@@ -351,7 +369,7 @@
                     maxAbs = Math.max(maxAbs, Math.abs(vector[start + index] - base.center[start + index]));
                 }
             }
-            base.scale[block] = Math.max(maxAbs / limit, 1e-9);
+            base.scale[block] = declareScale(Math.max(maxAbs / limit, 1e-9));
         }
         const baseNbytes = Math.ceil((base.blocks * (baseBits * 8 + 1)) / 8);
         const residualNbytes = mode === 'e8'
@@ -1130,12 +1148,13 @@
                 center[index] += value / train.length;
             }
         }
+        declareCenter(center);
         for (let index = 0; index < dim; index += 1) {
             let maxAbs = 0;
             for (const vector of train) {
                 maxAbs = Math.max(maxAbs, Math.abs(Number(vector[index]) - center[index]));
             }
-            scale[index] = Math.max(maxAbs / 127, 1e-12);
+            scale[index] = declareScale(Math.max(maxAbs / 127, 1e-12));
         }
         return {
             codec: 'scalar-int8', dim, bits: 8, nbytes: dim,
@@ -1185,6 +1204,8 @@
         writeBits,
         readBits,
         fitCommon,
+        declareCenter,
+        declareScale,
         fitD4,
         fitE8,
         fitE8HP,

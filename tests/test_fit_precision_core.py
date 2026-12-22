@@ -111,11 +111,16 @@ def test_apply_fit_precision_on_product_codec(codec_id, kernel, precision):
     assert stats["precision"] == precision
     assert stats["center_elements"] == 64
     assert stats["scale_elements"] == 8
-    assert stats["center_changed"] > 0
-    assert stats["scale_changed"] > 0
-    assert stats["max_center_abs_delta"] > 0
-    assert stats["max_scale_abs_delta"] > 0
-    assert stats["max_scale_rel_delta"] > 0
+    # The product fit is declared at float32, so only narrower precisions move.
+    changed = precision != "float32"
+    for name in (
+        "center_changed",
+        "scale_changed",
+        "max_center_abs_delta",
+        "max_scale_abs_delta",
+        "max_scale_rel_delta",
+    ):
+        assert (stats[name] > 0) is changed, name
     assert stats["storage_bytes"] == fit_storage_bytes(precision, 64, 8)
     assert stats["storage_bytes_float64"] == 576
     assert np.array_equal(

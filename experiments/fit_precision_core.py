@@ -1,10 +1,10 @@
 """Experiment-only fit-precision simulation for high-recall codecs (T279).
 
 The high-recall codecs store their E8 base fit as per-8D-block centers and
-scales (float64 in the product path).  This module simulates what happens when
-the same fitted codec is stored and loaded with lower-precision fit numbers
-(float32, bfloat16, or float16).  It does not change any product codec,
-manifest, snapshot format, or default lane.
+scales.  The product fit is declared at float32 (T326), so this module
+simulates storing and loading the same fitted codec with narrower fit numbers
+(bfloat16 or float16) and records what float32 costs relative to float64.  It
+does not change any product codec, manifest, snapshot format, or default lane.
 """
 
 from __future__ import annotations

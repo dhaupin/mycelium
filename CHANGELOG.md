@@ -9,6 +9,22 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A codec encodes at the fit precision its snapshot declares
+  (T326-SQL-0XRCN).** A compact store kept two fits: the snapshot stored
+  `compact_center`/`compact_scale` as `float32`, but the live codec encoded
+  with the `float64` fit it computed, so a reloaded codec produced different
+  code bytes for the same vector and `fit_sha256` moved on reload. Every codec
+  now declares its fit at `float32` and encodes with it: `declared_fit()` rounds
+  the center, rounds the scale up so the fit still covers its training vectors,
+  and `fit_arrays()`/`describe()` return that declared fit. Python and
+  JavaScript declare the same numbers, so a `MYCS3`/`MYCS4` artifact from either
+  runtime carries the fit a reload reproduces. Code bytes and digests moved
+  once, with the conformance golden corpus regenerated; the harness now
+  compares the product writer exactly instead of "within float32". With one
+  declared precision, `export_portable()` writes from the open store instead of
+  reloading its snapshot: 1.60x at 200k x 64D and 1.73x at 1M x 64D with
+  identical bytes. `python -m experiments.export_cost` regenerates the receipt.
+
 - **`UPDATE ... FROM` and `DELETE ... USING` match through a key index
   (T327-SQL-EERNJ).** Both statements merged the target with every source row,
   so a 5,000 x 5,000 statement built 25M pairs before touching storage. The

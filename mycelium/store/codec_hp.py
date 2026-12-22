@@ -33,6 +33,7 @@ from ..lattice import e8
 from . import native as _native
 from .packed import (
     PackedE8Codec,
+    declared_fit,
     _bits_of,
     _codes_array,
     _iter_chunks,
@@ -97,6 +98,7 @@ class _ResidualE8Base:
     def describe(self) -> dict:
         if self.base.center is None or self.base.scale is None:
             raise RuntimeError("fit the codec before describing it")
+        center, scale = self.fit_arrays()
         return {
             "codec": self.codec_id,
             "base_bits": self.base_bits,
@@ -110,20 +112,17 @@ class _ResidualE8Base:
             "residual_offset": self.residual_offset,
             "base_mask": (1 << self.base_bits) - 1,
             "residual_mask": self.residual_mask,
-            "base_center": np.asarray(self.base.center, dtype=float)
-            .reshape(-1)
-            .tolist(),
-            "base_scale": np.asarray(self.base.scale, dtype=float)
-            .reshape(-1)
-            .tolist(),
+            "base_center": center.tolist(),
+            "base_scale": scale.tolist(),
         }
 
     def fit_arrays(self) -> tuple[np.ndarray, np.ndarray]:
         if self.base.center is None or self.base.scale is None:
             raise RuntimeError("fit the codec before reading its fit data")
-        return np.asarray(self.base.center, dtype=float).reshape(-1), np.asarray(
-            self.base.scale, dtype=float
-        ).reshape(-1)
+        return declared_fit(
+            np.asarray(self.base.center, dtype=float).reshape(-1),
+            np.asarray(self.base.scale, dtype=float).reshape(-1),
+        )
 
     def load_fit(self, meta: dict) -> "_ResidualE8Base":
         center = np.asarray(

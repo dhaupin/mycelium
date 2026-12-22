@@ -613,7 +613,9 @@ The native Python snapshot is a `numpy.savez_compressed` archive containing:
 - `vectors`: `float32` or `float64` array `(N, dim)` when non-compact, matching
   `meta.vector_dtype`;
 - `codes`: `uint8` array `(N, code_nbytes)` when compact;
-- `compact_center`, `compact_scale`: `float32` fit arrays;
+- `compact_center`, `compact_scale`: `float32` fit arrays. The codec fits at
+  that precision, so the codes a live store writes are the codes a reload
+  reproduces and `fit_sha256` does not move;
 - optional `idx_*` arrays for index state;
 - optional `payload_index`: `uint8` array holding the binary `MYPI` payload
   index state.
