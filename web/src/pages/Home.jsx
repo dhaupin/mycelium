@@ -3,12 +3,6 @@ import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
 import releases from '../data/releases.json'
 
-const lanes = [
-  ['packed-d4 6-bit', '48 B', '92.9%', 'compact'],
-  ['packed-residual-e8 6+5', '93 B', '96.8%', 'default'],
-  ['packed-e8 7+5', '101 B', '97.4%', 'higher recall'],
-]
-
 const registryVersions = [...new Set(releases.registries.map((registry) => registry.version).filter(Boolean))]
 const registryLabel = registryVersions.length ? registryVersions.join(', ') : 'no published version'
 
@@ -46,7 +40,6 @@ export default function Home() {
             {'    '}db.export_portable(<span className="ok">"notes.mycs"</span>)
           </pre>
           <div className="chips">
-            <span className="chip">93 B per 64D E8 code</span>
             <span className="chip">10k x 64D: 0.953 MB compact</span>
             <span className="chip">10k x 64D: 99.0% recall@10</span>
             <span className="chip">Historical MYCS2 918-chunk Vant slice: 21.5 ms load</span>
@@ -100,17 +93,13 @@ export default function Home() {
             synthetic self-hit. These are lane receipts on one corpus, not universal ranking
             claims.
           </p>
-          <div className="table-wrap">
-            <table className="attacks">
-              <thead>
-                <tr><th>lane</th><th>bytes / 64D vector</th><th>real holdout recall@10</th><th>role</th></tr>
-              </thead>
-              <tbody>
-                {lanes.map(([lane, bytes, recall, role]) => (
-                  <tr key={lane}><td className="mod">{lane}</td><td>{bytes}</td><td>{recall}</td><td>{role}</td></tr>
-                ))}
-              </tbody>
-            </table>
+          <p className="sub">
+            The live lane frame shows the default stable lane next to the measured frontier
+            candidates, generated from committed receipts with source links.
+          </p>
+          <div className="cta-row">
+            <Link className="btn btn-primary" to="/lanes#live-frame">Open the live lane frame</Link>
+            <a className="btn btn-ghost" href="/data/live-frame.json">Raw frame JSON</a>
           </div>
           <p className="sub">
             Opt-in high-recall lanes (<code>e8-hp</code> and <code>e8-e8</code> at 6+10,

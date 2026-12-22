@@ -31,14 +31,48 @@ on:
     # entrypoint, where it is a repo file) or the filter misses a
     # name/description/url change unless the regenerated files rode the same
     # commit.
-    paths: ['docs/**', 'site.config.js', '.github/workflows/docs-deploy.yml']
+    paths:
+      - 'docs/**'
+      - 'site.config.js'
+      - '.github/workflows/docs-deploy.yml'
+      - 'scripts/live_frame.py'
+      - 'labs/data/lane_default.json'
+      - 'labs/data/lane_real_report.json'
+      - 'labs/data/sql_index_counts_t305.json'
+      - 'labs/data/t227_soak_smoke.json'
+      - 'labs/data/s5_soak_600.json'
+      - 'labs/data/t228_soak_24h.json'
+      - 'labs/data/stream_sift10m_q8_np40_r3.json'
+      - 'labs/data/stream_sift1m_graph_m12_batch8.json'
+      - 'labs/data/product_fanout_sift1m_vectors_t245.json'
+      - 'labs/data/product_fanout_sift10m_bounded_vectors_r4.json'
+      - 'web/src/data/releases.json'
+      - 'web/public/data/live-frame.json'
+      - 'web/public/data/live-frame-lanes.svg'
   pull_request:
     # Build-only on pull requests: the lane's deploy job is gated to main, so a
     # PR run never publishes. This is what lets a dependency bump be validated
     # on its own PR rather than on staging, which is a fast-forward mirror of
     # main and cannot carry unmerged work.
     branches: [main, staging]
-    paths: ['docs/**', 'site.config.js', '.github/workflows/docs-deploy.yml']
+    paths:
+      - 'docs/**'
+      - 'site.config.js'
+      - '.github/workflows/docs-deploy.yml'
+      - 'scripts/live_frame.py'
+      - 'labs/data/lane_default.json'
+      - 'labs/data/lane_real_report.json'
+      - 'labs/data/sql_index_counts_t305.json'
+      - 'labs/data/t227_soak_smoke.json'
+      - 'labs/data/s5_soak_600.json'
+      - 'labs/data/t228_soak_24h.json'
+      - 'labs/data/stream_sift10m_q8_np40_r3.json'
+      - 'labs/data/stream_sift1m_graph_m12_batch8.json'
+      - 'labs/data/product_fanout_sift1m_vectors_t245.json'
+      - 'labs/data/product_fanout_sift10m_bounded_vectors_r4.json'
+      - 'web/src/data/releases.json'
+      - 'web/public/data/live-frame.json'
+      - 'web/public/data/live-frame-lanes.svg'
   workflow_dispatch:
 
 permissions:
@@ -65,6 +99,11 @@ jobs:
           if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
       - name: Derived surfaces are current
         run: npx --no-install coreforge sync --check
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Live frame is current
+        run: python scripts/live_frame.py --check
   docs:
     needs: sync-check
     # Pinned to the lane's SHA (pins, never floats): a moving @main would let

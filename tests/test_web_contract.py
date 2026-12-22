@@ -123,6 +123,21 @@ def test_docs_links_resolve_to_a_docs_page():
     assert not broken, broken
 
 
+def test_lanes_page_prerenders_the_live_frame_and_ships_its_data():
+    html = (WEB / "lanes" / "index.html").read_text(encoding="utf-8")
+    frame = json.loads((WEB / "data" / "live-frame.json").read_text(encoding="utf-8"))
+    lanes = frame["frames"]["lanes"]
+    assert 'data-pre-island="live-frame"' in html
+    assert 'data-live-frame="lanes"' in html
+    for column in lanes["columns"]:
+        assert f">{column}</th>" in html, column
+    for row in lanes["rows"]:
+        for cell in row["cells"]:
+            assert cell in html, cell
+    assert lanes["scope"] in html
+    assert "labs/data/lane_real_report.json" in html
+
+
 def test_theme_boot_source_keeps_the_bestiary_fallback():
     boot = (ROOT / "web" / "public" / "theme-boot.js").read_text(encoding="utf-8")
     assert "var fallback = 'bestiary'" in boot

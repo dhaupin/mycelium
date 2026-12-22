@@ -7,6 +7,7 @@ cannot prove: route configuration, imports, docs layout, and stale source copy.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +44,27 @@ def test_research_hub_links_the_geometry_and_store_proofs():
     assert "What is still open" in research
 
 
+def test_lanes_page_renders_the_live_frame_island():
+    islands = (ROOT / "web" / "src" / "AppIslands.jsx").read_text(encoding="utf-8")
+    lanes = _text("Lanes.jsx")
+    component = (ROOT / "web" / "src" / "components" / "LiveFrame.jsx").read_text(
+        encoding="utf-8"
+    )
+    frame = json.loads(
+        (ROOT / "web" / "public" / "data" / "live-frame.json").read_text(encoding="utf-8")
+    )
+    assert "'live-frame': LiveFrameIsland" in islands
+    assert "from '../../public/data/live-frame.json'" in lanes
+    assert 'data-pre-island="live-frame"' in lanes
+    assert "<LaneFrame payload={liveFrame} />" in lanes
+    assert "'/data/live-frame.json'" in component
+    assert "useLocation" in lanes
+    assert "scrollIntoView" in lanes
+    assert "payload.schema !== 'mycelium-live-frame@1'" in component
+    assert frame["schema"] == "mycelium-live-frame@1"
+    assert frame["frames"]["lanes"]["rows"]
+
+
 def test_docs_sidebar_links_back_to_the_site():
     layout = (ROOT / "docs" / "_layouts" / "default.html").read_text(encoding="utf-8")
     assert "Back to {{ site.site_url | remove: 'https://' }}" in layout
@@ -70,6 +92,8 @@ def test_root_and_docs_do_not_reintroduce_stale_claims():
         ROOT / "AGENTS.md",
         ROOT / "site.config.js",
         ROOT / "docs" / "index.md",
+        ROOT / "docs" / "LANES.md",
+        ROOT / "docs" / "SQL.md",
         ROOT / "docs" / "AUDIT.md",
         ROOT / "docs" / "BENCHMARK.md",
         ROOT / "docs" / "CODECS.md",
@@ -95,11 +119,48 @@ def test_root_and_docs_do_not_reintroduce_stale_claims():
         "nothing hidden",
         "no tracking",
         "ten minutes",
+        "93 B per 64D E8 code",
+        "bytes / 64D vector",
+        "real holdout recall@10",
+        "packed-d4 6-bit",
+        "packed-e8 7+5",
+        "| `packed-d4` 6-bit | 48 B | 92.9% | smallest code |",
+        "| `packed-residual-e8` 6+5 | 93 B | 96.8% | default |",
+        "| `packed-e8` 7+5 | 101 B | 97.4% | accuracy lane |",
+        "251.6 ms",
+        "384.5 ms",
+        "to 4.62 ms",
+        "to 0.047 ms",
+        "251.6 -> 4.62 ms",
+        "384.5 -> 0.047 ms",
     )
     for path in paths:
         text = path.read_text(encoding="utf-8")
         for phrase in stale:
             assert phrase not in text, f"{path.name}: {phrase}"
+
+
+def test_home_points_to_the_live_frame_instead_of_typed_holdout_rows():
+    home = _text("Home.jsx")
+    legacy = (ROOT / "experiments" / "web_marketing.py").read_text(encoding="utf-8")
+    pack = (ROOT / "packs" / "public" / "mycelium-content" / "index.mjs").read_text(
+        encoding="utf-8"
+    )
+    removed = (
+        "93 B per 64D E8 code",
+        "bytes / 64D vector",
+        "real holdout recall@10",
+        "packed-d4 6-bit",
+        "packed-e8 7+5",
+    )
+    for text in (home, legacy):
+        assert "/lanes" in text
+        assert "/data/live-frame.json" in text
+        for phrase in removed:
+            assert phrase not in text, phrase
+    for phrase in removed:
+        assert f"'{phrase}'" in pack, phrase
+    assert "<b>93 B</b>" not in legacy
 
 
 def test_docs_shell_keeps_the_static_bestiary_default():
