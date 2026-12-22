@@ -55,6 +55,115 @@ def validate_payload(payload: Any, path: str = "payload") -> Any:
     return payload
 
 
+def _clone_json(value: Any, where: str, seen: set[int]) -> Any:
+    kind = type(value)
+    if value is None or kind is bool or kind is str or kind is int:
+        return value
+    if kind is float:
+        if not math.isfinite(value):
+            raise PayloadNotJSONError(f"{where} is not a finite JSON number")
+        return value
+    if kind is dict:
+        identity = id(value)
+        if identity in seen:
+            raise PayloadNotJSONError(f"{where} is circular")
+        seen.add(identity)
+        try:
+            result = {}
+            for key, item in value.items():
+                if type(key) is not str and not isinstance(key, str):
+                    raise PayloadNotJSONError(
+                        f"{where} has a non-string object key"
+                    )
+                item_kind = type(item)
+                if (
+                    item is None
+                    or item_kind is bool
+                    or item_kind is int
+                    or item_kind is str
+                ):
+                    result[key] = item
+                elif item_kind is float:
+                    if not math.isfinite(item):
+                        raise PayloadNotJSONError(
+                            f"{where}.{key} is not a finite JSON number"
+                        )
+                    result[key] = item
+                else:
+                    result[key] = _clone_json(item, f"{where}.{key}", seen)
+            return result
+        finally:
+            seen.remove(identity)
+    if kind is list:
+        identity = id(value)
+        if identity in seen:
+            raise PayloadNotJSONError(f"{where} is circular")
+        seen.add(identity)
+        try:
+            result = []
+            for index, item in enumerate(value):
+                item_kind = type(item)
+                if (
+                    item is None
+                    or item_kind is bool
+                    or item_kind is int
+                    or item_kind is str
+                ):
+                    result.append(item)
+                elif item_kind is float:
+                    if not math.isfinite(item):
+                        raise PayloadNotJSONError(
+                            f"{where}[{index}] is not a finite JSON number"
+                        )
+                    result.append(item)
+                else:
+                    result.append(
+                        _clone_json(item, f"{where}[{index}]", seen)
+                    )
+            return result
+        finally:
+            seen.remove(identity)
+    if isinstance(value, bool) or isinstance(value, str):
+        return value
+    if isinstance(value, int):
+        return int(value)
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise PayloadNotJSONError(f"{where} is not a finite JSON number")
+        return float(value)
+    if isinstance(value, Mapping):
+        identity = id(value)
+        if identity in seen:
+            raise PayloadNotJSONError(f"{where} is circular")
+        seen.add(identity)
+        try:
+            result = {}
+            for key, item in value.items():
+                if not isinstance(key, str):
+                    raise PayloadNotJSONError(
+                        f"{where} has a non-string object key"
+                    )
+                result[key] = _clone_json(item, f"{where}.{key}", seen)
+            return result
+        finally:
+            seen.remove(identity)
+    if isinstance(value, (list, tuple)):
+        identity = id(value)
+        if identity in seen:
+            raise PayloadNotJSONError(f"{where} is circular")
+        seen.add(identity)
+        try:
+            return [
+                _clone_json(item, f"{where}[{index}]", seen)
+                for index, item in enumerate(value)
+            ]
+        finally:
+            seen.remove(identity)
+    raise PayloadNotJSONError(
+        f"{where} has unsupported type {type(value).__name__}"
+    )
+
+
 def clone_payload(payload: Any, path: str = "payload") -> Any:
     """Return an owned strict-JSON copy of ``payload``.
 
@@ -62,115 +171,7 @@ def clone_payload(payload: Any, path: str = "payload") -> Any:
     cannot change stored state or a payload index. Accepted tuples are
     normalized to lists to match the JSON representation stored on disk.
     """
-    seen: set[int] = set()
-
-    def clone(value: Any, where: str) -> Any:
-        kind = type(value)
-        if value is None or kind is bool or kind is str or kind is int:
-            return value
-        if kind is float:
-            if not math.isfinite(value):
-                raise PayloadNotJSONError(f"{where} is not a finite JSON number")
-            return value
-        if kind is dict:
-            identity = id(value)
-            if identity in seen:
-                raise PayloadNotJSONError(f"{where} is circular")
-            seen.add(identity)
-            try:
-                result = {}
-                for key, item in value.items():
-                    if type(key) is not str and not isinstance(key, str):
-                        raise PayloadNotJSONError(
-                            f"{where} has a non-string object key"
-                        )
-                    item_kind = type(item)
-                    if (
-                        item is None
-                        or item_kind is bool
-                        or item_kind is int
-                        or item_kind is str
-                    ):
-                        result[key] = item
-                    elif item_kind is float:
-                        if not math.isfinite(item):
-                            raise PayloadNotJSONError(
-                                f"{where}.{key} is not a finite JSON number"
-                            )
-                        result[key] = item
-                    else:
-                        result[key] = clone(item, f"{where}.{key}")
-                return result
-            finally:
-                seen.remove(identity)
-        if kind is list:
-            identity = id(value)
-            if identity in seen:
-                raise PayloadNotJSONError(f"{where} is circular")
-            seen.add(identity)
-            try:
-                result = []
-                for index, item in enumerate(value):
-                    item_kind = type(item)
-                    if (
-                        item is None
-                        or item_kind is bool
-                        or item_kind is int
-                        or item_kind is str
-                    ):
-                        result.append(item)
-                    elif item_kind is float:
-                        if not math.isfinite(item):
-                            raise PayloadNotJSONError(
-                                f"{where}[{index}] is not a finite JSON number"
-                            )
-                        result.append(item)
-                    else:
-                        result.append(clone(item, f"{where}[{index}]"))
-                return result
-            finally:
-                seen.remove(identity)
-        if isinstance(value, bool) or isinstance(value, str):
-            return value
-        if isinstance(value, int):
-            return int(value)
-        if isinstance(value, float):
-            if not math.isfinite(value):
-                raise PayloadNotJSONError(f"{where} is not a finite JSON number")
-            return float(value)
-        if isinstance(value, Mapping):
-            identity = id(value)
-            if identity in seen:
-                raise PayloadNotJSONError(f"{where} is circular")
-            seen.add(identity)
-            try:
-                result = {}
-                for key, item in value.items():
-                    if not isinstance(key, str):
-                        raise PayloadNotJSONError(
-                            f"{where} has a non-string object key"
-                        )
-                    result[key] = clone(item, f"{where}.{key}")
-                return result
-            finally:
-                seen.remove(identity)
-        if isinstance(value, (list, tuple)):
-            identity = id(value)
-            if identity in seen:
-                raise PayloadNotJSONError(f"{where} is circular")
-            seen.add(identity)
-            try:
-                return [
-                    clone(item, f"{where}[{index}]")
-                    for index, item in enumerate(value)
-                ]
-            finally:
-                seen.remove(identity)
-        raise PayloadNotJSONError(
-            f"{where} has unsupported type {type(value).__name__}"
-        )
-
-    return clone(payload, path)
+    return _clone_json(payload, path, set())
 
 
 def json_equal(left: Any, right: Any) -> bool:

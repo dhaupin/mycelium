@@ -1225,10 +1225,12 @@ class MyceliumKV:
     def _capture_old_payloads(self, keys) -> dict:
         if self._payload_index is None:
             return {}
+        key_to_id = self._key_to_id
+        payloads = self._payloads
         return {
-            key: self._payloads[self._key_to_id[key]]
-            for key in set(keys)
-            if key in self._key_to_id
+            key: payloads[key_to_id[key]]
+            for key in keys
+            if key in key_to_id
         }
 
     def _apply_payload_index_batch(
@@ -1242,9 +1244,7 @@ class MyceliumKV:
         index = self._payload_index
         if index is None:
             return
-        final = {}
-        for key, payload in prepared_payloads:
-            final[key] = payload
+        final = dict(prepared_payloads)
         if not final:
             return
         replaced = [
@@ -1259,9 +1259,10 @@ class MyceliumKV:
                 index.replace_many_delta(
                     (key, old, new, changed) for key, old, new in replaced
                 )
-        new_keys = [key for key in final if key not in old_payloads]
-        if new_keys:
-            index.add_many(new_keys, [final[key] for key in new_keys])
+        if len(replaced) != len(final):
+            new_keys = [key for key in final if key not in old_payloads]
+            if new_keys:
+                index.add_many(new_keys, [final[key] for key in new_keys])
 
     def _bump_revision(self) -> None:
         self._revision += 1
