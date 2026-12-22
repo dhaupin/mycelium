@@ -426,3 +426,96 @@ def test_two_declared_tables_do_not_share_an_ordered_page(tmp_path):
         ).rows == ((4, 400), (3, 300))
     finally:
         db.close()
+
+
+OFFSET_READ_STATEMENTS = (
+    "SELECT id, n FROM t ORDER BY n LIMIT 4 OFFSET 5",
+    "SELECT id, n FROM t ORDER BY n DESC LIMIT 4 OFFSET 5",
+    "SELECT id, n FROM t WHERE s = 's1' ORDER BY n LIMIT 3 OFFSET 2",
+    "SELECT id, n FROM t WHERE n > 1 ORDER BY n LIMIT 3 OFFSET 2",
+    "SELECT id, n FROM t ORDER BY n, id LIMIT 3 OFFSET 4",
+    "SELECT id, n FROM t ORDER BY n DESC, id DESC LIMIT 3 OFFSET 4",
+    "SELECT id, n FROM t ORDER BY n, id DESC LIMIT 3 OFFSET 4",
+    "SELECT id, n FROM t ORDER BY n DESC, id LIMIT 3 OFFSET 4",
+)
+
+
+def _answer_with_reads(db, catalog, dialect, sql):
+    expected = sorted_answer(db, catalog, dialect, sql)
+    engine = Engine(db, catalog, dialect=dialect)
+    reads = []
+    original = db._get_many_refs
+
+    def traced(keys):
+        batch = list(keys)
+        reads.append(batch)
+        return original(batch)
+
+    db._get_many_refs = traced
+    try:
+        rows = [tuple(row) for row in engine.execute(sql).rows]
+    finally:
+        db._get_many_refs = original
+    return rows, expected, reads
+
+
+@pytest.mark.parametrize("dialect", ["postgres", "mysql", "sqlite"])
+@pytest.mark.parametrize("sql", OFFSET_READ_STATEMENTS)
+def test_an_offset_page_reads_only_the_rows_it_returns(
+    tmp_path, dialect, sql
+):
+    db, catalog = build(tmp_path / f"offset-reads-{dialect}.npz")
+    try:
+        rows, expected, reads = _answer_with_reads(
+            db, catalog, dialect, sql
+        )
+    finally:
+        db.close()
+    assert rows == expected
+    assert len(reads) <= 1
+    if reads:
+        assert reads[0] == [row[0] for row in rows]
+
+
+@pytest.mark.parametrize("dialect", ["postgres", "sqlite"])
+@pytest.mark.parametrize(
+    "sql",
+    (
+        "SELECT id, n FROM t ORDER BY n NULLS FIRST LIMIT 3 OFFSET 2",
+        "SELECT id, n FROM t ORDER BY n NULLS LAST LIMIT 3 OFFSET 2",
+    ),
+)
+def test_an_explicit_null_offset_page_reads_only_the_page(
+    tmp_path, dialect, sql
+):
+    db, catalog = build(tmp_path / f"offset-nulls-{dialect}.npz")
+    try:
+        rows, expected, reads = _answer_with_reads(
+            db, catalog, dialect, sql
+        )
+    finally:
+        db.close()
+    assert rows == expected
+    assert len(reads) == 1
+    assert reads[0] == [row[0] for row in rows]
+
+
+def test_a_zero_limit_offset_page_reads_no_rows(tmp_path):
+    db, catalog = build(tmp_path / "offset-zero.npz")
+    try:
+        engine = Engine(db, catalog, dialect="postgres")
+        reads = []
+        original = db._get_many_refs
+
+        def traced(keys):
+            reads.append(list(keys))
+            return original(keys)
+
+        db._get_many_refs = traced
+        rows = engine.execute(
+            "SELECT id, n FROM t ORDER BY n LIMIT 0 OFFSET 5"
+        ).rows
+    finally:
+        db.close()
+    assert rows == ()
+    assert reads == []

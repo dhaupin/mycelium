@@ -1,0 +1,132 @@
+{
+  "schema": "mycelium-filtered-batch-rowids@1",
+  "created_at": "2026-12-22T05:29:58.310507+00:00",
+  "corpus": {
+    "count": 50000,
+    "dim": 64,
+    "queries": 16,
+    "k": 10,
+    "seed": 20261220,
+    "trials": 2,
+    "rounds": 3,
+    "dtype": "float32",
+    "payload": "g = index % 100",
+    "index": "flat"
+  },
+  "native": {
+    "mode": "auto",
+    "available": false,
+    "batch_subset": false
+  },
+  "platform": "Linux-7.0.0-38-generic-x86_64-with-glibc2.39",
+  "python": "3.12.3",
+  "results": [
+    {
+      "case": "equality_1pct",
+      "where": {
+        "g": 1
+      },
+      "candidate_count": 500,
+      "old_ms": [
+        1.2924,
+        1.0755,
+        1.0554
+      ],
+      "new_ms": [
+        1.0454,
+        0.9827,
+        1.2047
+      ],
+      "old_median_ms": 1.0755,
+      "new_median_ms": 1.0454,
+      "speedup_median": 1.0944,
+      "speedup_min": 0.8761,
+      "speedup_max": 1.2363,
+      "digest_match": true,
+      "digest": "e12b6aaf7b7cc1577fd8feec9e8deef4dd7cf125e18a0987fded91c0bea88e96"
+    },
+    {
+      "case": "range_10pct",
+      "where": {
+        "g": {
+          "$lt": 10
+        }
+      },
+      "candidate_count": 5000,
+      "old_ms": [
+        6.4372,
+        6.9648,
+        6.3017
+      ],
+      "new_ms": [
+        5.0921,
+        5.7102,
+        4.8237
+      ],
+      "old_median_ms": 6.4372,
+      "new_median_ms": 5.0921,
+      "speedup_median": 1.2642,
+      "speedup_min": 1.2197,
+      "speedup_max": 1.3064,
+      "digest_match": true,
+      "digest": "416cea0d658badfca61fc2537662971626a2e250aee06cfe1d1df02b11a1b324"
+    },
+    {
+      "case": "or_pair_2pct",
+      "where": {
+        "$or": [
+          {
+            "g": 1
+          },
+          {
+            "g": 2
+          }
+        ]
+      },
+      "candidate_count": 1000,
+      "old_ms": [
+        2.8847,
+        2.3835,
+        2.9072
+      ],
+      "new_ms": [
+        2.908,
+        2.9986,
+        2.912
+      ],
+      "old_median_ms": 2.8847,
+      "new_median_ms": 2.912,
+      "speedup_median": 0.992,
+      "speedup_min": 0.7949,
+      "speedup_max": 0.9984,
+      "digest_match": true,
+      "digest": "b888900105012e031719aa3fe43f42f12b2e019f1916854c3b1e305ecf178381"
+    },
+    {
+      "case": "range_all",
+      "where": {
+        "g": {
+          "$gte": 0
+        }
+      },
+      "candidate_count": 50000,
+      "old_ms": [
+        49.2443,
+        70.7955,
+        52.6014
+      ],
+      "new_ms": [
+        32.6755,
+        25.3281,
+        28.0941
+      ],
+      "old_median_ms": 52.6014,
+      "new_median_ms": 28.0941,
+      "speedup_median": 1.8723,
+      "speedup_min": 1.5071,
+      "speedup_max": 2.7951,
+      "digest_match": true,
+      "digest": "e30661d73d07e757166922621539d786739375d0ce05dab86d4cb806f288d13e"
+    }
+  ]
+}

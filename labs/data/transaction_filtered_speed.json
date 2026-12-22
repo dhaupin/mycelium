@@ -1,0 +1,50 @@
+{
+  "cases": {
+    "forced": [
+      28.4844,
+      28.9021,
+      34.2249
+    ],
+    "indexed": [
+      3.6417,
+      4.6833,
+      4.1898
+    ],
+    "unfiltered": [
+      24.3541,
+      24.0515,
+      26.4975
+    ]
+  },
+  "corpus": {
+    "count": 50000,
+    "dim": 8,
+    "filter": {
+      "tenant": "t7"
+    },
+    "k": 1000
+  },
+  "created_at": "2026-12-22T04:58:21.127329+00:00",
+  "digest_match": true,
+  "digests": {
+    "forced": "4cc41ec9987e9f68200a3c1fdabb279b957e6c88501619d475d0e107d2d1599f",
+    "indexed": "4cc41ec9987e9f68200a3c1fdabb279b957e6c88501619d475d0e107d2d1599f",
+    "unfiltered": "073420a09a1ca5ed904e61404ad1c5d01b5f6bace314f6f04e0d722c431a4fb9"
+  },
+  "measurement": {
+    "clock": "process_time",
+    "platform": "Linux-7.0.0-38-generic-x86_64-with-glibc2.39",
+    "rounds": 3,
+    "trials": 3
+  },
+  "median_ms": {
+    "forced_scan": 28.9021,
+    "indexed": 4.1898,
+    "unfiltered": 24.3541
+  },
+  "schema": "mycelium-transaction-filtered-speed@1",
+  "speedup": {
+    "filtered_vs_forced": 6.898,
+    "unfiltered_vs_forced": 1.187
+  }
+}

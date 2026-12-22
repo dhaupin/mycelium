@@ -730,6 +730,16 @@ def _like_prefix_literal(pattern: str, escape: str | None):
     return "".join(literal), "exact"
 
 
+def _like_prefix_upper(literal: str) -> str | None:
+    """Return the smallest string above every string with this prefix."""
+    if not literal:
+        return None
+    last = ord(literal[-1])
+    if last >= 0x10FFFF:
+        return None
+    return literal[:-1] + chr(last + 1)
+
+
 def _glob_prefix_literal(pattern: str):
     """Split a GLOB pattern into the literal it starts with.
 
@@ -6589,7 +6599,6 @@ class Engine:
             return []
         if want >= visible or (ranged and want >= stop - start):
             return None
-        page: list[str] = []
         null_keys = (
             []
             if ranged
@@ -6602,34 +6611,32 @@ class Engine:
         if prefix is not None:
             null_keys = [key for key in null_keys if key.startswith(prefix)]
         nulls_first = self._order_nulls_first(item)
-        if nulls_first:
-            for key in null_keys:
-                if candidates is not None and key not in candidates:
-                    continue
-                page.append(key)
-                if len(page) >= want:
-                    break
-        if len(page) < want:
-            descending = bool(item.descending)
+        descending = bool(item.descending)
+
+        def matching_keys():
+            if nulls_first:
+                for key in null_keys:
+                    if candidates is None or key in candidates:
+                        yield key
             for key in self._ordered_page_keys(
                 entries, descending, tie_descending, start, stop, tie_sort
             ):
                 if prefix is not None and not key.startswith(prefix):
                     continue
-                if candidates is not None and key not in candidates:
-                    continue
-                page.append(key)
-                if len(page) >= want:
-                    break
-        if not nulls_first and len(page) < want:
-            for key in null_keys:
-                if candidates is not None and key not in candidates:
-                    continue
-                page.append(key)
-                if len(page) >= want:
-                    break
-        build = self._row_builder(table, alias, fill_columns=fill_columns)
+                if candidates is None or key in candidates:
+                    yield key
+            if not nulls_first:
+                for key in null_keys:
+                    if candidates is None or key in candidates:
+                        yield key
+
+        # SQL OFFSET counts output rows. Walk and skip index keys instead of
+        # reading offset rows and throwing their payloads away.
+        page = list(itertools.islice(matching_keys(), offset, offset + limit))
         rows = []
+        if not page:
+            return rows
+        build = self._row_builder(table, alias, fill_columns=fill_columns)
         for found in _get_many_refs(db, page):
             if not found.found:
                 continue
@@ -7137,6 +7144,7 @@ class Engine:
         from_item = statement.from_item
         sources: list[SourceColumn] = []
         rows: list[dict] = []
+        offset_applied = False
         if (
             isinstance(from_item, TableRef)
             and from_item.name.lower() not in local_ctes
@@ -7158,6 +7166,22 @@ class Engine:
                 self.adapter,
             )
             self._last_plan = plan.to_dict()
+            if (
+                plan.strategy == "scan"
+                and plan.where is None
+                and statement.where is not None
+            ):
+                like_filter = self._like_prefix_filter(
+                    table, db, statement.where, params, alias=alias
+                )
+                if like_filter is not None:
+                    plan = replace(
+                        plan,
+                        where=like_filter,
+                        where_pushdown=True,
+                        fallback=None,
+                    )
+                    self._last_plan = plan.to_dict()
             if plan.strategy == "vector_search":
                 vector = _as_vector(
                     self._eval(plan.vector_order.expression, {}, params), table.dim
@@ -7269,6 +7293,7 @@ class Engine:
                 )
                 if order_rows is not None:
                     rows = order_rows
+                    offset_applied = True
                 elif key_rows is not None:
                     rows = key_rows
                 else:
@@ -7554,7 +7579,7 @@ class Engine:
                 tuple(columns), tuple(projected), f"SELECT {len(projected)}"
             )
 
-        if offset:
+        if offset and not offset_applied:
             rows = rows[offset:]
         if limit is not None:
             rows = rows[:limit]
@@ -12336,6 +12361,94 @@ class Engine:
                 return None
             filters.append(translated)
         return filters[0] if len(filters) == 1 else {"$and": filters}
+
+    def _like_prefix_filter(self, table, db, where, params, alias=None):
+        """Translate a plain literal-prefix LIKE tree into an exact range filter.
+
+        Only an already loaded payload index, a case-sensitive plain-compare
+        dialect, a text column holding only strings or null, and the same
+        wildcard/escape rules as the key LIKE path qualify. Any other shape
+        returns ``None`` so the normal scan answers it unchanged.
+        """
+        if where is None or type(db) is not MyceliumDB:
+            return None
+        if not getattr(self.adapter, "plain_compare", True):
+            return None
+        if self.dialect.like_case_insensitive:
+            return None
+        store = db.store
+        index = getattr(store, "_payload_index", None)
+        if index is None or table.prefix or self._store_has_separator(store):
+            return None
+        qualifiers = self._key_qualifiers(table, alias)
+        key_names = {name.lower() for name in table.primary_key()}
+        found = False
+
+        def translate(expression):
+            nonlocal found
+            if isinstance(expression, Binary) and expression.op in ("AND", "OR"):
+                left = translate(expression.left)
+                if left is None:
+                    return None
+                right = translate(expression.right)
+                if right is None:
+                    return None
+                return {
+                    "$and" if expression.op == "AND" else "$or": [left, right]
+                }
+            if isinstance(expression, Binary) and expression.op == "LIKE":
+                translated = self._like_prefix_json_filter(
+                    expression, table, store, params, qualifiers, key_names
+                )
+                if translated is None:
+                    return None
+                found = True
+                return translated
+            return to_json_filter(expression, table, params, self.adapter)
+
+        translated = translate(where)
+        return translated if found else None
+
+    def _like_prefix_json_filter(
+        self, conjunct, table, store, params, qualifiers, key_names
+    ):
+        if conjunct.escape is not None:
+            return None
+        if not isinstance(conjunct.left, ColumnRef):
+            return None
+        reference = conjunct.left.name.lower()
+        if "." in reference:
+            qualifier, reference = reference.split(".", 1)
+            if qualifier not in qualifiers:
+                return None
+        try:
+            column = table.column(reference)
+        except KeyError:
+            return None
+        field = column.name
+        lowered = field.lower()
+        if lowered in key_names:
+            return None
+        if table.vector is not None and lowered == table.vector.lower():
+            return None
+        if not self._pattern_key_column(table, field):
+            return None
+        kinds = store.payload_field_kinds(field)
+        if "string" not in kinds or not kinds <= {"string", "null"}:
+            return None
+        available, pattern = self._lookup_key_value(conjunct.right, params)
+        if not available or not isinstance(pattern, str):
+            return None
+        split = _like_prefix_literal(pattern, self.dialect.like_default_escape)
+        if split is None:
+            return None
+        literal, kind = split
+        if kind == "exact":
+            return {field: literal}
+        upper = _like_prefix_upper(literal)
+        if upper is None:
+            return None
+        return {field: {"$gte": literal, "$lt": upper}}
 
     def _payload_filter(self, table, conjuncts, params):
         if not conjuncts:

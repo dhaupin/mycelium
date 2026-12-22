@@ -55,7 +55,10 @@ def test_graph_load_vectors_lazily_until_needed(tmp_path):
     assert store.nearest(vectors[0], k=3)[0].key == "0"
     assert isinstance(store._vectors, _LazyDecodedVectors)
     assert store.nearest(vectors[1], k=2, keys=["0", "1", "2"])[0].key == "1"
-    assert isinstance(store._vectors, list)
+    assert store.nearest_batch_keys(
+        [vectors[1]], k=2, keys=["0", "1", "2"]
+    )[0][0].key == "1"
+    assert isinstance(store._vectors, _LazyDecodedVectors)
 
     mutable = MyceliumKV.load(path, log=False)
     assert isinstance(mutable._vectors, _LazyDecodedVectors)

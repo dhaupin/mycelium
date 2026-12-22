@@ -1306,6 +1306,16 @@ class MyceliumDB:
             return nearest_batch(queries, k=k, **kwargs)
         if not len(self):
             return [[] for _ in queries]
+        row_ids = getattr(self.store, "_exact_payload_row_ids", None)
+        nearest_ids = getattr(self.store, "_nearest_batch_ids", None)
+        if not kwargs and row_ids is not None and nearest_ids is not None:
+            exact_ids = row_ids(where)
+            if exact_ids is not None:
+                if not len(exact_ids):
+                    return [[] for _ in queries]
+                return nearest_ids(
+                    queries, k, exact_ids, owned=owned
+                )
         matching_keys = self._matching_keys(where, predicate)
         if not matching_keys:
             return [[] for _ in queries]
@@ -1593,11 +1603,13 @@ class MyceliumDB:
                 break
         return hits
 
-    def _scan_candidates(self, where, span: int):
+    def _scan_candidates(self, where, span: int, limit: int | None = None):
         """Return ``(empty, candidates)`` for a filtered scan page.
 
         The estimate is an upper bound, so it can decide whether a filter is
         selective without materializing a candidate key set for broad shapes.
+        A limited page walks keys directly when filling it takes fewer expected
+        reads than the number of candidates in the set.
         """
         if span <= 0:
             return True, None
@@ -1605,6 +1617,8 @@ class MyceliumDB:
         if estimate == 0:
             return True, None
         if estimate is not None and estimate * 4 < span:
+            if limit is not None and estimate * estimate > limit * span:
+                return False, None
             return False, self.store.payload_candidates(where)
         return False, None
 
@@ -1761,7 +1775,9 @@ class MyceliumDB:
         candidate_keys = None
         from_candidates = False
         if predicate is not None:
-            empty, candidate_keys = self._scan_candidates(where, hi - lo)
+            empty, candidate_keys = self._scan_candidates(
+                where, hi - lo, limit=limit
+            )
             if empty:
                 return ScanPage(items=[], next_after=None, has_more=False)
         if candidate_keys is not None:
