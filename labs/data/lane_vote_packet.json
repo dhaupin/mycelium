@@ -142,14 +142,14 @@
   },
   "eligibility": {
     "roster": [],
-    "roster_status": "not-collected",
+    "roster_status": "collecting",
     "seats_per_role": 1,
     "one_person_one_seat": true,
     "one_ballot_per_voter": true,
-    "how_to_join": "Open a pull request to staging that adds one {voter_id, role, coi} entry to `roster` before status=open. A maintainer checks that the handle is a real person, the role is declared, and no seat is double-filled.",
+    "how_to_join": "Nominate one real person per seat at /community or issue #119. A maintainer confirms the public handle, role, and conflict-of-interest declaration, then adds the entry with `python -m experiments.lane_vote_collect roster-add`. The roster is fixed when ballots open.",
     "roster_fixed_at": "open",
     "synthetic_voters": false,
-    "note": "No real four-person roster exists. No names, aliases, or same-owner accounts were used. The maintainer decision path is active; the four-seat community vote remains available for a future packet."
+    "note": "Roster collection is open. The roster is empty until real people join; no names, aliases, or same-owner accounts are used. The maintainer decision of 2026-12-16 remains recorded and keeps 6+5 for new collections."
   },
   "quorum": {
     "rule": "Quorum is met when at least 75% of the fixed roster casts a non-abstaining ballot and every voting role has at least one non-abstaining ballot.",
@@ -260,24 +260,25 @@
     "python -m pytest -q tests/test_lane_vote_packet.py tests/test_lane_vote_collect.py tests/test_lane_promotion_gate.py"
   ],
   "notes": [
-    "The maintainer recorded a single-authority decision to keep 6+5 on 2026-12-16. No community ballot was opened.",
-    "No four-person real roster exists. Aliases and same-owner accounts were not used; binding is true for the maintainer decision, not for a community vote.",
+    "The maintainer recorded a single-authority decision to keep 6+5 on 2026-12-16. That decision remains recorded and binding for the default.",
+    "Roster collection for a future four-seat community vote is open. The roster is empty until real people join; aliases and same-owner accounts are not used.",
     "The 7+5 evidence gates pass, but the default is unchanged and no migration is authorized.",
     "The T41 panel was synthetic; it is calibration, not a mandate.",
-    "A future packet can reopen the four-seat community vote if four distinct real people join."
+    "Ballots stay closed until four real people fill the four seats. A nomination is not a ballot."
   ],
   "next_actions": [
     "Keep 6+5 for new collections; do not rewrite existing collections.",
-    "If four distinct real people join, reopen issue #119 and run a fresh community vote with this packet contract.",
-    "Only a release may change the default, after every gate passes."
+    "Nominate one real person per seat via /community or issue #119; a maintainer confirms each entry with `lane_vote_collect roster-add`.",
+    "Run `lane_vote_collect open` when all four seats are filled, collect ballots, then run `lane_vote_collect tally`.",
+    "Publish the tally, then record maintainer and release-maintainer sign-off; only a release may change the default."
   ],
   "collection": {
-    "roster_open": false,
+    "roster_open": true,
     "ballots_open": false,
     "opened": "2026-12-16",
-    "closed_at": "2026-12-16",
+    "roster_reopened": "2026-12-22",
     "nomination_url": "https://github.com/dhaupin/mycelium/issues/119",
-    "note": "No four-person real roster exists. Roster collection is paused; ballots were never opened. Issue #119 remains the future recruitment path."
+    "note": "Roster collection is open. Nominations are public, and a maintainer confirms each seat before adding it. Ballots stay closed until four real people fill the four seats. No voters or votes are invented."
   },
   "decision": {
     "authority": "maintainer",

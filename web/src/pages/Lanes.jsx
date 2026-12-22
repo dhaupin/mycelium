@@ -125,11 +125,11 @@ export default function Lanes() {
           <div className="grid">
             <article className="card">
               <h3>Why the default stays</h3>
-              <p>The maintainer decision keeps 6+5; no community roster exists. The challenger adds 8 B/code (+8.6%) and would change the new-collection default.</p>
+              <p>The maintainer decision keeps 6+5; no confirmed community roster exists yet. The challenger adds 8 B/code (+8.6%) and would change the new-collection default.</p>
             </article>
             <article className="card">
               <h3>What is missing</h3>
-              <p>No community roster or ballots exist. The maintainer decision is recorded; a future community vote needs four distinct real people.</p>
+              <p>Four confirmed seats are needed before ballots open. Nominate real people and follow the roster on <Link to="/community">/community</Link>; ballots stay closed until all four seats are filled.</p>
             </article>
           </div>
           <p className="sub">
@@ -158,6 +158,7 @@ export default function Lanes() {
           <p className="sub">
             Decision packet: <a href={`${site.repo}/blob/main/labs/data/lane_vote_packet.json`}><code>lane_vote_packet.json</code></a>.
             Rules: <a href={`${site.repo}/blob/main/docs/VOTES.md`}>docs/VOTES.md</a>.
+            Roster collection, ballots, and votes: <Link to="/community">/community</Link>.
           </p>
         </div>
       </section>

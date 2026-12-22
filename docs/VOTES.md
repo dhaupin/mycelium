@@ -11,16 +11,17 @@ This packet records the decision on the 7+5 lane proposal. It defines who may
 vote, what they are voting on, how a ballot is cast, how conflicts of interest
 are declared, and when a result could bind.
 
-**Status: `decided` by maintainer decision; default unchanged.** The maintainer
-recorded a single-authority decision to keep `e8.v1.d64.b8.q6.r5` (6+5) on
-2026-12-16. `binding` is `true` for that decision. It does **not** mean a
-community vote passed: `community_vote` is `false`, `quorum_met` is `false`,
-the roster is empty, and ballots were never opened.
+**Status: `decided` by maintainer decision; default unchanged; roster
+collection open.** The maintainer recorded a single-authority decision to keep
+`e8.v1.d64.b8.q6.r5` (6+5) on 2026-12-16. `binding` is `true` for that
+decision. It does **not** mean a community vote passed: `community_vote` is
+`false`, `quorum_met` is `false`, the roster is empty, and ballots are closed.
 
-The project does not have four distinct real voters. Aliases, same-owner
-accounts, and generated voters were not used. The four-seat community vote
-remains defined below for a future packet if four real people join. Machine
-readable packet: `labs/data/lane_vote_packet.json`.
+Roster collection reopened on 2026-12-22 at `/community`. The project still
+has no four distinct real voters, so the roster is 0 of 4 seats filled.
+Aliases, same-owner accounts, and generated voters are not used. The four-seat
+community vote remains defined below and opens when four real people fill the
+four seats. Machine readable packet: `labs/data/lane_vote_packet.json`.
 
 The T41 role panel was a **simulation**. It is calibration for this packet, not
 community input, and it carries no authority. See
@@ -86,33 +87,45 @@ The packet cannot create voters. A real roster needs four distinct people who
 each agree to take one seat. The path is public and auditable:
 
 1. **Recruit in public.** Link [issue #119](https://github.com/dhaupin/mycelium/issues/119)
-   where the role's users actually are: local-first database users for
-   `hobbyist`, edge/serverless maintainers for `edge-maintainer`, release and
-   support maintainers for `release-maintainer`, and retrieval or benchmark
-   reviewers for `accuracy-reviewer`. A nomination is not a ballot.
-2. **Nominate.** Open a nomination with
-   `.github/ISSUE_TEMPLATE/lane_vote_nomination.md`, or comment on #119, with
-   the public handle, one role, relevant experience, and any conflict of
+   and `/community` where the role's users actually are: local-first database
+   users for `hobbyist`, edge/serverless maintainers for `edge-maintainer`,
+   release and support maintainers for `release-maintainer`, and retrieval or
+   benchmark reviewers for `accuracy-reviewer`. A nomination is not a ballot.
+2. **Nominate.** Use the nomination form on `/community`, open a nomination
+   with `.github/ISSUE_TEMPLATE/lane_vote_nomination.md`, or comment on #119,
+   with the public handle, one role, relevant experience, and any conflict of
    interest. Do not nominate an alias, a shared account, or a second account
    for the same person.
 3. **Confirm.** A maintainer checks that the handle is a real person, the role
    is declared, the seat is free, and the nominee did not author the candidate
    lane or the evidence being voted on.
-4. **Add the roster entry.** The nominee opens a pull request to `staging` that
-   adds `{voter_id, role, coi}` to `eligibility.roster`. The entry must land
-   **before** `status` becomes `open`.
-5. **Freeze the roster.** When four seats are filled, set `status: open` and
+4. **Add the roster entry.** A maintainer records the confirmed entry with
+   `python -m experiments.lane_vote_collect roster-add`, or the nominee opens a
+   pull request to `staging` that adds `{voter_id, role, coi}` to
+   `eligibility.roster`. The entry must land **before** `status` becomes `open`.
+5. **Freeze the roster.** When four seats are filled, run
+   `python -m experiments.lane_vote_collect open` to set `status: open` and
    freeze the roster. Late additions do not count for this ballot.
-6. **Collect ballots.** Each voter opens a pull request that appends one ballot
-   object to `votes`. Use a fixed window (for example seven days) and record the
-   close time in the packet.
-7. **Tally and sign off.** Quorum is 75% of the fixed roster casting a
-   non-abstaining ballot, rounded up, with at least one non-abstaining ballot
-   per role. A simple majority decides; a tie keeps the status quo; a blocking
-   objection stops promotion until resolved.
+6. **Collect ballots.** The ballot form on `/community` opens a prefilled
+   GitHub issue with the ballot object. A maintainer records the reviewed
+   ballot with `python -m experiments.lane_vote_collect ballot-add`; a pull
+   request that appends the same object to `votes` is also valid. Use a fixed
+   window (for example seven days) and record the close time in the packet.
+7. **Tally and sign off.** `python -m experiments.lane_vote_collect tally`
+   closes the ballot and publishes the counts, quorum, and result. Quorum is
+   75% of the fixed roster casting a non-abstaining ballot, rounded up, with
+   at least one non-abstaining ballot per role. A simple majority decides; a
+   tie keeps the status quo; a blocking objection stops promotion until
+   resolved. A keep or promote tally with quorum met can then record both
+   sign-offs with
+   `python -m experiments.lane_vote_collect signoff --role maintainer --name HANDLE --basis TEXT`
+   and `--role release-maintainer`. Run
+   `python -m experiments.lane_vote_collect community-decide --decided-by HANDLE --basis TEXT`
+   to record the signed tally as the packet decision. The tally stays advisory
+   until that step.
 8. **Release only if the result changes the default.** A promote result needs
-   release-maintainer and maintainer sign-off, then a release that updates the
-   default artifacts.
+   the recorded community decision, then a release that updates the default
+   artifacts.
 
 If fewer than four real people join, keep the current maintainer decision or
 leave the packet `awaiting-votes`. Do not lower quorum, reuse one person across
@@ -120,9 +133,10 @@ seats, or generate voters to make the packet look complete.
 
 ### Roster and eligibility
 
-A future roster starts empty. Nominate at
-[issue #119](https://github.com/dhaupin/mycelium/issues/119), or add a confirmed
-entry with `python -m experiments.lane_vote_collect roster-add`.
+Roster collection is open with 0 of 4 seats confirmed. Nominate through the
+form on `/community` or at
+[issue #119](https://github.com/dhaupin/mycelium/issues/119), and add a
+confirmed entry with `python -m experiments.lane_vote_collect roster-add`.
 
 - One real person per role by default; one person holds at most one seat.
 - A voter joins by opening a pull request to `staging` that adds
@@ -131,8 +145,9 @@ entry with `python -m experiments.lane_vote_collect roster-add`.
 - A maintainer checks that the handle is a real person, the role is declared,
   and the seat is not double-filled.
 - The roster is fixed at `open`. Late additions do not count for this ballot.
-- The roster (minus pre-declared recusals) is the quorum denominator. An empty
-  roster cannot meet quorum.
+- The roster (minus seats with a pre-declared `coi.recusal: true`) is the
+  quorum denominator. A recused seat must cast `abstain` with `coi.recusal:
+  true`. An empty or fully recused roster cannot meet quorum.
 - Aliases, shared accounts, and accounts controlled by the same person are not
   a roster.
 
@@ -145,9 +160,11 @@ entry with `python -m experiments.lane_vote_collect roster-add`.
 | `abstain` | Recorded, but not counted toward quorum or the majority. |
 
 Every ballot carries `voter_id`, `role`, `choice`, `confidence` (0 to 1),
-`reason`, and a conflict-of-interest declaration. A vote is cast by a pull
-request to `staging` that appends one object to `votes`. The reviewer checks the
-public handle, the role, the declaration, and that the ballot is the voter's own.
+`reason`, and a conflict-of-interest declaration. Submit a ballot through the
+`/community` form, which opens a prefilled GitHub issue, or open a pull request
+to `staging` that appends one object to `votes`. A maintainer checks the public
+handle, the role, the declaration, and that the ballot is the voter's own, then
+records it with `python -m experiments.lane_vote_collect ballot-add`.
 
 ```json
 {
@@ -193,7 +210,9 @@ Rules:
 2. Anyone who authored the candidate lane or the evidence being voted on is
    ineligible to vote on it. If they hold a seat, they must recuse.
 3. A recusal sets `choice` to `abstain` and `coi.recusal` to `true`. It is
-   recorded and excluded from the quorum denominator.
+   recorded and excluded from the quorum denominator. A roster entry can
+   declare `coi.recusal: true` before the ballot opens; that seat's ballot
+   must then use `abstain` with `coi.recusal: true`.
 4. A material interest discovered after the close voids that ballot and forces
    a re-tally.
 5. A false declaration voids the ballot and is recorded in the packet notes.
@@ -227,11 +246,15 @@ There are two valid decision paths:
 
 **Community vote**
 
-1. `status: closed` with a published tally and quorum met;
+1. `status: closed` with a published `keep` or `promote` tally and quorum met;
 2. no invalid ballots and no unresolved blocking objection;
-3. every evidence gate true in `labs/data/lane_gate.json`;
-4. release-maintainer sign-off recorded in `signoff`;
-5. maintainer sign-off recorded in `signoff`;
+3. release-maintainer and maintainer sign-off recorded in `signoff` for this
+   tally;
+4. `python -m experiments.lane_vote_collect community-decide` records
+   `status: decided`, `decision.authority: community`,
+   `decision.community_vote: true`, `decision.quorum_met: true`, and
+   `binding: true`;
+5. every evidence gate true in `labs/data/lane_gate.json`;
 6. a release that updates `CHANGELOG.md`, `labs/LANE_DEFAULT.md`,
    `labs/data/lane_default.json`, and the default codec constant.
 
@@ -247,7 +270,10 @@ There are two valid decision paths:
 A maintainer decision is not a community vote and must not be described as one.
 It cannot use aliases or same-owner accounts as a roster, cannot claim quorum,
 and cannot skip a release. `default_changed` stays `false` until a release
-actually changes the default.
+actually changes the default. `maintainer-decide` refuses a packet with
+recorded ballots, an open ballot, or a full roster. Opening a ballot starts a
+new community round and clears the earlier sign-offs; the old maintainer
+decision stays as history.
 
 ## Evidence
 
@@ -275,8 +301,10 @@ python -m experiments.lane_promotion_gate
 python -m pytest -q tests/test_lane_vote_packet.py tests/test_lane_vote_collect.py tests/test_lane_promotion_gate.py
 ```
 
-The validator checks the packet structure, ballot fields, roster rules, and
-evidence paths. It does not cast, generate, or infer votes.
+The validator checks the packet structure, ballot fields, roster and recusal
+rules, tally counts against the recorded votes, sign-off shape, and evidence
+paths. Every collection write validates a copy first, so a refused call leaves
+the packet unchanged. It does not cast, generate, or infer votes.
 
 To record a future maintainer decision:
 
@@ -287,11 +315,23 @@ python -m experiments.lane_vote_collect maintainer-decide \
   --basis "what was reviewed and why"
 ```
 
+To record and sign off a future community tally:
+
+```bash
+python -m experiments.lane_vote_collect tally
+python -m experiments.lane_vote_collect signoff --role maintainer \
+  --name HANDLE --basis "what was reviewed"
+python -m experiments.lane_vote_collect signoff --role release-maintainer \
+  --name HANDLE --basis "what was reviewed"
+python -m experiments.lane_vote_collect community-decide \
+  --decided-by HANDLE --basis "what was reviewed"
+```
+
 ## What is missing
 
-- A real four-person roster with conflict-of-interest declarations, if the
-  community vote is reopened.
-- Real ballots from those voters.
+- A real four-person roster with conflict-of-interest declarations. Collection
+  is open; 0 of 4 seats are confirmed at `/community`.
+- Real ballots from those voters. Ballots stay closed until the roster is fixed.
 - A published community tally.
 
 None of those are required for the recorded maintainer decision. They are

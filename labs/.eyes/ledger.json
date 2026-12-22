@@ -209,37 +209,42 @@
   },
   {
     "type": "wave",
-    "agent": "openhands",
-    "commit": "134985b",
+    "agent": "local-agent",
+    "commit": "uncommitted",
     "artifacts": [
-      "bench-theme-dark/desktop-1280/current.png",
-      "bench-theme-dark/mobile-390/current.png",
-      "bench-theme-light/desktop-1280/current.png",
-      "bench-theme-light/mobile-390/current.png",
-      "community-theme-dark/desktop-1280/current.png",
-      "community-theme-dark/mobile-390/current.png",
-      "community-theme-light/desktop-1280/current.png",
-      "community-theme-light/mobile-390/current.png",
-      "install-theme-dark/desktop-1280/current.png",
-      "install-theme-dark/mobile-390/current.png",
-      "install-theme-light/desktop-1280/current.png",
-      "install-theme-light/mobile-390/current.png",
-      "lab-theme-dark/desktop-1280/current.png",
-      "lab-theme-dark/mobile-390/current.png",
-      "lab-theme-light/desktop-1280/current.png",
-      "lab-theme-light/mobile-390/current.png",
-      "lanes-theme-dark/desktop-1280/current.png",
-      "lanes-theme-dark/mobile-390/current.png",
-      "lanes-theme-light/desktop-1280/current.png",
-      "lanes-theme-light/mobile-390/current.png",
       "theme-dark/desktop-1280/current.png",
-      "theme-dark/mobile-390/current.png",
       "theme-light/desktop-1280/current.png",
-      "theme-light/mobile-390/current.png"
+      "install-theme-dark/desktop-1280/current.png",
+      "install-theme-light/desktop-1280/current.png",
+      "lanes-theme-dark/desktop-1280/current.png",
+      "lanes-theme-light/desktop-1280/current.png",
+      "lab-theme-dark/desktop-1280/current.png",
+      "lab-theme-light/desktop-1280/current.png",
+      "bench-theme-dark/desktop-1280/current.png",
+      "bench-theme-light/desktop-1280/current.png",
+      "community-theme-dark/desktop-1280/current.png",
+      "community-theme-light/desktop-1280/current.png",
+      "community-theme-dark/mobile-390/current.png",
+      "community-theme-light/mobile-390/current.png"
     ],
-    "note": "adopt the CI-runner candidates from the coreforge 1.10.4 move (T331-SITE-SPYB4): the shell ships Inter and retunes the display scale, the landing nav gains Community, and the baselines had been stale since the T315 copy change removed the E8 chip",
+    "note": "visual baseline refresh for the desktop/mobile dark/light matrix",
     "ratified": false,
     "id": "row-0011",
-    "ts": 1797934227385
+    "ts": 1797926434790
+  },
+  {
+    "type": "wave",
+    "agent": "local-agent",
+    "commit": "uncommitted",
+    "artifacts": [
+      "community-theme-dark/desktop-1280/current.png",
+      "community-theme-light/desktop-1280/current.png",
+      "community-theme-dark/mobile-390/current.png",
+      "community-theme-light/mobile-390/current.png"
+    ],
+    "note": "visual baseline refresh for the desktop/mobile dark/light matrix",
+    "ratified": false,
+    "id": "row-0012",
+    "ts": 1797929760970
   }
 ]

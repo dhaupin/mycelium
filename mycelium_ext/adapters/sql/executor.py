@@ -313,6 +313,10 @@ def _ast_is_immutable(node) -> bool:
         item = stack.pop()
         if item is None or isinstance(item, _AST_SCALARS):
             continue
+        if type(item) is Literal:
+            value = item.value
+            if value is None or isinstance(value, _AST_SCALARS):
+                continue
         if isinstance(item, (list, dict, set, bytearray)):
             return False
         if isinstance(item, tuple):
@@ -2500,10 +2504,14 @@ class Engine:
         self._parse_cache: dict[str, object] = {}
         self._parse_cache_bytes = 0
         self._plan_memo: dict[tuple[int, int], tuple] = {}
+        self._autoincrement_cache: dict[tuple[int, int], tuple] = {}
+        self._insert_plan_memo: dict[tuple[int, int], tuple] = {}
 
     _PARSE_CACHE_LIMIT = 256
     _PARSE_CACHE_BYTES = 1_000_000
     _PLAN_MEMO_LIMIT = 256
+    _AUTOINCREMENT_CACHE_LIMIT = 256
+    _INSERT_PLAN_MEMO_LIMIT = 256
 
     def _select_shape(self, statement, table) -> tuple[bool, frozenset[str] | None]:
         """The two AST walks a plain SELECT needs, remembered per statement.
@@ -4175,27 +4183,72 @@ class Engine:
                         )
         return rows
 
-    def _next_key(self, table: Table, pending: dict) -> str:
+    def _autoincrement_token(self, source):
+        """Cheap state token that changes when visible keys can change."""
+        store = getattr(source, "store", None)
+        base = getattr(store, "revision", None)
+        if base is None:
+            return None
+        revision = getattr(source, "revision", None)
+        if revision is None:
+            return base
+        return (base, revision)
+
+    def _scan_autoincrement_max(self, table: Table, source) -> int:
+        """Largest numeric key for a table, reading keys without payload copies."""
         largest = 0
-        source = table.db or self.db
         if hasattr(source, "keys"):
             keys = source.keys()
         else:
-            keys = [key for key, _, _ in source._records()]
+            records = getattr(source, "_records_refs", None)
+            if records is not None:
+                keys = (key for key, _vector, _payload in records())
+            else:
+                keys = (key for key, _vector, _payload in source._records())
         for key in keys:
             if not self._table_key_visible(table, key):
                 continue
             key = self._display_storage_key(table, key)
             try:
-                largest = max(largest, int(key))
+                value = int(key)
             except (TypeError, ValueError):
                 continue
-        for key in pending:
-            try:
-                largest = max(largest, int(key))
-            except (TypeError, ValueError):
-                continue
-        return str(largest + 1)
+            if value > largest:
+                largest = value
+        return largest
+
+    def _remember_autoincrement(
+        self, table: Table, source, largest: int, token=None
+    ) -> None:
+        if token is None:
+            token = self._autoincrement_token(source)
+            if token is None:
+                return
+        if len(self._autoincrement_cache) >= self._AUTOINCREMENT_CACHE_LIMIT:
+            self._autoincrement_cache.clear()
+        self._autoincrement_cache[(id(table), id(source))] = (
+            table,
+            source,
+            token,
+            largest,
+        )
+
+    def _autoincrement_floor(self, table: Table, source) -> int:
+        """Cached largest numeric key; scan once until the source changes."""
+        token = self._autoincrement_token(source)
+        if token is None:
+            return self._scan_autoincrement_max(table, source)
+        entry = self._autoincrement_cache.get((id(table), id(source)))
+        if (
+            entry is not None
+            and entry[0] is table
+            and entry[1] is source
+            and entry[2] == token
+        ):
+            return entry[3]
+        largest = self._scan_autoincrement_max(table, source)
+        self._remember_autoincrement(table, source, largest, token=token)
+        return largest
 
     def _conflict_target(self, table: Table, columns) -> None:
         if columns is None:
@@ -4218,16 +4271,26 @@ class Engine:
             return _current_temporal(default.name)
         return default if column.has_default else None
 
-    def _insert(
-        self, statement: InsertStatement, params, max_rows: int | None = None
-    ) -> Result:
-        self._write_check("INSERT")
-        table = self._write_table(statement.table)
-        target = table.db or self.db
-        if statement.replace_existing and statement.on_conflict is not None:
-            raise SQLError(
-                "INSERT OR REPLACE cannot be combined with ON CONFLICT", "42601"
-            )
+    def _insert_plan(self, table: Table, statement: InsertStatement) -> tuple:
+        """Column resolution and row shape, remembered per statement and table.
+
+        Every part of it is a pure function of the table's schema, the
+        statement, and the connection's foreign-key switch, and a single-row
+        INSERT pays it once per row. The parse cache hands back the same
+        statement object for repeated SQL, so the entry can be keyed on it.
+        """
+        key = (id(statement), id(table))
+        # ALTER TABLE mutates the column list in place, so the entry is only
+        # good while the names still match.
+        token = (len(table.columns), tuple(c.name for c in table.columns))
+        entry = self._insert_plan_memo.get(key)
+        if (
+            entry is not None
+            and entry[0] is statement
+            and entry[1] is table
+            and entry[3] == token
+        ):
+            return entry[2]
         if statement.default_values:
             columns = []
         else:
@@ -4240,6 +4303,61 @@ class Engine:
             raise SQLError("INSERT needs at least one column", "42601")
         if len({column.name.lower() for column in columns}) != len(columns):
             raise SQLError("INSERT has duplicate columns", "42701")
+        table_vector = table.vector
+        has_triggers = bool(self.catalog.triggers_for(table.name))
+        plan = (
+            columns,
+            [
+                (
+                    column,
+                    column.name,
+                    column.data_type.lower() == "vector",
+                    column.data_type,
+                    column.declared_type,
+                )
+                for column in columns
+            ],
+            [
+                column
+                for column in table.columns
+                if column.has_default and column.name != table_vector
+            ],
+            (
+                [column for column in table.columns if not column.nullable]
+                if table.declared
+                else []
+            ),
+            bool(
+                statement.returning is not None
+                or statement.on_conflict == "update"
+                or has_triggers
+                or (self._foreign_keys and table.foreign_keys)
+            ),
+            has_triggers,
+        )
+        if len(self._insert_plan_memo) >= self._INSERT_PLAN_MEMO_LIMIT:
+            self._insert_plan_memo.clear()
+        self._insert_plan_memo[key] = (statement, table, plan, token)
+        return plan
+
+    def _insert(
+        self, statement: InsertStatement, params, max_rows: int | None = None
+    ) -> Result:
+        self._write_check("INSERT")
+        table = self._write_table(statement.table)
+        target = table.db or self.db
+        if statement.replace_existing and statement.on_conflict is not None:
+            raise SQLError(
+                "INSERT OR REPLACE cannot be combined with ON CONFLICT", "42601"
+            )
+        (
+            columns,
+            column_specs,
+            default_columns,
+            required_columns,
+            needs_row,
+            has_triggers,
+        ) = self._insert_plan(table, statement)
         self._conflict_target(table, statement.conflict_columns)
         conflict_assignments = []
         if statement.on_conflict == "update":
@@ -4263,60 +4381,78 @@ class Engine:
             source_rows = self._select(statement.select, params, None).rows
         prepared = []
         replace_keys = []
-        pending: dict[str, dict] = {}
+        pending_largest = 0
+        autoincrement_largest = None
         primary_key = table.primary_key()
+        single_primary = len(primary_key) == 1
+        table_columns = table.columns
+        table_vector = table.vector
+        pending: dict[str, object] = {}
+        coerce = self.adapter.coerce_value
+        zero_vector = (
+            np.zeros(table.dim, dtype=float) if table_vector is None else None
+        )
         for values in source_rows:
             if len(values) != len(columns):
                 raise SQLError("INSERT has the wrong number of values", "42601")
             row = {}
-            for column, expression in zip(columns, values):
+            for (
+                column,
+                name,
+                is_vector,
+                data_type,
+                declared_type,
+            ), expression in zip(column_specs, values):
                 if isinstance(expression, DefaultValue):
                     value = self._column_default(column)
+                elif statement.select is not None:
+                    value = expression
+                elif type(expression) is Literal:
+                    value = expression.value
+                elif type(expression) is Param:
+                    value = self._param(params, expression.name)
                 else:
-                    value = (
-                        expression
-                        if statement.select is not None
-                        else self._eval(expression, {}, params)
-                    )
-                row[column.name] = (
+                    value = self._eval(expression, {}, params)
+                row[name] = (
                     value
-                    if column.data_type.lower() == "vector"
-                    else self.adapter.coerce_value(
-                        value,
-                        column.data_type,
-                        column.declared_type,
-                    )
+                    if is_vector
+                    else coerce(value, data_type, declared_type)
                 )
-            for column in table.columns:
-                if (
-                    column.name not in row
-                    and column.has_default
-                    and column.name != table.vector
-                ):
-                    row[column.name] = self.adapter.coerce_value(
+            for column in default_columns:
+                if column.name not in row:
+                    row[column.name] = coerce(
                         self._column_default(column),
                         column.data_type,
                         column.declared_type,
                     )
             missing = [name for name in primary_key if row.get(name) is None]
             if missing:
-                if table.autoincrement and len(primary_key) == 1:
-                    row[table.key] = self._next_key(table, pending)
+                if table.autoincrement and single_primary:
+                    if autoincrement_largest is None:
+                        autoincrement_largest = max(
+                            self._autoincrement_floor(table, target),
+                            pending_largest,
+                        )
+                    row[table.key] = str(autoincrement_largest + 1)
+                    autoincrement_largest += 1
                 else:
                     raise SQLError(f"INSERT needs a {missing[0]} value", "23502")
-            if table.declared:
-                for column in table.columns:
-                    if not column.nullable and row.get(column.name) is None:
+            if required_columns:
+                for column in required_columns:
+                    if row.get(column.name) is None:
                         raise SQLError(
                             f"NOT NULL constraint failed: {table.name}.{column.name}",
                             "23502",
                         )
-            if table.vector is not None and (
-                table.vector not in row or row[table.vector] is None
+            if table_vector is not None and (
+                table_vector not in row or row[table_vector] is None
             ):
-                raise SQLError(f"INSERT needs an {table.vector} value", "23502")
-            key = self._key_from_values(
-                table, tuple(row[name] for name in primary_key)
+                raise SQLError(f"INSERT needs an {table_vector} value", "23502")
+            key_values = tuple(row[name] for name in primary_key)
+            key = (
+                str(key_values[0])
+                if single_primary
+                else _encode_composite_key(key_values)
             )
             if not table.prefix and TABLE_SEPARATOR in key:
                 raise SQLError("key contains the reserved table separator", "22023")
@@ -4339,7 +4475,7 @@ class Engine:
                 if existing is True and statement.replace_existing:
                     replace_keys.append(key)
             if existing is not None and statement.on_conflict == "update":
-                excluded = {column.name: None for column in table.columns}
+                excluded = {column.name: None for column in table_columns}
                 excluded.update(row)
                 aliases = {
                     f"excluded.{name}": value for name, value in excluded.items()
@@ -4351,14 +4487,14 @@ class Engine:
                     }
                 )
                 vector = (
-                    np.asarray(existing[table.vector], dtype=float)
-                    if table.vector is not None
-                    else np.zeros(table.dim, dtype=float)
+                    np.asarray(existing[table_vector], dtype=float)
+                    if table_vector is not None
+                    else zero_vector
                 )
                 payload = {
                     name: value
                     for name, value in existing.items()
-                    if name not in (*primary_key, table.vector)
+                    if name not in (*primary_key, table_vector)
                 }
                 for column, expression in conflict_assignments:
                     if isinstance(expression, DefaultValue):
@@ -4367,32 +4503,49 @@ class Engine:
                         value = self._eval(
                             expression, existing, params, aliases=aliases
                         )
-                    if column.name == table.vector:
+                    if column.name == table_vector:
                         vector = _as_vector(value, table.dim)
                     else:
-                        payload[column.name] = self.adapter.coerce_value(
+                        payload[column.name] = coerce(
                             value,
                             column.data_type,
                             column.declared_type,
                         )
             else:
                 vector = (
-                    _as_vector(row[table.vector], table.dim)
-                    if table.vector is not None
-                    else np.zeros(table.dim, dtype=float)
+                    _as_vector(row[table_vector], table.dim)
+                    if table_vector is not None
+                    else zero_vector
                 )
                 payload = {
                     name: value
                     for name, value in row.items()
-                    if name not in (*primary_key, table.vector)
+                    if name not in (*primary_key, table_vector)
                 }
-            result_row = {**payload}
-            self._apply_key(table, result_row, key)
-            if table.vector is not None:
-                result_row[table.vector] = vector
-            self._check_foreign_keys(table, result_row, pending)
+            try:
+                accepted_id = int(key)
+            except (TypeError, ValueError):
+                accepted_id = None
+            if accepted_id is not None:
+                if accepted_id > pending_largest:
+                    pending_largest = accepted_id
+                if (
+                    autoincrement_largest is not None
+                    and accepted_id > autoincrement_largest
+                ):
+                    autoincrement_largest = accepted_id
+            if needs_row:
+                result_row = {**payload}
+                self._apply_key(table, result_row, key)
+                if table_vector is not None:
+                    result_row[table_vector] = vector
+                if self._foreign_keys and table.foreign_keys:
+                    self._check_foreign_keys(table, result_row, pending)
+                pending[key] = result_row
+            else:
+                result_row = None
+                pending[key] = True
             prepared.append((storage_key, vector, payload, result_row))
-            pending[key] = result_row
         cascade_deletes, cascade_updates = (
             self._foreign_key_delete_plan(table, replace_keys, replace=True)
             if self._foreign_keys and replace_keys
@@ -4409,7 +4562,6 @@ class Engine:
                 tag,
                 max_rows,
             )
-        has_triggers = bool(self.catalog.triggers_for(table.name))
         if not cascade_deletes and not cascade_updates:
             if not has_triggers:
                 if len(prepared) == 1:
@@ -4490,6 +4642,15 @@ class Engine:
                 self._fire_triggers(
                     table, "after", "insert", None, result_row, params
                 )
+        if (
+            autoincrement_largest is not None
+            and not has_triggers
+            and not cascade_deletes
+            and not cascade_updates
+        ):
+            self._remember_autoincrement(
+                table, target, autoincrement_largest
+            )
         if prepared:
             last_key = self._display_storage_key(table, prepared[-1][0])
             self._last_insert_rowid = self._rowid_value(table, last_key)
@@ -7156,6 +7317,7 @@ class Engine:
         sources: list[SourceColumn] = []
         rows: list[dict] = []
         offset_applied = False
+        relation_where_applied = False
         if (
             isinstance(from_item, TableRef)
             and from_item.name.lower() not in local_ctes
@@ -7396,46 +7558,67 @@ class Engine:
                 if fast_join_count is not None:
                     self._last_plan = None
                     return fast_join_count
-                stop_after = None
-                if (
-                    limit is not None
-                    and not statement.order
-                    and not statement.group_by
-                    and not statement.distinct
-                    and not statement.distinct_on
-                    and not statement.set_ops
-                    and not any(
-                        _is_aggregate(item.expression) for item in statement.items
-                    )
-                    and not any(
-                        window
-                        for item in statement.items
-                        for window in _iter_windows(item.expression)
-                    )
-                    and self._where_fully_pushable(statement.where, from_item)
-                ):
-                    stop_after = offset + limit
-                needed_aliases = None
-                if isinstance(from_item, Join):
-                    needed_aliases = self._join_needed_columns(
-                        statement, from_item, local_ctes
-                    )
-                rows, sources = self._relation_rows(
+                limited = self._limited_join_rows(
+                    statement,
                     from_item,
                     local_ctes,
                     params,
-                    where=statement.where,
-                    stop_after=stop_after,
-                    needed=needed_aliases,
-                    include_vectors=self._join_order_needs_vector(
-                        statement, from_item, local_ctes
-                    ),
+                    limit,
+                    offset,
+                    max_rows,
                 )
-                self._last_plan = None
+                if limited is not None:
+                    rows, sources = limited
+                    self._last_plan = None
+                    relation_where_applied = True
+                else:
+                    stop_after = None
+                    if (
+                        limit is not None
+                        and not statement.order
+                        and not statement.group_by
+                        and not statement.distinct
+                        and not statement.distinct_on
+                        and not statement.set_ops
+                        and not any(
+                            _is_aggregate(item.expression)
+                            for item in statement.items
+                        )
+                        and not any(
+                            window
+                            for item in statement.items
+                            for window in _iter_windows(item.expression)
+                        )
+                        and self._where_fully_pushable(statement.where, from_item)
+                    ):
+                        stop_after = offset + limit
+                    needed_aliases = None
+                    if isinstance(from_item, Join):
+                        needed_aliases = self._join_needed_columns(
+                            statement, from_item, local_ctes
+                        )
+                    rows, sources = self._relation_rows(
+                        from_item,
+                        local_ctes,
+                        params,
+                        where=statement.where,
+                        stop_after=stop_after,
+                        needed=needed_aliases,
+                        include_vectors=self._join_order_needs_vector(
+                            statement, from_item, local_ctes
+                        ),
+                    )
+                    relation_where_applied = (
+                        isinstance(from_item, Join)
+                        and self._where_handled_by_join(
+                            statement.where, from_item, local_ctes
+                        )
+                    )
+                    self._last_plan = None
         else:
             rows = [{}]
 
-        if statement.where is not None:
+        if statement.where is not None and not relation_where_applied:
             predicate = self._compile_predicate(statement.where, params)
             if predicate is not None:
                 rows = [row for row in rows if predicate(row)]
@@ -7889,6 +8072,46 @@ class Engine:
                     return False
         return True
 
+    def _where_handled_by_join(self, where, item, ctes) -> bool:
+        """True when every WHERE conjunct was applied to one base join side."""
+        if where is None:
+            return True
+        if not isinstance(item, Join) or item.kind not in ("inner", "left"):
+            return False
+        if not isinstance(item.left, TableRef) or not isinstance(item.right, TableRef):
+            return False
+        for reference in (item.left, item.right):
+            name = reference.name.lower()
+            if (
+                name in ctes
+                or self._is_virtual(reference.name)
+                or self.catalog.has_view(reference.name)
+            ):
+                return False
+        left_alias = (item.left.alias or _bare_name(item.left.name)).lower()
+        right_alias = (item.right.alias or _bare_name(item.right.name)).lower()
+        if left_alias == right_alias:
+            return False
+        aliases = {left_alias, right_alias}
+        for conjunct in self._split_conjuncts(where):
+            names = _columns_outside_aggregate(conjunct)
+            if not names:
+                return False
+            prefix = None
+            for name in names:
+                if "." not in name:
+                    return False
+                qualifier = name.split(".", 1)[0].lower()
+                if qualifier not in aliases:
+                    return False
+                if prefix is None:
+                    prefix = qualifier
+                elif qualifier != prefix:
+                    return False
+            if item.kind == "left" and prefix != left_alias:
+                return False
+        return True
+
     def _relation_rows(
         self,
         item,
@@ -7948,12 +8171,13 @@ class Engine:
             table = self._table(item.name)
             db = table.db or self.db
             conjuncts = self._pushdown_for_alias(where, alias)
+            safe_conjuncts = self._safe_pushdown_conjuncts(table, conjuncts)
             rows = self._collection_rows(
                 table,
                 db,
                 include_vectors=include_vectors,
                 alias=alias,
-                conjuncts=self._safe_pushdown_conjuncts(table, conjuncts),
+                conjuncts=safe_conjuncts,
                 params=params,
                 needed=(
                     needed.get(alias.lower()) if needed is not None else None
@@ -7962,7 +8186,7 @@ class Engine:
                 extra_keys=extra_keys,
                 fill_columns=True,
             )
-            if conjuncts:
+            if conjuncts and not safe_conjuncts:
                 rows = [
                     row
                     for row in rows
@@ -8498,6 +8722,15 @@ class Engine:
     @staticmethod
     def _merge_rows(left: dict, right: dict, using: tuple[str, ...]) -> dict:
         merged = dict(left)
+        if not using:
+            for key, value in right.items():
+                if key.startswith(_QUALIFIED_PREFIX):
+                    merged[key] = value
+                elif key in merged:
+                    merged[key] = AMBIGUOUS
+                else:
+                    merged[key] = value
+            return merged
         using_names = {name.lower() for name in using}
         for key, value in right.items():
             if key.startswith(_QUALIFIED_PREFIX):
@@ -8998,8 +9231,7 @@ class Engine:
             return None
         if not self._pushdown_for_alias(where, source_alias):
             return None
-        if self._pushdown_for_alias(where, target_alias):
-            return None
+        target_filtered = bool(self._pushdown_for_alias(where, target_alias))
         if target.name.lower() in ctes:
             return None
         if self._is_virtual(target.name) or self.catalog.has_view(target.name):
@@ -9017,6 +9249,8 @@ class Engine:
             pairs = [(right_key, left_key) for left_key, right_key in pairs]
         tuples = self._join_probe_values(pairs, source_rows)
         if tuples is None:
+            return None
+        if target_filtered and len(tuples) > MAX_JOIN_INDEX_VALUES:
             return None
         target_source = table.db or self.db
         if not isinstance(target_source, MyceliumDB):
@@ -9242,6 +9476,221 @@ class Engine:
             return None
         return list(dict.fromkeys(found))
 
+    def _join_is_pure_equi(self, join, left_columns, right_columns, keys) -> bool:
+        """True when the join condition is exactly the equality key pairs."""
+        if join.kind == "cross" or not keys:
+            return False
+        if join.using:
+            return join.condition is None and len(keys) == len(join.using)
+        condition = join.condition
+        if condition is None:
+            return False
+        left_aliases = {column.alias.lower() for column in left_columns}
+        right_aliases = {column.alias.lower() for column in right_columns}
+        pair_set = {
+            (left.lower(), right.lower()) for left, right in keys
+        }
+
+        def side(reference):
+            lowered = reference.name.lower()
+            if "." in lowered:
+                alias = lowered.split(".", 1)[0]
+                if alias in left_aliases and alias not in right_aliases:
+                    return "left"
+                if alias in right_aliases and alias not in left_aliases:
+                    return "right"
+                return None
+            in_left = any(
+                column.name.lower() == lowered for column in left_columns
+            )
+            in_right = any(
+                column.name.lower() == lowered for column in right_columns
+            )
+            if in_left and not in_right:
+                return "left"
+            if in_right and not in_left:
+                return "right"
+            return None
+
+        def walk(node) -> bool:
+            if not isinstance(node, Binary):
+                return False
+            operator = node.op.lower()
+            if operator == "and":
+                return walk(node.left) and walk(node.right)
+            if operator != "=" or not isinstance(node.left, ColumnRef) or not isinstance(
+                node.right, ColumnRef
+            ):
+                return False
+            left_side = side(node.left)
+            right_side = side(node.right)
+            if left_side is None or right_side is None or left_side == right_side:
+                return False
+            if left_side == "right":
+                left_name, right_name = node.right.name, node.left.name
+            else:
+                left_name, right_name = node.left.name, node.right.name
+            return (left_name.lower(), right_name.lower()) in pair_set
+
+        return walk(condition)
+
+    def _limited_join_rows(
+        self,
+        statement,
+        item,
+        ctes,
+        params,
+        limit: int | None,
+        offset: int,
+        max_rows: int | None,
+    ):
+        """Stream a plain equi join with LIMIT instead of materializing both sides."""
+        if not isinstance(item, Join) or item.kind not in ("inner", "left"):
+            return None
+        if limit is None or limit <= 0 or offset < 0:
+            return None
+        if (
+            statement.where is not None
+            or statement.order
+            or statement.group_by
+            or statement.having is not None
+            or statement.distinct
+            or statement.distinct_on
+            or statement.set_ops
+            or ctes
+        ):
+            return None
+        if any(_is_aggregate(entry.expression) for entry in statement.items):
+            return None
+        if any(
+            True
+            for entry in statement.items
+            for _window in _iter_windows(entry.expression)
+        ):
+            return None
+        if not isinstance(item.left, TableRef) or not isinstance(item.right, TableRef):
+            return None
+        tables = []
+        for reference in (item.left, item.right):
+            name = reference.name.lower()
+            if (
+                name in ctes
+                or self._is_virtual(reference.name)
+                or self.catalog.has_view(reference.name)
+            ):
+                return None
+            table = self._table(reference.name)
+            if type(table.db or self.db) is not MyceliumDB:
+                return None
+            tables.append(table)
+        left_table, right_table = tables
+        left_alias = item.left.alias or _bare_name(item.left.name)
+        right_alias = item.right.alias or _bare_name(item.right.name)
+        if left_alias.lower() == right_alias.lower():
+            return None
+        left_columns = self._table_sources(left_table, left_alias)
+        right_columns = self._table_sources(right_table, right_alias)
+        pairs = self._equi_join_keys(item, left_columns, right_columns)
+        if pairs is None or not self._join_is_pure_equi(
+            item, left_columns, right_columns, pairs
+        ):
+            return None
+        wanted_limit = limit if max_rows is None else min(limit, max_rows)
+        if wanted_limit <= 0:
+            return None
+        wanted = offset + wanted_limit
+        needed = self._join_needed_columns(statement, item, ctes)
+        left_needed = (
+            needed.get(left_alias.lower()) if needed is not None else None
+        )
+        left_source = left_table.db or self.db
+        right_source = right_table.db or self.db
+        build_left = self._row_builder(
+            left_table, left_alias, fill_columns=True, needed=left_needed
+        )
+        display_key = self._display_storage_key
+        prefix = left_table.prefix
+
+        def left_rows():
+            for key, payload in _payload_rows(left_source.store):
+                if prefix:
+                    if not key.startswith(prefix):
+                        continue
+                elif TABLE_SEPARATOR in key:
+                    continue
+                yield build_left(payload, display_key(left_table, key))
+
+        right_cache = {}
+        skip_check = getattr(self.adapter, "plain_compare", True)
+        rows = []
+        null_right = None
+        for left in left_rows():
+            values = []
+            matches_any = True
+            for source_key, _target_key in pairs:
+                try:
+                    value = self._side_value(left, source_key)
+                except SQLError:
+                    return None
+                if value is None:
+                    matches_any = False
+                    break
+                if (
+                    isinstance(value, bool)
+                    or not isinstance(value, (str, int, float))
+                    or (isinstance(value, float) and not math.isfinite(value))
+                ):
+                    return None
+                values.append(value)
+            if matches_any:
+                token = tuple((type(value), value) for value in values)
+                if token in right_cache:
+                    right_rows = right_cache[token]
+                else:
+                    probe = self._join_probe(
+                        right_table, pairs, [tuple(values)], right_source
+                    )
+                    if probe is None:
+                        return None
+                    right_rows, _ = self._relation_rows(
+                        item.right,
+                        ctes,
+                        params,
+                        where=None,
+                        include_vectors=False,
+                        needed=needed,
+                        extra_filter=probe.filters or None,
+                        extra_keys=probe.keys or None,
+                    )
+                    right_cache[token] = right_rows
+            else:
+                right_rows = ()
+            matched = False
+            for right in right_rows:
+                if not skip_check and not self._join_match(
+                    left, right, item, params
+                ):
+                    continue
+                rows.append(self._merge_rows(left, right, item.using))
+                matched = True
+                if len(rows) >= wanted:
+                    break
+            if not matched and item.kind == "left" and len(rows) < wanted:
+                if null_right is None:
+                    null_right = self._null_row(right_columns)
+                rows.append(self._merge_rows(left, null_right, item.using))
+            if len(rows) >= wanted:
+                break
+        if item.using:
+            names = {name.lower() for name in item.using}
+            right_columns = [
+                replace(column, visible=False)
+                if column.name.lower() in names
+                else column
+                for column in right_columns
+            ]
+        return rows, left_columns + right_columns
+
     def _hash_join(
         self,
         left_rows,
@@ -9266,13 +9715,22 @@ class Engine:
                 tuple(value_key(value) for value in values), []
             ).append(index)
         rows = []
-        matched_right: set[int] = set()
+        track_matched = join.kind in ("right", "full")
+        matched_right = set() if track_matched else None
         merge_rows = self._merge_rows
         using = join.using
         using_names = tuple(using) if using else ()
         condition = join.condition
         compiled_condition = None
-        if condition is not None and not using_names and join.kind != "cross":
+        skip_check = self._join_is_pure_equi(
+            join, left_columns, right_columns, keys
+        ) and getattr(self.adapter, "plain_compare", True)
+        if (
+            not skip_check
+            and condition is not None
+            and not using_names
+            and join.kind != "cross"
+        ):
             compiled_condition = self._compile_scalar(condition, params)
         truth = self._truth
         compare_values = self.adapter.compare_values
@@ -9288,8 +9746,9 @@ class Engine:
             matched = False
             for index in candidates:
                 right = right_rows[index]
-                merged = None
-                if using_names:
+                if skip_check:
+                    merged = merge_rows(left, right, using)
+                elif using_names:
                     valid = True
                     for name in using_names:
                         left_value = side_value(left, name)
@@ -9317,7 +9776,8 @@ class Engine:
                     merged = merge_rows(left, right, using)
                 rows.append(merged)
                 matched = True
-                matched_right.add(index)
+                if track_matched:
+                    matched_right.add(index)
                 if stop_after is not None and len(rows) >= stop_after:
                     return rows
             if not matched and join.kind in ("left", "full"):
@@ -13001,6 +13461,31 @@ class Engine:
                     after = page.next_after
             return rows
 
+        if (
+            not conjuncts
+            and not extra_filter
+            and not extra_keys
+            and not include_vectors
+            and type(source) is MyceliumDB
+        ):
+            source._check_open()
+            store = source.store
+            rows = []
+            prefix = table.prefix
+            if prefix:
+                prefix_length = len(prefix)
+                for key, payload in _payload_rows(store):
+                    if key.startswith(prefix):
+                        rows.append(build(payload, key[prefix_length:]))
+            elif store.has_key_separator(TABLE_SEPARATOR):
+                for key, payload in _payload_rows(store):
+                    if TABLE_SEPARATOR in key:
+                        continue
+                    rows.append(build(payload, key))
+            else:
+                for key, payload in _payload_rows(store):
+                    rows.append(build(payload, key))
+            return rows
         if not include_vectors:
             if type(source) is not MyceliumDB and scan_ref is not None:
                 page = scan_ref(

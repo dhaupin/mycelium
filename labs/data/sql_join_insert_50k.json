@@ -1,0 +1,89 @@
+{
+  "bulk": {
+    "best_ms": 326.428,
+    "best_rows_per_s": 36762,
+    "chunk": 1000,
+    "median_ms": 345.099,
+    "name": "bulk_literal_insert",
+    "rows_per_pass": 12000,
+    "total_rows": 48000
+  },
+  "dim": 8,
+  "format": "mycelium-sql-join-insert@1",
+  "joins": [
+    {
+      "best_ms": 5.01,
+      "digest": "f4f72934da945fca",
+      "median_ms": 5.1,
+      "name": "join_limit_narrow",
+      "rows": 100,
+      "sql": "SELECT a.id, b.id FROM docs a JOIN docs b ON a.tenant = b.tenant LIMIT 100"
+    },
+    {
+      "best_ms": 8.12,
+      "digest": "50b6d225356582e4",
+      "median_ms": 8.36,
+      "name": "join_limit_star",
+      "rows": 100,
+      "sql": "SELECT * FROM docs a JOIN docs b ON a.tenant = b.tenant LIMIT 100"
+    },
+    {
+      "best_ms": 34.24,
+      "digest": "3f5971b5f6ba5978",
+      "median_ms": 37.33,
+      "name": "join_limit_offset",
+      "rows": 100,
+      "sql": "SELECT a.id, b.id FROM docs a JOIN docs b ON a.tenant = b.tenant LIMIT 100 OFFSET 10000"
+    },
+    {
+      "best_ms": 6.71,
+      "digest": "f4f72934da945fca",
+      "median_ms": 6.94,
+      "name": "join_limit_left",
+      "rows": 100,
+      "sql": "SELECT a.id, b.id FROM docs a LEFT JOIN docs b ON a.tenant = b.tenant LIMIT 100"
+    },
+    {
+      "best_ms": 522.8,
+      "digest": "f4f72934da945fca",
+      "median_ms": 535.45,
+      "name": "join_both_filtered_limit",
+      "rows": 100,
+      "sql": "SELECT a.id, b.id FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.n >= 0 AND b.n >= 0 LIMIT 100"
+    },
+    {
+      "best_ms": 11.83,
+      "digest": "acd34843dd4bbdfa",
+      "median_ms": 11.95,
+      "name": "join_both_filtered_target",
+      "rows": 2500,
+      "sql": "SELECT a.id, b.id FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.tenant = 't3' AND a.n < 5 AND b.s LIKE 'name000%'"
+    },
+    {
+      "best_ms": 14.92,
+      "digest": "814a5f4bd9184294",
+      "median_ms": 15.17,
+      "name": "join_group_eq",
+      "rows": 1,
+      "sql": "SELECT a.tenant, b.tenant, count(*), sum(a.n), sum(a.score * b.score) FROM docs a JOIN docs b ON a.tenant = b.tenant WHERE a.tenant = 't3' AND a.n < 10 AND b.n = 3 GROUP BY a.tenant, b.tenant"
+    },
+    {
+      "best_ms": 0.84,
+      "digest": "75892e4e94687887",
+      "median_ms": 0.88,
+      "name": "join_composite_limit",
+      "rows": 100,
+      "sql": "SELECT a.id, b.id FROM docs a JOIN docs b ON a.tenant = b.tenant AND a.n = b.n WHERE a.n = 123 LIMIT 100"
+    }
+  ],
+  "repeats": 3,
+  "rows": 50000,
+  "transactional": {
+    "best_ms": 749.933,
+    "best_rows_per_s": 26669,
+    "median_ms": 802.309,
+    "name": "transactional_parameterized_insert",
+    "rows_per_pass": 20000,
+    "total_rows": 80000
+  }
+}

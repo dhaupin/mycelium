@@ -161,3 +161,20 @@ def test_drop_column_rejects_view_trigger_and_foreign_key_dependencies(tmp_path)
             engine.execute("ALTER TABLE parent DROP COLUMN note")
     finally:
         db.close()
+
+
+def test_insert_plan_memo_follows_schema_changes(tmp_path):
+    """A repeated INSERT text must not reuse a plan from before the ALTER."""
+    db = _open(tmp_path / "memo.myc")
+    try:
+        engine = _engine(db, "sqlite")
+        engine.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, note TEXT)")
+        engine.execute("INSERT INTO t VALUES (1, 'a')")
+        engine.execute("ALTER TABLE t ADD COLUMN extra INTEGER")
+        engine.execute("INSERT INTO t VALUES (2, 'b', 7)")
+        engine.execute("ALTER TABLE t RENAME COLUMN note TO label")
+        engine.execute("INSERT INTO t VALUES (3, 'c', 8)")
+        rows = [tuple(row) for row in engine.execute("SELECT * FROM t ORDER BY id").rows]
+        assert rows == [(1, "a", None), (2, "b", 7), (3, "c", 8)]
+    finally:
+        db.close()
