@@ -60,6 +60,30 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
 
+  capi:
+    # The C ABI v2 reader: build the cdylib and drive it through ctypes.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: capi
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: capi
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+      - run: cargo build --release
+      - run: pip install -e ".."
+      - run: python tests/abi_smoke.py
+
   sql-dialects:
     # Keep PostgreSQL, MySQL, and SQLite visible as one compatibility pipeline.
     runs-on: ubuntu-latest
