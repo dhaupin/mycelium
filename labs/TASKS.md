@@ -5351,3 +5351,40 @@ portable format is searchable from Rust without Python or Node.
   not a stub pretending to write.
 - `test.yml` gains a `capi` job: fmt, clippy -D warnings, `cargo test`, build,
   and the ctypes smoke.
+## 2026-12-21l - G6 replay test, G10 tick receipt, and the SET-evaluation A/B
+
+Task key: `T069-SYN-96MXM`. Lane: PRD_GAMES G6 (replay with first-divergence
+reporting) and G10 (the 1,000-tick receipt), both over the merged G1-G5 ledger.
+
+**G6.** `tests/test_world_replay.py` drives a handler with non-trivial state
+(position, gold, inventory) through four legs: a full 60-tick replay matches
+every hash; a handler that drifts at tick 30 is reported as
+`first_divergence: 30` with `hashes_checked: 30`; a mid-chain replay from tick
+10 works when the caller seeds the prefix state (the PRD's replay is from
+genesis by default); and a tampered tick record fails `verify()` at that tick
+AND shows up as the replay's first divergence.
+
+**G10.** `python -m experiments.game_tick_receipt` commits 1,000 ticks at 10 Hz
+and at 20 Hz through `record_tick` (one `write_batch` frame each), measures the
+per-tick commit latency, the store bytes per tick, `verify()`, a full replay,
+and a checkpoint write/restore. `labs/data/game_tick_receipt.json` is the
+committed receipt (`--no-sleep` exists for CI; the receipt uses the wall-clock
+cadence):
+
+| rate | p50 | p99 | budget | bytes/tick | verify | replay | checkpoint | restore |
+|---|---|---|---|---|---|---|---|---|
+| 10 Hz | 0.17 ms | 0.25 ms | 100 ms | 157.6 | ok | verified | 38 ms | 14 ms |
+| 20 Hz | 0.15 ms | 0.21 ms | 50 ms | 157.6 | ok | verified | 37 ms | 13 ms |
+
+**The SET-evaluation A/B was neutral and the change was reverted.** Hoisting
+constant (`Literal`/`Param`) assignments out of `_update`'s row loop measured
+7.8 vs 7.7 statements/s on the 5k x 10 bulk bench - noise, so the change was
+dropped rather than kept as unmeasured complexity. The profile after the
+changed-fields index apply, per 5,000-row statement (0.405 s): `_update` own
+0.041, `put_many` 0.207 (half), `_apply_payload_index_batch` 0.100 with
+`replace_many` 0.098, `_append_log` 0.073. The index is still ~24% of a bulk
+statement, and the honest remaining lever is STRUCTURAL, not micro: the
+executor knows which columns it assigned, so a delta door
+(`put_many(..., deltas=...)` applying the changed postings directly) would skip
+the per-row old-payload diff and canonicalisation entirely. That is the next
+speed task, named here so it is not re-guessed.
