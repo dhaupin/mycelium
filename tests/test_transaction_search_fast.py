@@ -1,0 +1,229 @@
+"""Exact transaction search uses base arrays and the staged overlay."""
+
+import numpy as np
+import pytest
+
+from mycelium import MyceliumDB
+
+
+def _open(path, *, dim=8, index="flat"):
+    return MyceliumDB.open(
+        path,
+        dim=dim,
+        index=index,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+
+
+def _seed(db):
+    keys = [f"k{index:03d}" for index in range(24)]
+    vectors = []
+    for index in range(24):
+        # Duplicate vectors force equal-distance ties across different keys.
+        base = np.zeros(8, dtype=np.float64)
+        base[index % 4] = 1.0
+        vectors.append(base)
+    payloads = [
+        {
+            "bucket": f"b{index % 3}",
+            "n": index,
+            "meta": {"tags": [f"t{index}"]},
+        }
+        for index in range(24)
+    ]
+    db.put_many(keys, vectors, payloads)
+    return keys, np.asarray(vectors), payloads
+
+
+def _exact_rows(keys, vectors, payloads, query, k, predicate=None):
+    rows = []
+    for key, vector, payload in zip(keys, vectors, payloads):
+        if predicate is not None and not predicate(payload):
+            continue
+        distance = float(np.sum((vector - query) ** 2))
+        rows.append((distance, key, payload))
+    rows.sort(key=lambda item: (item[0], item[1]))
+    return rows[:k]
+
+
+def test_transaction_search_uses_base_arrays_without_row_scan(tmp_path):
+    db = _open(tmp_path / "fast.npz")
+    try:
+        keys, vectors, payloads = _seed(db)
+        tx = db.transaction()
+        query = np.asarray([0.25, -0.5, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+
+        def refuse(*args, **kwargs):
+            raise AssertionError("transaction searched through a row scan")
+
+        tx._records_refs = refuse
+        expected = _exact_rows(keys, vectors, payloads, query, 7)
+        found = tx.search(query, k=7)
+        assert [(item.key, item.distance) for item in found] == [
+            (key, distance) for distance, key, _payload in expected
+        ]
+        assert [item.payload for item in found] == [
+            payload for _distance, _key, payload in expected
+        ]
+        internal = tx._search_refs(query, k=7)
+        for item in internal:
+            assert item.payload is db.store._payloads[db.store._key_to_id[item.key]]
+
+        budgeted = tx.search_with_budget(query, k=7)
+        assert [item.key for item in budgeted.matches] == [
+            key for _distance, key, _payload in expected
+        ]
+        assert budgeted.explain.fallback == "transaction_scan"
+        assert budgeted.explain.index == "flat"
+        assert budgeted.explain.candidates == len(keys)
+        assert budgeted.explain.estimated_recall == 1.0
+    finally:
+        db.close()
+
+
+def test_transaction_search_merges_staged_overlay_without_row_scan(tmp_path):
+    db = _open(tmp_path / "overlay.npz")
+    try:
+        keys, vectors, payloads = _seed(db)
+        tx = db.transaction()
+        staged_existing = {
+            "bucket": "b1",
+            "n": 101,
+            "meta": {"tags": ["staged"]},
+        }
+        staged_new = {
+            "bucket": "b2",
+            "n": 202,
+            "meta": {"tags": ["new"]},
+        }
+        tx.put(keys[2], [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], staged_existing)
+        tx.put("k999", [0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0], staged_new)
+        tx.delete(keys[3])
+
+        def refuse(*args, **kwargs):
+            raise AssertionError("transaction searched through a row scan")
+
+        tx._records_refs = refuse
+        query = np.asarray([0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+        overlay_keys = [
+            key for key in keys if key not in (keys[2], keys[3])
+        ] + [keys[2], "k999"]
+        overlay_vectors = np.vstack(
+            [
+                vectors[[i for i, key in enumerate(keys) if key not in (keys[2], keys[3])]],
+                np.asarray(
+                    [
+                        [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                        [0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                    ]
+                ),
+            ]
+        )
+        overlay_payloads = [
+            payload
+            for key, payload in zip(keys, payloads)
+            if key not in (keys[2], keys[3])
+        ] + [staged_existing, staged_new]
+        expected = _exact_rows(
+            overlay_keys, overlay_vectors, overlay_payloads, query, 9
+        )
+
+        found = tx.search(query, k=9)
+        assert [(item.key, item.distance) for item in found] == [
+            (key, distance) for distance, key, _payload in expected
+        ]
+        filtered = tx.search(query, k=9, where={"bucket": "b2"})
+        expected_filtered = _exact_rows(
+            overlay_keys,
+            overlay_vectors,
+            overlay_payloads,
+            query,
+            9,
+            predicate=lambda payload: payload["bucket"] == "b2",
+        )
+        assert [(item.key, item.distance) for item in filtered] == [
+            (key, distance) for distance, key, _payload in expected_filtered
+        ]
+        ranged = tx.search(query, k=5, where={"n": {"$gte": 100}})
+        expected_ranged = _exact_rows(
+            overlay_keys,
+            overlay_vectors,
+            overlay_payloads,
+            query,
+            5,
+            predicate=lambda payload: payload["n"] >= 100,
+        )
+        assert [(item.key, item.distance) for item in ranged] == [
+            (key, distance) for distance, key, _payload in expected_ranged
+        ]
+
+        internal = tx._search_refs(query, k=30)
+        by_key = {item.key: item for item in internal}
+        assert by_key["k999"].payload is tx._operations["k999"][2]
+        for item in internal:
+            if item.key == keys[2]:
+                assert item.payload is tx._operations[keys[2]][2]
+            elif item.key != "k999":
+                assert item.payload is db.store._payloads[db.store._key_to_id[item.key]]
+        public_new = next(
+            item for item in tx.search(query, k=30) if item.key == "k999"
+        )
+        public_new.payload["meta"]["tags"].append("changed")
+        assert public_new.payload is not by_key["k999"].payload
+        assert tx._operations["k999"][2]["meta"] == {"tags": ["new"]}
+
+        assert tx._search_candidate_count({"bucket": "b2"}) == 7 + 1
+        counts = tx.search_with_budget(query, k=9, where={"bucket": "b2"})
+        assert counts.explain.candidates == 7 + 1
+        assert [item.key for item in counts.matches] == [
+            key for _distance, key, _payload in expected_filtered
+        ]
+    finally:
+        db.close()
+
+
+def test_transaction_search_stays_exact_on_approximate_index(tmp_path):
+    db = _open(tmp_path / "approx.npz", index="e8ivf")
+    try:
+        keys, vectors, payloads = _seed(db)
+        query = np.asarray([0.3, 0.2, -0.4, 0.7, 0.1, -0.2, 0.5, 0.0])
+        expected = _exact_rows(keys, vectors, payloads, query, 6)
+        transaction = db.transaction()
+        found = transaction.search(query, k=6)
+        assert [(item.key, item.distance) for item in found] == [
+            (key, distance) for distance, key, _payload in expected
+        ]
+
+        staged_payload = {"bucket": "b1", "n": 99}
+        transaction.put("extra", query, staged_payload)
+        overlay_expected = _exact_rows(
+            [*keys, "extra"],
+            np.vstack([vectors, query]),
+            [*payloads, staged_payload],
+            query,
+            6,
+        )
+        found = transaction.search(query, k=6)
+        assert [(item.key, item.distance) for item in found] == [
+            (key, distance) for distance, key, _payload in overlay_expected
+        ]
+    finally:
+        db.close()
+
+
+def test_transaction_search_falls_back_without_internal_arrays(tmp_path):
+    db = _open(tmp_path / "fallback.npz")
+    try:
+        keys, vectors, payloads = _seed(db)
+        tx = db.transaction()
+        db.store._vector_matrix = None
+        expected = _exact_rows(keys, vectors, payloads, np.zeros(8), 5)
+        found = tx.search(np.zeros(8), k=5)
+        assert [item.key for item in found] == [
+            key for _distance, key, _payload in expected
+        ]
+    finally:
+        db.close()
