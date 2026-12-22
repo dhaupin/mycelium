@@ -2505,11 +2505,13 @@ class Engine:
         self._parse_cache_bytes = 0
         self._plan_memo: dict[tuple[int, int], tuple] = {}
         self._autoincrement_cache: dict[tuple[int, int], tuple] = {}
+        self._insert_plan_memo: dict[tuple[int, int], tuple] = {}
 
     _PARSE_CACHE_LIMIT = 256
     _PARSE_CACHE_BYTES = 1_000_000
     _PLAN_MEMO_LIMIT = 256
     _AUTOINCREMENT_CACHE_LIMIT = 256
+    _INSERT_PLAN_MEMO_LIMIT = 256
 
     def _select_shape(self, statement, table) -> tuple[bool, frozenset[str] | None]:
         """The two AST walks a plain SELECT needs, remembered per statement.
@@ -4269,16 +4271,26 @@ class Engine:
             return _current_temporal(default.name)
         return default if column.has_default else None
 
-    def _insert(
-        self, statement: InsertStatement, params, max_rows: int | None = None
-    ) -> Result:
-        self._write_check("INSERT")
-        table = self._write_table(statement.table)
-        target = table.db or self.db
-        if statement.replace_existing and statement.on_conflict is not None:
-            raise SQLError(
-                "INSERT OR REPLACE cannot be combined with ON CONFLICT", "42601"
-            )
+    def _insert_plan(self, table: Table, statement: InsertStatement) -> tuple:
+        """Column resolution and row shape, remembered per statement and table.
+
+        Every part of it is a pure function of the table's schema, the
+        statement, and the connection's foreign-key switch, and a single-row
+        INSERT pays it once per row. The parse cache hands back the same
+        statement object for repeated SQL, so the entry can be keyed on it.
+        """
+        key = (id(statement), id(table))
+        # ALTER TABLE mutates the column list in place, so the entry is only
+        # good while the names still match.
+        token = (len(table.columns), tuple(c.name for c in table.columns))
+        entry = self._insert_plan_memo.get(key)
+        if (
+            entry is not None
+            and entry[0] is statement
+            and entry[1] is table
+            and entry[3] == token
+        ):
+            return entry[2]
         if statement.default_values:
             columns = []
         else:
@@ -4291,6 +4303,61 @@ class Engine:
             raise SQLError("INSERT needs at least one column", "42601")
         if len({column.name.lower() for column in columns}) != len(columns):
             raise SQLError("INSERT has duplicate columns", "42701")
+        table_vector = table.vector
+        has_triggers = bool(self.catalog.triggers_for(table.name))
+        plan = (
+            columns,
+            [
+                (
+                    column,
+                    column.name,
+                    column.data_type.lower() == "vector",
+                    column.data_type,
+                    column.declared_type,
+                )
+                for column in columns
+            ],
+            [
+                column
+                for column in table.columns
+                if column.has_default and column.name != table_vector
+            ],
+            (
+                [column for column in table.columns if not column.nullable]
+                if table.declared
+                else []
+            ),
+            bool(
+                statement.returning is not None
+                or statement.on_conflict == "update"
+                or has_triggers
+                or (self._foreign_keys and table.foreign_keys)
+            ),
+            has_triggers,
+        )
+        if len(self._insert_plan_memo) >= self._INSERT_PLAN_MEMO_LIMIT:
+            self._insert_plan_memo.clear()
+        self._insert_plan_memo[key] = (statement, table, plan, token)
+        return plan
+
+    def _insert(
+        self, statement: InsertStatement, params, max_rows: int | None = None
+    ) -> Result:
+        self._write_check("INSERT")
+        table = self._write_table(statement.table)
+        target = table.db or self.db
+        if statement.replace_existing and statement.on_conflict is not None:
+            raise SQLError(
+                "INSERT OR REPLACE cannot be combined with ON CONFLICT", "42601"
+            )
+        (
+            columns,
+            column_specs,
+            default_columns,
+            required_columns,
+            needs_row,
+            has_triggers,
+        ) = self._insert_plan(table, statement)
         self._conflict_target(table, statement.conflict_columns)
         conflict_assignments = []
         if statement.on_conflict == "update":
@@ -4320,34 +4387,7 @@ class Engine:
         single_primary = len(primary_key) == 1
         table_columns = table.columns
         table_vector = table.vector
-        has_triggers = bool(self.catalog.triggers_for(table.name))
-        needs_row = bool(
-            statement.returning is not None
-            or statement.on_conflict == "update"
-            or has_triggers
-            or (self._foreign_keys and table.foreign_keys)
-        )
         pending: dict[str, object] = {}
-        column_specs = [
-            (
-                column,
-                column.name,
-                column.data_type.lower() == "vector",
-                column.data_type,
-                column.declared_type,
-            )
-            for column in columns
-        ]
-        default_columns = [
-            column
-            for column in table_columns
-            if column.has_default and column.name != table_vector
-        ]
-        required_columns = (
-            [column for column in table_columns if not column.nullable]
-            if table.declared
-            else []
-        )
         coerce = self.adapter.coerce_value
         zero_vector = (
             np.zeros(table.dim, dtype=float) if table_vector is None else None

@@ -35,6 +35,17 @@ reading the rows for a wide column. Counting *postings* instead of distinct
 values was the first guard and it was wrong in the other direction: a small
 table with ten distinct values and a hundred postings bailed for no reason.
 
+**A repeated `INSERT` rebuilt its row shape every time.** Column resolution,
+the coercion spec, the default and NOT NULL lists, and the row-needs dict are
+all pure functions of the table schema and the statement, and a single-row
+`INSERT` paid for them once per row. `_insert_plan` memoizes them per statement
+and table, keyed on the same object identity the parse cache already relies on.
+The entry carries the column-name token it was built from, because `ALTER
+TABLE` mutates the column list in place: an `INSERT` text that survives an
+`ADD COLUMN` or a `RENAME COLUMN` gets a fresh plan instead of a stale one.
+`tests/test_sql_migration.py::test_insert_plan_memo_follows_schema_changes`
+pins that.
+
 **An aggregate re-resolved its column on every row.** `_eval_series` resolves a
 plain `ColumnRef` to one row key, checks every row has it, and then reads the
 key directly. An alias, a trigger or outer row, an ambiguous name, or a missing
@@ -50,7 +61,7 @@ key falls back to `_eval`.
 | filter_agg | 35.78 ms | 11.70 ms | 3.20 ms | 1.52 ms | 4.24 ms |
 | join | 118.89 ms | 85.25 ms | 4.26 ms | 1.93 ms | 4.24 ms |
 | point_get | 0.06 ms | 0.06 ms | 0.01 ms | 0.17 ms | 0.24 ms |
-| bulk_insert | 24,486 rows/s | 27,669 rows/s | 414,433 | 45,828 | 89,083 |
+| bulk_insert | 24,486 rows/s | 29,498 rows/s | 411,618 | 45,612 | 92,131 |
 | update | 3,136 ops/s | 3,360 ops/s | 8,693 | 1,503 | 337 |
 | delete | 2,676 ops/s | 2,567 ops/s | 17,491 | 1,711 | 487 |
 
@@ -64,7 +75,8 @@ with a limit, both landed the same day, so the three compose:
 * `filter_agg` 35.78 -> 11.70 ms is mostly #222, once its `_index_counts` guard
   stopped refusing the query.
 * `join` 118.89 -> 85.25 ms is #223's streaming join.
-* `bulk_insert` 24,486 -> 27,669 rows/s is #223's batch path.
+* `bulk_insert` 24,486 -> 29,498 rows/s is #223's batch path plus the insert
+  plan memo, about 1.2x in total.
 
 The guard is the interesting part: #222 shipped a test asserting a prefixed
 aggregate never touches the row path, and that test passed on its own branch
@@ -82,7 +94,7 @@ returns ten rows.
 
 ## What is left, and why it is left
 
-`join` (85 ms) is the generic pipeline: rows are
+`join` (86 ms) is the generic pipeline: rows are
 materialized as dicts, merged, then evaluated per row by `_eval`. A profile of
 the join query shows 1.35M calls across `_eval`, the row builder,
 `_merge_rows`, and the comparison helpers, with no single hot spot above 15%.
@@ -93,6 +105,17 @@ if the join stays on the list.
 `group_by` at 92 ms against SQLite's 65 ms is now the closest aggregate shape;
 `_fast_group_aggregate` is already the fast path there, and what remains is the
 per-row payload read plus the accumulator dispatch.
+
+`bulk_insert` at 29.5k rows/s against SQLite's 411k is a language boundary, not
+a missing index. A Python engine parses and evaluates each statement and builds
+a payload dict per row; SQLite runs C and writes a B-tree. Two measurements say
+where the rest of it sits. Multi-row `VALUES` in one statement, 8 rows per
+statement, reaches 35.1k rows/s against 29.8k for the same rows one statement
+each, so about a sixth of the cost is per-statement work even after the memo.
+A single-row `INSERT` outside a transaction pays a WAL `fsync` per row, 0.92 ms
+of 1.17 ms in a profile, which is the durability contract rather than an
+overhead: batching inside `BEGIN`/`COMMIT` is the intended shape and the one
+the benchmark measures.
 
 ## Correctness
 
