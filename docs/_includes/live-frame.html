@@ -1,0 +1,61 @@
+{%- comment -%}
+Live frame for the docs site: reads the generated copy at
+docs/_data/live_frame.json (site.data.live_frame). Usage:
+{% include live-frame.html id="lanes" %}
+The frame is a view of committed receipts; scripts/live_frame.py --check
+keeps this data fresh. {%- endcomment -%}
+{%- assign frame = site.data.live_frame.frames[include.id] -%}
+{%- if frame -%}
+<style>
+  .live-frame { margin: 14px 0; }
+  .live-frame__scope, .live-frame__sources { color: var(--ink-soft); font-size: 13px; }
+  .live-frame__table th:not(:first-child), .live-frame__table td:not(:first-child) { text-align: right; }
+  .live-frame__stable { background: var(--raised); }
+  .live-frame__lane code { background: none; border: none; padding: 0; font-size: 12.5px; }
+  .live-frame__chip { display: inline-block; padding: 1px 8px; border-radius: var(--radius-8);
+    border: 1px solid var(--line); font-size: 12px; }
+  .live-frame__chip--stable { color: var(--moss); border-color: var(--moss); }
+  .live-frame__chip--frontier { color: var(--ink-soft); }
+  .live-frame__chip--frontrunner, .live-frame__chip--deprecated { color: var(--err); border-color: var(--err); }
+</style>
+<div class="live-frame" data-live-frame="{{ include.id | escape }}">
+  <p class="live-frame__scope">
+    {{ frame.title | escape }} · scope {{ frame.scope | escape }} · <code>stable</code> is the default lane; <code>frontier</code> rows are measured candidates.
+  </p>
+  <table class="live-frame__table">
+    <thead>
+      <tr>
+        {%- for column in frame.columns %}
+        <th>{{ column | escape }}</th>
+        {%- endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {%- for row in frame.rows %}
+      <tr data-status="{{ row.status | escape }}"{% if row.status == 'stable' %} class="live-frame__stable"{% endif %}>
+        {%- for cell in row.cells %}
+        {%- assign column = frame.columns[forloop.index0] %}
+        {%- if column == 'status' %}
+        <td><span class="live-frame__chip live-frame__chip--{{ row.status | escape }}">{{ cell | escape }}</span></td>
+        {%- elsif forloop.first %}
+        <td class="live-frame__lane"><code>{{ cell | escape }}</code></td>
+        {%- else %}
+        <td>{{ cell | escape }}</td>
+        {%- endif %}
+        {%- endfor %}
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+  {%- if frame.sources.size > 0 %}
+  <p class="live-frame__sources">
+    Generated from
+    {%- for source in frame.sources %}
+    {%- unless forloop.first %}{% if forloop.last %} and{% else %},{% endif %}{% endunless %}
+    <a href="{{ site.repo }}/blob/main/{{ source.path }}"><code>{{ source.path }}</code></a>
+    {%- endfor %}.
+    Raw frame: <a href="{{ site.site_url }}/data/live-frame.json"><code>live-frame.json</code></a>.
+  </p>
+  {%- endif %}
+</div>
+{%- endif -%}

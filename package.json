@@ -63,7 +63,7 @@
     "build": "coreforge build",
     "build:web": "npm run build --prefix web",
     "build:verify": "coreforge build --verify",
-    "docs": "cd docs && bundle exec jekyll build",
+    "docs": "python3 scripts/live_frame.py --check && cd docs && bundle exec jekyll build",
     "lint:packs": "coreforge lint-packs",
     "update": "coreforge update",
     "update:check": "coreforge update --check",

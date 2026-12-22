@@ -8,8 +8,8 @@ committed JSON is missing, invalid, stale, or was not regenerated after a
 receipt edit.
 
 Usage:
-  python scripts/live_frame.py          # build web/public/data/live-frame.json
-  python scripts/live_frame.py --check  # fail if the committed frame drifted
+  python scripts/live_frame.py          # build the web and docs frame copies
+  python scripts/live_frame.py --check  # fail if a committed copy drifted
 """
 
 from __future__ import annotations
@@ -26,7 +26,14 @@ SCHEMA = "mycelium-live-frame@1"
 DEFAULT_SCHEMA = "mycelium-lane-default@1"
 DEFAULT = ROOT / "labs" / "data" / "lane_default.json"
 REPORT = ROOT / "labs" / "data" / "lane_real_report.json"
-OUTPUT = ROOT / "web" / "public" / "data" / "live-frame.json"
+
+
+def output_paths(root: Path = ROOT) -> tuple[Path, Path]:
+    """Return the canonical web frame and its Jekyll docs copy."""
+    return (
+        root / "web" / "public" / "data" / "live-frame.json",
+        root / "docs" / "_data" / "live_frame.json",
+    )
 
 ALLOWED_STATUSES = ("stable", "frontier", "frontrunner", "deprecated")
 COLUMNS = ["lane", "status", "bytes", "recall@10"]
@@ -350,66 +357,78 @@ def serialize(payload: dict[str, Any]) -> str:
     return json.dumps(payload, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
 
 
+def _check_output(output: Path, expected: str) -> bool:
+    if not output.is_file():
+        print(f"{output} is missing; run scripts/live_frame.py", file=sys.stderr)
+        return False
+    try:
+        existing_text = output.read_text(encoding="utf-8")
+        existing = json.loads(existing_text)
+    except (OSError, ValueError) as exc:
+        print(f"{output} is not valid JSON: {exc}", file=sys.stderr)
+        return False
+    try:
+        validate_payload(existing)
+    except FrameError as exc:
+        print(f"{output}: {exc}", file=sys.stderr)
+        return False
+    if existing_text != expected:
+        print(f"{output} is stale; run scripts/live_frame.py", file=sys.stderr)
+        return False
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--check",
         action="store_true",
-        help="fail if the committed frame is missing, invalid, or stale",
+        help="fail if a committed frame copy is missing, invalid, or stale",
     )
     parser.add_argument("--quiet", action="store_true", help="hide success messages")
     args = parser.parse_args(argv)
 
-    output = OUTPUT
     try:
         payload = build_payload(ROOT)
     except FrameError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     expected = serialize(payload)
+    outputs = output_paths(ROOT)
 
     if args.check:
-        if not output.is_file():
-            print(f"{output} is missing; run scripts/live_frame.py", file=sys.stderr)
-            return 1
-        try:
-            existing_text = output.read_text(encoding="utf-8")
-            existing = json.loads(existing_text)
-        except (OSError, ValueError) as exc:
-            print(f"{output} is not valid JSON: {exc}", file=sys.stderr)
-            return 1
-        try:
-            validate_payload(existing)
-        except FrameError as exc:
-            print(f"{output}: {exc}", file=sys.stderr)
-            return 1
-        if existing_text != expected:
-            print(f"{output} is stale; run scripts/live_frame.py", file=sys.stderr)
-            return 1
+        for output in outputs:
+            if not _check_output(output, expected):
+                return 1
         if not args.quiet:
-            print(f"{output} matches the lane receipts")
+            print(f"{outputs[0]} and {outputs[1]} match the lane receipts")
         return 0
 
-    existing_text = ""
-    if output.is_file():
+    wrote: list[Path] = []
+    for output in outputs:
+        existing_text = ""
+        if output.is_file():
+            try:
+                existing_text = output.read_text(encoding="utf-8")
+            except OSError:
+                existing_text = ""
+        if existing_text == expected:
+            continue
         try:
-            existing_text = output.read_text(encoding="utf-8")
-        except OSError:
-            existing_text = ""
-    if existing_text == expected:
-        if not args.quiet:
-            print(f"{output} is current")
-        return 0
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(expected, encoding="utf-8")
+        except OSError as exc:
+            print(f"error: cannot write {output}: {exc}", file=sys.stderr)
+            return 1
+        wrote.append(output)
 
-    try:
-        output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(expected, encoding="utf-8")
-    except OSError as exc:
-        print(f"error: cannot write {output}: {exc}", file=sys.stderr)
-        return 1
     if not args.quiet:
         lanes = payload["frames"].get("lanes", {})
-        print(f"wrote {output} ({len(payload['frames'])} frame, {len(lanes.get('rows', []))} rows)")
+        summary = f"{len(payload['frames'])} frame, {len(lanes.get('rows', []))} rows"
+        if wrote:
+            print(f"wrote {', '.join(str(path) for path in wrote)} ({summary})")
+        else:
+            print(f"{outputs[0]} and {outputs[1]} are current")
     return 0
 
 

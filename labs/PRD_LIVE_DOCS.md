@@ -183,9 +183,9 @@ generated JSON is optional for README badges, never for the full table.
 - `check` recomputes all outputs in memory and fails if any file differs, a
   source is missing, or a status is unknown. Run it in CI on every push and PR,
   and from the site prebuild so a stale frame cannot ship.
-- The docs deploy path must either run `live_frame.py build` before Jekyll or
-  commit `docs/_data/live_frame.json` and check it. Pick one in F3; do not rely
-  on a manual copy.
+- The docs deploy path commits `docs/_data/live_frame.json` and runs
+  `scripts/live_frame.py --check` in the docs deploy `sync-check` job, the root
+  `docs` script, the root prebuild, and CI. Never rely on a manual copy.
 - The hook contract is intentionally small: named frame -> source receipts ->
   adapters -> `--check`. A second adopter may justify extracting it as a shared
   suite project (working name: Hooks). Until then it stays a repo script.
@@ -248,8 +248,6 @@ generated JSON is optional for README badges, never for the full table.
 - Should root docs use generated Markdown blocks, static SVG badges, or both?
 - Which docs page is the first docs-site target: `docs/LANES.md`, `docs/index.md`,
   or a new stats page?
-- Does the docs deployment run `live_frame.py build`, or does it rely on a
-  committed `docs/_data/live_frame.json` with `--check` in CI?
 - If a second Creadev site needs the same hook layer, what is the smallest
   shared contract to extract as the Hooks project?
 
@@ -258,10 +256,12 @@ generated JSON is optional for README badges, never for the full table.
 - What changed: F1 landed `scripts/live_frame.py`,
   `tests/test_live_frame.py`, and `web/public/data/live-frame.json`. F2 added the
   `live-frame` pre-island on `/lanes` and wired
-  `scripts/live_frame.py --check` into the root `prebuild` and CI. Receipts and
-  historical reports are untouched.
-- Next unblocked task: F3, the docs Jekyll include and generated `docs/_data`
-  frame copy.
+  `scripts/live_frame.py --check` into the root `prebuild` and CI. F3 added the
+  generated `docs/_data/live_frame.json` copy, the
+  `docs/_includes/live-frame.html` include on `/mycelium/lanes`, and the frame
+  check in the docs deploy `sync-check` job and the root `docs` script. Receipts
+  and historical reports are untouched.
+- Next unblocked task: F4, generated marker blocks in root docs and labs.
 - Do not touch: `labs/data/` receipts, historical reports, lane defaults, or
   promotion data. Do not start a new hooks repository.
 - Docs to update before stopping: `labs/TASKS.md`; update `labs/PRD_INDEX.md`,

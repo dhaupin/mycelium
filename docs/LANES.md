@@ -340,6 +340,14 @@ specs on a Pareto frontier; promotion to the default requires conformance,
 fixed-corpus benchmarks, review, and a release. See `labs/CODEC_SEARCH.md` and
 `labs/PRD.md`.
 
+## Lane frontier
+
+{% include live-frame.html id="lanes" %}
+
+The frame is generated from committed lane receipts. It shows the default
+stable lane next to measured frontier candidates on one holdout. The receipts
+remain the authority; this page only displays them.
+
 ## Lane specs and the first sweep (T33)
 
 `mycelium/store/lane_spec.py` now gives lanes a canonical, data-only identity:

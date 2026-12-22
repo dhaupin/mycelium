@@ -1,0 +1,297 @@
+{
+  "frames": {
+    "lanes": {
+      "columns": [
+        "lane",
+        "status",
+        "bytes",
+        "recall@10"
+      ],
+      "rows": [
+        {
+          "cells": [
+            "packed-residual-e8 6+5",
+            "stable",
+            "93 B",
+            "96.8%"
+          ],
+          "lane_id": "e8.v1.d64.b8.q6.r5",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "stable"
+        },
+        {
+          "cells": [
+            "d4.v1.d64.b4.q2",
+            "frontier",
+            "16 B",
+            "11.6%"
+          ],
+          "lane_id": "d4.v1.d64.b4.q2",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "d4.v1.d64.b4.q3",
+            "frontier",
+            "24 B",
+            "55.0%"
+          ],
+          "lane_id": "d4.v1.d64.b4.q3",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "d4.v1.d64.b4.q4",
+            "frontier",
+            "32 B",
+            "77.1%"
+          ],
+          "lane_id": "d4.v1.d64.b4.q4",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "d4.v1.d64.b4.q5",
+            "frontier",
+            "40 B",
+            "88.5%"
+          ],
+          "lane_id": "d4.v1.d64.b4.q5",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "d4.v1.d64.b4.q6",
+            "frontier",
+            "48 B",
+            "92.9%"
+          ],
+          "lane_id": "d4.v1.d64.b4.q6",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "d4.v1.d64.b4.q7",
+            "frontier",
+            "56 B",
+            "94.9%"
+          ],
+          "lane_id": "d4.v1.d64.b4.q7",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "d4.v1.d64.b4.q8",
+            "frontier",
+            "64 B",
+            "96.3%"
+          ],
+          "lane_id": "d4.v1.d64.b4.q8",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "e8.v1.d64.b8.q3.r6",
+            "frontier",
+            "77 B",
+            "96.0%"
+          ],
+          "lane_id": "e8.v1.d64.b8.q3.r6",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "e8.v1.d64.b8.q4.r5",
+            "frontier",
+            "77 B",
+            "95.9%"
+          ],
+          "lane_id": "e8.v1.d64.b8.q4.r5",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "e8.v1.d64.b8.q5.r4",
+            "frontier",
+            "77 B",
+            "95.8%"
+          ],
+          "lane_id": "e8.v1.d64.b8.q5.r4",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "e8.v1.d64.b8.q6.r3",
+            "frontier",
+            "77 B",
+            "95.9%"
+          ],
+          "lane_id": "e8.v1.d64.b8.q6.r3",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "e8.v1.d64.b8.q5.r5",
+            "frontier",
+            "85 B",
+            "96.9%"
+          ],
+          "lane_id": "e8.v1.d64.b8.q5.r5",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "e8.v1.d64.b8.q8.r3",
+            "frontier",
+            "93 B",
+            "97.2%"
+          ],
+          "lane_id": "e8.v1.d64.b8.q8.r3",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "e8.v1.d64.b8.q5.r7",
+            "frontier",
+            "101 B",
+            "97.6%"
+          ],
+          "lane_id": "e8.v1.d64.b8.q5.r7",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "e8.v1.d64.b8.q6.r6",
+            "frontier",
+            "101 B",
+            "97.3%"
+          ],
+          "lane_id": "e8.v1.d64.b8.q6.r6",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "e8.v1.d64.b8.q7.r5",
+            "frontier",
+            "101 B",
+            "97.4%"
+          ],
+          "lane_id": "e8.v1.d64.b8.q7.r5",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "e8.v1.d64.b8.q6.r7",
+            "frontier",
+            "109 B",
+            "97.3%"
+          ],
+          "lane_id": "e8.v1.d64.b8.q6.r7",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "e8.v1.d64.b8.q8.r5",
+            "frontier",
+            "109 B",
+            "97.5%"
+          ],
+          "lane_id": "e8.v1.d64.b8.q8.r5",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "e8.v1.d64.b8.q6.r8",
+            "frontier",
+            "117 B",
+            "97.8%"
+          ],
+          "lane_id": "e8.v1.d64.b8.q6.r8",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "e8.v1.d64.b8.q7.r8",
+            "frontier",
+            "125 B",
+            "98.3%"
+          ],
+          "lane_id": "e8.v1.d64.b8.q7.r8",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        },
+        {
+          "cells": [
+            "e8.v1.d64.b8.q8.r8",
+            "frontier",
+            "133 B",
+            "98.4%"
+          ],
+          "lane_id": "e8.v1.d64.b8.q8.r8",
+          "scope": "20newsgroups-lsa holdout, 64D",
+          "source": "labs/data/lane_real_report.json",
+          "status": "frontier"
+        }
+      ],
+      "scope": "20newsgroups-lsa holdout, 64D",
+      "sources": [
+        {
+          "label": "default",
+          "path": "labs/data/lane_default.json",
+          "sha256": "b4c738049d87729a5ef8a2b8781c1f3db730162c1cdd20e44add31312270ca22"
+        },
+        {
+          "label": "receipt",
+          "path": "labs/data/lane_real_report.json",
+          "sha256": "c21f6a6b700a66e0b0d8005334544fc2f7ea9466e2ffbc2f80a3a00c51966c1b"
+        }
+      ],
+      "title": "Lane frontier"
+    }
+  },
+  "generated_from": [
+    "labs/data/lane_default.json",
+    "labs/data/lane_real_report.json"
+  ],
+  "schema": "mycelium-live-frame@1"
+}
