@@ -1,0 +1,62 @@
+{
+  "baseline_ref": "f2743a2",
+  "corpus": {
+    "count": 50000,
+    "repeats": 7
+  },
+  "results": [
+    {
+      "baseline_best_ms": 1.6801,
+      "baseline_digest": "a8e6f2430c2f685f49189aa7b987e59b499b2dd126e83e775d038532f07f07f1",
+      "baseline_median_ms": 1.7244,
+      "candidate_best_ms": 0.6287,
+      "candidate_digest": "a8e6f2430c2f685f49189aa7b987e59b499b2dd126e83e775d038532f07f07f1",
+      "candidate_median_ms": 0.6668,
+      "case": "prefixed_range_between",
+      "digest_match": true,
+      "median_speedup": 2.59,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM items WHERE price BETWEEN 100 AND 200"
+    },
+    {
+      "baseline_best_ms": 1.7527,
+      "baseline_digest": "52b4a1c9b287b689e153dddc4c1204fdbc1dc6e962948db9ac4543649c69e73d",
+      "baseline_median_ms": 1.8354,
+      "candidate_best_ms": 0.6268,
+      "candidate_digest": "52b4a1c9b287b689e153dddc4c1204fdbc1dc6e962948db9ac4543649c69e73d",
+      "candidate_median_ms": 0.6353,
+      "case": "prefixed_range_and",
+      "digest_match": true,
+      "median_speedup": 2.89,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM items WHERE price >= 100 AND price < 200"
+    },
+    {
+      "baseline_best_ms": 5.7241,
+      "baseline_digest": "52b4a1c9b287b689e153dddc4c1204fdbc1dc6e962948db9ac4543649c69e73d",
+      "baseline_median_ms": 6.122,
+      "candidate_best_ms": 0.6902,
+      "candidate_digest": "52b4a1c9b287b689e153dddc4c1204fdbc1dc6e962948db9ac4543649c69e73d",
+      "candidate_median_ms": 0.9148,
+      "case": "prefixed_range_between_ne",
+      "digest_match": true,
+      "median_speedup": 6.69,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM items WHERE price BETWEEN 100 AND 200 AND price <> 150"
+    },
+    {
+      "baseline_best_ms": 0.6792,
+      "baseline_digest": "80cd6f7f5191176db732ddfd1136dcd3588c08eb9b0fd09c25441b8e25e10c88",
+      "baseline_median_ms": 0.7179,
+      "candidate_best_ms": 0.3739,
+      "candidate_digest": "80cd6f7f5191176db732ddfd1136dcd3588c08eb9b0fd09c25441b8e25e10c88",
+      "candidate_median_ms": 0.3951,
+      "case": "prefixed_equality",
+      "digest_match": true,
+      "median_speedup": 1.82,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM items WHERE bucket = 'b1'"
+    }
+  ],
+  "schema": "mycelium-sql-prefixed-count-comparison@1"
+}

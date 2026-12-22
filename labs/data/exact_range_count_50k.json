@@ -1,0 +1,161 @@
+{
+  "corpus": {
+    "count": 50000,
+    "repeats": 7
+  },
+  "results": [
+    {
+      "case": "count_n_range_and",
+      "digest": "a76385003ecd548fe71403eef98eae38f85ff692825f1cc33d1077758125c8ca",
+      "high": null,
+      "low": null,
+      "matches": 5000,
+      "median_speedup": 49.95,
+      "new_best_ms": 0.0056,
+      "new_median_ms": 0.0058,
+      "old_best_ms": 0.249,
+      "old_median_ms": 0.2897,
+      "where": {
+        "$and": [
+          {
+            "n": {
+              "$gte": 45000
+            }
+          },
+          {
+            "n": {
+              "$lt": 50000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "count_n_range_and_ne",
+      "digest": "8f367b0817b6dfb7b17c85514ebc1860e12e69079b6a9f14408e2cbf8f9df000",
+      "high": null,
+      "low": null,
+      "matches": 4999,
+      "median_speedup": 142.71,
+      "new_best_ms": 0.0099,
+      "new_median_ms": 0.0134,
+      "old_best_ms": 1.7893,
+      "old_median_ms": 1.9123,
+      "where": {
+        "$and": [
+          {
+            "n": {
+              "$gte": 45000
+            }
+          },
+          {
+            "n": {
+              "$lt": 50000
+            }
+          },
+          {
+            "n": {
+              "$ne": 47500
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "count_m_range_and",
+      "digest": "d2b894f416fbe03b6e39ceaef27530ecd4402227a8d94d96ea4a88f8243f146a",
+      "high": null,
+      "low": null,
+      "matches": 5000,
+      "median_speedup": 51.13,
+      "new_best_ms": 0.0054,
+      "new_median_ms": 0.0055,
+      "old_best_ms": 0.2649,
+      "old_median_ms": 0.2812,
+      "where": {
+        "$and": [
+          {
+            "m": {
+              "$gte": 500
+            }
+          },
+          {
+            "m": {
+              "$lt": 600
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "count_s_range_and",
+      "digest": "d2b894f416fbe03b6e39ceaef27530ecd4402227a8d94d96ea4a88f8243f146a",
+      "high": null,
+      "low": null,
+      "matches": 5000,
+      "median_speedup": 53.05,
+      "new_best_ms": 0.0061,
+      "new_median_ms": 0.0062,
+      "old_best_ms": 0.3016,
+      "old_median_ms": 0.3289,
+      "where": {
+        "$and": [
+          {
+            "s": {
+              "$gte": "name0500"
+            }
+          },
+          {
+            "s": {
+              "$lt": "name0600"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "count_n_range_and_key_window",
+      "digest": "f6b778e9114b6d3c19036d6e749ef7d1f7ce400b17898c48923c7deb371eee7d",
+      "high": "k47000",
+      "low": "k42000",
+      "matches": 5000,
+      "median_speedup": 2.03,
+      "new_best_ms": 0.4655,
+      "new_median_ms": 0.47,
+      "old_best_ms": 0.9185,
+      "old_median_ms": 0.9547,
+      "where": {
+        "$and": [
+          {
+            "n": {
+              "$gte": 40000
+            }
+          },
+          {
+            "n": {
+              "$lt": 50000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "count_n_single_bound_keys_reference",
+      "digest": "a76385003ecd548fe71403eef98eae38f85ff692825f1cc33d1077758125c8ca",
+      "high": null,
+      "low": null,
+      "matches": 5000,
+      "median_speedup": 66.2,
+      "new_best_ms": 0.0033,
+      "new_median_ms": 0.0035,
+      "old_best_ms": 0.2162,
+      "old_median_ms": 0.2317,
+      "where": {
+        "n": {
+          "$gte": 45000
+        }
+      }
+    }
+  ],
+  "schema": "mycelium-exact-range-count-speed@1"
+}

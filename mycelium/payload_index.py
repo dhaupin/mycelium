@@ -928,11 +928,13 @@ def _exact_scalar(value: Any) -> bool:
 _RANGE_OPERATORS = ("$gt", "$gte", "$lt", "$lte")
 
 
-def _range_candidates(index: PayloadIndex, field: str, bounds):
-    """Build one key set for all range bounds on a field.
+def _range_slice(index: PayloadIndex, field: str, bounds):
+    """Return ``(entries, start, end)`` for range bounds on one field.
 
     Each bound narrows the same sorted ordered list, so the intersection is
     one slice from the largest lower bound to the smallest upper bound.
+    Unsupported bounds return ``None``. Mixed number and string bounds, or an
+    empty interval, return an empty slice.
     """
     intervals = []
     kinds = set()
@@ -948,14 +950,23 @@ def _range_candidates(index: PayloadIndex, field: str, bounds):
         if pair is None:
             return None
         intervals.append(pair)
-    if len(kinds) > 1:
-        return set()
+    if not intervals or len(kinds) > 1:
+        return [], 0, 0
     start = max(interval[0] for interval in intervals)
     end = min(interval[1] for interval in intervals)
     if end <= start:
-        return set()
+        return [], 0, 0
     kind = next(iter(kinds))
     entries = index._ordered.get(field, {}).get(kind, [])
+    return entries, start, end
+
+
+def _range_candidates(index: PayloadIndex, field: str, bounds):
+    """Build one key set for all range bounds on a field."""
+    slice_info = _range_slice(index, field, bounds)
+    if slice_info is None:
+        return None
+    entries, start, end = slice_info
     return {key for _, key in entries[start:end]}
 
 
@@ -1123,29 +1134,11 @@ def _exact_field_count(
     ]
     if not operators or len(operators) != len(expected):
         return None
-    if all(operator in {"$gt", "$gte", "$lt", "$lte"} for operator in expected):
-        intervals = []
-        kinds = set()
-        for operator, operand in expected.items():
-            if isinstance(operand, bool) or not isinstance(
-                operand, (int, float, str)
-            ):
-                return None
-            if isinstance(operand, float) and math.isnan(operand):
-                return None
-            kinds.add("number" if isinstance(operand, (int, float)) else "string")
-            bounds = index.ordered_bounds(field, operator, operand)
-            if bounds is None:
-                return None
-            intervals.append(bounds)
-        if len(kinds) > 1:
-            return 0
-        start = max(interval[0] for interval in intervals)
-        end = min(interval[1] for interval in intervals)
-        if end <= start:
-            return 0
-        kind = next(iter(kinds))
-        entries = index._ordered.get(field, {}).get(kind, [])
+    if all(operator in _RANGE_OPERATORS for operator in expected):
+        slice_info = _range_slice(index, field, list(expected.items()))
+        if slice_info is None:
+            return None
+        entries, start, end = slice_info
         return _ordered_count(entries, start, end, low, high)
     if len(operators) != 1:
         return None
@@ -1581,6 +1574,9 @@ def exact_candidate_count(where: Mapping | None, index: PayloadIndex):
     counted = _exact_node_count(index, where)
     if counted is not None:
         return counted
+    counted = _exact_and_range_count(where, index, None, None)
+    if counted is not None:
+        return counted
     return _exact_and_ne_count(where, index, None, None)
 
 
@@ -1627,6 +1623,93 @@ def _estimate_node_count(index: PayloadIndex, where: Mapping):
     if isinstance(key, str) and not key.startswith("$"):
         return _exact_field_count(index, key, value)
     return None
+
+
+def _exact_and_range_count(
+    where: Mapping,
+    index: PayloadIndex,
+    low: str | None,
+    high: str | None,
+):
+    """Count same-field ``$and`` range clauses from one ordered slice.
+
+    Optional ``$ne`` clauses on the same field are subtracted from that slice
+    without building a key set.
+    """
+    if len(where) != 1:
+        return None
+    children = where.get("$and")
+    if not isinstance(children, list) or not children:
+        return None
+    flat = _flatten_exact_and(children)
+    if flat is None:
+        return None
+    field = None
+    bounds = []
+    excluded = []
+    for child in flat:
+        if not isinstance(child, Mapping) or len(child) != 1:
+            return None
+        child_field, expected = next(iter(child.items()))
+        if not isinstance(child_field, str) or child_field.startswith("$"):
+            return None
+        if field is None:
+            field = child_field
+        elif field != child_field:
+            return None
+        if not isinstance(expected, Mapping) or not expected:
+            return None
+        for operator, operand in expected.items():
+            if not isinstance(operator, str):
+                return None
+            if operator in _RANGE_OPERATORS:
+                bounds.append((operator, operand))
+            elif operator == "$ne" and _exact_scalar(operand):
+                excluded.append(operand)
+            else:
+                return None
+    if not bounds:
+        return None
+    slice_info = _range_slice(index, field, bounds)
+    if slice_info is None:
+        return None
+    entries, start, end = slice_info
+    total = _ordered_count(entries, start, end, low, high)
+    if not excluded or total == 0:
+        return total
+    range_operand = bounds[0][1]
+    range_kind = (
+        "number" if isinstance(range_operand, (int, float)) else "string"
+    )
+    seen = set()
+    for operand in excluded:
+        encoded = canonical(operand)
+        if encoded in seen:
+            continue
+        seen.add(encoded)
+        if isinstance(operand, str):
+            if range_kind != "string":
+                continue
+        elif isinstance(operand, (int, float)):
+            if range_kind != "number":
+                continue
+        else:
+            # A numeric/string range never matches None or a boolean.
+            continue
+        lower = index.ordered_bounds(field, "$gte", operand)
+        upper = index.ordered_bounds(field, "$lte", operand)
+        if lower is None or upper is None:
+            continue
+        excluded_start = max(start, lower[0])
+        excluded_end = min(end, upper[1])
+        if excluded_end <= excluded_start:
+            continue
+        total -= _ordered_count(
+            entries, excluded_start, excluded_end, low, high
+        )
+        if total <= 0:
+            return 0
+    return total
 
 
 def _exact_and_ne_count(
@@ -1709,7 +1792,8 @@ def exact_candidate_count_in_range(
 ):
     """Count exact index matches with ``low <= key < high``, without keys.
 
-    A ``None`` bound leaves that end open. Single-field exact plans and
+    A ``None`` bound leaves that end open. Single-field exact plans,
+    same-field ``$and`` range clauses (with optional ``$ne`` exclusions), and
     ``$and`` chains of ``$ne`` tests on one field are counted; compound and
     conservative predicates return ``None``.
     """
@@ -1720,6 +1804,9 @@ def exact_candidate_count_in_range(
     if high is not None and not isinstance(high, str):
         return None
     counted = _exact_node_count(index, where, low, high)
+    if counted is not None:
+        return counted
+    counted = _exact_and_range_count(where, index, low, high)
     if counted is not None:
         return counted
     return _exact_and_ne_count(where, index, low, high)

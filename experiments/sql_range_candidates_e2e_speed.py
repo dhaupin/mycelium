@@ -37,6 +37,12 @@ def cases(count: int):
             f"SELECT count(*) FROM t WHERE n >= {count - 5000} AND n < {count}",
         ),
         (
+            "sql_range_count_n_and_ne",
+            "sql",
+            f"SELECT count(*) FROM t WHERE n >= {count - 5000} "
+            f"AND n < {count} AND n <> {count - 2500}",
+        ),
+        (
             "sql_range_count_m_and",
             "sql",
             "SELECT count(*) FROM t WHERE m >= 500 AND m < 600",
