@@ -351,6 +351,25 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     key from staging without checking open PRs. `python scripts/task_ids.py
     check` must pass.
 
+## Current notes (2026-12-22)
+
+- T326-SQL-0XRCN/PR #208 merged at `c4cc6a9`: a codec declares its fit at
+  `float32`, the precision a snapshot stores, and encodes with it. Rounding
+  lives in `fit()` (`declared_center`/`declared_scale` in
+  `mycelium/store/packed.py`, `declareCenter`/`declareScale` in
+  `shared/codec-core.js`); `fit_arrays()` and `describe()` report the stored fit
+  unchanged, because a fit loaded from an existing artifact must be used
+  exactly as that artifact declares it. Rounding in `describe()` instead made
+  the native bridge build its codec from a float32 copy of a legacy float64
+  manifest and broke the last bit against the Python path on the committed
+  e8-hp/e8-e8 goldens. With one precision, `export_portable()` writes from the
+  open store: 1.60x at 200k x 64D, 1.73x at 1M x 64D, identical bytes. Report:
+  `labs/reports/T326_CODEC_FIT_PRECISION.md`. Full suite on staging: 3,366
+  passed, 18 skipped; native wheel 3,337 passed, 16 skipped at `auto` and at
+  `shadow`; Node 304; conformance 185/185. `native-wheel-matrix
+  (macos-latest)` still needs the occasional third rerun: two attempts can be
+  cancelled after ~15 minutes with `runner_name: ""` and zero steps.
+
 ## Current notes (2026-12-20)
 
 - Head `4417403` includes the SQL key reads, residual key-range pushdown
