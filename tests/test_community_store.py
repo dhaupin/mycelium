@@ -32,7 +32,12 @@ def test_records_cover_the_contract_and_do_not_invent_voters():
     keys = [f"{record['type']}/{record['id']}" for record in records]
     assert len(keys) == len(set(keys)) == metadata["record_count"]
     assert {"proposal", "role", "ballot", "decision", "signoff", "submission", "receipt"} <= set(metadata["types"])
-    assert [record for record in records if record["type"] == "decision"][0]["data"]["authority"] == "maintainer"
+    decision = [record for record in records if record["type"] == "decision"][0]["data"]
+    assert decision["authority"] == "maintainer"
+    store = [record for record in records if record["type"] == "store"][0]["data"]
+    assert store["roster_status"] == "collecting"
+    assert store["collection"]["roster_open"] is True
+    assert store["collection"]["ballots_open"] is False
     assert not [record for record in records if record["type"] in {"roster", "vote"}]
     synthetic = [record for record in records if record["synthetic"]]
     assert synthetic
@@ -76,6 +81,14 @@ def test_committed_snapshot_matches_current_sources():
     assert report["snapshot_bytes"] == (_committed() / SNAPSHOT_NAME).stat().st_size
 
 
+def test_committed_snapshot_records_match_current_sources():
+    records, _ = build_records(ROOT)
+    loaded = load_portable(_committed() / SNAPSHOT_NAME)
+    payloads = [payload for _, _, payload in loaded.items()]
+    expected = sorted(records, key=lambda record: f"{record['type']}/{record['id']}")
+    assert payloads == expected
+
+
 def test_build_is_deterministic(tmp_path):
     first = build_community(out_dir=tmp_path / "first", write_receipt=False)
     second = build_community(out_dir=tmp_path / "second", write_receipt=False)
@@ -83,6 +96,21 @@ def test_build_is_deterministic(tmp_path):
     assert (tmp_path / "first" / SNAPSHOT_NAME).read_bytes() == (
         tmp_path / "second" / SNAPSHOT_NAME
     ).read_bytes()
+
+
+def test_build_records_rejects_an_invalid_packet(tmp_path):
+    packet = json.loads((ROOT / "labs/data/lane_vote_packet.json").read_text(encoding="utf-8"))
+    packet["tally"]["counts"]["keep"] = 99
+    (tmp_path / "labs/data").mkdir(parents=True)
+    (tmp_path / "labs/data/lane_vote_packet.json").write_text(
+        json.dumps(packet), encoding="utf-8"
+    )
+    for rel in packet["evidence"].values():
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("{}", encoding="utf-8")
+    with pytest.raises(CommunityError, match="not published"):
+        build_records(tmp_path)
 
 
 def test_tampered_snapshot_fails_closed(tmp_path):

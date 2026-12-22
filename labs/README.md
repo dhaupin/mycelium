@@ -156,8 +156,9 @@ The frame is generated from committed receipts by `scripts/live_frame.py`.
 - Main-thread tasks through T241 are recorded; T228 completed the 24-hour soak
   gate run (run `49800274737`, 86,400.048 s, 0 errors). T10 remains an open research fork; T11 closed
   negative. C1 shipped the community store and `/community`; B1 shipped
-  `/bench`. T42/T52 recorded a maintainer decision to keep 6+5; issue #119
-  stays open for a future four-seat vote.
+  `/bench`. T42/T52 recorded a maintainer decision to keep 6+5; roster
+  collection is open at `/community` with 0 of 4 seats confirmed, and ballots
+  stay closed until four real people fill the seats.
 - Release lane: the current release is tagged and live on npm, PyPI, PyPI
   native (four wheels), and crates.io. T161 creates the GitHub Release object; T162
   verifies the served artifacts by hash; T163 was the first live exercise of

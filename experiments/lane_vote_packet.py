@@ -65,6 +65,23 @@ def _votes(packet: dict) -> list:
     return votes if isinstance(votes, list) else []
 
 
+def _is_count(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _is_recused(record: dict) -> bool:
+    coi = _declared_coi(record)
+    return coi is not None and coi.get("recusal") is True
+
+
+def _roster_by_id(packet: dict) -> dict[str, dict]:
+    return {
+        entry["voter_id"]: entry
+        for entry in _roster(packet)
+        if isinstance(entry, dict) and isinstance(entry.get("voter_id"), str)
+    }
+
+
 def structure_errors(packet: dict, root: Path = ROOT) -> list[str]:
     errors: list[str] = []
     if not isinstance(packet, dict):
@@ -145,6 +162,8 @@ def structure_errors(packet: dict, root: Path = ROOT) -> list[str]:
     elif not coi.get("rules") or not coi.get("material_interests"):
         errors.append("conflict_of_interest needs rules and material_interests")
 
+    roster_status = None
+    full_roster = False
     eligibility = packet.get("eligibility")
     if not isinstance(eligibility, dict):
         errors.append("eligibility must be an object")
@@ -156,6 +175,16 @@ def structure_errors(packet: dict, root: Path = ROOT) -> list[str]:
         if eligibility.get("synthetic_voters") is not False:
             errors.append("eligibility.synthetic_voters must be false")
         seats_per_role = eligibility.get("seats_per_role", 1)
+        if (
+            not isinstance(seats_per_role, int)
+            or isinstance(seats_per_role, bool)
+            or seats_per_role < 1
+        ):
+            errors.append("eligibility.seats_per_role must be a positive integer")
+            seats_per_role = 1
+        roster_status = eligibility.get("roster_status")
+        if roster_status not in ("collecting", "filled", "fixed"):
+            errors.append("eligibility.roster_status must be collecting, filled, or fixed")
         seen_voters: set[str] = set()
         role_seats: dict[str, int] = {}
         for index, entry in enumerate(roster):
@@ -175,11 +204,21 @@ def structure_errors(packet: dict, root: Path = ROOT) -> list[str]:
                 errors.append(f"{where}.role is not a voting role")
             else:
                 role_seats[role] = role_seats.get(role, 0) + 1
-            if _declared_coi(entry) is None:
+            coi = _declared_coi(entry)
+            if coi is None:
                 errors.append(f"{where}.coi.declared must be true")
+            elif not isinstance(coi.get("recusal"), bool):
+                errors.append(f"{where}.coi.recusal must be a boolean")
         for role, count in role_seats.items():
             if count > seats_per_role:
                 errors.append(f"role {role!r} has {count} seats, max {seats_per_role}")
+        full_roster = all(
+            role_seats.get(role, 0) >= seats_per_role for role in ROLE_IDS
+        )
+        if roster_status in ("filled", "fixed") and not full_roster:
+            errors.append(
+                f"eligibility.roster_status={roster_status} requires every seat filled"
+            )
 
     quorum = packet.get("quorum")
     if not isinstance(quorum, dict):
@@ -196,19 +235,68 @@ def structure_errors(packet: dict, root: Path = ROOT) -> list[str]:
     if not isinstance(tally, dict):
         errors.append("tally must be an object")
     else:
-        if tally.get("state") not in TALLY_STATES:
+        state = tally.get("state")
+        if state not in TALLY_STATES:
             errors.append(f"tally.state must be one of {TALLY_STATES}")
         counts = tally.get("counts")
+        counts_ok = (
+            isinstance(counts, dict)
+            and set(counts) == {"keep", "promote", "abstain"}
+            and all(_is_count(value) for value in counts.values())
+        )
         if not isinstance(counts, dict) or set(counts) != {
             "keep",
             "promote",
             "abstain",
         }:
             errors.append("tally.counts must have keep/promote/abstain")
-        if not isinstance(tally.get("by_role"), dict):
+        elif not counts_ok:
+            errors.append("tally.counts values must be non-negative integers")
+        by_role = tally.get("by_role")
+        by_role_ok = isinstance(by_role, dict) and set(by_role) == set(ROLE_IDS)
+        if not isinstance(by_role, dict):
             errors.append("tally.by_role must be an object")
-        elif set(tally["by_role"]) != set(ROLE_IDS):
+        elif set(by_role) != set(ROLE_IDS):
             errors.append(f"tally.by_role must have exactly {ROLE_IDS}")
+        else:
+            for role in ROLE_IDS:
+                row = by_role.get(role)
+                if (
+                    not isinstance(row, dict)
+                    or set(row) != {"keep", "promote", "abstain"}
+                    or not all(_is_count(value) for value in row.values())
+                ):
+                    by_role_ok = False
+                    errors.append(
+                        f"tally.by_role.{role} must have non-negative keep/promote/abstain counts"
+                    )
+        if state == "published":
+            expected = tally_from_votes(packet)
+            if counts_ok and counts != expected["counts"]:
+                errors.append("tally.counts must match the recorded votes")
+            if by_role_ok and by_role != expected["by_role"]:
+                errors.append("tally.by_role must match the recorded votes")
+            if tally.get("quorum_met") is not expected["quorum_met"]:
+                errors.append("tally.quorum_met must match the recorded votes")
+            if tally.get("result") != expected["result"]:
+                errors.append("tally.result must match the recorded votes")
+        elif state == "not-tallied":
+            if counts_ok and any(value != 0 for value in counts.values()):
+                errors.append(
+                    "tally.counts must be zero when the tally is not published"
+                )
+            if by_role_ok and any(
+                value != 0 for row in by_role.values() for value in row.values()
+            ):
+                errors.append(
+                    "tally.by_role must be zero when the tally is not published"
+                )
+            if tally.get("quorum_met") is not False:
+                errors.append(
+                    "tally.quorum_met must be false when the tally is not published"
+                )
+            if tally.get("result") is not None:
+                errors.append("tally.result must be null when the tally is not published")
 
     authority = packet.get("authority")
     if not isinstance(authority, dict):
@@ -222,23 +310,67 @@ def structure_errors(packet: dict, root: Path = ROOT) -> list[str]:
     signoff = packet.get("signoff")
     if not isinstance(signoff, dict) or signoff.get("required") is not True:
         errors.append("signoff.required must be true")
+    else:
+        for field, role in (
+            ("maintainer", "maintainer"),
+            ("release_maintainer", "release-maintainer"),
+        ):
+            entry = signoff.get(field)
+            if entry is None:
+                continue
+            if not isinstance(entry, dict):
+                errors.append(f"signoff.{field} must be an object or null")
+                continue
+            if entry.get("role") != role:
+                errors.append(f"signoff.{field}.role must be {role}")
+            for key in ("name", "signed_at", "basis"):
+                if not isinstance(entry.get(key), str) or not entry[key].strip():
+                    errors.append(f"signoff.{field}.{key} must be recorded")
 
     decision = packet.get("decision")
     if decision is not None:
         if not isinstance(decision, dict):
             errors.append("decision must be an object")
         else:
-            if decision.get("authority") != "maintainer":
-                errors.append("decision.authority must be maintainer")
-            if decision.get("result") not in OPTION_IDS[:2]:
-                errors.append("decision.result must be a keep or promote option")
+            authority = decision.get("authority")
+            if authority not in ("maintainer", "community"):
+                errors.append("decision.authority must be maintainer or community")
+            elif authority == "maintainer":
+                if decision.get("result") not in OPTION_IDS[:2]:
+                    errors.append("decision.result must be a keep or promote option")
+                if decision.get("community_vote") is not False:
+                    errors.append("decision.community_vote must be false")
+                if decision.get("quorum_met") is not False:
+                    errors.append("decision.quorum_met must be false")
+                if packet.get("status") == "decided" and _votes(packet):
+                    errors.append(
+                        "a maintainer decision must not override recorded ballots"
+                    )
+            else:
+                if decision.get("result") not in ("keep", "promote"):
+                    errors.append("a community decision result must be keep or promote")
+                if decision.get("community_vote") is not True:
+                    errors.append("a community decision requires community_vote=true")
+                if decision.get("quorum_met") is not True:
+                    errors.append("a community decision requires quorum_met=true")
+                if packet.get("status") != "decided":
+                    errors.append("a community decision requires status=decided")
+                if not (
+                    isinstance(tally, dict)
+                    and tally.get("state") == "published"
+                    and tally.get("result") == decision.get("result")
+                    and tally.get("quorum_met") is True
+                ):
+                    errors.append(
+                        "a community decision requires a published keep/promote tally with quorum met"
+                    )
+                if not signoff_ready(packet):
+                    errors.append(
+                        "a community decision requires maintainer and release-maintainer sign-off"
+                    )
             for key in ("decided_by", "decided_at", "basis"):
                 if not isinstance(decision.get(key), str) or not decision[key].strip():
                     errors.append(f"decision.{key} must be recorded")
-            if decision.get("community_vote") is not False:
-                errors.append("decision.community_vote must be false")
-            if decision.get("quorum_met") is not False:
-                errors.append("decision.quorum_met must be false")
 
     votes = packet.get("votes")
     if not isinstance(votes, list):
@@ -250,17 +382,33 @@ def structure_errors(packet: dict, root: Path = ROOT) -> list[str]:
     if not isinstance(collection, dict):
         errors.append("collection must be an object")
     else:
+        status = packet.get("status")
+        roster_open = collection.get("roster_open")
+        ballots_open = collection.get("ballots_open")
         for key in ("roster_open", "ballots_open"):
             if not isinstance(collection.get(key), bool):
                 errors.append(f"collection.{key} must be a boolean")
-        if packet.get("status") == "awaiting-votes" and collection.get("ballots_open") is True:
+        if status == "awaiting-votes" and ballots_open is True:
             errors.append("awaiting-votes must keep ballots closed")
-        if packet.get("status") == "open" and collection.get("ballots_open") is not True:
+        if status == "open" and ballots_open is not True:
             errors.append("open status requires collection.ballots_open=true")
-        if packet.get("status") in ("closed", "decided", "cancelled") and collection.get(
-            "ballots_open"
-        ) is True:
-            errors.append(f"{packet.get('status')} must keep ballots closed")
+        if status in ("closed", "decided", "cancelled") and ballots_open is True:
+            errors.append(f"{status} must keep ballots closed")
+        if ballots_open is True and roster_open is True:
+            errors.append("ballots cannot be open while roster collection is open")
+        if status in ("open", "closed") and roster_open is True:
+            errors.append(f"{status} must keep collection.roster_open=false")
+        if status in ("open", "closed") and not full_roster:
+            errors.append(f"{status} requires all {len(ROLE_IDS)} seats filled")
+        if status in ("open", "closed") and roster_status != "fixed":
+            errors.append(f"{status} requires eligibility.roster_status=fixed")
+        if status == "open" and isinstance(tally, dict) and tally.get("state") != "not-tallied":
+            errors.append("open status must not publish a tally")
+        if status == "closed":
+            if not isinstance(tally, dict) or tally.get("state") != "published":
+                errors.append("closed status requires a published tally")
+            if binding is True:
+                errors.append("closed status must keep binding=false")
 
     if packet.get("status") == "decided" and not (
         real_votes_ready(packet) or maintainer_decision_ready(packet)
@@ -289,10 +437,7 @@ def structure_errors(packet: dict, root: Path = ROOT) -> list[str]:
 
 def vote_errors(packet: dict) -> list[str]:
     errors: list[str] = []
-    roster = _roster(packet)
-    roster_ids = {
-        entry.get("voter_id") for entry in roster if isinstance(entry, dict)
-    }
+    roster = _roster_by_id(packet)
     seen: set[str] = set()
     for index, vote in enumerate(_votes(packet)):
         where = f"votes[{index}]"
@@ -304,17 +449,21 @@ def vote_errors(packet: dict) -> list[str]:
                 errors.append(f"{where} is missing {field}")
 
         voter = vote.get("voter_id")
+        entry = None
         if not isinstance(voter, str) or not voter.strip():
             errors.append(f"{where}.voter_id must be a public handle")
         elif voter in seen:
             errors.append(f"{where}.voter_id is a duplicate")
         else:
             seen.add(voter)
-            if voter not in roster_ids:
+            entry = roster.get(voter)
+            if entry is None:
                 errors.append(f"{where}.voter_id is not on the roster")
 
         if vote.get("role") not in ROLE_IDS:
             errors.append(f"{where}.role is not a voting role")
+        elif entry is not None and vote.get("role") != entry.get("role"):
+            errors.append(f"{where}.role does not match the roster seat")
         if vote.get("choice") not in OPTION_IDS:
             errors.append(f"{where}.choice is not a ballot option")
         if not _is_number(vote.get("confidence")) or not 0.0 <= vote["confidence"] <= 1.0:
@@ -325,8 +474,15 @@ def vote_errors(packet: dict) -> list[str]:
         coi = _declared_coi(vote)
         if coi is None:
             errors.append(f"{where}.coi.declared must be true")
-        elif coi.get("recusal") is True and vote.get("choice") != "abstain":
-            errors.append(f"{where} recusal must be an abstain")
+        else:
+            recused = coi.get("recusal") is True
+            if recused and vote.get("choice") != "abstain":
+                errors.append(f"{where} recusal must be an abstain")
+            if entry is not None and _is_recused(entry) and not recused:
+                errors.append(
+                    f"{where} voter is recorded as recused on the roster; "
+                    "the ballot must declare recusal and use abstain"
+                )
 
         if vote.get("blocking_objection") is True:
             objection = vote.get("objection")
@@ -339,13 +495,14 @@ def quorum_met(packet: dict) -> bool:
     roster = _roster(packet)
     if not roster:
         return False
+    roster_by_id = _roster_by_id(packet)
     votes = _votes(packet)
     recused = {
+        voter_id for voter_id, entry in roster_by_id.items() if _is_recused(entry)
+    } | {
         vote.get("voter_id")
         for vote in votes
-        if isinstance(vote, dict)
-        and _declared_coi(vote) is not None
-        and vote["coi"].get("recusal") is True
+        if isinstance(vote, dict) and _is_recused(vote)
     }
     denominator = [
         entry
@@ -354,19 +511,68 @@ def quorum_met(packet: dict) -> bool:
     ]
     if not denominator:
         return False
-    non_abstaining = [
-        vote
-        for vote in votes
-        if isinstance(vote, dict)
-        and vote.get("choice") in OPTION_IDS[:2]
-        and _declared_coi(vote) is not None
-        and vote["coi"].get("recusal") is not True
-    ]
+    non_abstaining: list[dict] = []
+    for vote in votes:
+        if not isinstance(vote, dict):
+            continue
+        voter = vote.get("voter_id")
+        entry = roster_by_id.get(voter)
+        if entry is None or voter in recused:
+            continue
+        if vote.get("role") != entry.get("role"):
+            continue
+        if vote.get("choice") not in OPTION_IDS[:2]:
+            continue
+        if _declared_coi(vote) is None:
+            continue
+        non_abstaining.append(entry)
     needed = math.ceil(0.75 * len(denominator))
     if len(non_abstaining) < needed:
         return False
-    roles = {vote.get("role") for vote in non_abstaining}
+    roles = {entry.get("role") for entry in non_abstaining}
     return all(role in roles for role in ROLE_IDS)
+
+
+def tally_from_votes(packet: dict) -> dict:
+    """Compute counts, quorum, and result from the recorded ballots."""
+    ballot = packet.get("ballot") if isinstance(packet.get("ballot"), dict) else {}
+    labels = {
+        option.get("id"): option.get("label")
+        for option in ballot.get("options", [])
+        if isinstance(option, dict)
+    }
+    counts = {"keep": 0, "promote": 0, "abstain": 0}
+    by_role = {role: {"keep": 0, "promote": 0, "abstain": 0} for role in ROLE_IDS}
+    for vote in _votes(packet):
+        if not isinstance(vote, dict):
+            continue
+        label = labels.get(vote.get("choice"))
+        if label not in counts:
+            continue
+        counts[label] += 1
+        role = vote.get("role")
+        if role in by_role:
+            by_role[role][label] += 1
+    met = quorum_met(packet)
+    blocked = any(
+        vote.get("blocking_objection") is True
+        for vote in _votes(packet)
+        if isinstance(vote, dict)
+    )
+    if not met:
+        result = "no-quorum"
+    elif blocked:
+        result = "blocked"
+    elif counts["promote"] > counts["keep"]:
+        result = "promote"
+    else:
+        result = "keep"
+    return {
+        "counts": counts,
+        "by_role": by_role,
+        "quorum_met": met,
+        "result": result,
+    }
 
 
 def real_votes_ready(packet: dict) -> bool:
@@ -380,6 +586,7 @@ def real_votes_ready(packet: dict) -> bool:
     return (
         tally.get("state") == "published"
         and tally.get("quorum_met") is True
+        and tally.get("result") in ("keep", "promote")
         and quorum_met(packet)
     )
 
@@ -398,6 +605,8 @@ def maintainer_signoff_ready(packet: dict) -> bool:
 
 def maintainer_decision_ready(packet: dict) -> bool:
     if packet.get("status") != "decided":
+        return False
+    if _votes(packet):
         return False
     decision = packet.get("decision")
     if not isinstance(decision, dict):

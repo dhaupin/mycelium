@@ -283,9 +283,11 @@ store.
 
 C1 shipped as a local vertical slice: MyceliumDB holds the community objects, a
 generator exports a read-only `MYCS3` snapshot for the static site, and the edge
-remains validation only. GitHub pull requests can stay the review/write path for
-the first slice. T42/T52 is decided by a single-maintainer decision: keep 6+5,
-no community ballot, and no fake roster. Issue #119 stays open for a future
+remains validation only. `/community` is linked from the site nav and shows the
+roster, ballot, vote, and tally flow. Roster collection is open with 0 of 4
+seats confirmed; ballots stay closed until four real people fill the seats, and
+the empty seats are not filled with fake voters. T42/T52 is decided by a
+single-maintainer decision: keep 6+5. Issue #119 stays open for a future
 four-seat vote. See ADR-53 and ADR-63 in [DECISIONS.md](DECISIONS.md).
 
 ## Non-goals (for now)

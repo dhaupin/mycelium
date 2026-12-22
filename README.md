@@ -242,11 +242,11 @@ import the extension package. The contracts and JSON schemas are in
   payload pushdown work for the supported subset; the store still selects its
   index separately.
 - Universal ranking claims: the frontier is corpus-specific.
-- Real community voting and a roster. C1 stores the roster, proposals,
-  ballots, and receipts in MyceliumDB and exports a read-only `MYCS3` snapshot
-  for `/community`. The roster is empty, no ballots exist, and the T42/T52
-  packet is a single-maintainer decision to keep 6+5 (`community_vote=false`).
-  Issue #119 remains the future four-seat path.
+- A confirmed community roster and votes. C1 stores roster, proposal, ballot,
+  and receipt records in MyceliumDB and exports a read-only `MYCS3` snapshot
+  for `/community`. Roster collection is open with 0 of 4 seats confirmed;
+  ballots stay closed until four real people fill the seats. The T42/T52 packet
+  keeps the single-maintainer decision to keep 6+5 (`community_vote=false`).
 
 ## From the geometry lab
 
@@ -298,8 +298,9 @@ viewers are still public.
   its `registry_checked_at` stamp moves only when registry facts change. Next:
   the S7 site/operations pilot. T228 completed the S5 24-hour soak gate run
   (`49800274737`). T42/T52 is decided
-  by the maintainer to keep 6+5; issue #119 remains the future four-seat path.
-  Research fork T10 continues in parallel.
+  by the maintainer to keep 6+5; roster collection is open at `/community` and
+  issue #119 for a future four-seat vote. Research fork T10 continues in
+  parallel.
 
 ## Docs
 

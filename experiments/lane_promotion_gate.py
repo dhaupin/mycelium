@@ -88,6 +88,9 @@ def evaluate(root: Path = ROOT) -> dict:
         )
     )
     decision_ready = gates["real_votes"] or gates["maintainer_decision"]
+    signoff_for_path = (
+        gates["community_signoff"] if gates["real_votes"] else gates["maintainer_signoff"]
+    )
     return {
         "schema": "mycelium-lane-gate@1",
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -97,7 +100,7 @@ def evaluate(root: Path = ROOT) -> dict:
         "evidence_ready": evidence_ready,
         "ready_for_binding": evidence_ready
         and decision_ready
-        and gates["maintainer_signoff"],
+        and signoff_for_path,
         "binding": bool(packet.get("binding")),
         "default_changed": bool(packet.get("default_changed")),
         "decision": packet.get("decision"),

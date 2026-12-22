@@ -22,8 +22,15 @@ test('community reader verifies the committed public MYCS3', async () => {
   assert.equal(result.records.length, pointer.record_count);
   assert.equal(result.manifest.count, pointer.record_count);
   assert.ok(result.records.some((record) => record.payload.type === 'proposal'));
+  assert.ok(result.records.some((record) => record.payload.type === 'ballot'));
   assert.ok(result.records.some((record) => record.payload.type === 'receipt'));
   assert.ok(result.records.some((record) => record.payload.synthetic === true));
+  const store = result.records.find((record) => record.payload.type === 'store').payload.data;
+  assert.equal(store.roster_status, 'collecting');
+  assert.equal(store.collection.roster_open, true);
+  assert.equal(store.collection.ballots_open, false);
+  assert.equal(store.decision.authority, 'maintainer');
+  assert.ok(!result.records.some((record) => ['roster', 'vote'].includes(record.payload.type)));
 });
 
 test('community reader rejects a stale pointer hash', async () => {

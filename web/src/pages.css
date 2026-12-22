@@ -49,3 +49,51 @@
  * runner), so the same button renders at two widths. Links styled as buttons
  * already inherit; this makes the element form match. */
 .btn { font-family: inherit; }
+
+/* ---- community roster and ballot flow ---------------------------------- */
+.community-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--space-9);
+  margin: var(--space-12) 0 0;
+}
+.community-step {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-4);
+  background: var(--raised);
+  padding: var(--space-10);
+}
+.community-step.is-current { border-color: var(--accent); }
+.community-step.is-done { border-color: var(--moss); }
+.community-step h3 { margin: 0 0 var(--space-5); font-size: var(--text-10); }
+.community-step p { margin: 0; font-size: var(--text-8); color: var(--ink-soft); }
+.community-form-card {
+  display: grid;
+  gap: var(--space-12);
+  margin-top: var(--space-12);
+}
+.community-form-card h3 { margin: 0; }
+.community-form-card .field,
+.community-form-card fieldset.field { min-width: 0; }
+.community-checks { display: grid; gap: var(--space-6); }
+.community-checks .field__check { align-items: flex-start; }
+.community-checks .field__check-input { flex: none; margin-top: var(--space-1); }
+.community-errors {
+  margin: 0;
+  padding-left: var(--space-12);
+  color: var(--err);
+  font-size: var(--text-9);
+}
+.community-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+}
+.community-locked { margin-top: var(--space-12); }
+.seat-card .seat-entry {
+  margin-top: var(--space-8);
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--line);
+}
+.seat-card.is-filled { border-color: var(--moss); }

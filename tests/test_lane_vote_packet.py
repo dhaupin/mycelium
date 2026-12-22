@@ -43,6 +43,18 @@ def test_packet_records_a_maintainer_decision_without_fake_voters():
     assert signoff_ready(packet) is False
 
 
+def test_packet_opens_roster_collection_without_inventing_voters():
+    packet = load()
+    assert packet["eligibility"]["roster"] == []
+    assert packet["eligibility"]["roster_status"] == "collecting"
+    assert packet["eligibility"]["synthetic_voters"] is False
+    assert packet["collection"]["roster_open"] is True
+    assert packet["collection"]["ballots_open"] is False
+    assert packet["decision"]["authority"] == "maintainer"
+    assert structure_errors(packet) == []
+    assert vote_errors(packet) == []
+
+
 def test_packet_defines_the_four_roles():
     packet = load()
     assert tuple(role["id"] for role in packet["roles"]) == ROLE_IDS
@@ -79,6 +91,31 @@ def test_closed_packet_without_votes_is_not_ready():
 def test_binding_cannot_be_claimed_without_a_decision():
     packet = {**load(), "decision": None, "binding": True}
     assert any("binding=true" in error for error in structure_errors(packet))
+
+
+def test_unpublished_tally_must_be_zero():
+    packet = load()
+    packet["tally"]["counts"]["keep"] = 1
+    assert any("not published" in error for error in structure_errors(packet))
+    packet = load()
+    packet["tally"]["result"] = "promote"
+    assert any("result must be null" in error for error in structure_errors(packet))
+
+
+def test_closed_packet_requires_a_published_tally():
+    packet = {**load(), "status": "closed"}
+    assert any("published tally" in error for error in structure_errors(packet))
+
+
+def test_roster_status_and_recusal_types_are_checked():
+    packet = load()
+    packet["eligibility"]["roster_status"] = "filled"
+    assert any("every seat filled" in error for error in structure_errors(packet))
+    packet = load()
+    packet["eligibility"]["roster"] = [
+        {"voter_id": "alice", "role": "hobbyist", "coi": {"declared": True, "detail": "none", "recusal": "yes"}}
+    ]
+    assert any("coi.recusal" in error for error in structure_errors(packet))
 
 
 def test_gate_reads_the_packet_not_the_simulation():
