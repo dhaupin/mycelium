@@ -375,6 +375,18 @@ MIN_KEY_PREFIX_ROW_CHECK = 64
 # DISTINCT projection does not materialize the whole table.
 STOP_SCAN_CHUNK_ROWS = 256
 _KEY_MISMATCH = object()
+_INTEGER_DATA_TYPES = (
+    "bigint",
+    "integer",
+    "int",
+    "smallint",
+    "tinyint",
+    "int2",
+    "int4",
+    "int8",
+    "serial",
+    "bigserial",
+)
 _TEXT_DATA_TYPES = (
     "text",
     "varchar",
@@ -3269,7 +3281,20 @@ class Engine:
             Index(name, tuple(columns), statement.unique, method)
         )
         target_catalog.save_schema()
+        self._ensure_payload_index(table)
         return Result((), (), "CREATE INDEX")
+
+    def _ensure_payload_index(self, table: Table) -> None:
+        """A declared index answers lookups, so build the payload index it implies."""
+        db = table.db if table.db is not None else self._base_db
+        if db is None or getattr(db, "readonly", False):
+            return
+        store = getattr(db, "store", None)
+        if store is None or getattr(store, "_payload_index", None) is not None:
+            return
+        if not hasattr(db, "build_payload_index"):
+            return
+        db.build_payload_index()
 
     def _drop_index(self, statement: DropIndexStatement) -> Result:
         self._write_check("DROP INDEX")
@@ -6473,8 +6498,10 @@ class Engine:
             # A transaction overlay stages rows the store index cannot see.
             return None
         tie_descending = False
+        tie_sort = None
         if len(statement.order) == 2:
-            # The index orders ties by key, so the key can be the tiebreak.
+            # The index orders ties by key text, so a text key is already in
+            # order; an integer key needs a numeric sort of each tie group.
             key_names = table.primary_key()
             tie = statement.order[1]
             tie_expression = tie.expression
@@ -6483,14 +6510,23 @@ class Engine:
                 or tie.nulls is not None
                 or not isinstance(tie_expression, ColumnRef)
                 or tie_expression.name.lower().split(".")[-1] != key_names[0].lower()
-                or table.column(key_names[0]).data_type.lower()
-                not in _TEXT_DATA_TYPES
             ):
+                return None
+            key_type = table.column(key_names[0]).data_type.lower()
+            if key_type in _TEXT_DATA_TYPES:
+                tie_sort = None
+            elif key_type in _INTEGER_DATA_TYPES:
+                tie_sort = int
+            else:
                 return None
             tie_descending = bool(tie.descending)
         store = db.store
         index = getattr(store, "_payload_index", None)
-        if index is None or table.prefix or self._store_has_separator(store):
+        if index is None:
+            return None
+        prefix = table.prefix or None
+        if prefix is None and self._store_has_separator(store):
+            # An unprefixed table cannot claim the other tables' index entries.
             return None
         kinds = index._ordered.get(name)
         if not kinds or len(kinds) != 1:
@@ -6537,6 +6573,8 @@ class Engine:
                 reverse=tie_descending,
             )
         )
+        if prefix is not None:
+            null_keys = [key for key in null_keys if key.startswith(prefix)]
         nulls_first = self._order_nulls_first(item)
         if nulls_first:
             for key in null_keys:
@@ -6548,8 +6586,10 @@ class Engine:
         if len(page) < want:
             descending = bool(item.descending)
             for key in self._ordered_page_keys(
-                entries, descending, tie_descending, start, stop
+                entries, descending, tie_descending, start, stop, tie_sort
             ):
+                if prefix is not None and not key.startswith(prefix):
+                    continue
                 if candidates is not None and key not in candidates:
                     continue
                 page.append(key)
@@ -6578,33 +6618,51 @@ class Engine:
 
     @staticmethod
     def _ordered_page_keys(
-        entries, descending: bool, tie_descending: bool = False, start=0, stop=None
+        entries,
+        descending: bool,
+        tie_descending: bool = False,
+        start=0,
+        stop=None,
+        tie_sort=None,
     ):
         """Yield index keys in value order, ties in key order.
 
-        The index stores ties by ascending key, so a descending tiebreak turns
-        each equal-value run around.
+        The index stores ties by ascending key text. A descending tiebreak turns
+        each equal-value run around; ``tie_sort`` re-orders a run whose key text
+        is not its key order (an integer key).
         """
         stop = len(entries) if stop is None else stop
         positions = (
             range(stop - 1, start - 1, -1) if descending else range(start, stop)
         )
-        if descending == tie_descending:
+        if descending == tie_descending and tie_sort is None:
             for position in positions:
                 yield entries[position][1]
             return
+
+        def emit(run: list[str]):
+            if tie_sort is None:
+                ordered = run
+            else:
+                try:
+                    ordered = sorted(run, key=tie_sort)
+                except (TypeError, ValueError):
+                    ordered = run
+            if descending != tie_descending:
+                ordered = list(reversed(ordered))
+            yield from ordered
+
         run: list[str] = []
         last = object()
         for position in positions:
             value, key = entries[position]
             if run and value != last:
-                for item in reversed(run):
-                    yield item
+                yield from emit(run)
                 run = []
             run.append(key)
             last = value
-        for item in reversed(run):
-            yield item
+        if run:
+            yield from emit(run)
 
     def _ordered_range_bounds(self, where, name: str, kind: str):
         """Reduce a filter to ``(low, low_inclusive, high, high_inclusive)``.

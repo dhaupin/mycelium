@@ -96,11 +96,14 @@ def build_select_plan(
     dialect=None,
 ) -> SelectPlan:
     adapter = resolve_sql_adapter(dialect)
-    where = (
-        to_json_filter(statement.where, table, params, adapter)
-        if statement.where is not None
-        else None
-    )
+    where = None
+    if statement.where is not None:
+        allow_range = adapter.supports_payload_range_pushdown() or range_pushdown_allowed(
+            db, table, statement.where, params, adapter
+        )
+        where = to_json_filter(
+            statement.where, table, params, adapter, allow_range=allow_range
+        )
     vector_order = (
         find_vector_order(statement, table.vector)
         if table is not None and table.vector is not None
@@ -194,6 +197,58 @@ def resolve_alias(statement: SelectStatement, expression):
     return expression
 
 
+_RANGE_OPS = ("<", "<=", ">", ">=")
+
+
+def _ordered_comparisons(expression):
+    if isinstance(expression, Binary):
+        if expression.op == "AND":
+            yield from _ordered_comparisons(expression.left)
+            yield from _ordered_comparisons(expression.right)
+        elif expression.op in _RANGE_OPS or expression.op == "BETWEEN":
+            yield expression
+
+
+def range_pushdown_allowed(db, table, expression, params, adapter) -> bool:
+    """True when every ordered comparison is complete from the payload index.
+
+    The index orders values of one kind, so an ordered range answers exactly
+    when the column holds one storage class that matches the bound: numbers for
+    a numeric bound, strings for a text bound. SQLite orders storage classes, so
+    a mixed column stays on the exact scan.
+    """
+    index = getattr(getattr(db, "store", None), "_payload_index", None)
+    if index is None or table is None:
+        return False
+    comparisons = list(_ordered_comparisons(expression))
+    if not comparisons:
+        return False
+    for comparison in comparisons:
+        field = _payload_field(comparison.left, table)
+        if field is None:
+            return False
+        if comparison.op == "BETWEEN":
+            if not isinstance(comparison.right, TupleExpr):
+                return False
+            bounds = [_literal(value, params) for value in comparison.right.values]
+        else:
+            bounds = [_literal(comparison.right, params)]
+        if any(bound is _UNSUPPORTED or bound is None for bound in bounds):
+            return False
+        if all(
+            isinstance(bound, (int, float)) and not isinstance(bound, bool)
+            for bound in bounds
+        ):
+            expected = "number"
+        elif all(isinstance(bound, str) for bound in bounds):
+            expected = "string"
+        else:
+            return False
+        if index.field_kinds(field) != {expected}:
+            return False
+    return True
+
+
 def to_json_filter(expression, table, params, dialect=None, *, allow_range=False):
     adapter = resolve_sql_adapter(dialect)
     if isinstance(expression, Binary):
@@ -213,7 +268,7 @@ def to_json_filter(expression, table, params, dialect=None, *, allow_range=False
             if (
                 not allow_range
                 and not adapter.supports_payload_range_pushdown()
-                and expression.op in ("<", "<=", ">", ">=")
+                and expression.op in _RANGE_OPS
             ):
                 # SQLite orders storage classes, so a numeric payload index
                 # cannot represent "text is greater than any number".

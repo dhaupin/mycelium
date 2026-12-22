@@ -398,3 +398,31 @@ def test_a_filter_the_bounds_cannot_cover_keeps_the_candidates(tmp_path, where):
         assert engine._ordered_range_bounds(where, "n", "number") is None
     finally:
         db.close()
+
+
+def test_two_declared_tables_do_not_share_an_ordered_page(tmp_path):
+    """A table prefix keeps another table's index entries out of the walk."""
+    db = MyceliumDB.open(
+        tmp_path / "two-tables.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    catalog = Catalog.from_store(db)
+    engine = Engine(db, catalog, dialect="sqlite")
+    try:
+        engine.execute("CREATE TABLE a (id INTEGER PRIMARY KEY, n INTEGER)")
+        engine.execute("CREATE TABLE b (id INTEGER PRIMARY KEY, n INTEGER)")
+        for key in (1, 2, 3, 4):
+            engine.execute(f"INSERT INTO a (id, n) VALUES ({key}, {key})")
+            engine.execute(f"INSERT INTO b (id, n) VALUES ({key}, {key * 100})")
+        assert engine.execute(
+            "SELECT id, n FROM a ORDER BY n LIMIT 2"
+        ).rows == ((1, 1), (2, 2))
+        assert engine.execute(
+            "SELECT id, n FROM b ORDER BY n DESC LIMIT 2"
+        ).rows == ((4, 400), (3, 300))
+    finally:
+        db.close()
