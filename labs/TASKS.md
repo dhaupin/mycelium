@@ -5528,3 +5528,30 @@ verbatim, proves the default is evaluated PER ROW (a patched clock stamps two
 inserts one second apart, which a CREATE-time fold could not do), pins the
 `DEFAULT` keyword in an UPDATE, the reopen round-trip, the catalog's recorded
 form, and the refusal. SQL slice: 1,911 passed.
+
+## 2026-12-21p - the tree moves to coreforge 1.10.4 (T331-SITE-SPYB4)
+
+`coreforge update` from 1.9.0 to 1.10.4, six conflicts merged by hand, PR #227.
+
+- Adopted: the token-driven docs layout (font/leading tokens, `data-section`,
+  `--measure` on prose, the footer row), the shell's `shell-cli.md` and
+  `packs/README.md`, `content.css` on both halves, the Inter variable face
+  under `docs/assets/fonts/` and `web/public/fonts/`, and `publish.yml`
+  re-rendered from this tree's `release:` declaration (`--allow auto` from
+  `files`, republish tolerance, `prepublishOnly` before the pack compare).
+  `release.yml` stays as the manual mirror - `check-release-lane` allows it.
+- Kept: `site.config.js`, `docs-deploy.yml` (its trigger paths are a
+  superset), `docs/release-lanes.md` (it documents the two-file lane this
+  tree runs), and `web/index.html`'s `?theme=`/`?paint=` capture hook.
+- The 1.10 gates found five things 1.9 could not: the theme pack was missing
+  `--font-sans/--font-display/--font-mono/--leading-display` (the docs half
+  rendered unstyled without them), `docs/connectors.md` collided with this
+  tree's `docs/CONNECTORS.md` on `connectors/` (now `publish-connectors/`),
+  13 pages were unreachable from the sidebar, `files` did not ship
+  `CHANGELOG.md`, and the T329 report's "fastest point" read as an unbacked
+  superlative (now "lowest-latency point").
+- Verified: `check` 40 gates with LOCK the only red (1.10.4 is not on npm
+  yet, so the lock still resolves 1.9.0 - refreshed before the PR leaves
+  draft), `doctor` clean otherwise, web build 27/27 with HEAD+SHIPPED, a
+  clean jekyll build, and both halves eyeballed in light/bestiary and
+  dark/petrol.
