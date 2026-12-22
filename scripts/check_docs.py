@@ -3,6 +3,13 @@
 
 Pass --external to also check every external URL. Git-tracked Markdown is
 checked by default, so generated or ignored files stay out of the sweep.
+
+A root-absolute link is resolved twice: `/mycelium/<permalink>` through the
+docs front matter, and anything else as a path in the tree. `web/src/shared/`
+is the exception - those bodies are rendered by the landing, so `/what/` is a
+client route there, and the docs half reads the copy `coreforge sync` writes
+to `docs/<name>.md` with the baseurl already applied. That copy is in the
+sweep and its links are checked, so skipping the source loses no coverage.
 """
 
 from __future__ import annotations
@@ -106,10 +113,14 @@ def docs_permalinks() -> dict[str, Path]:
     return mapping
 
 
+SHARED_SOURCE_PREFIX = "web/src/shared/"
+
+
 def local_missing(files: list[Path]) -> list[tuple[str, str]]:
     missing = []
     permalinks = docs_permalinks()
     for path in files:
+        shared_source = str(path.relative_to(ROOT)).startswith(SHARED_SOURCE_PREFIX)
         text = path.read_text(encoding="utf-8", errors="replace")
         for pattern in (LINK, IMAGE):
             for match in pattern.finditer(text):
@@ -127,6 +138,9 @@ def local_missing(files: list[Path]) -> list[tuple[str, str]]:
                     candidate = permalinks.get(permalink)
                     if candidate is None or not candidate.exists():
                         missing.append((str(path.relative_to(ROOT)), target))
+                    continue
+                if shared_source and rel.startswith("/"):
+                    # a landing route, not a file: the projected docs copy is checked instead
                     continue
                 candidate = ROOT / rel.lstrip("/") if rel.startswith("/") else (path.parent / rel).resolve()
                 if not candidate.exists():

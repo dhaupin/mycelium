@@ -218,7 +218,10 @@ def test_verify_only_judges_what_the_registries_serve():
     assert verify_job.index("verify-release --npm") < verify_job.index(
         "verify-release --gh"
     )
-    assert 'ALLOW="web/,docs/,.github/"' in verify_job
+    # the allow-list is derived from the packaged `files` (coreforge#355), so a
+    # site and a library declare the same thing: what ships.
+    assert "--allow auto" in verify_job
+    assert "files" in json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
 
 
 def test_each_publisher_proves_its_own_registry():

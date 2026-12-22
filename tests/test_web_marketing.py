@@ -67,7 +67,7 @@ def test_lanes_page_renders_the_live_frame_island():
 
 def test_docs_sidebar_links_back_to_the_site():
     layout = (ROOT / "docs" / "_layouts" / "default.html").read_text(encoding="utf-8")
-    assert "Back to {{ site.site_url | remove: 'https://' }}" in layout
+    assert '<a href="{{ site.site_url }}">Web</a>' in layout
     assert 'href="{{ site.site_url }}"' in layout
 
 

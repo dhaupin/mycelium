@@ -246,5 +246,40 @@
     "ratified": false,
     "id": "row-0012",
     "ts": 1797929760970
+  },
+  {
+    "type": "wave",
+    "agent": "openhands",
+    "commit": "2281863",
+    "artifacts": [
+      "bench-theme-dark/desktop-1280/current.png",
+      "bench-theme-dark/mobile-390/current.png",
+      "bench-theme-light/desktop-1280/current.png",
+      "bench-theme-light/mobile-390/current.png",
+      "community-theme-dark/desktop-1280/current.png",
+      "community-theme-dark/mobile-390/current.png",
+      "community-theme-light/desktop-1280/current.png",
+      "community-theme-light/mobile-390/current.png",
+      "install-theme-dark/desktop-1280/current.png",
+      "install-theme-dark/mobile-390/current.png",
+      "install-theme-light/desktop-1280/current.png",
+      "install-theme-light/mobile-390/current.png",
+      "lab-theme-dark/desktop-1280/current.png",
+      "lab-theme-dark/mobile-390/current.png",
+      "lab-theme-light/desktop-1280/current.png",
+      "lab-theme-light/mobile-390/current.png",
+      "lanes-theme-dark/desktop-1280/current.png",
+      "lanes-theme-dark/mobile-390/current.png",
+      "lanes-theme-light/desktop-1280/current.png",
+      "lanes-theme-light/mobile-390/current.png",
+      "theme-dark/desktop-1280/current.png",
+      "theme-dark/mobile-390/current.png",
+      "theme-light/desktop-1280/current.png",
+      "theme-light/mobile-390/current.png"
+    ],
+    "note": "adopt the CI-runner candidates for the merged tree after the coreforge 1.10.4 move (T331-SITE-SPYB4): Inter and the retuned display scale, the landing nav's Community entry, and staging's community roster/ballot work in one wave",
+    "ratified": false,
+    "id": "row-0013",
+    "ts": 1797935669216
   }
 ]
