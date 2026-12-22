@@ -51,7 +51,7 @@ class ScalarInt8Codec:
     def fit_arrays(self) -> tuple[np.ndarray, np.ndarray]:
         if self.center is None or self.scale is None:
             raise RuntimeError("fit the codec before reading its fit data")
-        return declared_center(self.center), declared_scale(self.scale)
+        return np.asarray(self.center, dtype=float), np.asarray(self.scale, dtype=float)
 
     def load_fit(self, meta: dict) -> "ScalarInt8Codec":
         center = np.asarray(meta["center"], dtype=float)
@@ -72,7 +72,6 @@ class ScalarInt8Codec:
     def describe(self) -> dict:
         if self.center is None or self.scale is None:
             raise RuntimeError("fit the codec before describing it")
-        center, scale = self.fit_arrays()
         return {
             "codec": self.codec_id,
             "bits": self.bits,
@@ -81,8 +80,8 @@ class ScalarInt8Codec:
             "code_nbytes": self.nbytes,
             "fit": self.fit_kind,
             "packing": self.packing,
-            "center": center.tolist(),
-            "scale": scale.tolist(),
+            "center": self.center.tolist(),
+            "scale": self.scale.tolist(),
         }
 
     def encode(self, vector) -> bytes:

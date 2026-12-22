@@ -14,9 +14,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `compact_center`/`compact_scale` as `float32`, but the live codec encoded
   with the `float64` fit it computed, so a reloaded codec produced different
   code bytes for the same vector and `fit_sha256` moved on reload. Every codec
-  now declares its fit at `float32` and encodes with it: `declared_fit()` rounds
-  the center, rounds the scale up so the fit still covers its training vectors,
-  and `fit_arrays()`/`describe()` return that declared fit. Python and
+  now declares its fit at `float32` and encodes with it: `fit()` rounds the
+  center and rounds the scale up so the fit still covers its training vectors,
+  and a fit loaded from an existing artifact is used exactly as that artifact
+  declares it, so Python, the browser, and the native bridge read one artifact
+  the same way. Python and
   JavaScript declare the same numbers, so a `MYCS3`/`MYCS4` artifact from either
   runtime carries the fit a reload reproduces. Code bytes and digests moved
   once, with the conformance golden corpus regenerated; the harness now

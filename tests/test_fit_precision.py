@@ -75,6 +75,26 @@ def test_fitting_a_codec_leaves_a_float32_exact_fit():
     assert codec.describe()["base_scale"] == scale.tolist()
 
 
+def test_a_loaded_manifest_keeps_the_fit_it_declares():
+    """An artifact already written declares its own fit; do not round it.
+
+    Python, the browser, and the native bridge all have to read one artifact
+    the same way, so a fit loaded from a manifest is used exactly as stored even
+    when it is wider than the precision a fresh fit declares.
+    """
+    vectors = np.random.default_rng(4).standard_normal((32, 16))
+    codec = make_codec("packed-e8", 16, 6).fit(vectors)
+    manifest = dict(codec.describe())
+    manifest["center"] = [value + 1e-12 for value in manifest["center"]]
+    manifest["scale"] = [value * (1 + 1e-12) for value in manifest["scale"]]
+    loaded = make_codec("packed-e8", 16, 6).load_fit(manifest)
+    center, scale = loaded.fit_arrays()
+    assert center.tolist() == manifest["center"]
+    assert scale.tolist() == manifest["scale"]
+    assert loaded.describe()["center"] == manifest["center"]
+    assert loaded.describe()["scale"] == manifest["scale"]
+
+
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
 def test_javascript_declares_the_same_fit_as_python():
     center, scale = _fit_inputs()

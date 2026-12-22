@@ -16,18 +16,6 @@ from . import native as _native
 _BATCH_CHUNK = 8192
 
 
-def declared_fit(center, scale) -> tuple[np.ndarray, np.ndarray]:
-    """Return a fit rounded to the precision a snapshot declares.
-
-    Snapshots store the fit as float32, so encoding, digests, and reloads must
-    all use that precision: a codec restored from its manifest has to produce
-    the same codes as the live one, and a fit summed in a different insertion
-    order must not change the artifact. Scales round up, so a fit still covers
-    every training vector and nothing clips.
-    """
-    return declared_center(center), declared_scale(scale)
-
-
 def declared_center(center) -> np.ndarray:
     """Round block centers to the float32 a snapshot stores."""
     return np.asarray(center, dtype=np.float32).astype(np.float64)
@@ -158,7 +146,6 @@ class PackedD4Codec:
     def describe(self) -> dict:
         if self.center is None or self.scale is None:
             raise RuntimeError("fit the codec before describing it")
-        center, scale = self.fit_arrays()
         return {
             "codec": self.codec_id,
             "bits": self.bits,
@@ -166,17 +153,16 @@ class PackedD4Codec:
             "offset": self.offset,
             "mask": self.mask,
             "code_nbytes": self.nbytes,
-            "center": center.tolist(),
-            "scale": scale.tolist(),
+            "center": np.asarray(self.center, dtype=float).reshape(-1).tolist(),
+            "scale": np.asarray(self.scale, dtype=float).reshape(-1).tolist(),
         }
 
     def fit_arrays(self) -> tuple[np.ndarray, np.ndarray]:
         if self.center is None or self.scale is None:
             raise RuntimeError("fit the codec before reading its fit data")
-        return declared_fit(
-            np.asarray(self.center, dtype=float).reshape(-1),
-            np.asarray(self.scale, dtype=float).reshape(-1),
-        )
+        return np.asarray(self.center, dtype=float).reshape(-1), np.asarray(
+            self.scale, dtype=float
+        ).reshape(-1)
 
     def load_fit(self, meta: dict) -> "PackedD4Codec":
         center = np.asarray(meta["center"], dtype=float)
@@ -467,7 +453,6 @@ class PackedE8Codec:
     def describe(self) -> dict:
         if self.center is None or self.scale is None:
             raise RuntimeError("fit the codec before describing it")
-        center, scale = self.fit_arrays()
         return {
             "codec": self.codec_id,
             "bits": self.bits,
@@ -475,17 +460,16 @@ class PackedE8Codec:
             "offset": self.offset,
             "mask": self.mask,
             "code_nbytes": self.nbytes,
-            "center": center.tolist(),
-            "scale": scale.tolist(),
+            "center": np.asarray(self.center, dtype=float).reshape(-1).tolist(),
+            "scale": np.asarray(self.scale, dtype=float).reshape(-1).tolist(),
         }
 
     def fit_arrays(self) -> tuple[np.ndarray, np.ndarray]:
         if self.center is None or self.scale is None:
             raise RuntimeError("fit the codec before reading its fit data")
-        return declared_fit(
-            np.asarray(self.center, dtype=float).reshape(-1),
-            np.asarray(self.scale, dtype=float).reshape(-1),
-        )
+        return np.asarray(self.center, dtype=float).reshape(-1), np.asarray(
+            self.scale, dtype=float
+        ).reshape(-1)
 
     def load_fit(self, meta: dict) -> "PackedE8Codec":
         center = np.asarray(meta["center"], dtype=float)
@@ -808,7 +792,6 @@ class PackedResidualE8Codec:
     def describe(self) -> dict:
         if self.base.center is None or self.base.scale is None:
             raise RuntimeError("fit the codec before describing it")
-        center, scale = self.fit_arrays()
         return {
             "codec": self.codec_id,
             "base_bits": self.base_bits,
@@ -820,8 +803,12 @@ class PackedResidualE8Codec:
             "residual_offset": self.residual_offset,
             "base_mask": (1 << self.base_bits) - 1,
             "residual_mask": self.residual_mask,
-            "base_center": center.tolist(),
-            "base_scale": scale.tolist(),
+            "base_center": np.asarray(self.base.center, dtype=float)
+            .reshape(-1)
+            .tolist(),
+            "base_scale": np.asarray(self.base.scale, dtype=float)
+            .reshape(-1)
+            .tolist(),
         }
 
     def fit_arrays(self) -> tuple[np.ndarray, np.ndarray]:

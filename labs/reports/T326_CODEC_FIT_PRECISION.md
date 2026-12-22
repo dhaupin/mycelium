@@ -32,8 +32,14 @@ A fit is declared at `float32` and encoding uses the declared fit.
 - `fit()` rounds the center first and then measures `max_abs` from the rounded
   center, so the scale it derives is a scale for the center that is actually
   used.
-- `fit_arrays()` and `describe()` return the declared fit, so a codec restored
-  from a manifest encodes exactly like the live one.
+- `fit_arrays()` and `describe()` report the stored fit unchanged. A fitted
+  codec therefore reports its declared float32 fit, and a codec loaded from a
+  manifest reports exactly what that artifact declares. That second half
+  matters: an artifact already on disk was written with its own fit, and
+  Python, the browser, and the native bridge all have to read it the same way.
+  Rounding in `describe()` instead made the native codec decode with a rounded
+  copy of a legacy float64 manifest and broke the last bit against the Python
+  path; `tests/test_native_bridge.py` caught it in CI.
 
 Applied to `PackedD4Codec`, `PackedE8Codec`, `PackedResidualE8Codec`, the
 high-recall residual bases (`packed-residual-e8-hp`, `packed-residual-e8-e8`),
@@ -98,11 +104,11 @@ Receipt: `labs/data/export_cost.json` (200k); the 1M row is the same harness at
 
 ## Tests
 
-- `tests/test_fit_precision.py` (new, 5): the rounding helpers are float32-exact
+- `tests/test_fit_precision.py` (new, 6): the rounding helpers are float32-exact
   and idempotent, a scale never shrinks, a declared fit still covers its
   training vectors, a fitted codec's `fit_arrays()`/`describe()` are
-  float32-exact, and JavaScript declares the same fit as Python for 64 random
-  centers and scales.
+  float32-exact, a loaded manifest keeps the fit it declares, and JavaScript
+  declares the same fit as Python for 64 random centers and scales.
 - `tests/test_fit_lifecycle.py` keeps its invariant that a refit on the original
   vectors clips nothing (`saturation.coordinates == 0`).
 - `tests/test_codec_contract.py`, `tests/test_portable_reexport.py`,
@@ -111,7 +117,9 @@ Receipt: `labs/data/export_cost.json` (200k); the 1M row is the same harness at
 - `tests/test_fit_precision_core.py` now expects the float32 row of the T279
   simulation to be a no-op, because the product fit is already declared there.
 
-Full suite on this tree: 3,296 passed, 56 skipped. Node: 304 passed, 1 skipped.
-Sidecar: 36 passed. Conformance: 185/185 parity. Docs check: 351 files, 0
-missing. Extension check: 3 adapters, 5 connectors, 1 srv manifest. Release
-check: 0.4.0.
+Full suite on this tree, pure Python: 3,296 passed, 56 skipped. With the native
+wheel built: 3,337 passed, 16 skipped at `MYCELIUM_NATIVE=auto` and again at
+`MYCELIUM_NATIVE=shadow`, so the native bridge produces the same bytes as the
+Python codec. Node: 304 passed, 1 skipped. Sidecar: 36 passed. Conformance:
+185/185 parity. Docs check: 351 files, 0 missing. Extension check: 3 adapters,
+5 connectors, 1 srv manifest. Release check: 0.4.0.
