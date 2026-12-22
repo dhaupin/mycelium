@@ -10360,6 +10360,13 @@ class Engine:
         self._apply_result_oids(columns, projected)
         return Result(tuple(columns), tuple(projected), "SELECT 1")
 
+    @staticmethod
+    def _table_index_keys(table: Table, index) -> set[str]:
+        """Return the payload-index keys that belong to one table."""
+        if not table.prefix:
+            return set(index._keys)
+        return {key for key in index._keys if key.startswith(table.prefix)}
+
     def _index_counts(self, table: Table, db, field: str, where):
         """Return ``(counts, candidates)`` from a loaded payload index.
 
@@ -10369,9 +10376,10 @@ class Engine:
         table is not a plain single table, or the filter is not exact.
         """
         store = db.store
-        if getattr(store, "_payload_index", None) is None:
+        index = getattr(store, "_payload_index", None)
+        if index is None:
             return None
-        if table.prefix or self._store_has_separator(store):
+        if not table.prefix and self._store_has_separator(store):
             return None
         candidates = None
         if where is not None:
@@ -10379,7 +10387,14 @@ class Engine:
             if exact is None:
                 return None
             candidates = exact
-        values = store._payload_index._values.get(field)
+        if table.prefix:
+            if candidates is None:
+                candidates = self._table_index_keys(table, index)
+            else:
+                candidates = {
+                    key for key in candidates if key.startswith(table.prefix)
+                }
+        values = index._values.get(field)
         if values is None:
             return {}, candidates
         counts = {}
@@ -10417,7 +10432,7 @@ class Engine:
             return None
         if getattr(db.store, "_payload_index", None) is None:
             return None
-        if table.prefix or self._store_has_separator(db.store):
+        if not table.prefix and self._store_has_separator(db.store):
             return None
         specs = []
         for position, item in enumerate(statement.items):
@@ -10456,6 +10471,13 @@ class Engine:
             if expression.distinct and name != "count":
                 return None
             specs.append((position, name, expression.distinct, column))
+        for _position, name, _distinct, column in specs:
+            if (
+                column is not None
+                and name in {"sum", "avg"}
+                and column.data_type.lower() in _INDEX_FLOAT_TYPES
+            ):
+                return None
         total_rows = None
         per_column: dict[str, tuple] = {}
         for _position, name, _distinct, column in specs:
@@ -10468,7 +10490,22 @@ class Engine:
                 return None
             per_column[column.name] = counted
         if statement.where is None:
-            total_rows = db.count()
+            if table.prefix:
+                candidate_scope = (
+                    next(iter(per_column.values()))[1]
+                    if per_column
+                    else None
+                )
+                if candidate_scope is not None:
+                    total_rows = len(candidate_scope)
+                else:
+                    total_rows = sum(
+                        1
+                        for key in db.store._payload_index._keys
+                        if key.startswith(table.prefix)
+                    )
+            else:
+                total_rows = db.count()
         else:
             _counts, candidates = next(iter(per_column.values())) if per_column else (None, None)
             total_rows = len(candidates) if candidates is not None else None
@@ -10835,7 +10872,7 @@ class Engine:
         index = getattr(db.store, "_payload_index", None)
         if index is None:
             return None
-        if table.prefix or self._store_has_separator(db.store):
+        if not table.prefix and self._store_has_separator(db.store):
             return None
         if statement.where is not None and plan.where is None:
             return None
@@ -10900,6 +10937,13 @@ class Engine:
             if exact is None:
                 return None
             scope = exact
+        if table.prefix:
+            if scope is None:
+                scope = self._table_index_keys(table, index)
+            else:
+                scope = {
+                    key for key in scope if key.startswith(table.prefix)
+                }
         need_key_map = any(
             not (
                 spec["name"] == "count"
@@ -11262,22 +11306,34 @@ class Engine:
     def _fast_group_aggregate(
         self, statement, table: Table, db, plan, params, sources, local_ctes
     ) -> Result | None:
-        """Evaluate a simple single-table GROUP BY from payloads and keys."""
+        """Evaluate grouped or plain aggregate rows from payloads and keys."""
         if (
             statement.ctes
             or statement.set_ops
             or statement.distinct
             or statement.distinct_on
             or statement.having is not None
-            or not statement.group_by
+            or not hasattr(db, "count")
         ):
             return None
-        group_expressions = self._resolved_group_expressions(statement, sources)
-        if not group_expressions or not all(
-            isinstance(expression, ColumnRef)
-            for expression in group_expressions
-        ):
-            return None
+        grouped = bool(statement.group_by)
+        if grouped:
+            group_expressions = self._resolved_group_expressions(
+                statement, sources
+            )
+            if not group_expressions or not all(
+                isinstance(expression, ColumnRef)
+                for expression in group_expressions
+            ):
+                return None
+        else:
+            if (
+                statement.order
+                or statement.limit is not None
+                or statement.offset is not None
+            ):
+                return None
+            group_expressions = ()
         group_names = [
             expression.name.lower() for expression in group_expressions
         ]
@@ -11414,11 +11470,33 @@ class Engine:
         display_key = self._display_storage_key
         key_visible = self._table_key_visible
         groups: dict[tuple, list] = {}
+        if not group_fields:
+            groups[()] = [
+                item[:] if type(item) is list else item
+                for item in accumulator_template
+            ]
         store = db.store
-        if predicate is None and statement.order:
+        reader = _payload_reader(store)
+        check_predicate = predicate
+        exact_keys = None
+        if predicate is not None:
+            _conservative, exact = store.payload_plan(plan.where)
+            if exact is not None:
+                exact_keys = exact
+        if exact_keys is not None:
+            if not exact_keys:
+                source_rows = ()
+            else:
+                ordered = store.ordered_keys()
+                if len(exact_keys) * 2 < len(ordered):
+                    keys = sorted(exact_keys)
+                else:
+                    keys = (key for key in ordered if key in exact_keys)
+                source_rows = ((key, reader(key)) for key in keys)
+            check_predicate = None
+        elif predicate is None and statement.order:
             source_rows = _payload_rows(store)
         else:
-            reader = _payload_reader(store)
             source_rows = (
                 (key, reader(key))
                 for key in store.ordered_keys()
@@ -11426,7 +11504,7 @@ class Engine:
         for key, payload in source_rows:
             if not key_visible(table, key):
                 continue
-            if predicate is not None and not predicate(payload):
+            if check_predicate is not None and not check_predicate(payload):
                 continue
             if needs_key:
                 storage_key = display_key(table, key)
