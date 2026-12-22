@@ -1,37 +1,37 @@
 {
+  "baseline_ref": "69a8de3",
+  "candidate_ref": "dec7bae",
   "cases": [
     {
-      "best_ms": 91.774,
-      "best_rows_per_s": 21793,
+      "baseline_best_rows_per_s": 603,
+      "baseline_median_ms": 3353.983,
+      "candidate_best_rows_per_s": 31783,
+      "candidate_median_ms": 64.669,
       "count": 2000,
       "digest": "67c184ced1cf5491",
       "first_id": 1,
       "last_id": 2000,
-      "median_ms": 93.505,
-      "median_rows_per_s": 21389,
+      "median_speedup": 51.86,
       "mode": "auto",
-      "name": "txn_autoincrement_insert",
-      "repeats": 3,
-      "rows": 2000
+      "name": "txn_autoincrement_insert"
     },
     {
-      "best_ms": 91.753,
-      "best_rows_per_s": 21798,
+      "baseline_best_rows_per_s": 26254,
+      "baseline_median_ms": 76.447,
+      "candidate_best_rows_per_s": 32600,
+      "candidate_median_ms": 61.357,
       "count": 2000,
       "digest": "67c184ced1cf5491",
       "first_id": 1,
       "last_id": 2000,
-      "median_ms": 94.311,
-      "median_rows_per_s": 21207,
+      "median_speedup": 1.25,
       "mode": "explicit",
-      "name": "txn_explicit_id_insert",
-      "repeats": 3,
-      "rows": 2000
+      "name": "txn_explicit_id_insert"
     }
   ],
   "digest_match": true,
-  "explicit_time_ratio_best": 1.0,
-  "explicit_time_ratio_median": 1.01,
+  "explicit_time_ratio_best": 0.97,
+  "explicit_time_ratio_median": 0.95,
   "format": "mycelium-sql-autoincrement-insert@1",
   "repeats": 3,
   "rows": 2000
