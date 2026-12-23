@@ -373,3 +373,60 @@ def test_explain_reports_nested_loop(engine):
     assert result.tag == "EXPLAIN"
     assert '"strategy":"nested_loop"' in result.rows[0][0]
     assert '"type":"join"' in result.rows[0][0]
+
+
+def _bulk_join_engine(tmp_path, fan_out=False):
+    db = MyceliumDB.open(
+        tmp_path / "bulk.npz",
+        dim=2,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    engine = Engine(db, Catalog.from_store(db), dialect="sqlite")
+    engine.execute(
+        "CREATE TABLE facts (id INTEGER PRIMARY KEY, k TEXT NOT NULL, n INTEGER NOT NULL)"
+    )
+    engine.execute(
+        "CREATE TABLE dims (id INTEGER PRIMARY KEY, k TEXT NOT NULL, label TEXT NOT NULL)"
+    )
+    engine.execute("BEGIN")
+    for index in range(2000):
+        key = "k0" if fan_out else f"k{index}"
+        engine.execute(
+            f"INSERT INTO facts (id, k, n) VALUES ({index}, '{key}', {index % 7})"
+        )
+    for index in range(600):
+        key = "k0" if fan_out else f"k{index}"
+        engine.execute(
+            f"INSERT INTO dims (id, k, label) VALUES ({index}, '{key}', 'l{index}')"
+        )
+    engine.execute("COMMIT")
+    return db, engine
+
+
+def test_equi_join_cap_counts_matches_not_pairs(tmp_path):
+    """2000 x 600 pairs is over the cap; the keyed output is 600 rows."""
+    db, engine = _bulk_join_engine(tmp_path)
+    try:
+        result = engine.execute(
+            "SELECT f.id, d.label FROM facts f JOIN dims d ON f.k = d.k"
+        )
+        assert len(result.rows) == 600
+        grouped = engine.execute(
+            "SELECT d.label, count(*) FROM facts f JOIN dims d ON f.k = d.k "
+            "GROUP BY d.label ORDER BY d.label LIMIT 1"
+        )
+        assert [tuple(row) for row in grouped.rows] == [("l0", 1)]
+    finally:
+        db.close()
+
+
+def test_equi_join_cap_still_refuses_a_fan_out(tmp_path):
+    db, engine = _bulk_join_engine(tmp_path, fan_out=True)
+    try:
+        with pytest.raises(SQLError, match="would exceed"):
+            engine.execute("SELECT f.id, d.label FROM facts f JOIN dims d ON f.k = d.k")
+    finally:
+        db.close()

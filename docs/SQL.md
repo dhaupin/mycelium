@@ -953,6 +953,25 @@ descending key-ordered `LIMIT` reads one page
 (T296-SQL-MYVJM) and a `DISTINCT ... LIMIT` stops once the page is full
 (T297-SQL-PHASF); both were follow-ups recorded at T294.
 
+A grouped *join* aggregate reads the same views (T339-SQL-71BJ3). When both
+sides are declared tables in one store, the join is an `ON a.x = b.y`
+equality, the right side is unique on that key, and every select item is a
+group column or `count`/`sum`/`avg`/`min`/`max` over columns, literals, and
+`+ - *`, the answer is a mask per side, a match array from the right key codes
+into the left key codes, and the same array reductions. A join key that is a
+table's primary key is read from the storage keys, because a declared table
+keeps that column out of the payload. `LEFT`/`RIGHT` joins, `HAVING`,
+`DISTINCT`, windows, extra `ON` predicates, a duplicate right key, a filter
+spanning both sides, and MySQL text group keys keep the row path. On 100,000
+rows and 20 categories the filtered grouped join falls from 91.6 to 0.71 ms,
+the unfiltered one from 1,086.5 to 2.06 ms, and a `sum(a.price * b.weight)`
+from 1,476.6 to 2.47 ms. A float total here accumulates in store id order while
+the row join accumulates in scan order, so a total can differ in its last
+digits; counts, `min`, `max`, and integer sums are exact. The same change makes
+the row cap count matched rows instead of pairs, so a fact table joined to a
+small dimension table no longer fails at `54000` while its keyed output is
+small. Receipt: `labs/data/sql_join_columns_t339.json`.
+
 ## Tests
 
 ```bash
