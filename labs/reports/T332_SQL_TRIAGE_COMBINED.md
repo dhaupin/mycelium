@@ -21,7 +21,7 @@ the baseline impact of each, and re-measures the combined tree.
 | `9838a61` | Rust WAL row assembler (`encode_wal_put_many_json`) | every write-throughput number, **only with a rebuilt native wheel** |
 | `5642c70` (PR #226) | AUTOINCREMENT high-water cache | `sql_autoincrement_insert.json`, the insert rows of `sql_join_insert_50k.json` |
 | `6c8edf0` + `8221d8e` (T330) | `field_kinds` cache, exact-key group iteration, `_insert_plan` memo | `sql_filtered_agg_50k.json`, `sql_1v1_100k.json`, insert rows |
-| `db26ce1` + `cce75d0` (T329-SITE) | community roster/ballot/vote flow | none (web only; the eyes wave is still open) |
+| `db26ce1` + `cce75d0` (T329-SITE) | community roster/ballot/vote flow | none (web only; eyes baselines refreshed in the same PR, `eyes:check` 24/24) |
 | `764a163` (T329-VECTOR) | `experiments/vector_1v1.py` | new lane of its own; no existing receipt |
 | `b89995e` + `69a8de3` | WAL clippy fix, rustfmt | none |
 

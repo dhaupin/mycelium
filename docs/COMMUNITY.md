@@ -11,7 +11,9 @@ The community layer uses MyceliumDB as its source of truth. It does not use a
 second database, a writable edge, or a hand-edited JSON file. The public site
 reads one generated, read-only `MYCS3` snapshot at
 [mycelium.creadev.org/community](https://mycelium.creadev.org/community), linked
-from the site navigation.
+from the site navigation. The packet is the source; the page reads the
+snapshot, so a recorded packet change is not public until
+`python -m experiments.community_store` rebuilds the snapshot.
 
 ## Build
 
@@ -37,18 +39,22 @@ The generator writes:
 `/community` shows the stored state and the next step:
 
 1. **Roster collection is open.** The page shows four seat cards and a
-   nomination form. A completed form opens a prefilled public GitHub
-   nomination issue. A maintainer checks the handle, role, and conflict-of-
-   interest declaration, then records the seat with
-   `python -m experiments.lane_vote_collect roster-add`.
+   nomination form. Its five confirmations are first-person statements, so the
+   nominee submits it; a supporter should comment on
+   [issue #119](https://github.com/dhaupin/mycelium/issues/119) and ask the
+   nominee to confirm. A completed form opens a prefilled public GitHub
+   nomination issue. An issue is not a record. A maintainer checks the handle,
+   role, seat, and conflict-of-interest declaration, then records the seat
+   with `python -m experiments.lane_vote_collect roster-add`.
 2. **The roster is fixed when ballots open.** All four seats must be filled
    with real people before `python -m experiments.lane_vote_collect open`
    fixes the roster and opens the ballot.
 3. **Ballots.** While ballots are open, the page shows a ballot form for
-   confirmed voters. A completed form opens a prefilled GitHub issue with the
-   exact ballot object. A maintainer checks the handle, role, declaration, and
-   ownership, then records the ballot with
-   `python -m experiments.lane_vote_collect ballot-add`.
+   confirmed voters. The voter submits it, and it opens a prefilled GitHub
+   issue with the exact ballot object. A maintainer checks the handle, role,
+   declaration, and ownership, then records the ballot with
+   `python -m experiments.lane_vote_collect ballot-add`. An issue or unmerged
+   pull request is not a ballot; only a recorded packet ballot counts.
 4. **Tally and votes.** Recorded ballots and the published tally appear on the
    page. `python -m experiments.lane_vote_collect tally` closes the ballot and
    publishes the counts, quorum, and result. A published tally is advisory
@@ -58,6 +64,25 @@ The generator writes:
 
 The page has no backend and makes no automatic upload. The nomination and
 ballot forms only build GitHub issue links after local validation.
+
+## Publish a recorded change
+
+`lane_vote_collect` writes only `labs/data/lane_vote_packet.json`. The page
+reads the generated snapshot, so a recorded change is not public until the
+snapshot is rebuilt:
+
+```bash
+python -m experiments.lane_vote_packet --validate
+python -m experiments.community_store
+python -m pytest -q tests/test_lane_vote_packet.py tests/test_lane_vote_collect.py tests/test_community_store.py tests/test_community_web.py
+npm run build
+```
+
+Commit the packet with the three regenerated files in `labs/data/community/`
+and their copies in `web/public/data/community/` in one change.
+`tests/test_community_store.py` pins the committed snapshot to the current
+sources, so a packet edit without a rebuild fails that test. `npm run build`
+renders the new snapshot into the site.
 
 ## Records
 
@@ -79,7 +104,8 @@ records are payload-first and use zero vectors so the slice stays small while
 still exercising the codec, snapshot, WAL, and portable reader.
 
 The committed snapshot contains 26 records from the T52 decision packet, the
-lane worker submission, and the evidence gate. Roster collection is open with
+lane worker submission, the evidence gate, and the Node conformance receipt.
+Roster collection is open with
 0 of 4 seats confirmed, so the snapshot has no roster or vote records yet. No
 names, aliases, or generated voters are added. The T41 panel is stored as
 synthetic evidence with no authority. The `decision` record carries the
