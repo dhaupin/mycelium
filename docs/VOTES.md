@@ -60,9 +60,9 @@ The decision keeps 6+5. The 7+5 proposal remains evidence, not a default.
 
 ## Future community vote
 
-A future packet may reopen the four-seat vote if four distinct real people join.
-The roles, ballot, conflict-of-interest rules, and quorum below stay in the
-packet for that future vote. Role ids are fixed by `ROLE_IDS` in
+The four-seat vote in this packet opens when four distinct real people fill
+the four seats. Roster collection is open now. The roles, ballot,
+conflict-of-interest rules, and quorum below stay in the packet for that vote. Role ids are fixed by `ROLE_IDS` in
 `experiments/lane_vote_packet.py`; renaming a seat, such as `hobbyist` to
 `application-developer`, requires a code change before a future ballot opens,
 not a data-only packet edit.
@@ -91,26 +91,43 @@ each agree to take one seat. The path is public and auditable:
    users for `hobbyist`, edge/serverless maintainers for `edge-maintainer`,
    release and support maintainers for `release-maintainer`, and retrieval or
    benchmark reviewers for `accuracy-reviewer`. A nomination is not a ballot.
-2. **Nominate.** Use the nomination form on `/community`, open a nomination
-   with `.github/ISSUE_TEMPLATE/lane_vote_nomination.md`, or comment on #119,
-   with the public handle, one role, relevant experience, and any conflict of
-   interest. Do not nominate an alias, a shared account, or a second account
-   for the same person.
+2. **Nominate.** The nominee submits the form on `/community`; its
+   confirmations are first-person statements. A supporter who wants to suggest
+   someone should comment on #119 instead of checking the nominee's boxes. A
+   nomination can also use `.github/ISSUE_TEMPLATE/lane_vote_nomination.md` or
+   a comment on #119 with the public handle, one role, relevant experience,
+   and any conflict of interest. Do not nominate an alias, a shared account, or
+   a second account for the same person.
 3. **Confirm.** A maintainer checks that the handle is a real person, the role
    is declared, the seat is free, and the nominee did not author the candidate
    lane or the evidence being voted on.
 4. **Add the roster entry.** A maintainer records the confirmed entry with
-   `python -m experiments.lane_vote_collect roster-add`, or the nominee opens a
-   pull request to `staging` that adds `{voter_id, role, coi}` to
-   `eligibility.roster`. The entry must land **before** `status` becomes `open`.
+   `python -m experiments.lane_vote_collect roster-add --voter-id HANDLE
+   --role ROLE --coi-detail "none or the specific relationship"`; add
+   `--relationship TEXT` for each relationship and `--recusal` when the seat is
+   recused. The nominee can instead open a pull request to `staging` that adds
+   `{voter_id, role, coi}` to `eligibility.roster` and keeps
+   `eligibility.roster_status` correct (`filled` once all four seats are
+   filled). A hand edit must pass
+   `python -m experiments.lane_vote_packet --validate`. The entry must land
+   **before** `status` becomes `open`.
 5. **Freeze the roster.** When four seats are filled, run
    `python -m experiments.lane_vote_collect open` to set `status: open` and
-   freeze the roster. Late additions do not count for this ballot.
-6. **Collect ballots.** The ballot form on `/community` opens a prefilled
-   GitHub issue with the ballot object. A maintainer records the reviewed
-   ballot with `python -m experiments.lane_vote_collect ballot-add`; a pull
-   request that appends the same object to `votes` is also valid. Use a fixed
-   window (for example seven days) and record the close time in the packet.
+   freeze the roster. Late additions do not count for this ballot. Rebuild the
+   snapshot so `/community` shows the frozen roster.
+6. **Collect ballots.** The voter submits the ballot form on `/community`,
+   which opens a prefilled GitHub issue with the exact ballot object. A
+   maintainer records the reviewed ballot with
+   `python -m experiments.lane_vote_collect ballot-add --voter-id HANDLE
+   --choice CHOICE --confidence 0.8 --reason "answer to the role question"
+   --coi-detail "none or the specific relationship"`; add `--relationship
+   TEXT` for each relationship, `--recusal` for a recusal, and
+   `--blocking-objection --objection TEXT` for a blocking objection. A pull
+   request that appends the same object to `votes` and updates `vote_count` is
+   also valid if it passes
+   `python -m experiments.lane_vote_packet --validate`. An issue, comment, or
+   unmerged pull request is not a recorded ballot. Use a fixed window (for
+   example seven days) and record the close time in the packet.
 7. **Tally and sign off.** `python -m experiments.lane_vote_collect tally`
    closes the ballot and publishes the counts, quorum, and result. Quorum is
    75% of the fixed roster casting a non-abstaining ballot, rounded up, with
@@ -122,7 +139,8 @@ each agree to take one seat. The path is public and auditable:
    and `--role release-maintainer`. Run
    `python -m experiments.lane_vote_collect community-decide --decided-by HANDLE --basis TEXT`
    to record the signed tally as the packet decision. The tally stays advisory
-   until that step.
+   until that step. Rebuild the snapshot after the decision so `/community`
+   shows the published result.
 8. **Release only if the result changes the default.** A promote result needs
    the recorded community decision, then a release that updates the default
    artifacts.
@@ -139,9 +157,10 @@ form on `/community` or at
 confirmed entry with `python -m experiments.lane_vote_collect roster-add`.
 
 - One real person per role by default; one person holds at most one seat.
-- A voter joins by opening a pull request to `staging` that adds
-  `{voter_id, role, coi}` to `eligibility.roster` **before** `status` becomes
-  `open`.
+- A voter joins when a maintainer records them with `roster-add`, or by a pull
+  request to `staging` that adds `{voter_id, role, coi}` to
+  `eligibility.roster` and keeps `roster_status` correct, **before** `status`
+  becomes `open`.
 - A maintainer checks that the handle is a real person, the role is declared,
   and the seat is not double-filled.
 - The roster is fixed at `open`. Late additions do not count for this ballot.
@@ -162,9 +181,10 @@ confirmed entry with `python -m experiments.lane_vote_collect roster-add`.
 Every ballot carries `voter_id`, `role`, `choice`, `confidence` (0 to 1),
 `reason`, and a conflict-of-interest declaration. Submit a ballot through the
 `/community` form, which opens a prefilled GitHub issue, or open a pull request
-to `staging` that appends one object to `votes`. A maintainer checks the public
-handle, the role, the declaration, and that the ballot is the voter's own, then
-records it with `python -m experiments.lane_vote_collect ballot-add`.
+to `staging` that appends one object to `votes` and updates `vote_count`. A
+maintainer checks the public handle, the role, the declaration, and that the
+ballot is the voter's own, then records it with
+`python -m experiments.lane_vote_collect ballot-add`.
 
 ```json
 {
@@ -326,6 +346,23 @@ python -m experiments.lane_vote_collect signoff --role release-maintainer \
 python -m experiments.lane_vote_collect community-decide \
   --decided-by HANDLE --basis "what was reviewed"
 ```
+
+## Publish the snapshot
+
+`lane_vote_collect` writes only `labs/data/lane_vote_packet.json`. The public
+page reads the generated snapshot, so after any recorded change run:
+
+```bash
+python -m experiments.lane_vote_collect status
+python -m experiments.community_store
+python -m experiments.lane_vote_packet --validate
+```
+
+Commit the packet with the regenerated `labs/data/community/` files and their
+`web/public/data/community/` copies. `tests/test_community_store.py` fails if
+the committed snapshot does not match the current sources. `npm run build`
+renders the new snapshot into the site. A GitHub issue or unmerged pull
+request is not a record; only the packet is.
 
 ## What is missing
 

@@ -148,3 +148,17 @@ tests.
 - `npm run eyes:gate`
 - `npm run eyes:check` (24 slots, `chrome@159.0.8154.59`)
 - `git diff --check`
+
+## Pin test and merge
+
+A follow-up commit `cce75d06` added a test in `tests/community_flow.test.mjs`
+that pins `ROLE_ORDER` and the `KEEP`, `PROMOTE`, `ABSTAIN` option IDs to
+`roles[].id` and `ballot.options[].id` in `labs/data/lane_vote_packet.json`.
+With the pin test the Node run is 23 passed (`tests/community_flow.test.mjs`
+and `tests/community_reader.test.mjs`), and the focused Python run is 75
+passed. The check counts above are the hardening-pass checkpoint before that
+commit.
+
+PR #225 merged into `staging` at `45cf6fc3` (`staging`/`main` tree `7b82d776`).
+The public snapshot did not change: 26 records, roster 0 of 4, ballots closed,
+and `binding: true` only for the recorded 2026-12-16 maintainer decision.

@@ -380,6 +380,17 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/reports/T333_SQL_COLUMN_AGGREGATES.md`; receipts
   `labs/data/sql_group_index_100k_t333.json`,
   `labs/data/sql_filtered_agg_50k_t333.json`.
+- T329-SITE-QYDRZ/PR #225 merged into `staging` at `45cf6fc3` (`7b82d776`):
+  `/community` is the front door for roster collection, ballots, tallies, and
+  the sign-off path. The roster is 0 of 4 real seats and ballots are closed;
+  the 2026-12-16 maintainer decision (`binding: true`, `community_vote: false`)
+  stands. `lane_vote_collect` writes only `labs/data/lane_vote_packet.json`;
+  after any recorded change run `python -m experiments.community_store` and
+  commit the rebuilt snapshot, pointer, and receipt in `labs/data/community/`
+  and `web/public/data/community/`. `tests/test_community_store.py` pins the
+  committed snapshot to current sources, and `tests/community_flow.test.mjs`
+  pins the form role and ballot option IDs to the packet. Report:
+  `labs/reports/T329_SITE_QYDRZ_COMMUNITY_FLOW.md`.
 - T326-SQL-0XRCN/PR #208 merged at `c4cc6a9`: a codec declares its fit at
   `float32`, the precision a snapshot stores, and encodes with it. Rounding
   lives in `fit()` (`declared_center`/`declared_scale` in

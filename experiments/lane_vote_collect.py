@@ -3,6 +3,8 @@
 The tool writes only what a caller provides. It never generates voters or
 votes, and it refuses a ballot before the roster is fixed. Every write is
 validated on a copy first, so a refused call leaves the packet unchanged.
+A write updates the packet only; run `python -m experiments.community_store`
+after a recorded change to rebuild the public /community snapshot.
 
 Run:
     python -m experiments.lane_vote_collect status
@@ -12,6 +14,7 @@ Run:
     python -m experiments.lane_vote_collect tally
     python -m experiments.lane_vote_collect signoff --role maintainer --name HANDLE --basis TEXT
     python -m experiments.lane_vote_collect community-decide --decided-by HANDLE --basis TEXT
+    python -m experiments.lane_vote_collect maintainer-decide --decided-by HANDLE --result CHOICE --basis TEXT
 """
 
 from __future__ import annotations

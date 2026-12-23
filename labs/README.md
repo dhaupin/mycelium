@@ -134,7 +134,8 @@ The frame is generated from committed receipts by `scripts/live_frame.py`.
   ballot or fake roster exists; the default lane is unchanged.
 - Browser lab: 56 lanes, 1-1000 runs; 5 runs in 1.85 s; no upload path.
 - Community store: 26 records in MyceliumDB, public `MYCS3` + pointer +
-  receipt, `/community`; roster and votes empty; decision record included.
+  receipt, `/community`; roster collection open with 0 of 4 seats confirmed,
+  ballots closed; maintainer decision record included.
 - Browser arena: six fixed workloads at 1k/10k/100k/1M, `/bench`, typed 512 MiB
   gate, committed 1k field example.
 - Graph profiles: true SIFT 10M M8 0.978 recall at 3.63 ms p50 / 276 QPS;
