@@ -44,6 +44,8 @@
     url: /high-recall
 - title: Search and lanes
   items:
+  - title: Find and submit a codec
+    url: /codec-proposals
   - title: Payload filters
     url: /filters
   - title: Query budgets and explain

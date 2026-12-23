@@ -48,6 +48,10 @@ What they can extend:
   `RerankSpec` as reviewed extensions
 - custom lane parameters through the registry
 - new kernels as reviewed code with conformance tests
+- the codec contribution path in
+  [docs/CODEC_PROPOSALS.md](../docs/CODEC_PROPOSALS.md): a fixed-corpus lane
+  result for a registered codec, or a data-only codec proposal with an issue
+  and optional reviewed code
 
 Success test: a developer can reproduce a lane result and explain the tradeoff
 from the report.
@@ -73,7 +77,9 @@ mycelium-db inspect demo.mycs --json
 mycelium-db search demo.mycs --vector "[0.1, 0.2, ...]" --k 5 --json
 mycelium-db verify demo.mycs --json
 python -m experiments.lane_sweep
-python -m experiments.lane_submit --result labs/data/lane_worker_submission.json
+python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5 --output /tmp/lane-result.json
+python -m experiments.lane_submit --result /tmp/lane-result.json
+python -m experiments.algo_arena --check-submission /tmp/proposal.json
 ```
 
 Success test: an agent can plan, execute, verify, and report without scraping

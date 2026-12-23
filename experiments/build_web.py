@@ -1500,8 +1500,14 @@ a real-corpus holdout, and conformance in Python and Node. <b>accepted</b> and
 <b>default</b> require a release, never a silent rewrite of existing collections.</p>
 
 <h2>Submit a result</h2>
-<p>Submit data, not code. The validator never executes the command.</p>
-<pre><code>python -m experiments.lane_submit --result path/to/submission.json</code></pre>
+<p>Submit data, not code. The validator never executes the command. Start with
+<a href="https://docs.creadev.org/mycelium/codec-proposals">Find and submit a codec or lane</a>
+for both tracks and the exact commands. For a registered codec use the
+<a href="https://github.com/dhaupin/mycelium/issues/new?template=lane_result.md">lane result template</a>;
+for a new codec, kernel, transform, or fit use the
+<a href="https://github.com/dhaupin/mycelium/issues/new?template=codec_proposal.md">codec proposal template</a>.</p>
+<pre><code>python -m experiments.lane_worker --lane e8.v1.d64.b8.q7.r5 --output /tmp/lane-result.json
+python -m experiments.lane_submit --result /tmp/lane-result.json</code></pre>
 <p>Reference payload:
 <a href="data/lane_submission_example.json"><code>lane_submission_example.json</code></a>.
 Full scores: <a href="data/lane_scores.jsonl"><code>lane_scores.jsonl</code></a>.
@@ -2390,7 +2396,7 @@ def main() -> None:
 
     data_dir = PUBLIC / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
-    for name in ("lane_sweep_report.json", "lane_scores.jsonl", "lane_submission_example.json", "lane_submission.schema.json", "lane_real_report.json", "lane_real_scores.jsonl", "lane_promotion_vote.json", "succession_report.json", "browser_bench_example.json", "s2_baselines.json"):
+    for name in ("lane_sweep_report.json", "lane_scores.jsonl", "lane_submission_example.json", "lane_submission.schema.json", "algo_submission_example.json", "lane_real_report.json", "lane_real_scores.jsonl", "lane_promotion_vote.json", "succession_report.json", "browser_bench_example.json", "s2_baselines.json"):
         source = Path(__file__).resolve().parent.parent / "labs/data" / name
         if source.exists():
             (data_dir / name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")

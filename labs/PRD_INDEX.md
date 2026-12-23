@@ -1,7 +1,7 @@
 # PRD index
 
 **Status:** active
-**Updated:** 2026-12-22
+**Updated:** 2026-12-23
 **Purpose:** entry point for agents and humans. Pick one PRD, respect its gates,
 and leave the repo with evidence.
 
@@ -17,6 +17,11 @@ and leave the repo with evidence.
 
 If two PRDs disagree, the more specific PRD wins for its scope, and the conflict
 goes into `DECISIONS.md`.
+
+For a codec or lane idea, do not start from a PRD. Start with
+[../docs/CODEC_PROPOSALS.md](../docs/CODEC_PROPOSALS.md): it gives the two
+tracks (lane result on a registered codec, or a codec proposal), the exact
+commands, and the review path.
 
 ## Order
 
@@ -50,6 +55,10 @@ Two proposed lanes have a written contract and no code yet, both opened
 artifacts; first task E1) and [PRD_GAMES.md](PRD_GAMES.md) (world/tick/action
 contract for game engines and real-time apps; first task G1, with Synmergia as
 the first consumer). Neither changes a default, and neither is blocked.
+
+Codec discovery is open to contributors at any time. A person or an agent who
+wants to test a lane or propose a new codec starts with
+[../docs/CODEC_PROPOSALS.md](../docs/CODEC_PROPOSALS.md), not with a PRD.
 
 T217-T219 closed the release lane; T220-T223 closed the SQL compatibility lane,
 and T230 completes the shared dialect surface (`INSERT ... SELECT`,
@@ -221,6 +230,7 @@ A PRD slice is done when:
 - **Scale:** `PRD_SCALE.md`. Tiers, external benchmarks, p99/QPS, reliability.
 - **Serverless writes:** `PRD_SERVERLESS_WRITES.md`. Decisions before code.
 - **Live docs:** `PRD_LIVE_DOCS.md`. Generated stats frames rendered through islands and hooks on the web, docs site, root docs, and labs, so current stats come from receipts instead of typed prose. The frames are read-only from committed receipts with a `--check` freshness gate; the lanes, SQL, durability, scale, and releases frames are live.
+- **Codec search and submission:** `CODEC_SEARCH.md` is the framing and idea list; the practical path is `../docs/CODEC_PROPOSALS.md`. Codec proposals are data-only and never change a default.
 - **Codec status:** `PRD_CODEC_STATUS.md`. Proposed lane for declared `frontrunner` and `deprecated` status, multiple concurrent frontrunners with profiles, and public promotion records that do not depend on GitHub. Starts with review of the status tree and receipt shape by dhaupin and tresridge.
 - **Features:** `PRD_FEATURES.md`. Differentiators after the core is stable.
 - **Encryption:** `PRD_ENCRYPTION.md`. Opt-in sealed artifacts (`MYCE1`) for

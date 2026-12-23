@@ -84,6 +84,15 @@ and their copies in `web/public/data/community/` in one change.
 sources, so a packet edit without a rebuild fails that test. `npm run build`
 renders the new snapshot into the site.
 
+## Codec and lane proposals
+
+Codec ideas use the contributor path in [Find and submit a codec or
+lane](/mycelium/codec-proposals), not the vote packet. A lane result or codec
+proposal can arrive at any time. A proposal is not a lane, and an issue is not
+a recorded decision. The roster and ballot on this page exist only for a
+promotion decision on a candidate lane. No codec proposal, roster seat, or vote
+is invented.
+
 ## Records
 
 Every record uses the envelope `mycelium-community-record@1`:

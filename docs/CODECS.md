@@ -259,6 +259,62 @@ The high-recall codecs now have Rust/native parity and first-class opt-in lane
 identities, but they still need promotion review before they can become a
 default.
 
+## Submit a codec
+
+The complete walkthrough, with both tracks and exact commands, is
+[Find and submit a codec or lane](/mycelium/codec-proposals). The short
+version:
+
+Two data-only tracks feed the registry. They use different JSON shapes, so pick
+the one that matches the idea:
+
+1. **A parameter lane on a registered codec.** Run
+   `python -m experiments.lane_worker --lane <lane-id>` on the fixed corpus,
+   then validate the result with `python -m experiments.lane_submit --result
+   <result.json>`. The validator checks the canonical `LaneSpec` hash, corpus
+   hash, code version, and metric ranges, and never runs the submitted command.
+   See [lanes](/mycelium/lanes) and `labs/LANE_DEFAULT.md`.
+2. **A new codec, kernel, transform, or fit.** Start with a data-only proposal
+   JSON that follows `schemas/algo_submission.schema.json` (example:
+   `labs/data/algo_submission_example.json`). Check it with
+   `python -m experiments.algo_arena --check-submission <file>`, then open an
+   issue with the `.github/ISSUE_TEMPLATE/codec_proposal.md` template. A new
+   codec id cannot run in the arena until a maintainer implements it in-process
+   and registers it.
+
+A proposal is not a lane. The registry accepts reviewed in-process code with
+tests, never an executable payload from a submission or manifest. The
+[Algorithm arena](/mycelium/algorithms) describes the fixed corpora and the
+submission shape. Outside contributors use their own report filename; a
+maintainer assigns a task key when the work lands.
+
+### Pull request checklist for a new codec
+
+A new codec enters as an opt-in pilot. A pull request that asks for a new codec
+id should include:
+
+- the codec class with `fit`, `encode`, `decode`, `describe`, and `fit_arrays`,
+  which passes `validate_codec()` in the registry;
+- a registry entry in `mycelium/store/codec_registry.py` with the codec id,
+  aliases, `pilot` status, and notes;
+- golden fixtures in `labs/data/codec_golden/` for at least two dimensions,
+  with a Python test and the Node fixture test;
+- the Node and browser implementation in `shared/codec-core.js` and the
+  generated `web/public/js/codec-core.js` copy (refresh it with
+  `python -m experiments.build_web`), matching the Python codes and decoded
+  float32 bytes;
+- fail-closed tests for non-finite input, a wrong code width, a wrong
+  `n_blocks` or `code_nbytes`, and corrupt fit arrays;
+- the manifest fields and width rule in `docs/FORMAT.md`, plus a row in the
+  registry table above;
+- if the codec joins the Rust, native, or WASM readers, the matching
+  `crates/mycelium-core` implementation and parity tests;
+- a short note on the evidence, the byte cost, and the failure mode in the pull
+  request.
+
+The [promotion bar](#promotion-bar) below still decides whether a pilot can
+become a default. It never rewrites an existing collection.
+
 ## What is not here
 
 - A curated, signed external codec registry. The data-only proposal schema and
