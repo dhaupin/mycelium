@@ -185,11 +185,16 @@ def test_planner_keeps_the_dialect_keyword(engine):
     plan = build_select_plan(
         engine.db, statement, [], table, 2, 0, dialect="sqlite"
     )
-    assert plan.where is None
+    assert plan.limit == 2
+    assert plan.strategy == "scan"
 
 
-def test_a_loaded_index_pushes_a_range_on_a_single_kind_column(tmp_path):
-    """A range is pushable once the index proves one storage class."""
+def test_a_range_builds_the_index_it_needs(tmp_path):
+    """The first range query builds the index and pushes the range.
+
+    Before this, a range on a fresh store fell back to a row scan and the scan
+    never built the index, so every later range query took the same slow path.
+    """
     db = MyceliumDB.open(
         tmp_path / "range.npz",
         dim=4,
@@ -205,13 +210,32 @@ def test_a_loaded_index_pushes_a_range_on_a_single_kind_column(tmp_path):
         engine.execute("INSERT INTO t (id, n) VALUES (1, 1)")
         engine.execute("INSERT INTO t (id, n) VALUES (2, 2)")
         engine.execute("SELECT id FROM t WHERE n > 1")
-        assert engine._last_plan["where"] is None
-        assert engine._last_plan["fallback"] == "where_not_pushable"
-        engine.execute("CREATE INDEX t_n_idx ON t (n)")
-        assert db.payload_index_stats()["built"] is True
-        engine.execute("SELECT id FROM t WHERE n > 1")
         assert engine._last_plan["where"] == {"n": {"$gt": 1}}
+        assert db.payload_index_stats()["built"] is True
         assert engine.execute("SELECT id FROM t WHERE n > 1").rows == ((2,),)
+    finally:
+        db.close()
+
+
+def test_a_query_without_a_range_does_not_build_the_index(tmp_path):
+    """Only the range gate builds the index; a key lookup must not pay for it."""
+    db = MyceliumDB.open(
+        tmp_path / "norange.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    catalog = Catalog.from_store(db)
+    engine = Engine(db, catalog, dialect="sqlite")
+    try:
+        engine.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)")
+        engine.execute("INSERT INTO t (id, n) VALUES (1, 1)")
+        engine.execute("SELECT id FROM t WHERE id = 1")
+        assert db.payload_index_stats()["built"] is False
+        engine.execute("SELECT id FROM t ORDER BY id LIMIT 1")
+        assert db.payload_index_stats()["built"] is False
     finally:
         db.close()
 
@@ -232,7 +256,6 @@ def test_a_mixed_column_keeps_the_exact_scan(tmp_path):
         engine.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)")
         engine.execute("INSERT INTO t (id, n) VALUES (1, 1)")
         engine.execute("INSERT INTO t (id, n) VALUES (2, 'abc')")
-        engine.execute("CREATE INDEX t_n_idx ON t (n)")
         engine.execute("SELECT id FROM t WHERE n > 1")
         assert engine._last_plan["where"] is None
         assert engine.execute("SELECT id FROM t WHERE n > 1").rows == ((2,),)

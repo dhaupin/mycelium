@@ -782,6 +782,35 @@ Without an equality pair the cartesian path stays and now fails fast above
 `UPDATE ... FROM` remains PostgreSQL and SQLite; `DELETE ... USING` remains
 PostgreSQL-only.
 
+A statement issued with its values inline gets a different text on every call,
+so a parse cache keyed on the exact text can never hit. `literal_shape()` scans
+the statement once and returns a literal-free shape key plus the values in order;
+the shape cache keeps one parsed tree per key and `rebind_literals()` rebuilds it
+with the new values, so a run of `INSERT ... VALUES (1, 'a')`, `VALUES (2, 'b')`
+parses once (T340-SQL-SRG0E). A shape is only cached when the parser's literal
+order and types agree with the text scan, so a folded, reordered, or dropped
+literal keeps the exact-text path; comments, quoted identifiers, dollar quotes,
+named parameters, and backslash escapes are refused up front. The select and
+insert plan memos now key on the shape instead of the statement object, so they
+keep hitting across a rebind. With the shape cache turned off and on in one
+process, 20,000 single-row inserts by inline text go from 87.3 us to 42.9 us per
+row (2.04x, 11.5k to 23.3k rows/s) and a varying-text point read from 175.0 us
+to 85.7 us (2.04x). Bound parameters were already cached and do not change.
+`python -m experiments.sql_statement_shape` measures both styles against
+`sqlite3`; the receipt is `labs/data/sql_statement_shape_t340.json`.
+
+An ordered comparison needs the payload index to prove the column holds one
+storage class, and the planner read `store._payload_index` directly, so a range
+on a fresh store was never pushed and the row scan that replaced it never built
+the index: every later range query took the same slow path. The gate now builds
+the index the way `payload_candidates` does, but only once a range is present, so
+a key lookup or an ordered page does not pay for it. On a freshly loaded 50,000
+row store `count(*) WHERE category = ? AND qty > ?` falls from 46 ms at 20,000
+rows and 115 ms at 50,000, on every call, to a one-time 280 ms index build and
+1.26 ms after it, which is 1.4x faster than `sqlite3`'s 1.86 ms. Persist the
+index with `build_payload_index()` or `CREATE INDEX` to skip the build on
+reopen.
+
 ## Serving a portable snapshot
 
 `python -m mycelium_ext.connectors.sql --portable --db SNAPSHOT.myc` serves a

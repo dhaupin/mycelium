@@ -269,12 +269,14 @@ def test_parse_cache_only_stores_immutable_ast(engines, monkeypatch):
         return mutable
 
     engine._parse_cache.clear()
+    engine._shape_cache.clear()
     engine._parse_cache_bytes = 0
     monkeypatch.setattr(executor, "parse", fake_parse)
     assert engine._parse_cached("SELECT 1") is mutable
     assert engine._parse_cached("SELECT 1") is mutable
     assert len(calls) == 2
     assert engine._parse_cache == {}
+    assert engine._shape_cache == {}
 
 
 def test_http_overflow_returns_sql_error_not_500(tmp_path):

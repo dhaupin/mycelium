@@ -217,12 +217,22 @@ def range_pushdown_allowed(db, table, expression, params, adapter) -> bool:
     a numeric bound, strings for a text bound. SQLite orders storage classes, so
     a mixed column stays on the exact scan.
     """
-    index = getattr(getattr(db, "store", None), "_payload_index", None)
-    if index is None or table is None:
+    store = getattr(db, "store", None)
+    if store is None or table is None:
         return False
     comparisons = list(_ordered_comparisons(expression))
     if not comparisons:
         return False
+    index = getattr(store, "_payload_index", None)
+    if index is None:
+        # The kind check below needs the index. Build it here, the way
+        # `payload_candidates` does, because a row scan never builds it and the
+        # next range query would take the same slow path again.
+        kinds_for = getattr(store, "payload_field_kinds", None)
+        if kinds_for is None:
+            return False
+    else:
+        kinds_for = index.field_kinds
     for comparison in comparisons:
         field = _payload_field(comparison.left, table)
         if field is None:
@@ -244,7 +254,7 @@ def range_pushdown_allowed(db, table, expression, params, adapter) -> bool:
             expected = "string"
         else:
             return False
-        if index.field_kinds(field) != {expected}:
+        if kinds_for(field) != {expected}:
             return False
     return True
 

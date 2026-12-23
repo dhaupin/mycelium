@@ -120,6 +120,9 @@ from .parser import (
     UpdateStatement,
     VariableRef,
     Window,
+    literal_shape,
+    rebind_literals,
+    walk_literals,
 )
 
 AGGREGATES = {"count", "sum", "avg", "min", "max", "group_concat", "string_agg"}
@@ -308,6 +311,22 @@ def _ast_shape(node_type: type) -> tuple[bool, tuple[str, ...]]:
             )
         _AST_FIELD_CACHE[node_type] = entry
     return entry
+
+
+def _shape_matches(statement, values) -> bool:
+    """True when a parsed tree holds exactly the literals the scan found.
+
+    The shape cache substitutes by tree order, so a shape is only cached when
+    the parser's literal order and types agree with the text scan. A parser that
+    folds, reorders, or drops a literal fails this and keeps the exact-text path.
+    """
+    found = walk_literals(statement)
+    if found is None or len(found) != len(values):
+        return False
+    return all(
+        type(found_value) is type(scan_value) and found_value == scan_value
+        for found_value, scan_value in zip(found, values)
+    )
 
 
 def _ast_is_immutable(node) -> bool:
@@ -2547,12 +2566,14 @@ class Engine:
         self._trigger_stack: list[str] = []
         self._trigger_depth = 0
         self._parse_cache: dict[str, object] = {}
+        self._shape_cache: dict[str, object] = {}
         self._parse_cache_bytes = 0
         self._plan_memo: dict[tuple[int, int], tuple] = {}
         self._autoincrement_cache: dict[tuple[int, int], tuple] = {}
         self._insert_plan_memo: dict[tuple[int, int], tuple] = {}
 
     _PARSE_CACHE_LIMIT = 256
+    _SHAPE_CACHE_LIMIT = 512
     _PARSE_CACHE_BYTES = 1_000_000
     _PLAN_MEMO_LIMIT = 256
     _AUTOINCREMENT_CACHE_LIMIT = 256
@@ -2562,27 +2583,44 @@ class Engine:
         """The two AST walks a plain SELECT needs, remembered per statement.
 
         Both answers are pure functions of an immutable statement and the table
-        it reads, and the parse cache hands back the SAME object for repeated
-        SQL -- so a statement's shape is computed once. Together the walks were
-        38% of a 20-key IN select. Holding both objects in the entry keeps their
-        ids unique for as long as the entry lives.
+        it reads. A repeated statement hands back the same object, and a
+        literal rebind hands back a new object under the same shape key, so the
+        entry is keyed on whichever of those identifies the statement. Together
+        the walks were 38% of a 20-key IN select. Holding the statement in the
+        entry keeps its id unique for as long as the entry lives.
         """
-        key = (id(statement), id(table))
+        shape_key = getattr(statement, "_shape_key", None)
+        holder = statement if shape_key is None else shape_key
+        key = (id(statement) if shape_key is None else shape_key, id(table))
         entry = self._plan_memo.get(key)
-        if entry is not None and entry[0] is statement and entry[1] is table:
+        if (
+            entry is not None
+            and entry[1] is table
+            and (entry[0] is statement if shape_key is None else entry[0] == shape_key)
+        ):
             return entry[2]
         qualify = self._needs_qualified(statement)
         needed = None if qualify else self._needed_columns(statement, table)
         shape = (qualify, None if needed is None else frozenset(needed))
         if len(self._plan_memo) >= self._PLAN_MEMO_LIMIT:
             self._plan_memo.clear()
-        self._plan_memo[key] = (statement, table, shape)
+        self._plan_memo[key] = (holder, table, shape)
         return shape
 
     def _parse_cached(self, sql: str):
         statement = self._parse_cache.get(sql)
         if statement is not None:
             return statement
+        shape_key, shape_values = literal_shape(sql)
+        if shape_key is not None:
+            cached = self._shape_cache.get(shape_key)
+            if cached is not None:
+                rebound = rebind_literals(cached, shape_values)
+                if rebound is not None:
+                    # The tree is frozen and has no slots, so the stamp is the
+                    # only field that is set after construction.
+                    object.__setattr__(rebound, "_shape_key", shape_key)
+                    return rebound
         statement = parse(sql, self.adapter)
         size = len(sql)
         if size <= self._PARSE_CACHE_BYTES and _ast_is_immutable(statement):
@@ -2594,6 +2632,11 @@ class Engine:
                 self._parse_cache_bytes = 0
             self._parse_cache[sql] = statement
             self._parse_cache_bytes += size
+            if shape_key is not None and _shape_matches(statement, shape_values):
+                if len(self._shape_cache) >= self._SHAPE_CACHE_LIMIT:
+                    self._shape_cache.clear()
+                object.__setattr__(statement, "_shape_key", shape_key)
+                self._shape_cache[shape_key] = statement
         return statement
 
     def fork(self) -> "Engine":
@@ -4321,19 +4364,22 @@ class Engine:
 
         Every part of it is a pure function of the table's schema, the
         statement, and the connection's foreign-key switch, and a single-row
-        INSERT pays it once per row. The parse cache hands back the same
-        statement object for repeated SQL, so the entry can be keyed on it.
+        INSERT pays it once per row. A repeated statement hands back the same
+        object and a literal rebind hands back a new object under the same shape
+        key, so the entry is keyed on whichever of those identifies it.
         """
-        key = (id(statement), id(table))
+        shape_key = getattr(statement, "_shape_key", None)
+        holder = statement if shape_key is None else shape_key
+        key = (id(statement) if shape_key is None else shape_key, id(table))
         # ALTER TABLE mutates the column list in place, so the entry is only
         # good while the names still match.
         token = (len(table.columns), tuple(c.name for c in table.columns))
         entry = self._insert_plan_memo.get(key)
         if (
             entry is not None
-            and entry[0] is statement
             and entry[1] is table
             and entry[3] == token
+            and (entry[0] is statement if shape_key is None else entry[0] == shape_key)
         ):
             return entry[2]
         if statement.default_values:
@@ -4382,7 +4428,7 @@ class Engine:
         )
         if len(self._insert_plan_memo) >= self._INSERT_PLAN_MEMO_LIMIT:
             self._insert_plan_memo.clear()
-        self._insert_plan_memo[key] = (statement, table, plan, token)
+        self._insert_plan_memo[key] = (holder, table, plan, token)
         return plan
 
     def _insert(

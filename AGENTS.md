@@ -353,6 +353,25 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 
 ## Current notes (2026-12-22)
 
+- T340-SQL-SRG0E: one parse per statement shape, and a range that builds its
+  index. `literal_shape()` in `mycelium_ext/adapters/sql/parser.py` scans a
+  statement into a literal-free key plus its values; `Engine._shape_cache` keeps
+  one tree per key and `rebind_literals()` rebuilds only the path to each
+  literal. A shape is stored only when the parser's literal order and types
+  agree with the scan, unsafe text (comments, quoted identifiers, `$`, `:`,
+  backslash) is refused, and a sign stays an operator, so `= 5` and `= -5` are
+  different shapes. `_select_shape()` and `_insert_plan()` key on the shape, not
+  the statement object. Inline single-row inserts 87.3 -> 42.9 us/row and a
+  varying-text point read 175.0 -> 85.7 us; bound parameters are unchanged
+  because they already hit the exact-text cache. `range_pushdown_allowed()` now
+  builds the payload index for its kind check, but only after it finds an
+  ordered comparison, so the first range on a fresh store no longer falls back
+  to a row scan that never builds the index: `count(*)` with one equality and
+  one range is 46 ms per call at 20k rows before, and a 280 ms one-time build
+  then 1.26 ms after (1.4x faster than sqlite3 at 50k). Report
+  `labs/reports/T340_SQL_STATEMENT_SHAPE.md`; receipt
+  `labs/data/sql_statement_shape_t340.json`; tests
+  `tests/test_sql_statement_shape.py`, `tests/test_sql_planner.py`.
 - T339-SQL-71BJ3: a grouped join aggregate reads column views instead of rows.
   `Engine._column_join_aggregate` answers a two-table inner equi-join with
   `count`/`sum`/`avg`/`min`/`max`, grouped or not, from a table mask per side,
