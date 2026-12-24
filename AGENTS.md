@@ -415,7 +415,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   3.26 MB (4.6x smaller than sqlite, 8.8x than postgres). Remaining gaps ranked:
   `order_limit` needs an ordered walk of the payload index's sorted values;
   `txn_100` and the insert lanes are the store write path, not the SQL lane; the
-  vector head-to-head needs `faiss-cpu`. Report:
+  vector head-to-head needs `faiss-cpu`. At scale the two widest lanes hold and
+  widen: `group_by` 9.7x at 10k to 64.5x at 1M (10.3 ms vs 663.8 ms), `join`
+  0.64x at 10k (sqlite wins) to 9.1x at 1M, every result row verified identical
+  with a 1e-9 relative tolerance. The exact 6-decimal digest is a within-engine
+  check and can flip on a rounding boundary, so
+  `experiments/sql_1v1_scale_probe.py` compares rows across engines instead.
+  Report:
   `labs/reports/T368_SQL_COMPARATIVE_PASS2.md`; tests:
   `tests/test_sql_point_read.py`; receipt: `labs/data/sql_1v1_t368_2eng.json`.
   Full suite 3921 passed, 79 skipped. No tag.

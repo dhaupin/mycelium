@@ -94,6 +94,37 @@ Tests: `tests/test_sql_point_read.py` (7) pins bound replay, literal separation,
 misses, aliases, reversed comparisons, result-column stability, `ALTER TABLE`
 invalidation, and integer keys.
 
+## Does it hold at scale
+
+100k rows flatters any engine, so the two widest lanes were re-measured at four
+sizes with the same generator, schema, indexes, and queries, and every result
+row was compared across engines rather than trusted.
+
+| rows | group_by mycelium | sqlite | ratio | join mycelium | sqlite | ratio |
+| --- | --- | --- | --- | --- | --- | --- |
+| 10,000 | 0.27 ms | 2.59 ms | 9.7x | 0.27 ms | 0.17 ms | **0.64x** |
+| 100,000 | 1.10 ms | 64.48 ms | 58.7x | 0.55 ms | 3.70 ms | 6.8x |
+| 300,000 | 2.95 ms | 190.38 ms | 64.5x | 1.28 ms | 10.98 ms | 8.6x |
+| 1,000,000 | 10.29 ms | 663.79 ms | 64.5x | 4.14 ms | 37.60 ms | 9.1x |
+
+Cross-engine check at every size: every non-float cell equal, and the largest
+relative float delta is 1.1e-14, which is float64 summation order, not a
+different answer. `experiments/sql_1v1_scale_probe.py` performs that comparison
+with a 1e-9 relative tolerance; the exact 6-decimal digest in the main receipt
+is a within-engine regression check and can flip on a rounding boundary, which
+it did at 10k group_by and 1M join before the tolerant check existed.
+
+Two honest readings:
+
+- The group_by lead is not a 100k artifact. It grows from 9.7x to 64.5x and then
+  flattens, because our per-row cost is about 10 ns (a numpy pass over columnar
+  payload arrays) while sqlite's is about 650 ns (a b-tree cursor, a record
+  decode, four aggregates, and per-value type affinity checks per row).
+- The join lead is size-dependent. At 10,000 rows sqlite is 1.6x faster; the
+  crossover sits between 10k and 100k, and the lead then settles near 9-10x. A
+  small table does not reproduce the win, and the report should not imply it
+  does.
+
 ## Where the vector axis stands
 
 The vector comparison is not a fresh measurement in this pass: `faiss`, `h5py`,
@@ -135,7 +166,9 @@ is the next measurement, not a claim.
 python -m pytest -q tests/test_sql_point_read.py
 python -m experiments.sql_1v1 --engines mycelium sqlite --rows 100000 \
   --queries 200 --out labs/data/sql_1v1_t368_2eng.json
+python experiments/sql_1v1_scale_probe.py labs/data/sql_1v1_scale_t368.json
 ```
 
-Receipt: `labs/data/sql_1v1_t368_2eng.json`. Reference board:
+Receipts: `labs/data/sql_1v1_t368_2eng.json`,
+`labs/data/sql_1v1_scale_t368.json`. Reference board:
 `labs/data/sql_1v1.json`. Full suite on this tree: 3921 passed, 79 skipped.
