@@ -396,6 +396,27 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     key from staging without checking open PRs. `python scripts/task_ids.py
     check` must pass.
 
+## Current notes (2026-12-25) - a rejected body still owes its caller a reply
+
+- T393-HTTP-3AC8M: `windows` failed once on `d86c856` with
+  `test_http_replication_auth_dim_and_guards` reporting
+  `WinError 10053`-derived `status=None` instead of 403, then passed on rerun.
+  A pre-body rejection (`401`, `403` scope, `405` method, `503` admission) sends
+  the response and closes with `Content-Length` bytes unread; closing with
+  unread received data sends an RST, and Winsock lets that RST destroy the
+  response the peer is reading. Linux usually wins the race, which is why only
+  Windows flakes. `_discard_unread_body()` now drains a single valid
+  `Content-Length` (capped at `max_body`, 64 KiB chunks, `drain_timeout` 1 s)
+  before the close from the `_dispatch` teardown, `do_OPTIONS`, and
+  `_reject_method`. The close still happens, so the keep-alive invariant is
+  unchanged. Tests:
+  `test_rejected_write_drains_its_body_before_closing`,
+  `test_unknown_method_with_a_body_is_drained`; both fail with `BrokenPipeError`
+  on the old handler because the client send buffer is 16 KiB and the body is
+  512 KiB. Report: `labs/reports/T393_HTTP_REJECTED_BODY_DRAIN.md`; docs:
+  `docs/HTTP_API.md`. Lesson: a socket-level flake that only shows on Windows is
+  usually a close-with-unread-data RST, not a test that needs retrying.
+
 ## Current notes (2026-12-20)
 
 - T368-SQL-9N3HZ: comparative pass two plus a compiled point read. The

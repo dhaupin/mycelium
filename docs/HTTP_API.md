@@ -289,6 +289,14 @@ The site threat model, authorization matrix, and residual risks are in
   error, duration, and response-status counters. `admission_queue_depth` is
   always zero because admission is fail-fast; `admission_rejections_total`
   counts the `503` path.
+- A rejection that arrives before the body is read (`401`, `403` for a missing
+  write scope, `405` for an unknown method, `503` from a full admission
+  queue) still drains the body. The declared length is validated, capped at
+  `--max-body`, and read under `drain_timeout` (1 s by default) before the
+  connection closes. Closing with unread received bytes sends an RST, which
+  destroys the response the caller is reading; Windows reports
+  `WinError 10053` instead of the `403`. The connection is closed either way,
+  so an undrained body can never desynchronize a keep-alive request.
 - `--max-body` defaults to 1 MiB. A negative, non-integer, oversized, or
   truncated `Content-Length` is a `400`. For endpoints other than the D1
   `/query` and `/execute` routes, a body that is not a JSON object is a `400`;

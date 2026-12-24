@@ -904,3 +904,72 @@ def test_http_query_pragma_setter_is_a_write(tmp_path):
     finally:
         api.stop()
         db.close()
+
+
+def test_rejected_write_drains_its_body_before_closing(tmp_path):
+    """A 403 must reach the caller even when the body was never parsed.
+
+    Closing with unread received bytes sends an RST, so a Windows client sees
+    `WinError 10053` instead of the rejection. The body is large enough that it
+    cannot sit in the socket buffers, which makes the drain observable.
+    """
+    db = make_db(tmp_path)
+    api = HttpApiServer(db, api_keys={"reader": "read"})
+    api.start()
+    try:
+        body = b'{"operations": [' + b" " * (512 * 1024) + b"]}"
+        head = (
+            b"POST /v1/collections/documents/transaction HTTP/1.1\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"Authorization: Bearer reader\r\n"
+            b"Content-Type: application/json\r\n"
+            b"Content-Length: " + str(len(body)).encode("ascii") + b"\r\n\r\n"
+        )
+        with socket.create_connection(("127.0.0.1", api.port), timeout=30) as sock:
+            # A send buffer this small means the body only fits if the server
+            # keeps reading it after the rejection.
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 16 * 1024)
+            sock.sendall(head)
+            sock.sendall(body)
+            chunks = []
+            while True:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+        reply = b"".join(chunks)
+        assert reply.split(b"\r\n", 1)[0].endswith(b" 403 Forbidden")
+        assert b'"42501"' in reply
+    finally:
+        api.stop()
+        db.close()
+
+
+def test_unknown_method_with_a_body_is_drained(tmp_path):
+    db = make_db(tmp_path)
+    api = HttpApiServer(db)
+    api.start()
+    try:
+        body = b"x" * (256 * 1024)
+        head = (
+            b"PATCH /v1/collections/documents/records/a HTTP/1.1\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"Content-Length: " + str(len(body)).encode("ascii") + b"\r\n\r\n"
+        )
+        with socket.create_connection(("127.0.0.1", api.port), timeout=30) as sock:
+            # A send buffer this small means the body only fits if the server
+            # keeps reading it after the rejection.
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 16 * 1024)
+            sock.sendall(head)
+            sock.sendall(body)
+            chunks = []
+            while True:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+        reply = b"".join(chunks)
+        assert reply.split(b"\r\n", 1)[0].endswith(b" 405 Method Not Allowed")
+    finally:
+        api.stop()
+        db.close()

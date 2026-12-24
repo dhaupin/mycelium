@@ -76,6 +76,8 @@ _SQL_WRITE_STATEMENTS = (
 )
 
 MAX_BODY = 1_048_576
+DRAIN_TIMEOUT = 1.0
+_DRAIN_CHUNK = 65_536
 
 D1_CONNECTOR = D1Connector()
 
@@ -164,6 +166,7 @@ class HttpApiServer:
         max_body: int = MAX_BODY,
         max_concurrent: int | None = None,
         request_timeout: float | None = None,
+        drain_timeout: float = DRAIN_TIMEOUT,
         worker_id: int | None = None,
         reuse_port: bool = False,
         calibration: SearchCalibration | dict | str | Path | None = None,
@@ -226,6 +229,13 @@ class HttpApiServer:
             or request_timeout <= 0
         ):
             raise ValueError("request_timeout must be a positive number or None")
+        if (
+            isinstance(drain_timeout, bool)
+            or not isinstance(drain_timeout, (int, float))
+            or not math.isfinite(drain_timeout)
+            or drain_timeout <= 0
+        ):
+            raise ValueError("drain_timeout must be a positive number")
         if worker_id is not None and (
             isinstance(worker_id, bool)
             or not isinstance(worker_id, int)
@@ -235,6 +245,7 @@ class HttpApiServer:
         self.max_body = max_body
         self.max_concurrent = max_concurrent
         self.request_timeout = request_timeout
+        self.drain_timeout = float(drain_timeout)
         self.worker_id = worker_id
         self.concurrent_reads = db.readonly
         self.metrics = _Metrics()
@@ -353,6 +364,7 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
 
     def do_OPTIONS(self):
         if self._request_has_body():
+            self._discard_unread_body()
             self.close_connection = True
         self._send(204, None)
 
@@ -374,6 +386,8 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
         raise AttributeError(name)
 
     def _reject_method(self):
+        if self._request_has_body():
+            self._discard_unread_body()
         self.close_connection = True
         if self.command == "HEAD":
             self.send_response(405)
@@ -393,6 +407,39 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
 
     def _transfer_encodings(self) -> list[str]:
         return self.headers.get_all("Transfer-Encoding") or []
+
+    def _discard_unread_body(self) -> None:
+        """Read and drop a rejected request's body before the close.
+
+        Closing a socket with unread received bytes sends an RST, which
+        destroys the reply the peer is still reading (Windows reports
+        `WinError 10053` instead of the 403). The length is validated, capped
+        at `max_body`, and bounded by a short timeout so a caller that never
+        finishes its upload cannot hold the thread.
+        """
+        lengths = self._content_lengths()
+        if len(lengths) != 1:
+            return
+        raw = lengths[0].strip()
+        if not (raw.isascii() and raw.isdigit()):
+            return
+        declared = int(raw)
+        api = self.server.api
+        if declared <= 0 or declared > api.max_body:
+            return
+        try:
+            self.connection.settimeout(api.drain_timeout)
+        except OSError:
+            return
+        remaining = declared
+        try:
+            while remaining > 0:
+                chunk = self.rfile.read(min(remaining, _DRAIN_CHUNK))
+                if not chunk:
+                    return
+                remaining -= len(chunk)
+        except (OSError, ValueError):
+            return
 
     def _request_has_body(self) -> bool:
         if self._transfer_encodings():
@@ -428,6 +475,7 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
                 self._release_admission()
         finally:
             if self._body_present and not self._body_consumed:
+                self._discard_unread_body()
                 self.close_connection = True
             api.metrics.request_finish(time.perf_counter() - started)
 
