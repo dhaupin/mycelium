@@ -290,6 +290,9 @@ jobs:
       # the npm job holds the tag==version gate, so every other publisher waits.
       needs: publish
       if: github.event_name == 'push' || inputs.mode != 'verify-only'
+      # macOS is required for a publish. The pool is scarce; a bound fails loudly
+      # instead of hanging, and `gh run rerun --failed` retries the queued image.
+      timeout-minutes: 90
       runs-on: ${{ matrix.os }}
       environment:
         name: ${{ inputs.mode == 'dry-run' && 'dry-run' || 'pypi' }}

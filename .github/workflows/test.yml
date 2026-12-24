@@ -227,13 +227,14 @@ jobs:
       - run: MYCELIUM_NATIVE=auto python -m pytest -q
 
   native-wheel-matrix:
-    # Build the abi3 wheel on every supported desktop OS and Linux aarch64.
-    # Publishing happens in the publish lane; this job proves the source builds
-    # and the wheel imports.
+    # Build the abi3 wheel on Linux (x86_64 and arm64) and Windows. macOS lives
+    # in .github/workflows/macos.yml: GitHub's macOS pool is capacity-limited and
+    # a queued macOS job can hold a PR for hours, so macOS is tested nightly and
+    # at release, never on the per-commit path.
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
