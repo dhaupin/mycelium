@@ -1,0 +1,15 @@
+{
+  "action": "opened",
+  "issue": {
+    "number": 107,
+    "title": "Negative result: <short-id>",
+    "body": "---\nname: Negative result\nabout: Record a documented negative, reverted, or deferred codec, search, or store result\ntitle: \"Negative result: <short-id>\"\nlabels: enhancement\n---\n\nUse this template to add a negative, reverted, or deferred result to the public\nrecord. Negative results are useful when they are easy to add and cite\ncommitted evidence. Do not include private vectors, secrets, or personal data.\n\n## Summary\n\n- Short id (`lower-case-hyphenated`):\n- Verdict (`rejected-measured`, `rejected-no-go`, `reverted`, or `deferred`):\n- Hypothesis (one sentence):\n- What changed in the decision:\n- Evidence path (committed report or receipt in this repository):\n- Related sources (committed repository paths only):\n- Tags:\n- Date (`YYYY-MM-DD`, optional):\n\n## Negative result JSON\n\nThe schema is `schemas/negative_result.schema.json`. Paste one data-only JSON\nobject fenced as `json` with schema `mycelium-codec-negative-result@1`. Do not\ninclude code, imports, module paths, commands, or URLs. An automated workflow\nvalidates this block as data only; it never runs or fetches anything named in\nthe JSON and does not append the entry to the archive automatically.\n\n```json\n{ ... }\n```\n\n## Checklist\n\n- [ ] The JSON is data only. No code, import, module path, command, or URL appears in it.\n- [ ] Evidence and sources are committed repository-relative paths, not URLs.\n- [ ] I understand a maintainer reviews the entry before it lands in `labs/data/codec_negative_results.json`.\n- [ ] This issue contains no private vectors, secrets, or personal data.\n- [ ] The JSON block is fenced as `json`; automated validation labels this issue after the edit.\n",
+    "labels": []
+  },
+  "repository": {
+    "full_name": "dhaupin/mycelium"
+  },
+  "sender": {
+    "login": "contributor"
+  }
+}

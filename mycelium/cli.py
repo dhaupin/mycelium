@@ -447,6 +447,15 @@ def cmd_init(args) -> dict:
             kernel = CODEC_KERNELS.get(codec) if codec else None
             if kernel is not None and kernel.high_recall:
                 options["residual_bits"] = kernel.default_residual_bits
+    select_lane = bool(getattr(args, "select_lane", False))
+    candidates = getattr(args, "candidates", None)
+    min_recall = getattr(args, "min_recall", None)
+    if not select_lane and (candidates is not None or min_recall is not None):
+        raise ValidationError(
+            "--candidates and --min-recall require --select-lane"
+        )
+    if select_lane and not compact:
+        raise ValidationError("--select-lane requires a compact collection")
     with MyceliumDB.open(
         path,
         dim=args.dim,
@@ -455,8 +464,17 @@ def cmd_init(args) -> dict:
         auto_flush=False,
         **options,
     ) as db:
+        lane_selection = None
+        if select_lane:
+            info = db.compact(
+                select_lane=True,
+                candidates_path=candidates,
+                min_recall=0.8 if min_recall is None else min_recall,
+            )
+            lane_selection = info.get("lane_selection")
         count = len(db)
-    return _result(
+        final_codec = db.store.compact_codec if compact else None
+    result = _result(
         "init",
         path=str(path),
         dim=args.dim,
@@ -464,10 +482,13 @@ def cmd_init(args) -> dict:
         nlist=getattr(args, "nlist", None),
         nprobe=getattr(args, "nprobe", None),
         compact=compact,
-        codec=codec if compact else None,
+        codec=final_codec,
         lane_visibility=args.lane_visibility,
         count=count,
     )
+    if select_lane:
+        result["lane_selection"] = lane_selection
+    return result
 
 
 def cmd_put(args) -> dict:
@@ -1418,22 +1439,42 @@ def cmd_vector_shard_route(args) -> dict:
 
 
 def cmd_lane_recommend(args) -> dict:
+    if getattr(args, "verified", False):
+        threshold = 0.8 if args.min_recall is None else args.min_recall
+        try:
+            selector = LaneSelector.from_verified_candidates(
+                args.candidates,
+                min_recall=threshold,
+                dim=args.dim,
+            )
+            choice = selector.select_verified(args.dim, min_recall=threshold)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from None
+        return _result(
+            "lane-recommend",
+            dim=args.dim,
+            lane=choice.to_dict(),
+            source="verified-candidate-ledger",
+        )
     selector = (
         LaneSelector.from_file(args.report)
         if args.report
         else LaneSelector.from_default()
     )
-    choice = selector.select(
-        args.dim,
-        max_bytes=args.max_bytes,
-        min_recall=args.min_recall,
-        max_mse=args.max_mse,
-        kernel=args.kernel,
-        prefer=args.prefer,
-        index=args.index,
-        include_high_recall=args.high_recall,
-        near_exact=args.near_exact,
-    )
+    try:
+        choice = selector.select(
+            args.dim,
+            max_bytes=args.max_bytes,
+            min_recall=args.min_recall,
+            max_mse=args.max_mse,
+            kernel=args.kernel,
+            prefer=args.prefer,
+            index=args.index,
+            include_high_recall=args.high_recall,
+            near_exact=args.near_exact,
+        )
+    except ValueError as exc:
+        raise ValidationError(str(exc)) from None
     return _result("lane-recommend", dim=args.dim, lane=choice.to_dict())
 
 
@@ -1510,7 +1551,10 @@ def cmd_lane_bench(args) -> dict:
         spec = LaneSpec.from_lane_id(args.lane)
     except (TypeError, ValueError) as exc:
         raise ValidationError(f"invalid lane id: {exc}") from None
+    backend = getattr(args, "backend", "compute")
     command = f"mycelium lane bench {spec.lane_id()} --profile {args.profile}"
+    if backend == "store":
+        command += " --backend store"
     try:
         submission, receipt = lane_submission(
             spec,
@@ -1518,6 +1562,7 @@ def cmd_lane_bench(args) -> dict:
             args.submitter,
             args.notes,
             command=command,
+            backend=backend,
         )
     except (ImportError, RuntimeError, TypeError, ValueError) as exc:
         raise ValidationError(str(exc)) from None
@@ -1532,6 +1577,7 @@ def cmd_lane_bench(args) -> dict:
         "lane-bench",
         lane_id=spec.lane_id(),
         profile=args.profile,
+        backend=backend,
         output=str(args.output) if args.output else None,
         submission=submission,
         receipt=receipt,
@@ -1877,6 +1923,20 @@ def build_parser() -> argparse.ArgumentParser:
         action=argparse.BooleanOptionalAction,
         default=None,
         help="store compact codes (default: on when --dim is a multiple of 8)",
+    )
+    init.add_argument(
+        "--select-lane",
+        action="store_true",
+        help="opt in to verified-candidate lane selection at creation",
+    )
+    init.add_argument(
+        "--candidates",
+        help="verified candidate ledger JSON (default: committed ledger)",
+    )
+    init.add_argument(
+        "--min-recall",
+        type=float,
+        help="minimum recall@10 for --select-lane (default: 0.8)",
     )
     init.set_defaults(handler=cmd_init)
 
@@ -2260,6 +2320,15 @@ def build_parser() -> argparse.ArgumentParser:
     lane_recommend.add_argument("--min-recall", type=float, help="minimum recall@10")
     lane_recommend.add_argument("--max-mse", type=float, help="maximum reconstruction MSE")
     lane_recommend.add_argument(
+        "--verified",
+        action="store_true",
+        help="choose from the verified real-holdout candidate ledger",
+    )
+    lane_recommend.add_argument(
+        "--candidates",
+        help="verified candidate ledger JSON (default: committed ledger)",
+    )
+    lane_recommend.add_argument(
         "--kernel", choices=KERNEL_NAMES, help="codec kernel"
     )
     lane_recommend.add_argument(
@@ -2327,6 +2396,12 @@ def build_parser() -> argparse.ArgumentParser:
         choices=profile_names(),
         default="synthetic-64",
         help="fixed corpus profile (default: synthetic-64)",
+    )
+    lane_bench.add_argument(
+        "--backend",
+        choices=("compute", "store"),
+        default="compute",
+        help="evaluation backend (default: compute)",
     )
     lane_bench.add_argument("--submitter", default="community-worker")
     lane_bench.add_argument("--notes", default="")
@@ -2737,10 +2812,15 @@ def _human(data: dict) -> str:
             f"{data['postings']} postings, persisted={str(data['persisted']).lower()})"
         )
     if command == "compact":
-        return (
+        text = (
             f"compacted {data['wal_bytes']} WAL bytes into "
             f"{data['snapshot_bytes']} snapshot bytes ({data['count']} records)"
         )
+        selection = data.get("lane_selection")
+        if isinstance(selection, dict):
+            lane = selection.get("selected_lane") or "default"
+            text += f" [lane: {lane} ({selection.get('reason')})]"
+        return text
     if command == "stats":
         return "\n".join(
             f"{key}: {value}"

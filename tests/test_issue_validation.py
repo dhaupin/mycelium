@@ -316,3 +316,248 @@ def test_templates_keep_required_contribution_needles():
         in codec
     )
     assert "data only" in codec.lower()
+
+
+FIXTURES = ROOT / "tests" / "fixtures" / "issue_events"
+NEGATIVE_ARCHIVE = ROOT / "labs" / "data" / "codec_negative_results.json"
+NEGATIVE_EXAMPLE = {
+    "schema": "mycelium-codec-negative-result@1",
+    "id": "fixture-negative-result",
+    "title": "Fixture negative result",
+    "hypothesis": "A fixture entry is validated as data.",
+    "verdict": "deferred",
+    "summary": "Fixture only; not an archived claim.",
+    "reason": "Used to test the negative result intake.",
+    "evidence": ["labs/reports/T270_ROTATION_SWEEP.md"],
+    "sources": ["labs/reports/T270_ROTATION_SWEEP.md"],
+    "tags": ["fixture"],
+    "date": "2026-12-24",
+}
+
+
+def _run_event(tmp_path, event_path, *, extra_args=()):
+    output_path = tmp_path / "github-output.txt"
+    summary_path = tmp_path / "summary.md"
+    command = [
+        sys.executable,
+        str(SCRIPT),
+        "--event-file",
+        str(event_path),
+        "--json",
+        "--github-output",
+        str(output_path),
+        "--summary",
+        str(summary_path),
+        *extra_args,
+    ]
+    completed = subprocess.run(
+        command,
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=60,
+    )
+    receipt = json.loads(completed.stdout) if completed.stdout.strip() else {}
+    outputs = {}
+    if output_path.exists():
+        for line in output_path.read_text(encoding="utf-8").splitlines():
+            if "=" in line:
+                key, value = line.split("=", 1)
+                outputs[key] = value
+    return completed, receipt, outputs, summary_path
+
+
+def test_valid_negative_result_event_passes_without_touching_archive(tmp_path):
+    before = NEGATIVE_ARCHIVE.read_bytes()
+    completed, receipt, outputs, summary = _run_event(
+        tmp_path, FIXTURES / "valid_negative_result_opened.json"
+    )
+    assert completed.returncode == 0
+    assert receipt["kind"] == "negative"
+    assert receipt["result"] == "valid"
+    assert receipt["labels"] == ["negative-result"]
+    assert receipt["checks"]["verdict"] == "deferred"
+    assert receipt["checks"]["evidence_count"] == 1
+    assert outputs["label"] == "negative-result"
+    assert outputs["should_label"] == "true"
+    assert outputs["issue_number"] == "103"
+    assert "negative-result" in summary.read_text(encoding="utf-8")
+    assert NEGATIVE_ARCHIVE.read_bytes() == before
+
+
+def test_negative_result_template_event_needs_json(tmp_path):
+    completed, receipt, outputs, _ = _run_event(
+        tmp_path, FIXTURES / "negative_result_template_needs_json.json"
+    )
+    assert completed.returncode == 0
+    assert receipt["kind"] == "negative"
+    assert receipt["result"] == "needs-json"
+    assert receipt["labels"] == ["submission-needs-json"]
+    assert outputs["label"] == "submission-needs-json"
+
+
+def test_invalid_negative_result_fixture_is_rejected(tmp_path):
+    completed, receipt, outputs, _ = _run_event(
+        tmp_path, FIXTURES / "invalid_negative_result_url.json"
+    )
+    assert completed.returncode == 0
+    assert receipt["kind"] == "negative"
+    assert receipt["result"] == "invalid"
+    assert receipt["labels"] == ["submission-invalid"]
+    assert outputs["label"] == "submission-invalid"
+    text = " ".join(receipt["errors"])
+    assert "unknown fields" in text
+    assert "URL" in text
+    assert "parent" in text
+
+
+def test_negative_result_validation_edges(tmp_path):
+    def run(payload, **kwargs):
+        body = "## Negative result JSON\n\n" + _fence(payload)
+        return _run(tmp_path, body, title="Negative result: edge", **kwargs)[1]
+
+    base = json.loads(json.dumps(NEGATIVE_EXAMPLE))
+    assert run(base)["result"] == "valid"
+
+    for field, value, needle in (
+        ("verdict", "accepted", "verdict"),
+        ("date", "2026-02-31", "date"),
+        ("tags", ["Bad Tag"], "tags"),
+        ("title", "", "title"),
+        ("evidence", [], "evidence"),
+        ("sources", ["labs/reports/../PRD_INDEX.md"], "sources"),
+        ("id", "Bad_ID", "id"),
+    ):
+        bad = json.loads(json.dumps(NEGATIVE_EXAMPLE))
+        bad[field] = value
+        receipt = run(bad)
+        assert receipt["result"] == "invalid", field
+        assert any(needle in error for error in receipt["errors"]), (field, receipt["errors"])
+
+    duplicate = json.loads(json.dumps(NEGATIVE_EXAMPLE))
+    duplicate["evidence"] = ["labs/reports/T270_ROTATION_SWEEP.md"] * 2
+    receipt = run(duplicate)
+    assert receipt["result"] == "invalid"
+    assert any("duplicate" in error for error in receipt["errors"])
+
+    missing = json.loads(json.dumps(NEGATIVE_EXAMPLE))
+    missing["evidence"] = ["labs/reports/not-committed-yet.md"]
+    receipt = run(missing)
+    assert receipt["result"] == "valid"
+    assert any("not found" in warning for warning in receipt["warnings"])
+
+    code = json.loads(json.dumps(NEGATIVE_EXAMPLE))
+    code["code"] = "exec('never')"
+    receipt = run(code)
+    assert receipt["result"] == "invalid"
+    assert any("unknown fields" in error for error in receipt["errors"])
+
+    huge = json.loads(json.dumps(NEGATIVE_EXAMPLE))
+    huge["summary"] = "x" * 3000
+    assert run(huge)["result"] == "invalid"
+
+    raw = json.dumps(NEGATIVE_EXAMPLE).replace('"deferred"', "NaN", 1)
+    body = "## Negative result JSON\n\n```json\n" + raw + "\n```"
+    receipt = _run(tmp_path, body, title="Negative result: nan")[1]
+    assert receipt["result"] == "invalid"
+    assert any("non-finite" in error for error in receipt["errors"])
+
+    oversize_block = "## Negative result JSON\n\n```json\n{\"x\": \"" + "x" * (32 * 1024) + "\"}\n```"
+    receipt = _run(tmp_path, oversize_block, title="Negative result: big block")[1]
+    assert receipt["result"] == "invalid"
+    assert any("exceeds" in error for error in receipt["errors"])
+
+
+def test_event_fixtures_triage_matrix(tmp_path):
+    expectations = {
+        "valid_lane_opened.json": ("lane", "valid", ["submission-valid"]),
+        "valid_codec_edited.json": ("codec", "valid", ["submission-valid"]),
+        "valid_negative_result_opened.json": ("negative", "valid", ["negative-result"]),
+        "invalid_negative_result_url.json": ("negative", "invalid", ["submission-invalid"]),
+        "invalid_lane_command.json": ("lane", "invalid", ["submission-invalid"]),
+        "invalid_codec_forbidden_code.json": ("codec", "invalid", ["submission-invalid"]),
+        "negative_result_template_needs_json.json": (
+            "negative",
+            "needs-json",
+            ["submission-needs-json"],
+        ),
+    }
+    for name, (kind, result, labels) in expectations.items():
+        completed, receipt, outputs, _ = _run_event(tmp_path, FIXTURES / name)
+        assert completed.returncode == 0, name
+        assert receipt["kind"] == kind, name
+        assert receipt["result"] == result, name
+        assert receipt["labels"] == labels, name
+        assert set(receipt["labels"]) <= set(
+            {
+                "submission-valid",
+                "submission-invalid",
+                "submission-needs-json",
+                "negative-result",
+            }
+        )
+        assert outputs["label"] == labels[0]
+        assert outputs["should_label"] == "true"
+
+
+def test_event_replay_never_executes_issue_commands(tmp_path):
+    sentinel = Path("/tmp/mycelium-issue-command-ran")
+    if sentinel.exists():
+        sentinel.unlink()
+    for name in ("invalid_lane_command.json", "invalid_codec_forbidden_code.json"):
+        completed, receipt, _, _ = _run_event(tmp_path, FIXTURES / name, extra_args=("--strict-fail",))
+        assert completed.returncode == 2
+        assert receipt["result"] == "invalid"
+    assert not sentinel.exists()
+
+
+def test_bad_event_file_fails_closed(tmp_path):
+    bad = tmp_path / "event.json"
+    bad.write_text("{not json", encoding="utf-8")
+    completed, receipt, _, _ = _run_event(tmp_path, bad)
+    assert completed.returncode == 2
+    assert receipt == {}
+    assert "strict JSON" in completed.stderr
+
+    not_issue = tmp_path / "not-issue.json"
+    not_issue.write_text(json.dumps({"action": "opened"}), encoding="utf-8")
+    completed, receipt, _, _ = _run_event(tmp_path, not_issue)
+    assert completed.returncode == 2
+    assert receipt == {}
+    assert "issue object" in completed.stderr
+
+
+def test_negative_result_schema_and_template():
+    schema = json.loads(
+        (ROOT / "schemas/negative_result.schema.json").read_text(encoding="utf-8")
+    )
+    assert schema["properties"]["schema"]["const"] == "mycelium-codec-negative-result@1"
+    assert schema["additionalProperties"] is False
+    assert set(schema["required"]) >= {
+        "schema",
+        "id",
+        "title",
+        "hypothesis",
+        "verdict",
+        "summary",
+        "reason",
+        "evidence",
+        "sources",
+        "tags",
+    }
+    verdicts = set(schema["properties"]["verdict"]["enum"])
+    archive = json.loads(NEGATIVE_ARCHIVE.read_text(encoding="utf-8"))
+    assert verdicts == {row["verdict"] for row in archive["results"]}
+    template = (ROOT / ".github/ISSUE_TEMPLATE/negative_result.md").read_text(
+        encoding="utf-8"
+    )
+    for needle in (
+        "mycelium-codec-negative-result@1",
+        "schemas/negative_result.schema.json",
+        "rejected-measured",
+        "data only",
+        "```json",
+        "{ ... }",
+    ):
+        assert needle in template, needle

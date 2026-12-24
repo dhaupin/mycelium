@@ -561,6 +561,62 @@ export function evaluateFixedLane(fieldsOrSpec, profileName = null, corpusArg = 
   };
 }
 
+/* Evaluate one lane on a local corpus supplied by the caller.  This is the
+ * same local arithmetic as evaluateFixedLane, but it never checks a fixed
+ * profile and never hashes or exports corpus rows.  The returned work
+ * counters cover the self-hit scan plus the held-out query scan. */
+export function evaluateLocalLane(fieldsOrSpec, corpus) {
+  if (!corpus || typeof corpus !== 'object') {
+    throw new Error('a local corpus object is required');
+  }
+  const { train, queries } = corpus;
+  if (!Array.isArray(train) || !Array.isArray(queries)) {
+    throw new Error('local corpus needs train and queries arrays');
+  }
+  if (train.length === 0 || queries.length === 0) {
+    throw new Error('local corpus needs at least one fit and one query vector');
+  }
+  const dim = Number(corpus.dim ?? train[0]?.length);
+  if (!Number.isInteger(dim) || dim <= 0) {
+    throw new Error('local corpus dim must be a positive integer');
+  }
+  for (const vector of [...train, ...queries]) {
+    if (!vector || vector.length !== dim) {
+      throw new Error('local corpus vector dimension mismatch');
+    }
+  }
+  if (!fieldsOrSpec || typeof fieldsOrSpec !== 'object') {
+    throw new Error('lane fields are required');
+  }
+  const fields = {
+    ...fieldsOrSpec,
+    dim: fieldsOrSpec.dim ?? dim,
+  };
+  const { spec, searchProfile } = normalizeSpecInput(fields, null);
+  if (spec.dim !== dim) {
+    throw new Error(`lane dim ${spec.dim} does not match local data dim ${dim}`);
+  }
+  const evaluated = fitAndEvaluate(spec, { train, queries }, searchProfile);
+  const rankQueries = queries.length;
+  const candidatesScanned = rankQueries * train.length;
+  const bytesRead = candidatesScanned * (
+    searchProfile === 'flat' ? evaluated.bytes : spec.dim * 4
+  );
+  return {
+    lane_id: canonicalLaneId(spec),
+    spec,
+    spec_hash: laneSpecHash(spec),
+    search_profile: searchProfile,
+    dim: spec.dim,
+    bytes: evaluated.bytes,
+    metrics: {
+      ...evaluated.metrics,
+      candidates_scanned: candidatesScanned,
+      bytes_read: bytesRead,
+    },
+  };
+}
+
 export function buildLaneSubmission(fields = {}) {
   const profile = fields.profile || fields.corpus_profile || 'fixed-64';
   if (!FIXED_PROFILES[profile]) throw new Error(`unknown fixed profile: ${profile}`);

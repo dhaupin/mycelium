@@ -1,10 +1,55 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
 import laneTables from '../data/lane_tables.json'
 import liveFrame from '../../public/data/live-frame.json'
 import { LaneFrame } from '../components/LiveFrame.jsx'
+
+const CANDIDATES_URL = '/data/codec_candidates.json'
+
+function metricValue(value, digits) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
+  return value.toFixed(digits)
+}
+
+function CandidateLedger() {
+  const [data, setData] = useState({ rows: [], pareto: [] })
+  useEffect(() => {
+    let live = true
+    fetch(CANDIDATES_URL)
+      .then((response) => response.json())
+      .then((json) => { if (live) setData({ rows: json?.rows || [], pareto: json?.pareto || [] }) })
+      .catch(() => {})
+    return () => { live = false }
+  }, [])
+  const { rows, pareto } = data
+  return (
+    <section className="section" id="verified-candidates">
+      <div className="wrap" data-testid="codec-candidate-ledger">
+        <h2 className="section-title">Verified candidate ledger</h2>
+        <p className="sub">
+          Locally reproduced rows. Verification does not promote a lane or change the default;
+          declared status and default-lane decisions stay separate. Rebuild with{' '}
+          <code>scripts/codec_ledger.py build</code> from data-only JSON; commands are never
+          executed. Loads only the committed{' '}
+          <a href={CANDIDATES_URL}><code>codec_candidates.json</code></a>; this page does not upload data.
+        </p>
+        <p className="sub" data-testid="codec-ledger-summary">{rows.length} verified candidates · {pareto.length} Pareto rows · promotion status not-promoted</p>
+        <ul className="sub" data-testid="codec-candidate-table">
+          {rows.map((row) => {
+            const m = row.metrics || {}
+            return <li key={`${row.spec_hash}|${row.corpus_profile}|${row.bench_backend}|${row.search_profile}`}><code>{row.lane_id}</code> — <code>{row.corpus_profile}</code> · {row.bench_backend || 'compute'} · {row.search_profile} · bytes/code {m.bytes_per_code ?? '—'} · MSE {metricValue(m.mse, 6)} · recall@10 {metricValue(m.recall_at_10, 4)} · queries {m.query_count ?? '—'}</li>
+          })}
+        </ul>
+        <h3>Pareto frontier</h3>
+        <p className="sub" data-testid="codec-pareto">
+          {pareto.map((entry) => `${entry.lane_id} (${entry.corpus_profile}/${entry.bench_backend || 'compute'}, bytes ${entry.bytes_per_code}, MSE ${metricValue(entry.mse, 6)}, recall@10 ${metricValue(entry.recall_at_10, 4)})`).join(' · ')}
+        </p>
+      </div>
+    </section>
+  )
+}
 
 function LaneTable({ table, highlight }) {
   return (
@@ -85,6 +130,8 @@ export default function Lanes() {
           </p>
         </div>
       </section>
+
+      <CandidateLedger />
 
       <section className="section" id="live-frame">
         <div className="wrap">

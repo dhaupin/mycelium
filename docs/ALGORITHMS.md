@@ -127,7 +127,11 @@ one object into the other tool.
    `labs/data/algo_submission_example.json` is a working example; a copy ships
    at `/data/algo_submission_example.json` on the site. Optional data-only
    `proposal_type`, `transform`, `transform_seed`, and `fit` fields select
-   allowlisted arena studies; no code or command enters the JSON.
+   allowlisted arena studies: transforms `identity`, `hadamard`, seeded
+   `orthogonal`, seeded `permutation`, and `dct`; fits
+   `per-block-center-scale`, `coordinate-standardize`, `global-standardize`,
+   and `per-block-standardize` (learned from the fit split only). No code or
+   command enters the JSON.
 2. Check the shape locally:
 
    ```bash
@@ -153,9 +157,15 @@ one object into the other tool.
    Negative results are useful and stay documented. Do not include code or
    executable URLs in the JSON. The validation workflow labels the issue
    `submission-valid`, `submission-invalid`, or `submission-needs-json` and
-   never runs its `command` field. New codec authors can start from
-   `scripts/codec_scaffold.py --codec-id <id> --dim-multiple 8 --out /tmp/<name>`
-   and run `scripts/check_codec_parity.py --all --json` before review.
+   never runs its `command` field. Negative results use the data-only
+   `.github/ISSUE_TEMPLATE/negative_result.md` template and schema
+   `schemas/negative_result.schema.json`; the workflow labels them
+   `negative-result` after validation. New codec authors can start from
+   `scripts/codec_scaffold.py --codec-id <id> --dim-multiple 8 --out /tmp/<name>`,
+   run `scripts/check_codec_pilot.py --package /tmp/<name> --json` for the
+   scaffold, golden, parity, fail-closed, registry, and docs checks, and run
+   `scripts/check_codec_parity.py --all --json` for committed fixtures before
+   review.
 5. A maintainer reviews the algorithm, implements it in-process, adds tests and
    parity evidence, and registers it as an opt-in lane. [Codecs](/mycelium/codecs)
    lists the contract and the pull request requirements. The default lane changes

@@ -35,7 +35,7 @@ from mycelium.store.algo_registry import (
     submission_codec_entry,
     validate_submission,
 )
-from mycelium.store.transforms import make_transform
+from mycelium.store.transforms import make_arena_transform
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_NAME = "mycelium-algo-arena@1"
@@ -71,7 +71,8 @@ CAVEATS = [
     "Reported timings are single-host wall times and are not scale claims.",
     "self_reported submission values are never trusted for ranking or promotion.",
     "No submitted data is executed; a winner needs reviewed in-process code before it can become a lane.",
-    "coordinate-standardize is an arena-only fit study; it is not a registered runnable lane.",
+    "coordinate-standardize, global-standardize, and per-block-standardize are arena-only fit studies; they are not registered runnable lanes.",
+    "orthogonal, permutation, and dct are reviewed arena-only transforms; only identity and hadamard are portable lane transforms.",
 ]
 
 
@@ -371,9 +372,22 @@ def _evaluate_codec_arrays(
 
     decoded_mse = decoded
     if inverse_scale is not None:
-        decoded_mse = decoded_mse * np.asarray(
-            inverse_scale, dtype=np.float64
-        )[None, :] + np.asarray(inverse_mean, dtype=np.float64)[None, :]
+        scale_array = np.asarray(inverse_scale, dtype=np.float64)
+        mean_array = (
+            np.zeros((), dtype=np.float64)
+            if inverse_mean is None
+            else np.asarray(inverse_mean, dtype=np.float64)
+        )
+        if scale_array.ndim == 0 and mean_array.ndim == 0:
+            decoded_mse = decoded_mse * scale_array + mean_array
+        elif scale_array.shape == (fit_train.shape[1],) and mean_array.shape == (
+            fit_train.shape[1],
+        ):
+            decoded_mse = (
+                decoded_mse * scale_array[None, :] + mean_array[None, :]
+            )
+        else:
+            raise ValueError("inverse fit arrays do not match the vector dimension")
     reference = fit_train if mse_reference is None else np.asarray(mse_reference, dtype=np.float64)
     if reference.shape != decoded_mse.shape:
         raise ValueError("MSE reference shape does not match decoded shape")
@@ -452,6 +466,54 @@ def evaluate_codec(
     )
 
 
+def _codec_block_size(codec, dim: int) -> int:
+    """Return the coordinate block size used by a codec's own fit."""
+    n_blocks = getattr(codec, "n_blocks", None)
+    if (
+        isinstance(n_blocks, int)
+        and not isinstance(n_blocks, bool)
+        and n_blocks > 0
+        and dim % n_blocks == 0
+    ):
+        block = dim // n_blocks
+        if block > 0:
+            return block
+    return 1
+
+
+def _fit_statistics(
+    train: np.ndarray, fit_mode: str, block_size: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Learn per-coordinate center and scale from the train split only."""
+    dim = int(train.shape[1])
+    if fit_mode == "coordinate-standardize":
+        mean = np.mean(train, axis=0)
+        scale = np.maximum(np.std(train, axis=0), 1e-8)
+        return mean, scale
+    if fit_mode == "global-standardize":
+        mean_value = float(np.mean(train))
+        scale_value = max(float(np.std(train)), 1e-8)
+        return (
+            np.asarray(mean_value, dtype=np.float64),
+            np.asarray(scale_value, dtype=np.float64),
+        )
+    if fit_mode == "per-block-standardize":
+        block = int(block_size)
+        if block <= 0 or dim % block:
+            raise ValueError(
+                f"per-block-standardize needs dim {dim} divisible by block {block}"
+            )
+        blocks = np.asarray(train, dtype=np.float64).reshape(
+            len(train), dim // block, block
+        )
+        block_means = np.mean(blocks, axis=(0, 2))
+        block_scales = np.maximum(np.std(blocks, axis=(0, 2)), 1e-8)
+        mean = np.repeat(block_means, block)
+        scale = np.repeat(block_scales, block)
+        return mean, scale
+    raise ValueError(f"unsupported fit mode: {fit_mode}")
+
+
 def _evaluate_proposal_codec(
     codec,
     train: np.ndarray,
@@ -463,10 +525,28 @@ def _evaluate_proposal_codec(
     trials: int,
     include_timings: bool,
 ) -> dict[str, Any]:
-    """Run one codec with allowlisted transform and fit proposal axes."""
+    """Run one codec with reviewed transform and fit proposal axes.
+
+    The transform is applied to train and queries before any fit.  Fit
+    statistics are learned from the transformed train split only; queries are
+    mapped with those train statistics and never contribute to fit.  Recall
+    truth lives in the space the codec searches, while reported MSE is mapped
+    back to the pre-fit transformed space so it stays comparable across fit
+    studies.
+    """
     transform_name = proposal["transform"]
     transform_seed = proposal["transform_seed"]
     fit_mode = proposal["fit"]
+    dim = int(train.shape[1])
+    transform = make_arena_transform(transform_name, dim, transform_seed)
+    allowed_fits = (
+        "per-block-center-scale",
+        "coordinate-standardize",
+        "global-standardize",
+        "per-block-standardize",
+    )
+    if fit_mode not in allowed_fits:
+        raise ValueError(f"unsupported fit mode: {fit_mode}")
     if transform_name == "identity" and fit_mode == "per-block-center-scale":
         return evaluate_codec(
             codec,
@@ -478,8 +558,6 @@ def _evaluate_proposal_codec(
             include_timings=include_timings,
         )
 
-    dim = int(train.shape[1])
-    transform = make_transform(transform_name, dim, transform_seed)
     if transform_name == "identity":
         train_transformed = np.asarray(train, dtype=np.float64)
         queries_transformed = np.asarray(queries, dtype=np.float64)
@@ -489,39 +567,42 @@ def _evaluate_proposal_codec(
     if not np.isfinite(train_transformed).all() or not np.isfinite(queries_transformed).all():
         raise ValueError("transform produced non-finite values")
 
-    if fit_mode == "coordinate-standardize":
-        mean = np.mean(train_transformed, axis=0)
-        scale = np.maximum(np.std(train_transformed, axis=0), 1e-8)
-        if not np.isfinite(mean).all() or not np.isfinite(scale).all():
-            raise ValueError("fit study produced non-finite center or scale")
-        train_space = (train_transformed - mean) / scale
-        query_space = (queries_transformed - mean) / scale
-        # Search truth lives in the standardized space used by the fit study.
-        truth_topk = _topk_indices(_squared_l2(query_space, train_space), k)
-        return _evaluate_codec_arrays(
+    if fit_mode == "per-block-center-scale":
+        # The codec's own fit centers and scales each kernel block.  The
+        # reviewed transforms are orthonormal, so transformed-space recall and
+        # MSE match original-space recall and MSE.
+        truth_topk = _topk_indices(
+            _squared_l2(queries_transformed, train_transformed), k
+        )
+        return evaluate_codec(
             codec,
-            train_space,
-            query_space,
+            train_transformed,
+            queries_transformed,
             truth_topk,
             k=k,
             trials=trials,
             include_timings=include_timings,
-            mse_reference=train_transformed,
-            inverse_scale=scale,
-            inverse_mean=mean,
         )
 
-    truth_topk = _topk_indices(
-        _squared_l2(queries_transformed, train_transformed), k
-    )
-    return evaluate_codec(
+    block_size = _codec_block_size(codec, dim)
+    mean, scale = _fit_statistics(train_transformed, fit_mode, block_size)
+    if not np.isfinite(mean).all() or not np.isfinite(scale).all():
+        raise ValueError("fit study produced non-finite center or scale")
+    train_space = (train_transformed - mean) / scale
+    query_space = (queries_transformed - mean) / scale
+    # Search truth lives in the standardized space used by the fit study.
+    truth_topk = _topk_indices(_squared_l2(query_space, train_space), k)
+    return _evaluate_codec_arrays(
         codec,
-        train_transformed,
-        queries_transformed,
+        train_space,
+        query_space,
         truth_topk,
         k=k,
         trials=trials,
         include_timings=include_timings,
+        mse_reference=train_transformed,
+        inverse_scale=scale,
+        inverse_mean=mean,
     )
 
 

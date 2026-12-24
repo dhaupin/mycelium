@@ -5608,3 +5608,23 @@ started; no seats, aliases, ballots, votes, or results were invented.
 | T346-DOCS-AP44G | Safe fenced-JSON issue validation and one-label triage workflow | done | `scripts/validate_issue.py`, `.github/workflows/validate-issue.yml`, issue templates, `tests/test_issue_validation.py` |
 | T347-WEB-RDWKW | `/lab` custom lane builder, sweep filters, validated browser export | done | `web/public/js/lane-corpus.mjs`, `web/src/pages/Lab.jsx`, `tests/lane_builder.test.mjs`, site build 28/28 |
 | T348-CORE-Z14YY | One-command reproduction verifier and docs integration | done | `mycelium/lane_lab.py::verify_submission`, `mycelium lane verify`, `labs/PRD_CODEC_DISCOVERY.md`, docs/PRD updates |
+
+## 2026-12-24 - codec discovery buildout 1-9 (T349-T365)
+
+Branch `freebuff/codec-followups` from `origin/PR #232` (uncommitted by request).
+PRD: [PRD_CODEC_DISCOVERY.md](PRD_CODEC_DISCOVERY.md). Report:
+[reports/T349_CODEC_DISCOVERY_BUILDOUT.md](reports/T349_CODEC_DISCOVERY_BUILDOUT.md).
+Follow-up 9 from the earlier round stays blocked; no seats, aliases, ballots, or
+votes are invented.
+
+| Task | Work | Status | Evidence |
+| --- | --- | --- | --- |
+| T349-CORE-1VJDB | Base-install public holdout pack with pinned hashes and frozen splits | done | `mycelium/data/holdout/`, `mycelium/lane_lab.py`, `pyproject.toml`, `tests/test_lane_holdout.py` |
+| T358-CORE-P4F1F | Multi-seed measurement rigor with variance, confidence, and work counters | done | `mycelium/lane_lab.py` multi-split mean/std/95% CI and counters, `tests/test_lane_holdout.py` |
+| T359-CORE-24W72 | Store-backed lane bench profile (flat, IVF, graph with exact rerank) | done | `mycelium/lane_store.py`, `mycelium lane bench --backend store`, `tests/test_lane_store_backend.py` |
+| T360-SITE-Q6WNN | Verified candidate ledger and generated Pareto board | done | `scripts/codec_ledger.py`, `labs/data/codec_candidates.json`, `web/src/pages/Lanes.jsx`, `tests/test_codec_ledger.py` |
+| T361-SITE-7NNCD | Reviewed transform and fit allowlist on real holdouts | done | `mycelium/store/transforms.py`, `mycelium/store/algo_registry.py`, `experiments/algo_arena.py`, `labs/data/T361_arena_transforms.json`, `tests/test_arena_transforms.py` |
+| T362-CLI-EVGPG | One-command codec pilot gate with scaffold, parity, and fail-closed checks | done | `scripts/codec_scaffold.py`, `scripts/check_codec_pilot.py`, `scripts/codec_pilot_node.mjs`, `tests/test_codec_pilot.py` |
+| T363-WEB-JDQ7F | Local-data mode in /lab with limits, hash, and local-only evidence | done | `web/public/js/lane-local-data.mjs`, `web/public/js/lane-corpus.mjs`, `web/src/pages/Lab.jsx`, `tests/lane_local_data.test.mjs` |
+| T364-CORE-AGMFK | Adaptive lane selection bridge and opt-in first-compact manifest record | done | `mycelium/lane_select.py`, `mycelium/db.py`, `mycelium/store/kv.py`, `mycelium/cli.py`, `tests/test_lane_select_bridge.py` |
+| T365-DOCS-T006K | Community intake hardening and negative-result intake | done | `scripts/validate_issue.py`, `scripts/check_issue_actions.py`, `.github/workflows/validate-issue*.yml`, `.github/ISSUE_TEMPLATE/negative_result.md`, `schemas/negative_result.schema.json`, `tests/test_issue_workflow.py` |

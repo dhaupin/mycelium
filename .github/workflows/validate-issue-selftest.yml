@@ -1,0 +1,56 @@
+name: validate-issue-selftest
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/validate-issue*.yml"
+      - ".github/ISSUE_TEMPLATE/**"
+      - "scripts/validate_issue.py"
+      - "scripts/check_issue_actions.py"
+      - "schemas/negative_result.schema.json"
+      - "tests/test_issue_validation.py"
+      - "tests/test_issue_workflow.py"
+      - "tests/fixtures/issue_events/**"
+  push:
+    branches: [main, staging]
+    paths:
+      - ".github/workflows/validate-issue*.yml"
+      - ".github/ISSUE_TEMPLATE/**"
+      - "scripts/validate_issue.py"
+      - "scripts/check_issue_actions.py"
+      - "schemas/negative_result.schema.json"
+      - "tests/test_issue_validation.py"
+      - "tests/test_issue_workflow.py"
+      - "tests/fixtures/issue_events/**"
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet -e ".[dev]"
+      - name: Check issue workflow action pins and permissions
+        run: python scripts/check_issue_actions.py
+      - name: Replay issue event fixtures without network
+        run: |
+          python scripts/validate_issue.py \
+            --event-file tests/fixtures/issue_events/valid_lane_opened.json \
+            --json > /tmp/mycelium-valid-lane.json
+          python - <<'PY'
+          import json
+          with open("/tmp/mycelium-valid-lane.json", encoding="utf-8") as handle:
+              receipt = json.load(handle)
+          assert receipt["kind"] == "lane" and receipt["result"] == "valid"
+          assert receipt["labels"] == ["submission-valid"]
+          PY
+      - name: Run issue intake tests
+        run: python -m pytest -q tests/test_issue_validation.py tests/test_issue_workflow.py

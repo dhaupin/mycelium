@@ -1,4 +1,4 @@
-"""Tests for the codec author scaffold and the Python/Node parity gate."""
+"""Tests for the working codec scaffold and the registered-codec parity gate."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ GENERATED = {
     "python_codec.py",
     "test_codec_starter.py",
     "node_adapter.mjs",
-    "golden_template.json",
+    "golden.json",
     "README.md",
 }
 
@@ -47,7 +47,7 @@ def _scaffold(tmp_path: Path, *extra: str) -> subprocess.CompletedProcess:
     )
 
 
-def test_scaffold_writes_starter_package_only_under_out(tmp_path):
+def test_scaffold_writes_working_package_only_under_out(tmp_path):
     before = {path.relative_to(tmp_path) for path in tmp_path.rglob("*")}
     completed = _scaffold(tmp_path)
     assert completed.returncode == 0, completed.stderr
@@ -58,7 +58,7 @@ def test_scaffold_writes_starter_package_only_under_out(tmp_path):
 
     codec_source = (out / "python_codec.py").read_text(encoding="utf-8")
     for needle in (
-        "CODEC_ID = \"demo-lattice\"",
+        'CODEC_ID = "demo-lattice"',
         "DIM_MULTIPLE = 8",
         "class DemoLatticeCodec",
         "def fit(self, vectors)",
@@ -70,33 +70,49 @@ def test_scaffold_writes_starter_package_only_under_out(tmp_path):
         "def encode_batch(self, vectors)",
         "def decode_batch(self, codes)",
         "def compression_ratio",
-        "NotImplementedError",
         "np.isfinite",
     ):
         assert needle in codec_source, needle
+    assert "NotImplementedError" not in codec_source
+    assert "TODO" not in codec_source
 
     starter_test = (out / "test_codec_starter.py").read_text(encoding="utf-8")
     assert "DemoLatticeCodec" in starter_test
-    assert "validate_codec" in starter_test
-    assert "pytest.mark.skip" in starter_test
+    assert "test_codec_contract" in starter_test
+    assert "golden.json" in starter_test
+    assert "pytest.mark.skip" not in starter_test
 
-    golden = json.loads((out / "golden_template.json").read_text(encoding="utf-8"))
+    golden = json.loads((out / "golden.json").read_text(encoding="utf-8"))
     assert golden["schema"] == "mycelium-codec-golden@1"
-    assert golden["cases"][0]["manifest"]["codec"] == "demo-lattice"
-    assert set(golden["cases"][0]) >= {
-        "name",
-        "manifest",
-        "vectors",
-        "codes_hex",
-        "decoded_hex",
-    }
+    assert golden["codec_id"] == "demo-lattice"
+    assert len(golden["cases"]) == 2
+    for case in golden["cases"]:
+        assert case["manifest"]["codec"] == "demo-lattice"
+        assert set(case) >= {
+            "name",
+            "manifest",
+            "fit_vectors",
+            "vectors",
+            "codes_hex",
+            "decoded_hex",
+        }
+        dim = case["manifest"]["dim"]
+        assert dim % 8 == 0
+        assert case["manifest"]["code_nbytes"] == dim
+        assert len(case["manifest"]["center"]) == dim
+        assert len(case["manifest"]["scale"]) == dim
+        assert len(case["vectors"]) == len(case["codes_hex"]) == len(case["decoded_hex"])
+        assert all(len(code_hex) == dim * 2 for code_hex in case["codes_hex"])
+        assert all(len(decoded_hex) == dim * 8 for decoded_hex in case["decoded_hex"])
 
     readme = (out / "README.md").read_text(encoding="utf-8")
     for needle in (
+        "scripts/check_codec_pilot.py",
         "scripts/check_codec_parity.py",
         "Never change the default lane directly",
         "shared/codec-core.js",
-        "golden_template.json",
+        "golden.json",
+        "register",
     ):
         assert needle in readme, needle
 
@@ -124,7 +140,7 @@ def test_scaffold_writes_starter_package_only_under_out(tmp_path):
     assert compile_result.returncode == 0, compile_result.stderr
 
 
-def test_scaffold_starter_tests_run_before_implementation(tmp_path):
+def test_scaffold_starter_tests_pass_immediately(tmp_path):
     completed = _scaffold(tmp_path, "--name", "MyDemoCodec")
     assert completed.returncode == 0, completed.stderr
     out = tmp_path / "codec-pkg"
@@ -137,7 +153,8 @@ def test_scaffold_starter_tests_run_before_implementation(tmp_path):
         check=False,
     )
     assert run.returncode == 0, run.stdout + run.stderr
-    assert "1 skipped" in run.stdout
+    assert "skipped" not in run.stdout
+    assert "passed" in run.stdout
 
 
 def test_scaffold_refuses_existing_out_unless_forced_and_rejects_bad_inputs(tmp_path):
@@ -254,7 +271,7 @@ def test_parity_gate_catches_tampered_code_and_decoded_bytes(tmp_path):
     assert "coordinate 0" in decoded_run.stdout
 
 
-def test_parity_gate_rejects_starter_template_and_unknown_codec(tmp_path):
+def test_parity_gate_rejects_unregistered_scaffold_and_unknown_codec(tmp_path):
     scaffolded = _run_python(
         SCAFFOLD,
         "--codec-id",
@@ -263,11 +280,13 @@ def test_parity_gate_rejects_starter_template_and_unknown_codec(tmp_path):
         str(tmp_path / "pkg"),
     )
     assert scaffolded.returncode == 0, scaffolded.stderr
-    template_run = _run_python(
-        PARITY, "--fixture", str(tmp_path / "pkg/golden_template.json"), "--json"
+    scaffold_run = _run_python(
+        PARITY, "--fixture", str(tmp_path / "pkg/golden.json"), "--json"
     )
-    assert template_run.returncode != 0
-    assert "non-empty" in template_run.stdout
+    assert scaffold_run.returncode != 0
+    assert "unknown mycelium codec" in scaffold_run.stdout
+    if NODE:
+        assert "no Node adapter registered" in scaffold_run.stdout
 
     unknown = {
         "schema": "mycelium-codec-golden@1",

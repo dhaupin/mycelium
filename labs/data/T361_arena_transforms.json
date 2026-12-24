@@ -1,0 +1,1138 @@
+{
+  "schema": "mycelium-arena-transform-review@1",
+  "task_key": "T361-SITE-7NNCD",
+  "description": "Real-corpus measurements for the reviewed arena transform and fit allowlist. Every row was produced by experiments.algo_arena._evaluate_proposal_codec on real data; no submitted code is executed.",
+  "allowlist": {
+    "transforms": [
+      "identity",
+      "hadamard",
+      "orthogonal",
+      "permutation",
+      "dct"
+    ],
+    "fits": [
+      "per-block-center-scale",
+      "coordinate-standardize",
+      "global-standardize",
+      "per-block-standardize"
+    ],
+    "portable_lane_transforms": [
+      "identity",
+      "hadamard"
+    ]
+  },
+  "codec": {
+    "codec_id": "packed-d4",
+    "base_bits": 6
+  },
+  "digits_arena": {
+    "command": "python -m experiments.algo_arena --profile quick --corpora digits --algorithms scalar.int8 --submission ... --no-timings --task-key T361-SITE-7NNCD",
+    "profile": "quick",
+    "seed": 7,
+    "k": 10,
+    "corpus": {
+      "id": "digits",
+      "hash": "851396cbabb1a0236e61f50b7431aad735476bd7fb2d8f41f37426f7162770cc",
+      "dim": 64,
+      "train": 200,
+      "queries": 40,
+      "metadata": {
+        "source": "sklearn-digits",
+        "documents": 1797,
+        "modality": "image-pixels",
+        "standardized": true,
+        "seed": 7
+      }
+    },
+    "rows": [
+      {
+        "submission_id": "d4.t361-base",
+        "proposal_type": "codec",
+        "transform": "identity",
+        "transform_seed": 0,
+        "fit": "per-block-center-scale",
+        "bytes_per_code": 48,
+        "mse": 1.3009965263572523,
+        "recall_at_1": 0.9,
+        "recall_at_10": 0.9399999999999998,
+        "recall_at_k": 0.9399999999999998,
+        "exact_query_rate": 0.0
+      },
+      {
+        "submission_id": "d4.t361-coordinate",
+        "proposal_type": "fit",
+        "transform": "identity",
+        "transform_seed": 0,
+        "fit": "coordinate-standardize",
+        "bytes_per_code": 48,
+        "mse": 0.5819186400696962,
+        "recall_at_1": 0.875,
+        "recall_at_10": 0.9525,
+        "recall_at_k": 0.9525,
+        "exact_query_rate": 0.05
+      },
+      {
+        "submission_id": "d4.t361-dct",
+        "proposal_type": "transform",
+        "transform": "dct",
+        "transform_seed": 0,
+        "fit": "per-block-center-scale",
+        "bytes_per_code": 48,
+        "mse": 0.4041308713625893,
+        "recall_at_1": 0.95,
+        "recall_at_10": 0.9674999999999999,
+        "recall_at_k": 0.9674999999999999,
+        "exact_query_rate": 0.175
+      },
+      {
+        "submission_id": "d4.t361-global",
+        "proposal_type": "fit",
+        "transform": "identity",
+        "transform_seed": 0,
+        "fit": "global-standardize",
+        "bytes_per_code": 48,
+        "mse": 1.3009965216354278,
+        "recall_at_1": 0.9,
+        "recall_at_10": 0.9399999999999998,
+        "recall_at_k": 0.9399999999999998,
+        "exact_query_rate": 0.0
+      },
+      {
+        "submission_id": "d4.t361-orthogonal",
+        "proposal_type": "transform",
+        "transform": "orthogonal",
+        "transform_seed": 7,
+        "fit": "per-block-center-scale",
+        "bytes_per_code": 48,
+        "mse": 0.6941838963260142,
+        "recall_at_1": 0.975,
+        "recall_at_10": 0.9574999999999999,
+        "recall_at_k": 0.9574999999999999,
+        "exact_query_rate": 0.05
+      },
+      {
+        "submission_id": "d4.t361-perblock",
+        "proposal_type": "fit",
+        "transform": "identity",
+        "transform_seed": 0,
+        "fit": "per-block-standardize",
+        "bytes_per_code": 48,
+        "mse": 1.300996548290729,
+        "recall_at_1": 0.825,
+        "recall_at_10": 0.9549999999999998,
+        "recall_at_k": 0.9549999999999998,
+        "exact_query_rate": 0.05
+      },
+      {
+        "submission_id": "d4.t361-permutation",
+        "proposal_type": "transform",
+        "transform": "permutation",
+        "transform_seed": 11,
+        "fit": "per-block-center-scale",
+        "bytes_per_code": 48,
+        "mse": 1.0941824592371712,
+        "recall_at_1": 0.925,
+        "recall_at_10": 0.9574999999999999,
+        "recall_at_k": 0.9574999999999999,
+        "exact_query_rate": 0.1
+      }
+    ]
+  },
+  "public_holdouts": {
+    "method": "three frozen splits per profile; experiments.algo_arena._evaluate_proposal_codec with packed-d4 base_bits=6, k=10, include_timings=False",
+    "profiles": [
+      {
+        "name": "uci-iris-8",
+        "kind": "real-public-holdout",
+        "dim": 8,
+        "train_count": 100,
+        "query_count": 50,
+        "split_count": 3,
+        "hash": "ea7b7e7c1bb651031526d0b17915887c2846f6aef1d91568e4a86a03783c460f",
+        "source": "UCI Iris (public holdout, CC BY 4.0)",
+        "license": "CC BY 4.0",
+        "doi": "10.24432/C56C76",
+        "splits": [
+          {
+            "index": 0,
+            "seed": 3601,
+            "hash": "f67fac8c6f836c471b095889b650787d3be940b77eea4d180f669b157ac8b099"
+          },
+          {
+            "index": 1,
+            "seed": 3602,
+            "hash": "9f32f3d9d82cf0559a992bfd2c5a1327f70b057718bcd0bee6eb860260fb05f3"
+          },
+          {
+            "index": 2,
+            "seed": 3603,
+            "hash": "b118456393617aa4b522f190f834da9c60468ac3c7b68b5d9e06685dad1b4848"
+          }
+        ]
+      },
+      {
+        "name": "uci-wine-16",
+        "kind": "real-public-holdout",
+        "dim": 16,
+        "train_count": 128,
+        "query_count": 50,
+        "split_count": 3,
+        "hash": "46e0cb0ed236f484636c5040c68a715592554e7659d82f762743a63f59350917",
+        "source": "UCI Wine (public holdout, CC BY 4.0)",
+        "license": "CC BY 4.0",
+        "doi": "10.24432/C5PC7J",
+        "splits": [
+          {
+            "index": 0,
+            "seed": 3611,
+            "hash": "bee36004e23a44770a2881ec0b2ba8a5299fad24ee6932c5615681fba82bef83"
+          },
+          {
+            "index": 1,
+            "seed": 3612,
+            "hash": "5e0b162137caa427a7be927c1371a0e3d5db1566017df3dc7859c8408a5a801d"
+          },
+          {
+            "index": 2,
+            "seed": 3613,
+            "hash": "db971112562a8dfc68ffaa7cf7aef24bc115f7c488f3bae83db02a49affc0379"
+          }
+        ]
+      },
+      {
+        "name": "uci-cancer-32",
+        "kind": "real-public-holdout",
+        "dim": 32,
+        "train_count": 448,
+        "query_count": 121,
+        "split_count": 3,
+        "hash": "2e887b6382ee2771654385dde8c082410550afddecf2108d88144c4e7f617334",
+        "source": "UCI Breast Cancer Wisconsin (Diagnostic) (public holdout, CC BY 4.0)",
+        "license": "CC BY 4.0",
+        "doi": "10.24432/C5DW2B",
+        "splits": [
+          {
+            "index": 0,
+            "seed": 3621,
+            "hash": "461b61e28869a840f914d18a65466f1c9ef3109012b5dbe4ad4ff8c1d88da391"
+          },
+          {
+            "index": 1,
+            "seed": 3622,
+            "hash": "31710912e6d89034014c8f1cb0a8296c5f2e10b8d5624be74d9d1a4aa16b3846"
+          },
+          {
+            "index": 2,
+            "seed": 3623,
+            "hash": "d5616eb8cec520c165981736f931f953dc1167b8fe3ead250f22dac881ca457f"
+          }
+        ]
+      }
+    ],
+    "rows": [
+      {
+        "profile": "uci-iris-8",
+        "submission_id": "d4.t361-base",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "codec",
+        "transform": "identity",
+        "transform_seed": 0,
+        "fit": "per-block-center-scale",
+        "bytes_per_code": 6,
+        "split_count": 3,
+        "mse_mean": 0.0047175,
+        "recall_at_1_mean": 0.80666667,
+        "recall_at_10_mean": 0.938,
+        "recall_at_k_mean": 0.938,
+        "exact_query_rate_mean": 0.02666667,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 0.0057286579212414,
+            "recall_at_1": 0.8,
+            "recall_at_10": 0.948,
+            "recall_at_k": 0.948,
+            "exact_query_rate": 0.02
+          },
+          {
+            "split": 1,
+            "mse": 0.004201927138185894,
+            "recall_at_1": 0.84,
+            "recall_at_10": 0.938,
+            "recall_at_k": 0.938,
+            "exact_query_rate": 0.02
+          },
+          {
+            "split": 2,
+            "mse": 0.004221902211231033,
+            "recall_at_1": 0.78,
+            "recall_at_10": 0.9279999999999999,
+            "recall_at_k": 0.9279999999999999,
+            "exact_query_rate": 0.04
+          }
+        ]
+      },
+      {
+        "profile": "uci-iris-8",
+        "submission_id": "d4.t361-orthogonal",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "transform",
+        "transform": "orthogonal",
+        "transform_seed": 7,
+        "fit": "per-block-center-scale",
+        "bytes_per_code": 6,
+        "split_count": 3,
+        "mse_mean": 0.00337204,
+        "recall_at_1_mean": 0.88,
+        "recall_at_10_mean": 0.962,
+        "recall_at_k_mean": 0.962,
+        "exact_query_rate_mean": 0.08666667,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 0.003957052637466432,
+            "recall_at_1": 0.92,
+            "recall_at_10": 0.96,
+            "recall_at_k": 0.96,
+            "exact_query_rate": 0.1
+          },
+          {
+            "split": 1,
+            "mse": 0.0033234637435947487,
+            "recall_at_1": 0.96,
+            "recall_at_10": 0.9640000000000001,
+            "recall_at_k": 0.9640000000000001,
+            "exact_query_rate": 0.08
+          },
+          {
+            "split": 2,
+            "mse": 0.0028356084400696633,
+            "recall_at_1": 0.76,
+            "recall_at_10": 0.9620000000000001,
+            "recall_at_k": 0.9620000000000001,
+            "exact_query_rate": 0.08
+          }
+        ]
+      },
+      {
+        "profile": "uci-iris-8",
+        "submission_id": "d4.t361-permutation",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "transform",
+        "transform": "permutation",
+        "transform_seed": 11,
+        "fit": "per-block-center-scale",
+        "bytes_per_code": 6,
+        "split_count": 3,
+        "mse_mean": 0.0046571,
+        "recall_at_1_mean": 0.80666667,
+        "recall_at_10_mean": 0.94333333,
+        "recall_at_k_mean": 0.94333333,
+        "exact_query_rate_mean": 0.02,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 0.005140547664611101,
+            "recall_at_1": 0.82,
+            "recall_at_10": 0.9420000000000001,
+            "recall_at_k": 0.9420000000000001,
+            "exact_query_rate": 0.06
+          },
+          {
+            "split": 1,
+            "mse": 0.004394365516197076,
+            "recall_at_1": 0.9,
+            "recall_at_10": 0.94,
+            "recall_at_k": 0.94,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 2,
+            "mse": 0.004436371912444231,
+            "recall_at_1": 0.7,
+            "recall_at_10": 0.948,
+            "recall_at_k": 0.948,
+            "exact_query_rate": 0.0
+          }
+        ]
+      },
+      {
+        "profile": "uci-iris-8",
+        "submission_id": "d4.t361-dct",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "transform",
+        "transform": "dct",
+        "transform_seed": 0,
+        "fit": "per-block-center-scale",
+        "bytes_per_code": 6,
+        "split_count": 3,
+        "mse_mean": 0.00357272,
+        "recall_at_1_mean": 0.87333333,
+        "recall_at_10_mean": 0.96,
+        "recall_at_k_mean": 0.96,
+        "exact_query_rate_mean": 0.07333333,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 0.004186613240507367,
+            "recall_at_1": 0.88,
+            "recall_at_10": 0.948,
+            "recall_at_k": 0.948,
+            "exact_query_rate": 0.04
+          },
+          {
+            "split": 1,
+            "mse": 0.0034875528641156355,
+            "recall_at_1": 0.92,
+            "recall_at_10": 0.97,
+            "recall_at_k": 0.97,
+            "exact_query_rate": 0.1
+          },
+          {
+            "split": 2,
+            "mse": 0.0030439871596803104,
+            "recall_at_1": 0.82,
+            "recall_at_10": 0.9619999999999999,
+            "recall_at_k": 0.9619999999999999,
+            "exact_query_rate": 0.08
+          }
+        ]
+      },
+      {
+        "profile": "uci-iris-8",
+        "submission_id": "d4.t361-coordinate",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "fit",
+        "transform": "identity",
+        "transform_seed": 0,
+        "fit": "coordinate-standardize",
+        "bytes_per_code": 6,
+        "split_count": 3,
+        "mse_mean": 0.00474923,
+        "recall_at_1_mean": 0.88666667,
+        "recall_at_10_mean": 0.952,
+        "recall_at_k_mean": 0.952,
+        "exact_query_rate_mean": 0.01333333,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 0.004369507770244108,
+            "recall_at_1": 0.92,
+            "recall_at_10": 0.9480000000000001,
+            "recall_at_k": 0.9480000000000001,
+            "exact_query_rate": 0.02
+          },
+          {
+            "split": 1,
+            "mse": 0.004179152543344223,
+            "recall_at_1": 0.84,
+            "recall_at_10": 0.9620000000000001,
+            "recall_at_k": 0.9620000000000001,
+            "exact_query_rate": 0.02
+          },
+          {
+            "split": 2,
+            "mse": 0.005699036261943191,
+            "recall_at_1": 0.9,
+            "recall_at_10": 0.9460000000000001,
+            "recall_at_k": 0.9460000000000001,
+            "exact_query_rate": 0.0
+          }
+        ]
+      },
+      {
+        "profile": "uci-iris-8",
+        "submission_id": "d4.t361-global",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "fit",
+        "transform": "identity",
+        "transform_seed": 0,
+        "fit": "global-standardize",
+        "bytes_per_code": 6,
+        "split_count": 3,
+        "mse_mean": 0.00471749,
+        "recall_at_1_mean": 0.80666667,
+        "recall_at_10_mean": 0.93866667,
+        "recall_at_k_mean": 0.93866667,
+        "exact_query_rate_mean": 0.02666667,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 0.005728656075652443,
+            "recall_at_1": 0.8,
+            "recall_at_10": 0.948,
+            "recall_at_k": 0.948,
+            "exact_query_rate": 0.02
+          },
+          {
+            "split": 1,
+            "mse": 0.0042019244483988425,
+            "recall_at_1": 0.84,
+            "recall_at_10": 0.938,
+            "recall_at_k": 0.938,
+            "exact_query_rate": 0.02
+          },
+          {
+            "split": 2,
+            "mse": 0.004221903492144602,
+            "recall_at_1": 0.78,
+            "recall_at_10": 0.93,
+            "recall_at_k": 0.93,
+            "exact_query_rate": 0.04
+          }
+        ]
+      },
+      {
+        "profile": "uci-iris-8",
+        "submission_id": "d4.t361-perblock",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "fit",
+        "transform": "identity",
+        "transform_seed": 0,
+        "fit": "per-block-standardize",
+        "bytes_per_code": 6,
+        "split_count": 3,
+        "mse_mean": 0.0047175,
+        "recall_at_1_mean": 0.80666667,
+        "recall_at_10_mean": 0.938,
+        "recall_at_k_mean": 0.938,
+        "exact_query_rate_mean": 0.02666667,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 0.005728658274828836,
+            "recall_at_1": 0.8,
+            "recall_at_10": 0.948,
+            "recall_at_k": 0.948,
+            "exact_query_rate": 0.02
+          },
+          {
+            "split": 1,
+            "mse": 0.004201927345445804,
+            "recall_at_1": 0.84,
+            "recall_at_10": 0.938,
+            "recall_at_k": 0.938,
+            "exact_query_rate": 0.02
+          },
+          {
+            "split": 2,
+            "mse": 0.004221905037632729,
+            "recall_at_1": 0.78,
+            "recall_at_10": 0.9279999999999999,
+            "recall_at_k": 0.9279999999999999,
+            "exact_query_rate": 0.04
+          }
+        ]
+      },
+      {
+        "profile": "uci-wine-16",
+        "submission_id": "d4.t361-base",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "codec",
+        "transform": "identity",
+        "transform_seed": 0,
+        "fit": "per-block-center-scale",
+        "bytes_per_code": 12,
+        "split_count": 3,
+        "mse_mean": 267.84292087,
+        "recall_at_1_mean": 0.47333333,
+        "recall_at_10_mean": 0.79933333,
+        "recall_at_k_mean": 0.79933333,
+        "exact_query_rate_mean": 0.0,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 309.1037982768266,
+            "recall_at_1": 0.4,
+            "recall_at_10": 0.8079999999999999,
+            "recall_at_k": 0.8079999999999999,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 1,
+            "mse": 265.4712490417172,
+            "recall_at_1": 0.46,
+            "recall_at_10": 0.7719999999999999,
+            "recall_at_k": 0.7719999999999999,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 2,
+            "mse": 228.9537152855968,
+            "recall_at_1": 0.56,
+            "recall_at_10": 0.818,
+            "recall_at_k": 0.818,
+            "exact_query_rate": 0.0
+          }
+        ]
+      },
+      {
+        "profile": "uci-wine-16",
+        "submission_id": "d4.t361-orthogonal",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "transform",
+        "transform": "orthogonal",
+        "transform_seed": 7,
+        "fit": "per-block-center-scale",
+        "bytes_per_code": 12,
+        "split_count": 3,
+        "mse_mean": 205.10073981,
+        "recall_at_1_mean": 0.66666667,
+        "recall_at_10_mean": 0.93733333,
+        "recall_at_k_mean": 0.93733333,
+        "exact_query_rate_mean": 0.04,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 232.55974661156776,
+            "recall_at_1": 0.64,
+            "recall_at_10": 0.934,
+            "recall_at_k": 0.934,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 1,
+            "mse": 210.9550327454429,
+            "recall_at_1": 0.6,
+            "recall_at_10": 0.9380000000000002,
+            "recall_at_k": 0.9380000000000002,
+            "exact_query_rate": 0.02
+          },
+          {
+            "split": 2,
+            "mse": 171.78744006402587,
+            "recall_at_1": 0.76,
+            "recall_at_10": 0.94,
+            "recall_at_k": 0.94,
+            "exact_query_rate": 0.1
+          }
+        ]
+      },
+      {
+        "profile": "uci-wine-16",
+        "submission_id": "d4.t361-permutation",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "transform",
+        "transform": "permutation",
+        "transform_seed": 11,
+        "fit": "per-block-center-scale",
+        "bytes_per_code": 12,
+        "split_count": 3,
+        "mse_mean": 276.97848052,
+        "recall_at_1_mean": 0.37333333,
+        "recall_at_10_mean": 0.83933333,
+        "recall_at_k_mean": 0.83933333,
+        "exact_query_rate_mean": 0.0,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 322.9666590464696,
+            "recall_at_1": 0.4,
+            "recall_at_10": 0.8460000000000001,
+            "recall_at_k": 0.8460000000000001,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 1,
+            "mse": 288.90439466472543,
+            "recall_at_1": 0.34,
+            "recall_at_10": 0.8220000000000001,
+            "recall_at_k": 0.8220000000000001,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 2,
+            "mse": 219.06438783947056,
+            "recall_at_1": 0.38,
+            "recall_at_10": 0.85,
+            "recall_at_k": 0.85,
+            "exact_query_rate": 0.0
+          }
+        ]
+      },
+      {
+        "profile": "uci-wine-16",
+        "submission_id": "d4.t361-dct",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "transform",
+        "transform": "dct",
+        "transform_seed": 0,
+        "fit": "per-block-center-scale",
+        "bytes_per_code": 12,
+        "split_count": 3,
+        "mse_mean": 162.17075012,
+        "recall_at_1_mean": 0.65333333,
+        "recall_at_10_mean": 0.956,
+        "recall_at_k_mean": 0.956,
+        "exact_query_rate_mean": 0.01333333,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 178.45158485003583,
+            "recall_at_1": 0.66,
+            "recall_at_10": 0.9660000000000001,
+            "recall_at_k": 0.9660000000000001,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 1,
+            "mse": 171.2265263703516,
+            "recall_at_1": 0.66,
+            "recall_at_10": 0.948,
+            "recall_at_k": 0.948,
+            "exact_query_rate": 0.04
+          },
+          {
+            "split": 2,
+            "mse": 136.8341391277004,
+            "recall_at_1": 0.64,
+            "recall_at_10": 0.954,
+            "recall_at_k": 0.954,
+            "exact_query_rate": 0.0
+          }
+        ]
+      },
+      {
+        "profile": "uci-wine-16",
+        "submission_id": "d4.t361-coordinate",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "fit",
+        "transform": "identity",
+        "transform_seed": 0,
+        "fit": "coordinate-standardize",
+        "bytes_per_code": 12,
+        "split_count": 3,
+        "mse_mean": 267.12083112,
+        "recall_at_1_mean": 0.95333333,
+        "recall_at_10_mean": 0.96133333,
+        "recall_at_k_mean": 0.96133333,
+        "exact_query_rate_mean": 0.04666667,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 307.8929924817321,
+            "recall_at_1": 0.94,
+            "recall_at_10": 0.96,
+            "recall_at_k": 0.96,
+            "exact_query_rate": 0.02
+          },
+          {
+            "split": 1,
+            "mse": 265.01143731653997,
+            "recall_at_1": 0.96,
+            "recall_at_10": 0.958,
+            "recall_at_k": 0.958,
+            "exact_query_rate": 0.04
+          },
+          {
+            "split": 2,
+            "mse": 228.45806354902783,
+            "recall_at_1": 0.96,
+            "recall_at_10": 0.966,
+            "recall_at_k": 0.966,
+            "exact_query_rate": 0.08
+          }
+        ]
+      },
+      {
+        "profile": "uci-wine-16",
+        "submission_id": "d4.t361-global",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "fit",
+        "transform": "identity",
+        "transform_seed": 0,
+        "fit": "global-standardize",
+        "bytes_per_code": 12,
+        "split_count": 3,
+        "mse_mean": 267.84292714,
+        "recall_at_1_mean": 0.47333333,
+        "recall_at_10_mean": 0.79933333,
+        "recall_at_k_mean": 0.79933333,
+        "exact_query_rate_mean": 0.0,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 309.1038210954299,
+            "recall_at_1": 0.4,
+            "recall_at_10": 0.8079999999999999,
+            "recall_at_k": 0.8079999999999999,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 1,
+            "mse": 265.47126273202565,
+            "recall_at_1": 0.46,
+            "recall_at_10": 0.7719999999999999,
+            "recall_at_k": 0.7719999999999999,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 2,
+            "mse": 228.9536975925342,
+            "recall_at_1": 0.56,
+            "recall_at_10": 0.818,
+            "recall_at_k": 0.818,
+            "exact_query_rate": 0.0
+          }
+        ]
+      },
+      {
+        "profile": "uci-wine-16",
+        "submission_id": "d4.t361-perblock",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "fit",
+        "transform": "identity",
+        "transform_seed": 0,
+        "fit": "per-block-standardize",
+        "bytes_per_code": 12,
+        "split_count": 3,
+        "mse_mean": 267.84291701,
+        "recall_at_1_mean": 0.87333333,
+        "recall_at_10_mean": 0.93933333,
+        "recall_at_k_mean": 0.93933333,
+        "exact_query_rate_mean": 0.02666667,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 309.10371867855423,
+            "recall_at_1": 0.82,
+            "recall_at_10": 0.9259999999999999,
+            "recall_at_k": 0.9259999999999999,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 1,
+            "mse": 265.4712641359655,
+            "recall_at_1": 0.9,
+            "recall_at_10": 0.946,
+            "recall_at_k": 0.946,
+            "exact_query_rate": 0.04
+          },
+          {
+            "split": 2,
+            "mse": 228.95376821864426,
+            "recall_at_1": 0.9,
+            "recall_at_10": 0.946,
+            "recall_at_k": 0.946,
+            "exact_query_rate": 0.04
+          }
+        ]
+      },
+      {
+        "profile": "uci-cancer-32",
+        "submission_id": "d4.t361-base",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "codec",
+        "transform": "identity",
+        "transform_seed": 0,
+        "fit": "per-block-center-scale",
+        "bytes_per_code": 24,
+        "split_count": 3,
+        "mse_mean": 5480.63160209,
+        "recall_at_1_mean": 0.20385675,
+        "recall_at_10_mean": 0.46942149,
+        "recall_at_k_mean": 0.46942149,
+        "exact_query_rate_mean": 0.0,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 5411.591418408297,
+            "recall_at_1": 0.15702479338842976,
+            "recall_at_10": 0.4396694214876033,
+            "recall_at_k": 0.4396694214876033,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 1,
+            "mse": 5526.1007720252655,
+            "recall_at_1": 0.2231404958677686,
+            "recall_at_10": 0.4809917355371901,
+            "recall_at_k": 0.4809917355371901,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 2,
+            "mse": 5504.202615842557,
+            "recall_at_1": 0.23140495867768596,
+            "recall_at_10": 0.4876033057851239,
+            "recall_at_k": 0.4876033057851239,
+            "exact_query_rate": 0.0
+          }
+        ]
+      },
+      {
+        "profile": "uci-cancer-32",
+        "submission_id": "d4.t361-orthogonal",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "transform",
+        "transform": "orthogonal",
+        "transform_seed": 7,
+        "fit": "per-block-center-scale",
+        "bytes_per_code": 24,
+        "split_count": 3,
+        "mse_mean": 4289.12758658,
+        "recall_at_1_mean": 0.46280992,
+        "recall_at_10_mean": 0.75151515,
+        "recall_at_k_mean": 0.75151515,
+        "exact_query_rate_mean": 0.00550964,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 4243.010042912453,
+            "recall_at_1": 0.4628099173553719,
+            "recall_at_10": 0.7495867768595041,
+            "recall_at_k": 0.7495867768595041,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 1,
+            "mse": 4325.59708056626,
+            "recall_at_1": 0.4793388429752066,
+            "recall_at_10": 0.7454545454545454,
+            "recall_at_k": 0.7454545454545454,
+            "exact_query_rate": 0.008264462809917356
+          },
+          {
+            "split": 2,
+            "mse": 4298.775636256572,
+            "recall_at_1": 0.4462809917355372,
+            "recall_at_10": 0.7595041322314049,
+            "recall_at_k": 0.7595041322314049,
+            "exact_query_rate": 0.008264462809917356
+          }
+        ]
+      },
+      {
+        "profile": "uci-cancer-32",
+        "submission_id": "d4.t361-permutation",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "transform",
+        "transform": "permutation",
+        "transform_seed": 11,
+        "fit": "per-block-center-scale",
+        "bytes_per_code": 24,
+        "split_count": 3,
+        "mse_mean": 5537.07786155,
+        "recall_at_1_mean": 0.17906336,
+        "recall_at_10_mean": 0.43085399,
+        "recall_at_k_mean": 0.43085399,
+        "exact_query_rate_mean": 0.0,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 5396.503615170366,
+            "recall_at_1": 0.1652892561983471,
+            "recall_at_10": 0.41570247933884297,
+            "recall_at_k": 0.41570247933884297,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 1,
+            "mse": 5677.326505078253,
+            "recall_at_1": 0.17355371900826447,
+            "recall_at_10": 0.4396694214876033,
+            "recall_at_k": 0.4396694214876033,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 2,
+            "mse": 5537.403464404085,
+            "recall_at_1": 0.19834710743801653,
+            "recall_at_10": 0.43719008264462805,
+            "recall_at_k": 0.43719008264462805,
+            "exact_query_rate": 0.0
+          }
+        ]
+      },
+      {
+        "profile": "uci-cancer-32",
+        "submission_id": "d4.t361-dct",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "transform",
+        "transform": "dct",
+        "transform_seed": 0,
+        "fit": "per-block-center-scale",
+        "bytes_per_code": 24,
+        "split_count": 3,
+        "mse_mean": 4286.79079845,
+        "recall_at_1_mean": 0.47107438,
+        "recall_at_10_mean": 0.68402204,
+        "recall_at_k_mean": 0.68402204,
+        "exact_query_rate_mean": 0.00550964,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 4250.270362325148,
+            "recall_at_1": 0.49586776859504134,
+            "recall_at_10": 0.6826446280991736,
+            "recall_at_k": 0.6826446280991736,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 1,
+            "mse": 4287.191511111732,
+            "recall_at_1": 0.45454545454545453,
+            "recall_at_10": 0.690909090909091,
+            "recall_at_k": 0.690909090909091,
+            "exact_query_rate": 0.01652892561983471
+          },
+          {
+            "split": 2,
+            "mse": 4322.910521918787,
+            "recall_at_1": 0.4628099173553719,
+            "recall_at_10": 0.6785123966942148,
+            "recall_at_k": 0.6785123966942148,
+            "exact_query_rate": 0.0
+          }
+        ]
+      },
+      {
+        "profile": "uci-cancer-32",
+        "submission_id": "d4.t361-coordinate",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "fit",
+        "transform": "identity",
+        "transform_seed": 0,
+        "fit": "coordinate-standardize",
+        "bytes_per_code": 24,
+        "split_count": 3,
+        "mse_mean": 1782.85040882,
+        "recall_at_1_mean": 0.82644628,
+        "recall_at_10_mean": 0.90578512,
+        "recall_at_k_mean": 0.90578512,
+        "exact_query_rate_mean": 0.00275482,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 1692.14256943408,
+            "recall_at_1": 0.8264462809917356,
+            "recall_at_10": 0.9057851239669423,
+            "recall_at_k": 0.9057851239669423,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 1,
+            "mse": 1755.7115471378122,
+            "recall_at_1": 0.768595041322314,
+            "recall_at_10": 0.9033057851239672,
+            "recall_at_k": 0.9033057851239672,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 2,
+            "mse": 1900.6971098961117,
+            "recall_at_1": 0.8842975206611571,
+            "recall_at_10": 0.9082644628099177,
+            "recall_at_k": 0.9082644628099177,
+            "exact_query_rate": 0.008264462809917356
+          }
+        ]
+      },
+      {
+        "profile": "uci-cancer-32",
+        "submission_id": "d4.t361-global",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "fit",
+        "transform": "identity",
+        "transform_seed": 0,
+        "fit": "global-standardize",
+        "bytes_per_code": 24,
+        "split_count": 3,
+        "mse_mean": 5480.63194282,
+        "recall_at_1_mean": 0.20385675,
+        "recall_at_10_mean": 0.46942149,
+        "recall_at_k_mean": 0.46942149,
+        "exact_query_rate_mean": 0.0,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 5411.591513301969,
+            "recall_at_1": 0.15702479338842976,
+            "recall_at_10": 0.4396694214876033,
+            "recall_at_k": 0.4396694214876033,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 1,
+            "mse": 5526.101154251669,
+            "recall_at_1": 0.2231404958677686,
+            "recall_at_10": 0.4809917355371901,
+            "recall_at_k": 0.4809917355371901,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 2,
+            "mse": 5504.203160920997,
+            "recall_at_1": 0.23140495867768596,
+            "recall_at_10": 0.4876033057851239,
+            "recall_at_k": 0.4876033057851239,
+            "exact_query_rate": 0.0
+          }
+        ]
+      },
+      {
+        "profile": "uci-cancer-32",
+        "submission_id": "d4.t361-perblock",
+        "codec_id": "packed-d4",
+        "base_bits": 6,
+        "proposal_type": "fit",
+        "transform": "identity",
+        "transform_seed": 0,
+        "fit": "per-block-standardize",
+        "bytes_per_code": 24,
+        "split_count": 3,
+        "mse_mean": 5480.63192293,
+        "recall_at_1_mean": 0.60606061,
+        "recall_at_10_mean": 0.79421488,
+        "recall_at_k_mean": 0.79421488,
+        "exact_query_rate_mean": 0.0,
+        "per_split": [
+          {
+            "split": 0,
+            "mse": 5411.591655088737,
+            "recall_at_1": 0.5867768595041323,
+            "recall_at_10": 0.7851239669421488,
+            "recall_at_k": 0.7851239669421488,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 1,
+            "mse": 5526.101055362234,
+            "recall_at_1": 0.6446280991735537,
+            "recall_at_10": 0.8107438016528926,
+            "recall_at_k": 0.8107438016528926,
+            "exact_query_rate": 0.0
+          },
+          {
+            "split": 2,
+            "mse": 5504.203058331752,
+            "recall_at_1": 0.5867768595041323,
+            "recall_at_10": 0.7867768595041322,
+            "recall_at_k": 0.7867768595041322,
+            "exact_query_rate": 0.0
+          }
+        ]
+      }
+    ]
+  }
+}

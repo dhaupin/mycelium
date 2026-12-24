@@ -365,6 +365,25 @@ def test_cli_lane_bench_verify_and_submit(tmp_path, capsys):
     assert json.loads(capsys.readouterr().out)["error"]["code"] == "validation"
 
 
+def test_lane_bench_backend_option_and_public_holdout_profiles_listed():
+    assert {"uci-iris-8", "uci-wine-16", "uci-cancer-32"} <= set(profile_names())
+    parser = cli.build_parser()
+    args = parser.parse_args(
+        [
+            "lane",
+            "bench",
+            "d4.v1.d8.b4.q2",
+            "--profile",
+            "uci-iris-8",
+            "--backend",
+            "store",
+            "--json",
+        ]
+    )
+    assert args.profile == "uci-iris-8"
+    assert args.backend == "store"
+
+
 def test_cli_parses_flat_lane_commands_and_does_not_import_experiments(tmp_path):
     parser = cli.build_parser()
     assert parser.parse_args(["lane-list", str(tmp_path)]).handler is cli.cmd_lane_list

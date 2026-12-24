@@ -87,12 +87,20 @@ def test_schema_keeps_first_codec_example_and_adds_optional_axes():
         "transform",
         "fit",
     ]
-    assert schema["properties"]["transform"]["enum"] == ["identity", "hadamard"]
+    assert schema["properties"]["transform"]["enum"] == [
+        "identity",
+        "hadamard",
+        "orthogonal",
+        "permutation",
+        "dct",
+    ]
     assert schema["properties"]["transform_seed"]["minimum"] == 0
     assert schema["properties"]["transform_seed"]["maximum"] == 4294967295
     assert schema["properties"]["fit"]["enum"] == [
         "per-block-center-scale",
         "coordinate-standardize",
+        "global-standardize",
+        "per-block-standardize",
     ]
     assert len(schema["allOf"]) >= 3
     assert len(schema["examples"]) >= 3
@@ -171,7 +179,7 @@ def test_identity_transform_allows_zero_seed_and_hadamard_accepts_bounds():
     [
         ({"proposal_type": "compiler"}, "proposal_type must be one of"),
         ({"proposal_type": True}, "proposal_type must be one of"),
-        ({"proposal_type": "codec", "transform": "dct"}, "transform must be one of"),
+        ({"proposal_type": "codec", "transform": "random-matrix"}, "transform must be one of"),
         ({"proposal_type": "codec", "fit": "global-rescale"}, "fit must be one of"),
         ({"proposal_type": "codec", "transform_seed": -1}, "transform_seed must be"),
         ({"proposal_type": "codec", "transform_seed": 4294967296}, "transform_seed must be"),
