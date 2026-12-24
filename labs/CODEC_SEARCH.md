@@ -76,6 +76,15 @@ A negative sweep needs a control and a stated budget. `python -m experiments.lan
 "nothing beat the frontier" says what was searched. It writes its own report and does not touch
 `labs/data/lane_sweep_report.json`.
 
+## Agent preflight
+
+Before a sweep, `python -m experiments.doctor` checks numpy, scikit-learn, Node, and lists the
+registered profiles; it prints the install line for anything missing. The submission contract is
+readable without the source: `python -m experiments.lane_submit --print-schema` prints the schema
+and allowed fields. Build a spec with `LaneSpec.d4(dim, bits)` or
+`LaneSpec.e8(dim, base, residual)` instead of positional fields. `python -m experiments.codec_golden`
+refuses to overwrite the committed fixtures unless you pass `--force`.
+
 ## Codec versus search
 
 Codecs and search are intertwined but separable.

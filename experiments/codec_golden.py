@@ -4,11 +4,16 @@ The residual fixture pins exact code bytes for dims where the base section is
 not byte-aligned (dim not a multiple of 64). Node previously rejected those
 dims and would have packed the residual at the wrong bit offset. The base
 fixture covers the standalone ``packed-e8`` snapshot codec.
+
+Refuses to overwrite existing fixtures without ``--force``, so an agent cannot
+rewrite committed bytes by accident.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
+import sys
 import tempfile
 from pathlib import Path
 
@@ -194,7 +199,24 @@ def build_scalar_int8() -> dict:
     }
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Write the committed codec golden fixtures."
+    )
+    parser.add_argument(
+        "--force", action="store_true", help="overwrite committed fixtures"
+    )
+    args = parser.parse_args(argv)
+    outputs = (OUTPUT, BASE_OUTPUT, SCALAR_OUTPUT, BASE_SNAPSHOT)
+    existing = [path for path in outputs if path.exists()]
+    if existing and not args.force:
+        print(
+            "refusing to overwrite committed fixtures without --force:",
+            file=sys.stderr,
+        )
+        for path in existing:
+            print("  " + str(path), file=sys.stderr)
+        return 1
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(build(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
     BASE_OUTPUT.write_text(
@@ -209,7 +231,8 @@ def main() -> None:
     print(BASE_OUTPUT)
     print(SCALAR_OUTPUT)
     print(BASE_SNAPSHOT)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
