@@ -25,7 +25,7 @@ import os
 import re
 import time
 from collections.abc import Mapping
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, field, fields, replace
 from datetime import date as _date, datetime as _datetime, timedelta as _timedelta, timezone as _timezone
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 from pathlib import Path
@@ -192,6 +192,31 @@ def _result_value(value):
     return value
 
 
+_KEY_PYTHON_TYPES = {
+    "text": str,
+    "varchar": str,
+    "char": str,
+    "integer": int,
+    "int": int,
+    "bigint": int,
+    "smallint": int,
+}
+
+
+def _declared_python_type(table, name):
+    """The Python type a key column is stored as, or None when it is unsure.
+
+    A point read may trust its storage key instead of re-evaluating the
+    predicate only when the bound value's type matches the declared column
+    type, because then ``key = value`` holds for the row the key names.
+    """
+    try:
+        column = table.column(name)
+    except (KeyError, TypeError):
+        return None
+    return _KEY_PYTHON_TYPES.get(str(getattr(column, "data_type", "")).lower())
+
+
 def _payload_reader(store):
     """Return the store's internal read-only payload lookup."""
     reader = getattr(store, "_payload_ref", None)
@@ -275,6 +300,10 @@ class _PointSelect:
     where: object
     value_expression: object
     include_vectors: bool
+    row_builder: object
+    prefix: str
+    key_python_type: type | None
+    oid_memo: dict = field(default_factory=dict, compare=False, repr=False, hash=False)
 
 
 @dataclass(frozen=True)
@@ -2590,6 +2619,7 @@ class Engine:
         self._insert_plan_memo: dict[tuple[int, int], tuple] = {}
         self._point_plan_memo: dict[tuple, tuple] = {}
         self._schema_generation = 0
+        self._point_plan_quick: dict[object, tuple] = {}
 
     _PARSE_CACHE_LIMIT = 256
     _SHAPE_CACHE_LIMIT = 512
@@ -2603,6 +2633,7 @@ class Engine:
         self._schema_generation += 1
         self._plan_memo.clear()
         self._point_plan_memo.clear()
+        self._point_plan_quick.clear()
         self._insert_plan_memo.clear()
         self._autoincrement_cache.clear()
 
@@ -7598,6 +7629,24 @@ class Engine:
         where = statement.where
         if not isinstance(where, Binary) or where.op != "=":
             return None
+        shape_key = getattr(statement, "_shape_key", None)
+        holder = statement if shape_key is None else shape_key
+        # A rebound literal is a fresh node per statement text, so a plan is
+        # only reusable when the key value arrives as a bound parameter.
+        bound = where.left if type(where.left) is Param else where.right
+        quick_key = (holder, id(bound)) if type(bound) is Param else None
+        if quick_key is not None:
+            quick = self._point_plan_quick.get(quick_key)
+            if quick is not None:
+                plan, plan_table, plan_alias = quick
+                try:
+                    current = self._table(from_item.name)
+                except SQLError:
+                    current = None
+                if current is plan_table and plan_alias == (
+                    from_item.alias or _bare_name(from_item.name)
+                ):
+                    return plan
         try:
             table = self._table(from_item.name)
         except SQLError:
@@ -7620,16 +7669,19 @@ class Engine:
         for item in statement.items:
             if not isinstance(item.expression, (Star, ColumnRef)):
                 return None
-        shape_key = getattr(statement, "_shape_key", None)
-        holder = statement if shape_key is None else shape_key
-        key = (id(statement) if shape_key is None else shape_key, id(table))
+        value_id = id(value_side) if type(value_side) is Literal else 0
+        key = (
+            id(statement) if shape_key is None else shape_key,
+            id(table),
+            value_id,
+        )
         token = (len(table.columns), tuple(column.name for column in table.columns))
         cached = self._point_plan_memo.get(key)
         if (
             cached is not None
             and cached[1] is table
             and cached[3] == token
-            and cached[0] is holder
+            and cached[0] == holder
         ):
             return cached[2]
         sources = self._table_sources(table, alias)
@@ -7653,10 +7705,17 @@ class Engine:
             where=where,
             value_expression=value_side,
             include_vectors=self._select_needs_vector(statement, table),
+            row_builder=self._row_builder(table, alias, fill_columns=True),
+            prefix=table.prefix,
+            key_python_type=_declared_python_type(table, key_names[0]),
         )
         if len(self._point_plan_memo) >= self._POINT_PLAN_MEMO_LIMIT:
             self._point_plan_memo.clear()
         self._point_plan_memo[key] = (holder, table, plan, token)
+        if len(self._point_plan_quick) >= self._POINT_PLAN_MEMO_LIMIT:
+            self._point_plan_quick.clear()
+        if quick_key is not None:
+            self._point_plan_quick[quick_key] = (plan, table, alias)
         return plan
 
     def _run_point_select(
@@ -7665,10 +7724,7 @@ class Engine:
     ) -> Result | None:
         """Read one row by storage key, or None to hand back to the general path."""
         if offset or limit == 0:
-            columns = list(plan.columns)
-            projected: list[tuple] = []
-            self._apply_result_oids(columns, projected)
-            return Result(tuple(columns), tuple(projected), "SELECT 1")
+            return Result(plan.columns, (), "SELECT 1")
         expression = plan.value_expression
         if type(expression) is Literal:
             value = expression.value
@@ -7683,42 +7739,49 @@ class Engine:
             return None
         table = plan.table
         try:
-            storage_key = self._storage_key(
-                table, self._key_from_values(table, (value,))
-            )
-        except (SQLError, TypeError, ValueError):
+            storage_key = plan.prefix + str(value)
+        except (TypeError, ValueError):
             return None
         if not self._table_key_visible(table, storage_key):
             return None
         try:
             vector, payload = _get_ref(table.db or self.db, storage_key)
         except KeyError:
-            columns = list(plan.columns)
-            projected = []
-            self._apply_result_oids(columns, projected)
-            return Result(tuple(columns), tuple(projected), "SELECT 1")
-        row = self._row_builder(table, plan.alias, fill_columns=True)(
+            return Result(plan.columns, (), "SELECT 1")
+        row = plan.row_builder(
             payload,
             self._display_storage_key(table, storage_key),
             vector if plan.include_vectors else None,
         )
-        # The general path applies this same predicate to the row it read, so a
-        # key form that resolved to a different row can never answer here.
-        if not self._truth(self._eval(plan.where, row, params)):
-            return None
-        projected = [
-            tuple(
-                _result_value(getter(row, None))
-                if callable(getter)
-                else row.get(getter)
-                for getter in plan.getters
-            )
-        ]
-        columns = list(plan.columns)
-        self._apply_result_oids(columns, projected)
+        # The storage key is the predicate for a single-column key read whose
+        # bound value carries the declared column type, so the re-check is only
+        # needed for the coercing forms the general path has to agree with.
+        if type(value) is not plan.key_python_type:
+            if not self._truth(self._eval(plan.where, row, params)):
+                return None
+        projected = tuple(
+            _result_value(getter(row, None))
+            if callable(getter)
+            else row.get(getter)
+            for getter in plan.getters
+        )
+        columns = self._point_result_columns(plan, projected)
         if max_rows is not None and max_rows <= 0:
-            return Result(tuple(columns), (), "SELECT 1")
-        return Result(tuple(columns), tuple(projected), "SELECT 1")
+            return Result(columns, (), "SELECT 1")
+        return Result(columns, (projected,), "SELECT 1")
+
+    def _point_result_columns(self, plan: "_PointSelect", row: tuple) -> tuple:
+        """Reuse the result columns for a row shape the plan already answered."""
+        shape = tuple(type(value) for value in row)
+        cached = plan.oid_memo.get(shape)
+        if cached is not None:
+            return cached
+        columns = list(plan.columns)
+        self._apply_result_oids(columns, [row])
+        columns = tuple(columns)
+        if len(plan.oid_memo) < 64:
+            plan.oid_memo[shape] = columns
+        return columns
 
     def _select(
         self,

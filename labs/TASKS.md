@@ -5665,6 +5665,7 @@ is not yet exercised.
 | Task | Work | Status | Evidence |
 | --- | --- | --- | --- |
 | T366-OPS-K28D6 | Incoming lane PRs #236-#242, scale-gate plan pinning, lane-result attestation, negative-result control, timing-free sweep report | done | `experiments/lane_control.py`, `experiments/lane_sweep.py`, `experiments/search_perf.py`, `experiments/search_gate.py`, `.github/workflows/scale-gate.yml`, `.github/workflows/verify-lane-result.yml`, `scripts/verify_lane_issue.py`, `schemas/negative_result.schema.json`, `scripts/validate_issue.py`, `tests/test_lane_attestation.py`, `tests/test_timing_free_report.py`, `labs/reports/T366_INCOMING_LANE_PR_ISSUES.md` |
+| T368-SQL-9N3HZ | Comparative pass two: fresh mycelium vs sqlite board, four-engine reference, vector axis status, and a compiled point read (21.07 us to 8.59 us) | done | `mycelium_ext/adapters/sql/executor.py`, `tests/test_sql_point_read.py`, `labs/reports/T368_SQL_COMPARATIVE_PASS2.md`, `labs/data/sql_1v1_t368_2eng.json`, `experiments/sql_1v1_scale_probe.py`, `labs/data/sql_1v1_scale_t368.json` |
 
 ## 2026-12-24 - post-PR #243 follow-ups (T375-T382)
 

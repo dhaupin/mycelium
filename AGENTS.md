@@ -396,6 +396,36 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     key from staging without checking open PRs. `python scripts/task_ids.py
     check` must pass.
 
+## Current notes (2026-12-20)
+
+- T368-SQL-9N3HZ: comparative pass two plus a compiled point read. The
+  primary-key plan now carries the row builder, the table prefix, the declared
+  key type, and a result-column OID memo, and a quick memo answers
+  `WHERE key = ?` without re-walking the statement; the predicate is re-checked
+  only when the bound value's type differs from the declared key type. A point
+  read goes from 21.07 us to 8.59 us (the `point_get` lane 0.023 -> 0.012 ms),
+  which is parity with `sqlite3` and 16x ahead of PostgreSQL on the same host.
+  The full point-plan memo compared shape keys with `is`, so it was dead for
+  every shape-shared statement; the fix keys literal statements by their value
+  node and uses the quick memo only for bound parameters, because a rebound
+  literal is a fresh node per statement text. Fresh board at 100k rows / 200
+  queries: `filter_agg` 0.328 ms, `group_by` 1.224 ms, `join` 0.554 ms,
+  `range_count` 0.056 ms (all first of four engines), `order_limit` 0.184 ms
+  (2nd), `txn_100` 44.6 ms (3rd), inserts 35.7k/37.8k rows/s (3rd), disk
+  3.26 MB (4.6x smaller than sqlite, 8.8x than postgres). Remaining gaps ranked:
+  `order_limit` needs an ordered walk of the payload index's sorted values;
+  `txn_100` and the insert lanes are the store write path, not the SQL lane; the
+  vector head-to-head needs `faiss-cpu`. At scale the two widest lanes hold and
+  widen: `group_by` 9.7x at 10k to 64.5x at 1M (10.3 ms vs 663.8 ms), `join`
+  0.64x at 10k (sqlite wins) to 9.1x at 1M, every result row verified identical
+  with a 1e-9 relative tolerance. The exact 6-decimal digest is a within-engine
+  check and can flip on a rounding boundary, so
+  `experiments/sql_1v1_scale_probe.py` compares rows across engines instead.
+  Report:
+  `labs/reports/T368_SQL_COMPARATIVE_PASS2.md`; tests:
+  `tests/test_sql_point_read.py`; receipt: `labs/data/sql_1v1_t368_2eng.json`.
+  Full suite 3921 passed, 79 skipped. No tag.
+
 ## Current notes (2026-12-24)
 
 - T366-OPS-K28D6: incoming lane PRs and issue follow-ups. Five draft PRs from the

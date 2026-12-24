@@ -867,15 +867,29 @@ A primary-key read no longer walks the generic select machinery. A
 single-table `SELECT` whose only predicate is `primary_key = <literal|param>`
 is compiled once per statement shape, holding the table, the projection
 columns, one compiled getter per column, and the predicate; a replay reads the
-storage key, builds the row, re-applies that same predicate, and projects. The
-predicate re-check means a key form that resolved to a different row can never
-answer, and a miss returns to the general path. Joins, CTEs, views, aggregates,
+storage key, builds the row, and projects. Joins, CTEs, views, aggregates,
 windows, `DISTINCT`, `ORDER BY`, composite keys, multi-conjunct predicates, and
 a non-literal right side all stay on the general path, and DDL or a moved column
 list drops the plan. A parameterized point read goes from 57.45 us to 20.04 us
 and a literal one from 63.87 us to 18.80 us. `python -m
 experiments.sql_read_write_floor` measures both configurations in one process
 against `sqlite3`; the receipt is `labs/data/sql_read_write_floor_t341.json`.
+
+The plan also owns the row builder, the table's storage prefix, the declared
+Python type of the key column, and a result-column OID memo keyed by the row's
+value-type tuple, so a replay rebuilds none of them. The predicate is re-checked
+only when the bound value's type differs from the declared key type: with an
+exact type match the storage key *is* the predicate, and the coercing forms
+(SQLite affinity, `id = 5` against a `TEXT` key) still evaluate it. A quick memo
+answers the `WHERE key = ?` shape without re-walking the statement, guarded by
+table identity, alias, `has_view`, and `_is_virtual`, so a later `CREATE VIEW`
+of the same name still falls back. Literal statements are keyed by their value
+node rather than the shape alone, because a rebound literal is a fresh node per
+statement text and one statement's literal plan must never answer another's.
+Together these take a point read from 21.07 us to 8.59 us, which is parity with
+`sqlite3` and 16x ahead of PostgreSQL on the same host. Report:
+`labs/reports/T368_SQL_COMPARATIVE_PASS2.md`; tests:
+`tests/test_sql_point_read.py`.
 
 A windowed exact count is still linear in its matches. `count(*) WHERE price
 BETWEEN ? AND ?` on a prefixed table reaches `_ordered_count` with the table's
