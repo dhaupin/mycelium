@@ -4545,7 +4545,7 @@ class Engine:
             or statement.returning is not None
             or has_triggers
             or not single_primary
-            or len(statement.rows) != 1
+            or not statement.rows
             or len(plan[0]) != len(table.columns)
         ):
             return None
@@ -4592,6 +4592,25 @@ class Engine:
             + [key_slot[0]]
             + ([] if vector_slot is None else [vector_slot])
         )
+        row_count = len(statement.rows)
+        if row_count > 1:
+            # A multi-row statement numbers its parameters across every row, so
+            # row ``n`` is row 0's slots plus ``n * arity``. Anything else (a
+            # literal, a DEFAULT, a gap in the numbering) keeps the general
+            # path.
+            if arity != len(column_specs):
+                return None
+            for index in range(1, row_count):
+                values = statement.rows[index]
+                if len(values) != arity:
+                    return None
+                for position, expression in enumerate(values):
+                    if (
+                        type(expression) is not Param
+                        or type(expression.name) is not int
+                        or expression.name - 1 != index * arity + position
+                    ):
+                        return None
         return (
             key_slot,
             key_name,
@@ -4605,6 +4624,7 @@ class Engine:
                 if table.vector is None
                 else None
             ),
+            row_count,
         )
 
     def _insert_fast(
@@ -4620,48 +4640,75 @@ class Engine:
             required,
             arity,
             zero_vector,
+            row_count,
         ) = fast
-        if len(params) < arity:
-            raise SQLError(f"missing parameter ${len(params) + 1}", "42P02")
-        position, coerce_key = key_slot
-        key_value = params[position]
-        if key_value is None:
-            raise SQLError(f"INSERT needs a {key_name} value", "23502")
-        key = str(coerce_key(key_value))
-        if table_vector is not None:
-            vector_value = params[vector_slot]
-            if vector_value is None:
-                raise SQLError(f"INSERT needs an {table_vector} value", "23502")
-            vector = _as_vector(vector_value, table.dim)
-        else:
-            vector = zero_vector
-        payload = {}
-        for name, slot, coercer in payload_specs:
-            value = params[slot]
-            if value is None or coercer is None:
-                payload[name] = value
-            else:
-                payload[name] = coercer(value)
-        for slot, name in required:
-            if payload[name] is None:
-                raise SQLError(
-                    f"NOT NULL constraint failed: {table.name}.{name}", "23502"
-                )
-        if not table.prefix and TABLE_SEPARATOR in key:
-            raise SQLError("key contains the reserved table separator", "22023")
-        storage_key = self._storage_key(table, key)
-        if storage_key in target:
+        if len(params) < arity * row_count:
             raise SQLError(
-                "duplicate key value violates unique constraint: "
-                f"{self._key_label(table, key)}",
-                "23505",
+                f"missing parameter ${len(params) + 1}", "42P02"
             )
-        target.put(storage_key, vector, payload)
+        position, coerce_key = key_slot
+        rows = []
+        seen = set()
+        for index in range(row_count):
+            base = index * arity
+            key_value = params[base + position]
+            if key_value is None:
+                raise SQLError(f"INSERT needs a {key_name} value", "23502")
+            key = str(coerce_key(key_value))
+            if table_vector is not None:
+                vector_value = params[base + vector_slot]
+                if vector_value is None:
+                    raise SQLError(
+                        f"INSERT needs an {table_vector} value", "23502"
+                    )
+                vector = _as_vector(vector_value, table.dim)
+            else:
+                vector = zero_vector
+            payload = {}
+            for name, slot, coercer in payload_specs:
+                value = params[base + slot]
+                if value is None or coercer is None:
+                    payload[name] = value
+                else:
+                    payload[name] = coercer(value)
+            for slot, name in required:
+                if payload[name] is None:
+                    raise SQLError(
+                        f"NOT NULL constraint failed: {table.name}.{name}",
+                        "23502",
+                    )
+            if not table.prefix and TABLE_SEPARATOR in key:
+                raise SQLError(
+                    "key contains the reserved table separator", "22023"
+                )
+            storage_key = self._storage_key(table, key)
+            # Every row is checked before any is written, so a statement that
+            # collides part-way leaves nothing behind.
+            if storage_key in seen or storage_key in target:
+                raise SQLError(
+                    "duplicate key value violates unique constraint: "
+                    f"{self._key_label(table, key)}",
+                    "23505",
+                )
+            seen.add(storage_key)
+            rows.append((storage_key, vector, payload))
+        if len(rows) == 1:
+            target.put(*rows[0])
+        else:
+            stage = getattr(target, "_stage_owned_many", None)
+            if stage is not None:
+                stage(rows)
+            else:
+                target.put_many(
+                    [row[0] for row in rows],
+                    [row[1] for row in rows],
+                    [row[2] for row in rows],
+                )
         self._last_insert_rowid = self._rowid_value(
-            table, self._display_storage_key(table, storage_key)
+            table, self._display_storage_key(table, rows[-1][0])
         )
-        self._last_changes = 1
-        return Result((), (), tag)
+        self._last_changes = row_count
+        return Result((), (), tag if row_count == 1 else f"INSERT 0 {row_count}")
 
     def _insert(
         self, statement: InsertStatement, params, max_rows: int | None = None
@@ -4703,8 +4750,6 @@ class Engine:
         if (
             fast is not None
             and isinstance(params, (tuple, list))
-            and len(statement.rows) == 1
-            and len(statement.rows[0]) == len(column_specs)
             # A missing key on an autoincrement table generates one, which is
             # the general path's job.
             and params[fast[0][0]] is not None

@@ -104,6 +104,17 @@ def _payload_digest(keys, payloads) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _all_finite(array: np.ndarray) -> bool:
+    """True when every element is finite.
+
+    Two numpy dispatches cost more than the work for a short vector, which is
+    the common case for a row write, so small arrays are checked in Python.
+    """
+    if array.size <= 32:
+        return all(map(math.isfinite, array.tolist()))
+    return bool(np.isfinite(array).all())
+
+
 @contextmanager
 def _open_snapshot(source: Path):
     """Open a snapshot, turning archive failures into a ValueError.
@@ -550,7 +561,7 @@ class MyceliumKV:
         array = array.reshape(-1)
         if array.shape != (self.dim,):
             raise ValueError(f"expected a {self.dim}-vector")
-        if not np.all(np.isfinite(array)):
+        if not _all_finite(array):
             raise ValueError("vector must contain finite values")
         if learn_dtype:
             if self.vector_dtype is None:
@@ -1539,6 +1550,16 @@ class MyceliumKV:
 
     def write_batch(self, operations) -> dict:
         """Apply puts and deletes as one WAL frame and one in-memory commit."""
+        return self._write_batch(operations, owned=False)
+
+    def _write_batch(self, operations, *, owned: bool) -> dict:
+        """``write_batch`` with an already-validated, already-owned batch.
+
+        A transaction validates and clones every staged row before it commits,
+        so re-checking the same vectors and payloads here would do the work
+        twice. ``owned`` promises that keys are strings, vectors came back from
+        ``_vector(..., copy=True)``, and payloads came from ``clone_payload``.
+        """
         self._require_vectors("write_batch")
         if isinstance(operations, (str, bytes, Mapping)):
             raise TypeError("operations must be an iterable of mappings")
@@ -1551,13 +1572,22 @@ class MyceliumKV:
                 key = operation.get("key")
                 if not isinstance(key, str):
                     raise TypeError(f"operation {position} key must be a string")
-                vector = operation.get("vector")
-                if vector is None:
-                    vector = np.zeros(self.dim, dtype=float)
-                array = self._vector(vector, learn_dtype=True, copy=True)
-                payload = clone_payload(
-                    operation.get("payload"), f"payload for {key!r}"
-                )
+                if owned:
+                    array = operation["vector"]
+                    payload = operation["payload"]
+                    dtype = self.vector_dtype
+                    if dtype is None:
+                        self.vector_dtype = array.dtype
+                    elif array.dtype != dtype:
+                        array = array.astype(dtype)
+                else:
+                    vector = operation.get("vector")
+                    if vector is None:
+                        vector = np.zeros(self.dim, dtype=float)
+                    array = self._vector(vector, learn_dtype=True, copy=True)
+                    payload = clone_payload(
+                        operation.get("payload"), f"payload for {key!r}"
+                    )
                 prepared.append(
                     {
                         "op": "put",

@@ -850,6 +850,27 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   outside its allowlist, so keep version numbers in `CHANGELOG.md`,
   `labs/TASKS.md`, and `labs/reports/`, never in `AGENTS.md`.
 
+- T387-SQL-8GVFV: the write path stopped validating and cloning each row twice.
+  `Transaction.commit` passes `owned=True` to `MyceliumKV._write_batch`/
+  `MyceliumDB._write_batch` (public `write_batch` unchanged: still validates,
+  clones, type-checks, and records the change), and `Transaction._stage_owned`
+  stages rows the SQL executor just built. `kv._all_finite` checks vectors of 32
+  elements or fewer in Python; `np.isfinite(a).all()` replaces
+  `np.all(np.isfinite(a))`. `_insert_fast_plan` now covers a repeated shape, so
+  a multi-row INSERT reads each row's parameter slice from one descriptor
+  (`row_count`, row `n` = row 0's slots + `n * arity`) instead of the general
+  row loop; all rows are checked before any is written and applied with one
+  `put_many`, so a statement that collides part-way writes nothing. 100k rows:
+  `bulk_insert` 34,916 -> 46,082 rows/s, `bulk_insert_batch` 37,441 -> 78,408
+  (28.3x -> 13.5x behind sqlite, and 2.2x the row-at-a-time lane where it used
+  to be level); `join` 0.648 -> 0.540 ms. Every lane digest is unchanged and
+  still equals sqlite's. The remaining gap is per-row WAL encoding and payload
+  cloning in the store, which is a `MYCW` format question, not a SQL one.
+  Reports: `labs/reports/T387_SQL_WRITE_PATH.md`, receipt
+  `labs/data/sql_1v1_t387_2eng.json`. Tests: `tests/test_sql_insert_batch.py`.
+  Core files touched (`store/kv.py`, `db.py`, `transactions.py`) for the owned
+  paths; both are additive with `owned=False` defaults.
+
 ## Current notes (2026-12-18)
 
 - T248/T247 merged through PR #147 (`c4b1453`); `main` and `staging` are aligned

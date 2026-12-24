@@ -729,9 +729,13 @@ class MyceliumDB:
 
     def write_batch(self, operations) -> BatchResult:
         """Apply put/delete operations as one atomic WAL frame."""
+        return self._write_batch(operations, owned=False)
+
+    def _write_batch(self, operations, *, owned: bool) -> BatchResult:
+        """``write_batch`` for a caller that already validated and cloned."""
         self._check_writable()
         operations = list(operations)
-        result = self.store.write_batch(operations)
+        result = self.store._write_batch(operations, owned=owned)
         self._record_change(operations)
         return BatchResult(
             written=result["written"], deleted=result["deleted"], count=result["count"]

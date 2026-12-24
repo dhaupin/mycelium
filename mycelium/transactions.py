@@ -140,6 +140,25 @@ class Transaction:
                 cloned[key] = ("delete",)
         return cloned
 
+    def _stage_owned_many(self, rows) -> None:
+        """Stage ``(key, vector, payload)`` triples the caller owns."""
+        operations = self._operations
+        for key, vector, payload in rows:
+            operations[key] = ("put", vector, payload)
+        if rows:
+            self._revision += 1
+
+    def _stage_owned(self, key: str, vector, payload=None) -> None:
+        """Stage a row the caller owns and will not touch again.
+
+        The SQL executor builds the key, the vector, and the payload for a row
+        and drops its references immediately, so cloning them here would copy
+        data nobody else can reach. Everything else goes through ``put``, which
+        keeps the ownership guarantee.
+        """
+        self._operations[key] = ("put", vector, payload)
+        self._revision += 1
+
     def put(self, key: str, vector, payload=None) -> "Transaction":
         self._check_open()
         array, owned_payload = self._prepare_put(key, vector, payload)
@@ -886,7 +905,7 @@ class Transaction:
                 )
             else:
                 operations.append({"op": "delete", "key": key})
-        result = self.db.write_batch(operations)
+        result = self.db._write_batch(operations, owned=True)
         self._closed = True
         self._operations.clear()
         self._savepoints.clear()

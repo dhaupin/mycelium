@@ -71,7 +71,7 @@ def test_fast_path_is_the_one_that_runs(tmp_path):
         "RETURNING id",
         "INSERT INTO items (id, category, name) VALUES (?, ?, ?)",
         "INSERT INTO items (id, category, price, qty, name) VALUES (?, ?, ?, ?, ?), "
-        "(?, ?, ?, ?, ?)",
+        "(?, ?, 1.0, 1, 'fixed')",
     ],
 )
 def test_other_shapes_keep_the_general_path(tmp_path, sql):
@@ -79,6 +79,19 @@ def test_other_shapes_keep_the_general_path(tmp_path, sql):
     statement = engine._parse_cached(sql)
     table = engine._write_table(statement.table)
     assert engine._insert_plan(table, statement)[6] is None
+
+
+def test_a_batch_statement_uses_the_fast_path(tmp_path):
+    """A repeated shape is the same layout, so a batch shares the descriptor."""
+    _, engine = _engine(tmp_path, "batch.myc")
+    statement = engine._parse_cached(
+        "INSERT INTO items (id, category, price, qty, name) VALUES "
+        "(?, ?, ?, ?, ?), (?, ?, ?, ?, ?)"
+    )
+    table = engine._write_table(statement.table)
+    fast = engine._insert_plan(table, statement)[6]
+    assert fast is not None
+    assert fast[-1] == 2
 
 
 def test_duplicate_key_still_fails(tmp_path):

@@ -853,6 +853,23 @@ loop also reads a positional tuple parameter directly (a short list still raises
 an `AUTOINCREMENT` table. On 100,000 rows a row-at-a-time load goes from 54,315
 to 63,072 rows/s and 500-row statements from 73,605 to 87,084 rows/s.
 
+A row used to be validated and cloned twice on its way to disk: once when a
+transaction staged it, and again when the commit handed the same rows to
+`write_batch`. `Transaction.commit` now marks the batch `owned`, which promises
+`MyceliumKV._write_batch` that the vectors came back from `_vector(...,
+copy=True)` and the payloads from `clone_payload`; the public `write_batch` is
+unchanged and still validates, clones, and type-checks. The vector finite check
+also stopped paying two numpy dispatches to prove that a vector the SQL layer
+had just filled with zeros was finite: a vector of 32 elements or fewer is
+checked in Python. The pre-bound row layout now covers a repeated shape, so a
+multi-row `INSERT` reads each row's parameter slice from one descriptor instead
+of falling back to the general row loop; every row is still checked before any
+is written, so a statement that collides part-way leaves nothing behind. On
+100,000 rows a row-at-a-time load goes from 34,916 to 46,082 rows/s and a
+1,000-row batch from 37,441 to 78,408 rows/s, which is 2.2x the row-at-a-time
+lane instead of level with it. The remaining cost is per-row WAL encoding and
+payload cloning in the store, not the SQL layer.
+
 A primary-key read no longer walks the generic select machinery. A
 single-table `SELECT` whose only predicate is `primary_key = <literal|param>`
 is compiled once per statement shape, holding the table, the projection
