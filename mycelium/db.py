@@ -673,6 +673,7 @@ class MyceliumDB:
     def transaction(self):
         from .transactions import Transaction
 
+        self.store._compact_deleted()
         return Transaction(self)
 
     def backup_store(self, root=None):
@@ -729,13 +730,16 @@ class MyceliumDB:
 
     def write_batch(self, operations) -> BatchResult:
         """Apply put/delete operations as one atomic WAL frame."""
-        return self._write_batch(operations, owned=False)
+        return self._apply_batch(self.store.write_batch, operations)
 
-    def _write_batch(self, operations, *, owned: bool) -> BatchResult:
-        """``write_batch`` for a caller that already validated and cloned."""
+    def _write_batch_owned(self, operations) -> BatchResult:
+        """Commit a transaction batch whose vectors and payloads are owned."""
+        return self._apply_batch(self.store._write_batch_owned, operations)
+
+    def _apply_batch(self, writer, operations) -> BatchResult:
         self._check_writable()
         operations = list(operations)
-        result = self.store._write_batch(operations, owned=owned)
+        result = writer(operations)
         self._record_change(operations)
         return BatchResult(
             written=result["written"], deleted=result["deleted"], count=result["count"]
@@ -1595,6 +1599,7 @@ class MyceliumDB:
         """
         if not self.store.compact:
             raise ValueError("source='codes' needs a compact database")
+        self.store._compact_deleted()
         codes = self.store._codes or []
         if len(codes) != len(self) or any(code is None for code in codes):
             raise ValueError("source='codes' needs one code per record; flush first")
@@ -2198,6 +2203,7 @@ class MyceliumDB:
         handles are verified without mutation.
         """
         self._check_open()
+        self.store._compact_deleted()
         keys = self.store.keys()
         if len(keys) != len(set(keys)):
             raise ValueError("database has duplicate keys")
@@ -2366,7 +2372,7 @@ class MyceliumDB:
         """What a plain ``search`` scores against: the vectors or the codes."""
         if getattr(self, "portable", False):
             return "codes"
-        if self.store.compact and not self.store._vectors:
+        if self.store.compact and (not self.store._vectors or not len(self.store)):
             return "codes"
         return "vectors"
 

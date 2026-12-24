@@ -5669,3 +5669,21 @@ is not yet exercised.
 | T383-SQL-96S90 | Ordered-page tie correctness and index write maintenance: integer tiebreak behind a table prefix, skipped null group, bisect-splice ordered entries (txn_100 44.64 ms to 9.89 ms) | done | `mycelium_ext/adapters/sql/executor.py`, `mycelium/payload_index.py`, `tests/test_sql_order_limit.py`, `labs/reports/T383_SQL_ORDER_TIES_AND_INDEX_WRITES.md`, `labs/data/sql_1v1_t383_2eng.json`, `labs/data/sql_order_limit_t383.json` |
 | T387-SQL-8GVFV | Write path: skip the second vector validation and payload clone on the transaction commit, generalize the pre-bound row layout to a multi-row INSERT, keep statement atomicity (bulk_insert 34,916 to 46,082 rows/s; bulk_insert_batch 37,441 to 78,408 rows/s, 28.3x to 13.5x behind sqlite) | done | `mycelium/store/kv.py`, `mycelium/db.py`, `mycelium/transactions.py`, `mycelium_ext/adapters/sql/executor.py`, `tests/test_sql_insert_batch.py`, `tests/test_sql_insert_fast_path.py`, `labs/reports/T387_SQL_WRITE_PATH.md`, `labs/data/sql_1v1_t387_2eng.json` |
 | T385-SQL-KP3P4 | Compiled ordered page: one-time compile of the ORDER BY + LIMIT shape, projection pushdown, bounded tie sort (order_limit 0.206 ms to 0.089 ms) | done | `mycelium_ext/adapters/sql/executor.py`, `tests/test_sql_order_limit.py`, `labs/reports/T385_SQL_COMPILED_ORDER_PAGE.md`, `labs/data/sql_1v1_t385_2eng.json` |
+
+## 2026-12-24 - post-PR #243 follow-ups (T375-T382)
+
+Follow-up work after PR #243. Parallel workstreams owned separate files; the
+integrated tree passed the focused checks and a Freebuff preview review of
+`/lanes` and `/ideas`. Live GitHub Actions attestation, PR-contract, and
+timing-free workflows remain unverified on GitHub.
+
+| Task | Work | Status | Evidence |
+| --- | --- | --- | --- |
+| T375-OPS-6MA80 | Edit-safe lane attestation, issue body hash, dedupe, artifact upload, and `workflow_dispatch` self-test | done | `scripts/verify_lane_issue.py`, `.github/workflows/verify-lane-result.yml`, `tests/test_lane_attestation.py`, `labs/reports/T375_ATTESTATION_HARDENING.md` |
+| T376-OPS-NAP9Q | Agent preflight, PR contract check, and named CI failure gates | done | `scripts/preflight.py`, `scripts/pr_contract.py`, `scripts/run_gate.py`, `.github/workflows/pr-contract.yml`, `.github/workflows/test.yml`, `labs/reports/T376_PREFLIGHT_PR_CONTRACT_GATES.md` |
+| T377-WEB-5X3FD | Verified lane results ledger and rate-floor/cost board on `/lanes` and `/ideas` | done | `scripts/lane_evidence.py`, `labs/data/verified_lane_results.json`, `web/src/pages/Lanes.jsx`, `web/src/pages/Ideas.jsx`, `labs/reports/T377_VERIFIED_LANE_BOARD.md` |
+| T378-PERF-CQ9QX | Rate-floor fields, timing-free sweep gate, frontier data, and data-only experiment planner | done | `scripts/lane_rate_floor.py`, `experiments/lane_sweep.py`, `scripts/check_timing_free_report.py`, `scripts/lane_frontier.py`, `experiments/lane_plan.py`, `.github/workflows/timing-free.yml`, `labs/reports/T378_LANE_FRONTIER_PLANNER.md` |
+| T379-PERF-4FKEJ | Search baseline provenance and fail-closed stale-baseline guard | done | `experiments/search_perf.py`, `experiments/search_gate.py`, `.github/workflows/scale-gate.yml`, `labs/data/search_perf_baseline_20k.json`, `labs/reports/T379_SEARCH_BASELINE_PROVENANCE.md` |
+| T380-CORE-67ZBV | Full LaneSpec browser-path conformance grid (224 lanes) | done | `experiments/lane_browser_conformance.mjs`, `tests/test_lane_browser_conformance.py`, `tests/lane_browser_grid.test.mjs`, `labs/reports/T380_BROWSER_GRID_CONFORMANCE.md` |
+| T381-DOCS-CVP4T | Changelog fragments and parallel-doc bookkeeping conventions | done | `changelog.d/`, `CHANGELOG.md`, `CONTRIBUTING.md`, `.github/PULL_REQUEST_TEMPLATE.md`, `tests/test_changelog_fragments.py`, `labs/reports/T381_CHANGELOG_FRAGMENTS.md` |
+| T382-SQL-945Z0 | SQL insert-plan cache, owned transaction batches, and ordered tombstone point delete | done | `mycelium_ext/adapters/sql/executor.py`, `mycelium/store/kv.py`, `mycelium/db.py`, `docs/SQL.md`, `labs/data/sql_read_write_floor_t382.json`, `labs/data/sql_1v1_t382.json`, `labs/reports/T382_SQL_FLOORS.md` |

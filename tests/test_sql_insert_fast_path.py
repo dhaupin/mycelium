@@ -91,7 +91,7 @@ def test_a_batch_statement_uses_the_fast_path(tmp_path):
     table = engine._write_table(statement.table)
     fast = engine._insert_plan(table, statement)[6]
     assert fast is not None
-    assert fast[-1] == 2
+    assert fast[-2] == 2  # row_count; key_bigint follows it
 
 
 def test_duplicate_key_still_fails(tmp_path):

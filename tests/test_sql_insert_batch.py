@@ -128,10 +128,8 @@ def test_an_owned_batch_still_checks_its_operations(tmp_path):
     db = MyceliumDB.open(tmp_path / "owned.myc", dim=4)
     try:
         with pytest.raises(TypeError):
-            db._write_batch(
-                [{"op": "put", "key": 5, "vector": [0, 0, 0, 0]}], owned=True
-            )
+            db._write_batch_owned([{"op": "put", "key": 5, "vector": [0, 0, 0, 0]}])
         with pytest.raises(ValueError):
-            db._write_batch([{"op": "nope"}], owned=True)
+            db._write_batch_owned([{"op": "nope"}])
     finally:
         db.close()

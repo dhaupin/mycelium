@@ -5,6 +5,7 @@ import site, { routeMeta } from '../site.js'
 
 const IDEAS_URL = '/data/codec_ideas.json'
 const NEGATIVES_URL = '/data/codec_negative_results.json'
+const VERIFIED_URL = '/data/verified_lane_results.json'
 
 const TRACK_LABELS = {
   'lane-result': 'Lane result',
@@ -17,6 +18,11 @@ const VERDICT_LABELS = {
   inconclusive: 'Inconclusive',
   reverted: 'Reverted',
   deferred: 'Deferred',
+}
+
+function metricValue(value, digits) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
+  return value.toFixed(digits)
 }
 
 function matches(query, values) {
@@ -55,6 +61,8 @@ export default function Ideas() {
   const [ideasData, setIdeasData] = useState({ hypotheses: [] })
   const [negativeData, setNegativeData] = useState({ results: [] })
   const [archiveStatus, setArchiveStatus] = useState('Loading committed archive...')
+  const [verifiedData, setVerifiedData] = useState({ results: [] })
+  const [verifiedStatus, setVerifiedStatus] = useState('Loading verified results...')
 
   useEffect(() => {
     let active = true
@@ -84,8 +92,27 @@ export default function Ideas() {
     return () => { active = false }
   }, [])
 
+  useEffect(() => {
+    let active = true
+    fetch(VERIFIED_URL)
+      .then((response) => {
+        if (!response.ok) throw new Error('verified results request failed')
+        return response.json()
+      })
+      .then((json) => {
+        if (!active) return
+        setVerifiedData(json && typeof json === 'object' ? json : { results: [] })
+        setVerifiedStatus('')
+      })
+      .catch(() => {
+        if (active) setVerifiedStatus('The verified-results JSON could not be loaded.')
+      })
+    return () => { active = false }
+  }, [])
+
   const hypotheses = Array.isArray(ideasData.hypotheses) ? ideasData.hypotheses : []
   const results = Array.isArray(negativeData.results) ? negativeData.results : []
+  const verifiedResults = Array.isArray(verifiedData.results) ? verifiedData.results : []
   const tracks = Array.from(new Set(hypotheses.map((item) => item.track))).sort()
   const verdicts = Array.from(new Set(results.map((item) => item.verdict))).sort()
   const tags = Array.from(new Set(results.flatMap((item) => tagList(item)))).sort()
@@ -147,6 +174,59 @@ export default function Ideas() {
             <span className="chip"><a href="/data/codec_ideas.json">starter ideas JSON</a></span>
             <span className="chip"><a href="/data/codec_negative_results.json">negative results JSON</a></span>
           </div>
+        </div>
+      </section>
+
+      <section className="section" id="verified-results">
+        <div className="wrap" data-testid="ideas-verified-results">
+          <h2 className="section-title">Verified lane results</h2>
+          <p className="sub">
+            Attested lane-result issues reproduced by the trusted default-branch workflow. Every row
+            links to its issue, the trusted commit, and the signed proof. Archive entries below are
+            documented evidence, not workflow-attested results.
+          </p>
+          {verifiedStatus && <p className="sub" role="status">{verifiedStatus}</p>}
+          <p className="sub" aria-live="polite">
+            Showing {verifiedResults.length} attested result{verifiedResults.length === 1 ? '' : 's'}.
+          </p>
+          {verifiedResults.length === 0 && !verifiedStatus ? (
+            <div className="card">
+              <h3>No attested lane results recorded yet</h3>
+              <p>When the trusted workflow reproduces a lane-result issue, its signed result is published here.</p>
+            </div>
+          ) : (
+            <div className="grid">
+              {verifiedResults.map((entry) => {
+                const issue = entry.issue || {}
+                const measured = entry.measured_metrics || {}
+                const proof = entry.attestation || {}
+                return (
+                  <article className="card" key={`${issue.number}|${issue.body_sha256 || ''}`}>
+                    <div className="chips">
+                      <span className="chip">{entry.reproduced ? 'reproduced' : 'not reproduced'}</span>
+                      <span className="chip">{entry.corpus_profile}</span>
+                    </div>
+                    <h3>
+                      <a href={`${site.repo}/issues/${issue.number}`}>#{issue.number} {issue.title}</a>
+                    </h3>
+                    <p><strong>Lane:</strong> <code>{entry.lane_id}</code></p>
+                    <p>
+                      bytes/code {measured.bytes_per_code ?? '—'} · MSE {metricValue(measured.mse, 6)} · recall@10{' '}
+                      {metricValue(measured.recall_at_10, 4)}
+                    </p>
+                    <p className="sub">
+                      <a href={`${site.repo}/commit/${encodeURIComponent(String(entry.trusted_commit || ''))}`}>trusted commit</a>{' '}
+                      · <a href={proof.url} rel="noopener noreferrer">attestation proof</a>{' '}
+                      · report sha256 <code>{String(entry.report_sha256 || '').slice(0, 12)}…</code>
+                    </p>
+                  </article>
+                )
+              })}
+            </div>
+          )}
+          <p className="sub">
+            Source: <a href={VERIFIED_URL}><code>verified_lane_results.json</code></a>. Data only; this page does not upload or fetch third-party data.
+          </p>
         </div>
       </section>
 
@@ -227,6 +307,8 @@ export default function Ideas() {
             Search the experiments that did not become defaults. A negative result here is a
             measured outcome, a reverted change, a deferred transform, or a named no-go with a
             committed source. Keep the reason with the result so the next attempt starts from it.
+            Archive entries are documented evidence, not workflow-attested results; attested lane
+            submissions are listed above.
           </p>
           <div className="field-row">
             <div className="field">

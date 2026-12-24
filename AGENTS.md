@@ -446,6 +446,26 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   byte-comparable; its 3 tests pass. Live Actions attestation posting is not yet
   exercised.
 
+## Current notes (2026-12-24) - post-PR #243 follow-ups
+
+- T375-T382: eight parallel follow-ups landed on the integration branch. Report
+  index: `labs/TASKS.md` and `labs/reports/T375_*.md` through `T382_*.md`.
+  Highlights: edit-safe lane attestation with issue body hash, invalid-edit
+  cleanup, artifact upload, and a manual self-test (`verify-lane-result.yml`);
+  `scripts/preflight.py` plus `scripts/pr_contract.py` and named CI gate errors;
+  verified-results ledger (honestly empty until a live attestation) on `/lanes`
+  and `/ideas`; rate-floor fields, timing-free sweep gate, frontier data, and
+  `experiments/lane_plan.py`; search-perf provenance with fail-closed stale
+  baseline checks; full 224-lane browser-path conformance; `changelog.d/`
+  fragments and PR/preflight conventions; SQL insert-plan cache, owned
+  transaction batches, and ordered tombstone point delete with compaction.
+  `labs/data/search_perf_baseline_20k.json` was regenerated after the SQL
+  changes (source fingerprint `0560bd99...`). Live GitHub Actions execution of
+  the edited-issue/self-test, PR-contract, and timing-free workflows has not yet
+  been observed; `npm run eyes:check` is blocked in this sandbox by missing
+  Chrome `libglib-2.0.so.0`. Issues #175 and #233 are addressed; #119 stays open
+  (no roster or ballots invented).
+
 ## Current notes (2026-12-23)
 
 - T349-SQL-GYH67: the SQL write and count floors. `range_count` now answers
@@ -851,10 +871,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/TASKS.md`, and `labs/reports/`, never in `AGENTS.md`.
 
 - T387-SQL-8GVFV: the write path stopped validating and cloning each row twice.
-  `Transaction.commit` passes `owned=True` to `MyceliumKV._write_batch`/
-  `MyceliumDB._write_batch` (public `write_batch` unchanged: still validates,
-  clones, type-checks, and records the change), and `Transaction._stage_owned`
-  stages rows the SQL executor just built. `kv._all_finite` checks vectors of 32
+  `Transaction.commit` calls `MyceliumDB._write_batch_owned`, which hands the
+  batch to `MyceliumKV._write_batch_owned`; both share the single
+  `MyceliumKV._write_batch(operations, owned=)` body (public `write_batch`
+  unchanged: still validates, clones, type-checks, and records the change).
+  `Transaction._stage_owned` stages rows the SQL executor just built. `kv._all_finite` checks vectors of 32
   elements or fewer in Python; `np.isfinite(a).all()` replaces
   `np.all(np.isfinite(a))`. `_insert_fast_plan` now covers a repeated shape, so
   a multi-row INSERT reads each row's parameter slice from one descriptor

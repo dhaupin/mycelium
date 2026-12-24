@@ -2647,6 +2647,7 @@ class Engine:
         self._autoincrement_cache: dict[tuple[int, int], tuple] = {}
         self._insert_plan_memo: dict[tuple[int, int], tuple] = {}
         self._point_plan_memo: dict[tuple, tuple] = {}
+        self._schema_generation = 0
         self._point_plan_quick: dict[object, tuple] = {}
         self._order_plan_quick: dict[object, tuple] = {}
 
@@ -2656,6 +2657,16 @@ class Engine:
     _PLAN_MEMO_LIMIT = 256
     _AUTOINCREMENT_CACHE_LIMIT = 256
     _INSERT_PLAN_MEMO_LIMIT = 256
+
+    def _invalidate_schema_plans(self) -> None:
+        """Drop plans whose answer can change with schema, triggers, or FKs."""
+        self._schema_generation += 1
+        self._plan_memo.clear()
+        self._point_plan_memo.clear()
+        self._point_plan_quick.clear()
+        self._insert_plan_memo.clear()
+        self._autoincrement_cache.clear()
+        self._order_plan_quick.clear()
 
     def _select_shape(self, statement, table) -> tuple[bool, frozenset[str] | None]:
         """The two AST walks a plain SELECT needs, remembered per statement.
@@ -3146,10 +3157,7 @@ class Engine:
         return None
 
     def _create_table(self, statement: CreateTableStatement) -> Result:
-        self._plan_memo.clear()  # a table's shape may have changed
-        self._point_plan_memo.clear()
-        self._point_plan_quick.clear()
-        self._order_plan_quick.clear()
+        self._invalidate_schema_plans()
         self._write_check("CREATE TABLE")
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
@@ -3411,6 +3419,7 @@ class Engine:
         )
         self.catalog.add_trigger(trigger)
         self.catalog.save_schema()
+        self._invalidate_schema_plans()
         return Result((), (), "CREATE TRIGGER")
 
     def _drop_trigger(self, statement: DropTriggerStatement) -> Result:
@@ -3425,6 +3434,7 @@ class Engine:
                 f"trigger does not exist: {statement.name}", "42P01"
             )
         self.catalog.remove_trigger(statement.name)
+        self._invalidate_schema_plans()
         return Result((), (), "DROP TRIGGER")
 
     def _trigger_row(self, table: Table, old, new) -> dict:
@@ -3560,10 +3570,7 @@ class Engine:
         return Result((), (), "DROP INDEX")
 
     def _alter_table(self, statement: AlterTableStatement) -> Result:
-        self._plan_memo.clear()  # a table's shape may have changed
-        self._point_plan_memo.clear()
-        self._point_plan_quick.clear()
-        self._order_plan_quick.clear()
+        self._invalidate_schema_plans()
         self._write_check("ALTER TABLE")
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
@@ -4011,10 +4018,7 @@ class Engine:
         return Result((), (), "ALTER TABLE")
 
     def _drop_table(self, statement: DropTableStatement) -> Result:
-        self._plan_memo.clear()  # a table's shape may have changed
-        self._point_plan_memo.clear()
-        self._point_plan_quick.clear()
-        self._order_plan_quick.clear()
+        self._invalidate_schema_plans()
         self._write_check("DROP TABLE")
         if self._transaction is not None:
             raise SQLError(
@@ -4450,22 +4454,21 @@ class Engine:
         """Column resolution and row shape, remembered per statement and table.
 
         Every part of it is a pure function of the table's schema, the
-        statement, and the connection's foreign-key switch, and a single-row
-        INSERT pays it once per row. A repeated statement hands back the same
-        object and a literal rebind hands back a new object under the same shape
-        key, so the entry is keyed on whichever of those identifies it.
+        statement, triggers, and the connection's foreign-key switch, and a
+        single-row INSERT pays it once per row. A repeated statement hands back
+        the same object and a literal rebind hands back a new object under the
+        same shape key, so the entry is keyed on whichever of those identifies
+        it. DDL, trigger changes, and PRAGMA foreign_keys bump the schema
+        generation and invalidate the memo.
         """
         shape_key = getattr(statement, "_shape_key", None)
         holder = statement if shape_key is None else shape_key
         key = (id(statement) if shape_key is None else shape_key, id(table))
-        # ALTER TABLE mutates the column list in place, so the entry is only
-        # good while the names still match.
-        token = (len(table.columns), tuple(c.name for c in table.columns))
         entry = self._insert_plan_memo.get(key)
         if (
             entry is not None
             and entry[1] is table
-            and entry[3] == token
+            and entry[3] == self._schema_generation
             and (entry[0] is statement if shape_key is None else entry[0] == shape_key)
         ):
             return entry[2]
@@ -4522,7 +4525,7 @@ class Engine:
         plan = plan + (fast,)
         if len(self._insert_plan_memo) >= self._INSERT_PLAN_MEMO_LIMIT:
             self._insert_plan_memo.clear()
-        self._insert_plan_memo[key] = (holder, table, plan, token)
+        self._insert_plan_memo[key] = (holder, table, plan, self._schema_generation)
         return plan
 
     def _insert_fast_plan(
@@ -4570,12 +4573,14 @@ class Engine:
             slots.append((column, name, is_vector, coerce_column, expression.name - 1))
         key_name = table.primary_key()[0]
         key_slot = None
+        key_bigint = False
         vector_slot = None
         payload_specs = []
         required = []
         for column, name, is_vector, coerce_column, position in slots:
             if name == key_name:
                 key_slot = (position, coerce_column)
+                key_bigint = column.data_type == "bigint"
                 continue
             if is_vector and name == table.vector:
                 vector_slot = position
@@ -4625,6 +4630,7 @@ class Engine:
                 else None
             ),
             row_count,
+            key_bigint,
         )
 
     def _insert_fast(
@@ -4641,6 +4647,7 @@ class Engine:
             arity,
             zero_vector,
             row_count,
+            key_bigint,
         ) = fast
         if len(params) < arity * row_count:
             raise SQLError(
@@ -4649,6 +4656,7 @@ class Engine:
         position, coerce_key = key_slot
         rows = []
         seen = set()
+        last_key = None
         for index in range(row_count):
             base = index * arity
             key_value = params[base + position]
@@ -4692,6 +4700,7 @@ class Engine:
                 )
             seen.add(storage_key)
             rows.append((storage_key, vector, payload))
+            last_key = key
         if len(rows) == 1:
             target.put(*rows[0])
         else:
@@ -4704,9 +4713,14 @@ class Engine:
                     [row[1] for row in rows],
                     [row[2] for row in rows],
                 )
-        self._last_insert_rowid = self._rowid_value(
-            table, self._display_storage_key(table, rows[-1][0])
-        )
+        if key_bigint:
+            try:
+                rowid = int(last_key)
+            except ValueError:
+                rowid = last_key
+        else:
+            rowid = last_key
+        self._last_insert_rowid = rowid
         self._last_changes = row_count
         return Result((), (), tag if row_count == 1 else f"INSERT 0 {row_count}")
 
@@ -17186,6 +17200,7 @@ class Engine:
                 "PRAGMA foreign_keys is not supported in a transaction", "0A000"
             )
         self._foreign_keys = value
+        self._invalidate_schema_plans()
 
     def _pragma_set(
         self,

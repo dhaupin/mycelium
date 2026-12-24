@@ -5,6 +5,12 @@ All notable changes to Mycelium are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [Semantic Versioning](https://semver.org/).
 
+New entries are files in `changelog.d/`, not lines under `[Unreleased]`. A
+fragment has a `### Added`, `### Changed`, `### Fixed`, or other Keep a Changelog
+type heading and at least one bullet. `coreforge release cut <version> --date
+YYYY-MM-DD` folds open fragments into the dated section. This keeps parallel
+pull requests from editing the same lines; `[Unreleased]` stays empty.
+
 ## [Unreleased]
 
 ## [0.4.0] - 2026-12-22

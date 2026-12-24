@@ -69,6 +69,11 @@ _PAYLOAD_INDEX_BULK_DELETE_DIVISOR = 32
 # A batch at or below 1/16 of the store shifts columns in place; a wider batch
 # compacts. Above the crossover the per-key memmove outweighs one rebuild.
 _SPARSE_DELETE_DIVISOR = 16
+# A point delete marks its row dead instead of shifting the row map on every
+# statement. Dense reads, snapshots, and index builds compact in original row
+# order; a large dead fraction triggers the same ordered compaction.
+_TOMBSTONE_MIN = 1024
+_TOMBSTONE_DIVISOR = 4
 
 SNAPSHOT_VERSION = 1
 INDEX_KWARG_NAMES = frozenset(
@@ -474,6 +479,7 @@ class MyceliumKV:
         self._vectors: list[np.ndarray] = []
         self._vector_basis: list[str] = []
         self._payloads: list = []
+        self._tombstones: set[int] = set()
         self._unsaved = False
         self._codec: object | None = None
         self._codes: list[bytes | None] | None = [] if compact else None
@@ -689,6 +695,7 @@ class MyceliumKV:
 
     def _vector_matrix(self) -> tuple[np.ndarray, np.ndarray]:
         """Return the owned contiguous vector matrix and cached squared norms."""
+        self._compact_deleted()
         self._require_vectors("search vectors")
         count = len(self._vectors)
         dtype = self._matrix_dtype()
@@ -749,6 +756,7 @@ class MyceliumKV:
         return matrix, norms
 
     def _flat_fast_path(self) -> bool:
+        self._compact_deleted()
         if self.index_name != "flat":
             return False
         if self.index_mode == "auto" and self._resolved_index_name() != "flat":
@@ -763,6 +771,7 @@ class MyceliumKV:
 
     def _code_search_matrix(self) -> tuple[np.ndarray, np.ndarray]:
         """Return the decoded code matrix and cached norms for code search."""
+        self._compact_deleted()
         codec = self._codec
         codes = self._codes or []
         if codec is None or not codes:
@@ -785,6 +794,7 @@ class MyceliumKV:
         return matrix, self._code_matrix_norms
 
     def _ensure_index(self) -> None:
+        self._compact_deleted()
         if not self._dirty:
             return
         self._require_vectors("build an index")
@@ -840,6 +850,7 @@ class MyceliumKV:
             self.flush()
 
     def _fit_basis(self) -> str:
+        self._compact_deleted()
         if not self._vectors:
             return "empty"
         bases = set(self._vector_basis)
@@ -850,6 +861,7 @@ class MyceliumKV:
         return "mixed"
 
     def _chunked_saturation(self, codec, batch_size: int = 50_000) -> dict:
+        self._compact_deleted()
         coordinates = vectors = total = 0
         worst = 0.0
         limit = 0
@@ -869,6 +881,7 @@ class MyceliumKV:
         }
 
     def _chunked_reconstruction(self, codec, raw, batch_size: int = 50_000) -> dict | None:
+        self._compact_deleted()
         count = 0
         squared = 0.0
         relative = 0.0
@@ -898,6 +911,7 @@ class MyceliumKV:
 
     def fit_report(self) -> dict:
         """Return the fit receipt for the current in-memory corpus."""
+        self._compact_deleted()
         codec = self._codec
         if not self.compact or codec is None:
             return {
@@ -1009,6 +1023,7 @@ class MyceliumKV:
         if not self.compact:
             raise ValueError("refit requires a compact store")
         self._require_vectors("refit")
+        self._compact_deleted()
         self.mark_dirty()
         self._invalidate_vector_cache()
         self._invalidate_code_cache()
@@ -1091,7 +1106,8 @@ class MyceliumKV:
         For IVF indexes this builds the decoded order and the int8 scan matrix.
         A snapshot that persisted ``q8`` already skips both steps.
         """
-        if not self._keys:
+        self._compact_deleted()
+        if not self._key_to_id:
             return self
         if self.persist_index:
             self.mark_dirty()
@@ -1207,6 +1223,8 @@ class MyceliumKV:
                             f"unknown batch WAL operation: {item_operation}"
                         )
             applied += 1
+        if self._tombstones:
+            self._compact_deleted()
         if report:
             self.wal_repair = report
         if applied:
@@ -1371,6 +1389,7 @@ class MyceliumKV:
         self._ordered_keys_cache = None
         self._bounds_cache = None
         self._separator_cache.clear()
+        self._payload_columns = None
 
     @property
     def revision(self) -> int:
@@ -1379,7 +1398,7 @@ class MyceliumKV:
     def ordered_keys(self, reverse: bool = False) -> list[str]:
         """Return keys in lexical order, reusing a cache until the next write."""
         if self._ordered_keys_cache is None:
-            self._ordered_keys_cache = sorted(self._keys)
+            self._ordered_keys_cache = sorted(self._key_to_id)
         if reverse:
             return list(reversed(self._ordered_keys_cache))
         return self._ordered_keys_cache
@@ -1393,7 +1412,7 @@ class MyceliumKV:
         """
         cached = self._bounds_cache
         if cached is None:
-            keys = self._keys
+            keys = self._key_to_id
             cached = (min(keys), max(keys)) if keys else (None, None)
             self._bounds_cache = cached
         return cached
@@ -1402,7 +1421,7 @@ class MyceliumKV:
         """Return True when any key contains the separator, cached until a write."""
         cached = self._separator_cache.get(separator)
         if cached is None:
-            cached = any(separator in key for key in self._keys)
+            cached = any(separator in key for key in self._key_to_id)
             self._separator_cache[separator] = cached
         return cached
 
@@ -1552,12 +1571,20 @@ class MyceliumKV:
         """Apply puts and deletes as one WAL frame and one in-memory commit."""
         return self._write_batch(operations, owned=False)
 
-    def _write_batch(self, operations, *, owned: bool) -> dict:
-        """``write_batch`` with an already-validated, already-owned batch.
+    def _write_batch_owned(self, operations) -> dict:
+        """Apply a batch whose vectors and payloads are already owned copies.
 
-        A transaction validates and clones every staged row before it commits,
-        so re-checking the same vectors and payloads here would do the work
-        twice. ``owned`` promises that keys are strings, vectors came back from
+        ``Transaction`` clones every vector and payload when it stages an
+        operation. This internal door hands those copies to the store without
+        cloning them a second time at commit. Public ``write_batch`` still
+        copies at the boundary.
+        """
+        return self._write_batch(operations, owned=True)
+
+    def _write_batch(self, operations, *, owned: bool) -> dict:
+        """``write_batch`` with an already-owned batch.
+
+        ``owned`` promises that keys are strings, vectors came back from
         ``_vector(..., copy=True)``, and payloads came from ``clone_payload``.
         """
         self._require_vectors("write_batch")
@@ -1573,13 +1600,16 @@ class MyceliumKV:
                 if not isinstance(key, str):
                     raise TypeError(f"operation {position} key must be a string")
                 if owned:
-                    array = operation["vector"]
-                    payload = operation["payload"]
-                    dtype = self.vector_dtype
-                    if dtype is None:
+                    array = operation.get("vector")
+                    if not isinstance(array, np.ndarray):
+                        array = self._vector(array, learn_dtype=True, copy=True)
+                    elif self.vector_dtype is None:
+                        # The transaction validated shape/finiteness with
+                        # learn_dtype=False; learn the store dtype here once.
                         self.vector_dtype = array.dtype
-                    elif array.dtype != dtype:
-                        array = array.astype(dtype)
+                    elif array.dtype != self.vector_dtype:
+                        array = array.astype(self.vector_dtype)
+                    payload = operation.get("payload")
                 else:
                     vector = operation.get("vector")
                     if vector is None:
@@ -1760,8 +1790,80 @@ class MyceliumKV:
         self._maybe_flush()
         return len(existing)
 
+    def _mark_deleted_indices(
+        self, indices: set[int], *, payload_bulk: bool = False
+    ) -> None:
+        """Mark dense positions dead without shifting the row arrays."""
+        keys = self._keys
+        payloads = self._payloads
+        key_to_id = self._key_to_id
+        if self._payload_index is not None:
+            if payload_bulk and (
+                len(indices) * _PAYLOAD_INDEX_BULK_DELETE_DIVISOR
+                >= len(keys)
+            ):
+                self._payload_index.remove_many(
+                    (keys[index], payloads[index]) for index in indices
+                )
+            else:
+                for index in indices:
+                    self._payload_index.remove(keys[index], payloads[index])
+        for index in indices:
+            key_to_id.pop(keys[index], None)
+            self._tombstones.add(index)
+        self._revision += len(indices)
+        self._ordered_keys_cache = None
+        self._bounds_cache = None
+        self._separator_cache.clear()
+        self._payload_columns = None
+        self._dirty = True
+        self._invalidate_vector_cache()
+        if self.compact:
+            self._invalidate_code_cache()
+        self.mark_dirty()
+
+    def _maybe_compact_deleted(self) -> None:
+        if not self._tombstones:
+            return
+        threshold = max(
+            _TOMBSTONE_MIN, len(self._keys) // _TOMBSTONE_DIVISOR
+        )
+        if len(self._tombstones) >= threshold:
+            self._compact_deleted()
+
+    def _compact_deleted(self) -> None:
+        """Drop dead rows in original order and rebuild the dense row map."""
+        dead = self._tombstones
+        if not dead:
+            return
+        old_count = len(self._keys)
+        keep = [index for index in range(old_count) if index not in dead]
+        keys = self._keys
+        self._keys = [keys[index] for index in keep]
+        self._vectors = [self._vectors[index] for index in keep]
+        self._vector_basis = [self._vector_basis[index] for index in keep]
+        self._payloads = [self._payloads[index] for index in keep]
+        if self.compact and self._codes is not None:
+            self._codes = [self._codes[index] for index in keep]
+        self._key_to_id = {
+            key: position for position, key in enumerate(self._keys)
+        }
+        self._tombstones.clear()
+        self._ordered_keys_cache = None
+        self._bounds_cache = None
+        self._separator_cache.clear()
+        self._payload_columns = None
+        self._invalidate_vector_cache()
+        if self.compact:
+            self._invalidate_code_cache()
+        if isinstance(self._index, FlatIndex):
+            self._index._vectors = self._vectors
+            self._index._payloads = self._payloads
+        else:
+            self._dirty = True
+
     def _delete_keys(self, keys) -> int:
-        """Delete present keys, compacting only when the batch is wide."""
+        """Delete present keys, deferring ordered compaction for point deletes."""
         key_to_id = self._key_to_id
         indices = {
             key_to_id[key]
@@ -1771,107 +1873,39 @@ class MyceliumKV:
         if not indices:
             return 0
         old_count = len(self._keys)
-        if len(indices) * _SPARSE_DELETE_DIVISOR <= old_count:
-            # A narrow batch shifts the columns in place. Rebuilding every
-            # column and the whole key map costs O(store) per deleted key, so a
-            # point DELETE used to pay for the entire table.
-            self._drop_indices(indices)
-            return len(indices)
-        if self._payload_index is not None:
-            if len(indices) * _PAYLOAD_INDEX_BULK_DELETE_DIVISOR >= old_count:
-                self._payload_index.remove_many(
-                    (self._keys[index], self._payloads[index])
-                    for index in indices
-                )
-            else:
-                for index in indices:
-                    self._payload_index.remove(
-                        self._keys[index], self._payloads[index]
-                    )
-        keep = [index for index in range(old_count) if index not in indices]
-        self._keys = [self._keys[index] for index in keep]
-        self._vectors = [self._vectors[index] for index in keep]
-        self._vector_basis = [self._vector_basis[index] for index in keep]
-        self._payloads = [self._payloads[index] for index in keep]
-        if self.compact and self._codes is not None:
-            self._codes = [self._codes[index] for index in keep]
-        self._key_to_id = {item: position for position, item in enumerate(self._keys)}
-        self._revision += len(indices)
-        self._ordered_keys_cache = None
-        self._bounds_cache = None
-        self._separator_cache.clear()
-        self._dirty = True
-        self._invalidate_vector_cache()
-        if self.compact:
-            self._invalidate_code_cache()
-        self.mark_dirty()
+        self._mark_deleted_indices(indices, payload_bulk=True)
+        if len(indices) * _SPARSE_DELETE_DIVISOR > old_count:
+            self._compact_deleted()
+        else:
+            self._maybe_compact_deleted()
         return len(indices)
 
     def _drop_indices(self, indices: set[int]) -> None:
-        """Remove the given positions in place and shift the key map once."""
-        key_to_id = self._key_to_id
-        keys = self._keys
-        payloads = self._payloads
-        if self._payload_index is not None:
-            for index in indices:
-                self._payload_index.remove(keys[index], payloads[index])
-        lowest = min(indices)
-        codes = self._codes if self.compact and self._codes is not None else None
-        for index in sorted(indices, reverse=True):
-            key_to_id.pop(keys[index], None)
-            del keys[index]
-            del self._vectors[index]
-            del self._vector_basis[index]
-            del payloads[index]
-            if codes is not None:
-                del codes[index]
-        for position in range(lowest, len(keys)):
-            key_to_id[keys[position]] = position
-        self._revision += len(indices)
-        self._ordered_keys_cache = None
-        self._bounds_cache = None
-        self._separator_cache.clear()
-        self._dirty = True
-        self._invalidate_vector_cache()
-        if self.compact:
-            self._invalidate_code_cache()
-        self.mark_dirty()
+        """Compatibility helper: remove the given positions with compaction."""
+        self._mark_deleted_indices(indices)
+        self._compact_deleted()
 
     def _delete(self, key: str, flush: bool = True) -> "MyceliumKV":
         try:
-            index = self._key_to_id.pop(key)
+            index = self._key_to_id[key]
         except KeyError:
             raise KeyError(key) from None
-        old_payload = self._payloads[index]
-        if self._payload_index is not None:
-            self._payload_index.remove(key, old_payload)
-        del self._keys[index]
-        del self._vectors[index]
-        del self._vector_basis[index]
-        del self._payloads[index]
-        self.mark_dirty()
-        if self.compact and self._codes is not None:
-            del self._codes[index]
-        keys = self._keys
-        for position in range(index, len(keys)):
-            self._key_to_id[keys[position]] = position
-        self._dirty = True
-        self._invalidate_vector_cache()
-        if self.compact:
-            self._invalidate_code_cache()
-        self._bump_revision()
+        self._mark_deleted_indices({index})
+        self._maybe_compact_deleted()
         if flush:
             self._maybe_flush()
         return self
 
     def build_payload_index(self) -> dict:
         """Build the in-memory index; the next flush persists it."""
+        self._compact_deleted()
         self._payload_index = PayloadIndex(self._keys, self._payloads)
         self.mark_dirty()
         return self.payload_index_stats()
 
     def payload_candidates(self, where):
         """Return an index candidate set, or ``None`` when a scan is needed."""
+        self._compact_deleted()
         if not is_plannable(where):
             return None
         if self._payload_index is None:
@@ -1893,6 +1927,7 @@ class MyceliumKV:
         ``payload_plan`` and returns ``None`` for conservative or unsupported
         shapes so the caller keeps the key-set path.
         """
+        self._compact_deleted()
         if not is_plannable(where):
             return None
         if self._payload_index is None:
@@ -1930,6 +1965,7 @@ class MyceliumKV:
         ``(None, exact)``; conservative plans return ``(candidates, None)``;
         unplannable predicates return ``(None, None)``.
         """
+        self._compact_deleted()
         if not is_plannable(where):
             return None, None
         if self._payload_index is None:
@@ -1943,6 +1979,7 @@ class MyceliumKV:
 
     def payload_exact_count(self, where):
         """Return an exact filter count without materializing keys, or ``None``."""
+        self._compact_deleted()
         if not is_plannable(where):
             return None
         if self._payload_index is None:
@@ -1952,6 +1989,7 @@ class MyceliumKV:
 
     def payload_exact_count_in_range(self, where, low, high):
         """Count exact filter matches in ``low <= key < high`` without keys."""
+        self._compact_deleted()
         if not is_plannable(where):
             return None
         if self._payload_index is None:
@@ -1963,6 +2001,7 @@ class MyceliumKV:
 
     def payload_estimate_count(self, where):
         """Bound a filter's match count without building a key set."""
+        self._compact_deleted()
         if not is_plannable(where):
             return None
         if self._payload_index is None:
@@ -1972,6 +2011,7 @@ class MyceliumKV:
 
     def payload_candidate_count(self, where):
         """Count a filter's index candidates without building a key set."""
+        self._compact_deleted()
         if not is_plannable(where):
             return None
         index = self._payload_index
@@ -1993,6 +2033,7 @@ class MyceliumKV:
         A range is only safe to push into the index when the field holds a
         single kind, because the index orders same-kind values.
         """
+        self._compact_deleted()
         if self._payload_index is None:
             self._payload_index = PayloadIndex(self._keys, self._payloads)
             self.mark_dirty()
@@ -2000,11 +2041,13 @@ class MyceliumKV:
 
     def payload_columns(self) -> PayloadColumns:
         """Return the revision-scoped column views over stored payloads."""
+        self._compact_deleted()
         if self._payload_columns is None:
             self._payload_columns = PayloadColumns(self)
         return self._payload_columns
 
     def payload_index_stats(self) -> dict:
+        self._compact_deleted()
         if self._payload_index is None:
             return {"built": False}
         return {"built": True, **self._payload_index.stats()}
@@ -2027,7 +2070,8 @@ class MyceliumKV:
     ) -> list[Match]:
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
             raise ValueError("k must be a positive integer")
-        if not self._keys:
+        self._compact_deleted()
+        if not self._key_to_id:
             return []
         query = self._vector(vector, learn_dtype=False)
         if keys is not None:
@@ -2137,7 +2181,7 @@ class MyceliumKV:
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
             raise ValueError("k must be a positive integer")
         queries = list(queries)
-        if not queries or not self._keys:
+        if not queries or not self._key_to_id:
             return [[] for _ in queries]
         id_array = np.asarray(ids, dtype=np.int64)
         if id_array.ndim != 1:
@@ -2227,7 +2271,8 @@ class MyceliumKV:
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
             raise ValueError("k must be a positive integer")
         queries = list(queries)
-        if not queries or not self._keys:
+        self._compact_deleted()
+        if not queries or not self._key_to_id:
             return [[] for _ in queries]
         vectors = [
             self._vector(query, learn_dtype=False) for query in queries
@@ -2266,6 +2311,7 @@ class MyceliumKV:
         )
 
     def _nearest_batch(self, queries, k: int, *, owned: bool, **search_kwargs):
+        self._compact_deleted()
         vectors = [
             self._vector(query, learn_dtype=False) for query in queries
         ]
@@ -2304,26 +2350,31 @@ class MyceliumKV:
         return [matches(ids, distances) for ids, distances in raw]
 
     def __len__(self) -> int:
-        return len(self._keys)
+        return len(self._key_to_id)
 
     def __contains__(self, key: str) -> bool:
         return key in self._key_to_id
 
     def keys(self) -> list[str]:
-        return list(self._keys)
+        return list(self._key_to_id)
 
     def items(self):
         self._require_vectors("iterate items")
-        for key, vector, payload in zip(self._keys, self._vectors, self._payloads):
-            yield key, vector.copy(), clone_payload(payload)
+        for key, index in self._key_to_id.items():
+            yield (
+                key,
+                self._vectors[index].copy(),
+                clone_payload(self._payloads[index]),
+            )
 
     def iter_payloads(self):
-        for key, payload in zip(self._keys, self._payloads):
-            yield key, clone_payload(payload)
+        for key, index in self._key_to_id.items():
+            yield key, clone_payload(self._payloads[index])
 
     def _iter_payload_refs(self):
         """Internal zero-copy payload iteration; callers must not expose it."""
-        yield from zip(self._keys, self._payloads)
+        for key, index in self._key_to_id.items():
+            yield key, self._payloads[index]
 
     def flush(self, path=None) -> Path:
         if not self.vectors_loaded:
@@ -2334,6 +2385,7 @@ class MyceliumKV:
         if target == self.path and target.exists() and not self.is_dirty():
             return target
         self._require_vectors("flush")
+        self._compact_deleted()
         for key, payload in zip(self._keys, self._payloads):
             validate_payload(payload, f"payload for {key!r}")
         target.parent.mkdir(parents=True, exist_ok=True)

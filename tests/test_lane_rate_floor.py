@@ -46,3 +46,23 @@ def test_floor_uses_the_rate_distortion_term(dim, count, variance, mse):
     bits = module.floor_bits(dim, count, variance, mse)
     expected = (dim / 2.0) * math.log2(variance / mse)
     assert bits == pytest.approx(max(math.log2(count / 10.0), expected))
+
+
+def test_rate_floor_fields_set_ratio_and_optional_budget_flag():
+    module = _module()
+    fields = module.rate_floor_fields(
+        64, 128, 1.0, 0.5, 40, search_ms=2.5, budget_ms=5.0
+    )
+    bits = module.floor_bits(64, 128, 1.0, 0.5)
+    assert fields["floor_bits"] == round(bits, 4)
+    assert fields["rate_floor_ratio"] == round(40 * 8.0 / bits, 4)
+    assert fields["within_budget"] is True
+    over = module.rate_floor_fields(
+        64, 128, 1.0, 0.5, 40, search_ms=8.0, budget_ms=5.0
+    )
+    assert over["within_budget"] is False
+    no_budget = module.rate_floor_fields(64, 128, 1.0, 0.5, 40)
+    assert "within_budget" not in no_budget
+    assert no_budget["floor_bits"] == fields["floor_bits"]
+    with pytest.raises(ValueError):
+        module.rate_floor_fields(64, 128, 1.0, 0.5, 0)

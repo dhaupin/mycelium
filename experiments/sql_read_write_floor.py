@@ -12,6 +12,10 @@ Both are measured against the same code with those paths switched off, in one
 process and one run, so host drift lands on both sides. Every write path is
 also compared with `sqlite3` for scale.
 
+All write throughput numbers use ``auto_flush=False``. The default
+``auto_flush=True`` rewrites the snapshot after each statement, which is the
+documented durability model and is not part of this throughput comparison.
+
 Run: ``python -m experiments.sql_read_write_floor``
 """
 
@@ -278,6 +282,7 @@ def main() -> int:
             ),
         },
         "median_of": "one run per configuration, interleaved in one process",
+        "write_durability": "auto_flush=False; auto_flush=True writes a snapshot per statement",
     }
     text = json.dumps(receipt, indent=2, sort_keys=True) + "\n"
     if args.out is None:

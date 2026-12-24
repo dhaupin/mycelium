@@ -129,6 +129,16 @@ cannot turn a plan change into a false `bytes_per_query` regression. Without a
 pin, `search_gate` reports `plan_changed`; add `--require-same-plan` to fail on
 a plan change explicitly.
 
+Receipts also carry a `provenance` block: git commit and dirty flag, corpus
+hash, normalized result-affecting config, and a source fingerprint over the
+perf harness and store search files. `search_gate` validates the baseline and
+candidate provenance first and fails closed (exit 2) when provenance is
+missing, a config or corpus hash differs, a commit is not an ancestor, or a
+fingerprinted source file changed. The error names the changed files and the
+regeneration command. Regenerate the baseline after any fingerprinted source
+change; `scale-gate.yml` checks out full history and requires the pinned plan.
+Report: `labs/reports/T379_SEARCH_BASELINE_PROVENANCE.md`.
+
 ## Limits
 
 - CPU cost only; storage is separate, and network, replicas, backups, egress,

@@ -1,9 +1,15 @@
 """Scale regression gate pass/fail cases."""
 
+import re
+from pathlib import Path
+
 import pytest
 
 from experiments.scale_contract import ContractError
 from experiments.scale_gate import compare
+
+ROOT = Path(__file__).resolve().parent.parent
+WORKFLOW = ROOT / ".github" / "workflows" / "scale-gate.yml"
 
 
 def _receipt(**overrides):
@@ -102,3 +108,15 @@ def test_gate_requires_same_corpus():
 def test_gate_requires_same_index():
     with pytest.raises(ContractError, match="index mismatch"):
         compare(_receipt(), _receipt(index="ivf"))
+
+
+def test_scale_gate_workflow_checks_search_provenance_and_plan_pin():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert "fetch-depth: 0" in text
+    assert "--require-same-plan" in text
+    assert 'MYCELIUM_NATIVE: "off"' in text
+    assert "--pin-baseline-plan labs/data/search_perf_baseline_20k.json" in text
+    assert "permissions:\n  contents: read" in text
+    uses = re.findall(r"^\s*-?\s*uses:\s*(\S+)", text, re.MULTILINE)
+    assert uses
+    assert all(re.search(r"@[0-9a-f]{40}$", use) for use in uses)

@@ -35,7 +35,10 @@ The Lab also has a local-data mode: a file you pick is read in the browser,
 split deterministically, hashed, and evaluated without upload. That export is
 schema `mycelium-local-lane-result@1` with `evidence: "local"` and is local-only
 evidence, not a fixed-profile submission. Neither page uploads data or runs a
-server job.
+server job. The `/lanes` and `/ideas` pages also show the verified lane-results
+ledger, which stays empty until the trusted workflow records a live Sigstore
+attestation; documented negative results are labeled separately from attested
+results.
 
 ## Track A: test a lane on a registered codec
 
@@ -136,13 +139,17 @@ metrics and hash.
    the trusted default branch, rebuilds the frozen profile with
    `mycelium.lane_lab.verify_submission`, and comments the reproduction result
    on the issue. It never checks out the submitter's commit or runs the JSON
-   `command` field. A Sigstore attestation names the canonical submission
-   sha256, the trusted commit, the runner, and the compared metrics; timing
-   fields are excluded. If you also
+   `command` field. Editing the issue re-runs verification; invalid edits remove
+   the `submission-valid` label, and the outcome comment and Sigstore
+   attestation include the issue body hash and update time. The attestation
+   names the canonical submission sha256, the trusted commit, the runner, and
+   the compared metrics; timing fields are excluded. If you also
    want a report in the repository, open a pull request to `staging` and add a
    short file under `labs/reports/`. Use your own filename if you are an
    outside contributor; a maintainer assigns a task key when the work is picked
-   up.
+   up. For maintainer PRs, run `python scripts/preflight.py --changed` and use the
+   pull request template (task key or external-proposal marker, fresh base,
+   and a `changelog.d/` fragment when user-facing behavior changes).
 
 What happens next: a maintainer reproduces the lane, checks the tradeoff
 (bytes, MSE, recall, latency), and adds it to the leaderboard evidence if it is

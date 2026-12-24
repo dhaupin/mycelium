@@ -10,9 +10,11 @@ imports anything named by the issue, and never fetches a URL.
 Outputs (under ``--out-dir``):
 
 * ``submission.json`` - canonical submission JSON; the attestation subject.
-* ``predicate.json`` - reproduction outcome, report digest, trusted commit, runner,
-  and compared metrics; the attestation predicate.
-* ``comment.md`` - a safe markdown summary for the issue comment.
+* ``predicate.json`` - reproduction outcome, report digest, issue snapshot
+  digest and update time, trusted commit, runner, and compared metrics; the
+  attestation predicate.
+* ``comment.md`` - a safe markdown summary for the issue comment, including a
+  hidden marker tied to the issue body digest and report digest.
 """
 
 from __future__ import annotations
@@ -112,11 +114,53 @@ def runner_info(trusted_commit: str, runner_label: str | None = None) -> dict:
     }
 
 
+def load_issue_event(path: Path | str) -> tuple[str, str, int | None, str | None]:
+    """Read an issues event as data; return title, raw body, number, updated_at."""
+    try:
+        raw = Path(path).read_bytes()
+    except OSError as error:
+        raise ValueError(f"cannot read event file: {error}") from error
+    if len(raw) > validate_issue.MAX_EVENT_BYTES:
+        raise ValueError(f"event file exceeds {validate_issue.MAX_EVENT_BYTES} bytes")
+    try:
+        event = validate_issue.parse_strict_json(raw.decode("utf-8"))
+    except Exception as error:
+        raise ValueError(f"event file is not strict JSON: {error}") from error
+    if not isinstance(event, dict) or not isinstance(event.get("issue"), dict):
+        raise ValueError("event file must contain an issue object")
+    issue = event["issue"]
+    title_value = issue.get("title")
+    body_value = issue.get("body")
+    title = title_value if isinstance(title_value, str) else ""
+    body = body_value if isinstance(body_value, str) else ""
+    number = issue.get("number")
+    issue_number = (
+        number if isinstance(number, int) and not isinstance(number, bool) else None
+    )
+    updated_value = issue.get("updated_at")
+    updated_at = (
+        updated_value.strip()
+        if isinstance(updated_value, str) and updated_value.strip()
+        else None
+    )
+    return title, body, issue_number, updated_at
+
+
+def comment_marker(body_sha256: str, report_sha256: str) -> str:
+    """Return the hidden marker tying one outcome comment to one issue snapshot."""
+    return (
+        "<!-- mycelium-lane-attestation:"
+        f"body={body_sha256}:report={report_sha256} -->"
+    )
+
+
 def _comment_markdown(
     *,
     issue_number: int | None,
     lane_id: str,
     profile: str,
+    body_sha256: str,
+    updated_at: str | None,
     report_sha256: str,
     trusted_commit: str,
     runner_label: str,
@@ -124,12 +168,16 @@ def _comment_markdown(
     mismatches: list,
     submitted: dict,
     measured: dict,
+    marker: str,
 ) -> str:
     lines = [
         "## Lane result reproduction",
         "",
         f"- **Lane:** `{_safe_text(lane_id)}`" if lane_id else "- **Lane:** n/a",
         f"- **Profile:** `{_safe_text(profile)}`" if profile else "- **Profile:** n/a",
+        f"- **Issue body sha256:** `{body_sha256}`",
+        "- **Issue updated at:** "
+        + (f"`{_safe_text(updated_at, 64)}`" if updated_at else "n/a"),
         f"- **Submitted report sha256:** `{report_sha256}`",
         f"- **Trusted commit:** `{_safe_text(trusted_commit, 64)}`",
         f"- **Runner:** {_safe_text(runner_label)}",
@@ -163,6 +211,8 @@ def _comment_markdown(
             "It did not run the issue's `command` field, import submitted code, fetch a URL,",
             "or check out a submitted commit. Timing fields are excluded.",
             "",
+            marker,
+            "",
         ]
     )
     return "\n".join(lines)
@@ -176,9 +226,10 @@ def verify_event(
     runner_label: str | None = None,
 ) -> dict:
     """Reproduce one lane-result issue and write the attestation inputs."""
-    title, body, issue_number = validate_issue.load_event_file(str(event_path))
+    title, body, issue_number, updated_at = load_issue_event(event_path)
     if issue_number is None:
         raise ValueError("event file needs a numeric issue number")
+    body_sha256 = hashlib.sha256(body.encode("utf-8")).hexdigest()
     triage = validate_issue.triage_issue(title, body, kind="lane")
     if triage.get("result") != "valid":
         detail = "; ".join(str(item) for item in (triage.get("errors") or [])[:3])
@@ -211,12 +262,18 @@ def verify_event(
     )
     report_bytes = report_text.encode("utf-8")
     report_sha256 = hashlib.sha256(report_bytes).hexdigest()
+    marker = comment_marker(body_sha256, report_sha256)
     lane_id = str(checks.get("lane_id") or "")
     profile = str(receipt.get("corpus_profile") or "")
     predicate = {
         "schema": PREDICATE_SCHEMA,
         "predicateType": PREDICATE_TYPE,
-        "issue": {"number": issue_number, "title": _safe_text(title, 160)},
+        "issue": {
+            "number": issue_number,
+            "title": _safe_text(title, 160),
+            "body_sha256": body_sha256,
+            "updated_at": updated_at,
+        },
         "subject": {"name": "lane-submission.json", "sha256": report_sha256},
         "lane_id": lane_id or None,
         "spec_hash": checks.get("spec_hash"),
@@ -254,6 +311,8 @@ def verify_event(
         issue_number=issue_number,
         lane_id=lane_id,
         profile=profile,
+        body_sha256=body_sha256,
+        updated_at=updated_at,
         report_sha256=report_sha256,
         trusted_commit=commit,
         runner_label=str(runner["name"]),
@@ -261,6 +320,7 @@ def verify_event(
         mismatches=mismatches,
         submitted=submitted,
         measured=measured,
+        marker=marker,
     )
     comment_path.write_text(comment, encoding="utf-8")
     return {
@@ -269,6 +329,9 @@ def verify_event(
         "corpus_profile": profile or None,
         "reproduced": reproduced,
         "report_sha256": report_sha256,
+        "body_sha256": body_sha256,
+        "updated_at": updated_at,
+        "comment_marker": marker,
         "submission_path": str(submission_path),
         "predicate_path": str(predicate_path),
         "comment_path": str(comment_path),
@@ -304,6 +367,8 @@ def main(argv: list[str] | None = None) -> int:
                         f"reproduced={'true' if result['reproduced'] else 'false'}",
                         f"lane_id={result['lane_id'] or ''}",
                         f"report_sha256={result['report_sha256']}",
+                        f"body_sha256={result['body_sha256']}",
+                        f"comment_marker={result['comment_marker']}",
                     ]
                 )
                 + "\n"
@@ -321,6 +386,8 @@ def main(argv: list[str] | None = None) -> int:
                 "corpus_profile": result["corpus_profile"],
                 "reproduced": result["reproduced"],
                 "report_sha256": result["report_sha256"],
+                "body_sha256": result["body_sha256"],
+                "issue_updated_at": result["updated_at"],
             },
             indent=2,
         )

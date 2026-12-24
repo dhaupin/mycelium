@@ -148,6 +148,10 @@ class Transaction:
         if rows:
             self._revision += 1
 
+    def _record_put(self, key: str, vector, payload) -> None:
+        self._operations[key] = ("put", vector, payload)
+        self._revision += 1
+
     def _stage_owned(self, key: str, vector, payload=None) -> None:
         """Stage a row the caller owns and will not touch again.
 
@@ -156,14 +160,12 @@ class Transaction:
         data nobody else can reach. Everything else goes through ``put``, which
         keeps the ownership guarantee.
         """
-        self._operations[key] = ("put", vector, payload)
-        self._revision += 1
+        self._record_put(key, vector, payload)
 
     def put(self, key: str, vector, payload=None) -> "Transaction":
         self._check_open()
         array, owned_payload = self._prepare_put(key, vector, payload)
-        self._operations[key] = ("put", array, owned_payload)
-        self._revision += 1
+        self._record_put(key, array, owned_payload)
         return self
 
     def put_many(self, keys, vectors, payloads=None) -> "Transaction":
@@ -905,7 +907,7 @@ class Transaction:
                 )
             else:
                 operations.append({"op": "delete", "key": key})
-        result = self.db._write_batch(operations, owned=True)
+        result = self.db._write_batch_owned(operations)
         self._closed = True
         self._operations.clear()
         self._savepoints.clear()

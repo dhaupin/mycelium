@@ -35,18 +35,35 @@ Keep changes narrow, measured, and reproducible.
   `docs/CODECS.md#submit-a-codec`.
 
 Submissions are data only. An external contributor does not need to reserve a
-`T###-LANE-<nonce>` task key; use your own report filename and the maintainer
-assigns a key if the work lands. Never change the default lane or an existing
-collection.
+`T###-LANE-<nonce>` task key; use `Task ID: none (external proposal)` in the
+pull request body and your own report filename, and the maintainer assigns a key
+if the work lands. Never change the default lane or an existing collection.
+Trusted default-branch code reproduces lane results; an issue command is data
+and never runs.
 
 ## Workflow
 
 - `main` is the release mirror. Do not target it with a pull request.
 - `staging` is the integration branch. External pull requests target `staging`.
+  Rebase on `origin/staging` before review so checks run against the current base.
+- Put a canonical `T###-LANE-<nonce>` task key in the pull request title or body,
+  or the exact `Task ID: none (external proposal)` marker for an outside proposal.
 - Keep a pull request to one concern. Do not mix generated site output with
   engine or SQL changes.
 - Add or update the test that proves the change. A behavior change without a
   test is not ready.
+- Add a `changelog.d/<slug>.md` fragment for user-facing changes. The file holds a
+  `### Added`, `### Changed`, `### Fixed`, or other Keep a Changelog type heading
+  and at least one bullet. Leave `[Unreleased]` empty; `coreforge release cut
+  <version> --date YYYY-MM-DD` folds fragments into the dated section. Put
+  `no user-facing change` in the pull request body when no fragment is needed.
+- Keep shared append points quiet. Edit `labs/TASKS.md` only when a task changes
+  state or in a session bookkeeping pull request, never in every fix pull request.
+  Put new long-form lane findings or sweep notes in `labs/reports/` and add a
+  link from `labs/CODEC_SEARCH.md` in a bookkeeping change, so parallel pull
+  requests do not edit the same lines.
+- Run `python scripts/preflight.py --changed` to select focused checks before you
+  open the pull request, then complete the pull request template.
 - Use `git commit -s` (Developer Certificate of Origin). No CLA is required.
 
 ## Setup

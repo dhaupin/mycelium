@@ -34,6 +34,9 @@ def _report() -> dict:
             {
                 "lane_id": "e8.v1.d64.b8.q6.r5",
                 "cached": False,
+                "floor_bits": 70.0,
+                "rate_floor_ratio": 8.0,
+                "within_budget": True,
                 "metrics": {
                     "bytes_per_code": 70,
                     "mse": 0.1,
@@ -43,6 +46,19 @@ def _report() -> dict:
                     "decode_ms": 3.4,
                     "search_ms": 4.5,
                 },
+            }
+        ],
+        "search_budget_ms": 5.0,
+        "frontier": [
+            {
+                "lane_id": "e8.v1.d64.b8.q6.r5",
+                "bytes_per_code": 70,
+                "mse": 0.1,
+                "recall_at_10": None,
+                "search_ms": 4.5,
+                "floor_bits": 70.0,
+                "rate_floor_ratio": 8.0,
+                "within_budget": True,
             }
         ],
     }
@@ -55,9 +71,12 @@ def test_timing_free_is_identical_across_runs():
     second["generated_at"] = "2026-12-25T09:00:00+00:00"
     second["cached"] = 1
     second["pareto"][0]["cached"] = True
+    second["pareto"][0]["within_budget"] = False
     second["pareto"][0]["metrics"].update(
         fit_ms=9.9, encode_ms=8.8, decode_ms=7.7, search_ms=6.6
     )
+    second["frontier"][0]["within_budget"] = False
+    second["frontier"][0]["search_ms"] = 8.8
 
     left = json.dumps(sweep.timing_free_report(first), sort_keys=True)
     right = json.dumps(sweep.timing_free_report(second), sort_keys=True)
@@ -68,7 +87,14 @@ def test_timing_free_is_identical_across_runs():
     assert "generated_at" not in out
     assert "cached" not in out
     assert "fit_ms" not in out["pareto"][0]["metrics"]
+    assert "within_budget" not in out["pareto"][0]
     assert out["pareto"][0]["metrics"]["bytes_per_code"] == 70
+    assert out["pareto"][0]["floor_bits"] == 70.0
+    assert out["pareto"][0]["rate_floor_ratio"] == 8.0
+    assert "search_ms" not in out["frontier"][0]
+    assert "within_budget" not in out["frontier"][0]
+    assert out["frontier"][0]["floor_bits"] == 70.0
+    assert out["search_budget_ms"] == 5.0
 
 
 def test_timing_free_keeps_deterministic_aggregates():

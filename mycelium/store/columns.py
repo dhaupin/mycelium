@@ -43,6 +43,9 @@ class PayloadColumns:
         self._spellings: set | None = None
 
     def _sync(self) -> None:
+        compact = getattr(self._store, "_compact_deleted", None)
+        if compact is not None:
+            compact()
         revision = self._store.revision
         if revision != self._revision:
             self._numeric.clear()
@@ -55,7 +58,7 @@ class PayloadColumns:
 
     @property
     def size(self) -> int:
-        return len(self._store._payloads)
+        return len(self._store._key_to_id)
 
     @property
     def over_budget(self) -> bool:
