@@ -92,6 +92,20 @@ def _request(url: str, data: bytes | None = None, content_type: str = "applicati
         return error.code, json.loads(error.read())
 
 
+def _rejection_status(url: str, data: bytes, content_type: str = "application/json"):
+    """The status a rejection answers, or None when the server hung up first.
+
+    An oversized body can be refused before the client finishes writing it, so
+    the platform surfaces a reset instead of the response. Only the oversize
+    case is allowed to see that; a server that accepted the body would answer
+    with a status, not a reset.
+    """
+    try:
+        return _request(url, data, content_type)[0]
+    except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+        return None
+
+
 def _raw_request(host: str, port: int, request: bytes) -> bytes:
     with socket.create_connection((host, port), timeout=5) as connection:
         connection.sendall(request)
@@ -241,8 +255,10 @@ def test_grid_rejects_bad_content_type_and_oversized_body(grid):
     base, _ = grid
     status, _ = _request(f"{base}/api/lanes/receipt", b"{}", content_type="text/plain")
     assert status == 415
-    status, _ = _request(f"{base}/api/lanes/receipt", b"{" + b"0" * (256 * 1024) + b"}")
-    assert status == 413
+    status = _rejection_status(
+        f"{base}/api/lanes/receipt", b"{" + b"0" * (256 * 1024) + b"}"
+    )
+    assert status in (413, None)
 
 
 def test_grid_binds_receipt_to_served_task_and_corpus(grid):
