@@ -5664,4 +5664,4 @@ is not yet exercised.
 
 | Task | Work | Status | Evidence |
 | --- | --- | --- | --- |
-| T366-OPS-K28D6 | Incoming lane PRs #236-#240, scale-gate plan pinning, lane-result attestation, negative-result control | done | `experiments/lane_control.py`, `experiments/search_perf.py`, `experiments/search_gate.py`, `.github/workflows/scale-gate.yml`, `.github/workflows/verify-lane-result.yml`, `scripts/verify_lane_issue.py`, `schemas/negative_result.schema.json`, `scripts/validate_issue.py`, `tests/test_lane_attestation.py`, `labs/reports/T366_INCOMING_LANE_PR_ISSUES.md` |
+| T366-OPS-K28D6 | Incoming lane PRs #236-#242, scale-gate plan pinning, lane-result attestation, negative-result control, timing-free sweep report | done | `experiments/lane_control.py`, `experiments/lane_sweep.py`, `experiments/search_perf.py`, `experiments/search_gate.py`, `.github/workflows/scale-gate.yml`, `.github/workflows/verify-lane-result.yml`, `scripts/verify_lane_issue.py`, `schemas/negative_result.schema.json`, `scripts/validate_issue.py`, `tests/test_lane_attestation.py`, `tests/test_timing_free_report.py`, `labs/reports/T366_INCOMING_LANE_PR_ISSUES.md` |

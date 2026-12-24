@@ -6,9 +6,8 @@ PR merged at `cc0ed05d` just before that commit was pushed.
 
 ## Incoming PRs
 
-Five draft PRs from the CreadevOrg/theorums OpenHands agent targeted `staging`.
-All five were reviewed, cherry-picked onto `staging`, and carry a single commit
-each:
+Six draft PRs from the CreadevOrg/theorums OpenHands agent targeted `staging`.
+All six were reviewed and cherry-picked onto `staging`, with one commit each:
 
 | PR | Commit | Change | Review notes |
 | --- | --- | --- | --- |
@@ -17,14 +16,16 @@ each:
 | #238 | `8ac4998c` | `experiments/lane_control.py` + tests | Fixed: `--baseline` now accepts either a metrics object or a previous `mycelium-lane-control@1` report; `coverage.grid` reports the selected grid extent; `repeats` is clamped to at least 1. Verified CLI round trip: report as baseline exits 0, `passed` true, 23 candidates, extent d4 2..8 and e8 5..8 / 4..7. |
 | #239 | `30198bbb` | `experiments/doctor.py`, `lane_submit --print-schema`, `LaneSpec.d4/e8`, `codec_golden --force` guard | Passes: 46 focused tests across lane conformance, rate floor, lane control, ergonomics, codec golden/scaffold, lane submit/spec. |
 | #240 | `f1b15466` | macOS runner split: new `macos.yml` nightly/on demand; release/publish keep macOS | Fixed the comments and CONTRIBUTING text: `timeout-minutes` bounds run time only, not queue time, so a job stuck in the macOS queue still needs `gh run rerun --failed`. Nightly workflow mirrors the per-commit wheel steps. Live GitHub Actions behavior is not exercised here. |
+| #242 | `89aa3aa5` | `experiments/lane_sweep.py --timing-free`, `--out`, `--scores-out`, tests | Passes: 3 tests; two `--force --dim 16 --samples 16 --timing-free` runs to `/tmp` produced identical bytes with no timing/timestamp/cache fields. `load_cache` now uses its path argument. Committed paths are untouched when `--out`/`--scores-out` are set. |
 
 The PR branches' `web` jobs failed on their heads: #237-#240 at `eyes:check`
 because their bases predate the six mobile-390 baselines adopted at `1974829f`,
 and #236 at `npm run check` on its older branch (the CI annotation only records
 exit code 1; the exact gate was not recovered). The integration branch starts
-from `1974829f`, so it has those baselines. It passes `npm run build` (29 baked
-pages) and `npm run check` (40 gates, 0 fail) locally, with `PERF: PASS (JS gzip
-148KB / 200KB, CSS gzip 7KB / 30KB)` after the release-data trim.
+from `1974829f`, so it has those baselines. Even so, #242's `web` job passed
+on its own head. The integration tree passes `npm run build` (29 baked pages)
+and `npm run check` (40 gates, 0 fail) locally, with `PERF: PASS (JS gzip 148KB /
+200KB, CSS gzip 7KB / 30KB)` after the release-data trim.
 
 ## Issue #235: scale-gate false failure on plan change
 

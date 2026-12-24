@@ -411,8 +411,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   (trusted default-branch code recomputes via `verify_submission`, `actions/attest`
   signs the predicate, comment posts the outcome; no submitted commit or command
   runs) and a required negative-result `control` block (`matched: true`). Report:
-  `labs/reports/T366_INCOMING_LANE_PR_ISSUES.md`. Live Actions attestation posting
-  is not yet exercised.
+  `labs/reports/T366_INCOMING_LANE_PR_ISSUES.md`. PR #242 (follow-up to #238)
+  adds `lane_sweep --timing-free/--out/--scores-out` so sweep reports are
+  byte-comparable; its 3 tests pass. Live Actions attestation posting is not yet
+  exercised.
 
 ## Current notes (2026-12-23)
 
