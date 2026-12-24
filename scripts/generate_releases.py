@@ -32,6 +32,8 @@ REPO = "https://github.com/dhaupin/mycelium"
 USER_AGENT = "mycelium-releases (https://github.com/dhaupin/mycelium)"
 
 SCHEMA = "mycelium-releases@1"
+UI_SCHEMA = "mycelium-releases-ui@1"
+UI_NOTE_LIMIT = 6
 HEADING = re.compile(r"^## \[([^\]]+)\](?: - (\d{4}-\d{2}-\d{2}))?\s*$")
 SECTION = re.compile(r"^### (.+?)\s*$")
 
@@ -311,9 +313,60 @@ def _comparable(payload: dict) -> dict:
     return data
 
 
+def _ui_output() -> Path:
+    return OUTPUT.with_name("releases_ui.json")
+
+
+def ui_payload(payload: dict) -> dict:
+    """Page-facing subset: only the fields /releases renders.
+
+    The page shows at most the first six notes per release, so the full
+    sections stay in releases.json and never ride in the JavaScript bundle.
+    """
+    releases = []
+    for release in payload.get("releases", []):
+        notes = [
+            note
+            for section in release.get("sections", [])
+            for note in section.get("notes", [])
+        ]
+        releases.append(
+            {
+                "version": release.get("version"),
+                "date": release.get("date"),
+                "summary": release.get("summary", ""),
+                "url": release.get("url"),
+                "notes": notes[:UI_NOTE_LIMIT],
+                "note_count": len(notes),
+            }
+        )
+    return {
+        "schema": UI_SCHEMA,
+        "local_version": payload.get("local_version"),
+        "registry_status": payload.get("registry_status"),
+        "registry_checked_at": payload.get("registry_checked_at"),
+        "registries": payload.get("registries", []),
+        "releases": releases,
+        "warnings": payload.get("warnings", []),
+    }
+
+
+def _read_json(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write_json(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
 def _write(payload: dict) -> None:
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    _write_json(OUTPUT, payload)
+    _write_json(_ui_output(), ui_payload(payload))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -341,12 +394,26 @@ def main(argv: list[str] | None = None) -> int:
         if _comparable(existing) != _comparable(payload):
             print(f"{OUTPUT} is stale; run scripts/generate_releases.py", file=sys.stderr)
             return 1
+        ui_output = _ui_output()
+        if not ui_output.is_file():
+            print(f"{ui_output} is missing; run scripts/generate_releases.py", file=sys.stderr)
+            return 1
+        if _read_json(ui_output) != ui_payload(existing):
+            print(f"{ui_output} is stale; run scripts/generate_releases.py", file=sys.stderr)
+            return 1
         if not args.quiet:
             print(f"{OUTPUT} matches CHANGELOG.md and the local version")
         return 0
 
     if _comparable(existing) == _comparable(payload):
         if args.offline:
+            ui_output = _ui_output()
+            expected_ui = ui_payload(existing)
+            if _read_json(ui_output) != expected_ui:
+                _write_json(ui_output, expected_ui)
+                if not args.quiet:
+                    print(f"wrote {ui_output} ({len(expected_ui['releases'])} releases)")
+                return 0
             if not args.quiet:
                 print(f"{OUTPUT} is current")
             return 0

@@ -1,6 +1,6 @@
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
-import releases from '../data/releases.json'
+import releases from '../data/releases_ui.json'
 
 const statusCopy = {
   current: 'Matches the local version.',
@@ -19,11 +19,11 @@ function renderInline(text) {
 }
 
 function notesFor(release, limit = 6) {
-  return release.sections.flatMap((section) => section.notes).slice(0, limit)
+  return (release.notes || []).slice(0, limit)
 }
 
 function noteCount(release) {
-  return release.sections.reduce((total, section) => total + section.notes.length, 0)
+  return release.note_count ?? (release.notes || []).length
 }
 
 export default function Releases() {

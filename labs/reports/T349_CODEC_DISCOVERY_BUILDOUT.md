@@ -252,34 +252,40 @@ Run from the repository root with `/tmp/soak-venv/bin/python` and Node 24
 - `python scripts/codec_scaffold.py ...` + `python scripts/check_codec_pilot.py --package /tmp/pilot-demo --json` -> 9/9 checks.
 - Merged tree SQL tests (`tests/test_sql_count_window.py`, `tests/test_sql_insert_floor.py`, `tests/test_sql_select_shape_memo.py`, `tests/test_wal_append_state.py`) -> **133 passed**; merged codec subset -> **101 passed** (1 expected warning).
 - Site build in `web/`: `npm run build` -> 28/28 pages rendered, SEO audit clean.
-- Root `npm run check` -> 40 gates ran, 12 skipped (tier 3), `PERF: PASS (JS gzip 200KB / 200KB, CSS gzip 7KB / 30KB)`. Measured JS gzip total was 205,009 bytes (200.204 KB, rounds to 200), including the new `/lab` and `/lanes` sections.
+- Root `npm run check` -> 40 gates ran, 12 skipped (tier 3), `PERF: PASS (JS gzip 148KB / 200KB, CSS gzip 7KB / 30KB)`. Measured JS gzip total was 151,315 bytes (147.769 KB), down from 205,009 bytes (200.204 KB) before the bundle trim: the full release ledger (`releases.json`, 170 KB raw / 60.7 KB gzip) left the page bundle for the generated page slice (`releases_ui.json`, 15.7 KB raw / 6.5 KB gzip). The `index` chunk gzip went from 123,946 to 70,252 bytes. `pytest` for `test_releases.py`, `test_web_marketing.py`, `test_web_contract.py`, `test_public_site_contract.py`, `test_site_pilot.py`, and `test_community_web.py` -> **39 passed**; `check_docs.py` -> 410 files, 0 missing; `live_frame.py --check` and `generate_releases.py --check` pass.
 - `python -m build` + clean wheel install verification are recorded in the packaging section above.
 
 ## Preview check
 
-The built site was opened in a real browser before the final simplification pass:
+The rebuilt site was re-checked in a real browser through the preview host (tab
+viewport 500x659, plus same-origin 390px and 1280px iframe probes):
 
 - `/lanes/`: the "Verified candidate ledger" rendered all 13 rows, the "Pareto
-  frontier" rendered the frontier, `not-promoted` text was present, and
-  `/data/codec_candidates.json` fetched 200. No horizontal overflow at 1280px
-  or 390px (document scroll width equaled client width). The site.webmanifest
-  403 is a preview-host static-file quirk, not an app failure; page JS/CSS and
-  data fetches returned 200.
-- `/lab/`: local file input and consent controls rendered. A 16x8 JSON file
-  was read locally (data hash `263b228a72a6c15b`), split deterministically into
-  12 fit / 4 queries, and ran an `e8.v1.d8.b8.q6.r5` local lane with finite
-  metrics and work counters (192 candidates scanned, 3072 bytes read under the
-  old self-hit-inclusive counter). The UI enabled the download and produced
-  filename `mycelium-local-lane-e8.v1.d8.b8.q6.r5.json`. No upload request was
-  made. Download content schema/no-raw-rows is covered by Node tests; the browser
-  download stream itself was not reopened after the filename check.
+  frontier" rendered all 13 entries, the summary read `13 verified candidates ·
+  13 Pareto rows · promotion status not-promoted`, both historical tables and
+  the live lane frame rendered, and `/data/codec_candidates.json` fetched 200.
+  Document scroll width equaled client width at 500px, 390px, and 1280px. No
+  app console errors; the only error was the preview host's `site.webmanifest`
+  403, a preview-host static-file quirk (the local static server returns 200).
+- `/lab/`: the simplified local-file card renders without horizontal overflow
+  (document scroll width equaled client width at 500px, 390px, and 1280px). A
+  24x8 JSON file was selected in the file input and read locally (data hash
+  `1ef193d2d7337444`). "Run on local file" ran the fixed default lane
+  `e8.v1.d8.b8.q6.r5` with a deterministic seed 41 / 25% split (18 fit / 6
+  queries), bytes 16, MSE `1.235e-5`, self-hit 1.000, recall@10 100.00%, and
+  work counters `scanned 108` and `bytes read 1728` (ranking queries only:
+  6 x 18 candidates x 16 bytes). The download button enabled and produced
+  `mycelium-local-lane-e8.v1.d8.b8.q6.r5.json` (1598 bytes, MIME
+  `application/json`, schema `mycelium-local-lane-result@1`, no vectors field,
+  no raw rows). No upload request was made; the network log showed only the
+  local test file fetch and the existing codec modules.
+- `/releases/`: hydrated with the slim page data; all five releases show 6 of
+  76, 104, 50, 108, and 36 changelog entries, and the four registry cards render.
 
-After simplification, `/lanes` uses a compact row list and Pareto line, and
-`/lab` local mode uses the fixed default E8 6+5 lane with seed 41 / 25% split
-and no optional controls or pre-run preview. Those final layouts were not
-re-viewed in a browser in this pass; build, PERF, and Node/source tests pass.
-With the self-hit counter fix, the same 12-fit/4-query split reports 48
-candidates scanned and 768 bytes read (ranking queries only).
+After the simplification pass, `/lanes` uses a compact row list and Pareto line,
+and `/lab` local mode uses the fixed default E8 6+5 lane with seed 41 / 25%
+split and no optional controls or pre-run preview. Earlier pre-simplification
+checks are not used as evidence for those final layouts.
 
 ## Not verified and limits
 
@@ -289,8 +295,10 @@ candidates scanned and 768 bytes read (ranking queries only).
   remains pending merge.
 - Graph store-backed execution needs optional faiss, which is not installed
   here; the path fails closed with guidance and its pass path is conditional.
-- The final simplified `/lanes` and `/lab` layouts were not re-viewed in a
-  browser; build, PERF, and Node/source tests cover the logic and bundle budget.
+- The final `/lanes` and `/lab` layouts were re-viewed in the cloud browser at
+  500px and probed at 390px and 1280px; a native desktop browser window was not
+  used. The preview-host `site.webmanifest` 403 did not reproduce on the local
+  static server (200).
 - `labs/data/T361_arena_transforms.json` is produced by real arena runs on UCI
   public holdouts and real sklearn digits, not a new default-lane claim.
 - `.soak-24h/` remains untracked and untouched; no force-push was made.
