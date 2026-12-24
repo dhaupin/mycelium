@@ -559,6 +559,7 @@ class PayloadIndex:
                     del self._ordered[field]
 
     _WINDOW_CACHE_LIMIT = 8
+    _WINDOW_CACHE_MAX_VALUES = 250_000
 
     def window_count(self, field: str, bounds, low, high):
         """Count ordered entries on ``field`` whose key is in ``low <= key < high``.
@@ -614,6 +615,10 @@ class PayloadIndex:
                 for value, key in entries
                 if (low is None or key >= low) and (high is None or key < high)
             ]
+            if len(cached) > self._WINDOW_CACHE_MAX_VALUES:
+                # A window this wide is cheaper to filter than to keep: the
+                # caller gets the answer and the list is dropped.
+                return cached
             if len(cache) >= self._WINDOW_CACHE_LIMIT:
                 cache.clear()
             cache[cache_key] = cached

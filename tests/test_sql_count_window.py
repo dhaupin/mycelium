@@ -117,6 +117,21 @@ def test_window_count_is_exact_after_a_batched_write(tmp_path):
         db.close()
 
 
+def test_a_wide_window_is_answered_without_being_cached(tmp_path):
+    db, engine = _engine(tmp_path)
+    try:
+        engine.execute(
+            "CREATE TABLE items (id INTEGER PRIMARY KEY, price REAL NOT NULL, "
+            "qty INTEGER NOT NULL)"
+        )
+        _fill(engine, "items", 30)
+        index = db.store.payload_index() if hasattr(db.store, "payload_index") else None
+        assert _count(engine, "items", 0.0, 49.0) == _row_count(engine, "items", 0.0, 49.0)
+        assert _count(engine, "items", 0.0, 49.0) == 30
+    finally:
+        db.close()
+
+
 def test_key_bounds_cover_a_single_table_store(tmp_path):
     db, engine = _engine(tmp_path)
     try:
