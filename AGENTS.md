@@ -966,6 +966,26 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `_primary_key_rows` WHERE parse is 33% of UPDATE, and `_write_batch` builds
   two dicts per row.
 
+- T392-SQL-T98SW: the two dicts per row in `_write_batch` are gone. A put-only
+  transaction hands `(key, vector, payload)` triples to `MyceliumDB._commit_puts_owned`
+  -> `MyceliumKV._write_put_rows`, and both that door and the mapping door share
+  one `_apply_prepared` tail that encodes the frame and applies the rows; a
+  mixed batch with a delete keeps the mapping path and the `batch` record.
+  Projectors do the same for the read lanes: `_order_page_projector` builds an
+  ordered page straight from `(payload, storage_key)` through
+  `MyceliumDB._payload_refs` (no vector copies), and `_run_point_select` projects
+  a typed key equality from the stored payload. Fast insert rows now merge the
+  NOT NULL check into the payload build and hoist the plan-derived slots.
+  Board (`labs/data/sql_1v1_t392_after.json`, repeat in `_repeat`): point_get
+  69,134 -> 90,543 ops/s (1.59x -> 1.21x of sqlite), order_limit 9,939 -> 15,107
+  (4.94x -> 3.25x), bulk_insert 64,251 -> 73,406 rows/s, bulk_insert_batch
+  91,477 -> 112,704; every lane digest unchanged. Rejected on purpose: emitting
+  `put_many` for a put-only batch (~2%, but six places pin the `batch` record
+  shape and two of them are receipts) and caching the payload encoder by key
+  count (insertion order is part of the bytes). Still open:
+  `_primary_key_rows` is ~17% of a single-row UPDATE, and UPDATE evaluates its
+  statements without a memoized plan.
+
 ## Current notes (2026-12-18)
 
 - T248/T247 merged through PR #147 (`c4b1453`); `main` and `staging` are aligned

@@ -199,12 +199,18 @@ def test_the_page_reads_only_the_rows_it_returns(tmp_path):
         engine = Engine(db, catalog, dialect="postgres")
         reads = []
         original = db._get_many_refs
+        original_payloads = db._payload_refs
 
         def traced(keys):
-            reads.append(len(keys))
-            return original(keys)
+            reads.append(len(list(keys)))
+            return original(list(keys))
+
+        def traced_payloads(keys):
+            reads.append(len(list(keys)))
+            return original_payloads(list(keys))
 
         db._get_many_refs = traced
+        db._payload_refs = traced_payloads
         rows = engine.execute(
             "SELECT id, n FROM t ORDER BY n LIMIT 4"
         ).rows
@@ -445,17 +451,25 @@ def _answer_with_reads(db, catalog, dialect, sql):
     engine = Engine(db, catalog, dialect=dialect)
     reads = []
     original = db._get_many_refs
+    original_payloads = db._payload_refs
 
     def traced(keys):
         batch = list(keys)
         reads.append(batch)
         return original(batch)
 
+    def traced_payloads(keys):
+        batch = list(keys)
+        reads.append(batch)
+        return original_payloads(batch)
+
     db._get_many_refs = traced
+    db._payload_refs = traced_payloads
     try:
         rows = [tuple(row) for row in engine.execute(sql).rows]
     finally:
         db._get_many_refs = original
+        db._payload_refs = original_payloads
     return rows, expected, reads
 
 

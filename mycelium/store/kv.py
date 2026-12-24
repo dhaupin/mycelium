@@ -1618,102 +1618,112 @@ class MyceliumKV:
                     payload = clone_payload(
                         operation.get("payload"), f"payload for {key!r}"
                     )
-                prepared.append(
-                    {
-                        "op": "put",
-                        "key": key,
-                        "vector": array,
-                        "payload": payload,
-                        "code": None,
-                    }
-                )
+                prepared.append((True, key, array, payload))
             elif name == "delete":
                 key = operation.get("key")
                 if not isinstance(key, str):
                     raise TypeError(f"operation {position} key must be a string")
-                prepared.append({"op": "delete", "key": key})
+                prepared.append((False, key, None, None))
             else:
                 raise ValueError(f"operation {position} has unknown op: {name!r}")
+        return self._apply_prepared(prepared)
+
+    def _write_put_rows(self, rows) -> dict:
+        """Write owned ``(key, vector, payload)`` triples as one WAL frame.
+
+        A transaction stages exactly that shape, so this path skips building a
+        mapping per row for the batch it is about to serialize anyway.
+        """
+        self._require_vectors("write_batch")
+        prepared = []
+        for position, row in enumerate(rows):
+            if type(row) is not tuple or len(row) != 3:
+                raise TypeError(
+                    f"operation {position} must be a (key, vector, payload) triple"
+                )
+            key, array, payload = row
+            if not isinstance(key, str):
+                raise TypeError(f"operation {position} key must be a string")
+            if not isinstance(array, np.ndarray):
+                array = self._vector(array, learn_dtype=True, copy=True)
+            elif self.vector_dtype is None:
+                self.vector_dtype = array.dtype
+            elif array.dtype != self.vector_dtype:
+                array = array.astype(self.vector_dtype)
+            prepared.append((True, key, array, payload))
+        return self._apply_prepared(prepared)
+
+    def _apply_prepared(self, prepared) -> dict:
+        """Encode and apply ``(is_put, key, vector, payload)`` rows."""
         if not prepared:
             return {"written": 0, "deleted": 0, "count": len(self)}
-
-        puts = [item for item in prepared if item["op"] == "put"]
+        puts = [item for item in prepared if item[0]]
         refit = False
         if puts and self.compact and self._codec is not None:
-            refit = self._needs_refit(
-                np.asarray([item["vector"] for item in puts])
-            )
-        if not refit:
-            for item in puts:
-                if self.compact and self._codec is not None:
-                    item["code"] = self._codec.encode(item["vector"])
+            refit = self._needs_refit(np.asarray([item[2] for item in puts]))
+        codes = None
+        if not refit and self.compact and self._codec is not None:
+            encode = self._codec.encode
+            codes = [encode(item[2]) if item[0] else None for item in prepared]
 
         items = []
-        for item in prepared:
-            if item["op"] == "put":
-                if item["code"] is not None:
-                    items.append(
-                        {
-                            "op": "put_code",
-                            "key": item["key"],
-                            "code": item["code"],
-                            "payload": item["payload"],
-                        }
-                    )
-                else:
-                    items.append(
-                        {
-                            "op": "put",
-                            "key": item["key"],
-                            "vector": item["vector"],
-                            "payload": item["payload"],
-                        }
-                    )
+        for index, (is_put, key, vector, payload) in enumerate(prepared):
+            if not is_put:
+                items.append({"op": "delete", "key": key})
+            elif codes is None:
+                items.append(
+                    {
+                        "op": "put",
+                        "key": key,
+                        "vector": vector,
+                        "payload": payload,
+                    }
+                )
             else:
-                items.append({"op": "delete", "key": item["key"]})
+                items.append(
+                    {
+                        "op": "put_code",
+                        "key": key,
+                        "code": codes[index],
+                        "payload": payload,
+                    }
+                )
         self._append_log({"op": "batch", "items": items})
 
         written = 0
         deleted = 0
         pending_deletes = []
-        bulk_index = self._payload_index is not None and not any(
-            item["op"] == "delete" for item in prepared
-        )
+        bulk_index = self._payload_index is not None and len(puts) == len(prepared)
         old_payloads = (
-            self._capture_old_payloads(item["key"] for item in prepared)
+            self._capture_old_payloads(item[1] for item in prepared)
             if bulk_index
             else {}
         )
         if bulk_index and self._matrix_cache is not None:
             self._reserve_matrix(len(self._vectors) + len(puts))
-        for item in prepared:
-            if item["op"] == "put":
+        for index, (is_put, key, vector, payload) in enumerate(prepared):
+            if is_put:
                 if pending_deletes:
                     deleted += self._delete_keys(pending_deletes)
                     pending_deletes = []
                 self._put_array(
-                    item["key"],
-                    item["vector"],
-                    item["payload"],
+                    key,
+                    vector,
+                    payload,
                     flush=False,
-                    code=item["code"],
+                    code=None if codes is None else codes[index],
                     basis="original",
                     validated=True,
                     index_payload=not bulk_index,
                 )
                 written += 1
-            elif item["key"] in self._key_to_id:
-                pending_deletes.append(item["key"])
+            elif key in self._key_to_id:
+                pending_deletes.append(key)
         if pending_deletes:
             deleted += self._delete_keys(pending_deletes)
         if bulk_index:
             self._apply_payload_index_batch(
-                (
-                    (item["key"], item["payload"])
-                    for item in prepared
-                    if item["op"] == "put"
-                ),
-                old_payloads,
+                ((item[1], item[3]) for item in prepared), old_payloads
             )
         if refit:
             self.refit()
@@ -1748,6 +1758,19 @@ class MyceliumKV:
     def _get_many_refs(self, keys):
         """Internal read-only batch; payloads are references, not copies."""
         return self._get_many(keys, owned=False)
+
+    def _payload_refs(self, keys):
+        """Internal read-only batch of payload references, no vector copies.
+
+        ``_get_many_refs`` copies each vector so a caller cannot touch stored
+        state; a projection that only reads payload columns pays for that copy
+        on every row. Callers must not mutate the returned payloads.
+        """
+        key_to_id = self._key_to_id
+        payloads = self._payloads
+        return [
+            payloads[key_to_id[key]] if key in key_to_id else None for key in keys
+        ]
 
     def _get_many(self, keys, *, owned: bool):
         key_to_id = self._key_to_id

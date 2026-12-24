@@ -37,14 +37,17 @@ _MAX_FRAME = 1 << 30
 _NONE_PAYLOAD = struct.pack("<I", 4) + b"null"
 _FAST_READ_LIMIT = 64 * 1024 * 1024
 _PACK_U16 = struct.Struct("<H").pack
+_EMPTY_VECTOR = _PACK_U16(0)
 _FLOAT32 = np.dtype(np.float32)
 _SMALL_VECTOR = 64
 _PACK_SMALL = {
     count: struct.Struct(f"<{count}f").pack for count in range(0, _SMALL_VECTOR + 1)
 }
 _ENCODE_STR = json.encoder.encode_basestring_ascii
-_FLOAT_REPR = float.__repr__
-_INT_REPR = int.__repr__
+# ``str`` and the bound ``__repr__`` agree for int and float, and the builtin
+# call is cheaper than the method on every payload value.
+_FLOAT_REPR = str
+_INT_REPR = str
 _PAYLOAD_ENCODERS: dict[tuple, object] = {}
 _PAYLOAD_ENCODER_LIMIT = 512
 _PACK_U32 = struct.Struct("<I").pack
@@ -156,28 +159,30 @@ def _compile_payload_encoder(keys: tuple):
         ("," if position else "{") + _ENCODE_STR(key) + ":"
         for position, key in enumerate(keys)
     ]
+    pairs = tuple(zip(parts, keys))
 
-    def encode(payload) -> str | None:
+    def encode(payload, _pairs=pairs) -> str | None:
         out: list[str] = []
-        for part, key in zip(parts, keys):
-            out.append(part)
+        append = out.append
+        for part, key in _pairs:
+            append(part)
             value = payload[key]
             kind = type(value)
             if kind is str:
-                out.append(_ENCODE_STR(value))
+                append(_ENCODE_STR(value))
+            elif kind is int:
+                append(_INT_REPR(value))
             elif kind is float:
                 if not math.isfinite(value):
                     return None
-                out.append(_FLOAT_REPR(value))
-            elif kind is int:
-                out.append(_INT_REPR(value))
-            elif kind is bool:
-                out.append("true" if value else "false")
+                append(_FLOAT_REPR(value))
             elif value is None:
-                out.append("null")
+                append("null")
+            elif kind is bool:
+                append("true" if value else "false")
             else:
                 return None
-        out.append("}")
+        append("}")
         return "".join(out)
 
     return encode
@@ -207,25 +212,52 @@ def _write_payload(out: bytearray, payload) -> None:
 
 def _write_vector(out: bytearray, vector) -> None:
     if isinstance(vector, np.ndarray):
+        size = vector.size
+        if size == 0:
+            # A vectorless SQL table pays the NumPy dispatches below on every
+            # row; the empty frame is the same four bytes they would write.
+            out.extend(_EMPTY_VECTOR)
+            return
+        if size > 0xFFFF:
+            raise ValueError("vector is too long")
+        if size <= _SMALL_VECTOR:
+            # `tolist` reads any float dtype, and packing to `<f` rounds the
+            # same way an explicit float32 cast would, so the cast is skipped.
+            operator = _PACK_SMALL[size]
+            array = vector if vector.ndim == 1 else vector.reshape(-1)
+            values = array.tolist()
+            if not all(map(math.isfinite, values)):
+                raise ValueError("WAL vector contains a non-finite number")
+            try:
+                raw = operator(*values)
+            except OverflowError:
+                # A float64 coordinate past the float32 range: the same value
+                # the wide path would have stored as ``inf``.
+                raise ValueError("WAL vector contains a non-finite number") from None
+            out.extend(_PACK_U16(size))
+            out.extend(raw)
+            return
         array = vector.reshape(-1)
         if array.dtype != _FLOAT32:
             array = array.astype(_FLOAT32, copy=False)
+    elif isinstance(vector, (list, tuple)) and not vector:
+        out.extend(_EMPTY_VECTOR)
+        return
     else:
         array = np.asarray(vector, dtype=_FLOAT32).reshape(-1)
-    if len(array) > 0xFFFF:
-        raise ValueError("vector is too long")
-    if len(array) <= _SMALL_VECTOR:
-        # Three NumPy dispatches cost more than the four bytes they write.
-        values = array.tolist()
-        if not all(map(math.isfinite, values)):
-            raise ValueError("WAL vector contains a non-finite number")
-        raw = _PACK_SMALL[len(values)](*values)
-    else:
-        if not np.isfinite(array).all():
-            raise ValueError("WAL vector contains a non-finite number")
-        raw = array.tobytes()
+        if len(array) > 0xFFFF:
+            raise ValueError("vector is too long")
+        if len(array) <= _SMALL_VECTOR:
+            values = array.tolist()
+            if not all(map(math.isfinite, values)):
+                raise ValueError("WAL vector contains a non-finite number")
+            out.extend(_PACK_U16(len(values)))
+            out.extend(_PACK_SMALL[len(values)](*values))
+            return
+    if not np.isfinite(array).all():
+        raise ValueError("WAL vector contains a non-finite number")
     out.extend(_PACK_U16(len(array)))
-    out.extend(raw)
+    out.extend(array.tobytes())
 
 
 def _write_code(out: bytearray, code) -> None:

@@ -524,3 +524,46 @@ def test_payload_encoder_matches_json_dumps_bytes():
     for value in (float("inf"), float("-inf"), float("nan")):
         with pytest.raises(ValueError):
             encoded({"a": value})
+
+
+def test_payload_encoder_matches_canonical_json_for_scalars():
+    """The cached encoder must reproduce ``json.dumps`` bytes exactly.
+
+    Numbers use ``str`` instead of the bound ``__repr__``, so the tricky
+    spellings (exponent forms, ``-0.0``, integers past the float range) are
+    pinned here rather than trusted.
+    """
+    payload = {
+        "float_exp": 1e16,
+        "float_small": 1e-07,
+        "float_neg_zero": -0.0,
+        "float_plain": 380.08,
+        "int_big": 2**63 - 1,
+        "int_neg": -(2**31),
+        "int_zero": 0,
+        "text": "caf\u00e9 \\ \" \x01",
+        "null": None,
+        "yes": True,
+        "no": False,
+    }
+    frame = encode_record(
+        {"op": "put", "key": "k", "vector": [0, 0, 0, 0], "payload": payload}
+    )
+    record = decode_record(frame[8:])
+    assert record["payload"] == payload
+    expected = json.dumps(payload, separators=(",", ":"), allow_nan=False)
+    assert expected.encode("utf-8") in frame
+
+
+def test_small_vector_path_rejects_coordinates_past_float32():
+    """A float64 coordinate past the float32 range is a validation error.
+
+    The small-vector path packs the raw doubles with ``struct``, so an
+    overflowing coordinate would otherwise surface as an ``OverflowError``
+    instead of the store's normal non-finite ``ValueError``.
+    """
+    record = {"op": "put", "key": "k", "payload": None}
+    with pytest.raises(ValueError, match="non-finite"):
+        encode_record({**record, "vector": np.array([1e300, 0.0])})
+    with pytest.raises(ValueError, match="non-finite"):
+        encode_record({**record, "vector": np.array([np.inf, 0.0])})

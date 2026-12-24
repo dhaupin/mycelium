@@ -22,6 +22,28 @@ def test_transaction_commit_uses_the_owned_batch_path(tmp_path):
     db = _db(tmp_path)
     try:
         calls = []
+        original = db.store._write_put_rows
+
+        def spy(rows):
+            calls.append(list(rows))
+            return original(rows)
+
+        db.store._write_put_rows = spy
+        with db.transaction() as tx:
+            tx.put("a", [1, 0, 0, 0], {"v": 1})
+            tx.put("b", [0, 1, 0, 0], {"v": 2})
+        assert len(calls) == 1
+        assert {row[0] for row in calls[0]} == {"a", "b"}
+        assert sorted(db.keys()) == ["a", "b"]
+    finally:
+        db.close()
+
+
+def test_transaction_commit_keeps_the_mapping_path_for_deletes(tmp_path):
+    db = _db(tmp_path, "mixed.myc")
+    try:
+        db.put("old", [1, 0, 0, 0], {"v": 0})
+        calls = []
         original = db.store._write_batch_owned
 
         def spy(operations):
@@ -30,11 +52,11 @@ def test_transaction_commit_uses_the_owned_batch_path(tmp_path):
 
         db.store._write_batch_owned = spy
         with db.transaction() as tx:
-            tx.put("a", [1, 0, 0, 0], {"v": 1})
-            tx.put("b", [0, 1, 0, 0], {"v": 2})
+            tx.delete("old")
+            tx.put("new", [0, 1, 0, 0], {"v": 1})
         assert len(calls) == 1
-        assert {item["key"] for item in calls[0]} == {"a", "b"}
-        assert sorted(db.keys()) == ["a", "b"]
+        assert {item["op"] for item in calls[0]} == {"put", "delete"}
+        assert sorted(db.keys()) == ["new"]
     finally:
         db.close()
 

@@ -88,13 +88,19 @@ def test_the_http_query_answers_the_row_path(wire, sql):
 def test_the_http_page_reads_only_its_rows(wire):
     api, db = wire
     reads = []
-    original = db._get_many_refs
+    original_refs = db._get_many_refs
+    original_payloads = db._payload_refs
 
-    def traced(keys):
+    def traced_refs(keys):
         reads.append(list(keys))
-        return original(keys)
+        return original_refs(keys)
 
-    db._get_many_refs = traced
+    def traced_payloads(keys):
+        reads.append(list(keys))
+        return original_payloads(keys)
+
+    db._get_many_refs = traced_refs
+    db._payload_refs = traced_payloads
     try:
         status, body = call(
             api,
@@ -102,7 +108,8 @@ def test_the_http_page_reads_only_its_rows(wire):
             {"sql": "SELECT id, n FROM documents WHERE n >= 3 ORDER BY n LIMIT 2"},
         )
     finally:
-        db._get_many_refs = original
+        db._get_many_refs = original_refs
+        db._payload_refs = original_payloads
     assert status == 200, body
     assert len(body["rows"]) == 2
     assert any(len(batch) == 2 for batch in reads)

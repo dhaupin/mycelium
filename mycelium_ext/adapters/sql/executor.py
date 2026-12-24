@@ -305,6 +305,7 @@ class _PointSelect:
     prefix: str
     key_python_type: type | None
     oid_memo: dict = field(default_factory=dict, compare=False, repr=False, hash=False)
+    project: object | None = None
 
 
 @dataclass(frozen=True)
@@ -333,6 +334,7 @@ class _OrderLimitSelect:
     index: object
     needed: frozenset | None = None
     oid_memo: dict = field(default_factory=dict, compare=False, repr=False, hash=False)
+    project: object | None = None
 
 
 @dataclass(frozen=True)
@@ -4655,7 +4657,15 @@ class Engine:
             )
         position, coerce_key = key_slot
         rows = []
-        seen = set()
+        seen = set() if row_count > 1 else None
+        plain = (
+            tuple((name, slot) for name, slot, coercer in payload_specs)
+            if all(coercer is None for _, _, coercer in payload_specs)
+            else None
+        )
+        required_names = frozenset(name for _, name in required)
+        prefix = table.prefix
+        guard_separator = not prefix
         last_key = None
         for index in range(row_count):
             base = index * arity
@@ -4675,33 +4685,51 @@ class Engine:
                 # to the store by reference, so a shared one would make every
                 # row of the batch the same row.
                 vector = zero_vector.copy()
-            payload = {}
-            for name, slot, coercer in payload_specs:
-                value = params[base + slot]
-                if value is None or coercer is None:
-                    payload[name] = value
-                else:
-                    payload[name] = coercer(value)
-            for slot, name in required:
-                if payload[name] is None:
-                    raise SQLError(
-                        f"NOT NULL constraint failed: {table.name}.{name}",
-                        "23502",
-                    )
-            if not table.prefix and TABLE_SEPARATOR in key:
+            if plain is not None:
+                payload = {
+                    name: params[base + slot] for name, slot in plain
+                }
+                for slot, name in required:
+                    if payload[name] is None:
+                        raise SQLError(
+                            f"NOT NULL constraint failed: {table.name}.{name}",
+                            "23502",
+                        )
+            else:
+                # NOT NULL is checked as each value is read; both the plan and
+                # the required list walk the columns in declared order, so the
+                # first offence is the same one a second pass would report.
+                payload = {}
+                for name, slot, coercer in payload_specs:
+                    value = params[base + slot]
+                    if value is None:
+                        if name in required_names:
+                            raise SQLError(
+                                f"NOT NULL constraint failed: {table.name}.{name}",
+                                "23502",
+                            )
+                        payload[name] = None
+                    elif coercer is None:
+                        payload[name] = value
+                    else:
+                        payload[name] = coercer(value)
+            if guard_separator and TABLE_SEPARATOR in key:
                 raise SQLError(
                     "key contains the reserved table separator", "22023"
                 )
-            storage_key = self._storage_key(table, key)
+            storage_key = prefix + key
             # Every row is checked before any is written, so a statement that
             # collides part-way leaves nothing behind.
-            if storage_key in seen or storage_key in target:
+            if storage_key in target or (
+                seen is not None and storage_key in seen
+            ):
                 raise SQLError(
                     "duplicate key value violates unique constraint: "
                     f"{self._key_label(table, key)}",
                     "23505",
                 )
-            seen.add(storage_key)
+            if seen is not None:
+                seen.add(storage_key)
             rows.append((storage_key, vector, payload))
             last_key = key
         if len(rows) == 1:
@@ -7088,6 +7116,7 @@ class Engine:
         limit: int | None,
         offset: int,
         row_builder=None,
+        raw: bool = False,
     ) -> list[dict] | None:
         """Read the page an ``ORDER BY`` on one payload column asks for.
 
@@ -7252,6 +7281,11 @@ class Engine:
         rows = []
         if not page:
             return rows
+        if raw:
+            reader = getattr(db, "_payload_refs", None)
+            if reader is None:
+                return None
+            return list(zip(page, reader(page)))
         build = row_builder or self._row_builder(
             table, alias, fill_columns=fill_columns
         )
@@ -7847,6 +7881,7 @@ class Engine:
             row_builder=self._row_builder(table, alias, fill_columns=True),
             prefix=table.prefix,
             key_python_type=_declared_python_type(table, key_names[0]),
+            project=self._order_page_projector(statement, table, alias),
         )
         if len(self._point_plan_memo) >= self._POINT_PLAN_MEMO_LIMIT:
             self._point_plan_memo.clear()
@@ -7887,23 +7922,28 @@ class Engine:
             vector, payload = _get_ref(table.db or self.db, storage_key)
         except KeyError:
             return Result(plan.columns, (), "SELECT 1")
-        row = plan.row_builder(
-            payload,
-            self._display_storage_key(table, storage_key),
-            vector if plan.include_vectors else None,
-        )
         # The storage key is the predicate for a single-column key read whose
         # bound value carries the declared column type, so the re-check is only
         # needed for the coercing forms the general path has to agree with.
-        if type(value) is not plan.key_python_type:
-            if not self._truth(self._eval(plan.where, row, params)):
-                return None
-        projected = tuple(
-            _result_value(getter(row, None))
-            if callable(getter)
-            else row.get(getter)
-            for getter in plan.getters
-        )
+        typed = type(value) is plan.key_python_type
+        project = plan.project
+        if project is not None and typed:
+            projected = project(payload or {}, storage_key)
+        else:
+            row = plan.row_builder(
+                payload,
+                self._display_storage_key(table, storage_key),
+                vector if plan.include_vectors else None,
+            )
+            if not typed:
+                if not self._truth(self._eval(plan.where, row, params)):
+                    return None
+            projected = tuple(
+                _result_value(getter(row, None))
+                if callable(getter)
+                else row.get(getter)
+                for getter in plan.getters
+            )
         columns = self._point_result_columns(plan, projected)
         if max_rows is not None and max_rows <= 0:
             return Result(columns, (), "SELECT 1")
@@ -8052,11 +8092,76 @@ class Engine:
             field=name,
             index=index,
             needed=needed,
+            project=self._order_page_projector(statement, table, alias),
         )
         if len(self._order_plan_quick) >= self._ORDER_PLAN_MEMO_LIMIT:
             self._order_plan_quick.clear()
         self._order_plan_quick[holder] = (plan, table)
         return plan
+
+    def _order_page_projector(self, statement, table: Table, alias: str):
+        """Build a direct ``(payload, storage_key) -> tuple`` projection.
+
+        The shared row builder materializes every column twice, once bare and
+        once qualified, so a page of ten rows pays for a dict the projection
+        immediately discards. This returns a tuple straight from the stored
+        payload for a plain bare-column projection, or ``None`` when the shape
+        needs the general machinery.
+        """
+        primary_key = table.primary_key()
+        if len(primary_key) != 1:
+            return None
+        key_name = primary_key[0].lower()
+        key_bigint = table.column(primary_key[0]).data_type == "bigint"
+        vector = table.vector.lower() if table.vector is not None else None
+        names: list[str | None] = []
+        for item in statement.items:
+            expression = item.expression
+            if not isinstance(expression, ColumnRef):
+                return None
+            name = expression.name.lower()
+            if "." in name:
+                qualifier, bare = name.split(".", 1)
+                if qualifier != alias.lower():
+                    return None
+                name = bare
+            if (vector is not None and name == vector) or name == "rowid":
+                return None
+            try:
+                column = table.column(name)
+            except KeyError:
+                return None
+            names.append(
+                None if column.name.lower() == key_name else column.name
+            )
+        names = tuple(names)
+        scalar = (str, int, float, bool)
+        prefix = table.prefix or ""
+        keyed = any(name is None for name in names)
+
+        def project(payload, storage_key):
+            if keyed and prefix and storage_key.startswith(prefix):
+                storage_key = storage_key[len(prefix) :]
+            values = []
+            for name in names:
+                if name is None:
+                    if key_bigint:
+                        try:
+                            values.append(int(storage_key))
+                        except (TypeError, ValueError):
+                            values.append(storage_key)
+                    else:
+                        values.append(storage_key)
+                    continue
+                # A column the row never stored reads as NULL, the same
+                # fill the shared row builder applies.
+                value = payload.get(name)
+                if type(value) not in scalar and value is not None:
+                    value = _result_value(value)
+                values.append(value)
+            return tuple(values)
+
+        return project
 
     def _run_order_limit_select(
         self,
@@ -8082,6 +8187,7 @@ class Engine:
             )
             if where is None:
                 return None
+        raw = plan.project is not None
         rows = self._order_index_rows(
             statement,
             table,
@@ -8094,17 +8200,26 @@ class Engine:
             limit=limit,
             offset=offset,
             row_builder=plan.row_builder,
+            raw=raw,
         )
         if rows is None:
             return None
-        getters = plan.getters
-        projected = tuple(
-            tuple(
-                _result_value(getter(row, None)) if callable(getter) else row.get(getter)
-                for getter in getters
+        if raw:
+            project = plan.project
+            # A key the index lists but the store no longer holds still
+            # answers one NULL-filled row, the same way the row builder does.
+            projected = tuple(
+                project(payload or {}, key) for key, payload in rows
             )
-            for row in rows
-        )
+        else:
+            getters = plan.getters
+            projected = tuple(
+                tuple(
+                    _result_value(getter(row, None)) if callable(getter) else row.get(getter)
+                    for getter in getters
+                )
+                for row in rows
+            )
         if max_rows is not None:
             projected = projected[:max_rows]
         columns = self._order_result_columns(plan, projected[0] if projected else ())

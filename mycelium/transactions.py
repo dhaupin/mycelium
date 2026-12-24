@@ -894,20 +894,31 @@ class Transaction:
 
     def commit(self):
         self._check_open()
-        operations = []
-        for key, operation in self._operations.items():
-            if operation[0] == "put":
-                operations.append(
-                    {
-                        "op": "put",
-                        "key": key,
-                        "vector": operation[1],
-                        "payload": operation[2],
-                    }
-                )
-            else:
-                operations.append({"op": "delete", "key": key})
-        result = self.db._write_batch_owned(operations)
+        staged = self._operations
+        writer = getattr(self.db, "_commit_puts_owned", None)
+        if writer is not None and all(
+            operation[0] == "put" for operation in staged.values()
+        ):
+            operations = [
+                (key, operation[1], operation[2])
+                for key, operation in staged.items()
+            ]
+            result = writer(operations)
+        else:
+            operations = []
+            for key, operation in staged.items():
+                if operation[0] == "put":
+                    operations.append(
+                        {
+                            "op": "put",
+                            "key": key,
+                            "vector": operation[1],
+                            "payload": operation[2],
+                        }
+                    )
+                else:
+                    operations.append({"op": "delete", "key": key})
+            result = self.db._write_batch_owned(operations)
         self._closed = True
         self._operations.clear()
         self._savepoints.clear()

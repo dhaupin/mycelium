@@ -736,6 +736,29 @@ class MyceliumDB:
         """Commit a transaction batch whose vectors and payloads are owned."""
         return self._apply_batch(self.store._write_batch_owned, operations)
 
+    def _commit_puts_owned(self, rows) -> BatchResult:
+        """Commit owned ``(key, vector, payload)`` triples in one WAL frame."""
+        self._check_writable()
+        rows = list(rows)
+        result = self.store._write_put_rows(rows)
+        if self.change_feed is not None:
+            self._record_change(
+                [
+                    {
+                        "op": "put",
+                        "key": key,
+                        "vector": vector,
+                        "payload": payload,
+                    }
+                    for key, vector, payload in rows
+                ]
+            )
+        return BatchResult(
+            written=result["written"],
+            deleted=result["deleted"],
+            count=result["count"],
+        )
+
     def _apply_batch(self, writer, operations) -> BatchResult:
         self._check_writable()
         operations = list(operations)
@@ -785,6 +808,25 @@ class MyceliumDB:
         ``get_many()`` still clones each payload at the boundary.
         """
         return self._get_many(keys, owned=False)
+
+    def _payload_refs(self, keys) -> list:
+        """Internal read-only batch of payload references, in key order.
+
+        Skips the vector copies ``_get_many_refs`` makes; a projection that
+        reads only payload columns does not need them. Callers must not mutate
+        or expose the returned payloads. A missing key reports ``None``.
+        """
+        self._check_open()
+        if isinstance(keys, (str, bytes)):
+            raise TypeError("keys must be an iterable of strings")
+        key_list = list(keys)
+        reader = getattr(self.store, "_payload_refs", None)
+        if reader is not None:
+            return reader(key_list)
+        return [
+            item.payload if item.found else None
+            for item in self._get_many(key_list, owned=False)
+        ]
 
     def _get_many(self, keys, *, owned: bool) -> list[GetItem]:
         self._check_open()
