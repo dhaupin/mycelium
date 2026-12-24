@@ -354,5 +354,22 @@
     "ratified": false,
     "id": "row-0016",
     "ts": 1798088511513
+  },
+  {
+    "type": "wave",
+    "agent": "local-agent",
+    "commit": "uncommitted",
+    "artifacts": [
+      "theme-dark/mobile-390/current.png",
+      "theme-light/mobile-390/current.png",
+      "install-theme-dark/mobile-390/current.png",
+      "install-theme-light/mobile-390/current.png",
+      "lanes-theme-dark/mobile-390/current.png",
+      "lanes-theme-light/mobile-390/current.png"
+    ],
+    "note": "mobile-390 baselines re-rendered from the pinned chrome after the codec buildout changed the lanes and lab pages",
+    "ratified": false,
+    "id": "row-0017",
+    "ts": 1798094096639
   }
 ]
