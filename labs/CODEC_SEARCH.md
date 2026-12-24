@@ -96,6 +96,18 @@ A negative result in `.github/ISSUE_TEMPLATE/negative_result.md` now requires a
 sweep cannot record a null result when its own control did not reproduce the
 reference. `experiments.lane_control` produces that control and budget block.
 
+The attestation path is edit-safe: the predicate and comment include the issue
+body hash and update time, issue edits re-run verification, invalid edits lose
+the `submission-valid` label and get a short failure comment, comments are
+deduplicated, and artifacts are uploaded. A manual `workflow_dispatch` self-test
+reproduces a committed fixture and checks the Sigstore attestation. Trusted
+reviewer outputs can be copied into the data-only `verified_lane_results.json`
+ledger with `scripts/lane_evidence.py` after the live workflow records a real
+attestation; `/lanes` and `/ideas` show the ledger and label the documented
+negative-results archive separately. Report:
+`labs/reports/T375_ATTESTATION_HARDENING.md` and
+`labs/reports/T377_VERIFIED_LANE_BOARD.md`.
+
 ## Agent preflight
 
 Before a sweep, `python -m experiments.doctor` checks numpy, scikit-learn, Node, and lists the
@@ -105,6 +117,15 @@ and allowed fields. Build a spec with `LaneSpec.d4(dim, bits)` or
 `LaneSpec.e8(dim, base, residual)` instead of positional fields. `python -m experiments.codec_golden`
 refuses to overwrite the committed fixtures unless you pass `--force`.
 
+`python scripts/preflight.py --changed` selects focused checks for changed paths
+and runs `experiments.doctor`; `--dry-run --json` only prints the plan.
+`python scripts/pr_contract.py` checks a PR title or body for a canonical task
+key (or the documented external-proposal marker) and can verify a fresh base.
+CI wraps gate steps with `scripts/run_gate.py`, which emits a named error
+annotation and step-summary line on failure. Reports:
+`labs/reports/T376_PREFLIGHT_PR_CONTRACT_GATES.md` and
+`labs/reports/T381_CHANGELOG_FRAGMENTS.md` (fragments and shared-doc rules).
+
 ## Reproducing a sweep
 
 `labs/data/lane_sweep_report.json` embeds `generated_at` and per-lane milliseconds, so two machines
@@ -112,7 +133,18 @@ cannot produce the same file. `python -m experiments.lane_sweep --timing-free` o
 the cache flags, and `fit_ms`/`encode_ms`/`decode_ms`/`search_ms`, sets `timing_free: true`, and
 leaves only deterministic metrics. Use that file as the reproduction artifact; keep the timed
 report for latency decisions. `--out` and `--scores-out` let you write somewhere other than the
-committed paths.
+committed paths. `scripts/check_timing_free_report.py` enforces the timing-free shape (run it in
+CI via `.github/workflows/timing-free.yml`).
+
+`experiments/lane_sweep.py --search-budget-ms` records the RF-1 rate floor, search time, and a
+within-budget flag summary. `scripts/lane_frontier.py` builds the committed
+`labs/data/lane_frontier.json` (also copied to `web/public/data/`) and `/lanes` shows the floor
+and cost table. `python -m experiments.lane_plan` reads the sweep and report data without running
+new fits and prints the next untried experiments, deduplicating scored, reported, and candidate
+lanes. The browser codec path is covered across all 224 LaneSpec grid cases by
+`experiments/lane_browser_conformance.mjs` and its Python/Node tests. Reports:
+`labs/reports/T378_LANE_FRONTIER_PLANNER.md` and
+`labs/reports/T380_BROWSER_GRID_CONFORMANCE.md`.
 
 ## Codec versus search
 

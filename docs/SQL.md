@@ -756,6 +756,26 @@ distance is the store's per-row vector validation and payload clone, which are
 the DB contract.
 Report: `labs/reports/T350_SQL_INSERT_ROW_PLAN.md`.
 
+Every write throughput number in this section and in
+`experiments/sql_read_write_floor` was measured with `auto_flush=False` (the
+SQL engine's WAL journal sets that mode). The default `auto_flush=True` writes
+a full snapshot after every statement: at 20,000 rows and `fsync=True`, a point
+insert costs about 1,069 us instead of about 75 us with the WAL on and no
+flush. That is the documented durability model, not a bug, and the default does
+not change. A caller that wants throughput should open the store with
+`auto_flush=False`, keep WAL enabled, or wrap writes in an explicit transaction
+and accept that a crash before commit loses the uncommitted work. T382-SQL-945Z0
+keeps this decision documented next to the write numbers, adds an internal
+owned-batch commit path so transactions do not clone every staged vector and
+payload twice, and closes the point delete floor with deferred ordered
+compaction. A point delete marks its dense row position dead in O(1); dense
+reads, index builds, and snapshots compact dead rows once in original row
+order, and a large dead fraction triggers the same ordered compaction. On
+20,000 rows the committed receipt measures point delete at 161.65 us (fast
+lane) and 208.08 us (general lane) against 325.07 us for `sqlite3`, with no
+storage-format change. Unordered `SELECT ... LIMIT` row order, WAL replay,
+snapshots, payload indexes, and compact codes stay correct.
+
 The key probe is chunked at `MAX_IN_KEY_VALUES` (10,000) keys so memory stays
 bounded, and the exact SQL predicate still runs over the rows it returns, so an
 extra condition cannot be skipped. A probe costs more per value than a scan

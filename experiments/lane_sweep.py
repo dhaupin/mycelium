@@ -11,8 +11,11 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
+
+import numpy as np
 
 import mycelium
 from mycelium.lane_lab import (
@@ -25,10 +28,19 @@ from mycelium.lane_lab import (
 from mycelium.store.lane_spec import LaneSpec
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.lane_rate_floor import rate_floor_fields  # noqa: E402
+
 REPORT = ROOT / "labs/data/lane_sweep_report.json"
 SCORES = ROOT / "labs/data/lane_scores.jsonl"
 HARNESS_VERSION = "1"
 TIMING_FIELDS = frozenset({"fit_ms", "encode_ms", "decode_ms", "search_ms"})
+# ``within_budget`` compares a measured search time with a threshold, so it is
+# timing-derived noise even though its name does not end in ``_ms``.
+TIMING_DERIVED_FIELDS = frozenset({"within_budget"})
+RATE_FLOOR_FORMULA = "max(log2(N/10), (d/2) * log2(var / MSE)); ratio = bytes * 8 / floor_bits"
 
 
 def timing_free_report(report: dict) -> dict:
@@ -44,7 +56,11 @@ def timing_free_report(report: dict) -> dict:
     def strip(node) -> None:
         if isinstance(node, dict):
             for key in list(node):
-                if key in TIMING_FIELDS or key == "cached":
+                if (
+                    key in TIMING_FIELDS
+                    or key in TIMING_DERIVED_FIELDS
+                    or key == "cached"
+                ):
                     del node[key]
                 else:
                     strip(node[key])
@@ -120,6 +136,12 @@ def main() -> None:
     parser.add_argument("--outlier-scale", type=float, default=1.0, help="outlier scale")
     parser.add_argument("--force", action="store_true", help="ignore cached scores")
     parser.add_argument(
+        "--search-budget-ms",
+        type=float,
+        default=5.0,
+        help="search-time budget in milliseconds for the within_budget flag",
+    )
+    parser.add_argument(
         "--timing-free",
         action="store_true",
         help="omit timestamps and milliseconds so the report is byte-comparable",
@@ -131,6 +153,8 @@ def main() -> None:
         "--scores-out", type=Path, default=SCORES, help="score cache path"
     )
     args = parser.parse_args()
+    if args.search_budget_ms <= 0:
+        parser.error("--search-budget-ms must be positive")
 
     corpus = build_corpus(
         args.dim,
@@ -169,6 +193,41 @@ def main() -> None:
 
     rows.sort(key=lambda row: row["lane_id"])
     frontier = pareto_frontier(rows)
+    values = np.asarray(corpus, dtype=float)
+    variance = float(np.mean(np.var(values, axis=0)))
+    count = int(len(values))
+    budget_ms = float(args.search_budget_ms)
+    frontier_rows = []
+    for row in frontier:
+        metrics = row["metrics"]
+        search_ms = metrics.get("search_ms")
+        fields = rate_floor_fields(
+            args.dim,
+            count,
+            variance,
+            float(metrics["mse"]),
+            int(metrics["bytes_per_code"]),
+            search_ms=search_ms,
+            budget_ms=budget_ms,
+        )
+        row["floor_bits"] = fields["floor_bits"]
+        row["rate_floor_ratio"] = fields["rate_floor_ratio"]
+        if "within_budget" in fields:
+            row["within_budget"] = fields["within_budget"]
+        frontier_rows.append(
+            {
+                "lane_id": row["lane_id"],
+                "spec_hash": row.get("spec_hash"),
+                "bytes_per_code": int(metrics["bytes_per_code"]),
+                "mse": float(metrics["mse"]),
+                "recall_at_10": metrics.get("recall_at_10"),
+                "self_hit": metrics.get("self_hit"),
+                "search_ms": search_ms,
+                "floor_bits": fields["floor_bits"],
+                "rate_floor_ratio": fields["rate_floor_ratio"],
+                "within_budget": fields.get("within_budget"),
+            }
+        )
     report = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "harness_version": HARNESS_VERSION,
@@ -190,6 +249,14 @@ def main() -> None:
         "cached": sum(1 for row in rows if row.get("cached")),
         "pareto_count": len(frontier),
         "pareto": frontier,
+        "search_budget_ms": budget_ms,
+        "rate_floor": {
+            "formula": RATE_FLOOR_FORMULA,
+            "dim": args.dim,
+            "count": count,
+            "variance": round(variance, 6),
+        },
+        "frontier": frontier_rows,
     }
     if args.timing_free:
         report = timing_free_report(report)

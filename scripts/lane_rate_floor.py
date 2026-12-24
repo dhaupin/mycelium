@@ -50,6 +50,37 @@ def floor_bits(dim: int, count: int, variance: float, mse: float) -> float:
     return max(cell, rate_distortion)
 
 
+def rate_floor_fields(
+    dim: int,
+    count: int,
+    variance: float,
+    mse: float,
+    bytes_per_code: int,
+    *,
+    search_ms: float | None = None,
+    budget_ms: float | None = None,
+) -> dict:
+    """Return the floor ratio and the optional search-budget flag for one lane.
+
+    The deterministic fields are ``floor_bits`` and ``rate_floor_ratio``.
+    ``within_budget`` is present only when both ``search_ms`` and ``budget_ms``
+    are supplied; it is a timing-derived flag and must be stripped from any
+    timing-free report.
+    """
+    if isinstance(bytes_per_code, bool) or not isinstance(bytes_per_code, int):
+        raise ValueError("bytes_per_code must be an integer")
+    if bytes_per_code <= 0:
+        raise ValueError("bytes_per_code must be positive")
+    bits = floor_bits(dim, count, variance, mse)
+    fields = {
+        "floor_bits": round(bits, 4),
+        "rate_floor_ratio": round(bytes_per_code * 8.0 / bits, 4),
+    }
+    if search_ms is not None and budget_ms is not None:
+        fields["within_budget"] = bool(float(search_ms) <= float(budget_ms))
+    return fields
+
+
 def compute(profiles: tuple[str, ...] = PROFILES, lanes: tuple[str, ...] = LANES) -> dict:
     result = {}
     for profile in profiles:
@@ -66,15 +97,17 @@ def compute(profiles: tuple[str, ...] = PROFILES, lanes: tuple[str, ...] = LANES
             spec = LaneSpec.from_lane_id(template.format(d=dim))
             metrics = evaluate_lane(spec, corpus)
             nbytes = int(metrics["bytes_per_code"])
-            bits = floor_bits(dim, count, variance, float(metrics["mse"]))
+            fields = rate_floor_fields(
+                dim, count, variance, float(metrics["mse"]), nbytes
+            )
             rows.append(
                 {
                     "lane_id": spec.lane_id(),
                     "bytes": nbytes,
                     "mse": float(metrics["mse"]),
                     "recall_at_10": metrics.get("recall_at_10"),
-                    "floor_bits": round(bits, 4),
-                    "ratio": round(nbytes * 8.0 / bits, 4),
+                    "floor_bits": fields["floor_bits"],
+                    "ratio": fields["rate_floor_ratio"],
                 }
             )
         result[profile] = {"dim": dim, "N": count, "var": variance, "lanes": rows}

@@ -1,0 +1,42 @@
+{
+  "kind": "mycelium-sql-floor@1",
+  "median_of": "one run per configuration, interleaved in one process",
+  "mycelium": {
+    "bulk_insert_batch_rows_per_s": 61670.0,
+    "bulk_insert_rows_per_s": 63838.0,
+    "point_delete_us": 161.65,
+    "point_get_literal_us": 27.448,
+    "point_get_param_us": 28.824,
+    "point_update_us": 193.611,
+    "range_count_ms": 0.0788
+  },
+  "mycelium_general": {
+    "bulk_insert_batch_rows_per_s": 44364.8,
+    "bulk_insert_rows_per_s": 29166.4,
+    "point_delete_us": 208.079,
+    "point_get_literal_us": 122.653,
+    "point_get_param_us": 128.07,
+    "point_update_us": 353.216,
+    "range_count_ms": 0.114
+  },
+  "point_queries": 2000,
+  "ratios": {
+    "bulk_insert": 2.189,
+    "point_delete": 1.287,
+    "point_get_literal": 4.469,
+    "point_get_param": 4.443,
+    "point_update": 1.824,
+    "range_count": 1.447
+  },
+  "rows": 20000,
+  "sqlite": {
+    "bulk_insert_batch_rows_per_s": 967192.4,
+    "bulk_insert_rows_per_s": 380648.3,
+    "point_delete_us": 325.07,
+    "point_get_us": 4.821,
+    "point_update_us": 1052.702,
+    "range_count_ms": 0.091
+  },
+  "version": 1,
+  "write_durability": "auto_flush=False; auto_flush=True writes a snapshot per statement"
+}

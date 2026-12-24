@@ -18,6 +18,7 @@ import json
 import math
 import os
 import platform
+import subprocess
 import sys
 import time
 from datetime import datetime, timezone
@@ -43,6 +44,123 @@ from mycelium.store import native  # noqa: E402
 SCHEMA = "mycelium-search-perf@1"
 HARNESS_VERSION = "1"
 DEFAULT_K = 10
+PROVENANCE_SCHEMA = "mycelium-search-perf-provenance@1"
+SOURCE_SCHEMA = "mycelium-search-perf-source@1"
+
+# Source files whose behavior can change the measured search path or the
+# benchmark result. The list is explicit so a stale baseline names the files
+# that changed instead of silently comparing against old code.
+PROVENANCE_SOURCES = (
+    "experiments/scale_run.py",
+    "experiments/search_perf.py",
+    "mycelium/db.py",
+    "mycelium/store/codecs.py",
+    "mycelium/store/e8_index.py",
+    "mycelium/store/ivf.py",
+    "mycelium/store/kv.py",
+    "mycelium/store/l2.py",
+    "mycelium/store/lane_spec.py",
+    "mycelium/store/native.py",
+    "mycelium/store/packed.py",
+)
+CORPUS_CONFIG_KEYS = (
+    "name",
+    "dim",
+    "count",
+    "clusters",
+    "noise",
+    "seed",
+    "synthetic",
+    "source",
+    "queries",
+)
+BENCH_CONFIG_KEYS = (
+    "k",
+    "index",
+    "nlist",
+    "cell_scale",
+    "affine",
+    "train_sample",
+    "index_seed",
+    "batch",
+    "queries",
+    "matrix",
+)
+
+
+def source_fingerprint(root: Path | str = ROOT) -> dict:
+    """Hash the explicit performance-relevant source list in a repo tree."""
+    base = Path(root)
+    files: dict[str, str] = {}
+    for relative in sorted(PROVENANCE_SOURCES):
+        path = base / relative
+        try:
+            raw = path.read_bytes()
+        except OSError as error:
+            raise ValueError(f"cannot read provenance source {relative}: {error}") from error
+        files[relative] = hashlib.sha256(raw).hexdigest()
+    return {
+        "schema": SOURCE_SCHEMA,
+        "algorithm": "sha256",
+        "files": files,
+        "sha256": source_aggregate(files),
+    }
+
+
+def source_aggregate(files: dict[str, str]) -> str:
+    """Return one aggregate digest for a sorted path -> sha256 mapping."""
+    digest = hashlib.sha256()
+    for relative in sorted(files):
+        digest.update(relative.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(str(files[relative]).lower().encode("ascii"))
+        digest.update(b"\n")
+    return digest.hexdigest()
+
+
+def normalized_config(
+    corpus: dict,
+    config: dict,
+    *,
+    runtime: dict | None = None,
+) -> dict:
+    """Keep only result-affecting corpus, benchmark, and runtime fields."""
+    return {
+        "corpus": {
+            key: corpus[key] for key in CORPUS_CONFIG_KEYS if key in corpus
+        },
+        "benchmark": {
+            key: config[key] for key in BENCH_CONFIG_KEYS if key in config
+        },
+        "runtime": {"native": (runtime or {}).get("native")},
+    }
+
+
+def git_state(root: Path | str = ROOT) -> tuple[str, bool]:
+    """Return (HEAD commit or 'unknown', whether tracked files are dirty)."""
+    try:
+        commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if commit.returncode != 0:
+            return "unknown", False
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        dirty = bool(status.stdout.strip()) if status.returncode == 0 else True
+        return commit.stdout.strip(), dirty
+    except (OSError, subprocess.SubprocessError):
+        return "unknown", False
 
 
 def percentile(values, fraction: float) -> float:
@@ -366,12 +484,36 @@ def run(args) -> dict:
         ]
         snapshot_bytes = path.stat().st_size if path.exists() else 0
 
+    corpus_block = {**corpus, "hash": digest, "queries": int(len(queries))}
+    runtime_block = {
+        "python": platform.python_version(),
+        "native": native.mode(),
+        "native_available": native.available(),
+    }
+    config_block = {
+        "k": args.k,
+        "index": getattr(args, "index", "e8ivf"),
+        "nlist": resolved_nlist,
+        "cell_scale": getattr(args, "cell_scale", 1.0),
+        "affine": not getattr(args, "no_affine", False),
+        "train_sample": getattr(args, "train_sample", 10000),
+        "index_seed": getattr(args, "index_seed", 0),
+        "batch": args.batch,
+        "queries": int(len(queries)),
+        "matrix": args.matrix,
+        "pinned_plan": getattr(args, "pinned_plan", None),
+        "snapshot_bytes": snapshot_bytes,
+        "build_s": build_s,
+        "warm_s": warm_s,
+        "rss_mb": _rss_mb(),
+    }
+    commit, dirty = git_state(ROOT)
     receipt = {
         "schema": SCHEMA,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "harness_version": HARNESS_VERSION,
         "code_version": _code_version(),
-        "corpus": {**corpus, "hash": digest, "queries": int(len(queries))},
+        "corpus": corpus_block,
         "lane": f"{getattr(args, 'index', 'e8ivf')}.compact",
         "index": getattr(args, "index", "e8ivf"),
         "hardware": {
@@ -381,27 +523,18 @@ def run(args) -> dict:
             else os.cpu_count(),
             "ram_gb": _ram_gb(),
         },
-        "runtime": {
-            "python": platform.python_version(),
-            "native": native.mode(),
-            "native_available": native.available(),
-        },
-        "config": {
-            "k": args.k,
-            "index": getattr(args, "index", "e8ivf"),
-            "nlist": resolved_nlist,
-            "cell_scale": getattr(args, "cell_scale", 1.0),
-            "affine": not getattr(args, "no_affine", False),
-            "train_sample": getattr(args, "train_sample", 10000),
-            "index_seed": getattr(args, "index_seed", 0),
-            "batch": args.batch,
-            "queries": int(len(queries)),
-            "matrix": args.matrix,
-            "pinned_plan": getattr(args, "pinned_plan", None),
-            "snapshot_bytes": snapshot_bytes,
-            "build_s": build_s,
-            "warm_s": warm_s,
-            "rss_mb": _rss_mb(),
+        "runtime": runtime_block,
+        "config": config_block,
+        "provenance": {
+            "schema": PROVENANCE_SCHEMA,
+            "git_commit": commit,
+            "git_dirty": dirty,
+            "harness_version": HARNESS_VERSION,
+            "corpus_hash": digest,
+            "config": normalized_config(
+                corpus_block, config_block, runtime=runtime_block
+            ),
+            "source": source_fingerprint(ROOT),
         },
         "rows": rows,
     }

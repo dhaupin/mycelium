@@ -886,7 +886,12 @@ class Transaction:
                 )
             else:
                 operations.append({"op": "delete", "key": key})
-        result = self.db.write_batch(operations)
+        writer = getattr(self.db, "_write_batch_owned", None)
+        result = (
+            writer(operations)
+            if writer is not None
+            else self.db.write_batch(operations)
+        )
         self._closed = True
         self._operations.clear()
         self._savepoints.clear()

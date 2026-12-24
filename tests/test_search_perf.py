@@ -1,13 +1,20 @@
 import json
 from argparse import Namespace
+from pathlib import Path
 
 from experiments.search_perf import (
+    PROVENANCE_SCHEMA,
+    PROVENANCE_SOURCES,
     build_matrix,
     choose_plan,
     load_pinned_plan,
+    normalized_config,
     plans_match,
     run,
+    source_fingerprint,
 )
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def _receipt(plan):
@@ -101,6 +108,24 @@ def _args(tmp_path, **extra):
     return Namespace(**values)
 
 
+def test_source_fingerprint_is_sorted_and_tracks_content(tmp_path):
+    for relative in PROVENANCE_SOURCES:
+        destination = tmp_path / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(f"content for {relative}\n", encoding="utf-8")
+    first = source_fingerprint(tmp_path)
+    assert set(first["files"]) == set(PROVENANCE_SOURCES)
+    assert list(first["files"]) == sorted(PROVENANCE_SOURCES)
+    assert len(first["sha256"]) == 64
+    assert first["files"]["experiments/search_perf.py"]
+
+    changed = tmp_path / "mycelium/store/ivf.py"
+    changed.write_text("changed\n", encoding="utf-8")
+    second = source_fingerprint(tmp_path)
+    assert second["sha256"] != first["sha256"]
+    assert second["files"]["mycelium/store/ivf.py"] != first["files"]["mycelium/store/ivf.py"]
+
+
 def test_run_writes_a_small_reproducible_receipt(tmp_path):
     receipt = run(_args(tmp_path))
 
@@ -112,6 +137,19 @@ def test_run_writes_a_small_reproducible_receipt(tmp_path):
     assert all(0.0 <= row["recall_at_10"] <= 1.0 for row in receipt["rows"])
     assert all(row["p99_ms"] >= 0 for row in receipt["rows"])
     assert receipt["config"]["pinned_plan"] is None
+
+    provenance = receipt["provenance"]
+    assert provenance["schema"] == PROVENANCE_SCHEMA
+    assert provenance["harness_version"] == receipt["harness_version"]
+    assert provenance["corpus_hash"] == receipt["corpus"]["hash"]
+    assert provenance["config"] == normalized_config(
+        receipt["corpus"], receipt["config"], runtime=receipt["runtime"]
+    )
+    assert isinstance(provenance["git_dirty"], bool)
+    assert provenance["git_commit"] == "unknown" or len(provenance["git_commit"]) == 40
+    assert set(provenance["source"]["files"]) == set(PROVENANCE_SOURCES)
+    assert len(provenance["source"]["sha256"]) == 64
+    assert provenance["source"]["schema"] == "mycelium-search-perf-source@1"
 
 
 def test_run_measures_a_pinned_plan_even_when_the_matrix_omits_it(tmp_path):
@@ -127,3 +165,6 @@ def test_run_measures_a_pinned_plan_even_when_the_matrix_omits_it(tmp_path):
     assert len(receipt["rows"]) == len(build_matrix(quick=True)) + 1
     assert any(plans_match(row["plan"], pinned) for row in receipt["rows"])
     assert receipt["config"]["pinned_plan"] == pinned
+    assert receipt["provenance"]["config"] == normalized_config(
+        receipt["corpus"], receipt["config"], runtime=receipt["runtime"]
+    )

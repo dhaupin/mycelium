@@ -1,0 +1,31 @@
+name: timing-free-gate
+
+# Re-run the small timing-free sweep and compare it with the committed reference.
+# A drift means a metric, codec, or corpus change moved the report; regenerate
+# the reference deliberately instead of letting the board go stale.
+on:
+  pull_request:
+  push:
+    branches: [main, staging]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: timing-free-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  timing-free:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet -e ".[experiments]"
+      - name: Check the timing-free sweep reference
+        run: python scripts/check_timing_free_report.py

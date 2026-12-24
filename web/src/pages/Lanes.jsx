@@ -7,6 +7,8 @@ import liveFrame from '../../public/data/live-frame.json'
 import { LaneFrame } from '../components/LiveFrame.jsx'
 
 const CANDIDATES_URL = '/data/codec_candidates.json'
+const VERIFIED_URL = '/data/verified_lane_results.json'
+const FRONTIER_URL = '/data/lane_frontier.json'
 
 function metricValue(value, digits) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
@@ -45,6 +47,160 @@ function CandidateLedger() {
         <h3>Pareto frontier</h3>
         <p className="sub" data-testid="codec-pareto">
           {pareto.map((entry) => `${entry.lane_id} (${entry.corpus_profile}/${entry.bench_backend || 'compute'}, bytes ${entry.bytes_per_code}, MSE ${metricValue(entry.mse, 6)}, recall@10 ${metricValue(entry.recall_at_10, 4)})`).join(' · ')}
+        </p>
+      </div>
+    </section>
+  )
+}
+
+function VerifiedResults() {
+  const [state, setState] = useState({ results: [], status: 'Loading verified lane results...' })
+  useEffect(() => {
+    let live = true
+    fetch(VERIFIED_URL)
+      .then((response) => {
+        if (!response.ok) throw new Error('verified results request failed')
+        return response.json()
+      })
+      .then((json) => {
+        if (!live) return
+        setState({
+          results: Array.isArray(json?.results) ? json.results : [],
+          status: '',
+        })
+      })
+      .catch(() => {
+        if (live) setState({ results: [], status: 'The verified-results JSON could not be loaded.' })
+      })
+    return () => { live = false }
+  }, [])
+  const { results, status } = state
+  return (
+    <section className="section" id="verified-results">
+      <div className="wrap" data-testid="lane-verified-results">
+        <h2 className="section-title">Verified lane results</h2>
+        <p className="sub">
+          Attested lane-result issues reproduced by the trusted default-branch workflow. Every row
+          links to its issue, the trusted commit that did the reproduction, and the signed
+          attestation proof. A verified result does not promote a lane or change the default.
+        </p>
+        {status && <p className="sub" role="status">{status}</p>}
+        <p className="sub" data-testid="verified-results-summary">
+          {results.length} attested result{results.length === 1 ? '' : 's'} recorded.
+        </p>
+        {results.length === 0 && !status ? (
+          <div className="card">
+            <h3>No attested lane results recorded yet</h3>
+            <p>When the trusted workflow reproduces a lane-result issue, its signed result is published here.</p>
+          </div>
+        ) : (
+          <ul className="sub" data-testid="verified-results-list">
+            {results.map((entry) => {
+              const issue = entry.issue || {}
+              const measured = entry.measured_metrics || {}
+              const proof = entry.attestation || {}
+              return (
+                <li key={`${issue.number}|${issue.body_sha256 || ''}`}>
+                  <a href={`${site.repo}/issues/${issue.number}`}>#{issue.number}</a>{' '}
+                  {issue.title} · <code>{entry.lane_id}</code> · <code>{entry.corpus_profile}</code> ·{' '}
+                  <strong>{entry.reproduced ? 'reproduced' : 'not reproduced'}</strong> · bytes/code{' '}
+                  {measured.bytes_per_code ?? '—'} · MSE {metricValue(measured.mse, 6)} · recall@10{' '}
+                  {metricValue(measured.recall_at_10, 4)} · <a href={`${site.repo}/commit/${encodeURIComponent(String(entry.trusted_commit || ''))}`}>trusted commit</a>{' '}
+                  · <a href={proof.url} rel="noopener noreferrer">attestation proof</a>
+                  {entry.recorded_at ? <span> · recorded {entry.recorded_at}</span> : null}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        <p className="sub">
+          Source: <a href={VERIFIED_URL}><code>verified_lane_results.json</code></a>. Data only; this page does not upload data.
+        </p>
+      </div>
+    </section>
+  )
+}
+
+function FrontierCost() {
+  const [state, setState] = useState({ data: null, status: 'Loading floor and cost data...' })
+  useEffect(() => {
+    let live = true
+    fetch(FRONTIER_URL)
+      .then((response) => {
+        if (!response.ok) throw new Error('lane frontier request failed')
+        return response.json()
+      })
+      .then((json) => {
+        if (!live) return
+        if (!json || !Array.isArray(json.rows)) throw new Error('lane frontier has no rows')
+        setState({ data: json, status: '' })
+      })
+      .catch(() => {
+        if (live) setState({ data: null, status: 'The lane frontier floor data is not published in this build.' })
+      })
+    return () => { live = false }
+  }, [])
+  const { data, status } = state
+  const rows = data?.rows || []
+  const budget = data?.budget_ms
+  return (
+    <section className="section" id="frontier-floor">
+      <div className="wrap" data-testid="lane-frontier-floor">
+        <h2 className="section-title">Rate floor and search cost</h2>
+        <p className="sub">
+          RF-1 compares bytes per code with the rate-distortion floor for the measured MSE. A ratio
+          above 1 means the lane uses more bytes than that floor. Search time and the budget flag
+          show whether a frontier row fits the declared latency budget.
+        </p>
+        {status && <p className="sub" role="status">{status}</p>}
+        {rows.length > 0 ? (
+          <>
+            <p className="sub" data-testid="lane-frontier-summary">
+              {rows.length} frontier row{rows.length === 1 ? '' : 's'}
+              {typeof budget === 'number' ? ` · search budget ${budget} ms` : ''}.
+            </p>
+            <div className="table-wrap">
+              <table className="attacks">
+                <thead>
+                  <tr>
+                    <th>lane</th>
+                    <th>bytes/code</th>
+                    <th>MSE</th>
+                    <th>recall@10</th>
+                    <th>search ms</th>
+                    <th>RF-1 ratio</th>
+                    <th>budget</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => {
+                    const flag = row.within_budget === true ? 'within' : row.within_budget === false ? 'over' : '—'
+                    return (
+                      <tr key={row.lane_id}>
+                        <td className="mod"><code>{row.lane_id}</code></td>
+                        <td>{row.bytes_per_code ?? '—'}</td>
+                        <td>{metricValue(row.mse, 6)}</td>
+                        <td>{metricValue(row.recall_at_10, 4)}</td>
+                        <td>{metricValue(row.search_ms, 3)}</td>
+                        <td>{metricValue(row.rate_floor_ratio, 2)}</td>
+                        <td>{flag}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : (
+          !status && (
+            <div className="card">
+              <h3>No frontier rows yet</h3>
+              <p>The lane frontier file has no rows to show.</p>
+            </div>
+          )
+        )}
+        <p className="sub">
+          Raw data: <a href={FRONTIER_URL}><code>lane_frontier.json</code></a>. Data only; this page does not upload data.
         </p>
       </div>
     </section>
@@ -132,6 +288,10 @@ export default function Lanes() {
       </section>
 
       <CandidateLedger />
+
+      <VerifiedResults />
+
+      <FrontierCost />
 
       <section className="section" id="live-frame">
         <div className="wrap">

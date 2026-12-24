@@ -126,6 +126,9 @@ def export_store(
         raise ValueError("portable format must be mycs3 or mycs4")
     if not store.compact:
         raise ValueError("portable export needs a compact snapshot")
+    compact = getattr(store, "_compact_deleted", None)
+    if compact is not None:
+        compact()
     visibility = normalize_visibility(store.lane_visibility)
     if visibility == PRIVATE and not release_lane:
         raise ValueError(
