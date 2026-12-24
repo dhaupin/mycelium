@@ -1,9 +1,9 @@
 # T349 / T358-T365 - codec discovery buildout 1-9
 
 **Status:** built on branch `freebuff/codec-followups`; committed for review in
-PR #232 against `staging`. Branch base `origin/staging` at `b41725f2`; the
-branch also merges the remote SQL/visual-baseline commits on PR #232
-(follow-ups 1-8 content at `82d55603`/`7065ef85`).
+PR #234 against `staging`. Branch base `origin/staging` at `b41725f2`; the
+branch also merges the remote SQL/visual-baseline commits (follow-ups 1-8
+content at `82d55603`/`7065ef85`).
 
 **PRD:** [../PRD_CODEC_DISCOVERY.md](../PRD_CODEC_DISCOVERY.md).
 **Related evidence:** [T341_CODEC_DISCOVERY_FOLLOWUPS.md](T341_CODEC_DISCOVERY_FOLLOWUPS.md),

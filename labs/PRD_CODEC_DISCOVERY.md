@@ -197,7 +197,7 @@ attribution, mean/sample-standard-deviation/95% CI metrics, and deterministic
 
 - Follow-ups 1-8 are built on branch `freebuff/codec-followups` and committed
   for review at `82d55603`. Buildout 1-9 is built on the same branch and
-  committed for review in PR #232 against `staging`. Focused Python, Node, site
+  committed for review in PR #234 against `staging`. Focused Python, Node, site
   build, preview, parity, pilot-gate, task-key, workflow-action, packaging, and
   fixture checks are recorded in the buildout report.
 - Follow-up 9 is the only open item. It waits for four real confirmed community
