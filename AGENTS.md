@@ -415,7 +415,19 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_point_update.py`; receipt:
   `labs/data/sql_point_update_t394.json`.
 - Lesson: the worth of a fast path is argued by an *agreement harness*, not by
-  a happy-path test. `test_key_path_agrees_with_the_general_path` runs every
+  a happy-path test.
+- Board after T394 (`labs/data/sql_1v1_t394_after.json`, 100k rows, 200
+  queries, mycelium versus sqlite): `range_count` 4.6x faster, `filter_agg`
+  9.8x, `group_by` 67x, `join` 6.8x, disk 4.6x smaller; behind on
+  `bulk_insert` 5.5x (13.9 versus 2.5 us/row), `bulk_insert_batch` 9.0x (8.5
+  versus 0.95), `order_limit` 2.9x (52 versus 18 us), `txn_100` 1.7x, and
+  `point_get` 1.6x. The write lanes are now bounded by the per-record JSON
+  payload encode plus the WAL write, which every store write path shares; a
+  further 2x there needs a binary batch payload representation, not another
+  lane-local pass. `order_limit` decomposes as ~21 us fixed per query, ~4 us
+  per emitted row, and ~17 us translating the WHERE, measured interleaved; the
+  filter translation is the only clean target left in that lane.
+ `test_key_path_agrees_with_the_general_path` runs every
   statement shape twice, once with `_point_key_row` swapped for a stub, and
   compares tag, `RETURNING` rows, final table, and error code. It immediately
   found that `items.id = 2` is a `42703` on the general UPDATE path, which the
