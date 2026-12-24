@@ -87,6 +87,7 @@ def compare(
     max_p99_regression: float = 1.0,
     max_qps_regression: float = 0.50,
     max_bytes_regression: float = 0.10,
+    require_same_plan: bool = False,
 ) -> dict:
     for field in ("name", "dim", "count"):
         if baseline["corpus"][field] != candidate["corpus"][field]:
@@ -119,6 +120,18 @@ def compare(
             max_growth=max_bytes_regression,
         ),
     ]
+    plan_changed = base["plan"] != cand["plan"]
+    if require_same_plan:
+        checks.append(
+            {
+                "name": "same_plan",
+                "ok": not plan_changed,
+                "baseline": base["plan"],
+                "candidate": cand["plan"],
+                "allowed": base["plan"],
+                "rule": "candidate.plan == baseline.plan",
+            }
+        )
     failures = [check for check in checks if not check["ok"]]
     return {
         "schema": GATE_SCHEMA,
@@ -128,9 +141,11 @@ def compare(
             "max_p99_regression": max_p99_regression,
             "max_qps_regression": max_qps_regression,
             "max_bytes_regression": max_bytes_regression,
+            "require_same_plan": require_same_plan,
         },
         "baseline_plan": base["plan"],
         "candidate_plan": cand["plan"],
+        "plan_changed": plan_changed,
         "checks": checks,
         "failures": failures,
     }
@@ -144,6 +159,11 @@ def main(argv=None) -> int:
     parser.add_argument("--max-p99-regression", type=float, default=1.0)
     parser.add_argument("--max-qps-regression", type=float, default=0.50)
     parser.add_argument("--max-bytes-regression", type=float, default=0.10)
+    parser.add_argument(
+        "--require-same-plan",
+        action="store_true",
+        help="fail when the baseline and candidate chose different plans",
+    )
     parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
     try:
@@ -156,6 +176,7 @@ def main(argv=None) -> int:
             max_p99_regression=args.max_p99_regression,
             max_qps_regression=args.max_qps_regression,
             max_bytes_regression=args.max_bytes_regression,
+            require_same_plan=args.require_same_plan,
         )
     except GateError as error:
         print(f"search gate: {error}")

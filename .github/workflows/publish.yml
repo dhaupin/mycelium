@@ -290,8 +290,9 @@ jobs:
       # the npm job holds the tag==version gate, so every other publisher waits.
       needs: publish
       if: github.event_name == 'push' || inputs.mode != 'verify-only'
-      # macOS is required for a publish. The pool is scarce; a bound fails loudly
-      # instead of hanging, and `gh run rerun --failed` retries the queued image.
+      # macOS is required for a publish. GitHub's macOS pool is scarce, and
+      # timeout-minutes bounds run time only, not queue time: a job stuck in the
+      # queue still needs `gh run rerun --failed`.
       timeout-minutes: 90
       runs-on: ${{ matrix.os }}
       environment:

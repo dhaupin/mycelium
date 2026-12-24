@@ -75,7 +75,8 @@ git diff --exit-code -- labs/data
 
 Packaging checks are split by runner. The per-commit matrix builds Linux and Windows wheels;
 macOS is built nightly and on demand in `.github/workflows/macos.yml`, and the release and publish
-lanes still require it. This keeps a scarce macOS pool off the critical path of every PR.
+lanes still require it. This keeps a scarce macOS pool off the critical path of every PR. A macOS
+job stuck in the queue is not limited by `timeout-minutes`; recover it with `gh run rerun --failed`.
 
 For Pages Functions changes, also run:
 

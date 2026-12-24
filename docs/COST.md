@@ -122,6 +122,13 @@ recall, p99, QPS, and `bytes_per_query`; the baseline is native-off so CI and a
 local pure-Python run compare the same path. `scale-gate.yml` runs this pair
 after the flat scale gate. Report: `labs/reports/T192_SEARCH_GATE.md`.
 
+The gate compares metrics across plans, so CI passes
+`--pin-baseline-plan labs/data/search_perf_baseline_20k.json` to `search_perf`.
+The candidate measures and selects the baseline's own plan, and a noisy runner
+cannot turn a plan change into a false `bytes_per_query` regression. Without a
+pin, `search_gate` reports `plan_changed`; add `--require-same-plan` to fail on
+a plan change explicitly.
+
 ## Limits
 
 - CPU cost only; storage is separate, and network, replicas, backups, egress,

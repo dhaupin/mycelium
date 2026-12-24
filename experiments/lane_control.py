@@ -8,6 +8,9 @@ It writes its own report and never touches ``labs/data/lane_sweep_report.json``.
 
     python -m experiments.lane_control --profile fixed-128
     python -m experiments.lane_control --profile fixed-128 --baseline baseline.json --out report.json
+
+``--baseline`` accepts either a metrics object with ``bytes_per_code``, ``mse``, and
+``recall_at_10`` or a previous ``mycelium-lane-control@1`` report, whose control block is used.
 """
 
 from __future__ import annotations
@@ -15,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import statistics
+import sys
 from pathlib import Path
 
 from mycelium.lane_lab import build_profile, evaluate_lane
@@ -28,6 +32,50 @@ DEFAULT_GRID = (
 
 def control_lane(dim: int) -> str:
     return "e8.v1.d%d.b8.q6.r5" % dim
+
+
+def _baseline_metrics(baseline: dict | None) -> dict | None:
+    if baseline is None:
+        return None
+    if not isinstance(baseline, dict):
+        raise ValueError("baseline must be a JSON object")
+    source = baseline
+    if isinstance(baseline.get("control"), dict):
+        control = baseline["control"]
+        for key in ("measured", "expected"):
+            if isinstance(control.get(key), dict):
+                source = control[key]
+                break
+    metrics = {}
+    for key in ("bytes_per_code", "mse", "recall_at_10"):
+        if key not in source:
+            raise ValueError(f"baseline needs {key}")
+        metrics[key] = source[key]
+    if isinstance(metrics["bytes_per_code"], bool) or not isinstance(
+        metrics["bytes_per_code"], int
+    ):
+        raise ValueError("baseline bytes_per_code must be an integer")
+    for key in ("mse", "recall_at_10"):
+        value = metrics[key]
+        if key == "recall_at_10" and value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"baseline {key} must be a number")
+    return metrics
+
+
+def _grid_extent(selected: list[tuple[str, int, int]], dim: int) -> dict:
+    kernels = sorted({kernel for kernel, _, _ in selected})
+    d4_bits = [base for kernel, base, _ in selected if kernel == "d4"]
+    e8_bases = [base for kernel, base, _ in selected if kernel == "e8"]
+    e8_residuals = [residual for kernel, _, residual in selected if kernel == "e8"]
+    return {
+        "kernel": kernels,
+        "d4_bits": [min(d4_bits), max(d4_bits)] if d4_bits else [],
+        "e8_base_bits": [min(e8_bases), max(e8_bases)] if e8_bases else [],
+        "e8_residual_bits": [min(e8_residuals), max(e8_residuals)] if e8_residuals else [],
+        "dim": dim,
+    }
 
 
 def build_report(
@@ -45,11 +93,12 @@ def build_report(
         for kernel, base, residual in selected
     ):
         selected.append(("e8", 6, 5))
+    repeat_count = max(1, int(repeats))
 
     rows = []
     for kernel, base, residual in selected:
         spec = LaneSpec(kernel, dim, base, residual)
-        samples = [evaluate_lane(spec, corpus) for _ in range(max(1, repeats))]
+        samples = [evaluate_lane(spec, corpus) for _ in range(repeat_count)]
         first = samples[0]
         encode_ms = statistics.median(sample["encode_ms"] for sample in samples)
         decode_ms = statistics.median(sample["decode_ms"] for sample in samples)
@@ -70,7 +119,7 @@ def build_report(
         )
 
     measured = next(row for row in rows if row["lane_id"] == wanted)
-    expected = baseline or {
+    expected = _baseline_metrics(baseline) or {
         "bytes_per_code": measured["bytes_per_code"],
         "mse": measured["mse"],
         "recall_at_10": measured["recall_at_10"],
@@ -96,15 +145,9 @@ def build_report(
         },
         "coverage": {
             "candidates": len(rows),
-            "repeats_for_timing": repeats,
+            "repeats_for_timing": repeat_count,
             "seeds": [corpus["seed"]],
-            "grid": {
-                "kernel": ["d4", "e8"],
-                "d4_bits": [2, 8],
-                "e8_base_bits": [5, 8],
-                "e8_residual_bits": [4, 7],
-                "dim": dim,
-            },
+            "grid": _grid_extent(selected, dim),
             "note": "fixed profile is deterministic; seeds lists the profile seed only",
         },
         "control": {
@@ -128,8 +171,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--baseline", type=Path, default=None)
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
-    baseline = json.loads(args.baseline.read_text(encoding="utf-8")) if args.baseline else None
-    report = build_report(args.profile, repeats=args.repeats, baseline=baseline)
+    try:
+        baseline = (
+            json.loads(args.baseline.read_text(encoding="utf-8"))
+            if args.baseline
+            else None
+        )
+        report = build_report(args.profile, repeats=args.repeats, baseline=baseline)
+    except (OSError, json.JSONDecodeError, ValueError) as error:
+        print(f"lane control: {error}", file=sys.stderr)
+        return 2
     text = json.dumps(report, indent=2) + "\n"
     if args.out:
         args.out.write_text(text, encoding="utf-8")

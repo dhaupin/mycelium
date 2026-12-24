@@ -42,6 +42,30 @@ def test_compare_reports_recall_latency_qps_and_bytes():
     }
 
 
+def test_compare_reports_a_plan_change_but_passes_by_default():
+    result = compare(
+        receipt(),
+        receipt(plan={"kind": "adaptive", "nprobe": 2, "candidates": 150}),
+    )
+    assert result["ok"] is True
+    assert result["plan_changed"] is True
+    assert {item["name"] for item in result["failures"]} == set()
+
+
+def test_compare_can_require_the_same_plan():
+    result = compare(
+        receipt(),
+        receipt(plan={"kind": "adaptive", "nprobe": 2, "candidates": 150}),
+        require_same_plan=True,
+    )
+    assert result["ok"] is False
+    assert result["plan_changed"] is True
+    assert [item["name"] for item in result["failures"]] == ["same_plan"]
+    same = compare(receipt(), receipt(), require_same_plan=True)
+    assert same["ok"] is True
+    assert same["plan_changed"] is False
+
+
 def test_compare_rejects_corpus_mismatch():
     other = receipt()
     other["corpus"]["count"] = 2000

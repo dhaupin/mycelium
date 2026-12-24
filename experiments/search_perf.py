@@ -275,6 +275,52 @@ def choose_plan(
     )
 
 
+def normalize_plan(plan: dict) -> dict:
+    """Return a comparable plan dict with only the planner fields."""
+    if not isinstance(plan, dict):
+        raise ValueError("plan must be an object")
+    kind = plan.get("kind")
+    if kind not in ("fixed", "adaptive"):
+        raise ValueError("plan.kind must be fixed or adaptive")
+    return {
+        "kind": kind,
+        "nprobe": int(plan.get("nprobe")),
+        "candidates": int(plan.get("candidates")),
+        "adaptive_nprobe": plan.get("adaptive_nprobe"),
+        "adaptive_extra": int(plan.get("adaptive_extra") or 0),
+    }
+
+
+def plans_match(left: dict, right: dict) -> bool:
+    return normalize_plan(left) == normalize_plan(right)
+
+
+def load_pinned_plan(path: Path) -> dict:
+    """Read ``chosen.plan`` from a baseline ``mycelium-search-perf@1`` receipt."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"cannot read baseline receipt: {error}") from error
+    if not isinstance(data, dict) or data.get("schema") != SCHEMA:
+        raise ValueError(f"baseline receipt schema must be {SCHEMA}")
+    chosen = data.get("chosen")
+    plan = chosen.get("plan") if isinstance(chosen, dict) else None
+    if not isinstance(plan, dict):
+        raise ValueError("baseline receipt needs chosen.plan")
+    try:
+        normalized = normalize_plan(plan)
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"invalid baseline chosen.plan: {error}") from error
+    if normalized["nprobe"] < 1 or normalized["candidates"] < 1:
+        raise ValueError("baseline chosen.plan needs positive nprobe and candidates")
+    if normalized["kind"] == "fixed":
+        normalized["adaptive_nprobe"] = None
+        normalized["adaptive_extra"] = 0
+    elif normalized["adaptive_nprobe"] is None:
+        raise ValueError("adaptive baseline plan needs adaptive_nprobe")
+    return normalized
+
+
 def run(args) -> dict:
     base, queries, truth, corpus = load_corpus(args)
     if truth is None:
@@ -311,9 +357,12 @@ def run(args) -> dict:
         warm_s = round(time.perf_counter() - warm_started, 3)
         build_s = round(time.perf_counter() - build_started, 3)
         resolved_nlist = getattr(db.store._index, "nlist", None)
+        matrix = build_matrix(quick=args.matrix == "quick")
+        pinned = getattr(args, "pinned_plan", None)
+        if pinned is not None and not any(plans_match(plan, pinned) for plan in matrix):
+            matrix.append(pinned)
         rows = [
-            measure_plan(db, queries, truth, plan, k=args.k)
-            for plan in build_matrix(quick=args.matrix == "quick")
+            measure_plan(db, queries, truth, plan, k=args.k) for plan in matrix
         ]
         snapshot_bytes = path.stat().st_size if path.exists() else 0
 
@@ -348,6 +397,7 @@ def run(args) -> dict:
             "batch": args.batch,
             "queries": int(len(queries)),
             "matrix": args.matrix,
+            "pinned_plan": getattr(args, "pinned_plan", None),
             "snapshot_bytes": snapshot_bytes,
             "build_s": build_s,
             "warm_s": warm_s,
@@ -383,15 +433,37 @@ def main(argv=None) -> int:
     parser.add_argument("--recall-target", type=float, default=0.98)
     parser.add_argument("--p99-budget-ms", type=float, default=10.0)
     parser.add_argument("--max-candidates", type=int)
+    parser.add_argument(
+        "--pin-baseline-plan",
+        type=Path,
+        default=None,
+        metavar="RECEIPT",
+        help="measure the baseline receipt's chosen.plan and select that row",
+    )
     args = parser.parse_args(argv)
 
+    try:
+        pinned = (
+            load_pinned_plan(args.pin_baseline_plan)
+            if args.pin_baseline_plan
+            else None
+        )
+    except ValueError as error:
+        parser.error(str(error))
+    args.pinned_plan = pinned
     receipt = run(args)
-    chosen = choose_plan(
-        receipt["rows"],
-        recall_target=args.recall_target,
-        p99_budget_ms=args.p99_budget_ms,
-        max_candidates=args.max_candidates,
-    )
+    if pinned is not None:
+        chosen = next(
+            row for row in receipt["rows"] if plans_match(row["plan"], pinned)
+        )
+        receipt["pinned_plan"] = pinned
+    else:
+        chosen = choose_plan(
+            receipt["rows"],
+            recall_target=args.recall_target,
+            p99_budget_ms=args.p99_budget_ms,
+            max_candidates=args.max_candidates,
+        )
     receipt["chosen"] = chosen
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
@@ -403,6 +475,7 @@ def main(argv=None) -> int:
                 "rows": len(receipt["rows"]),
                 "recall_target": args.recall_target,
                 "p99_budget_ms": args.p99_budget_ms,
+                "pinned_plan": pinned,
                 "chosen": chosen,
             },
             indent=2,
