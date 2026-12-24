@@ -11,6 +11,7 @@ from .affinity import (
     NUMERIC,
     REAL,
     TEXT,
+    affinity_coercer,
     affinity_for,
     apply_sqlite_affinity,
     sqlite_cast,
@@ -90,6 +91,11 @@ class SQLiteAdapter(SqlAdapter):
         if data_type.lower() == "vector":
             raise SQLError("vector values are handled separately", "22000")
         return apply_sqlite_affinity(value, declared_type or data_type)
+
+    def coerce_plan(self, data_type: str, declared_type: str | None = None):
+        if data_type.lower() == "vector":
+            return None
+        return affinity_coercer(declared_type or data_type)
 
     def cast_value(self, value, data_type: str, declared_type: str | None = None):
         if value is None:
@@ -199,6 +205,7 @@ __all__ = [
     "NUMERIC",
     "REAL",
     "TEXT",
+    "affinity_coercer",
     "affinity_for",
     "apply_sqlite_affinity",
 ]

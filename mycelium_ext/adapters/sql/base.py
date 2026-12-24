@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, Callable
 
 from mycelium import __version__
@@ -187,6 +188,16 @@ class SqlAdapter(Adapter):
 
     def integer_modulo(self) -> bool:
         return True
+
+    def coerce_plan(self, data_type: str, declared_type: str | None = None):
+        """Return a one-argument coercer for a column, resolved once per plan.
+
+        An INSERT coerces every value it writes. Lowering the type name and
+        dispatching per value is measurable, so the plan asks the dialect once.
+        A dialect with fixed rules returns the bound function; the default keeps
+        the general path. ``None`` never reaches the returned coercer.
+        """
+        return partial(self.coerce_value, data_type=data_type, declared_type=declared_type)
 
     def coerce_value(self, value, data_type: str, declared_type: str | None = None):
         if value is None:

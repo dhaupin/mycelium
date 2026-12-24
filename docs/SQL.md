@@ -733,6 +733,16 @@ payload plan instead of a read of the range. On 50,000 rows that falls from
 full-range variant from 223.28 ms to 8.43 ms; a residual that does not translate
 keeps the read of the range.
 
+A `BETWEEN` count on a payload column answers from the ordered payload index,
+not from a walk of the matches. The index filters its ordered values for one
+table key window once per write and caches that sorted list, so each count is a
+pair of bisections; `MyceliumKV.key_bounds()` lets a store that holds one table
+skip the window test entirely without reading the sorted key list. At 100,000
+rows and two tables a `count(*) WHERE price BETWEEN ? AND ?` falls from 1.856 ms
+to 0.056 ms (SQLite 0.288 ms, PostgreSQL 1.890 ms, MySQL 1.419 ms). The cached
+window list is dropped by any index mutation, so a count after a write sees it.
+Report: `labs/reports/T349_SQL_WRITE_COUNT_FLOOR.md`.
+
 The key probe is chunked at `MAX_IN_KEY_VALUES` (10,000) keys so memory stays
 bounded, and the exact SQL predicate still runs over the rows it returns, so an
 extra condition cannot be skipped. A probe costs more per value than a scan
@@ -810,6 +820,38 @@ rows and 115 ms at 50,000, on every call, to a one-time 280 ms index build and
 1.26 ms after it, which is 1.4x faster than `sqlite3`'s 1.86 ms. Persist the
 index with `build_payload_index()` or `CREATE INDEX` to skip the build on
 reopen.
+
+An INSERT used to resolve the column type for every value it wrote: a
+type-name lower, an affinity cache lookup, and a dispatch, five times per row.
+`SqlAdapter.coerce_plan()` resolves one coercer per column when the insert plan
+is built, and the SQLite adapter returns the affinity function itself. The row
+loop also reads a positional tuple parameter directly (a short list still raises
+`42P02`), passes `NULL` through without a call, and only scans accepted ids for
+an `AUTOINCREMENT` table. On 100,000 rows a row-at-a-time load goes from 54,315
+to 63,072 rows/s and 500-row statements from 73,605 to 87,084 rows/s.
+
+A primary-key read no longer walks the generic select machinery. A
+single-table `SELECT` whose only predicate is `primary_key = <literal|param>`
+is compiled once per statement shape, holding the table, the projection
+columns, one compiled getter per column, and the predicate; a replay reads the
+storage key, builds the row, re-applies that same predicate, and projects. The
+predicate re-check means a key form that resolved to a different row can never
+answer, and a miss returns to the general path. Joins, CTEs, views, aggregates,
+windows, `DISTINCT`, `ORDER BY`, composite keys, multi-conjunct predicates, and
+a non-literal right side all stay on the general path, and DDL or a moved column
+list drops the plan. A parameterized point read goes from 57.45 us to 20.04 us
+and a literal one from 63.87 us to 18.80 us. `python -m
+experiments.sql_read_write_floor` measures both configurations in one process
+against `sqlite3`; the receipt is `labs/data/sql_read_write_floor_t341.json`.
+
+A windowed exact count is still linear in its matches. `count(*) WHERE price
+BETWEEN ? AND ?` on a prefixed table reaches `_ordered_count` with the table's
+storage-key prefix as the window, and that function filters every entry in the
+value slice by key. At 100,000 rows the count costs 1.3-2.1 ms. A prefix window
+that covers the whole store cannot change a count, so the unbounded form, a
+slice length, would answer it in constant time, but deciding coverage needs the
+store's ordered key list and a count must not touch it. The fix belongs in a
+key-sorted view inside `PayloadIndex`.
 
 ## Serving a portable snapshot
 

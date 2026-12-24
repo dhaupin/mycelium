@@ -1,0 +1,33 @@
+{
+  "kind": "mycelium-sql-floor@1",
+  "median_of": "one run per configuration, interleaved in one process",
+  "mycelium": {
+    "bulk_insert_batch_rows_per_s": 87084.2,
+    "bulk_insert_rows_per_s": 63072.2,
+    "point_get_literal_us": 18.801,
+    "point_get_param_us": 20.036,
+    "range_count_ms": 0.2781
+  },
+  "mycelium_general": {
+    "bulk_insert_batch_rows_per_s": 73604.6,
+    "bulk_insert_rows_per_s": 54314.6,
+    "point_get_literal_us": 63.873,
+    "point_get_param_us": 57.453,
+    "range_count_ms": 0.2925
+  },
+  "point_queries": 2000,
+  "ratios": {
+    "bulk_insert": 1.161,
+    "point_get_literal": 3.397,
+    "point_get_param": 2.867,
+    "range_count": 1.052
+  },
+  "rows": 100000,
+  "sqlite": {
+    "bulk_insert_batch_rows_per_s": 1156758.1,
+    "bulk_insert_rows_per_s": 700006.7,
+    "point_get_us": 5.047,
+    "range_count_ms": 0.3365
+  },
+  "version": 1
+}

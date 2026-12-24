@@ -261,6 +261,23 @@ class Result:
 
 
 @dataclass(frozen=True)
+class _PointSelect:
+    """A compiled single-table primary-key read.
+
+    Every field is a pure function of the statement shape and the table, so the
+    engine builds it once and replays it for each execution.
+    """
+
+    table: Table
+    alias: str
+    columns: tuple[ResultColumn, ...]
+    getters: tuple
+    where: object
+    value_expression: object
+    include_vectors: bool
+
+
+@dataclass(frozen=True)
 class _VectorJoinPlan:
     """A join whose driving side is answered by the vector index."""
 
@@ -2571,6 +2588,7 @@ class Engine:
         self._plan_memo: dict[tuple[int, int], tuple] = {}
         self._autoincrement_cache: dict[tuple[int, int], tuple] = {}
         self._insert_plan_memo: dict[tuple[int, int], tuple] = {}
+        self._point_plan_memo: dict[tuple, tuple] = {}
 
     _PARSE_CACHE_LIMIT = 256
     _SHAPE_CACHE_LIMIT = 512
@@ -3069,6 +3087,7 @@ class Engine:
 
     def _create_table(self, statement: CreateTableStatement) -> Result:
         self._plan_memo.clear()  # a table's shape may have changed
+        self._point_plan_memo.clear()
         self._write_check("CREATE TABLE")
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
@@ -3480,6 +3499,7 @@ class Engine:
 
     def _alter_table(self, statement: AlterTableStatement) -> Result:
         self._plan_memo.clear()  # a table's shape may have changed
+        self._point_plan_memo.clear()
         self._write_check("ALTER TABLE")
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
@@ -3928,6 +3948,7 @@ class Engine:
 
     def _drop_table(self, statement: DropTableStatement) -> Result:
         self._plan_memo.clear()  # a table's shape may have changed
+        self._point_plan_memo.clear()
         self._write_check("DROP TABLE")
         if self._transaction is not None:
             raise SQLError(
@@ -4403,8 +4424,7 @@ class Engine:
                     column,
                     column.name,
                     column.data_type.lower() == "vector",
-                    column.data_type,
-                    column.declared_type,
+                    self.adapter.coerce_plan(column.data_type, column.declared_type),
                 )
                 for column in columns
             ],
@@ -4487,13 +4507,9 @@ class Engine:
             if len(values) != len(columns):
                 raise SQLError("INSERT has the wrong number of values", "42601")
             row = {}
-            for (
-                column,
-                name,
-                is_vector,
-                data_type,
-                declared_type,
-            ), expression in zip(column_specs, values):
+            for (column, name, is_vector, coerce_column), expression in zip(
+                column_specs, values
+            ):
                 if isinstance(expression, DefaultValue):
                     value = self._column_default(column)
                 elif statement.select is not None:
@@ -4501,14 +4517,23 @@ class Engine:
                 elif type(expression) is Literal:
                     value = expression.value
                 elif type(expression) is Param:
-                    value = self._param(params, expression.name)
+                    if type(params) is tuple and type(expression.name) is int:
+                        try:
+                            value = params[expression.name - 1]
+                        except IndexError:
+                            raise SQLError(
+                                f"missing parameter ${expression.name}", "42P02"
+                            ) from None
+                    else:
+                        value = self._param(params, expression.name)
                 else:
                     value = self._eval(expression, {}, params)
-                row[name] = (
-                    value
-                    if is_vector
-                    else coerce(value, data_type, declared_type)
-                )
+                if is_vector:
+                    row[name] = value
+                elif value is None:
+                    row[name] = None
+                else:
+                    row[name] = coerce_column(value)
             for column in default_columns:
                 if column.name not in row:
                     row[column.name] = coerce(
@@ -4597,10 +4622,12 @@ class Engine:
                     if column.name == table_vector:
                         vector = _as_vector(value, table.dim)
                     else:
-                        payload[column.name] = coerce(
-                            value,
-                            column.data_type,
-                            column.declared_type,
+                        payload[column.name] = (
+                            None
+                            if value is None
+                            else self.adapter.coerce_plan(
+                                column.data_type, column.declared_type
+                            )(value)
                         )
             else:
                 vector = (
@@ -4613,18 +4640,19 @@ class Engine:
                     for name, value in row.items()
                     if name not in (*primary_key, table_vector)
                 }
-            try:
-                accepted_id = int(key)
-            except (TypeError, ValueError):
-                accepted_id = None
-            if accepted_id is not None:
-                if accepted_id > pending_largest:
-                    pending_largest = accepted_id
-                if (
-                    autoincrement_largest is not None
-                    and accepted_id > autoincrement_largest
-                ):
-                    autoincrement_largest = accepted_id
+            if table.autoincrement:
+                try:
+                    accepted_id = int(key)
+                except (TypeError, ValueError):
+                    accepted_id = None
+                if accepted_id is not None:
+                    if accepted_id > pending_largest:
+                        pending_largest = accepted_id
+                    if (
+                        autoincrement_largest is not None
+                        and accepted_id > autoincrement_largest
+                    ):
+                        autoincrement_largest = accepted_id
             if needs_row:
                 result_row = {**payload}
                 self._apply_key(table, result_row, key)
@@ -7364,6 +7392,161 @@ class Engine:
             return int(result)
         return result
 
+    _POINT_PLAN_MEMO_LIMIT = 256
+
+    def _point_select(self, statement: SelectStatement, params) -> "_PointSelect | None":
+        """Compile the point-read shape, or return None for the general path.
+
+        A single-table SELECT whose only predicate is ``primary_key = value``
+        still walks the generic machinery: plan building, shape walks, the
+        aggregate and extreme probes, projection compilation. None of it can
+        change the answer here, so it is resolved once per statement shape and
+        replayed. Anything outside this shape falls back untouched.
+        """
+        if (
+            statement.ctes
+            or statement.set_ops
+            or statement.group_by
+            or statement.having is not None
+            or statement.distinct
+            or statement.distinct_on
+            or statement.order
+        ):
+            return None
+        from_item = statement.from_item
+        if not isinstance(from_item, TableRef):
+            return None
+        if (
+            from_item.name.lower() in (self._cte_scope or {})
+            or self._is_virtual(from_item.name)
+            or self.catalog.has_view(from_item.name)
+        ):
+            return None
+        where = statement.where
+        if not isinstance(where, Binary) or where.op != "=":
+            return None
+        try:
+            table = self._table(from_item.name)
+        except SQLError:
+            return None
+        key_names = tuple(name.lower() for name in table.primary_key())
+        if len(key_names) != 1:
+            return None
+        alias = from_item.alias or _bare_name(from_item.name)
+        qualifiers = {_bare_name(table.name), table.name.lower(), alias.lower()}
+        column_side = value_side = None
+        for left, right in ((where.left, where.right), (where.right, where.left)):
+            column = self._key_column(left, key_names, qualifiers)
+            if column is not None:
+                column_side, value_side = column, right
+                break
+        if column_side is None or value_side is None:
+            return None
+        if not isinstance(value_side, (Literal, Param)):
+            return None
+        for item in statement.items:
+            if not isinstance(item.expression, (Star, ColumnRef)):
+                return None
+        shape_key = getattr(statement, "_shape_key", None)
+        holder = statement if shape_key is None else shape_key
+        key = (id(statement) if shape_key is None else shape_key, id(table))
+        token = (len(table.columns), tuple(column.name for column in table.columns))
+        cached = self._point_plan_memo.get(key)
+        if (
+            cached is not None
+            and cached[1] is table
+            and cached[3] == token
+            and cached[0] is holder
+        ):
+            return cached[2]
+        sources = self._table_sources(table, alias)
+        columns = tuple(self._projection_columns(statement, sources, {}))
+        getters = []
+        for item in statement.items:
+            expression = item.expression
+            if isinstance(expression, Star):
+                for source in self._star_sources(sources, expression):
+                    getters.append(_qualify(source.alias, source.name))
+                continue
+            compiled = self._compile_scalar(expression, params)
+            if compiled is None:
+                return None
+            getters.append(compiled)
+        plan = _PointSelect(
+            table=table,
+            alias=alias,
+            columns=columns,
+            getters=tuple(getters),
+            where=where,
+            value_expression=value_side,
+            include_vectors=self._select_needs_vector(statement, table),
+        )
+        if len(self._point_plan_memo) >= self._POINT_PLAN_MEMO_LIMIT:
+            self._point_plan_memo.clear()
+        self._point_plan_memo[key] = (holder, table, plan, token)
+        return plan
+
+    def _run_point_select(
+        self, plan: "_PointSelect", statement: SelectStatement, params, offset: int,
+        limit: int | None, max_rows: int | None,
+    ) -> Result | None:
+        """Read one row by storage key, or None to hand back to the general path."""
+        if offset or limit == 0:
+            columns = list(plan.columns)
+            projected: list[tuple] = []
+            self._apply_result_oids(columns, projected)
+            return Result(tuple(columns), tuple(projected), "SELECT 1")
+        expression = plan.value_expression
+        if type(expression) is Literal:
+            value = expression.value
+        elif type(expression) is Param and type(params) is tuple:
+            try:
+                value = params[expression.name - 1]
+            except IndexError:
+                return None
+        else:
+            value = self._eval(expression, {}, params)
+        if value is None or isinstance(value, (bool, float)):
+            return None
+        table = plan.table
+        try:
+            storage_key = self._storage_key(
+                table, self._key_from_values(table, (value,))
+            )
+        except (SQLError, TypeError, ValueError):
+            return None
+        if not self._table_key_visible(table, storage_key):
+            return None
+        try:
+            vector, payload = _get_ref(table.db or self.db, storage_key)
+        except KeyError:
+            columns = list(plan.columns)
+            projected = []
+            self._apply_result_oids(columns, projected)
+            return Result(tuple(columns), tuple(projected), "SELECT 1")
+        row = self._row_builder(table, plan.alias, fill_columns=True)(
+            payload,
+            self._display_storage_key(table, storage_key),
+            vector if plan.include_vectors else None,
+        )
+        # The general path applies this same predicate to the row it read, so a
+        # key form that resolved to a different row can never answer here.
+        if not self._truth(self._eval(plan.where, row, params)):
+            return None
+        projected = [
+            tuple(
+                _result_value(getter(row, None))
+                if callable(getter)
+                else row.get(getter)
+                for getter in plan.getters
+            )
+        ]
+        columns = list(plan.columns)
+        self._apply_result_oids(columns, projected)
+        if max_rows is not None and max_rows <= 0:
+            return Result(tuple(columns), (), "SELECT 1")
+        return Result(tuple(columns), tuple(projected), "SELECT 1")
+
     def _select(
         self,
         statement: SelectStatement,
@@ -7403,6 +7586,13 @@ class Engine:
         )
         self._last_plan = None
         self._last_explain = None
+        point = self._point_select(statement, params)
+        if point is not None:
+            fast = self._run_point_select(
+                point, statement, params, offset, limit, max_rows
+            )
+            if fast is not None:
+                return fast
         plan = None
         from_item = statement.from_item
         sources: list[SourceColumn] = []
@@ -13482,6 +13672,19 @@ class Engine:
         if table.prefix:
             upper = _key_prefix_upper(table.prefix)
             if exact_range_count is not None and upper is not None:
+                bounds = getattr(store, "key_bounds", None)
+                if bounds is not None and exact_count is not None:
+                    lowest, highest = bounds()
+                    if (
+                        lowest is not None
+                        and lowest >= table.prefix
+                        and highest < upper
+                    ):
+                        # Every stored key is in this table, so the table window
+                        # cannot remove a match and the plain count answers it.
+                        counted = exact_count(where)
+                        if counted is not None:
+                            return counted
                 counted = exact_range_count(where, table.prefix, upper)
                 if counted is not None:
                     return counted

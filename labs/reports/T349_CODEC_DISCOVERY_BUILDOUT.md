@@ -1,8 +1,9 @@
 # T349 / T358-T365 - codec discovery buildout 1-9
 
 **Status:** built on branch `freebuff/codec-followups`; committed for review in
-PR #232 against `staging`. Branch base `origin/staging` at `b41725f2`;
-previous follow-ups 1-8 remain at `82d55603` on PR #232.
+PR #232 against `staging`. Branch base `origin/staging` at `b41725f2`; the
+branch also merges the remote SQL/visual-baseline commits on PR #232
+(follow-ups 1-8 content at `82d55603`/`7065ef85`).
 
 **PRD:** [../PRD_CODEC_DISCOVERY.md](../PRD_CODEC_DISCOVERY.md).
 **Related evidence:** [T341_CODEC_DISCOVERY_FOLLOWUPS.md](T341_CODEC_DISCOVERY_FOLLOWUPS.md),
@@ -245,10 +246,11 @@ Run from the repository root with `/tmp/soak-venv/bin/python` and Node 24
 - `node --test tests/lane_builder.test.mjs tests/lane_local_data.test.mjs tests/lane_lab.test.mjs` -> **29 passed**.
 - `python scripts/check_codec_parity.py --all --json` -> exit 0, 27 cases, 216 passed, 0 failed.
 - `python scripts/check_issue_actions.py --json` -> `ok: true` for both validate-issue workflows.
-- `python scripts/task_ids.py check` -> `task keys ok (256 rows, max T365)`.
+- `python scripts/task_ids.py check` -> `task keys ok (258 rows, max T365)`.
 - `python scripts/codec_ledger.py check --ledger labs/data/codec_candidates.json` -> valid, 13 rows, 13 Pareto rows, web copy current.
-- `python scripts/check_docs.py` -> 405 markdown files checked, 0 missing local links, 0 version drift.
+- `python scripts/check_docs.py` -> 410 markdown files checked, 0 missing local links, 0 version drift.
 - `python scripts/codec_scaffold.py ...` + `python scripts/check_codec_pilot.py --package /tmp/pilot-demo --json` -> 9/9 checks.
+- Merged tree SQL tests (`tests/test_sql_count_window.py`, `tests/test_sql_insert_floor.py`, `tests/test_sql_select_shape_memo.py`, `tests/test_wal_append_state.py`) -> **133 passed**; merged codec subset -> **101 passed** (1 expected warning).
 - Site build in `web/`: `npm run build` -> 28/28 pages rendered, SEO audit clean.
 - Root `npm run check` -> 40 gates ran, 12 skipped (tier 3), `PERF: PASS (JS gzip 200KB / 200KB, CSS gzip 7KB / 30KB)`. Measured JS gzip total was 205,009 bytes (200.204 KB, rounds to 200), including the new `/lab` and `/lanes` sections.
 - `python -m build` + clean wheel install verification are recorded in the packaging section above.
