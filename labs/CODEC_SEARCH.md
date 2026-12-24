@@ -64,7 +64,9 @@ Required behavior:
 - `decode(code) -> vector`
 - fixed `code_nbytes`
 - manifest round-trip (`lane` + legacy codec fields)
-- Python and Node decode the same bytes
+- Python and Node decode the same bytes, property-tested across d4 q2..q8 and
+  e8 base/residual 2..8 at dims 64/128/384/768 in
+  [`tests/test_lane_conformance_grid.py`](../tests/test_lane_conformance_grid.py)
 
 ## Codec versus search
 
