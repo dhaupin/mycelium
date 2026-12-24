@@ -5648,3 +5648,20 @@ replaced the full changelog data in the bundle. Details in the report.
 | T363-WEB-JDQ7F | Local-data mode in /lab with limits, hash, and local-only evidence | done | `web/public/js/lane-local-data.mjs`, `web/public/js/lane-corpus.mjs`, `web/src/pages/Lab.jsx`, `tests/lane_local_data.test.mjs` |
 | T364-CORE-AGMFK | Adaptive lane selection bridge and opt-in first-compact manifest record | done | `mycelium/lane_select.py`, `mycelium/db.py`, `mycelium/store/kv.py`, `mycelium/cli.py`, `tests/test_lane_select_bridge.py` |
 | T365-DOCS-T006K | Community intake hardening and negative-result intake | done | `scripts/validate_issue.py`, `scripts/check_issue_actions.py`, `.github/workflows/validate-issue*.yml`, `.github/ISSUE_TEMPLATE/negative_result.md`, `schemas/negative_result.schema.json`, `tests/test_issue_workflow.py` |
+
+## 2026-12-24 - incoming lane PRs and issue follow-ups (T366-OPS-K28D6)
+
+Branch `integration/lanes-2026-12-24` from `staging` at `1974829f`, including the
+PR #234 release-data trim committed after the merge (`cd1908f7`). Report:
+[reports/T366_INCOMING_LANE_PR_ISSUES.md](reports/T366_INCOMING_LANE_PR_ISSUES.md).
+Incoming lane PRs #236-#240 were reviewed and cherry-picked; #238's baseline
+path and grid extent and #240's macOS timeout wording were fixed. Issue #235 is
+fixed by pinning the baseline plan in `search_perf` and `scale-gate`. Issue #241
+is implemented as a trusted-code reproduction and Sigstore attestation workflow
+plus a required negative-result `control` block; the workflow never checks out
+a submitted commit or runs the issue command. Live Actions attestation posting
+is not yet exercised.
+
+| Task | Work | Status | Evidence |
+| --- | --- | --- | --- |
+| T366-OPS-K28D6 | Incoming lane PRs #236-#240, scale-gate plan pinning, lane-result attestation, negative-result control | done | `experiments/lane_control.py`, `experiments/search_perf.py`, `experiments/search_gate.py`, `.github/workflows/scale-gate.yml`, `.github/workflows/verify-lane-result.yml`, `scripts/verify_lane_issue.py`, `schemas/negative_result.schema.json`, `scripts/validate_issue.py`, `tests/test_lane_attestation.py`, `labs/reports/T366_INCOMING_LANE_PR_ISSUES.md` |

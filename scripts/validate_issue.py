@@ -60,11 +60,15 @@ NEGATIVE_FIELDS = frozenset(
         "evidence",
         "sources",
         "tags",
+        "control",
         "date",
     }
 )
+NEGATIVE_CONTROL_FIELDS = frozenset({"lane_id", "profile", "matched", "evidence"})
 NEGATIVE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{1,63}$")
 NEGATIVE_TAG = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+NEGATIVE_LANE_ID = re.compile(r"^[a-z0-9][a-z0-9.<>=_-]{2,119}$")
+NEGATIVE_PROFILE = re.compile(r"^[a-z0-9][a-z0-9-]{1,31}$")
 SAFE_PATH_SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TEMPLATE_STRINGS = frozenset(
@@ -386,6 +390,59 @@ def validate_negative(
                     f"negative result tags[{index}] must be a lower-case tag"
                 )
         checks["tag_count"] = len(tags)
+
+    control = data.get("control")
+    if not isinstance(control, dict):
+        errors.append(
+            "negative result field control must be an object with lane_id, "
+            "profile, and matched"
+        )
+    else:
+        unknown_control = sorted(
+            str(key) for key in control if key not in NEGATIVE_CONTROL_FIELDS
+        )
+        if unknown_control:
+            errors.append(
+                "negative result control has unknown fields: "
+                + ", ".join(unknown_control)
+            )
+        control_lane = control.get("lane_id")
+        if not isinstance(control_lane, str) or not NEGATIVE_LANE_ID.match(control_lane):
+            errors.append(
+                "negative result control.lane_id must be a lane id such as "
+                "e8.v1.d64.b8.q6.r5"
+            )
+        control_profile = control.get("profile")
+        if not isinstance(control_profile, str) or not NEGATIVE_PROFILE.match(
+            control_profile
+        ):
+            errors.append(
+                "negative result control.profile must be a lower-case profile name"
+            )
+        control_matched = control.get("matched")
+        if not isinstance(control_matched, bool):
+            errors.append("negative result control.matched must be true or false")
+        elif control_matched is not True:
+            errors.append(
+                "negative result control.matched must be true; a sweep whose control "
+                "drifted is not admissible negative evidence until it is re-run"
+            )
+        control_evidence = control.get("evidence")
+        if control_evidence is not None:
+            path, problem = _safe_repo_path(control_evidence)
+            if problem is not None:
+                errors.append(f"negative result control.evidence {problem}")
+            elif not (ROOT / path).is_file():
+                warnings.append(
+                    "negative result control.evidence cites a path not found in this "
+                    f"checkout: {path}"
+                )
+        checks["control_lane"] = (
+            control_lane if isinstance(control_lane, str) else None
+        )
+        checks["control_matched"] = (
+            control_matched if isinstance(control_matched, bool) else None
+        )
 
     if "date" in data:
         value = data.get("date")

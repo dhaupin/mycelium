@@ -396,6 +396,24 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     key from staging without checking open PRs. `python scripts/task_ids.py
     check` must pass.
 
+## Current notes (2026-12-24)
+
+- T366-OPS-K28D6: incoming lane PRs and issue follow-ups. Five draft PRs from the
+  CreadevOrg/theorums OpenHands agent (#236 conformance grid, #237 rate floor,
+  #238 lane control, #239 agent ergonomics, #240 macOS runner split) were reviewed
+  and cherry-picked onto `staging` at `1974829f` with the PR #234 release-data
+  trim (`cd1908f7`). Fixes on review: `lane_control --baseline` accepts a previous
+  report and `coverage.grid` reports the selected extent; macOS timeout comments
+  say `timeout-minutes` bounds run time only. Issue #235 is fixed by
+  `search_perf --pin-baseline-plan` (used by `scale-gate.yml`) plus
+  `plan_changed`/`--require-same-plan` in `search_gate`. Issue #241 is implemented
+  as `.github/workflows/verify-lane-result.yml` + `scripts/verify_lane_issue.py`
+  (trusted default-branch code recomputes via `verify_submission`, `actions/attest`
+  signs the predicate, comment posts the outcome; no submitted commit or command
+  runs) and a required negative-result `control` block (`matched: true`). Report:
+  `labs/reports/T366_INCOMING_LANE_PR_ISSUES.md`. Live Actions attestation posting
+  is not yet exercised.
+
 ## Current notes (2026-12-23)
 
 - T349-SQL-GYH67: the SQL write and count floors. `range_count` now answers

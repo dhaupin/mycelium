@@ -331,6 +331,12 @@ NEGATIVE_EXAMPLE = {
     "evidence": ["labs/reports/T270_ROTATION_SWEEP.md"],
     "sources": ["labs/reports/T270_ROTATION_SWEEP.md"],
     "tags": ["fixture"],
+    "control": {
+        "lane_id": "e8.v1.d64.b8.q6.r5",
+        "profile": "fixed-128",
+        "matched": True,
+        "evidence": "labs/reports/T270_ROTATION_SWEEP.md",
+    },
     "date": "2026-12-24",
 }
 
@@ -379,6 +385,8 @@ def test_valid_negative_result_event_passes_without_touching_archive(tmp_path):
     assert receipt["labels"] == ["negative-result"]
     assert receipt["checks"]["verdict"] == "deferred"
     assert receipt["checks"]["evidence_count"] == 1
+    assert receipt["checks"]["control_lane"] == "e8.v1.d64.b8.q6.r5"
+    assert receipt["checks"]["control_matched"] is True
     assert outputs["label"] == "negative-result"
     assert outputs["should_label"] == "true"
     assert outputs["issue_number"] == "103"
@@ -456,6 +464,36 @@ def test_negative_result_validation_edges(tmp_path):
     huge = json.loads(json.dumps(NEGATIVE_EXAMPLE))
     huge["summary"] = "x" * 3000
     assert run(huge)["result"] == "invalid"
+
+    missing_control = json.loads(json.dumps(NEGATIVE_EXAMPLE))
+    del missing_control["control"]
+    receipt = run(missing_control)
+    assert receipt["result"] == "invalid"
+    assert any("control" in error for error in receipt["errors"])
+
+    for bad_control, needle in (
+        ({"lane_id": "e8.v1.d64.b8.q6.r5", "profile": "fixed-128", "matched": False}, "matched"),
+        ({"lane_id": "../lane", "profile": "fixed-128", "matched": True}, "lane_id"),
+        ({"lane_id": "e8.v1.d64.b8.q6.r5", "profile": "Bad Profile", "matched": True}, "profile"),
+        ({"lane_id": "e8.v1.d64.b8.q6.r5", "profile": "fixed-128", "matched": True, "command": "x"}, "unknown fields"),
+        (
+            {
+                "lane_id": "e8.v1.d64.b8.q6.r5",
+                "profile": "fixed-128",
+                "matched": True,
+                "evidence": "https://example.test/receipt.json",
+            },
+            "URL",
+        ),
+    ):
+        bad = json.loads(json.dumps(NEGATIVE_EXAMPLE))
+        bad["control"] = bad_control
+        receipt = run(bad)
+        assert receipt["result"] == "invalid", bad_control
+        assert any(needle in error for error in receipt["errors"]), (
+            bad_control,
+            receipt["errors"],
+        )
 
     raw = json.dumps(NEGATIVE_EXAMPLE).replace('"deferred"', "NaN", 1)
     body = "## Negative result JSON\n\n```json\n" + raw + "\n```"
@@ -545,7 +583,11 @@ def test_negative_result_schema_and_template():
         "evidence",
         "sources",
         "tags",
+        "control",
     }
+    control_schema = schema["properties"]["control"]
+    assert set(control_schema["required"]) == {"lane_id", "profile", "matched"}
+    assert control_schema["properties"]["matched"]["const"] is True
     verdicts = set(schema["properties"]["verdict"]["enum"])
     archive = json.loads(NEGATIVE_ARCHIVE.read_text(encoding="utf-8"))
     assert verdicts == {row["verdict"] for row in archive["results"]}
@@ -557,6 +599,7 @@ def test_negative_result_schema_and_template():
         "schemas/negative_result.schema.json",
         "rejected-measured",
         "data only",
+        "control",
         "```json",
         "{ ... }",
     ):

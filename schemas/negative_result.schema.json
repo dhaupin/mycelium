@@ -14,7 +14,8 @@
     "reason",
     "evidence",
     "sources",
-    "tags"
+    "tags",
+    "control"
   ],
   "additionalProperties": false,
   "properties": {
@@ -86,6 +87,38 @@
       "items": {
         "type": "string",
         "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+      }
+    },
+    "control": {
+      "type": "object",
+      "description": "The control run that proves the sweep harness reproduces the reference. The control must have matched.",
+      "required": [
+        "lane_id",
+        "profile",
+        "matched"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "lane_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9.<>=_-]{2,119}$",
+          "description": "Reference lane re-run as the control, for example e8.v1.d64.b8.q6.r5."
+        },
+        "profile": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,31}$",
+          "description": "Fixed corpus profile the control ran on, for example fixed-128."
+        },
+        "matched": {
+          "const": true,
+          "description": "True when the control reproduced the reference metrics; re-run the sweep when false."
+        },
+        "evidence": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*(?:/[A-Za-z0-9][A-Za-z0-9._+-]*)+$",
+          "description": "Optional committed receipt or report for the control run."
+        }
       }
     },
     "date": {

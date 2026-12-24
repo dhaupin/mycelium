@@ -76,6 +76,26 @@ A negative sweep needs a control and a stated budget. `python -m experiments.lan
 "nothing beat the frontier" says what was searched. It writes its own report and does not touch
 `labs/data/lane_sweep_report.json`.
 
+## Reproduced and attested results
+
+A lane result moves from validated to reproduced to attested without trusting the
+issue. `.github/workflows/validate-issue.yml` labels a well-formed data-only JSON
+submission `submission-valid`. That label starts
+`.github/workflows/verify-lane-result.yml`, which checks out the trusted default
+branch, rebuilds the frozen corpus, and recomputes the metrics with
+`mycelium.lane_lab.verify_submission`. It never checks out the submitter's commit,
+runs the JSON `command` field, imports submitted code, or fetches a URL.
+`scripts/verify_lane_issue.py` writes the canonical submission JSON, a predicate
+with the report sha256, trusted commit, runner, and compared metrics, and an issue
+comment. `actions/attest` signs the predicate as a Sigstore attestation; timing
+fields are excluded from the comparison. A tampered metric produces
+`reproduced: false` and a named mismatch, not a pass.
+
+A negative result in `.github/ISSUE_TEMPLATE/negative_result.md` now requires a
+`control` object (`lane_id`, `profile`, `matched: true`, optional `evidence`), so a
+sweep cannot record a null result when its own control did not reproduce the
+reference. `experiments.lane_control` produces that control and budget block.
+
 ## Agent preflight
 
 Before a sweep, `python -m experiments.doctor` checks numpy, scikit-learn, Node, and lists the

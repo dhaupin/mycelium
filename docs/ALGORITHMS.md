@@ -160,7 +160,10 @@ one object into the other tool.
    never runs its `command` field. Negative results use the data-only
    `.github/ISSUE_TEMPLATE/negative_result.md` template and schema
    `schemas/negative_result.schema.json`; the workflow labels them
-   `negative-result` after validation. New codec authors can start from
+   `negative-result` after validation. A negative result must include a
+   `control` object naming the reference `lane_id` and `profile` that were
+   re-run and `matched: true`; a failed control is rejected until the sweep is
+   re-run. New codec authors can start from
    `scripts/codec_scaffold.py --codec-id <id> --dim-multiple 8 --out /tmp/<name>`,
    run `scripts/check_codec_pilot.py --package /tmp/<name> --json` for the
    scaffold, golden, parity, fail-closed, registry, and docs checks, and run

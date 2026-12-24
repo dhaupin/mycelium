@@ -131,7 +131,14 @@ metrics and hash.
    and paste the JSON and the verifier output. Put the JSON in one fenced
    `json` block so the validation workflow can label it
    `submission-valid`, `submission-invalid`, or `submission-needs-json`. The
-   workflow never runs the command or opens a URL from the issue. If you also
+   workflow never runs the command or opens a URL from the issue. After the
+   `submission-valid` label lands, the `verify-lane-result` workflow checks out
+   the trusted default branch, rebuilds the frozen profile with
+   `mycelium.lane_lab.verify_submission`, and comments the reproduction result
+   on the issue. It never checks out the submitter's commit or runs the JSON
+   `command` field. A Sigstore attestation names the canonical submission
+   sha256, the trusted commit, the runner, and the compared metrics; timing
+   fields are excluded. If you also
    want a report in the repository, open a pull request to `staging` and add a
    short file under `labs/reports/`. Use your own filename if you are an
    outside contributor; a maintainer assigns a task key when the work is picked
@@ -284,7 +291,7 @@ The path is the same. Work on one bounded hypothesis in your own branch from
 | Codec scaffold, pilot gate, and parity gate | `scripts/codec_scaffold.py`, `scripts/check_codec_pilot.py`, `scripts/check_codec_parity.py` |
 | Verified candidate ledger and Pareto board | `/lanes`, `scripts/codec_ledger.py`, `labs/data/codec_candidates.json` |
 | Public UCI holdouts and attribution | `mycelium/data/holdout/`, `mycelium/data/holdout/ATTRIBUTION.md` |
-| Issue JSON validation and negative-result intake | `scripts/validate_issue.py`, `.github/workflows/validate-issue.yml`, `.github/ISSUE_TEMPLATE/negative_result.md` |
+| Issue JSON validation, lane-result attestation, and negative-result intake | `scripts/validate_issue.py`, `scripts/verify_lane_issue.py`, `.github/workflows/validate-issue.yml`, `.github/workflows/verify-lane-result.yml`, `.github/ISSUE_TEMPLATE/negative_result.md` |
 | Default lane and promotion | `labs/LANE_DEFAULT.md`, [docs/PROMOTION.md](/mycelium/promotion) |
 | Community vote and decision packet | [docs/VOTES.md](/mycelium/votes), [docs/COMMUNITY.md](/mycelium/community) |
 | Leaderboard | `/lanes` and `/community` |
