@@ -443,6 +443,15 @@ MAX_IN_KEY_VALUES = 10_000
 # keys, so a small list beats a scan; a list covering the table keeps the scan.
 MAX_KEY_NOT_IN_VALUES = 10_000
 _ORDERED_RANGE_OPS = frozenset({"$gt", "$gte", "$lt", "$lte", "$eq"})
+# SQL comparison operators that reduce to one ordered bound on the ordering
+# column, mapped to the payload filter spelling they stand for.
+_ORDERED_SQL_OPS = {
+    "=": "$eq",
+    ">": "$gt",
+    ">=": "$gte",
+    "<": "$lt",
+    "<=": "$lte",
+}
 
 
 def _ordered_bound_index(entries, bound, inclusive: bool) -> int:
@@ -7273,9 +7282,24 @@ class Engine:
         stop = len(entries)
         ranged = False
         if statement.where is not None:
-            if plan.where is None:
-                return None
-            bounds = self._ordered_range_bounds(plan.where, name, kind)
+            where = plan.where
+            bounds = None
+            if where is None:
+                # The compiled page did not translate the filter: a pure range
+                # on the ordering column is answered from the SQL tree, and only
+                # anything else pays for the translation it then re-reads.
+                bounds = self._ordered_bounds_from_sql(
+                    statement.where, table, params, name, kind
+                )
+                if bounds is None:
+                    where = self._order_where_filter(
+                        statement.where, table, db, params
+                    )
+                    if where is None:
+                        return None
+                    bounds = self._ordered_range_bounds(where, name, kind)
+            else:
+                bounds = self._ordered_range_bounds(where, name, kind)
             if bounds is not None:
                 # A range on the ordering column needs no candidate set: the walk
                 # starts at the first matching value and stops at the last.
@@ -7287,7 +7311,7 @@ class Engine:
                     stop = _ordered_bound_index(entries, high, not high_inclusive)
                 stop = max(stop, start)
             else:
-                _conservative, exact = store.payload_plan(plan.where)
+                _conservative, exact = store.payload_plan(where)
                 if exact is None:
                     return None
                 candidates = exact
@@ -7392,7 +7416,7 @@ class Engine:
                 yield entries[position][1]
             return
 
-        def emit(run: list[str]):
+        def ordered_run(run: list[str]) -> list[str]:
             ordered = None
             if tie_sort is not None:
                 try:
@@ -7417,19 +7441,84 @@ class Engine:
                 # bounded pick already came back in the tie direction.
                 if limit is None or limit >= len(run):
                     ordered = list(reversed(ordered))
-            yield from ordered
+            return ordered
 
+        # A run of one key is the common case on a high-cardinality column, and
+        # every branch of ``ordered_run`` answers it with that same key, so it is
+        # yielded without the sort or the reversal.
         run: list[str] = []
         last = object()
         for position in positions:
             value, key = entries[position]
             if run and value != last:
-                yield from emit(run)
+                if len(run) == 1:
+                    yield run[0]
+                else:
+                    yield from ordered_run(run)
                 run = []
             run.append(key)
             last = value
         if run:
-            yield from emit(run)
+            if len(run) == 1:
+                yield run[0]
+            else:
+                yield from ordered_run(run)
+
+    def _order_where_filter(self, expression, table, db, params):
+        """Translate an ordered-page predicate into the payload filter language."""
+        allow_range = self.adapter.supports_payload_range_pushdown() or (
+            range_pushdown_allowed(db, table, expression, params, self.adapter)
+        )
+        return to_json_filter(
+            expression, table, params, self.adapter, allow_range=allow_range
+        )
+
+    def _ordered_bounds_from_sql(self, expression, table, params, name: str, kind: str):
+        """Reduce a pure ordered range on the ordering column to index bounds.
+
+        The compiled page answers a range from the bounds alone, so translating
+        the filter first and reading the bounds back out of it is work for
+        nothing. Only comparisons of the ordering column against a literal or a
+        bound parameter qualify, and the operand has to match the index kind the
+        same way ``range_pushdown_allowed`` requires. ``None`` keeps the
+        translated path, which stays the only answer for anything else.
+        """
+        wanted = "string" if kind == "string" else "number"
+        low = high = None
+        low_inclusive = high_inclusive = True
+        pending = [expression]
+        while pending:
+            node = pending.pop()
+            if isinstance(node, Binary) and node.op == "AND":
+                pending.append(node.left)
+                pending.append(node.right)
+                continue
+            if not isinstance(node, Binary):
+                return None
+            operator = _ORDERED_SQL_OPS.get(node.op)
+            if operator is None or not isinstance(node.left, ColumnRef):
+                return None
+            if node.left.name.lower().split(".")[-1] != name:
+                return None
+            found, operand = self._lookup_key_value(node.right, params)
+            if not found or operand is None or isinstance(operand, bool):
+                return None
+            if not isinstance(operand, (int, float, str)):
+                return None
+            if wanted == "string" and not isinstance(operand, str):
+                return None
+            if wanted == "number" and isinstance(operand, str):
+                return None
+            if operator == "$eq":
+                low = high = operand
+                low_inclusive = high_inclusive = True
+            elif operator in ("$gt", "$gte"):
+                if low is None or operand > low or (operator == "$gt" and operand == low):
+                    low, low_inclusive = operand, operator == "$gte"
+            else:
+                if high is None or operand < high or (operator == "$lt" and operand == high):
+                    high, high_inclusive = operand, operator == "$lte"
+        return low, low_inclusive, high, high_inclusive
 
     def _ordered_range_bounds(self, where, name: str, kind: str):
         """Reduce a filter to ``(low, low_inclusive, high, high_inclusive)``.
@@ -8243,22 +8332,12 @@ class Engine:
             return None
         table = plan.table
         db = table.db or self.db
-        where = None
-        if statement.where is not None:
-            allow_range = self.adapter.supports_payload_range_pushdown() or (
-                range_pushdown_allowed(db, table, statement.where, params, self.adapter)
-            )
-            where = to_json_filter(
-                statement.where, table, params, self.adapter, allow_range=allow_range
-            )
-            if where is None:
-                return None
         raw = plan.project is not None
         rows = self._order_index_rows(
             statement,
             table,
             db,
-            _WhereOnly(where),
+            _WhereOnly(None),
             params,
             alias=plan.alias,
             include_vectors=plan.include_vectors,
