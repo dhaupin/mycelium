@@ -4,6 +4,8 @@ Two changes live behind this receipt:
 
 * the INSERT plan binds one coercer per column and reads positional parameters
   without re-resolving them for every value;
+* a full-width single-row positional INSERT skips the general row loop and
+  builds the payload straight from the parameters;
 * a single-table primary-key SELECT is compiled once per statement shape.
 
 Both are measured against the same code with those paths switched off, in one
@@ -56,10 +58,12 @@ def _engine(path: Path, general: bool):
     )
     engine = Engine(db, Catalog.from_store(db), dialect="sqlite")
     if general:
-        # The dialect's own coercer plan and the compiled point read are the two
-        # paths under test; switching them off leaves the previous behaviour.
+        # The dialect's own coercer plan, the compiled point read, and the
+        # pre-planned single-row INSERT are the paths under test; switching them
+        # off leaves the previous behaviour.
         engine.adapter = _general_adapter(engine.adapter)
         engine._point_select = lambda *args, **kwargs: None
+        engine._insert_fast_plan = lambda *args, **kwargs: None
     engine.execute(SCHEMA)
     return db, engine
 

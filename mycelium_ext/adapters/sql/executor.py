@@ -4446,10 +4446,156 @@ class Engine:
             ),
             has_triggers,
         )
+        fast = self._insert_fast_plan(
+            table,
+            statement,
+            plan,
+            has_triggers,
+            len(table.primary_key()) == 1,
+        )
+        plan = plan + (fast,)
         if len(self._insert_plan_memo) >= self._INSERT_PLAN_MEMO_LIMIT:
             self._insert_plan_memo.clear()
         self._insert_plan_memo[key] = (holder, table, plan, token)
         return plan
+
+    def _insert_fast_plan(
+        self, table: Table, statement: InsertStatement, plan, has_triggers, single_primary
+    ):
+        """Pre-bound row layout for a full-width single-row positional INSERT.
+
+        The general path dispatches on the expression type, rebuilds a row dict,
+        and re-checks defaults, constraints, and conflicts for every row. When
+        the statement is the plain shape, every one of those answers is already
+        fixed, so the descriptor holds the parameter slots, the coercers, and
+        the NOT NULL names and the row is built straight from ``params``.
+        Anything else keeps the general path.
+        """
+        if (
+            statement.select is not None
+            or statement.default_values
+            or statement.replace_existing
+            or statement.on_conflict is not None
+            or statement.returning is not None
+            or has_triggers
+            or not single_primary
+            or len(statement.rows) != 1
+            or len(plan[0]) != len(table.columns)
+        ):
+            return None
+        if self._foreign_keys and table.foreign_keys:
+            return None
+        columns, column_specs, default_columns = plan[0], plan[1], plan[2]
+        if default_columns:
+            return None
+        if {column.name for column in columns} != {
+            column.name for column in table.columns
+        }:
+            return None
+        values = statement.rows[0]
+        if len(values) != len(column_specs):
+            return None
+        slots = []
+        for (column, name, is_vector, coerce_column), expression in zip(
+            column_specs, values
+        ):
+            if type(expression) is not Param or type(expression.name) is not int:
+                return None
+            slots.append((column, name, is_vector, coerce_column, expression.name - 1))
+        key_name = table.primary_key()[0]
+        key_slot = None
+        vector_slot = None
+        payload_specs = []
+        required = []
+        for column, name, is_vector, coerce_column, position in slots:
+            if name == key_name:
+                key_slot = (position, coerce_column)
+                continue
+            if is_vector and name == table.vector:
+                vector_slot = position
+                continue
+            # A second vector column is not the stored vector; the general path
+            # keeps it in the payload uncoerced, so this one does too.
+            payload_specs.append((name, position, None if is_vector else coerce_column))
+            if not column.nullable:
+                required.append((position, name))
+        if key_slot is None:
+            return None
+        arity = 1 + max(
+            [position for _, position, _ in payload_specs]
+            + [key_slot[0]]
+            + ([] if vector_slot is None else [vector_slot])
+        )
+        return (
+            key_slot,
+            key_name,
+            vector_slot,
+            table.vector,
+            tuple(payload_specs),
+            tuple(required),
+            arity,
+            (
+                np.zeros(table.dim, dtype=float)
+                if table.vector is None
+                else None
+            ),
+        )
+
+    def _insert_fast(
+        self, table: Table, target, fast, params, tag: str
+    ) -> Result:
+        """Apply one pre-planned full-width row without the general row loop."""
+        (
+            key_slot,
+            key_name,
+            vector_slot,
+            table_vector,
+            payload_specs,
+            required,
+            arity,
+            zero_vector,
+        ) = fast
+        if len(params) < arity:
+            raise SQLError(f"missing parameter ${len(params) + 1}", "42P02")
+        position, coerce_key = key_slot
+        key_value = params[position]
+        if key_value is None:
+            raise SQLError(f"INSERT needs a {key_name} value", "23502")
+        key = str(coerce_key(key_value))
+        if table_vector is not None:
+            vector_value = params[vector_slot]
+            if vector_value is None:
+                raise SQLError(f"INSERT needs an {table_vector} value", "23502")
+            vector = _as_vector(vector_value, table.dim)
+        else:
+            vector = zero_vector
+        payload = {}
+        for name, slot, coercer in payload_specs:
+            value = params[slot]
+            if value is None or coercer is None:
+                payload[name] = value
+            else:
+                payload[name] = coercer(value)
+        for slot, name in required:
+            if payload[name] is None:
+                raise SQLError(
+                    f"NOT NULL constraint failed: {table.name}.{name}", "23502"
+                )
+        if not table.prefix and TABLE_SEPARATOR in key:
+            raise SQLError("key contains the reserved table separator", "22023")
+        storage_key = self._storage_key(table, key)
+        if storage_key in target:
+            raise SQLError(
+                "duplicate key value violates unique constraint: "
+                f"{self._key_label(table, key)}",
+                "23505",
+            )
+        target.put(storage_key, vector, payload)
+        self._last_insert_rowid = self._rowid_value(
+            table, self._display_storage_key(table, storage_key)
+        )
+        self._last_changes = 1
+        return Result((), (), tag)
 
     def _insert(
         self, statement: InsertStatement, params, max_rows: int | None = None
@@ -4468,6 +4614,7 @@ class Engine:
             required_columns,
             needs_row,
             has_triggers,
+            fast,
         ) = self._insert_plan(table, statement)
         self._conflict_target(table, statement.conflict_columns)
         conflict_assignments = []
@@ -4487,6 +4634,16 @@ class Engine:
             raise SQLError(
                 f"unsupported ON CONFLICT action: {statement.on_conflict}", "42601"
             )
+        if (
+            fast is not None
+            and isinstance(params, (tuple, list))
+            and len(statement.rows) == 1
+            and len(statement.rows[0]) == len(column_specs)
+            # A missing key on an autoincrement table generates one, which is
+            # the general path's job.
+            and params[fast[0][0]] is not None
+        ):
+            return self._insert_fast(table, target, fast, params, "INSERT 0 1")
         source_rows = ((),) if statement.default_values else statement.rows
         if statement.select is not None:
             source_rows = self._select(statement.select, params, None).rows

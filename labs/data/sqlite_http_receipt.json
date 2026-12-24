@@ -97,13 +97,13 @@
       "status": "pass"
     }
   ],
-  "elapsed_ms": 667.549,
+  "elapsed_ms": 538.058,
   "endpoints": {
     "execute": "/execute",
     "query": "/query"
   },
   "failed": 0,
   "format": "mycelium-sqlite-http@1",
-  "generated_at": "2026-12-16T07:41:19+00:00",
+  "generated_at": "2026-12-24T05:19:28+00:00",
   "passed": 16
 }

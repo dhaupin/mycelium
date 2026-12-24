@@ -743,6 +743,19 @@ to 0.056 ms (SQLite 0.288 ms, PostgreSQL 1.890 ms, MySQL 1.419 ms). The cached
 window list is dropped by any index mutation, so a count after a write sees it.
 Report: `labs/reports/T349_SQL_WRITE_COUNT_FLOOR.md`.
 
+A single-row `INSERT` that lists every column once and binds only positional
+parameters skips the general row loop. `_insert_fast_plan()` pre-binds the key
+slot, the vector slot, the per-column coercers, and the NOT NULL names once per
+statement shape, and `_insert_fast()` builds the payload straight from `params`
+before one `put()`. Anything else keeps the general path: a defaulted column, a
+conflict clause, `RETURNING`, a trigger, a foreign key, a composite key, a
+literal, or a `NULL` key on an autoincrement table. In one process with the path
+switched off, 20,000 rows go from 56,586 to 88,820 rows/s (1.57x) and the gap to
+`sqlite3` from 13.2x to 8.4x; every other floor is unchanged. The remaining
+distance is the store's per-row vector validation and payload clone, which are
+the DB contract.
+Report: `labs/reports/T350_SQL_INSERT_ROW_PLAN.md`.
+
 The key probe is chunked at `MAX_IN_KEY_VALUES` (10,000) keys so memory stays
 bounded, and the exact SQL predicate still runs over the rows it returns, so an
 extra condition cannot be skipped. A probe costs more per value than a scan
