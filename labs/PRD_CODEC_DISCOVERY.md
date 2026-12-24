@@ -197,9 +197,12 @@ attribution, mean/sample-standard-deviation/95% CI metrics, and deterministic
 
 - Follow-ups 1-8 are built on branch `freebuff/codec-followups` and committed
   for review at `82d55603`. Buildout 1-9 is built on the same branch and
-  committed for review in PR #234 against `staging`. Focused Python, Node, site
-  build, preview, parity, pilot-gate, task-key, workflow-action, packaging, and
-  fixture checks are recorded in the buildout report.
+  committed for review in PR #234 against `staging`. The final `/lanes` and
+  `/lab` layouts were re-checked in a real browser, and the JS bundle was trimmed
+  to 147.8 KB gzip (from 200.2 KB) by moving the page-facing release slice out
+  of the full changelog data. Focused Python, Node, site build, preview, parity,
+  pilot-gate, task-key, workflow-action, packaging, and fixture checks are
+  recorded in the buildout report.
 - Follow-up 9 is the only open item. It waits for four real confirmed community
   seats through [../docs/COMMUNITY.md](../docs/COMMUNITY.md) and
   [../docs/VOTES.md](../docs/VOTES.md). Do not create placeholder seats,

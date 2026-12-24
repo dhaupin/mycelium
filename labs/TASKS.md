@@ -5617,7 +5617,10 @@ Branch `freebuff/codec-followups` for PR #234 against `staging` (committed for r
 PRD: [PRD_CODEC_DISCOVERY.md](PRD_CODEC_DISCOVERY.md). Report:
 [reports/T349_CODEC_DISCOVERY_BUILDOUT.md](reports/T349_CODEC_DISCOVERY_BUILDOUT.md).
 Follow-up 9 from the earlier round stays blocked; no seats, aliases, ballots, or
-votes are invented.
+votes are invented. Final pass: `/lanes` and `/lab` re-checked in a real browser
+(500px viewport plus 390px/1280px probes, no overflow), and the JS gzip total is
+151,315 bytes (147.769 KB) after the page-facing `releases_ui.json` slice
+replaced the full changelog data in the bundle. Details in the report.
 
 | Task | Work | Status | Evidence |
 | --- | --- | --- | --- |

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
-import releases from '../data/releases.json'
+import releases from '../data/releases_ui.json'
 
 const registryVersions = [...new Set(releases.registries.map((registry) => registry.version).filter(Boolean))]
 const registryLabel = registryVersions.length ? registryVersions.join(', ') : 'no published version'

@@ -19,9 +19,12 @@ rendering of one generated data file, not a second hand-written release page.
   published version and publish time for each project.
 - `pyproject.toml` supplies the canonical local version.
 
-The generator writes `web/src/data/releases.json`. The `/releases` page imports
-that file, and `tests/test_releases.py` checks that the JSON still matches the
-changelog and the local version.
+The generator writes two files: `web/src/data/releases.json` holds the full
+release history, and `web/src/data/releases_ui.json` holds the page-facing
+subset (local version, registry snapshot, and the first six notes per release).
+The site pages import the UI file so the full changelog does not ship in the
+JavaScript bundle. `tests/test_releases.py` checks that both files still match
+the changelog and the local version.
 
 ## Refresh
 

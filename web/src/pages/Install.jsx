@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
-import releases from '../data/releases.json'
+import releases from '../data/releases_ui.json'
 
 const surfaces = [
   ['Python', 'pip install mycelium-db', 'Python 3.11+. Import mycelium. Optional native wheel: mycelium-db-native.'],

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
-import releases from '../data/releases.json'
+import releases from '../data/releases_ui.json'
 
 const contract = [
   ['MYCS3', 'magic, compressed manifest, codes, and a SHA-256 trailer over the manifest and codes'],

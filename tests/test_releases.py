@@ -57,6 +57,24 @@ def test_generated_release_data_matches_the_changelog():
         "Native PyPI",
         "crates.io",
     }
+    ui = json.loads(
+        (ROOT / "web" / "src" / "data" / "releases_ui.json").read_text(encoding="utf-8")
+    )
+    assert ui == module.ui_payload(data)
+    assert ui["schema"] == module.UI_SCHEMA
+    assert all(release["note_count"] >= len(release["notes"]) for release in ui["releases"])
+    assert all(len(release["notes"]) <= module.UI_NOTE_LIMIT for release in ui["releases"])
+
+
+def test_release_check_rejects_a_stale_ui_slice(tmp_path, monkeypatch):
+    module = _module()
+    output = tmp_path / "releases.json"
+    monkeypatch.setattr(module, "OUTPUT", output)
+    module._write(module._payload({}, offline=True, timeout=0.1))
+    ui = tmp_path / "releases_ui.json"
+    assert ui.is_file()
+    ui.write_text("{}", encoding="utf-8")
+    assert module.main(["--check", "--quiet"]) == 1
 
 
 def test_version_key_orders_prereleases_before_stable():

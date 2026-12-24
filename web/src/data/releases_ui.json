@@ -1,0 +1,126 @@
+{
+  "schema": "mycelium-releases-ui@1",
+  "local_version": "0.4.0",
+  "registry_status": "live",
+  "registry_checked_at": "2026-12-20T09:59:54Z",
+  "registries": [
+    {
+      "id": "npm",
+      "project": "mycelium-db",
+      "page": "https://www.npmjs.com/package/mycelium-db",
+      "version": "0.3.1",
+      "published_at": "2026-12-20T04:40:46.145Z",
+      "status": "behind",
+      "stale": false,
+      "version_page": "https://www.npmjs.com/package/mycelium-db/v/0.3.1"
+    },
+    {
+      "id": "PyPI",
+      "project": "mycelium-db",
+      "page": "https://pypi.org/project/mycelium-db/",
+      "version": "0.3.1",
+      "published_at": "2026-12-20T04:40:03.972489Z",
+      "status": "behind",
+      "stale": false,
+      "version_page": "https://pypi.org/project/mycelium-db/0.3.1/"
+    },
+    {
+      "id": "Native PyPI",
+      "project": "mycelium-db-native",
+      "page": "https://pypi.org/project/mycelium-db-native/",
+      "version": "0.3.1",
+      "published_at": "2026-12-20T04:46:44.628445Z",
+      "status": "behind",
+      "stale": false,
+      "version_page": "https://pypi.org/project/mycelium-db-native/0.3.1/"
+    },
+    {
+      "id": "crates.io",
+      "project": "mycelium-db",
+      "page": "https://crates.io/crates/mycelium-db",
+      "version": "0.3.1",
+      "published_at": "2026-12-20T04:39:48.598697Z",
+      "status": "behind",
+      "stale": false,
+      "version_page": "https://crates.io/crates/mycelium-db/0.3.1"
+    }
+  ],
+  "releases": [
+    {
+      "version": "0.4.0",
+      "date": "2026-12-22",
+      "summary": "",
+      "url": "https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md#040---2026-12-22",
+      "notes": [
+        "The WAL row assembler is a Rust lane (T069-SYN-96MXM). A bulk `put_many` spent most of its encode time in a per-row Python loop: key length prefixes, the float32 vector copy, the frame header and its CRC32. That assembly is now `mycelium_core.encode_wal_put_many_json` (and `encode_wal_put` for a single row), reached through the same `MYCELIUM_NATIVE` switch as the codec and scan lanes, with the pure-Python encoder kept as the fallback and as the `shadow` oracle. `encode_record` on a 5,000-row batch went 27.2 ms -> 7.8 ms (3.5x) and a whole `put_many` 43.4 ms -> 22.7 ms (1.9x) at 32D. The payload JSON stays Python's: one `json.dumps` of the whole batch (instead of one call per row) is cut back into per-row slices by a structural scan in Rust, so the payload bytes are byte-identical by construction rather than by a second implementation of CPython's escaping and float repr. A ragged batch -- the frame format allows a different width per row, a matrix does not -- stays on the Python encoder instead of being refused. `tests/test_wal_native.py` pins byte equality across every record shape, a 200-payload randomized corpus (unicode, control characters, big ints, floats, nesting, nulls), the ragged fallback, and a `shadow` run that must fail on a drifted frame.",
+        "Opt-in high-recall residual E8 codecs (T267-CORE-84WKW, T271-BRIDGE-1E9W9). `packed-residual-e8-hp` adds a 2-16 bit packed scalar residual to the E8 base code; `packed-residual-e8-e8` adds a packed E8 lattice residual with about 10% lower MSE at one extra byte per 64D vector. Existing codec bytes, snapshot formats, and the 6+5 default lane are unchanged. Python and Node read/write both pilots, round-trip `MYCS3` and `MYCS4` reads with Node `MYCS3` writes, and match golden bytes; Python and Node CLIs accept both codecs.",
+        "Rust/native parity and opt-in high-recall lanes (T273-CORE-0GTJD). Rust `E8HPCodec`/`E8E8Codec`, manifest validation, snapshot dispatch, PyO3 `NativeE8HP`/`NativeE8E8`, and WASM exports match the golden fixtures and snapshot round-trips. `LaneSpec` adds opt-in `e8-hp` and `e8-e8` kernels with ids `e8-hp.v1.d64.b8.q6.r10` and `e8-e8.v1.d64.b8.q6.r10` at 64D, 6 base bits, and 10 residual bits (2-16 residual bits accepted). `lane_block()`, `MYCS3`/`MYCS4` lane receipts, sharded portable receipts, and the edge lane validator/parser agree on the ids and hashes. Existing `d4`/`e8` ids and hashes and the default `packed-residual-e8` 6+5 lane are unchanged. `select_lane()` treats both new kernels as E8 family and recommends `e8pq`/`e8ivf`.",
+        "Browser high-recall lane support (T283-CORE-99ZBK). The shared browser codec core now fits `e8-hp` and `e8-e8` codecs, and the lane lab has an opt-in high-recall mode that adds the six reviewed 6+10, 6+14, and 6+16 lanes to the default 56-lane sweep (62 lanes at 64D, `task_id` `local-synthetic-62`, `corpus.high_recall: true`). The default sweep, task manifest, and existing receipts stay unchanged. The trusted verifier and receipt checks accept the opt-in receipts and recompute all 62 lanes.",
+        "WASM execution and high-recall conformance coverage (T284-CORE-0G15F). The Rust CI job now executes the WASM exports instead of only compiling them: the pinned wasm-bindgen 0.2.130 CLI runs `experiments/rust_wasm_check.mjs` and `tests/wasm_high_recall.test.mjs` over free functions, `Wasm*` structs, both high-recall golden fixtures, round-trips, format helpers, and error paths. The cross-runtime conformance corpus adds `e8-hp` and `e8-e8` 6+10 golden snapshots with Python, Node, and browser parity (185/185 checks), and `tests/test_format_freeze.py` pins both high-recall lane ids and spec hashes. Existing lanes, defaults, golden bytes, and snapshot formats are unchanged.",
+        "Hard-query and high-recall performance regression checks (T286-CORE-75GS4). Added a deterministic near-tie query set (top-10 boundary gaps around 4e-9-6.2e-9 squared L2) and Python/native/Node parity checks. At 6+14 both high-recall codecs have exact-order failures (64D: 21 for `e8-hp`, 27 for `e8-e8`; 128D: 16 and 40), while at 6+16 both keep exact order with zero missed top-10 queries. Added Python and native speed, memory, and snapshot-size regression checks for both codecs across 6+10/14/16 at 64D/128D; code widths and raw code sections stay unchanged. `experiments/high_recall_perf.py`; receipt `labs/data/hard_query_speed_t286_75gs4.json`."
+      ],
+      "note_count": 76
+    },
+    {
+      "version": "0.3.1",
+      "date": "2026-12-20",
+      "summary": "",
+      "url": "https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md#031---2026-12-20",
+      "notes": [
+        "The Vant sidecar's test suite never ran. `[tool.pytest.ini_options]` pinned `testpaths = [\"tests\"]`, so `python -m pytest -q` collected nothing under `integrations/vant/srv/mycelium-sidecar/` and 29 tests over the wire contract, token roles, WAL replay, lock loss, and backup - the whole server the connector talks to - sat idle. The sidecar directory is a testpath now, so every job that runs pytest runs them (8 seconds).",
+        "The wire contract could drift from the server in three directions and nothing noticed. Four tests pin it: every declared route has a dispatch branch, every dispatched route is in a role set, the sidecar README's table is exactly the route sets, and the shipped `integrations/vant/README.md` table is that same contract. A route declared with no branch, dispatched with no role, or documented with no route fails by name.",
+        "The shipped Vant README's contract table was missing four routes the server serves and the sidecar README documents: `/get`, `/get-many`, `/scan`, and `/count`.",
+        "The npm tarball ships `integrations/vant/README.md` again. `files` is an allowlist and it named `integrations/vant/lib/`, the bin, and the nested `package.json` but not the README, so the next cut would have dropped a file the published 0.3.0 carries. Found by `coreforge verify-release --npm --version 0.3.0`, whose set comparison reads `extra: [\"integrations/vant/README.md\"]`; with the entry back the served set and the packed set agree again (16 files).",
+        "SQL dialect edge and hardening pass (T233). MySQL comparisons now use a case- and accent-insensitive PAD SPACE collation across equality, `IN`, `BETWEEN`, joins, grouping, `DISTINCT`, set operations, `min`/`max`, and ordering; `LIKE` folds case and accents while keeping trailing spaces significant. `CAST(... AS SIGNED|UNSIGNED)` is accepted, MySQL string-to-integer casts truncate like the server, and PostgreSQL string-to-integer casts reject non-integer text. `substr` matches each engine's zero/negative offset and negative-length rules; `round` handles large values and SQLite negative precision; `power` overflow and non-finite `ceil`/`floor` no longer leak Python exceptions. PostgreSQL now rejects numeric truth values and boolean/number comparisons. `LIKE` patterns without `_` or escapes take a string-search fast path, and scans stop reading vector payloads when no expression references the vector column. On the 50k-row d8 probe, `LIKE 'name1%'` fell from about 324 ms to 255 ms and ordered top-10 from about 233 ms to 181 ms. Receipt: `labs/data/sql_bench_t233.json`; report: `labs/reports/T233_SQL_EDGE_PERF.md`. Tests: `tests/test_sql_scalar_functions.py`, `tests/test_sql_dialects.py`.",
+        "Site CSS ownership. `web/src/styles.css` is shell-owned, and the tree had grown two site blocks inside it - the geometry viewers and the field row - plus a hand-applied copy of coreforge 1.8.4's `.btn` font fix. The cost was structural, not cosmetic: every `coreforge update` reported `conflicts: web/src/styles.css`, and no shell CSS fix could ever land, because the tree's copy differed from the shell's. The site blocks moved to `web/src/pages.css` (site-owned, imported after the shell), where they belong; `web/src/styles.css` is the pinned coreforge's copy again, so updates flow. The `.btn` override stays in `pages.css` with a note to drop it at the 1.8.4 bump, which is where that fix ships. `coreforge update --check` now reports `updated: web/src/styles.css` (the shell file moving, as designed) and no conflicts."
+      ],
+      "note_count": 104
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-14",
+      "summary": "",
+      "url": "https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md#030---2026-12-14",
+      "notes": [
+        "GitHub Release object (T161). The tag lane now extracts the dated `CHANGELOG.md` section with `scripts/release_notes.py`, creates or updates the GitHub Release, and attaches the Python, native, npm, and crates.io artifacts. It is idempotent, skips dry runs, and fails when the notes are empty, undated, or still under `[Unreleased]`.",
+        "Post-publish artifact verification (T162). `scripts/verify_release.py` re-reads npm, PyPI, native PyPI, and crates.io and compares the served filenames, SHA-256 digests, npm SHA-512 integrity, and all four native platform wheels. The `verify` job retries for up to five minutes and reports each registry separately, so a missing artifact fails the release instead of passing on a version check alone.",
+        "Community audit ladder (T152/T154). `scripts/ops/audit.py` wraps the S0 scale and S5 soak runners with durable work directories and `mycelium-audit@1` host envelopes. Profiles cover a 60-second smoke, 1 h, 6 h, and 24 h soak, plus SIFT 100k/1M; 1M and 24 h stay opt-in and never become `mycelium init` defaults. `solve --jobs` and `soak --solve-jobs` run the existing data-only `lane_worker` after the soak and report measured solves/hour, a day estimate, and a parallel upper bound. Docs: `docs/AUDIT.md`; wrappers: `scripts/ops/*.sh`.",
+        "Compact storage and chunked build (T141/T144). Vector rows preserve `float32` instead of upcasting to `float64`, and E8 IVF codes use the smallest safe integer width (`int8` on SIFT1M). The 1M SIFT steady RSS drops from 2,628.6 MB to 1,406.1 MB, snapshot from 243 MB to 224 MB, and build peak from 7.8 GB to 4.6 GB. Report: `labs/reports/T141_COMPACT_STORAGE.md`.",
+        "Adaptive nprobe and batch search (T143). `adaptive_nprobe` probes extra cells when centroid margins are close; `search_batch` and `POST /v1/collections/{name}/search-batch` share one warmed index. On 1M SIFT, adaptive 1.4 raises recall from 0.969 to 0.985 at nprobe 4/150 candidates. Report: `labs/reports/T141_COMPACT_STORAGE.md`.",
+        "Fork-safe COW replicas (T142). Four forked 1M workers share 1.33 GB PSS. Workers disable the native Rayon pool after fork by default; `--native-in-workers` opts back in only when the caller has verified it is safe."
+      ],
+      "note_count": 50
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-12",
+      "summary": "First tagged, provenance-bearing release. It adds the SQL and HTTP surfaces, `MYCS4` snapshots, branch/backup/transaction/replication workflows, the change feed, a generic codec descriptor, and a fail-closed hardening pass over every portable format.",
+      "url": "https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md#020---2026-12-12",
+      "notes": [
+        "Remote replication over HTTP. `HttpReplicationTarget` drives the JSON API transaction endpoint, so `replicate()` can copy writes and deletes to a remote Mycelium server. It uses a resumable key cursor, supports dry-run and keep-extra, and rejects a target whose dimension, count, or fit receipt disagrees. CLI: `replicate --target-url`.",
+        "Change-feed rotation and checkpoints. `ChangeFeed` now rotates into checksummed segments with an atomic manifest, keeps durable per-consumer checkpoints, and exposes `read_new`, `follow`, `verify`, `rebuild_manifest`, and `prune`. CLI: `changes --checkpoint/--follow/--verify/--prune-keep`.",
+        "`MYCS4` codec descriptor. `MYCS4` manifests can carry `codec_descriptor` `{id, version, params, digest}`. `MYCS3` stays frozen, and legacy `MYCS4` files read through the string `codec`. Python and Node reject unknown ids, bad versions, digest mismatches, and manifest disagreement.",
+        "Format and API hardening. Portable readers now raise `ValueError` for malformed `MYCS3`/`MYCS4`/`MYCD3` instead of leaking `zlib`, `struct`, UTF-8, or index errors. Manifests validate ranges, unique keys, payload lengths, and code width. The HTTP API rejects bad `Content-Length`, oversized bodies, limits above 1000, and unknown boolean query values. A negative corpus and seeded fuzz runner cover all three formats.",
+        "HTTP stats and metrics. `GET /v1/collections/{name}/stats` returns the full database stats object, and `GET /v1/metrics` exposes Prometheus text metrics for records, dimension, read-only state, snapshot/WAL bytes, and fit generation.",
+        "Scoped HTTP API keys. `HttpApiServer(api_keys={...})` accepts `read`, `write`, and `admin` scopes with constant-time token comparison. `serve-http --api-key TOKEN:SCOPE` is repeatable; `--token` remains admin."
+      ],
+      "note_count": 108
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-08",
+      "summary": "Research preview: geometry core, persistent KV, portable snapshots, Node connector, delta journal, and Python portable reader.",
+      "url": "https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md#010---2026-12-08",
+      "notes": [
+        "4D geometry core: duoprisms, intersections, Penrose/cut-and-project helpers, regular polytopes, quaternions, and projections.",
+        "D4 and E8 quantizers, D4 cell index, D4-PQ, E8-PQ, and IVF indexes.",
+        "Packed E8 residue and packed D4 codecs with a lane registry.",
+        "`MyceliumKV` with flat/PQ/IVF indexes, WAL replay, compact snapshots, and `MyceliumDB` facade.",
+        "`MYCS3` checksummed, fsynced portable snapshots; `MYCS1`/`MYCS2` remain readable.",
+        "Node/Vant connector: E8 read/write, batch add/delete, durable save, and static snapshot demos."
+      ],
+      "note_count": 36
+    }
+  ],
+  "warnings": []
+}

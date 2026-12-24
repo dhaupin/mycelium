@@ -75,7 +75,7 @@ def test_releases_page_reads_the_generated_ledger():
     site = SITE.read_text(encoding="utf-8")
     releases = _text("Releases.jsx")
     assert "path: '/releases'" in site
-    assert "from '../data/releases.json'" in releases
+    assert "from '../data/releases_ui.json'" in releases
     assert "releases.local_version" in releases
     assert "releases.registries" in releases
     assert "release ledger" in releases
