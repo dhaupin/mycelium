@@ -107,7 +107,11 @@ def test_unknown_and_outside_paths_are_skipped_without_execution(tmp_path):
     assert result["dry_run"] is True
     assert result["ok"] is True
     skip_paths = {item["path"] for item in result["skipped"]}
-    assert weird in skip_paths
+    # A path that is not absolute and stays inside the repository is reported
+    # in its normalized posix form, so compare through Path rather than against
+    # the platform's separator. An absolute path outside the root keeps its raw
+    # text because normalization refuses it.
+    assert Path(weird).as_posix() in skip_paths
     assert "unknown.txt" in skip_paths
     assert str(sentinel) in skip_paths
     parent = _run(["--paths", "../outside.txt", "--dry-run", "--json"])
