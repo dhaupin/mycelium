@@ -111,9 +111,12 @@ def test_ddl_clears_the_memo(tmp_path):
         engine.execute(DDL)
         engine.execute("INSERT INTO kv (key, value, n) VALUES ($1,$2,$3)", ["k0", "v0", 0])
         engine.execute("SELECT key, value FROM kv WHERE key = $1", ["k0"])
+        assert engine._point_plan_memo
+        engine.execute("SELECT key, value FROM kv WHERE n = $1", [0])
         assert engine._plan_memo
         engine.execute("ALTER TABLE kv ADD COLUMN extra TEXT")
         assert not engine._plan_memo, "a table's shape changed, so the memo must go"
+        assert not engine._point_plan_memo, "a point plan is stale once a column moves"
         rows = engine.execute("SELECT key, extra FROM kv WHERE key = $1", ["k0"]).rows
         assert [tuple(row) for row in rows] == [("k0", None)]
     finally:

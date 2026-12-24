@@ -424,6 +424,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 
 ## Current notes (2026-12-22)
 
+- T341-SQL-9TA7Q: the INSERT floor and a compiled point read. `SqlAdapter.coerce_plan(data_type, declared_type)` resolves one coercer per column at insert-plan time (SQLite returns the affinity function; PostgreSQL and MySQL bind `coerce_value`), the row loop reads a positional tuple parameter directly, passes `NULL` through, and only scans accepted ids for an AUTOINCREMENT table: 100k rows 54,315 -> 63,072 rows/s single, 73,605 -> 87,084 with 500-row statements. A single-table `primary_key = <literal|param>` SELECT is compiled once per statement shape into `_PointSelect` and replayed; it re-applies the exact predicate to the row it read, and a miss, a moved column list, or DDL drops it: 57.45 -> 20.04 us parameterized, 63.87 -> 18.80 us literal. `experiments/sql_1v1.py` also reports `bulk_insert_batch`. A windowed exact count is still O(matches) in `_ordered_count`; the covering-prefix shortcut measured 24.7x and was reverted because a count must not read the ordered key list. Receipt `labs/data/sql_read_write_floor_t341.json`; report `labs/reports/T341_SQL_READ_WRITE_FLOOR.md`.
 - T340-SQL-SRG0E: one parse per statement shape, and a range that builds its
   index. `literal_shape()` in `mycelium_ext/adapters/sql/parser.py` scans a
   statement into a literal-free key plus its values; `Engine._shape_cache` keeps

@@ -811,6 +811,38 @@ rows and 115 ms at 50,000, on every call, to a one-time 280 ms index build and
 index with `build_payload_index()` or `CREATE INDEX` to skip the build on
 reopen.
 
+An INSERT used to resolve the column type for every value it wrote: a
+type-name lower, an affinity cache lookup, and a dispatch, five times per row.
+`SqlAdapter.coerce_plan()` resolves one coercer per column when the insert plan
+is built, and the SQLite adapter returns the affinity function itself. The row
+loop also reads a positional tuple parameter directly (a short list still raises
+`42P02`), passes `NULL` through without a call, and only scans accepted ids for
+an `AUTOINCREMENT` table. On 100,000 rows a row-at-a-time load goes from 54,315
+to 63,072 rows/s and 500-row statements from 73,605 to 87,084 rows/s.
+
+A primary-key read no longer walks the generic select machinery. A
+single-table `SELECT` whose only predicate is `primary_key = <literal|param>`
+is compiled once per statement shape, holding the table, the projection
+columns, one compiled getter per column, and the predicate; a replay reads the
+storage key, builds the row, re-applies that same predicate, and projects. The
+predicate re-check means a key form that resolved to a different row can never
+answer, and a miss returns to the general path. Joins, CTEs, views, aggregates,
+windows, `DISTINCT`, `ORDER BY`, composite keys, multi-conjunct predicates, and
+a non-literal right side all stay on the general path, and DDL or a moved column
+list drops the plan. A parameterized point read goes from 57.45 us to 20.04 us
+and a literal one from 63.87 us to 18.80 us. `python -m
+experiments.sql_read_write_floor` measures both configurations in one process
+against `sqlite3`; the receipt is `labs/data/sql_read_write_floor_t341.json`.
+
+A windowed exact count is still linear in its matches. `count(*) WHERE price
+BETWEEN ? AND ?` on a prefixed table reaches `_ordered_count` with the table's
+storage-key prefix as the window, and that function filters every entry in the
+value slice by key. At 100,000 rows the count costs 1.3-2.1 ms. A prefix window
+that covers the whole store cannot change a count, so the unbounded form, a
+slice length, would answer it in constant time, but deciding coverage needs the
+store's ordered key list and a count must not touch it. The fix belongs in a
+key-sorted view inside `PayloadIndex`.
+
 ## Serving a portable snapshot
 
 `python -m mycelium_ext.connectors.sql --portable --db SNAPSHOT.myc` serves a

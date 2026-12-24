@@ -133,6 +133,9 @@ class SqliteEngine(Engine):
         self.wal = wal
         self.conn = None
 
+    def insert_many(self, sql, values):
+        self.conn.executemany(sql, values)
+
     def connect(self):
         self.conn = sqlite3.connect(str(self.path), isolation_level=None)
         if self.wal:
@@ -192,6 +195,16 @@ class MyceliumEngine(Engine):
 
     def exec(self, sql, params=None):
         return self.session.execute(sql, params=list(params) if params else None)
+
+    def insert_many(self, sql, values):
+        """One multi-row statement per batch, the way a client would write it."""
+        head, _, tail = sql.partition("VALUES")
+        tail = tail.strip()
+        for start in range(0, len(values), self.batch):
+            part = values[start : start + self.batch]
+            text = head + "VALUES " + ", ".join([tail] * len(part))
+            flat = [value for row in part for value in row]
+            self.session.execute(text, params=flat)
 
     def rows(self, sql, params=None):
         return list(self.session.query(sql, params=list(params) if params else None).rows)
@@ -471,6 +484,22 @@ def run_workload(engine: Engine, rows: int, queries: int, seed: int = 7) -> dict
         for start in range(0, rows, engine.batch):
             engine.insert_many(insert_sql, payload[start : start + engine.batch])
     result["bulk_insert"] = {
+        "rows": rows,
+        "wall_s": round(time.perf_counter() - started, 3),
+        "rows_per_s": round(rows / max(time.perf_counter() - started, 1e-9), 1),
+    }
+
+    # The same rows through each engine's own batch API. `bulk_insert` above is
+    # the row-at-a-time floor every engine shares; this is what a client that
+    # knows its engine would do, so the two numbers answer different questions.
+    for table in ("items",):
+        engine.exec(f"DELETE FROM {table}")
+    started = time.perf_counter()
+    engine.begin()
+    for start in range(0, rows, engine.batch):
+        engine.insert_many(insert_sql, payload[start : start + engine.batch])
+    engine.commit()
+    result["bulk_insert_batch"] = {
         "rows": rows,
         "wall_s": round(time.perf_counter() - started, 3),
         "rows_per_s": round(rows / max(time.perf_counter() - started, 1e-9), 1),

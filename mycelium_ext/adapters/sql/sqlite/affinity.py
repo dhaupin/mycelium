@@ -129,6 +129,29 @@ def _text_value(value):
     return str(value)
 
 
+def _blob_value(value):
+    return int(value) if isinstance(value, bool) else value
+
+
+def affinity_coercer(declared_type: str):
+    """Return the one-argument coercer for a declared column type.
+
+    An INSERT resolves this once per column instead of lowering the type name
+    and dispatching for every value. The caller passes None through, so these
+    functions never see a NULL.
+    """
+    affinity = affinity_for(declared_type)
+    if affinity == TEXT:
+        return _text_value
+    if affinity == INTEGER:
+        return _integer_value
+    if affinity == REAL:
+        return _real_value
+    if affinity == BLOB:
+        return _blob_value
+    return _numeric_value
+
+
 def apply_sqlite_affinity(value, declared_type: str):
     """Apply SQLite affinity to one value before it is stored."""
     if value is None:
