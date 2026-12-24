@@ -9,122 +9,24 @@ Run from the repository root:
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import numpy as np
-
 import mycelium
+from mycelium.lane_lab import (
+    build_corpus,
+    conformance,
+    corpus_hash,
+    generate_specs,
+    run_spec,
+)
 from mycelium.store.lane_spec import LaneSpec
 
 ROOT = Path(__file__).resolve().parent.parent
 REPORT = ROOT / "labs/data/lane_sweep_report.json"
 SCORES = ROOT / "labs/data/lane_scores.jsonl"
 HARNESS_VERSION = "1"
-
-
-def build_corpus(
-    dim: int = 64,
-    samples: int = 128,
-    clusters: int = 8,
-    seed: int = 33,
-    outlier_dims: int = 0,
-    outlier_scale: float = 1.0,
-):
-    rng = np.random.default_rng(seed)
-    centers = rng.normal(size=(clusters, dim))
-    labels = rng.integers(0, clusters, size=samples)
-    corpus = centers[labels] + 0.35 * rng.normal(size=(samples, dim))
-    if outlier_dims:
-        corpus[:, : min(int(outlier_dims), dim)] *= float(outlier_scale)
-    return corpus
-
-
-def corpus_hash(corpus: np.ndarray) -> str:
-    return hashlib.sha256(np.asarray(corpus, dtype=np.float32).tobytes()).hexdigest()
-
-
-def generate_specs(
-    dim: int = 64,
-    transform: str = "identity",
-    transform_seed: int = 0,
-) -> list[LaneSpec]:
-    specs = [
-        LaneSpec("d4", dim, bits, transform=transform, transform_seed=transform_seed)
-        for bits in range(2, 9)
-    ]
-    specs.extend(
-        LaneSpec(
-            "e8",
-            dim,
-            base,
-            residual,
-            transform=transform,
-            transform_seed=transform_seed,
-        )
-        for base in range(2, 9)
-        for residual in range(2, 9)
-    )
-    unique = {spec.spec_hash(): spec for spec in specs}
-    return [unique[key] for key in sorted(unique)]
-
-
-def conformance(spec: LaneSpec, corpus: np.ndarray) -> None:
-    transform = spec.make_transform()
-    fitted = transform.forward(corpus)
-    codec = spec.make_codec()
-    codec.fit(fitted[: min(8, len(fitted))])
-    code = codec.encode(fitted[0])
-    if len(code) != codec.nbytes:
-        raise ValueError("code length does not match nbytes")
-    if codec.encode(fitted[0]) != code:
-        raise ValueError("codec is not deterministic")
-    decoded = codec.decode(code)
-    if decoded.shape != (spec.dim,) or not np.all(np.isfinite(decoded)):
-        raise ValueError("decode returned an invalid vector")
-
-
-def run_spec(spec: LaneSpec, corpus: np.ndarray) -> dict:
-    conformance(spec, corpus)
-    transform = spec.make_transform()
-    fitted = transform.forward(corpus)
-    codec = spec.make_codec()
-    start = time.perf_counter()
-    codec.fit(fitted)
-    fit_ms = (time.perf_counter() - start) * 1000
-
-    start = time.perf_counter()
-    codes = [codec.encode(vector) for vector in fitted]
-    encode_ms = (time.perf_counter() - start) * 1000
-
-    start = time.perf_counter()
-    decoded = np.asarray([codec.decode(code) for code in codes], dtype=float)
-    decode_ms = (time.perf_counter() - start) * 1000
-
-    distances_to_truth = np.sum((fitted - decoded) ** 2, axis=1)
-    mse = float(np.mean(distances_to_truth))
-    queries = fitted[: min(32, len(fitted))]
-    start = time.perf_counter()
-    # Query vectors stay unquantized. This matches the store search path; the
-    # old harness decoded the query too and under-reported asymmetric recall.
-    pairwise = np.sum((decoded[None, :, :] - queries[:, None, :]) ** 2, axis=2)
-    top = np.argmin(pairwise, axis=1)
-    search_ms = (time.perf_counter() - start) * 1000
-    self_hit = float(np.mean(top == np.arange(len(queries))))
-
-    return {
-        "bytes_per_code": int(codec.nbytes),
-        "compression_ratio": float(codec.compression_ratio),
-        "mse": round(mse, 8),
-        "self_hit": round(self_hit, 6),
-        "fit_ms": round(fit_ms, 2),
-        "encode_ms": round(encode_ms, 2),
-        "decode_ms": round(decode_ms, 2),
-        "search_ms": round(search_ms, 2),
-    }
 
 
 def cache_key(spec: LaneSpec, corpus_digest: str) -> str:

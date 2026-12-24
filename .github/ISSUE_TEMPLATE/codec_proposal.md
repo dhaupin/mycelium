@@ -15,8 +15,12 @@ transform, or fit. For a registered codec with new parameters, use the
 - Namespaced id (`<family>.<name>`):
 - Codec id (use a registered id for a parameter lane):
 - Parameters:
+- Transform (if any: identity, or hadamard with seed):
+- Fit profile (if any: for example per-block-center-scale or standardize):
 - Bytes per code formula:
 - Dimension multiple:
+- Hypothesis (one sentence: expected win or cost):
+- Negative-result or prior evidence links (existing issues or reports):
 - Existing codec or paper this builds on:
 
 ## Data-only proposal JSON
@@ -24,7 +28,8 @@ transform, or fit. For a registered codec with new parameters, use the
 The schema is `schemas/algo_submission.schema.json`. Copy the shape from
 `labs/data/algo_submission_example.json` and paste your JSON here. Use
 `mycelium-algo-submission@1`. Do not include code, imports, module paths,
-commands, or URLs.
+commands, or URLs. An automated workflow validates this fenced JSON block as
+data only; it never runs or imports anything named in the JSON.
 
 ```json
 {
@@ -41,6 +46,7 @@ commands, or URLs.
 ## Local check and measurements
 
 - Output of `python -m experiments.algo_arena --check-submission <file>`:
+- Scaffold and parity gate status (`scripts/codec_scaffold.py`, `scripts/check_codec_parity.py`), when code is included:
 - Arena command (when `codec_id` is registered):
 - Receipt path or attached output:
 - Fixed corpus hashes, seed, and profile:
@@ -61,3 +67,4 @@ commands, or URLs.
 - [ ] I understand a proposal is not a lane. A maintainer reviews it, adds in-process code with tests and parity evidence, and registers it as an opt-in pilot.
 - [ ] I understand the default lane changes only through the recorded decision path in `docs/PROMOTION.md` and a release.
 - [ ] This issue contains no private vectors, secrets, or personal data.
+- [ ] The JSON block is fenced as `json`; automated validation labels this issue after the edit.
