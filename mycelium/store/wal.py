@@ -40,7 +40,7 @@ _PACK_U16 = struct.Struct("<H").pack
 _FLOAT32 = np.dtype(np.float32)
 _SMALL_VECTOR = 64
 _PACK_SMALL = {
-    count: struct.Struct(f"<{count}f").pack for count in range(1, _SMALL_VECTOR + 1)
+    count: struct.Struct(f"<{count}f").pack for count in range(0, _SMALL_VECTOR + 1)
 }
 _ENCODE_STR = json.encoder.encode_basestring_ascii
 _FLOAT_REPR = float.__repr__
