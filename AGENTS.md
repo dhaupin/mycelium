@@ -383,6 +383,26 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 
 ## Current notes (2026-12-23)
 
+- T349-SQL-GYH67: the SQL write and count floors. `range_count` now answers
+  from the payload index: `PayloadIndex.window_count(field, bounds, low, high)`
+  filters the ordered values for one table key window once per write, caches
+  the sorted list (8-entry cap, cleared by `_invalidate_kinds()`), and each
+  count is two bisections; `MyceliumKV.key_bounds()` (cached, invalidated with
+  `_ordered_keys_cache`) lets a single-table store skip the window test without
+  reading `ordered_keys()`. 100k rows, two tables: 1.856 -> 0.056 ms (SQLite
+  0.288, PostgreSQL 1.890, MySQL 1.419). Point delete rewrites the key map once
+  from the lowest hole instead of once per row: 4,158 -> 1,336 us at 20k, 1v1
+  `delete` 2,733 -> 4,938 ops/s. A swap-with-last delete is O(1) but changes the
+  physical row order that an unordered `LIMIT` observes; it is rejected, not
+  pending. `WalAppendState` stops `wal.append_records()` re-stating and
+  re-opening the log per record and trusts its cached magic only while the file
+  is the length this writer left it: 89.5 -> 45.6 us per append, point INSERT
+  127 -> 75 us. Still open and measured: the insert floor is the parse/plan
+  path, `auto_flush=True` costs a snapshot write per statement (1,069 us), a
+  point delete is O(n) in the position map, and a transactional update is
+  296 us/op against 194 us outside one. Report:
+  `labs/reports/T349_SQL_WRITE_COUNT_FLOOR.md`; receipts
+  `labs/data/sql_read_write_floor_t349.json`, `labs/data/sql_1v1.json`.
 - T338-DOCS-QDCWA: codec and lane contributor path. The front door is
   `docs/CODEC_PROPOSALS.md` (permalink `/mycelium/codec-proposals`). One
   question picks the track: a registered codec with new parameters uses

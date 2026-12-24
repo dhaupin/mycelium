@@ -13672,6 +13672,19 @@ class Engine:
         if table.prefix:
             upper = _key_prefix_upper(table.prefix)
             if exact_range_count is not None and upper is not None:
+                bounds = getattr(store, "key_bounds", None)
+                if bounds is not None and exact_count is not None:
+                    lowest, highest = bounds()
+                    if (
+                        lowest is not None
+                        and lowest >= table.prefix
+                        and highest < upper
+                    ):
+                        # Every stored key is in this table, so the table window
+                        # cannot remove a match and the plain count answers it.
+                        counted = exact_count(where)
+                        if counted is not None:
+                            return counted
                 counted = exact_range_count(where, table.prefix, upper)
                 if counted is not None:
                     return counted

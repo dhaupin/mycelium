@@ -31,6 +31,7 @@ from mycelium_ext.adapters.sql.executor import Engine
 
 ROWS = 20_000
 POINT_QUERIES = 2_000
+WRITE_KEYS = 200
 SCHEMA = (
     "CREATE TABLE items (id INTEGER PRIMARY KEY, category TEXT NOT NULL, "
     "price REAL NOT NULL, qty INTEGER NOT NULL, name TEXT NOT NULL)"
@@ -110,6 +111,23 @@ def _points(engine, sql, keys=None) -> float:
     return (time.perf_counter() - started) / POINT_QUERIES * 1e6
 
 
+def _writes(engine, update_sql, delete_sql, keys) -> tuple[float, float]:
+    """Time point updates and point deletes over disjoint key sets."""
+    for key in keys[:20]:
+        engine.execute(update_sql, (float(key), key))
+    started = time.perf_counter()
+    for key in keys:
+        engine.execute(update_sql, (float(key), key))
+    update = (time.perf_counter() - started) / len(keys) * 1e6
+    for key in keys[:20]:
+        engine.execute(delete_sql, (key + 500000,))
+    started = time.perf_counter()
+    for key in keys:
+        engine.execute(delete_sql, (key,))
+    delete = (time.perf_counter() - started) / len(keys) * 1e6
+    return update, delete
+
+
 def _range(engine) -> float:
     for low in range(20):
         engine.execute(RANGE_SQL, (float(low), float(low) + 100.0))
@@ -153,12 +171,20 @@ def _sqlite_controls(root: Path, rows) -> dict:
     for low in range(200):
         connection.execute(RANGE_SQL, (float(low), float(low) + 100.0))
     ranged = (time.perf_counter() - started) / 200 * 1e3
+    updated, deleted = _writes(
+        connection,
+        "UPDATE items SET price = ? WHERE id = ?",
+        "DELETE FROM items WHERE id = ?",
+        list(range(WRITE_KEYS)),
+    )
     connection.close()
     return {
         "bulk_insert_rows_per_s": round(single, 1),
         "bulk_insert_batch_rows_per_s": round(batched, 1),
         "point_get_us": round(point, 3),
         "range_count_ms": round(ranged, 4),
+        "point_update_us": round(updated, 3),
+        "point_delete_us": round(deleted, 3),
     }
 
 
@@ -182,6 +208,24 @@ def measure(root: Path, general: bool) -> dict:
             "point_get_param_us": round(_points(engine, POINT_SQL, keys=True), 3),
             "point_get_literal_us": round(_points(engine, POINT_LITERAL_SQL), 3),
             "range_count_ms": round(_range(engine), 4),
+            "point_update_us": round(
+                _writes(
+                    engine,
+                    "UPDATE items SET price = ? WHERE id = ?",
+                    "DELETE FROM items WHERE id = ?",
+                    list(range(WRITE_KEYS)),
+                )[0],
+                3,
+            ),
+            "point_delete_us": round(
+                _writes(
+                    engine,
+                    "UPDATE items SET price = ? WHERE id = ?",
+                    "DELETE FROM items WHERE id = ?",
+                    list(range(WRITE_KEYS, WRITE_KEYS * 2)),
+                )[1],
+                3,
+            ),
         }
     finally:
         db.close()
@@ -221,6 +265,12 @@ def main() -> int:
             ),
             "range_count": round(
                 general["range_count_ms"] / fast["range_count_ms"], 3
+            ),
+            "point_update": round(
+                general["point_update_us"] / fast["point_update_us"], 3
+            ),
+            "point_delete": round(
+                general["point_delete_us"] / fast["point_delete_us"], 3
             ),
         },
         "median_of": "one run per configuration, interleaved in one process",

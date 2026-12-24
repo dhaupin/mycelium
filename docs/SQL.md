@@ -733,6 +733,16 @@ payload plan instead of a read of the range. On 50,000 rows that falls from
 full-range variant from 223.28 ms to 8.43 ms; a residual that does not translate
 keeps the read of the range.
 
+A `BETWEEN` count on a payload column answers from the ordered payload index,
+not from a walk of the matches. The index filters its ordered values for one
+table key window once per write and caches that sorted list, so each count is a
+pair of bisections; `MyceliumKV.key_bounds()` lets a store that holds one table
+skip the window test entirely without reading the sorted key list. At 100,000
+rows and two tables a `count(*) WHERE price BETWEEN ? AND ?` falls from 1.856 ms
+to 0.056 ms (SQLite 0.288 ms, PostgreSQL 1.890 ms, MySQL 1.419 ms). The cached
+window list is dropped by any index mutation, so a count after a write sees it.
+Report: `labs/reports/T349_SQL_WRITE_COUNT_FLOOR.md`.
+
 The key probe is chunked at `MAX_IN_KEY_VALUES` (10,000) keys so memory stays
 bounded, and the exact SQL predicate still runs over the rows it returns, so an
 extra condition cannot be skipped. A probe costs more per value than a scan

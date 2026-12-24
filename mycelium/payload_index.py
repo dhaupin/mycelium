@@ -262,8 +262,10 @@ class PayloadIndex:
     """Field -> canonical value -> keys, plus field-existence sets."""
 
     _kinds_dirty = True
+    _window_cache: dict | None = None
 
     def __init__(self, keys, payloads):
+        self._window_cache = {}
         key_set = set(keys)
         values: dict[str, dict[Canonical, set[str]]] = {}
         exists: dict[str, set[str]] = {}
@@ -555,6 +557,67 @@ class PayloadIndex:
                 del self._ordered[field][kind]
                 if not self._ordered[field]:
                     del self._ordered[field]
+
+    _WINDOW_CACHE_LIMIT = 8
+
+    def window_count(self, field: str, bounds, low, high):
+        """Count ordered entries on ``field`` whose key is in ``low <= key < high``.
+
+        ``low``/``high`` are a table key window, so they repeat across every
+        count on that table. The window's values are filtered once per write
+        and each count is then a pair of bisections.
+        """
+        kinds = set()
+        for operator, operand in bounds:
+            if isinstance(operand, bool) or not isinstance(
+                operand, (int, float, str)
+            ):
+                return None
+            if isinstance(operand, float) and math.isnan(operand):
+                return None
+            kinds.add("number" if isinstance(operand, (int, float)) else "string")
+        if len(kinds) > 1:
+            return 0
+        values = self._window_values(field, kinds.pop(), low, high)
+        if values is None:
+            return None
+        start, end = 0, len(values)
+        for operator, operand in bounds:
+            if operator == "$gte":
+                start = max(start, bisect_left(values, operand))
+            elif operator == "$gt":
+                start = max(start, bisect_right(values, operand))
+            elif operator == "$lte":
+                end = min(end, bisect_right(values, operand))
+            elif operator == "$lt":
+                end = min(end, bisect_left(values, operand))
+            elif operator == "$eq":
+                start = max(start, bisect_left(values, operand))
+                end = min(end, bisect_right(values, operand))
+            else:
+                return None
+        return max(0, end - start)
+
+    def _window_values(self, field: str, kind: str, low, high):
+        """Return the sorted values of ``field`` in one key window, cached."""
+        cache = self._window_cache
+        if cache is None:
+            cache = self._window_cache = {}
+        cache_key = (field, kind, low, high)
+        cached = cache.get(cache_key)
+        if cached is None:
+            entries = self._ordered.get(field, {}).get(kind)
+            if entries is None:
+                return None
+            cached = [
+                value
+                for value, key in entries
+                if (low is None or key >= low) and (high is None or key < high)
+            ]
+            if len(cache) >= self._WINDOW_CACHE_LIMIT:
+                cache.clear()
+            cache[cache_key] = cached
+        return cached
 
     def add(self, key: str, payload) -> None:
         self._invalidate_kinds()
@@ -906,6 +969,8 @@ class PayloadIndex:
 
     def _invalidate_kinds(self) -> None:
         self._kinds_dirty = True
+        if self._window_cache is not None:
+            self._window_cache.clear()
 
     def stats(self) -> dict:
         return {
@@ -1178,6 +1243,10 @@ def _exact_field_count(
     if not operators or len(operators) != len(expected):
         return None
     if all(operator in _RANGE_OPERATORS for operator in expected):
+        if low is not None or high is not None:
+            counted = index.window_count(field, list(expected.items()), low, high)
+            if counted is not None:
+                return counted
         slice_info = _range_slice(index, field, list(expected.items()))
         if slice_info is None:
             return None

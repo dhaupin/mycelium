@@ -773,9 +773,32 @@ def _replace(path: Path, data: bytes, fsync: bool) -> None:
             pass
 
 
-def _append_bytes(path: Path, data: bytes, fsync: bool) -> None:
+class WalAppendState:
+    """Per-writer facts about one WAL file that do not change between appends.
+
+    The store holds the one-writer lock for its path, so the parent directory
+    and the frame magic only need checking once per open. The cached magic is
+    trusted only while the file is exactly the length this writer left it: a
+    replaced, truncated, or rotated log is re-read and re-detected.
+    """
+
+    __slots__ = ("parent_ready", "magic", "size")
+
+    def __init__(self) -> None:
+        self.parent_ready = False
+        self.magic: bytes | None = None
+        self.size: int | None = None
+
+
+def _append_bytes(
+    path: Path, data: bytes, fsync: bool, start: int | None = None
+) -> None:
     """Append bytes, rolling the file back if the write or fsync fails."""
-    start = path.stat().st_size if path.exists() else 0
+    if start is None:
+        try:
+            start = path.stat().st_size
+        except FileNotFoundError:
+            start = 0
     try:
         with open(path, "ab") as handle:
             handle.write(data)
@@ -787,7 +810,7 @@ def _append_bytes(path: Path, data: bytes, fsync: bool) -> None:
         raise
 
 
-def append_records(path, records, fsync: bool = False) -> None:
+def append_records(path, records, fsync: bool = False, state=None) -> None:
     """Append records in one write and at most one fsync.
 
     A legacy JSON WAL stays JSON. A ``MYCW1`` WAL is rewritten as ``MYCW2`` on
@@ -799,18 +822,34 @@ def append_records(path, records, fsync: bool = False) -> None:
     if not records:
         return
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    size = path.stat().st_size if path.exists() else 0
+    if state is None or not state.parent_ready:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if state is not None:
+            state.parent_ready = True
+    try:
+        size = path.stat().st_size
+    except FileNotFoundError:
+        size = 0
     if size:
-        with open(path, "rb") as handle:
-            magic = handle.read(6)
+        magic = None
+        if state is not None and state.magic is not None and state.size == size:
+            magic = state.magic
+        if magic is None:
+            with open(path, "rb") as handle:
+                magic = handle.read(6)
+            if state is not None and magic == MAGIC:
+                state.magic = magic
+                state.size = size
         if magic not in (MAGIC, MAGIC_V1) and _is_legacy(path):
             data = "".join(
                 json.dumps(_jsonable(record), separators=(",", ":"), allow_nan=False)
                 + "\n"
                 for record in records
             ).encode("utf-8")
-            _append_bytes(path, data, fsync)
+            _append_bytes(path, data, fsync, size)
+            if state is not None:
+                state.magic = None
+                state.size = None
             return
         if magic == MAGIC_V1:
             existing = list(read_records(path, repair=False))
@@ -818,8 +857,15 @@ def append_records(path, records, fsync: bool = False) -> None:
                 encode_record(record, version=2) for record in existing + records
             )
             _replace(path, MAGIC + frames, fsync)
+            if state is not None:
+                state.magic = MAGIC
+                state.size = len(MAGIC) + len(frames)
             return
         if magic != MAGIC:
             raise ValueError("unknown WAL magic")
     frames = b"".join(encode_record(record, version=2) for record in records)
-    _append_bytes(path, (MAGIC if size == 0 else b"") + frames, fsync)
+    header = MAGIC if size == 0 else b""
+    _append_bytes(path, header + frames, fsync, size)
+    if state is not None:
+        state.magic = MAGIC
+        state.size = size + len(header) + len(frames)

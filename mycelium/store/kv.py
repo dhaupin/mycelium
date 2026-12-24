@@ -42,7 +42,7 @@ from .receipt import (
     reconstruction,
     saturation,
 )
-from .wal import append_records, code_bytes, read_records
+from .wal import WalAppendState, append_records, code_bytes, read_records
 from ..jsonutil import clone_payload, validate_payload
 from .columns import PayloadColumns
 from ..payload_index import (
@@ -66,6 +66,9 @@ AUTO_NLIST_MAX = 256
 AUTO_VECTORS_PER_LIST = 4096
 AUTO_SCAN_FRACTION = 3 / 32
 _PAYLOAD_INDEX_BULK_DELETE_DIVISOR = 32
+# A batch at or below 1/16 of the store shifts columns in place; a wider batch
+# compacts. Above the crossover the per-key memmove outweighs one rebuild.
+_SPARSE_DELETE_DIVISOR = 16
 
 SNAPSHOT_VERSION = 1
 INDEX_KWARG_NAMES = frozenset(
@@ -450,6 +453,7 @@ class MyceliumKV:
             self.log_path = self.path.parent / (self.path.name + ".wal")
         else:
             self.log_path = None
+        self._wal_state = WalAppendState()
         self._keys: list[str] = []
         self._key_to_id: dict[str, int] = {}
         self._vectors: list[np.ndarray] = []
@@ -476,6 +480,7 @@ class MyceliumKV:
         self.wal_repair: dict | None = None
         self._revision = 0
         self._ordered_keys_cache: list[str] | None = None
+        self._bounds_cache: tuple[str | None, str | None] | None = None
         self._separator_cache: dict[str, bool] = {}
         self._matrix_cache: np.ndarray | None = None
         self._matrix_norms: np.ndarray | None = None
@@ -1056,7 +1061,9 @@ class MyceliumKV:
     def _append_records(self, records) -> None:
         if self.log_path is None:
             return
-        append_records(self.log_path, records, fsync=self.fsync)
+        append_records(
+            self.log_path, records, fsync=self.fsync, state=self._wal_state
+        )
 
     def _append_log(self, record: dict) -> None:
         self._append_records([record])
@@ -1319,6 +1326,7 @@ class MyceliumKV:
     def _bump_revision(self) -> None:
         self._revision += 1
         self._ordered_keys_cache = None
+        self._bounds_cache = None
         self._separator_cache.clear()
 
     @property
@@ -1332,6 +1340,20 @@ class MyceliumKV:
         if reverse:
             return list(reversed(self._ordered_keys_cache))
         return self._ordered_keys_cache
+
+    def key_bounds(self) -> tuple[str | None, str | None]:
+        """Return the lowest and highest key, cached until the next write.
+
+        A count only needs to know whether every key sits inside a window, so
+        this answers that without building the sorted list ``ordered_keys``
+        returns.
+        """
+        cached = self._bounds_cache
+        if cached is None:
+            keys = self._keys
+            cached = (min(keys), max(keys)) if keys else (None, None)
+            self._bounds_cache = cached
+        return cached
 
     def has_key_separator(self, separator: str) -> bool:
         """Return True when any key contains the separator, cached until a write."""
@@ -1677,7 +1699,7 @@ class MyceliumKV:
         return len(existing)
 
     def _delete_keys(self, keys) -> int:
-        """Delete present keys in one compaction pass and rebuild the map once."""
+        """Delete present keys, compacting only when the batch is wide."""
         key_to_id = self._key_to_id
         indices = {
             key_to_id[key]
@@ -1687,6 +1709,12 @@ class MyceliumKV:
         if not indices:
             return 0
         old_count = len(self._keys)
+        if len(indices) * _SPARSE_DELETE_DIVISOR <= old_count:
+            # A narrow batch shifts the columns in place. Rebuilding every
+            # column and the whole key map costs O(store) per deleted key, so a
+            # point DELETE used to pay for the entire table.
+            self._drop_indices(indices)
+            return len(indices)
         if self._payload_index is not None:
             if len(indices) * _PAYLOAD_INDEX_BULK_DELETE_DIVISOR >= old_count:
                 self._payload_index.remove_many(
@@ -1708,6 +1736,7 @@ class MyceliumKV:
         self._key_to_id = {item: position for position, item in enumerate(self._keys)}
         self._revision += len(indices)
         self._ordered_keys_cache = None
+        self._bounds_cache = None
         self._separator_cache.clear()
         self._dirty = True
         self._invalidate_vector_cache()
@@ -1715,6 +1744,36 @@ class MyceliumKV:
             self._invalidate_code_cache()
         self.mark_dirty()
         return len(indices)
+
+    def _drop_indices(self, indices: set[int]) -> None:
+        """Remove the given positions in place and shift the key map once."""
+        key_to_id = self._key_to_id
+        keys = self._keys
+        payloads = self._payloads
+        if self._payload_index is not None:
+            for index in indices:
+                self._payload_index.remove(keys[index], payloads[index])
+        lowest = min(indices)
+        codes = self._codes if self.compact and self._codes is not None else None
+        for index in sorted(indices, reverse=True):
+            key_to_id.pop(keys[index], None)
+            del keys[index]
+            del self._vectors[index]
+            del self._vector_basis[index]
+            del payloads[index]
+            if codes is not None:
+                del codes[index]
+        for position in range(lowest, len(keys)):
+            key_to_id[keys[position]] = position
+        self._revision += len(indices)
+        self._ordered_keys_cache = None
+        self._bounds_cache = None
+        self._separator_cache.clear()
+        self._dirty = True
+        self._invalidate_vector_cache()
+        if self.compact:
+            self._invalidate_code_cache()
+        self.mark_dirty()
 
     def _delete(self, key: str, flush: bool = True) -> "MyceliumKV":
         try:
