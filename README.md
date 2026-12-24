@@ -329,6 +329,7 @@ viewers are still public.
 | Publishing packages | [docs/PUBLISHING.md](docs/PUBLISHING.md): npm phone lane, PyPI, crates, OIDC, tag flow |
 | Choosing a host or fallback | [docs/HOSTS.md](docs/HOSTS.md): canonical, direct Pages origin, shard CORS |
 | Looking for product intent | [labs/PRD.md](labs/PRD.md) |
+| Planning codec discovery or community contributions | [labs/PRD_CODEC_DISCOVERY.md](labs/PRD_CODEC_DISCOVERY.md): follow-ups 1-8 shipped; item 9 waits for real seats |
 | Keeping docs claims current | [labs/PRD_LIVE_DOCS.md](labs/PRD_LIVE_DOCS.md): generated live stats frames and freshness hooks for docs, labs, and web islands |
 | Choosing or promoting a codec lane | [labs/PRD_CODEC_STATUS.md](labs/PRD_CODEC_STATUS.md): declared frontrunner/deprecated status, multiple profiles, and public promotion records outside GitHub |
 | Understanding the audience lanes | [labs/USER_FLOWS.md](labs/USER_FLOWS.md): hobbyist, developer, and agent vocabulary and shared marketing starter |

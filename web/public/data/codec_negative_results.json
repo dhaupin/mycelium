@@ -1,0 +1,232 @@
+{
+  "schema": "mycelium-codec-negative-results@1",
+  "description": "Searchable archive of documented negative, reverted, and deferred results from codec, search, and store experiments. Each entry cites the committed report or receipt that supports it. Negative results stay in the record so the next contributor does not repeat them.",
+  "results": [
+    {
+      "id": "browser-wasm-cutover",
+      "title": "Browser WASM cutover",
+      "hypothesis": "A shared Rust WASM codec can replace the JavaScript codec in Node and the browser.",
+      "verdict": "rejected-no-go",
+      "summary": "The Rust spike matched golden bytes and the native PyO3 path proceeded, but the browser WASM build was much larger than the shared JavaScript codec in gzip terms and its speed was mixed.",
+      "reason": "The browser stays on the shared JavaScript codec. Revisit only after a measured Node miss or a bundle-size requirement that JavaScript cannot meet.",
+      "evidence": [
+        "labs/reports/e1-rust-spike.md",
+        "labs/PRD_ENGINE.md"
+      ],
+      "sources": [
+        "labs/reports/e1-rust-spike.md",
+        "labs/PRD_ENGINE.md",
+        "labs/PRD_INDEX.md"
+      ],
+      "tags": [
+        "wasm",
+        "rust",
+        "runtime",
+        "no-go"
+      ],
+      "date": "2026-12-12"
+    },
+    {
+      "id": "block-voting-adc",
+      "title": "Block voting for D4-PQ shortlists",
+      "hypothesis": "Naive block voting can shortlist candidates for D4 product quantization at high recall.",
+      "verdict": "rejected-measured",
+      "summary": "Block voting shortlisted most of the data and still reached much lower recall than asymmetric distance computation over decoded blocks.",
+      "reason": "ADC plus exact rerank became the default shortlist path. Block voting remains a documented negative result.",
+      "evidence": [
+        "labs/DECISIONS.md",
+        "labs/LAWS.md",
+        "labs/data/d4_store_bench.json"
+      ],
+      "sources": [
+        "labs/DECISIONS.md",
+        "labs/LAWS.md",
+        "docs/FINDINGS.md",
+        "labs/data/d4_store_bench.json"
+      ],
+      "tags": [
+        "search",
+        "d4",
+        "adc"
+      ]
+    },
+    {
+      "id": "raw-d4-pq-no-affine",
+      "title": "Raw D4-PQ without affine fit",
+      "hypothesis": "D4 product quantization works on real LSA embeddings without a per-block center and scale fit.",
+      "verdict": "rejected-measured",
+      "summary": "Raw D4-PQ collapsed on real 20 Newsgroups LSA embeddings. LSA coordinates sat inside one lattice cell, so the code was nearly constant and recall was low.",
+      "reason": "Per-block center and scale fit is required, not optional. The variable-length quantizer now applies an affine fit.",
+      "evidence": [
+        "docs/FINDINGS.md",
+        "labs/data/d4_real_report.json"
+      ],
+      "sources": [
+        "docs/FINDINGS.md",
+        "labs/LAWS.md",
+        "labs/data/d4_real_report.json"
+      ],
+      "tags": [
+        "d4",
+        "fit",
+        "real-holdout"
+      ]
+    },
+    {
+      "id": "shard-refit-lsa",
+      "title": "Four-shard E8 refit on 20 Newsgroups",
+      "hypothesis": "Refitting E8 inside four shards preserves top-10 ranking at the same level as the single-store E8 codec.",
+      "verdict": "rejected-measured",
+      "summary": "On 20 Newsgroups the four-shard generation had low reconstruction error but recall@10 fell below the succession floor. Near-duplicate posts moved across the top-10 boundary after the small refit.",
+      "reason": "The succession policy rejected the shard on recall for that corpus. Diligence on rank stability matters even when reconstruction error looks harmless.",
+      "evidence": [
+        "labs/reports/T54_REAL_CORPUS.md",
+        "labs/data/succession_real_report.json"
+      ],
+      "sources": [
+        "labs/reports/T54_REAL_CORPUS.md",
+        "labs/data/succession_real_report.json"
+      ],
+      "tags": [
+        "e8",
+        "shards",
+        "real-holdout",
+        "ranking"
+      ],
+      "date": "2026-12-09"
+    },
+    {
+      "id": "chained-d4-e8",
+      "title": "Chaining D4 into E8",
+      "hypothesis": "Applying E8 after D4 recovers information or raises recall compared with a direct E8 generation.",
+      "verdict": "rejected-measured",
+      "summary": "Chaining preserved keys and payloads but carried D4 reconstruction error forward and did not improve recall on either digits or 20 Newsgroups.",
+      "reason": "Chaining is not information recovery. Direct E8 succession stayed the selected policy on both real corpora.",
+      "evidence": [
+        "labs/reports/T54_REAL_CORPUS.md",
+        "labs/data/succession_real_report.json"
+      ],
+      "sources": [
+        "labs/reports/T54_REAL_CORPUS.md",
+        "labs/data/succession_real_report.json"
+      ],
+      "tags": [
+        "e8",
+        "d4",
+        "succession",
+        "chaining"
+      ],
+      "date": "2026-12-09"
+    },
+    {
+      "id": "hadamard-text-default",
+      "title": "Hadamard as a default for text lanes",
+      "hypothesis": "Seeded Hadamard mixing should become the default transform for low-bit text lanes.",
+      "verdict": "deferred",
+      "summary": "The text LSA gate kept Hadamard opt-in. D4 gained a small recall amount below the promotion threshold, while E8 text was already at the recall ceiling with no headroom for a transform.",
+      "reason": "The transform still helps digits and the outlier fixture, so it stays available as the opt-in lane tag. A neural text embedding fixture is the next evidence needed before revisiting a default.",
+      "evidence": [
+        "labs/reports/T83_TEXT_TRANSFORM_GATE.md",
+        "labs/data/lane_transform_gate.json"
+      ],
+      "sources": [
+        "labs/reports/T83_TEXT_TRANSFORM_GATE.md",
+        "labs/reports/T270_ROTATION_SWEEP.md",
+        "labs/data/lane_transform_gate.json"
+      ],
+      "tags": [
+        "transform",
+        "hadamard",
+        "real-holdout"
+      ]
+    },
+    {
+      "id": "universal-rotation",
+      "title": "One universal rotation or block order",
+      "hypothesis": "A single orthogonal rotation or 64D block permutation improves every codec configuration at identical bytes.",
+      "verdict": "rejected-measured",
+      "summary": "The rotation and block-order sweep found that orthogonal mixing lowers reconstruction error, but no single basis won everywhere. Even and odd permutations mostly tied identity, and the 8x8 transpose helped structured pixels while losing on many other configurations.",
+      "reason": "Hadamard stayed as the shipped opt-in transform. DCT and dense orthogonal rotations were not added because their marginal differences were inconsistent and would require new transform contracts.",
+      "evidence": [
+        "labs/reports/T270_ROTATION_SWEEP.md",
+        "labs/data/rotation_sweep_t270_zymf3.json"
+      ],
+      "sources": [
+        "labs/reports/T270_ROTATION_SWEEP.md",
+        "labs/data/rotation_sweep_t270_zymf3.json",
+        "labs/reports/T83_TEXT_TRANSFORM_GATE.md"
+      ],
+      "tags": [
+        "transform",
+        "rotation",
+        "permutation"
+      ],
+      "date": "2026-12-19"
+    },
+    {
+      "id": "duoprism-exceptional",
+      "title": "Exceptional polytopes from duoprism intersections",
+      "hypothesis": "A non-generic rotation or a small duoprism intersection yields a known exceptional polytope such as the 24-cell, 120-cell, or 600-cell.",
+      "verdict": "rejected-measured",
+      "summary": "A bounded 6,441-case sweep found zero matching f-vectors for the 24-cell, 120-cell, or 600-cell. Plane-preserving rotations stay duoprisms by construction, and plane-mixing cases stayed below the exceptional vertex and degree counts.",
+      "reason": "The exceptional-polytope claim is rejected for the tested families. The irregular distinct signatures found by the sweep are geometry results, not codec lanes.",
+      "evidence": [
+        "labs/reports/T11_DUOPRISM_SWEEP.md",
+        "labs/data/t11_duoprism_sweep.json"
+      ],
+      "sources": [
+        "labs/reports/T11_DUOPRISM_SWEEP.md",
+        "labs/data/t11_duoprism_sweep.json"
+      ],
+      "tags": [
+        "geometry",
+        "duoprism",
+        "kernel"
+      ],
+      "date": "2026-12-11"
+    },
+    {
+      "id": "shard-routing-10m",
+      "title": "32-shard vector routing as the next 10M build",
+      "hypothesis": "A 32-shard vector-routed e8ivf layout reaches the high recall target with lower latency than the graph lane.",
+      "verdict": "rejected-measured",
+      "summary": "The per-shard index limited recall in the over-partitioned run. With a smaller per-shard list count the layout reached near-0.99 recall only by reading many more candidate lists per query, at higher latency than the graph control.",
+      "reason": "The 32-shard layout was rejected as the next 10M build. Vector sharding stays an explicit layout for byte-bounded or partition-local workloads.",
+      "evidence": [
+        "labs/reports/T233_VECTOR_SHARD_ROUTING.md",
+        "labs/data/vector_shard_sift1m_32_nprobe_sweep.json",
+        "labs/data/vector_shard_sift1m_32_n32.json"
+      ],
+      "sources": [
+        "labs/reports/T233_VECTOR_SHARD_ROUTING.md",
+        "labs/data/vector_shard_sift1m_32_nprobe_sweep.json",
+        "labs/data/vector_shard_sift1m_32_n32.json"
+      ],
+      "tags": [
+        "shards",
+        "routing",
+        "latency"
+      ]
+    },
+    {
+      "id": "set-evaluation-hoist",
+      "title": "Hoisting constant assignments out of update rows",
+      "hypothesis": "Hoisting constant literal and parameter assignments out of the SQL update row loop speeds bulk updates enough to justify the change.",
+      "verdict": "reverted",
+      "summary": "The A/B benchmark measured neutral throughput between the hoisted and original paths on the 5k by 10 bulk update bench.",
+      "reason": "The change was reverted rather than kept as unmeasured complexity. The honest remaining lever is a structural delta posting path, not statement micro-optimization.",
+      "evidence": [
+        "labs/TASKS.md"
+      ],
+      "sources": [
+        "labs/TASKS.md"
+      ],
+      "tags": [
+        "sql",
+        "update",
+        "reverted"
+      ],
+      "date": "2026-12-21"
+    }
+  ]
+}

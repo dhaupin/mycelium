@@ -30,9 +30,44 @@ lane](/mycelium/codec-proposals). This page covers the arena itself.
   high-recall shelf: the smallest code meeting each recall threshold.
 - **Data-only submissions:** `schemas/algo_submission.schema.json` is the
   public proposal shape. A submission names a `codec_id` and parameters; it
-  cannot contain code, imports, module paths, commands, or callables. A codec
-  id that is not registered yet passes the shape check, but the arena cannot
-  run it until a maintainer implements it in-process.
+  cannot contain code, imports, module paths, commands, or callables. Optional
+  `proposal_type` (`codec`, `transform`, or `fit`), `transform`
+  (`identity`/`hadamard` with an optional seed), and `fit`
+  (`per-block-center-scale` or `coordinate-standardize`) let transform and fit
+  ideas enter the same check. Every option is an in-process allowlist entry; a
+  codec id that is not registered yet passes the shape check, but the arena
+  cannot run it until a maintainer implements it in-process.
+
+## Transform and fit proposals
+
+Transform proposals select a registered preprocessing transform and run it in
+process before the codec fits, encodes, and searches. The transform applies to
+train and queries; truth is measured on the transformed arrays. For example:
+
+```json
+{
+  "schema": "mycelium-algo-submission@1",
+  "id": "e8.hadamard-example",
+  "version": 1,
+  "family": "e8",
+  "codec_id": "packed-residual-e8",
+  "params": {"base_bits": 6, "residual_bits": 5},
+  "proposal_type": "transform",
+  "transform": "hadamard",
+  "transform_seed": 123,
+  "description": "Hadamard rotation study on the default E8 lane."
+}
+```
+
+Fit proposals select a registered fit study. `per-block-center-scale` is the
+current codec fit. `coordinate-standardize` is an arena-only study: the arena
+standardizes train and queries per coordinate with a finite standard-deviation
+floor, fits and searches in that space, and inverse-maps decoded vectors back
+to original coordinates for MSE. It does not change snapshot bytes, a runnable
+lane, or the default. Both proposal types keep the same data-only rules and
+forbidden-field checks; the arena reports the metadata in each result row and
+run id. `--check-submission` prints `proposal_type`, `transform`, `transform_seed`,
+`fit`, and `codec_registered` before any run.
 
 ## Run the arena
 
@@ -74,8 +109,8 @@ It is a guide to the precision shelf, not an automatic promotion.
 
 | What you have | Where it goes |
 | --- | --- |
-| A result for a registered codec (`packed-d4`, `packed-e8`, `packed-residual-e8`, `scalar-int8`, and the opt-in high-recall codecs) | Run `experiments.lane_worker`, then validate with `experiments.lane_submit`; see [lanes](/mycelium/lanes) |
-| A new codec, kernel, transform, or fit | Start with the data-only proposal JSON on this page and open an issue with the codec proposal template |
+| A result for a registered codec (`packed-d4`, `packed-e8`, `packed-residual-e8`, `scalar-int8`, and the opt-in high-recall codecs) | Run `mycelium lane bench` or `experiments.lane_worker`, then verify with `mycelium lane verify` or validate with `experiments.lane_submit`; see [lanes](/mycelium/lanes) |
+| A new codec, kernel, transform, or fit | Start with the data-only proposal JSON on this page and open an issue with the codec proposal template; transform/fit proposals run when their allowlisted settings are registered |
 | A change to the default lane or an existing collection | Follow [promotion](/mycelium/promotion); the default moves only by the recorded decision and a release |
 
 The two schemas are different. `mycelium-lane-submission@1`
@@ -90,7 +125,9 @@ one object into the other tool.
 1. Start from a registered codec family or describe a new proposal as JSON
    following `schemas/algo_submission.schema.json`.
    `labs/data/algo_submission_example.json` is a working example; a copy ships
-   at `/data/algo_submission_example.json` on the site.
+   at `/data/algo_submission_example.json` on the site. Optional data-only
+   `proposal_type`, `transform`, `transform_seed`, and `fit` fields select
+   allowlisted arena studies; no code or command enters the JSON.
 2. Check the shape locally:
 
    ```bash
@@ -111,9 +148,14 @@ one object into the other tool.
 
 4. Open an issue with the
    [codec proposal template](https://github.com/dhaupin/mycelium/blob/main/.github/ISSUE_TEMPLATE/codec_proposal.md).
-   Include the proposal JSON, the command, the receipt path, the fixed corpus
-   hashes, the seed, and the measurements. Negative results are useful and stay
-   documented. Do not include code or executable URLs in the JSON.
+   Include the proposal JSON in one fenced `json` block, the command, the
+   receipt path, the fixed corpus hashes, the seed, and the measurements.
+   Negative results are useful and stay documented. Do not include code or
+   executable URLs in the JSON. The validation workflow labels the issue
+   `submission-valid`, `submission-invalid`, or `submission-needs-json` and
+   never runs its `command` field. New codec authors can start from
+   `scripts/codec_scaffold.py --codec-id <id> --dim-multiple 8 --out /tmp/<name>`
+   and run `scripts/check_codec_parity.py --all --json` before review.
 5. A maintainer reviews the algorithm, implements it in-process, adds tests and
    parity evidence, and registers it as an opt-in lane. [Codecs](/mycelium/codecs)
    lists the contract and the pull request requirements. The default lane changes

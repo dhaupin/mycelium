@@ -1,6 +1,6 @@
 # TASKS
 
-Last updated: 2026-12-23
+Last updated: 2026-12-24
 New task keys use `T<id>-<LANE>-<nonce>`; the lane and five-character nonce are
 part of the key. Legacy T1-T254 keys without a nonce stay valid. New keys are
 allocated by the main thread with `python scripts/task_ids.py next --lane <LANE>`
@@ -5588,3 +5588,23 @@ form, and the refusal. SQL slice: 1,911 passed.
   draft), `doctor` clean otherwise, web build 27/27 with HEAD+SHIPPED, a
   clean jekyll build, and both halves eyeballed in light/bestiary and
   dark/petrol.
+
+## 2026-12-24 - codec discovery follow-ups 1-8 (T341-T348)
+
+Branch `freebuff/codec-followups` from `origin/staging` at `b41725f2`; work is
+left uncommitted by request. PRD:
+[PRD_CODEC_DISCOVERY.md](PRD_CODEC_DISCOVERY.md). Report:
+[reports/T341_CODEC_DISCOVERY_FOLLOWUPS.md](reports/T341_CODEC_DISCOVERY_FOLLOWUPS.md).
+Follow-up 9 (community seat collection and ballots) was intentionally not
+started; no seats, aliases, ballots, votes, or results were invented.
+
+| Task | Work | Status | Evidence |
+| --- | --- | --- | --- |
+| T341-CORE-VAE5V | Fixed profiles, real-holdout option, flat/exact search profiles, legacy worker parity | done | `mycelium/lane_lab.py`, `experiments/lane_worker.py`, `tests/test_lane_lab_core.py`, `tests/test_lane_worker.py` |
+| T342-CORE-WQAXX | Codec scaffold and Python/Node golden parity gate | done | `scripts/codec_scaffold.py`, `scripts/check_codec_parity.py`, `scripts/codec_parity_node.mjs`, `tests/test_codec_scaffold.py` |
+| T343-CLI-K345K | Package-native `mycelium lane bench/submit/verify` plus shared validator | done | `mycelium/cli.py`, `experiments/lane_submit.py`, `tests/test_lane_lab_core.py`, `tests/test_cli.py` |
+| T344-SITE-H085T | Data-only transform and fit proposals in arena | done | `mycelium/store/algo_registry.py`, `experiments/algo_arena.py`, `schemas/algo_submission.schema.json`, `tests/test_algo_proposals.py` |
+| T345-SITE-PG8CQ | Grounded starter hypotheses and `/ideas` negative-results archive | done | `labs/data/codec_ideas.json`, `labs/data/codec_negative_results.json`, `web/src/pages/Ideas.jsx`, `tests/test_ideas_archive.py` |
+| T346-DOCS-AP44G | Safe fenced-JSON issue validation and one-label triage workflow | done | `scripts/validate_issue.py`, `.github/workflows/validate-issue.yml`, issue templates, `tests/test_issue_validation.py` |
+| T347-WEB-RDWKW | `/lab` custom lane builder, sweep filters, validated browser export | done | `web/public/js/lane-corpus.mjs`, `web/src/pages/Lab.jsx`, `tests/lane_builder.test.mjs`, site build 28/28 |
+| T348-CORE-Z14YY | One-command reproduction verifier and docs integration | done | `mycelium/lane_lab.py::verify_submission`, `mycelium lane verify`, `labs/PRD_CODEC_DISCOVERY.md`, docs/PRD updates |

@@ -49,6 +49,12 @@ from .store.lane_spec import (
     LaneSpec,
 )
 from .store.locking import DatabaseLockedError, FileLock
+from .lane_lab import (
+    lane_submission,
+    profile_names,
+    validate_submission_data,
+    verify_submission,
+)
 
 SCHEMA = "mycelium-cli@1"
 
@@ -1486,6 +1492,88 @@ def cmd_lane_release(args) -> dict:
     )
 
 
+def _load_lane_result(value) -> dict:
+    data = _loads(Path(value).read_text(encoding="utf-8"), "result")
+    if not isinstance(data, dict):
+        raise ValidationError("result must be a JSON object")
+    return data
+
+
+def _write_json(path_value, payload: dict) -> None:
+    path = Path(path_value)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
+def cmd_lane_bench(args) -> dict:
+    try:
+        spec = LaneSpec.from_lane_id(args.lane)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(f"invalid lane id: {exc}") from None
+    command = f"mycelium lane bench {spec.lane_id()} --profile {args.profile}"
+    try:
+        submission, receipt = lane_submission(
+            spec,
+            args.profile,
+            args.submitter,
+            args.notes,
+            command=command,
+        )
+    except (ImportError, RuntimeError, TypeError, ValueError) as exc:
+        raise ValidationError(str(exc)) from None
+    if not receipt.get("valid"):
+        raise ValidationError(
+            "bench produced an invalid submission: "
+            + "; ".join(receipt.get("errors", []))
+        )
+    if args.output:
+        _write_json(args.output, submission)
+    return _result(
+        "lane-bench",
+        lane_id=spec.lane_id(),
+        profile=args.profile,
+        output=str(args.output) if args.output else None,
+        submission=submission,
+        receipt=receipt,
+    )
+
+
+def cmd_lane_submit(args) -> dict:
+    data = _load_lane_result(args.result)
+    receipt = validate_submission_data(data)
+    if args.receipt:
+        _write_json(args.receipt, receipt)
+    if not receipt.get("valid"):
+        raise ValidationError(
+            "invalid lane submission: " + "; ".join(receipt.get("errors", []))
+        )
+    return _result(
+        "lane-submit",
+        result_path=str(args.result),
+        valid=True,
+        status=receipt["status"],
+        receipt=receipt,
+    )
+
+
+def cmd_lane_verify(args) -> dict:
+    data = _load_lane_result(args.result)
+    receipt = verify_submission(data)
+    if args.receipt:
+        _write_json(args.receipt, receipt)
+    if not receipt.get("valid"):
+        raise ValidationError(
+            "cannot verify lane submission: " + "; ".join(receipt.get("errors", []))
+        )
+    return _result(
+        "lane-verify",
+        result_path=str(args.result),
+        valid=True,
+        status=receipt["status"],
+        receipt=receipt,
+    )
+
+
 def cmd_scan(args) -> dict:
     path = _existing_db(args.path)
     if args.limit <= 0:
@@ -2223,6 +2311,44 @@ def build_parser() -> argparse.ArgumentParser:
     lane_release.add_argument("--metadata", help="JSON metadata object")
     lane_release.set_defaults(handler=cmd_lane_release)
 
+    lane = _command(
+        subparsers, "lane", "bench, verify, or submit a data-only lane result"
+    )
+    lane_actions = lane.add_subparsers(
+        dest="lane_command", metavar="ACTION", required=True
+    )
+    lane_bench = lane_actions.add_parser(
+        "bench", help="run one lane on a fixed corpus", description="run one lane on a fixed corpus"
+    )
+    _add_json(lane_bench, argparse.SUPPRESS)
+    lane_bench.add_argument("lane", help="canonical lane id")
+    lane_bench.add_argument(
+        "--profile",
+        choices=profile_names(),
+        default="synthetic-64",
+        help="fixed corpus profile (default: synthetic-64)",
+    )
+    lane_bench.add_argument("--submitter", default="community-worker")
+    lane_bench.add_argument("--notes", default="")
+    lane_bench.add_argument("--output", help="write the submission JSON")
+    lane_bench.set_defaults(handler=cmd_lane_bench)
+
+    lane_submit = lane_actions.add_parser(
+        "submit", help="validate a data-only lane submission", description="validate a data-only lane submission"
+    )
+    _add_json(lane_submit, argparse.SUPPRESS)
+    lane_submit.add_argument("result", help="submission JSON file")
+    lane_submit.add_argument("--receipt", help="write the receipt JSON")
+    lane_submit.set_defaults(handler=cmd_lane_submit)
+
+    lane_verify = lane_actions.add_parser(
+        "verify", help="re-run and compare a lane submission", description="re-run and compare a lane submission"
+    )
+    _add_json(lane_verify, argparse.SUPPRESS)
+    lane_verify.add_argument("result", help="submission JSON file")
+    lane_verify.add_argument("--receipt", help="write the receipt JSON")
+    lane_verify.set_defaults(handler=cmd_lane_verify)
+
     update_range = _command(
         subparsers, "update-range", "update payloads for keys in [start, end)"
     )
@@ -2569,6 +2695,24 @@ def _human(data: dict) -> str:
             f"released {data['released_from']} as {lane['lane_id']} "
             f"({lane['visibility']})"
         )
+    if command == "lane-bench":
+        receipt = data["receipt"]
+        metrics = data["submission"]["metrics"]
+        suffix = f", wrote {data['output']}" if data.get("output") else ""
+        extra = (
+            f", recall@10 {metrics['recall_at_10']:.4f}"
+            if "recall_at_10" in metrics
+            else ""
+        )
+        return (
+            f"benched {data['lane_id']} on {data['profile']}: {receipt['status']} "
+            f"({metrics['bytes_per_code']} B, MSE {metrics['mse']:.8f}{extra}){suffix}"
+        )
+    if command in ("lane-submit", "lane-verify"):
+        receipt = data["receipt"]
+        label = "submitted" if command == "lane-submit" else "verified"
+        lane = receipt.get("lane_id") or "lane"
+        return f"{label} {lane} ({receipt['status']}): {data['result_path']}"
     if command == "scan":
         lines = [
             f"scan: {len(data['results'])} records "

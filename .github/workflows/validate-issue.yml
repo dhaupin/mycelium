@@ -1,0 +1,66 @@
+name: validate-issue
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: validate-issue-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet -e .
+      - name: Validate data-only submission JSON
+        id: triage
+        env:
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          body = os.environ.get("ISSUE_BODY") or ""
+          title = os.environ.get("ISSUE_TITLE") or ""
+          Path("/tmp/mycelium-issue-body.md").write_text(body, encoding="utf-8")
+          Path("/tmp/mycelium-issue-title.txt").write_text(title, encoding="utf-8")
+          PY
+          python scripts/validate_issue.py \
+            --body-file /tmp/mycelium-issue-body.md \
+            --title-file /tmp/mycelium-issue-title.txt \
+            --json \
+            --github-output "$GITHUB_OUTPUT" \
+            --summary "$GITHUB_STEP_SUMMARY" > /tmp/mycelium-issue-triage.json
+          cat /tmp/mycelium-issue-triage.json
+      - name: Apply triage label
+        if: steps.triage.outputs.should_label == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          LABEL: ${{ steps.triage.outputs.label }}
+        run: |
+          if [ -z "$LABEL" ]; then
+            exit 0
+          fi
+          gh label create "$LABEL" \
+            --color "0e8a16" \
+            --description "Automated data-only submission JSON triage" 2>/dev/null || true
+          for other in submission-valid submission-invalid submission-needs-json; do
+            if [ "$other" != "$LABEL" ]; then
+              gh issue edit "$ISSUE_NUMBER" --remove-label "$other" >/dev/null 2>&1 || true
+            fi
+          done
+          gh issue edit "$ISSUE_NUMBER" --add-label "$LABEL"

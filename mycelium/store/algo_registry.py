@@ -60,6 +60,13 @@ FORBIDDEN_KEYS = frozenset(
     }
 )
 STATUS_VALUES = frozenset({"stable", "pilot", "experimental", "submission"})
+PROPOSAL_TYPES = ("codec", "transform", "fit")
+TRANSFORM_NAMES = ("identity", "hadamard")
+FIT_NAMES = ("per-block-center-scale", "coordinate-standardize")
+DEFAULT_PROPOSAL_TYPE = "codec"
+DEFAULT_TRANSFORM = "identity"
+DEFAULT_TRANSFORM_SEED = 0
+DEFAULT_FIT = "per-block-center-scale"
 MAX_DEPTH = 8
 MAX_NODES = 4096
 MAX_STRING = 8192
@@ -543,6 +550,47 @@ def _validate_params(params: Any) -> dict[str, Any]:
     return validated
 
 
+def proposal_axes(data: dict[str, Any]) -> dict[str, Any]:
+    """Validate and return the data-only proposal axes with defaults."""
+    proposal_type = data.get("proposal_type", DEFAULT_PROPOSAL_TYPE)
+    if not isinstance(proposal_type, str) or proposal_type not in PROPOSAL_TYPES:
+        raise ManifestError(
+            f"proposal_type must be one of: {', '.join(PROPOSAL_TYPES)}"
+        )
+    transform = data.get("transform", DEFAULT_TRANSFORM)
+    if not isinstance(transform, str) or transform not in TRANSFORM_NAMES:
+        raise ManifestError(
+            f"transform must be one of: {', '.join(TRANSFORM_NAMES)}"
+        )
+    if "proposal_type" in data and proposal_type == "transform" and "transform" not in data:
+        raise ManifestError("proposal_type 'transform' requires a transform field")
+    if "transform_seed" in data:
+        transform_seed = data["transform_seed"]
+        if (
+            isinstance(transform_seed, bool)
+            or not isinstance(transform_seed, int)
+            or not 0 <= transform_seed <= 0xFFFFFFFF
+        ):
+            raise ManifestError(
+                "transform_seed must be an integer between 0 and 4294967295"
+            )
+    else:
+        transform_seed = DEFAULT_TRANSFORM_SEED
+    if transform == "identity" and transform_seed != 0:
+        raise ManifestError("identity transform cannot take a nonzero transform_seed")
+    fit = data.get("fit", DEFAULT_FIT)
+    if not isinstance(fit, str) or fit not in FIT_NAMES:
+        raise ManifestError(f"fit must be one of: {', '.join(FIT_NAMES)}")
+    if "proposal_type" in data and proposal_type == "fit" and "fit" not in data:
+        raise ManifestError("proposal_type 'fit' requires a fit field")
+    return {
+        "proposal_type": proposal_type,
+        "transform": transform,
+        "transform_seed": transform_seed,
+        "fit": fit,
+    }
+
+
 def validate_submission(data: Any) -> dict[str, Any]:
     """Validate one data-only submission object and return a JSON-safe copy."""
     if not isinstance(data, dict):
@@ -560,6 +608,10 @@ def validate_submission(data: Any) -> dict[str, Any]:
         "bytes_formula",
         "dim_multiple",
         "self_reported",
+        "proposal_type",
+        "transform",
+        "transform_seed",
+        "fit",
     }
     unknown = sorted(set(data) - allowed)
     if unknown:
@@ -617,6 +669,7 @@ def validate_submission(data: Any) -> dict[str, Any]:
         or not 1 <= data["dim_multiple"] <= 1024
     ):
         raise ManifestError("submission dim_multiple must be an integer 1..1024")
+    proposal_axes(data)
     params = _validate_params(data["params"])
     if "self_reported" in data:
         self_reported = data["self_reported"]
@@ -675,6 +728,10 @@ def submission_codec_entry(submission: dict[str, Any]) -> AlgorithmEntry:
         else:
             dim_multiple = 1
     bytes_formula = submission.get("bytes_formula") or "codec-defined"
+    metadata = {
+        "self_reported": copy.deepcopy(submission.get("self_reported", {})),
+        **proposal_axes(submission),
+    }
     return validate_algorithm_entry(
         AlgorithmEntry(
             id=submission["id"],
@@ -688,7 +745,7 @@ def submission_codec_entry(submission: dict[str, Any]) -> AlgorithmEntry:
             configs=(copy.deepcopy(submission["params"]),),
             source="submission",
             notes=submission.get("notes", ""),
-            metadata={"self_reported": copy.deepcopy(submission.get("self_reported", {}))},
+            metadata=metadata,
         )
     )
 
@@ -697,11 +754,19 @@ __all__ = [
     "ALGORITHM_SCHEMA",
     "SCHEMA_VERSION",
     "SCHEMA_PATH",
+    "DEFAULT_FIT",
+    "DEFAULT_PROPOSAL_TYPE",
+    "DEFAULT_TRANSFORM",
+    "DEFAULT_TRANSFORM_SEED",
+    "FIT_NAMES",
+    "PROPOSAL_TYPES",
+    "TRANSFORM_NAMES",
     "ManifestError",
     "AlgorithmEntry",
     "all_entries",
     "register_algorithm",
     "registry_manifest",
+    "proposal_axes",
     "validate_algorithm_entry",
     "validate_submission",
     "load_submission",

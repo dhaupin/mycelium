@@ -23,13 +23,19 @@ import numpy as np
 import mycelium
 from mycelium.store.algo_registry import (
     ALGORITHM_SCHEMA,
+    DEFAULT_FIT,
+    DEFAULT_PROPOSAL_TYPE,
+    DEFAULT_TRANSFORM,
+    DEFAULT_TRANSFORM_SEED,
     ManifestError,
     all_entries,
     load_submission,
+    proposal_axes,
     registry_manifest,
     submission_codec_entry,
     validate_submission,
 )
+from mycelium.store.transforms import make_transform
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_NAME = "mycelium-algo-arena@1"
@@ -65,6 +71,7 @@ CAVEATS = [
     "Reported timings are single-host wall times and are not scale claims.",
     "self_reported submission values are never trusted for ranking or promotion.",
     "No submitted data is executed; a winner needs reviewed in-process code before it can become a lane.",
+    "coordinate-standardize is an arena-only fit study; it is not a registered runnable lane.",
 ]
 
 
@@ -296,30 +303,57 @@ def _result_id(algorithm_id: str, params: dict[str, Any]) -> str:
     return f"{algorithm_id}@{payload}"
 
 
-def evaluate_codec(
+def _proposal_fields(metadata: dict[str, Any] | None) -> dict[str, Any]:
+    """Return validated proposal axes from an in-process entry's metadata."""
+    try:
+        return proposal_axes(metadata or {})
+    except ManifestError as error:
+        raise ValueError(str(error)) from error
+
+
+def _run_id_for(entry, params: dict[str, Any], proposal: dict[str, Any]) -> str:
+    # Built-in algorithms keep their historical id. Submissions include the
+    # proposal axes so two files with the same id and codec params but a
+    # different transform or fit stay distinct in the result table.
+    if getattr(entry, "source", "") != "submission":
+        return _result_id(entry.id, params)
+    return _result_id(entry.id, {"params": params, **proposal})
+
+
+def _evaluate_codec_arrays(
     codec,
-    train: np.ndarray,
-    queries: np.ndarray,
+    fit_train: np.ndarray,
+    fit_queries: np.ndarray,
     truth_topk: np.ndarray,
     *,
     k: int = 10,
     trials: int = 1,
     include_timings: bool = True,
+    mse_reference: np.ndarray | None = None,
+    inverse_scale: np.ndarray | None = None,
+    inverse_mean: np.ndarray | None = None,
 ) -> dict[str, Any]:
-    """Evaluate one fitted-capable codec on fixed train/query matrices."""
-    train = np.asarray(train, dtype=np.float64)
-    queries = np.asarray(queries, dtype=np.float64)
+    """Evaluate a codec in one fixed search space.
+
+    Codec fit, encode, decode, and query search all use ``fit_train`` and
+    ``fit_queries``. When a fit study wraps the codec with coordinate
+    standardization, ``mse_reference`` and the optional inverse arrays report
+    MSE in the pre-standardized (transformed) space while search and recall
+    stay in the standardized space.
+    """
+    fit_train = np.asarray(fit_train, dtype=np.float64)
+    fit_queries = np.asarray(fit_queries, dtype=np.float64)
     if trials <= 0:
         raise ValueError("trials must be positive")
     started = time.perf_counter()
-    codec.fit(train)
+    codec.fit(fit_train)
     fit_ms = (time.perf_counter() - started) * 1000.0 if include_timings else 0.0
 
     started = time.perf_counter()
     if hasattr(codec, "encode_batch"):
-        codes = list(codec.encode_batch(train))
+        codes = list(codec.encode_batch(fit_train))
     else:
-        codes = [codec.encode(vector) for vector in train]
+        codes = [codec.encode(vector) for vector in fit_train]
     encode_ms = (time.perf_counter() - started) * 1000.0 if include_timings else 0.0
 
     started = time.perf_counter()
@@ -328,19 +362,29 @@ def evaluate_codec(
     else:
         decoded = np.asarray([codec.decode(code) for code in codes], dtype=np.float64)
     decode_ms = (time.perf_counter() - started) * 1000.0 if include_timings else 0.0
-    if decoded.shape != train.shape:
+    if decoded.shape != fit_train.shape:
         raise ValueError(
-            f"decoded shape {decoded.shape} does not match train shape {train.shape}"
+            f"decoded shape {decoded.shape} does not match train shape {fit_train.shape}"
         )
     if not np.isfinite(decoded).all():
         raise ValueError("decoded matrix contains non-finite values")
 
-    mse = float(np.mean(np.sum((train - decoded) ** 2, axis=1)))
+    decoded_mse = decoded
+    if inverse_scale is not None:
+        decoded_mse = decoded_mse * np.asarray(
+            inverse_scale, dtype=np.float64
+        )[None, :] + np.asarray(inverse_mean, dtype=np.float64)[None, :]
+    reference = fit_train if mse_reference is None else np.asarray(mse_reference, dtype=np.float64)
+    if reference.shape != decoded_mse.shape:
+        raise ValueError("MSE reference shape does not match decoded shape")
+    if not np.isfinite(decoded_mse).all():
+        raise ValueError("decoded matrix contains non-finite values after inverse fit mapping")
+    mse = float(np.mean(np.sum((reference - decoded_mse) ** 2, axis=1)))
     search_samples: list[float] = []
     predicted = None
     for _ in range(trials if include_timings else 1):
         started = time.perf_counter()
-        distances = _squared_l2(queries, decoded)
+        distances = _squared_l2(fit_queries, decoded)
         predicted = _topk_indices(distances, k)
         elapsed_ms = (time.perf_counter() - started) * 1000.0
         if include_timings:
@@ -354,7 +398,7 @@ def evaluate_codec(
             [
                 len(set(predicted[row].tolist()) & set(truth_topk[row].tolist()))
                 / float(k)
-                for row in range(len(queries))
+                for row in range(len(fit_queries))
             ]
         )
     )
@@ -362,7 +406,7 @@ def evaluate_codec(
         np.mean(
             [
                 bool(np.array_equal(predicted[row], truth_topk[row]))
-                for row in range(len(queries))
+                for row in range(len(fit_queries))
             ]
         )
     )
@@ -371,19 +415,114 @@ def evaluate_codec(
         raise ValueError("codec did not declare a positive nbytes")
     metrics = {
         "bytes_per_code": nbytes,
-        "compression_ratio": float((train.shape[1] * 4) / nbytes),
+        "compression_ratio": float((fit_train.shape[1] * 4) / nbytes),
         "mse": mse,
         "recall_at_1": top1,
         "recall_at_10": recall if k == 10 else None,
         "recall_at_k": recall,
         "exact_query_rate": exact_query_rate,
-        "queries": int(len(queries)),
+        "queries": int(len(fit_queries)),
         "fit_ms": fit_ms,
         "encode_ms": encode_ms,
         "decode_ms": decode_ms,
         "search_ms": min(search_samples) if search_samples else 0.0,
     }
     return metrics
+
+
+def evaluate_codec(
+    codec,
+    train: np.ndarray,
+    queries: np.ndarray,
+    truth_topk: np.ndarray,
+    *,
+    k: int = 10,
+    trials: int = 1,
+    include_timings: bool = True,
+) -> dict[str, Any]:
+    """Evaluate one fitted-capable codec on fixed train/query matrices."""
+    return _evaluate_codec_arrays(
+        codec,
+        train,
+        queries,
+        truth_topk,
+        k=k,
+        trials=trials,
+        include_timings=include_timings,
+    )
+
+
+def _evaluate_proposal_codec(
+    codec,
+    train: np.ndarray,
+    queries: np.ndarray,
+    default_truth_topk: np.ndarray,
+    proposal: dict[str, Any],
+    *,
+    k: int,
+    trials: int,
+    include_timings: bool,
+) -> dict[str, Any]:
+    """Run one codec with allowlisted transform and fit proposal axes."""
+    transform_name = proposal["transform"]
+    transform_seed = proposal["transform_seed"]
+    fit_mode = proposal["fit"]
+    if transform_name == "identity" and fit_mode == "per-block-center-scale":
+        return evaluate_codec(
+            codec,
+            train,
+            queries,
+            default_truth_topk,
+            k=k,
+            trials=trials,
+            include_timings=include_timings,
+        )
+
+    dim = int(train.shape[1])
+    transform = make_transform(transform_name, dim, transform_seed)
+    if transform_name == "identity":
+        train_transformed = np.asarray(train, dtype=np.float64)
+        queries_transformed = np.asarray(queries, dtype=np.float64)
+    else:
+        train_transformed = np.asarray(transform.forward(train), dtype=np.float64)
+        queries_transformed = np.asarray(transform.forward(queries), dtype=np.float64)
+    if not np.isfinite(train_transformed).all() or not np.isfinite(queries_transformed).all():
+        raise ValueError("transform produced non-finite values")
+
+    if fit_mode == "coordinate-standardize":
+        mean = np.mean(train_transformed, axis=0)
+        scale = np.maximum(np.std(train_transformed, axis=0), 1e-8)
+        if not np.isfinite(mean).all() or not np.isfinite(scale).all():
+            raise ValueError("fit study produced non-finite center or scale")
+        train_space = (train_transformed - mean) / scale
+        query_space = (queries_transformed - mean) / scale
+        # Search truth lives in the standardized space used by the fit study.
+        truth_topk = _topk_indices(_squared_l2(query_space, train_space), k)
+        return _evaluate_codec_arrays(
+            codec,
+            train_space,
+            query_space,
+            truth_topk,
+            k=k,
+            trials=trials,
+            include_timings=include_timings,
+            mse_reference=train_transformed,
+            inverse_scale=scale,
+            inverse_mean=mean,
+        )
+
+    truth_topk = _topk_indices(
+        _squared_l2(queries_transformed, train_transformed), k
+    )
+    return evaluate_codec(
+        codec,
+        train_transformed,
+        queries_transformed,
+        truth_topk,
+        k=k,
+        trials=trials,
+        include_timings=include_timings,
+    )
 
 
 def _dominates(left: dict[str, Any], right: dict[str, Any]) -> bool:
@@ -508,6 +647,7 @@ def run_arena(
     for raw in submissions or []:
         submission = validate_submission(raw)
         entry = submission_codec_entry(submission)
+        proposal = _proposal_fields(entry.metadata)
         selected.append(entry)
         submission_records.append(
             {
@@ -516,6 +656,10 @@ def run_arena(
                 "family": submission["family"],
                 "codec_id": entry.codec_id,
                 "params": submission["params"],
+                "proposal_type": proposal["proposal_type"],
+                "transform": proposal["transform"],
+                "transform_seed": proposal["transform_seed"],
+                "fit": proposal["fit"],
                 "validated": True,
                 "executed": True,
                 "self_reported": submission.get("self_reported", {}),
@@ -542,14 +686,19 @@ def run_arena(
             }
         )
         for entry in selected:
+            proposal = _proposal_fields(entry.metadata)
             for raw_params in entry.configs:
                 params = json.loads(json.dumps(raw_params, sort_keys=True))
-                run_id = _result_id(entry.id, params)
+                run_id = _run_id_for(entry, params, proposal)
                 row: dict[str, Any] = {
                     "run_id": run_id,
                     "algorithm_id": entry.id,
                     "codec_id": entry.codec_id,
                     "params": params,
+                    "proposal_type": proposal["proposal_type"],
+                    "transform": proposal["transform"],
+                    "transform_seed": proposal["transform_seed"],
+                    "fit": proposal["fit"],
                     "corpus": corpus["id"],
                     "source": entry.source,
                     "status": "ok",
@@ -560,11 +709,12 @@ def run_arena(
                             f"dim {corpus['dim']} is not a multiple of {entry.dim_multiple}"
                         )
                     codec = _codec_for(entry, params, corpus["dim"])
-                    metrics = evaluate_codec(
+                    metrics = _evaluate_proposal_codec(
                         codec,
                         corpus["train"],
                         corpus["queries"],
                         truth_topk,
+                        proposal,
                         k=k,
                         trials=trials,
                         include_timings=include_timings,
@@ -581,6 +731,16 @@ def run_arena(
             row["corpus"],
             row["algorithm_id"],
             json.dumps(row["params"], sort_keys=True, separators=(",", ":")),
+            json.dumps(
+                {
+                    "proposal_type": row["proposal_type"],
+                    "transform": row["transform"],
+                    "transform_seed": row["transform_seed"],
+                    "fit": row["fit"],
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            ),
         )
     )
     results_by_corpus: dict[str, list[dict[str, Any]]] = {}
@@ -595,6 +755,10 @@ def run_arena(
                 "run_id": row["run_id"],
                 "algorithm_id": row["algorithm_id"],
                 "params": row["params"],
+                "proposal_type": row["proposal_type"],
+                "transform": row["transform"],
+                "transform_seed": row["transform_seed"],
+                "fit": row["fit"],
                 "bytes_per_code": row["metrics"]["bytes_per_code"],
                 "mse": row["metrics"]["mse"],
                 "recall_at_1": row["metrics"]["recall_at_1"],
@@ -732,7 +896,11 @@ def write_report(receipt: dict[str, Any], path) -> Path:
             lines.append(
                 f"- `{submission['id']}` v{submission['version']} -> "
                 f"`{submission['codec_id']}` params `{json.dumps(submission['params'], sort_keys=True)}` "
-                "(validated data-only; executed only through registered codec)."
+                f"proposal_type `{submission.get('proposal_type', DEFAULT_PROPOSAL_TYPE)}` "
+                f"transform `{submission.get('transform', DEFAULT_TRANSFORM)}` seed "
+                f"`{submission.get('transform_seed', DEFAULT_TRANSFORM_SEED)}` "
+                f"fit `{submission.get('fit', DEFAULT_FIT)}` "
+                "(validated data-only; executed only through registered codec and allowlisted axes)."
             )
         lines.append("")
     lines.extend(["## Caveats", ""])
@@ -753,11 +921,23 @@ def check_submission(paths: list[str]) -> list[dict[str, Any]]:
     proposals: list[dict[str, Any]] = []
     for path in paths:
         submission = load_submission(path)
+        proposal = _proposal_fields(
+            {
+                "proposal_type": submission.get("proposal_type", DEFAULT_PROPOSAL_TYPE),
+                "transform": submission.get("transform", DEFAULT_TRANSFORM),
+                "transform_seed": submission.get("transform_seed", DEFAULT_TRANSFORM_SEED),
+                "fit": submission.get("fit", DEFAULT_FIT),
+            }
+        )
         record: dict[str, Any] = {
             "id": submission["id"],
             "valid": True,
             "codec_id": submission["codec_id"],
             "params": submission["params"],
+            "proposal_type": proposal["proposal_type"],
+            "transform": proposal["transform"],
+            "transform_seed": proposal["transform_seed"],
+            "fit": proposal["fit"],
         }
         try:
             entry = submission_codec_entry(submission)

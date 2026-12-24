@@ -1,0 +1,156 @@
+{
+  "schema": "mycelium-codec-ideas@1",
+  "title": "Starter hypotheses for codec discovery",
+  "description": "Starter lanes on registered codecs. Every hypothesis names a safe local command and the committed evidence behind it. These are prompts to measure, not promotion votes or claims about a default.",
+  "hypotheses": [
+    {
+      "id": "hadamard-outlier-64",
+      "title": "Test seeded Hadamard mixing at 64D",
+      "track": "lane-result",
+      "lane_id": "e8.v1.d64.b8.q6.r5.t1-hadamard-s123",
+      "kernel": "e8",
+      "profile": "fixed-64",
+      "dim": 64,
+      "params": {
+        "transform": "hadamard",
+        "transform_seed": 123,
+        "search": "flat"
+      },
+      "hypothesis": "Seeded Hadamard mixing keeps the same code width and improves reconstruction or top-10 recall over identity on the fixed-64 profile.",
+      "why": "The Hadamard gate found equal-width recall gains on digits and an outlier fixture, while text LSA stayed at the E8 recall ceiling and the rotation remained opt-in. The same lane tag is a direct identity-versus-rotation comparison on the fixed profile.",
+      "expected_tradeoff": "Equal bytes per code, with extra transform work at fit and query time. Gains depend on the vector distribution and can be neutral or negative, so identity stays the default.",
+      "status": "starter",
+      "sources": [
+        "labs/reports/T83_TEXT_TRANSFORM_GATE.md",
+        "labs/reports/T270_ROTATION_SWEEP.md",
+        "labs/data/lane_transform_gate.json"
+      ],
+      "next_command": "mycelium lane bench e8.v1.d64.b8.q6.r5.t1-hadamard-s123 --profile fixed-64 --output /tmp/lane-result.json"
+    },
+    {
+      "id": "e8-7-plus-5-384",
+      "title": "Carry the E8 accuracy lane to 384D",
+      "track": "lane-result",
+      "lane_id": "e8.v1.d384.b8.q7.r5",
+      "kernel": "e8",
+      "profile": "fixed-384",
+      "dim": 384,
+      "params": {
+        "base_bits": 7,
+        "residual_bits": 5,
+        "transform": "identity",
+        "search": "flat"
+      },
+      "hypothesis": "At 384D the E8 7+5 lane still buys recall over the default 6+5 lane for a small byte increase.",
+      "why": "On the 20 Newsgroups real holdout, E8 7+5 measured 8 more bytes per code than 6+5 and higher recall@10 (0.9737 versus 0.9677). The committed 64D synthetic sweep recorded the same tradeoff. A wider fixed profile checks whether the extra base bit still buys recall as dimensions grow.",
+      "expected_tradeoff": "+8 bytes per code at 64D, with an accuracy gain that may shrink or grow with dimension. It is not a default change and does not rewrite existing collections.",
+      "status": "starter",
+      "sources": [
+        "labs/data/lane_real_report.json",
+        "labs/data/lane_sweep_report.json",
+        "labs/reports/T270_ROTATION_SWEEP.md"
+      ],
+      "next_command": "mycelium lane bench e8.v1.d384.b8.q7.r5 --profile fixed-384 --output /tmp/lane-result.json"
+    },
+    {
+      "id": "e8-default-768",
+      "title": "Measure the default E8 6+5 lane at 768D",
+      "track": "lane-result",
+      "lane_id": "e8.v1.d768.b8.q6.r5",
+      "kernel": "e8",
+      "profile": "fixed-768",
+      "dim": 768,
+      "params": {
+        "base_bits": 6,
+        "residual_bits": 5,
+        "transform": "identity",
+        "search": "flat"
+      },
+      "hypothesis": "The default E8 6+5 lane stays finite and keeps a useful reconstruction and recall baseline on a 768D fixed profile.",
+      "why": "The committed sweep and real holdout evaluate 64D, while the search framing names wider embedding shapes such as 384D and 768D as practical targets. Measuring the default lane at 768D gives a baseline before testing transforms or extra residual bits.",
+      "expected_tradeoff": "No codec change and no real-embedding claim. Wider vectors make fit, encode, decode, and flat search slower; the fixed profile is a smoke and scaling check.",
+      "status": "starter",
+      "sources": [
+        "labs/CODEC_SEARCH.md",
+        "labs/data/lane_sweep_report.json",
+        "labs/data/lane_real_report.json"
+      ],
+      "next_command": "mycelium lane bench e8.v1.d768.b8.q6.r5 --profile fixed-768 --output /tmp/lane-result.json"
+    },
+    {
+      "id": "e8-e8-6-plus-12-384",
+      "title": "Probe the missing 6+12 high-recall width",
+      "track": "lane-result",
+      "lane_id": "e8-e8.v1.d384.b8.q6.r12",
+      "kernel": "e8-e8",
+      "profile": "fixed-384",
+      "dim": 384,
+      "params": {
+        "base_bits": 6,
+        "residual_bits": 12,
+        "transform": "identity",
+        "search": "flat"
+      },
+      "hypothesis": "The e8-e8 6+12 lane removes the remaining top-10 misses at 6+10 while costing fewer bytes than 6+14.",
+      "why": "The high-recall evidence tested widths 10, 14, and 16. At 6+10 both high-recall kernels still missed a few real-holdout top-10 queries, while 6+14 reached zero misses. The codec contract accepts 6+12, so the middle width is a valid gap to measure.",
+      "expected_tradeoff": "More bytes than 6+10 and fewer than 6+14. Whether it clears the 6+10 misses is unmeasured; a fixed profile is a screening result, not a real-holdout claim.",
+      "status": "starter",
+      "sources": [
+        "labs/reports/T278_CORE_631V2_HIGH_RECALL_PROMOTION.md",
+        "labs/data/high_recall_lane_evidence_t278_631v2.json",
+        "docs/CODECS.md"
+      ],
+      "next_command": "mycelium lane bench e8-e8.v1.d384.b8.q6.r12 --profile fixed-384 --output /tmp/lane-result.json"
+    },
+    {
+      "id": "d4-7-bit-768",
+      "title": "Test D4 7-bit as a leaner baseline at 768D",
+      "track": "lane-result",
+      "lane_id": "d4.v1.d768.b4.q7",
+      "kernel": "d4",
+      "profile": "fixed-768",
+      "dim": 768,
+      "params": {
+        "base_bits": 7,
+        "residual_bits": 0,
+        "transform": "identity",
+        "search": "flat"
+      },
+      "hypothesis": "D4 at 7 bits recovers most of the recall gap to E8 while staying well below the default E8 byte width.",
+      "why": "D4 at 6 bits uses 48 bytes per 64D code versus 93 bytes for the E8 default, and it is corpus-dependent: it stayed eligible on LSA but fell below the succession recall floor on standardized pixel outliers. D4 at 7 bits uses 56 bytes per 64D code and tests whether one more bit closes part of that gap at 768D.",
+      "expected_tradeoff": "Still smaller than the default E8 lane at 64D, but D4 remains lossy on outlier-heavy vectors. Any useful result needs a real holdout before promotion.",
+      "status": "starter",
+      "sources": [
+        "labs/reports/T54_REAL_CORPUS.md",
+        "labs/data/lane_real_report.json",
+        "labs/data/lane_sweep_report.json"
+      ],
+      "next_command": "mycelium lane bench d4.v1.d768.b4.q7 --profile fixed-768 --output /tmp/lane-result.json"
+    },
+    {
+      "id": "e8-e8-6-plus-14-384",
+      "title": "Check the e8-e8 extra byte at 384D",
+      "track": "lane-result",
+      "lane_id": "e8-e8.v1.d384.b8.q6.r14",
+      "kernel": "e8-e8",
+      "profile": "fixed-384",
+      "dim": 384,
+      "params": {
+        "base_bits": 6,
+        "residual_bits": 14,
+        "transform": "identity",
+        "search": "flat"
+      },
+      "hypothesis": "The e8-e8 6+14 lane keeps its lower reconstruction error and equal recall at the same near-exact width on a 384D fixed profile.",
+      "why": "At 64D, e8-e8 6+14 costs one extra byte per code over e8-hp 6+14. Both reached zero missed top-10 queries on the real holdouts, while e8-e8 lowered MSE and reduced exact-order failures. The 384D profile tests whether the same extra-byte tradeoff holds away from 64D.",
+      "expected_tradeoff": "+1 byte per code at 64D for lower MSE and sometimes fewer exact-order failures. Both lanes remain opt-in; the default E8 6+5 lane does not move.",
+      "status": "starter",
+      "sources": [
+        "labs/reports/T278_CORE_631V2_HIGH_RECALL_PROMOTION.md",
+        "labs/data/high_recall_gate_t278_631v2.json",
+        "docs/CODECS.md"
+      ],
+      "next_command": "mycelium lane bench e8-e8.v1.d384.b8.q6.r14 --profile fixed-384 --output /tmp/lane-result.json"
+    }
+  ]
+}

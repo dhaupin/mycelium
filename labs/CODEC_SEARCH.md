@@ -53,7 +53,9 @@ part of the lane identity:
 `LaneSpec.spec_hash()` and `LaneSpec.lane_id()` cover them, and the Python and
 edge canonicalizers must agree. A private lane keeps its codec recipe local
 until the owner releases one portable export. `SearchSpec` is identity metadata
-today, not a runtime plan, and `MYCS3` does not carry it yet.
+for store operations today, not a stored runtime plan, and `MYCS3` does not
+carry it yet. `mycelium lane bench` and the browser lane builder evaluate only
+the `flat` and `exact` search profiles; other policies fail closed there.
 
 Required behavior:
 
@@ -80,18 +82,23 @@ bad under exact search. But they should not be fused in the spec: a user may wan
 the same E8 codec with flat, IVF, or exact search. The default profile can bundle
 both; advanced users can swap the search half without changing stored bytes.
 
-The leaderboard should therefore publish profiles, not just codecs. The current
-CLI exposes `mycelium lane-list`, `lane-show`, `lane-add`, `lane-release`, and
-`lane-recommend`; sweeps and submission checks run through
-`python -m experiments.lane_sweep` and
-`python -m experiments.lane_submit --result <result.json>`. A simpler target UX
-would add:
+The leaderboard publishes profiles, not just codecs. The CLI keeps the local
+catalog commands (`mycelium lane-list`, `lane-show`, `lane-add`, `lane-release`,
+and `lane-recommend`) and adds the package-native contributor group:
 
 ```text
-mycelium lane list
-mycelium lane bench <lane-or-profile>
-mycelium lane submit <result.json>
+mycelium lane bench <lane-id> --profile fixed-384 --output /tmp/lane-result.json
+mycelium lane verify /tmp/lane-result.json
+mycelium lane submit /tmp/lane-result.json
 ```
+
+`mycelium lane bench` defaults to the legacy `synthetic-64` profile. Fixed
+profiles `fixed-64`, `fixed-128`, `fixed-384`, and `fixed-768` share one
+deterministic generator and hash in Python and the browser; `digits-64` is an
+optional real holdout from scikit-learn. `flat` and `exact` search profiles run
+in the bench; other `SearchSpec` policies fail closed there. The experiment
+scripts `python -m experiments.lane_sweep`, `python -m experiments.lane_worker`,
+and `python -m experiments.lane_submit --result <result.json>` remain valid.
 
 One command, one manifest, one validation path. Users should not need to write a
 Python and a Node decoder just to test a parameter sweep.
@@ -144,7 +151,11 @@ Submission payload:
 ```
 
 The full reference payload is `labs/data/lane_submission_example.json`; the
-schema is `labs/data/lane_submission.schema.json`.
+schema is `labs/data/lane_submission.schema.json`. Newer banked submissions may
+also carry `corpus_profile`, `recall_at_10`, and `query_count`; the verifier
+ignores timing fields and compares bytes, MSE, and recall. A JSON file never
+runs code, and `mycelium lane verify` rebuilds the profile locally instead of
+executing the `command` string.
 
 ## Component map: beyond codec and search
 
@@ -307,6 +318,18 @@ the heavy sweep stays off the edge. T269 added the data-only algorithm arena
 (`experiments/algo_arena.py`, `schemas/algo_submission.schema.json`). The
 current intake for new codecs and lane results is
 [docs/CODEC_PROPOSALS.md](../docs/CODEC_PROPOSALS.md).
+
+Follow-ups 1-8 landed under [PRD_CODEC_DISCOVERY.md](PRD_CODEC_DISCOVERY.md):
+multi-dimension and real-holdout profiles plus flat/exact search in
+`mycelium/lane_lab.py`; package-native `mycelium lane bench/submit/verify` and
+the local reproduction verifier; the codec scaffold and Python/Node golden
+parity gate (`scripts/codec_scaffold.py`, `scripts/check_codec_parity.py`);
+data-only transform and fit proposals in the arena; grounded starter
+hypotheses and the negative-results archive at `/ideas`; safe fenced-JSON issue
+triage with one label; and the `/lab` custom lane builder with filterable sweep
+results and a browser export verified by the same Python hashes. Follow-up 9
+(community seat collection and ballots) is intentionally not started and stays
+blocked until four real seats exist.
 
 That gives us a reusable harness before we chase exotic geometry. The first
 question is not "is there a better shape?" It is "which lane parameters around

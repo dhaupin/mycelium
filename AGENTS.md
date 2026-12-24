@@ -78,14 +78,23 @@ path for a person or an agent who wants to test a lane or propose a new codec.
 Ask one question first: does the idea need new bytes or a new decoder?
 
 - **No, a registered codec with new parameters will do.** Run
-  `python -m experiments.lane_worker --lane <lane-id> --output /tmp/lane-result.json`,
-  check it with `python -m experiments.lane_submit --result /tmp/lane-result.json`,
-  and open an issue with `.github/ISSUE_TEMPLATE/lane_result.md`.
+  `mycelium lane bench <lane-id> --profile fixed-384 --output /tmp/lane-result.json`,
+  verify it with `mycelium lane verify /tmp/lane-result.json` or validate it with
+  `mycelium lane submit /tmp/lane-result.json`, and open an issue with
+  `.github/ISSUE_TEMPLATE/lane_result.md`. The legacy worker
+  (`python -m experiments.lane_worker --lane <lane-id> --output /tmp/lane-result.json`)
+  and validator remain valid. Fixed profiles `fixed-64/128/384/768`, the
+  optional `digits-64` holdout, `/lab`, and the `/ideas` hypothesis and
+  negative-results archive are documented in `docs/CODEC_PROPOSALS.md`.
 - **Yes, a new codec, kernel, transform, or fit is needed.** Copy
   `labs/data/algo_submission_example.json`, run
   `python -m experiments.algo_arena --check-submission /tmp/proposal.json`, and
-  open an issue with `.github/ISSUE_TEMPLATE/codec_proposal.md`. In-process code
-  follows the pull request checklist in `docs/CODECS.md`.
+  open an issue with `.github/ISSUE_TEMPLATE/codec_proposal.md`. Transform and
+  fit proposals select allowlisted arena settings; `scripts/codec_scaffold.py`
+  and `scripts/check_codec_parity.py` support in-process code. Follow the pull
+  request checklist in `docs/CODECS.md`. Safe issue triage lives in
+  `scripts/validate_issue.py` and labels valid/invalid/needs-json submissions
+  without running the command field.
 
 A JSON submission never runs code. A proposal is not a lane. A new codec enters
 as an opt-in pilot after review, golden fixtures, Node parity, and fail-closed
@@ -315,9 +324,15 @@ python -m experiments.search_perf --count 100000 --dim 64 --queries 200
 python -m experiments.replica_slo --out labs/data/s4_replicas.json
 python -m experiments.replica_memory --count 100000 --dim 64 --workers 4
 python -m experiments.sharded_db
+mycelium lane bench e8.v1.d64.b8.q6.r5 --profile fixed-384 --output /tmp/lane-result.json
+mycelium lane verify /tmp/lane-result.json
+mycelium lane submit /tmp/lane-result.json
 python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5 --output /tmp/lane-result.json
 python -m experiments.lane_submit --result /tmp/lane-result.json
 python -m experiments.algo_arena --check-submission labs/data/algo_submission_example.json
+python scripts/codec_scaffold.py --codec-id demo-lattice --dim-multiple 8 --out /tmp/demo-lattice
+python scripts/check_codec_parity.py --all --json
+python scripts/validate_issue.py --body-file /tmp/issue.md
 node --test tests/lane_edge.test.mjs
 node --check integrations/vant/lib/mycelium-snapshot.js
 git diff --check
