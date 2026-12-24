@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import math
 import os
 import secrets
 import time
@@ -306,6 +307,23 @@ class MyceliumDB:
                 recovery_lock.release()
         if readonly and not self.path.exists():
             raise FileNotFoundError(f"database does not exist: {self.path}")
+        log_override = options.get("log_path")
+        wal_candidate = (
+            Path(log_override)
+            if log_override is not None
+            else self.path.parent / (self.path.name + ".wal")
+        )
+        had_existing_collection = self.path.exists()
+        if not had_existing_collection:
+            try:
+                had_existing_collection = bool(
+                    wal_candidate.exists() and wal_candidate.stat().st_size > 0
+                )
+            except OSError:
+                # If presence cannot be proved, fail safe to treating it as an
+                # existing collection: first-compact selection must not rewrite.
+                had_existing_collection = True
+        self._created_new_collection = not had_existing_collection
         self._lock = FileLock(Path(f"{self.path}.lock")).acquire(shared=readonly)
         try:
             if self.path.exists():
@@ -406,6 +424,7 @@ class MyceliumDB:
         database._wal_repair = None
         database._repair_acknowledged = False
         database.change_feed = None
+        database._created_new_collection = False
         return database
 
     @classmethod
@@ -1830,9 +1849,28 @@ class MyceliumDB:
         self._check_writable()
         return self.store.save()
 
-    def compact(self) -> dict:
-        """Flush the WAL into the snapshot and report the reclaimed bytes."""
+    def compact(
+        self,
+        *,
+        select_lane: bool = False,
+        candidates_path=None,
+        min_recall: float = 0.8,
+    ) -> dict:
+        """Flush the WAL into the snapshot and report the reclaimed bytes.
+
+        With ``select_lane=True``, the first compact of a newly created
+        compact collection consults the verified candidate ledger and either
+        applies a compatible lane's compact codec settings or stays on the
+        current default. One record under ``lane_selection`` explains the
+        decision. Existing collections are never rewritten.
+        """
         self._check_writable()
+        lane_record = None
+        if select_lane:
+            lane_record = self._select_lane_for_compaction(
+                candidates_path=candidates_path,
+                min_recall=min_recall,
+            )
         log_path = getattr(self.store, "log_path", None)
         wal_bytes = (
             log_path.stat().st_size
@@ -1840,7 +1878,7 @@ class MyceliumDB:
             else 0
         )
         self.flush()
-        return {
+        result = {
             "path": str(self.path),
             "dim": self.dim,
             "count": len(self),
@@ -1848,6 +1886,163 @@ class MyceliumDB:
             "snapshot_bytes": self.path.stat().st_size,
             "compacted": wal_bytes > 0,
         }
+        if select_lane:
+            result["lane_selection"] = copy.deepcopy(lane_record)
+        return result
+
+    def _lane_selection_record(
+        self,
+        *,
+        applied: bool,
+        selected_lane: str | None = None,
+        default_lane: bool = True,
+        reason: str,
+        candidate_lane: str | None = None,
+        candidate_spec_hash: str | None = None,
+        corpus_profile: str | None = None,
+        corpus_hash: str | None = None,
+        evidence: str | None = None,
+        min_recall: float,
+        candidate_count: int = 0,
+        source: str = "default",
+    ) -> dict:
+        return {
+            "schema": "mycelium-lane-selection@1",
+            "applied": bool(applied),
+            "selected_lane": selected_lane,
+            "default_lane": bool(default_lane),
+            "reason": reason,
+            "candidate_lane": candidate_lane,
+            "candidate_spec_hash": candidate_spec_hash,
+            "corpus_profile": corpus_profile,
+            "corpus_hash": corpus_hash,
+            "evidence": evidence,
+            "dim": int(self.dim),
+            "min_recall": float(min_recall),
+            "candidate_count": int(candidate_count),
+            "source": source,
+        }
+
+    def _select_lane_for_compaction(
+        self,
+        *,
+        candidates_path=None,
+        min_recall: float = 0.8,
+    ) -> dict:
+        from .lane_select import compact_codec_for_lane, recommend_verified_lane
+        from .store.lane_spec import LaneSpec
+
+        if (
+            isinstance(min_recall, bool)
+            or not isinstance(min_recall, (int, float))
+            or not math.isfinite(float(min_recall))
+            or not 0.0 <= float(min_recall) <= 1.0
+        ):
+            raise ValueError(
+                "min_recall must be a finite number between 0 and 1"
+            )
+        min_recall = float(min_recall)
+        if not self.store.compact:
+            return self._lane_selection_record(
+                applied=False,
+                reason="compact_disabled",
+                min_recall=min_recall,
+            )
+        existing = getattr(self.store, "lane_selection", None)
+        codes = getattr(self.store, "_codes", None) or []
+        created_new = bool(getattr(self, "_created_new_collection", False))
+        snapshot_count = getattr(self.store, "snapshot_count", None)
+        # ``mycelium init`` writes an empty snapshot before any vectors exist.
+        # Its first compact is still a new collection: no records, codes, or
+        # fitted codec exist to preserve. Any snapshot with records stays
+        # immutable under this opt-in path.
+        empty_initial_snapshot = (
+            self.path.exists()
+            and snapshot_count == 0
+            and existing is None
+        )
+        eligible_first_compact = (
+            (created_new and not self.path.exists() or empty_initial_snapshot)
+            and getattr(self.store, "_codec", None) is None
+            and not any(code is not None for code in codes)
+        )
+        if not eligible_first_compact:
+            if isinstance(existing, dict):
+                record = copy.deepcopy(existing)
+                record["applied"] = False
+                record["reason"] = "existing_collection_unchanged"
+                record["default_lane"] = bool(
+                    record.get("default_lane", record.get("selected_lane") is None)
+                )
+                record["dim"] = int(self.dim)
+                record["min_recall"] = min_recall
+                return record
+            return self._lane_selection_record(
+                applied=False,
+                default_lane=True,
+                reason="existing_collection_unchanged",
+                min_recall=min_recall,
+            )
+        recommendation = recommend_verified_lane(
+            self.dim,
+            candidates_path=candidates_path,
+            min_recall=min_recall,
+            require_real=True,
+            compact_compatible=True,
+        )
+        if not recommendation.get("found"):
+            best = recommend_verified_lane(
+                self.dim,
+                candidates_path=candidates_path,
+                min_recall=min_recall,
+                require_real=True,
+            )
+            if best.get("found"):
+                record = self._lane_selection_record(
+                    applied=False,
+                    default_lane=True,
+                    reason="candidate_unsupported",
+                    candidate_lane=best.get("selected_lane"),
+                    candidate_spec_hash=best.get("spec_hash"),
+                    corpus_profile=best.get("corpus_profile"),
+                    corpus_hash=best.get("corpus_hash"),
+                    evidence=best.get("evidence"),
+                    min_recall=min_recall,
+                    candidate_count=int(best.get("candidate_count") or 0),
+                    source="default",
+                )
+            else:
+                record = self._lane_selection_record(
+                    applied=False,
+                    default_lane=True,
+                    reason="no_verified_candidate",
+                    min_recall=min_recall,
+                    candidate_count=0,
+                    source="default",
+                )
+            self.store.lane_selection = record
+            return record
+        spec = LaneSpec.from_dict(recommendation["spec"])
+        settings = compact_codec_for_lane(spec)
+        if settings is None:
+            raise ValueError("recommended lane is not compact-compatible")
+        self.store.apply_compact_lane(settings)
+        record = self._lane_selection_record(
+            applied=True,
+            selected_lane=spec.lane_id(),
+            default_lane=False,
+            reason="verified_candidate_selected",
+            candidate_lane=spec.lane_id(),
+            candidate_spec_hash=spec.spec_hash(),
+            corpus_profile=recommendation.get("corpus_profile"),
+            corpus_hash=recommendation.get("corpus_hash"),
+            evidence=recommendation.get("evidence"),
+            min_recall=min_recall,
+            candidate_count=int(recommendation.get("candidate_count") or 0),
+            source="verified-candidate-ledger",
+        )
+        self.store.lane_selection = record
+        return record
 
     def refit(self, vectors=None) -> dict:
         """Refit the lane, re-encode every code, and save atomically."""
@@ -2126,6 +2321,7 @@ class MyceliumDB:
             "reconstruction": (
                 self.store.fit_reconstruction if self.store.compact else None
             ),
+            "lane_selection": self.lane_selection,
             "wal": self._wal_state(),
             "payload_index": self.store.payload_index_stats(),
         }
@@ -2138,6 +2334,14 @@ class MyceliumDB:
                 "duplicate_records": self.store.delta_duplicate_records,
             }
         return stats
+
+    @property
+    def lane_selection(self) -> dict | None:
+        """The persisted first-compact lane selection record, when present."""
+        if not self.store.compact:
+            return None
+        record = getattr(self.store, "lane_selection", None)
+        return copy.deepcopy(record) if isinstance(record, dict) else None
 
     @property
     def lane(self) -> dict | None:

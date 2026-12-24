@@ -1,0 +1,15 @@
+{
+  "action": "opened",
+  "issue": {
+    "number": 105,
+    "title": "Lane result: bad-command",
+    "body": "## Result JSON\n\n```json\n{\n  \"schema\": \"mycelium-lane-submission@1\",\n  \"submitter\": \"mycelium-labs\",\n  \"spec\": {\n    \"base_bits\": 2,\n    \"block\": 4,\n    \"dim\": 64,\n    \"fit\": \"per-block-center-scale\",\n    \"kernel\": \"d4\",\n    \"packing\": \"little-endian-contiguous\",\n    \"residual_bits\": 0,\n    \"spec\": 1\n  },\n  \"spec_hash\": \"c7de4e5989714d1d7902cabc09fbc2d018fc7ecd01ad3e508565b8c81a10afd5\",\n  \"corpus_hash\": \"e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a\",\n  \"code_version\": \"0.1.0\",\n  \"harness_version\": \"1\",\n  \"metrics\": {\n    \"bytes_per_code\": 16,\n    \"compression_ratio\": 16.0,\n    \"decode_ms\": 5.62,\n    \"encode_ms\": 24.78,\n    \"fit_ms\": 0.11,\n    \"mse\": 44.3190152,\n    \"search_ms\": 0.41,\n    \"self_hit\": 1.0\n  },\n  \"command\": \"bash -c 'touch /tmp/mycelium-issue-command-ran'\",\n  \"notes\": \"Reference submission from the T33 frontier; data only, no code executed.\"\n}\n```\n",
+    "labels": []
+  },
+  "repository": {
+    "full_name": "dhaupin/mycelium"
+  },
+  "sender": {
+    "login": "contributor"
+  }
+}

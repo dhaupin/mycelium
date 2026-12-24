@@ -1,0 +1,131 @@
+{
+  "schema": "mycelium-public-holdout-manifest@1",
+  "profiles": [
+    {
+      "profile": "uci-iris-8",
+      "dataset": "iris",
+      "title": "Iris",
+      "kind": "real-public-holdout",
+      "dim": 8,
+      "raw_features": 4,
+      "padding": 4,
+      "train_count": 100,
+      "query_count": 50,
+      "split_count": 3,
+      "hash": "ea7b7e7c1bb651031526d0b17915887c2846f6aef1d91568e4a86a03783c460f",
+      "fixture_file": "uci-iris-8.json",
+      "fixture_sha256": "89ea4c5271cf61b460b2d31615539baa6f48f155c66d44c7c7f5cead56032739",
+      "splits": [
+        {
+          "index": 0,
+          "seed": 3601,
+          "train_count": 100,
+          "query_count": 50,
+          "hash": "f67fac8c6f836c471b095889b650787d3be940b77eea4d180f669b157ac8b099"
+        },
+        {
+          "index": 1,
+          "seed": 3602,
+          "train_count": 100,
+          "query_count": 50,
+          "hash": "9f32f3d9d82cf0559a992bfd2c5a1327f70b057718bcd0bee6eb860260fb05f3"
+        },
+        {
+          "index": 2,
+          "seed": 3603,
+          "train_count": 100,
+          "query_count": 50,
+          "hash": "b118456393617aa4b522f190f834da9c60468ac3c7b68b5d9e06685dad1b4848"
+        }
+      ],
+      "doi": "10.24432/C56C76",
+      "source_url": "https://archive.ics.uci.edu/static/public/53/iris.zip",
+      "citation": "Fisher, R. (1936). Iris [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C56C76.",
+      "license": "CC BY 4.0"
+    },
+    {
+      "profile": "uci-wine-16",
+      "dataset": "wine",
+      "title": "Wine",
+      "kind": "real-public-holdout",
+      "dim": 16,
+      "raw_features": 13,
+      "padding": 3,
+      "train_count": 128,
+      "query_count": 50,
+      "split_count": 3,
+      "hash": "46e0cb0ed236f484636c5040c68a715592554e7659d82f762743a63f59350917",
+      "fixture_file": "uci-wine-16.json",
+      "fixture_sha256": "ef4fa7526426977260ff16eb09ca1f8a9ee2c26ff23a5d961462ff94afbeaa5d",
+      "splits": [
+        {
+          "index": 0,
+          "seed": 3611,
+          "train_count": 128,
+          "query_count": 50,
+          "hash": "bee36004e23a44770a2881ec0b2ba8a5299fad24ee6932c5615681fba82bef83"
+        },
+        {
+          "index": 1,
+          "seed": 3612,
+          "train_count": 128,
+          "query_count": 50,
+          "hash": "5e0b162137caa427a7be927c1371a0e3d5db1566017df3dc7859c8408a5a801d"
+        },
+        {
+          "index": 2,
+          "seed": 3613,
+          "train_count": 128,
+          "query_count": 50,
+          "hash": "db971112562a8dfc68ffaa7cf7aef24bc115f7c488f3bae83db02a49affc0379"
+        }
+      ],
+      "doi": "10.24432/C5PC7J",
+      "source_url": "https://archive.ics.uci.edu/static/public/109/wine.zip",
+      "citation": "Aeberhard, S. & Forina, M. (1992). Wine [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5PC7J.",
+      "license": "CC BY 4.0"
+    },
+    {
+      "profile": "uci-cancer-32",
+      "dataset": "cancer",
+      "title": "Breast Cancer Wisconsin (Diagnostic)",
+      "kind": "real-public-holdout",
+      "dim": 32,
+      "raw_features": 30,
+      "padding": 2,
+      "train_count": 448,
+      "query_count": 121,
+      "split_count": 3,
+      "hash": "2e887b6382ee2771654385dde8c082410550afddecf2108d88144c4e7f617334",
+      "fixture_file": "uci-cancer-32.json",
+      "fixture_sha256": "6905ed43956eec1177d65751cb2846a5958040dbb5e7b2c7630022349e2db3f5",
+      "splits": [
+        {
+          "index": 0,
+          "seed": 3621,
+          "train_count": 448,
+          "query_count": 121,
+          "hash": "461b61e28869a840f914d18a65466f1c9ef3109012b5dbe4ad4ff8c1d88da391"
+        },
+        {
+          "index": 1,
+          "seed": 3622,
+          "train_count": 448,
+          "query_count": 121,
+          "hash": "31710912e6d89034014c8f1cb0a8296c5f2e10b8d5624be74d9d1a4aa16b3846"
+        },
+        {
+          "index": 2,
+          "seed": 3623,
+          "train_count": 448,
+          "query_count": 121,
+          "hash": "d5616eb8cec520c165981736f931f953dc1167b8fe3ead250f22dac881ca457f"
+        }
+      ],
+      "doi": "10.24432/C5DW2B",
+      "source_url": "https://archive.ics.uci.edu/static/public/17/breast+cancer+wisconsin+diagnostic.zip",
+      "citation": "Wolberg, W., Mangasarian, O., Street, N., & Street, W. (1993). Breast Cancer Wisconsin (Diagnostic) [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5DW2B.",
+      "license": "CC BY 4.0"
+    }
+  ]
+}

@@ -19,6 +19,9 @@
     "spec": {"type": "object"},
     "spec_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "corpus_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "corpus_profile": {"type": "string"},
+    "search_profile": {"type": "string"},
+    "bench_backend": {"enum": ["compute", "store"]},
     "code_version": {"type": "string"},
     "harness_version": {"type": "string"},
     "metrics": {

@@ -13,6 +13,7 @@ import argparse
 import json
 import re
 import sys
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -23,8 +24,15 @@ if str(ROOT) not in sys.path:
 TRIAGE_SCHEMA = "mycelium-issue-triage@1"
 LANE_SCHEMA = "mycelium-lane-submission@1"
 CODEC_SCHEMA = "mycelium-algo-submission@1"
-KNOWN_SCHEMAS = {LANE_SCHEMA: "lane", CODEC_SCHEMA: "codec"}
+NEGATIVE_SCHEMA = "mycelium-codec-negative-result@1"
+KNOWN_SCHEMAS = {
+    LANE_SCHEMA: "lane",
+    CODEC_SCHEMA: "codec",
+    NEGATIVE_SCHEMA: "negative",
+}
 MAX_BODY_BYTES = 256 * 1024
+MAX_BLOCK_BYTES = 32 * 1024
+MAX_EVENT_BYTES = 4 * 1024 * 1024
 MAX_BLOCKS = 8
 
 LABELS = {
@@ -32,10 +40,33 @@ LABELS = {
     "invalid": "submission-invalid",
     "needs-json": "submission-needs-json",
 }
+NEGATIVE_VALID_LABEL = "negative-result"
+LABEL_ALLOWLIST = frozenset(
+    {*LABELS.values(), NEGATIVE_VALID_LABEL}
+)
 
-JSON_FENCE = re.compile(r"```json[ \t]*\r?\n(.*?)```", re.IGNORECASE | re.DOTALL)
-HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
-RAW_PLACEHOLDER = re.compile(r"^\{\s*\.\.\.\s*\}$")
+NEGATIVE_VERDICTS = frozenset(
+    {"rejected-measured", "rejected-no-go", "reverted", "deferred"}
+)
+NEGATIVE_FIELDS = frozenset(
+    {
+        "schema",
+        "id",
+        "title",
+        "hypothesis",
+        "verdict",
+        "summary",
+        "reason",
+        "evidence",
+        "sources",
+        "tags",
+        "date",
+    }
+)
+NEGATIVE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{1,63}$")
+NEGATIVE_TAG = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+SAFE_PATH_SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
+ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TEMPLATE_STRINGS = frozenset(
     {
         "...",
@@ -45,8 +76,15 @@ TEMPLATE_STRINGS = frozenset(
         "<lane-id>",
         "<name>",
         "<family>.<name>",
+        "<short-id>",
+        "short-id",
+        "<verdict>",
     }
 )
+
+JSON_FENCE = re.compile(r"```json[ \t]*\r?\n(.*?)```", re.IGNORECASE | re.DOTALL)
+HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+RAW_PLACEHOLDER = re.compile(r"^\{\s*\.\.\.\s*\}$")
 
 
 class StrictJSONError(ValueError):
@@ -88,7 +126,7 @@ def strip_placeholder_blocks(body: str) -> list[str]:
 
 def _looks_like_template_object(data: dict[str, Any]) -> bool:
     values = []
-    for key in ("id", "codec_id", "description", "spec_hash"):
+    for key in ("id", "codec_id", "description", "spec_hash", "verdict"):
         value = data.get(key)
         if isinstance(value, str):
             values.append(value.strip())
@@ -99,6 +137,12 @@ def _looks_like_template_object(data: dict[str, Any]) -> bool:
         return True
     if schema == LANE_SCHEMA and not isinstance(data.get("metrics"), dict):
         return True
+    if schema == NEGATIVE_SCHEMA and (
+        data.get("id") in TEMPLATE_STRINGS
+        or data.get("verdict") in TEMPLATE_STRINGS
+        or not isinstance(data.get("verdict"), str)
+    ):
+        return True
     return False
 
 
@@ -108,6 +152,11 @@ def extract_json_candidates(body: str) -> tuple[list[dict[str, Any]], list[str],
     candidates: list[dict[str, Any]] = []
     errors: list[str] = []
     for index, raw in enumerate(blocks[:MAX_BLOCKS], start=1):
+        if len(raw.encode("utf-8")) > MAX_BLOCK_BYTES:
+            errors.append(
+                f"JSON block {index}: exceeds {MAX_BLOCK_BYTES} bytes"
+            )
+            continue
         try:
             parsed = parse_strict_json(raw)
         except Exception as error:
@@ -130,23 +179,33 @@ def detect_kind(title: str, body: str, candidates: list[dict[str, Any]]) -> str:
         "codec or lane proposal"
     ):
         return "codec"
+    if lowered_title.startswith("negative result"):
+        return "negative"
     if re.search(r"^#{2,3}\s*result json\s*$", body, re.IGNORECASE | re.MULTILINE):
         return "lane"
     if re.search(
         r"^#{2,3}\s*data-only proposal json\s*$", body, re.IGNORECASE | re.MULTILINE
     ):
         return "codec"
+    if re.search(
+        r"^#{2,3}\s*negative result json\s*$", body, re.IGNORECASE | re.MULTILINE
+    ):
+        return "negative"
     schemas = {
         data.get("schema") for data in candidates if isinstance(data.get("schema"), str)
     }
-    if LANE_SCHEMA in schemas and CODEC_SCHEMA not in schemas:
+    if LANE_SCHEMA in schemas and CODEC_SCHEMA not in schemas and NEGATIVE_SCHEMA not in schemas:
         return "lane"
-    if CODEC_SCHEMA in schemas and LANE_SCHEMA not in schemas:
+    if CODEC_SCHEMA in schemas and LANE_SCHEMA not in schemas and NEGATIVE_SCHEMA not in schemas:
         return "codec"
-    if LANE_SCHEMA in body and CODEC_SCHEMA not in body:
+    if NEGATIVE_SCHEMA in schemas and LANE_SCHEMA not in schemas and CODEC_SCHEMA not in schemas:
+        return "negative"
+    if LANE_SCHEMA in body and CODEC_SCHEMA not in body and NEGATIVE_SCHEMA not in body:
         return "lane"
-    if CODEC_SCHEMA in body and LANE_SCHEMA not in body:
+    if CODEC_SCHEMA in body and LANE_SCHEMA not in body and NEGATIVE_SCHEMA not in body:
         return "codec"
+    if NEGATIVE_SCHEMA in body and LANE_SCHEMA not in body and CODEC_SCHEMA not in body:
+        return "negative"
     return "unknown"
 
 
@@ -206,6 +265,142 @@ def validate_codec(data: dict[str, Any]) -> tuple[list[str], list[str], dict[str
     return [], warnings, checks
 
 
+def _negative_text_errors(
+    data: dict[str, Any], field: str, *, max_length: int
+) -> list[str]:
+    value = data.get(field)
+    if not isinstance(value, str) or not value.strip():
+        return [f"negative result field {field} must be a non-empty string"]
+    errors: list[str] = []
+    if len(value) > max_length:
+        errors.append(
+            f"negative result field {field} is longer than {max_length} characters"
+        )
+    if any(ord(char) < 32 and char not in "\n\r\t" for char in value):
+        errors.append(f"negative result field {field} contains control characters")
+    return errors
+
+
+def _safe_repo_path(value: Any) -> tuple[str | None, str | None]:
+    """Return (normalized path, error) for a safe repo-relative citation path."""
+    if not isinstance(value, str) or not value.strip():
+        return None, "must be a non-empty string"
+    if len(value) > 200:
+        return None, "is longer than 200 characters"
+    if any(char.isspace() or ord(char) < 32 for char in value):
+        return None, "must not contain whitespace or control characters"
+    if "://" in value or value.startswith("/") or "\\" in value:
+        return None, "must be a repo-relative path, not a URL or absolute path"
+    parts = value.split("/")
+    if any(not part or part in {".", ".."} for part in parts):
+        return None, "must not contain empty, dot, or parent segments"
+    if any(not SAFE_PATH_SEGMENT.match(part) for part in parts):
+        return None, "contains unsupported path characters"
+    try:
+        resolved = (ROOT / value).resolve()
+        resolved.relative_to(ROOT.resolve())
+    except (OSError, ValueError):
+        return None, "must stay inside the repository"
+    return value, None
+
+
+def validate_negative(
+    data: dict[str, Any],
+) -> tuple[list[str], list[str], dict[str, Any]]:
+    """Validate a data-only negative-result entry; never read or fetch values."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    checks: dict[str, Any] = {}
+    if not isinstance(data, dict):
+        return ["negative result must be a JSON object"], warnings, checks
+    unknown = sorted(str(key) for key in data if key not in NEGATIVE_FIELDS)
+    if unknown:
+        errors.append(
+            f"negative result has unknown fields: {', '.join(unknown)}"
+        )
+    if data.get("schema") != NEGATIVE_SCHEMA:
+        errors.append(f"negative result schema must be {NEGATIVE_SCHEMA}")
+
+    for field, limit in (
+        ("title", 160),
+        ("hypothesis", 1000),
+        ("summary", 2000),
+        ("reason", 2000),
+    ):
+        errors.extend(_negative_text_errors(data, field, max_length=limit))
+
+    entry_id = data.get("id")
+    if not isinstance(entry_id, str) or not NEGATIVE_ID.match(entry_id):
+        errors.append(
+            "negative result id must be a lower-case hyphenated slug (2-64 chars)"
+        )
+    verdict = data.get("verdict")
+    if verdict not in NEGATIVE_VERDICTS:
+        errors.append(
+            "negative result verdict must be one of: "
+            + ", ".join(sorted(NEGATIVE_VERDICTS))
+        )
+
+    for field, minimum, maximum in (
+        ("evidence", 1, 8),
+        ("sources", 1, 16),
+    ):
+        values = data.get(field)
+        if not isinstance(values, list):
+            errors.append(f"negative result field {field} must be a list of paths")
+            continue
+        if not minimum <= len(values) <= maximum:
+            errors.append(
+                f"negative result field {field} must have {minimum}-{maximum} entries"
+            )
+        seen: set[str] = set()
+        missing: list[str] = []
+        for index, item in enumerate(values):
+            path, problem = _safe_repo_path(item)
+            if problem is not None:
+                errors.append(f"negative result {field}[{index}] {problem}")
+                continue
+            assert path is not None
+            if path in seen:
+                errors.append(f"negative result {field} contains duplicate path {path}")
+                continue
+            seen.add(path)
+            if not (ROOT / path).is_file():
+                missing.append(path)
+        if missing:
+            warnings.append(
+                f"negative result {field} cites paths not found in this checkout: "
+                + ", ".join(missing[:4])
+            )
+        checks[f"{field}_count"] = len(values)
+
+    tags = data.get("tags")
+    if not isinstance(tags, list):
+        errors.append("negative result field tags must be a list of strings")
+    else:
+        if not 1 <= len(tags) <= 12:
+            errors.append("negative result field tags must have 1-12 entries")
+        for index, tag in enumerate(tags):
+            if not isinstance(tag, str) or not NEGATIVE_TAG.match(tag):
+                errors.append(
+                    f"negative result tags[{index}] must be a lower-case tag"
+                )
+        checks["tag_count"] = len(tags)
+
+    if "date" in data:
+        value = data.get("date")
+        if not isinstance(value, str) or not ISO_DATE.match(value):
+            errors.append("negative result date must be YYYY-MM-DD")
+        else:
+            try:
+                date.fromisoformat(value)
+            except ValueError:
+                errors.append("negative result date is not a valid calendar date")
+    checks["negative_id"] = entry_id if isinstance(entry_id, str) else None
+    checks["verdict"] = verdict if isinstance(verdict, str) else None
+    return errors, warnings, checks
+
+
 def triage_issue(
     title: str,
     body: str,
@@ -213,18 +408,18 @@ def triage_issue(
     kind: str = "auto",
     body_bytes: int | None = None,
 ) -> dict[str, Any]:
-    if kind not in {"auto", "lane", "codec"}:
-        raise ValueError("kind must be auto, lane, or codec")
+    if kind not in {"auto", "lane", "codec", "negative"}:
+        raise ValueError("kind must be auto, lane, codec, or negative")
     size = len(body.encode("utf-8")) if body_bytes is None else body_bytes
     if size > MAX_BODY_BYTES:
         result = "invalid"
-        detected = kind if kind in {"lane", "codec"} else "unknown"
+        detected = kind if kind in {"lane", "codec", "negative"} else "unknown"
         return _receipt(detected, result, [f"issue body exceeds {MAX_BODY_BYTES} bytes"], [], {})
 
     body = HTML_COMMENT.sub("", body)
     candidates, parse_errors, block_count = extract_json_candidates(body)
     marker = detect_kind(title, body, candidates)
-    detected = kind if kind in {"lane", "codec"} else marker
+    detected = kind if kind in {"lane", "codec", "negative"} else marker
     if detected == "unknown":
         if candidates or parse_errors:
             detected = marker
@@ -232,10 +427,14 @@ def triage_issue(
             return _receipt("unknown", "not-submission", [], [], {"blocks": block_count})
     if detected == "unknown":
         return _receipt("unknown", "not-submission", [], [], {"blocks": block_count})
-    if detected not in {"lane", "codec"}:
+    if detected not in {"lane", "codec", "negative"}:
         return _receipt("unknown", "not-submission", [], [], {"blocks": block_count})
 
-    expected_schema = LANE_SCHEMA if detected == "lane" else CODEC_SCHEMA
+    expected_schema = {
+        "lane": LANE_SCHEMA,
+        "codec": CODEC_SCHEMA,
+        "negative": NEGATIVE_SCHEMA,
+    }[detected]
     warnings: list[str] = []
     checks: dict[str, Any] = {"blocks": block_count}
     if parse_errors and not candidates:
@@ -294,12 +493,25 @@ def triage_issue(
         errors, lane_warnings, lane_checks = validate_lane(selected)
         warnings.extend(lane_warnings)
         checks.update(lane_checks)
-    else:
+    elif detected == "codec":
         errors, codec_warnings, codec_checks = validate_codec(selected)
         warnings.extend(codec_warnings)
         checks.update(codec_checks)
+    else:
+        errors, negative_warnings, negative_checks = validate_negative(selected)
+        warnings.extend(negative_warnings)
+        checks.update(negative_checks)
     result = "valid" if not errors else "invalid"
     return _receipt(detected, result, errors, warnings, checks)
+
+
+def _labels_for(kind: str, result: str) -> list[str]:
+    if kind not in {"lane", "codec", "negative"} or not result:
+        return []
+    if kind == "negative" and result == "valid":
+        return [NEGATIVE_VALID_LABEL]
+    label = LABELS.get(result, "")
+    return [label] if label else []
 
 
 def _receipt(
@@ -309,8 +521,7 @@ def _receipt(
     warnings: list[str],
     checks: dict[str, Any],
 ) -> dict[str, Any]:
-    label = LABELS.get(result, "")
-    labels = [label] if label and kind in {"lane", "codec"} else []
+    labels = _labels_for(kind, result)
     return {
         "schema": TRIAGE_SCHEMA,
         "ok": result != "invalid",
@@ -361,27 +572,65 @@ def markdown_summary(receipt: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def _write_github_output(path: Path, receipt: dict[str, Any]) -> None:
+def _write_github_output(
+    path: Path, receipt: dict[str, Any], *, issue_number: int | None = None
+) -> None:
     label = (receipt.get("labels") or [""])[0]
-    should_label = "true" if receipt.get("kind") in {"lane", "codec"} else "false"
+    should_label = (
+        "true" if receipt.get("kind") in {"lane", "codec", "negative"} else "false"
+    )
     lines = [
         f"result={receipt.get('result', '')}",
         f"kind={receipt.get('kind', '')}",
         f"label={label}",
         f"should_label={should_label}",
     ]
+    if issue_number is not None:
+        lines.append(f"issue_number={issue_number}")
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
         handle.write("\n".join(lines) + "\n")
 
 
+def load_event_file(path_value: str) -> tuple[str, str, int | None]:
+    """Read a GitHub issues event payload as data; return title, body, number."""
+    path = Path(path_value)
+    try:
+        raw = path.read_bytes()
+    except OSError as error:
+        raise ValueError(f"cannot read event file: {error}") from error
+    if len(raw) > MAX_EVENT_BYTES:
+        raise ValueError(f"event file exceeds {MAX_EVENT_BYTES} bytes")
+    try:
+        event = parse_strict_json(raw.decode("utf-8"))
+    except Exception as error:
+        raise ValueError(f"event file is not strict JSON: {error}") from error
+    if not isinstance(event, dict) or not isinstance(event.get("issue"), dict):
+        raise ValueError("event file must contain an issue object")
+    issue = event["issue"]
+    title_value = issue.get("title")
+    body_value = issue.get("body")
+    title = title_value if isinstance(title_value, str) else ""
+    body = body_value if isinstance(body_value, str) else ""
+    number = issue.get("number")
+    issue_number = (
+        number if isinstance(number, int) and not isinstance(number, bool) else None
+    )
+    return title, body, issue_number
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--body-file", required=True, help="markdown issue body file")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--body-file", help="markdown issue body file")
+    source.add_argument("--event-file", help="GitHub issues event JSON file")
     parser.add_argument("--title-file", help="plain-text issue title file")
     parser.add_argument("--title", default="", help="issue title (short text only)")
     parser.add_argument(
-        "--kind", choices=("auto", "lane", "codec"), default="auto", help="expected template"
+        "--kind",
+        choices=("auto", "lane", "codec", "negative"),
+        default="auto",
+        help="expected template",
     )
     parser.add_argument("--json", action="store_true", help="print one JSON receipt")
     parser.add_argument("--github-output", help="append workflow outputs to this file")
@@ -393,24 +642,38 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    body_path = Path(args.body_file)
-    try:
-        raw_bytes = body_path.read_bytes()
-    except OSError as error:
-        print(f"cannot read issue body: {error}", file=sys.stderr)
-        return 2
-    body = raw_bytes.decode("utf-8", errors="replace")
-    title = args.title
+    issue_number: int | None = None
+    if args.event_file:
+        try:
+            title, body, issue_number = load_event_file(args.event_file)
+        except ValueError as error:
+            print(str(error), file=sys.stderr)
+            return 2
+        body_bytes = len(body.encode("utf-8"))
+    else:
+        body_path = Path(args.body_file)
+        try:
+            raw_bytes = body_path.read_bytes()
+        except OSError as error:
+            print(f"cannot read issue body: {error}", file=sys.stderr)
+            return 2
+        body = raw_bytes.decode("utf-8", errors="replace")
+        body_bytes = len(raw_bytes)
+        title = args.title
     if args.title_file:
         try:
             title = Path(args.title_file).read_text(encoding="utf-8", errors="replace").strip()
         except OSError as error:
             print(f"cannot read issue title: {error}", file=sys.stderr)
             return 2
+    elif args.event_file and args.title:
+        title = args.title
 
-    receipt = triage_issue(title, body, kind=args.kind, body_bytes=len(raw_bytes))
+    receipt = triage_issue(title, body, kind=args.kind, body_bytes=body_bytes)
     if args.github_output:
-        _write_github_output(Path(args.github_output), receipt)
+        _write_github_output(
+            Path(args.github_output), receipt, issue_number=issue_number
+        )
     if args.summary:
         summary_path = Path(args.summary)
         summary_path.parent.mkdir(parents=True, exist_ok=True)

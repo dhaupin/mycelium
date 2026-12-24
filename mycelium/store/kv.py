@@ -433,6 +433,10 @@ class MyceliumKV:
         self.compact_codec = compact_codec or "packed-residual-e8"
         self.compact_bits = compact_bits
         self.residual_bits = residual_bits
+        # Optional first-compact lane-selection record. It is written into
+        # snapshot compact metadata only when present, so old snapshots and
+        # opt-out collections keep the exact existing manifest shape.
+        self.lane_selection: dict | None = None
         self.lane_visibility = normalize_visibility(lane_visibility)
         self.wal_limit_bytes = wal_limit_bytes
         self.index_kwargs = dict(index_kwargs)
@@ -960,6 +964,34 @@ class MyceliumKV:
                 self._fit_warned_generation = self.fit_generation
             return False
         return True
+
+    def apply_compact_lane(self, settings: dict) -> None:
+        """Apply compact codec settings to a new, still-unfitted store."""
+        if not self.compact:
+            raise ValueError("apply_compact_lane requires a compact store")
+        if not isinstance(settings, dict):
+            raise ValueError("compact lane settings must be a mapping")
+        codec_name = settings.get("compact_codec")
+        compact_bits = settings.get("compact_bits")
+        residual_bits = settings.get("residual_bits", 0)
+        if not isinstance(codec_name, str) or not codec_name:
+            raise ValueError("compact lane settings need a codec")
+        if isinstance(compact_bits, bool) or not isinstance(compact_bits, int):
+            raise ValueError("compact lane bits must be an integer")
+        if isinstance(residual_bits, bool) or not isinstance(residual_bits, int):
+            raise ValueError("compact lane residual bits must be an integer")
+        make_codec(codec_name, self.dim, compact_bits, residual_bits)
+        self.compact_codec = codec_name
+        self.compact_bits = compact_bits
+        self.residual_bits = residual_bits
+        self._codec = None
+        self.fit_generation = 0
+        self.fit_sha256 = None
+        self.fit_basis = None
+        self.fit_saturation = None
+        self.fit_reconstruction = None
+        self._fit_warned_generation = None
+        self.mark_dirty()
 
     def refit(self, vectors=None) -> dict:
         """Refit the codec, re-encode every vector, and save atomically."""
@@ -2350,6 +2382,9 @@ class MyceliumKV:
                 "saturation": self.fit_saturation,
                 "reconstruction": self.fit_reconstruction,
             }
+            lane_selection = getattr(self, "lane_selection", None)
+            if lane_selection is not None:
+                meta["compact"]["lane_selection"] = lane_selection
         else:
             vector_dtype = self.vector_dtype or np.dtype(np.float32)
             arrays["vectors"] = (
@@ -2497,6 +2532,13 @@ class MyceliumKV:
             compact_meta = meta.get("compact") or {}
             if not isinstance(compact_meta, dict):
                 raise ValueError("snapshot compact metadata must be an object")
+            lane_selection_meta = compact_meta.get("lane_selection")
+            if lane_selection_meta is not None and not isinstance(
+                lane_selection_meta, dict
+            ):
+                raise ValueError(
+                    "snapshot lane_selection metadata must be an object"
+                )
             compact_name = compact_meta.get("codec", "packed-residual-e8")
             if compact_name == "e8_residual":
                 compact_name = "packed-residual-e8"
@@ -2721,6 +2763,11 @@ class MyceliumKV:
         )
         store.fit_saturation = compact_meta.get("saturation")
         store.fit_reconstruction = compact_meta.get("reconstruction")
+        store.lane_selection = (
+            json.loads(json.dumps(lane_selection_meta, allow_nan=False))
+            if isinstance(lane_selection_meta, dict)
+            else None
+        )
         if store.compact and store._codec is not None and store.fit_sha256 is None:
             try:
                 store.fit_sha256 = fit_digest(store._codec)

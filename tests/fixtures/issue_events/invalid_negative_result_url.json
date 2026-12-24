@@ -1,0 +1,15 @@
+{
+  "action": "opened",
+  "issue": {
+    "number": 104,
+    "title": "Negative result: fixture-unsafe-result",
+    "body": "## Negative result JSON\n\n```json\n{\n  \"schema\": \"mycelium-codec-negative-result@1\",\n  \"id\": \"fixture-unsafe-result\",\n  \"title\": \"Fixture negative result for intake tests\",\n  \"hypothesis\": \"A test fixture entry is validated as data without being archived.\",\n  \"verdict\": \"deferred\",\n  \"summary\": \"Fixture only: this is not an archived result and makes no benchmark claim.\",\n  \"reason\": \"Used by event replay tests to prove the data-only negative-result intake path.\",\n  \"evidence\": [\n    \"https://example.test/report.md\"\n  ],\n  \"sources\": [\n    \"../../etc/passwd\"\n  ],\n  \"tags\": [\n    \"fixture\",\n    \"intake\"\n  ],\n  \"date\": \"2026-12-24\",\n  \"code\": \"print('never run')\"\n}\n```\n",
+    "labels": []
+  },
+  "repository": {
+    "full_name": "dhaupin/mycelium"
+  },
+  "sender": {
+    "login": "contributor"
+  }
+}

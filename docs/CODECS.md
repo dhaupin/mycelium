@@ -282,20 +282,26 @@ the one that matches the idea:
    JSON that follows `schemas/algo_submission.schema.json` (example:
    `labs/data/algo_submission_example.json`). Optional `proposal_type`,
    `transform`, `transform_seed`, and `fit` fields select allowlisted arena
-   studies; `coordinate-standardize` is an arena-only fit study. Check the JSON
+   studies; transforms are `identity`, `hadamard`, seeded `orthogonal`, seeded
+   `permutation`, and `dct`; fits are `per-block-center-scale`,
+   `coordinate-standardize`, `global-standardize`, and
+   `per-block-standardize` (all arena-only fit studies). Check the JSON
    with `python -m experiments.algo_arena --check-submission <file>`, then open
    an issue with the `.github/ISSUE_TEMPLATE/codec_proposal.md` template. A new
    codec id cannot run in the arena until a maintainer implements it in-process
    and registers it. The issue validation workflow labels submissions
-   `submission-valid`, `submission-invalid`, or `submission-needs-json` and
-   never executes them.
+   `submission-valid`, `submission-invalid`, or `submission-needs-json`, labels
+   valid negative-result issues `negative-result`, and never executes them.
 
 A proposal is not a lane. The registry accepts reviewed in-process code with
 tests, never an executable payload from a submission or manifest. The
 [Algorithm arena](/mycelium/algorithms) describes the fixed corpora and the
 submission shape. New codec authors can generate a starter package with
-`python scripts/codec_scaffold.py --codec-id <id> --dim-multiple 8 --out /tmp/<name>`
-and run the Python/Node golden gate with
+`python scripts/codec_scaffold.py --codec-id <id> --dim-multiple 8 --out /tmp/<name>`,
+run the one-command pilot gate with
+`python scripts/check_codec_pilot.py --package /tmp/<name> --json` (scaffold,
+starter tests, golden fixture, Python/Node parity, fail-closed cases, registry
+compatibility, and docs), and run the committed-fixture parity gate with
 `python scripts/check_codec_parity.py --all --json`. Outside contributors use
 their own report filename; a maintainer assigns a task key when the work lands.
 

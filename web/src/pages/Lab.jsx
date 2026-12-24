@@ -5,6 +5,7 @@ import releases from '../data/releases.json'
 
 const WORKER = '/js/lane-lab-worker.mjs'
 const CORPUS = '/js/lane-corpus.mjs'
+const LOCAL = '/js/lane-local-data.mjs'
 const CUSTOM_PROFILES = [
   ['fixed-64', 'fixed-64 · 64D · 128 fit / 32 queries'],
   ['fixed-128', 'fixed-128 · 128D · 96 fit / 24 queries'],
@@ -33,6 +34,15 @@ function defaultResidual(kernel) {
   if (kernel === 'd4') return 0
   if (kernel === 'e8') return 5
   return 10
+}
+
+function downloadJson(filename, payload) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
 }
 
 export default function Lab() {
@@ -72,6 +82,11 @@ export default function Lab() {
   const [customStatus, setCustomStatus] = useState('No custom lane run yet.')
   const [customError, setCustomError] = useState('')
   const [customResult, setCustomResult] = useState(null)
+
+  const [localConsent, setLocalConsent] = useState(false)
+  const [localParsed, setLocalParsed] = useState(null)
+  const [localStatus, setLocalStatus] = useState('No local file loaded. Nothing leaves this tab.')
+  const [localResult, setLocalResult] = useState(null)
 
   const stopWorker = useCallback((message) => {
     if (workerRef.current) {
@@ -171,14 +186,7 @@ export default function Lab() {
   }
 
   const exportResult = () => {
-    if (!lastResult) return
-    const blob = new Blob([JSON.stringify(lastResult, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'mycelium-local-lane-sweep.json'
-    a.click()
-    URL.revokeObjectURL(url)
+    if (lastResult) downloadJson('mycelium-local-lane-sweep.json', lastResult)
   }
 
   const filteredRows = useMemo(() => {
@@ -232,17 +240,45 @@ export default function Lab() {
   }
 
   const downloadSubmission = () => {
-    if (!customResult) return
-    const blob = new Blob([JSON.stringify(customResult.submission, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `mycelium-lane-${customResult.laneId}.json`
-    a.click()
-    URL.revokeObjectURL(url)
+    if (customResult) downloadJson(`mycelium-lane-${customResult.laneId}.json`, customResult.submission)
   }
 
   const residualOptions = residualChoices(customKernel)
+
+  const handleLocalFile = async (event) => {
+    const file = event.target.files?.[0]
+    setLocalParsed(null)
+    setLocalResult(null)
+    if (!file) return setLocalStatus('No local file loaded. Nothing leaves this tab.')
+    try {
+      const module = await import(/* @vite-ignore */ LOCAL)
+      if (file.size > module.LOCAL_LIMITS.maxFileBytes) throw new Error(`file is ${file.size} bytes; limit ${module.LOCAL_LIMITS.maxFileBytes} bytes`)
+      const parsed = module.parseLocalVectors(await file.text())
+      setLocalParsed(parsed)
+      setLocalStatus(`Parsed ${parsed.rowCount} rows x ${parsed.dim}D locally (data hash ${parsed.dataHash.slice(0, 16)}). Never uploaded.`)
+    } catch (error) {
+      setLocalStatus(`Stopped: ${error?.message || 'could not read local file'}`)
+      event.target.value = ''
+    }
+  }
+
+  const runLocalLane = async () => {
+    if (!localConsent || !localParsed) return
+    setLocalResult(null)
+    setLocalStatus('Running the default E8 6+5 lane locally...')
+    try {
+      const module = await import(/* @vite-ignore */ LOCAL)
+      const result = module.buildLocalLaneResult({ kernel: 'e8', baseBits: 6, residualBits: 5, transform: 'identity', transformSeed: 0, searchProfile: 'flat' }, localParsed, { seed: 41 })
+      setLocalResult(result)
+      setLocalStatus(`Done locally: ${result.split.train_count} fit / ${result.split.query_count} queries. Local evidence only; never uploaded.`)
+    } catch (error) {
+      setLocalStatus(`Stopped: ${error?.message || 'unknown error'}`)
+    }
+  }
+
+  const downloadLocalResult = () => {
+    if (localResult) downloadJson(`mycelium-local-lane-${localResult.lane_id}.json`, localResult)
+  }
 
   return (
     <>
@@ -474,6 +510,38 @@ export default function Lab() {
             smoke checks, not a real-corpus claim or a promotion vote. A downloaded submission is
             data only. Check it locally before opening an issue.
           </p>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="wrap">
+          <h2 className="section-title">Run on a local vector file</h2>
+          <p className="sub">
+            Read a JSON, JSONL, CSV, or TXT file in this tab. Limits: 8 MiB, 5,000 rows, 768D,
+            128 MiB memory. Nothing is uploaded or saved. Export <code>mycelium-local-lane-result@1</code>{' '}
+            is <strong>local evidence only</strong>.
+          </p>
+          <div className="card">
+            <span className="chip">local evidence only · never uploaded</span>
+            <label className="field__check">
+              <input className="field__check-input" id="lab-local-consent" type="checkbox" checked={localConsent} onChange={(event) => setLocalConsent(event.target.checked)} />
+              Run on this device; the file stays in this tab.
+            </label>
+            <div className="field">
+              <label className="field__label" htmlFor="lab-local-file">Local vector file</label>
+              <input className="field__control" id="lab-local-file" type="file" accept=".json,.jsonl,.csv,.txt" onChange={handleLocalFile} />
+            </div>
+            <div className="cta-row">
+              <button className="btn btn-primary" id="lab-local-run" type="button" onClick={runLocalLane} disabled={!localConsent || !localParsed}>Run on local file</button>
+              <button className="btn btn-ghost" id="lab-local-download" type="button" onClick={downloadLocalResult} disabled={!localResult}>Download local evidence JSON</button>
+              <span className="sub" role="status">{localStatus}</span>
+            </div>
+            {localResult && (
+              <p className="sub">
+                <strong>{localResult.lane_id}</strong> · {localResult.split.train_count} fit / {localResult.split.query_count} queries · data hash <code>{localResult.data_hash.slice(0, 16)}</code> · <strong>local evidence only</strong> · bytes {localResult.metrics.bytes_per_code} · MSE {localResult.metrics.mse.toExponential(3)} · self-hit {localResult.metrics.self_hit.toFixed(3)} · recall@10 {(localResult.metrics.recall_at_10 * 100).toFixed(2)}% · scanned {localResult.metrics.candidates_scanned} · bytes read {localResult.metrics.bytes_read}
+              </p>
+            )}
+          </div>
         </div>
       </section>
     </>

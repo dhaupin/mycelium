@@ -87,22 +87,22 @@
     },
     "transform": {
       "type": "string",
-      "enum": ["identity", "hadamard"],
+      "enum": ["identity", "hadamard", "orthogonal", "permutation", "dct"],
       "default": "identity",
-      "description": "Registered in-process transform applied before codec fit and query search."
+      "description": "Reviewed in-process transform applied before codec fit and query search. identity and hadamard are portable lane transforms; orthogonal, permutation, and dct are arena-only studies."
     },
     "transform_seed": {
       "type": "integer",
       "minimum": 0,
       "maximum": 4294967295,
       "default": 0,
-      "description": "Seed for a seeded transform. Must be zero for identity."
+      "description": "Seed for a seeded transform (hadamard, orthogonal, permutation). Must be zero for identity and dct."
     },
     "fit": {
       "type": "string",
-      "enum": ["per-block-center-scale", "coordinate-standardize"],
+      "enum": ["per-block-center-scale", "coordinate-standardize", "global-standardize", "per-block-standardize"],
       "default": "per-block-center-scale",
-      "description": "Registered fit mode. coordinate-standardize is an arena-only fit study and never a runnable lane."
+      "description": "Reviewed fit mode learned from the train split. coordinate-standardize, global-standardize, and per-block-standardize are arena-only fit studies and never runnable lanes."
     }
   },
   "allOf": [
@@ -130,12 +130,10 @@
     },
     {
       "if": {
-        "not": {
-          "properties": {
-            "transform": { "const": "hadamard" }
-          },
-          "required": ["transform"]
-        }
+        "properties": {
+          "transform": { "enum": ["identity", "dct"] }
+        },
+        "required": ["transform"]
       },
       "then": {
         "properties": {

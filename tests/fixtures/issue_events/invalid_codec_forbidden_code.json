@@ -1,0 +1,15 @@
+{
+  "action": "edited",
+  "issue": {
+    "number": 106,
+    "title": "Codec proposal: unsafe",
+    "body": "## Data-only proposal JSON\n\n```json\n{\n  \"schema\": \"mycelium-algo-submission@1\",\n  \"id\": \"e8.community-example\",\n  \"version\": 1,\n  \"family\": \"e8\",\n  \"codec_id\": \"packed-residual-e8\",\n  \"params\": {\n    \"base_bits\": 6,\n    \"residual_bits\": 5\n  },\n  \"bytes_formula\": \"ceil((dim/8)*(8*base_bits+1)/8)+ceil(dim*residual_bits/8)+4\",\n  \"dim_multiple\": 8,\n  \"description\": \"Example data-only proposal for the 6+5 residual E8 lane.\",\n  \"notes\": \"Use the arena command to reproduce metrics on fixed corpora.\",\n  \"self_reported\": {\n    \"bytes_per_code\": 93\n  },\n  \"code\": \"os.system('touch /tmp/mycelium-issue-command-ran')\"\n}\n```\n",
+    "labels": []
+  },
+  "repository": {
+    "full_name": "dhaupin/mycelium"
+  },
+  "sender": {
+    "login": "contributor"
+  }
+}

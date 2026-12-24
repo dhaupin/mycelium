@@ -61,8 +61,14 @@ FORBIDDEN_KEYS = frozenset(
 )
 STATUS_VALUES = frozenset({"stable", "pilot", "experimental", "submission"})
 PROPOSAL_TYPES = ("codec", "transform", "fit")
-TRANSFORM_NAMES = ("identity", "hadamard")
-FIT_NAMES = ("per-block-center-scale", "coordinate-standardize")
+TRANSFORM_NAMES = ("identity", "hadamard", "orthogonal", "permutation", "dct")
+FIT_NAMES = (
+    "per-block-center-scale",
+    "coordinate-standardize",
+    "global-standardize",
+    "per-block-standardize",
+)
+SEEDLESS_TRANSFORMS = ("identity", "dct")
 DEFAULT_PROPOSAL_TYPE = "codec"
 DEFAULT_TRANSFORM = "identity"
 DEFAULT_TRANSFORM_SEED = 0
@@ -576,8 +582,10 @@ def proposal_axes(data: dict[str, Any]) -> dict[str, Any]:
             )
     else:
         transform_seed = DEFAULT_TRANSFORM_SEED
-    if transform == "identity" and transform_seed != 0:
-        raise ManifestError("identity transform cannot take a nonzero transform_seed")
+    if transform in SEEDLESS_TRANSFORMS and transform_seed != 0:
+        raise ManifestError(
+            f"{transform} transform cannot take a nonzero transform_seed"
+        )
     fit = data.get("fit", DEFAULT_FIT)
     if not isinstance(fit, str) or fit not in FIT_NAMES:
         raise ManifestError(f"fit must be one of: {', '.join(FIT_NAMES)}")
@@ -760,6 +768,7 @@ __all__ = [
     "DEFAULT_TRANSFORM_SEED",
     "FIT_NAMES",
     "PROPOSAL_TYPES",
+    "SEEDLESS_TRANSFORMS",
     "TRANSFORM_NAMES",
     "ManifestError",
     "AlgorithmEntry",

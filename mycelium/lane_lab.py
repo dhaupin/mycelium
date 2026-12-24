@@ -1,10 +1,12 @@
 """Package-native fixed-corpus lane bench, validation, and reproduction.
 
 The module keeps the historical 64D synthetic corpus and its metrics stable,
-and adds deterministic fixed corpora at 128D, 384D, and 768D plus an optional
-real sklearn-digits holdout.  Fixed synthetic corpora use a small SplitMix32
-generator that the browser lab mirrors, so a browser export can be verified
-locally without trusting any submitted code or command.
+adds deterministic fixed corpora at 128D, 384D, and 768D, a manifest-driven
+base-install UCI public holdout pack (``uci-iris-8``, ``uci-wine-16``,
+``uci-cancer-32``), and an optional real sklearn-digits holdout.  Fixed
+synthetic corpora use a small SplitMix32 generator that the browser lab mirrors,
+so a browser export can be verified locally without trusting any submitted code
+or command.
 
 Submissions are data only.  The verifier rebuilds a registered LaneSpec from
 the JSON, rebuilds a known corpus from the local generator, and compares the
@@ -19,6 +21,8 @@ import json
 import math
 import time
 from datetime import datetime, timezone
+from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 
@@ -122,12 +126,91 @@ DIGITS_META = {
     "query_count": 64,
 }
 
-PROFILE_NAMES = (LEGACY_PROFILE, *FIXED_PROFILES, "digits-64")
+HOLDOUT_DIR = Path(__file__).with_name("data") / "holdout"
+
+# Public UCI holdouts, committed as package data under mycelium/data/holdout.
+# The manifest is the single source for profile metadata, split hashes, and
+# attribution; the fixtures stay pinned by SHA-256 at load time.
+def _load_holdout_specs() -> dict[str, dict]:
+    path = HOLDOUT_DIR / "manifest.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if payload.get("schema") != "mycelium-public-holdout-manifest@1":
+        raise RuntimeError("unexpected public holdout manifest schema")
+    profiles = payload.get("profiles")
+    if not isinstance(profiles, list) or not profiles:
+        raise RuntimeError("public holdout manifest has no profiles")
+    specs: dict[str, dict] = {}
+    for entry in profiles:
+        if not isinstance(entry, dict):
+            raise RuntimeError("public holdout manifest entry is invalid")
+        name = entry.get("profile")
+        splits = entry.get("splits")
+        if not isinstance(name, str) or not name or name in specs:
+            raise RuntimeError("public holdout manifest profile names are invalid")
+        if not isinstance(splits, list) or not splits:
+            raise RuntimeError(f"public holdout manifest has no splits for {name}")
+        try:
+            specs[name] = {
+                "dim": int(entry["dim"]),
+                "train": int(entry["train_count"]),
+                "queries": int(entry["query_count"]),
+                "seed": int(splits[0]["seed"]),
+                "hash": str(entry["hash"]),
+                "title": str(entry["title"]),
+                "dataset": str(entry["dataset"]),
+                "source_url": str(entry["source_url"]),
+                "doi": str(entry["doi"]),
+                "citation": str(entry["citation"]),
+                "license": str(entry["license"]),
+                "fixture_file": str(entry["fixture_file"]),
+                "fixture_sha256": str(entry["fixture_sha256"]),
+                "splits": [dict(split) for split in splits],
+            }
+        except (KeyError, TypeError, ValueError) as error:
+            raise RuntimeError(
+                f"public holdout manifest entry for {name} is invalid"
+            ) from error
+    return specs
+
+
+HOLDOUT_SPECS = _load_holdout_specs()
+
+
+def _holdout_meta(name: str) -> dict:
+    spec = HOLDOUT_SPECS[name]
+    return {
+        "name": name,
+        "kind": "real-public-holdout",
+        "dim": spec["dim"],
+        "train": spec["train"],
+        "queries": spec["queries"],
+        "clusters": 0,
+        "seed": spec["seed"],
+        "hash": spec["hash"],
+        "source": f"UCI {spec['title']} (public holdout, {spec['license']})",
+        "self_queries": False,
+        "train_count": spec["train"],
+        "query_count": spec["queries"],
+        "split_count": len(spec["splits"]),
+        "splits": [dict(split) for split in spec["splits"]],
+        "doi": spec["doi"],
+        "citation": spec["citation"],
+        "license": spec["license"],
+        "source_url": spec["source_url"],
+        "fixture_file": spec["fixture_file"],
+        "fixture_sha256": spec["fixture_sha256"],
+    }
+
+
+HOLDOUT_META = {name: _holdout_meta(name) for name in HOLDOUT_SPECS}
+
+PROFILE_NAMES = (LEGACY_PROFILE, *FIXED_PROFILES, *HOLDOUT_SPECS, "digits-64")
 
 # JSON-safe static profile metadata for every named profile.
 PROFILES = {
     LEGACY_PROFILE: dict(LEGACY_META),
     **{name: dict(meta) for name, meta in FIXED_META.items()},
+    **{name: dict(meta) for name, meta in HOLDOUT_META.items()},
     "digits-64": dict(DIGITS_META),
 }
 
@@ -246,6 +329,93 @@ def _splitmix_fixed_profile(
     return train, queries, _profile_hash(train, queries)
 
 
+def _splitmix_permutation(count: int, seed: int) -> list[int]:
+    """Deterministic SplitMix32 Fisher-Yates permutation."""
+    mask = 0xFFFFFFFF
+    state = int(seed) & mask
+
+    def next_u32() -> int:
+        nonlocal state
+        state = (state + 0x9E3779B9) & mask
+        z = state
+        z = ((z ^ (z >> 16)) * 0x85EBCA6B) & mask
+        z = ((z ^ (z >> 13)) * 0xC2B2AE35) & mask
+        return (z ^ (z >> 16)) & mask
+
+    order = list(range(count))
+    for i in range(count - 1, 0, -1):
+        j = next_u32() % (i + 1)
+        order[i], order[j] = order[j], order[i]
+    return order
+
+
+@lru_cache(maxsize=None)
+def _load_holdout_rows(name: str):
+    """Load one committed public holdout fixture and check its pinned hash."""
+    spec = HOLDOUT_SPECS[name]
+    path = HOLDOUT_DIR / spec["fixture_file"]
+    with path.open("rb") as handle:
+        raw = handle.read()
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != spec["fixture_sha256"]:
+        raise RuntimeError(f"public holdout fixture hash mismatch for {name}")
+    payload = json.loads(raw.decode("utf-8"))
+    if payload.get("schema") != "mycelium-public-holdout@1":
+        raise RuntimeError(f"unexpected public holdout fixture schema for {name}")
+    rows = np.asarray(payload.get("rows"), dtype=np.float64)
+    if (
+        rows.ndim != 2
+        or int(rows.shape[1]) != int(spec["dim"])
+        or len(rows) < int(spec["train"]) + int(spec["queries"])
+        or not np.isfinite(rows).all()
+    ):
+        raise RuntimeError(f"unexpected public holdout fixture shape for {name}")
+    return rows
+
+
+def _holdout_profile(name: str) -> dict:
+    spec = HOLDOUT_SPECS[name]
+    rows = _load_holdout_rows(name)
+    splits = []
+    digest = hashlib.sha256()
+    for split_spec in spec["splits"]:
+        order = _splitmix_permutation(len(rows), int(split_spec["seed"]))
+        train_indices = np.asarray(order[: spec["train"]], dtype=np.int64)
+        query_indices = np.asarray(
+            order[spec["train"] : spec["train"] + spec["queries"]], dtype=np.int64
+        )
+        train = rows[train_indices].astype(np.float32).astype(np.float64)
+        queries = rows[query_indices].astype(np.float32).astype(np.float64)
+        split_hash = _profile_hash(train, queries)
+        if split_hash != split_spec["hash"]:
+            raise RuntimeError(f"public holdout split hash mismatch for {name}")
+        digest.update(np.asarray(train, dtype="<f4").tobytes())
+        digest.update(np.asarray(queries, dtype="<f4").tobytes())
+        splits.append(
+            {
+                "name": name,
+                "dim": spec["dim"],
+                "train": train,
+                "queries": queries,
+                "self_queries": False,
+                "hash": split_hash,
+                "seed": int(split_spec["seed"]),
+                "index": int(split_spec["index"]),
+                "train_count": int(spec["train"]),
+                "query_count": int(spec["queries"]),
+            }
+        )
+    if digest.hexdigest() != spec["hash"]:
+        raise RuntimeError(f"public holdout dataset hash mismatch for {name}")
+    first = splits[0]
+    return {
+        **HOLDOUT_META[name],
+        "train": first["train"],
+        "queries": first["queries"],
+        "splits": splits,
+    }
+
+
 def build_profile(name: str) -> dict:
     """Build one named fixed profile and return its arrays and metadata."""
     if name == LEGACY_PROFILE:
@@ -290,6 +460,8 @@ def build_profile(name: str) -> dict:
             "train_count": spec["train"],
             "query_count": spec["queries"],
         }
+    if name in HOLDOUT_SPECS:
+        return _holdout_profile(name)
     if name == "digits-64":
         built = _digits_profile()
         return {
@@ -340,9 +512,43 @@ def conformance(spec: LaneSpec, corpus: np.ndarray) -> None:
         raise ValueError("decode returned an invalid vector")
 
 
-def _check_search_profile(spec: LaneSpec) -> str:
+def _check_backend(backend: str) -> str:
+    if backend not in ("compute", "store"):
+        raise ValueError("bench backend must be 'compute' or 'store'")
+    return backend
+
+
+def _check_search_profile(spec: LaneSpec, backend: str = "compute") -> str:
+    _check_backend(backend)
     search = spec.search
     policy = search.policy
+    if backend == "store":
+        if policy not in ("flat", "exact", "ivf", "graph"):
+            raise ValueError("store bench supports flat, exact, ivf, and graph search")
+        if policy in ("flat", "exact"):
+            if search.candidate_budget or search.nprobe:
+                raise ValueError(
+                    "flat and exact search profiles require candidate_budget=0 and nprobe=0"
+                )
+            if policy == "flat" and search.rerank not in ("none", "decoded"):
+                raise ValueError("flat search profile requires rerank none or decoded")
+            if policy == "exact" and search.rerank not in ("none", "exact"):
+                raise ValueError("exact search profile requires rerank none or exact")
+        elif policy == "ivf":
+            if search.candidate_budget < 1 or search.nprobe < 1:
+                raise ValueError(
+                    "ivf search profile requires positive candidate_budget and nprobe"
+                )
+            if search.rerank != "exact":
+                raise ValueError("ivf search profile requires exact rerank")
+        elif policy == "graph":
+            if search.candidate_budget < 1 or search.nprobe != 0:
+                raise ValueError(
+                    "graph search profile requires positive candidate_budget and nprobe=0"
+                )
+            if search.rerank != "exact":
+                raise ValueError("graph search profile requires exact rerank")
+        return policy
     if policy not in SUPPORTED_SEARCH_POLICIES:
         raise ValueError(
             f"search policy {policy!r} is not supported by lane bench; "
@@ -382,20 +588,9 @@ def run_spec(spec: LaneSpec, corpus: np.ndarray) -> dict:
     return {key: measured[key] for key in keys}
 
 
-def evaluate_lane(spec: LaneSpec, profile_or_name) -> dict:
-    """Evaluate one lane on a named profile or a built profile object.
-
-    ``flat`` ranks decoded train codes against raw transformed queries.
-    ``exact`` ranks raw transformed train vectors against raw transformed
-    queries.  Other search policies are identity metadata only and fail
-    closed here.
-    """
-    if isinstance(profile_or_name, str):
-        data = build_profile(profile_or_name)
-    elif isinstance(profile_or_name, dict):
-        data = profile_or_name
-    else:
-        raise ValueError("profile must be a profile name or profile object")
+def _evaluate_single(spec: LaneSpec, data: dict, backend: str = "compute") -> dict:
+    """Evaluate one lane on one split profile object."""
+    backend = _check_backend(backend)
     train = np.asarray(data["train"], dtype=np.float64)
     if train.ndim != 2 or int(train.shape[1]) != spec.dim:
         dim = int(train.shape[1]) if train.ndim == 2 else None
@@ -406,7 +601,11 @@ def evaluate_lane(spec: LaneSpec, profile_or_name) -> dict:
         if heldout.ndim != 2 or int(heldout.shape[1]) != spec.dim:
             raise ValueError(f"queries dim does not match lane dim {spec.dim}")
 
-    policy = _check_search_profile(spec)
+    policy = _check_search_profile(spec, backend=backend)
+    if backend == "store":
+        from .lane_store import evaluate_store_lane
+
+        return evaluate_store_lane(spec, data)
     conformance(spec, train)
     transform = spec.make_transform()
     fitted = transform.forward(train)
@@ -445,6 +644,7 @@ def evaluate_lane(spec: LaneSpec, profile_or_name) -> dict:
         "self_hit": round(self_hit, 6),
     }
 
+    ranking_queries = 0
     if heldout is not None:
         assert fitted_queries is not None
         k = min(10, len(fitted))
@@ -469,15 +669,121 @@ def evaluate_lane(spec: LaneSpec, profile_or_name) -> dict:
         recall_at_10 = float(hits / (len(fitted_queries) * k))
         metrics["recall_at_10"] = round(recall_at_10, 6)
         metrics["query_count"] = int(len(fitted_queries))
+        ranking_queries = int(len(fitted_queries))
     search_ms = (time.perf_counter() - start) * 1000
 
-    return {
+    result = {
         **metrics,
         "fit_ms": round(fit_ms, 2),
         "encode_ms": round(encode_ms, 2),
         "decode_ms": round(decode_ms, 2),
         "search_ms": round(search_ms, 2),
     }
+    if heldout is not None:
+        candidates_scanned = int(ranking_queries * len(fitted))
+        bytes_read = int(
+            candidates_scanned
+            * (int(codec.nbytes) if policy == "flat" else spec.dim * 4)
+        )
+        result["candidates_scanned"] = candidates_scanned
+        result["bytes_read"] = bytes_read
+    return result
+
+
+_T95 = {
+    1: 12.706204736432095,
+    2: 4.302652729911275,
+    3: 3.182446305284263,
+    4: 2.7764451051977987,
+    5: 2.5705818366147395,
+    6: 2.4469118511449692,
+    7: 2.3646242510102993,
+    8: 2.3060041350333704,
+    9: 2.2621571627409915,
+    10: 2.2281388519649385,
+}
+
+
+def _mean_std_ci(values: list[float]) -> tuple[float, float, float, float]:
+    count = len(values)
+    if count == 0:
+        raise ValueError("confidence interval needs at least one value")
+    mean = sum(values) / count
+    if count == 1:
+        return mean, 0.0, mean, mean
+    variance = sum((value - mean) ** 2 for value in values) / (count - 1)
+    std = math.sqrt(max(0.0, variance))
+    critical = _T95.get(count - 1, 1.959963984540054)
+    margin = critical * std / math.sqrt(count)
+    return mean, std, mean - margin, mean + margin
+
+
+def _evaluate_splits(spec: LaneSpec, splits: list[dict], backend: str) -> dict:
+    results = [
+        _evaluate_single(spec, {**split, "self_queries": False}, backend=backend)
+        for split in splits
+    ]
+    count = len(results)
+    first = results[0]
+    if any(
+        result["bytes_per_code"] != first["bytes_per_code"]
+        or result["compression_ratio"] != first["compression_ratio"]
+        for result in results
+    ):
+        raise ValueError("split results disagree on codec width")
+    aggregated = {
+        "bytes_per_code": first["bytes_per_code"],
+        "compression_ratio": first["compression_ratio"],
+    }
+    for field in ("mse", "self_hit", "recall_at_10"):
+        if not all(field in result for result in results):
+            continue
+        values = [float(result[field]) for result in results]
+        mean, std, low, high = _mean_std_ci(values)
+        digits = 8 if field == "mse" else 6
+        upper = 1.0 if field in ("self_hit", "recall_at_10") else None
+        high = min(upper, high) if upper is not None else high
+        aggregated[field] = round(mean, digits)
+        aggregated[f"{field}_std"] = round(std, digits)
+        aggregated[f"{field}_ci95_low"] = round(max(0.0, low), digits)
+        aggregated[f"{field}_ci95_high"] = round(high, digits)
+    if any("query_count" in result for result in results):
+        aggregated["query_count"] = sum(
+            int(result["query_count"]) for result in results if "query_count" in result
+        )
+    for field in ("candidates_scanned", "bytes_read"):
+        if all(field in result for result in results):
+            aggregated[field] = sum(int(result[field]) for result in results)
+    aggregated["split_count"] = count
+    for field in ("fit_ms", "encode_ms", "decode_ms", "search_ms"):
+        if all(field in result for result in results):
+            aggregated[field] = round(
+                sum(float(result[field]) for result in results) / count, 2
+            )
+    return aggregated
+
+
+def evaluate_lane(spec: LaneSpec, profile_or_name, *, backend: str = "compute") -> dict:
+    """Evaluate one lane on a named profile or a built profile object.
+
+    ``flat`` ranks decoded train codes against raw transformed queries.
+    ``exact`` ranks raw transformed train vectors against raw transformed
+    queries.  Other compute search policies fail closed.  ``backend='store'``
+    delegates one split to :mod:`mycelium.lane_store`.  Profiles with several
+    frozen splits (the public holdouts) aggregate mean, sample standard
+    deviation, a 95% confidence interval, and deterministic work counters.
+    """
+    _check_backend(backend)
+    if isinstance(profile_or_name, str):
+        data = build_profile(profile_or_name)
+    elif isinstance(profile_or_name, dict):
+        data = profile_or_name
+    else:
+        raise ValueError("profile must be a profile name or profile object")
+    splits = data.get("splits")
+    if isinstance(splits, list) and len(splits) > 1:
+        return _evaluate_splits(spec, splits, backend)
+    return _evaluate_single(spec, data, backend=backend)
 
 
 def _now() -> str:
@@ -558,6 +864,31 @@ def _metric_errors(metrics: dict, *, heldout: bool = False) -> list[str]:
             errors.append("metric query_count must be a positive integer")
     elif heldout:
         errors.append("missing metric: query_count")
+    for name in ("candidates_scanned", "bytes_read"):
+        if name not in metrics:
+            continue
+        value = metrics[name]
+        if isinstance(value, bool) or not isinstance(value, int):
+            errors.append(f"metric {name} must be an integer")
+        elif value < 0:
+            errors.append(f"metric {name} is below 0")
+    if "split_count" in metrics:
+        value = metrics["split_count"]
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            errors.append("metric split_count must be a positive integer")
+    for field in ("mse", "self_hit", "recall_at_10"):
+        for suffix in ("std", "ci95_low", "ci95_high"):
+            name = f"{field}_{suffix}"
+            if name not in metrics:
+                continue
+            value = metrics[name]
+            if not _finite_number(value):
+                errors.append(f"metric {name} must be numeric and finite")
+                continue
+            if value < 0.0:
+                errors.append(f"metric {name} is below 0")
+            if field in ("self_hit", "recall_at_10") and suffix.startswith("ci95") and value > 1.0:
+                errors.append(f"metric {name} is above 1")
     if "search_profile" in metrics:
         value = metrics["search_profile"]
         if not isinstance(value, str) or not value.strip() or len(value) > 64:
@@ -602,6 +933,7 @@ LANE_ALLOWED_FIELDS = frozenset(
         "metrics",
         "command",
         "notes",
+        "bench_backend",
     }
 )
 
@@ -657,11 +989,16 @@ def validate_submission_data(
     except Exception as error:
         errors.append(f"invalid spec: {error}")
 
+    backend = data.get("bench_backend", "compute")
+    if backend not in ("compute", "store"):
+        errors.append("bench_backend must be 'compute' or 'store'")
+        backend = "compute"
+    checks["bench_backend"] = backend
     if lane is not None:
         if data.get("spec_hash") != lane.spec_hash():
             errors.append("spec_hash does not match the canonical spec")
         try:
-            _check_search_profile(lane)
+            _check_search_profile(lane, backend=backend)
         except ValueError as error:
             errors.append(str(error))
 
@@ -786,6 +1123,35 @@ def _compare_metrics(submitted: dict, measured: dict, heldout: bool) -> list[str
     if "query_count" in measured or "query_count" in submitted:
         if submitted.get("query_count") != measured.get("query_count"):
             mismatches.append("query_count")
+    for field in ("split_count", "candidates_scanned", "bytes_read"):
+        if field not in measured and field not in submitted:
+            continue
+        submitted_value = submitted.get(field)
+        measured_value = measured.get(field)
+        if (
+            isinstance(submitted_value, bool)
+            or not isinstance(submitted_value, int)
+            or submitted_value != measured_value
+        ):
+            mismatches.append(field)
+    for field in ("mse", "self_hit", "recall_at_10"):
+        for suffix in ("std", "ci95_low", "ci95_high"):
+            name = f"{field}_{suffix}"
+            if name not in measured and name not in submitted:
+                continue
+            submitted_value = submitted.get(name)
+            measured_value = measured.get(name, float("nan"))
+            if not _finite_number(submitted_value):
+                mismatches.append(name)
+                continue
+            if field == "mse":
+                matches = math.isclose(
+                    submitted_value, measured_value, rel_tol=1e-4, abs_tol=1e-8
+                )
+            else:
+                matches = math.isclose(submitted_value, measured_value, abs_tol=1e-4)
+            if not matches:
+                mismatches.append(name)
     return mismatches
 
 
@@ -800,10 +1166,11 @@ def verify_submission(data: dict) -> dict:
     if profile_name not in PROFILE_NAMES:
         errors.append(f"unknown corpus_profile: {profile_name!r}")
         return _receipt(errors, checks, "invalid")
+    backend = data.get("bench_backend", "compute")
     try:
         profile = build_profile(profile_name)
         lane = LaneSpec.from_dict(data["spec"])
-        measured = evaluate_lane(lane, profile)
+        measured = evaluate_lane(lane, profile, backend=backend)
     except Exception as error:
         errors.append(f"cannot verify submission: {error}")
         return _receipt(errors, checks, "invalid")
@@ -831,18 +1198,22 @@ def lane_submission(
     command: str | None = None,
     code_version: str | None = None,
     harness_version: str = HARNESS_VERSION,
+    backend: str = "compute",
 ) -> tuple[dict, dict]:
-    """Run one lane on one fixed profile and return a data-only submission."""
+    """Run one lane on one profile and return a data-only submission."""
+    backend = _check_backend(backend)
     info = profile_info(profile)
     if spec.dim != info["dim"]:
         raise ValueError(f"lane dim {spec.dim} does not match corpus dim {info['dim']}")
     corpus = build_profile(profile)
-    metrics = evaluate_lane(spec, corpus)
+    metrics = evaluate_lane(spec, corpus, backend=backend)
     if command is None:
         if profile == LEGACY_PROFILE:
             command = f"python -m experiments.lane_worker --lane {spec.lane_id()}"
         else:
             command = f"mycelium lane bench {spec.lane_id()} --profile {profile}"
+            if backend == "store":
+                command += " --backend store"
     submission = {
         "schema": SCHEMA,
         "submitter": submitter,
@@ -856,6 +1227,8 @@ def lane_submission(
         "command": command,
         "notes": notes or "Generated by the local lane lab; no network access.",
     }
+    if backend == "store":
+        submission["bench_backend"] = "store"
     receipt = validate_submission_data(submission)
     return submission, receipt
 
@@ -863,6 +1236,8 @@ def lane_submission(
 __all__ = [
     "FIXED_PROFILES",
     "HARNESS_VERSION",
+    "HOLDOUT_META",
+    "HOLDOUT_SPECS",
     "LEGACY_CORPUS_HASH",
     "LEGACY_PROFILE",
     "PROFILES",

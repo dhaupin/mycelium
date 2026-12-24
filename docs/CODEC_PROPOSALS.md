@@ -31,7 +31,11 @@ The site archive at [Ideas](https://mycelium.creadev.org/ideas) lists grounded
 starter hypotheses and a searchable negative-results archive. Every entry
 cites committed evidence. The browser lab at [Lab](https://mycelium.creadev.org/lab)
 can build one lane on a fixed corpus and download a data-only submission JSON.
-Neither page uploads data or runs a server job.
+The Lab also has a local-data mode: a file you pick is read in the browser,
+split deterministically, hashed, and evaluated without upload. That export is
+schema `mycelium-local-lane-result@1` with `evidence: "local"` and is local-only
+evidence, not a fixed-profile submission. Neither page uploads data or runs a
+server job.
 
 ## Track A: test a lane on a registered codec
 
@@ -49,8 +53,11 @@ registry table is in [codecs](/mycelium/codecs).
    pip install -e ".[dev,experiments]"
    ```
 
-   The browser lab at `/lab` runs the local sweep, filters the rows, and builds
-   a single lane on `fixed-64`, `fixed-128`, `fixed-384`, or `fixed-768`.
+   The browser lab at `/lab` runs the local sweep, filters the rows, builds
+   a single lane on `fixed-64`, `fixed-128`, `fixed-384`, or `fixed-768`, and
+   can evaluate a local file without uploading it. The `/lanes` page also shows
+   the verified candidate ledger: data-only submissions that reproduced locally,
+   marked `not-promoted` and kept separate from default-lane decisions.
 2. **Pick one lane and one hypothesis.** For example, `e8.v1.d64.b8.q7.r5` adds
    bytes per code and measured about +0.6 recall points on 20 Newsgroups. Write
    down the lane id and what you expect to win or cost.
@@ -72,9 +79,21 @@ registry table is in [codecs](/mycelium/codecs).
    | `synthetic-64` | 64D, 128 fit vectors, self-hit queries | Legacy T35 profile; keeps the historical metrics and hash |
    | `fixed-64`, `fixed-128`, `fixed-384`, `fixed-768` | 64D/128D/384D/768D with held-out queries | Shared SplitMix32 generator; hashes match the browser builder |
    | `digits-64` | 64D real digits, 256 fit vectors, 64 held-out queries | Pinned hash validates without scikit-learn; bench and verify load it lazily, so install `.[experiments]` first |
+   | `uci-iris-8`, `uci-wine-16`, `uci-cancer-32` | 8D/16D/32D public UCI holdouts, 3 frozen splits each | Base-install package data; CC BY 4.0 attribution in `mycelium/data/holdout/ATTRIBUTION.md`; public holdouts, not hidden tests |
+
+   The three UCI public holdouts run across all frozen splits and report mean,
+sample standard deviation, and a 95% confidence interval for `mse`,
+`self_hit`, and `recall_at_10`, plus deterministic `candidates_scanned` and
+`bytes_read` work counters. `synthetic-64` keeps its historical eight-key
+metrics and hash.
 
    Search profiles `flat` (decoded candidates) and `exact` (raw transformed
-   candidates) run in the bench. Other `SearchSpec` policies fail closed there.
+   candidates) run in the compute backend. Other `SearchSpec` policies fail
+   closed there. Add `--backend store` to run the lane through the real compact
+   store path: `flat` reads decoded store codes, `exact` uses flat exact search,
+   `ivf` uses the store IVF index with exact rerank, and `graph` uses the graph
+   index with exact rerank when the optional faiss extra is installed. The store
+   backend records `bench_backend: "store"` and is verified the same way.
    The experiment command still works for the legacy corpus:
 
    ```bash
@@ -102,7 +121,11 @@ registry table is in [codecs](/mycelium/codecs).
    run or cached fixed-corpus score. A valid new lane reports `measured`. The
    validator rejects unknown top-level fields and forbidden keys such as
    `code`, `url`, `import`, or `module`; `command` is a metadata label only.
-   The old worker also accepts `--verify /tmp/lane-result.json`.
+   The old worker also accepts `--verify /tmp/lane-result.json`. Maintainers
+   can rebuild the committed candidate ledger and Pareto board from verified
+   submission JSON with `python scripts/codec_ledger.py build <files-or-dir>`;
+   rows are deduplicated, sorted, reproduced again locally, and marked
+   `not-promoted`.
 5. **Submit it.** Open an issue with the [lane result
    template](https://github.com/dhaupin/mycelium/blob/main/.github/ISSUE_TEMPLATE/lane_result.md)
    and paste the JSON and the verifier output. Put the JSON in one fenced
@@ -133,9 +156,12 @@ setting.
    (`mycelium-algo-submission@1`). No code, imports, module paths, commands, or
    URLs go in the JSON. Optional proposal fields:
    - `proposal_type`: `codec`, `transform`, or `fit` (default `codec`);
-   - `transform`: `identity` or `hadamard`, with optional `transform_seed`;
-   - `fit`: `per-block-center-scale` (current codec fit) or
-     `coordinate-standardize` (an arena-only fit study).
+   - `transform`: `identity`, `hadamard`, seeded `orthogonal`, seeded
+     `permutation`, or `dct` (`identity` and `dct` require seed 0; seeded
+     transforms take an unsigned 32-bit `transform_seed`);
+   - `fit`: `per-block-center-scale` (current codec fit),
+     `coordinate-standardize`, `global-standardize`, or
+     `per-block-standardize` (learned from the fit split only; arena-only).
 2. **Check its shape locally.**
 
    ```bash
@@ -174,18 +200,27 @@ setting.
      --out /tmp/demo-lattice
    ```
 
-   The scaffold writes Python, starter tests, a Node adapter stub, a golden
-   template, and a README only under `--out`. It does not edit the registry or
-   a default. Implement both runtimes, add golden fixtures under
-   `labs/data/codec_golden/`, and run the parity gate:
+   The scaffold writes a working deterministic scalar-int8 package (`python_codec.py`,
+   `node_adapter.mjs`, starter tests, a real `golden.json`, and a README) only
+   under `--out`. It does not edit the registry or a default. The skeleton
+   passes the one-command pilot gate immediately:
+
+   ```bash
+   python scripts/check_codec_pilot.py --package /tmp/demo-lattice --json
+   ```
+
+   The pilot gate checks package files, the Python `validate_codec()` contract,
+   starter tests, golden fixture integrity, Python/Node parity, adversarial
+   fail-closed cases, registry compatibility, and docs. For a registered codec
+   also run the committed-fixture gate:
 
    ```bash
    python scripts/check_codec_parity.py --all --json
    ```
 
-   The gate checks committed fixtures in Python and Node; a new codec needs its
-   Node helper wired before the gate can pass it. Then follow the pull request
-   checklist in [codecs](/mycelium/codecs#submit-a-codec):
+   The parity gate checks committed fixtures in Python and Node; a new codec
+   needs its Node helper wired before the gate can pass it. Then follow the
+   pull request checklist in [codecs](/mycelium/codecs#submit-a-codec):
    - the Python codec class that passes `validate_codec()`;
    - a registry entry in `mycelium/store/codec_registry.py`;
    - golden fixtures in `labs/data/codec_golden/` and a Python test;
@@ -246,11 +281,13 @@ The path is the same. Work on one bounded hypothesis in your own branch from
 | Lane identity and sweep | [docs/LANES.md](/mycelium/lanes) and `experiments/lane_sweep.py` |
 | Shared lane profiles, validation, and verification | `mycelium/lane_lab.py`, `mycelium lane bench/submit/verify` |
 | Fixed-corpus worker and validator | `experiments/lane_worker.py`, `experiments/lane_submit.py` |
-| Codec scaffold and parity gate | `scripts/codec_scaffold.py`, `scripts/check_codec_parity.py` |
-| Issue JSON validation | `scripts/validate_issue.py`, `.github/workflows/validate-issue.yml` |
+| Codec scaffold, pilot gate, and parity gate | `scripts/codec_scaffold.py`, `scripts/check_codec_pilot.py`, `scripts/check_codec_parity.py` |
+| Verified candidate ledger and Pareto board | `/lanes`, `scripts/codec_ledger.py`, `labs/data/codec_candidates.json` |
+| Public UCI holdouts and attribution | `mycelium/data/holdout/`, `mycelium/data/holdout/ATTRIBUTION.md` |
+| Issue JSON validation and negative-result intake | `scripts/validate_issue.py`, `.github/workflows/validate-issue.yml`, `.github/ISSUE_TEMPLATE/negative_result.md` |
 | Default lane and promotion | `labs/LANE_DEFAULT.md`, [docs/PROMOTION.md](/mycelium/promotion) |
 | Community vote and decision packet | [docs/VOTES.md](/mycelium/votes), [docs/COMMUNITY.md](/mycelium/community) |
 | Leaderboard | `/lanes` and `/community` |
 | Starter ideas and negative results | `/ideas`, `labs/data/codec_ideas.json`, `labs/data/codec_negative_results.json` |
 | Search framing and idea list | `labs/CODEC_SEARCH.md` |
-| Discovery PRD and evidence | `labs/PRD_CODEC_DISCOVERY.md`, `labs/reports/T341_CODEC_DISCOVERY_FOLLOWUPS.md` |
+| Discovery PRD and evidence | `labs/PRD_CODEC_DISCOVERY.md`, `labs/reports/T341_CODEC_DISCOVERY_FOLLOWUPS.md`, `labs/reports/T349_CODEC_DISCOVERY_BUILDOUT.md` |

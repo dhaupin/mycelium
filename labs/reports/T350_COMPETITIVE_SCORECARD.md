@@ -13,7 +13,7 @@ columns are the last full four-engine receipt (`labs/data/sql_1v1.json`,
 2026-12-22) because this host has no docker. Treat those two columns as
 directional, not current.
 
-| lane | mycelium | sqlite3 | postgres (12-22) | mysql (12-22) | fastest |
+| lane | mycelium | sqlite3 | postgres (12-22) | mysql (12-22) | leader |
 | --- | --- | --- | --- | --- | --- |
 | bulk_insert rows/s | 36,138 | 413,186 | 44,892 | 95,975 | sqlite |
 | bulk_insert_batch rows/s | 38,378 | 1,045,225 | 47,023 | 102,670 | sqlite |

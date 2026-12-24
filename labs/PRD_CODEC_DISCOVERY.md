@@ -1,7 +1,7 @@
 # PRD - codec discovery and community contributions
 
 **Version:** 0.1 draft
-**Status:** active; follow-ups 1-8 shipped; follow-up 9 intentionally not started
+**Status:** active; follow-ups 1-8 shipped and buildout 1-9 built (uncommitted); follow-up 9 intentionally not started
 **Owner:** unassigned
 **Updated:** 2026-12-24
 **Related:** [PRD_INDEX.md](PRD_INDEX.md), [PRD.md](PRD.md),
@@ -16,9 +16,10 @@
   codec proposal: fixed profiles, package CLI, reproduction verifier, codec
   scaffold, arena transform/fit proposals, idea and negative-result archive,
   issue validation, and the browser lane builder.
-- **Start here:** follow-ups 1-8 are shipped. Read the work breakdown and
-  acceptance evidence below, then use the standalone contributor path in
-  [../docs/CODEC_PROPOSALS.md](../docs/CODEC_PROPOSALS.md).
+- **Start here:** follow-ups 1-8 are shipped; the nine follow-on buildout ideas
+  are built on the same branch without a new commit or PR yet. Read the work
+  breakdown and acceptance evidence below, then use the standalone contributor
+  path in [../docs/CODEC_PROPOSALS.md](../docs/CODEC_PROPOSALS.md).
 - **Do not:** start follow-up 9, invent voters, aliases, ballots, codec
   proposals, or results, execute submitted JSON, commands, URLs, or
   third-party code, add a production backend or automatic upload, change the
@@ -80,8 +81,9 @@ four real seats exist.
 
 ## Scope
 
-In scope: the eight follow-ups above, their tests, the contributor docs, the
-PRD and task log. Out of scope: follow-up 9 and any default-lane change.
+In scope: the eight follow-ups above, the nine buildout items below, their
+tests, the contributor docs, the PRD and task log. Out of scope: follow-up 9
+and any default-lane change.
 
 ### Shared fixed profiles
 
@@ -96,10 +98,17 @@ held-out queries are separate for the fixed and real profiles.
 
 ### Search profiles
 
-`lane bench` and the browser builder support `flat` (decoded candidates
-against raw transformed queries) and `exact` (raw transformed candidates).
-Other `SearchSpec` policies stay identity metadata and fail closed with a clear
-message rather than silently producing misleading metrics.
+`lane bench` compute backend and the browser builder support `flat` (decoded
+candidates against raw transformed queries) and `exact` (raw transformed
+candidates). Other `SearchSpec` policies fail closed there with a clear message
+rather than silently producing misleading metrics. The opt-in `--backend store`
+path runs the real compact store (`flat` decoded codes, `exact` flat search,
+`ivf` store IVF with exact rerank, and `graph` with exact rerank when the
+optional faiss extra is installed) and records `bench_backend: "store"`.
+Three base-install UCI public holdouts (`uci-iris-8`, `uci-wine-16`,
+`uci-cancer-32`) each have three frozen splits, pinned hashes, CC BY 4.0
+attribution, mean/sample-standard-deviation/95% CI metrics, and deterministic
+`candidates_scanned` / `bytes_read` work counters.
 
 ## Work breakdown
 
@@ -114,6 +123,15 @@ message rather than silently producing misleading metrics.
 | L7 | Package-native `mycelium lane bench/submit/verify` | L1, L2 | `tests/test_lane_lab_core.py`, `tests/test_cli.py` |
 | L8 | Browser custom lane builder, filters, and validated export | L1 | `tests/lane_builder.test.mjs`, `tests/lane_lab.test.mjs`, site build |
 | L9 | Community seats and vote collection | real four-seat roster | intentionally not started; no code or data |
+| B1 | Base-install public holdout pack with pinned hashes and frozen splits | - | `mycelium/data/holdout/`, `mycelium/lane_lab.py`, `tests/test_lane_holdout.py` |
+| B2 | Multi-seed measurement rigor: mean, std, CI, deterministic work counters | B1 | `mycelium/lane_lab.py`, `tests/test_lane_holdout.py` |
+| B3 | Store-backed `lane bench --backend store` (flat, exact, IVF, graph) | B1, B2 | `mycelium/lane_store.py`, `tests/test_lane_store_backend.py` |
+| B4 | Verified candidate ledger and generated Pareto board | B1-B3 | `scripts/codec_ledger.py`, `labs/data/codec_candidates.json`, `web/src/pages/Lanes.jsx`, `tests/test_codec_ledger.py` |
+| B5 | Reviewed arena transform and fit allowlist on real holdouts | - | `mycelium/store/transforms.py`, `experiments/algo_arena.py`, `labs/data/T361_arena_transforms.json`, `tests/test_arena_transforms.py` |
+| B6 | One-command codec pilot gate (working scaffold, golden, parity, fail-closed, registry, docs) | - | `scripts/codec_scaffold.py`, `scripts/check_codec_pilot.py`, `tests/test_codec_pilot.py` |
+| B7 | Local-data mode in `/lab` with limits, hash, split, and local-only evidence | - | `web/public/js/lane-local-data.mjs`, `web/src/pages/Lab.jsx`, `tests/lane_local_data.test.mjs` |
+| B8 | Adaptive verified-candidate lane bridge and opt-in first-compact manifest record | B4 | `mycelium/lane_select.py`, `mycelium/db.py`, `mycelium/store/kv.py`, `mycelium/cli.py`, `tests/test_lane_select_bridge.py` |
+| B9 | Community intake hardening and negative-result intake | - | `scripts/validate_issue.py`, `scripts/check_issue_actions.py`, `.github/workflows/validate-issue*.yml`, `.github/ISSUE_TEMPLATE/negative_result.md`, `tests/test_issue_workflow.py` |
 
 ## Acceptance evidence
 
@@ -136,9 +154,23 @@ message rather than silently producing misleading metrics.
   never runs the `command` field. Local workflow-step and label-step checks
   pass; actual GitHub Actions execution waits for a push.
 - `/lab` keeps the local sweep, adds filters and a custom builder, and exports
-  the shared submission shape with no network upload.
-- Full joined checks on this branch are recorded in
+  the shared submission shape with no network upload. Local-file mode uses the
+  fixed default E8 6+5 lane with a deterministic 25% split and local-only
+  evidence; the wheel and sdist carry the UCI holdouts, and all three load and
+  verify from a clean wheel install.
+- Follow-ups 1-8 checks are recorded in
   [reports/T341_CODEC_DISCOVERY_FOLLOWUPS.md](reports/T341_CODEC_DISCOVERY_FOLLOWUPS.md).
+- Buildout 1-9 checks are recorded in
+  [reports/T349_CODEC_DISCOVERY_BUILDOUT.md](reports/T349_CODEC_DISCOVERY_BUILDOUT.md):
+  base-install UCI public holdouts with three frozen splits, multi-split
+  mean/std/95% CI metrics and work counters, store-backed flat/exact/IVF/graph
+  paths (graph fail-closed without faiss), 13 real verified ledger rows and a
+  Pareto board marked `not-promoted`, reviewed arena transforms/fits on real
+  data, working pilot-gate scaffold, `/lab` local-data mode with local-only
+  schema, opt-in first-compact manifest records that never rewrite existing
+  collections, hardened issue intake with replay fixtures and negative result
+  schema/template, and wheel/sdist archives with UCI holdouts verified from a
+  clean wheel install. Live GitHub issue execution still waits for merge.
 
 ## Risks
 
@@ -154,20 +186,20 @@ message rather than silently producing misleading metrics.
 
 ## Open questions
 
-- Should future `lane bench` search profiles add IVF or graph runtime metrics
-  with a minimal package index, or stay flat/exact while the store index remains
-  separate?
-- Should a committed small real-holdout fixture replace the optional
-  scikit-learn profile for base installs?
-- Which browser profile sizes should be added before 768D is too slow for a
-  quick local smoke check?
+- Follow-up 9 remains blocked on four real confirmed community seats. Do not
+  invent seats, aliases, ballots, or votes.
+- Graph store backend tests and real graph measurements need the optional
+  faiss extra; this environment failed closed with clear guidance instead.
+- Live GitHub Actions issue-triage proof needs a real issue after merge; local
+  event replay, fixture tests, and workflow action checks are the evidence here.
 
 ## Handoff
 
 - Follow-ups 1-8 are built on branch `freebuff/codec-followups` and committed
-  for review. Focused Python, Node, site build, parity, task-key, browser
-  download, desktop/mobile eyes, workflow-step, WASM, and native checks pass;
-  see the evidence report.
+  for review at `82d55603`. Buildout 1-9 is built on the same branch and
+  committed for review in PR #234 against `staging`. Focused Python, Node, site
+  build, preview, parity, pilot-gate, task-key, workflow-action, packaging, and
+  fixture checks are recorded in the buildout report.
 - Follow-up 9 is the only open item. It waits for four real confirmed community
   seats through [../docs/COMMUNITY.md](../docs/COMMUNITY.md) and
   [../docs/VOTES.md](../docs/VOTES.md). Do not create placeholder seats,
