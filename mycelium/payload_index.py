@@ -844,11 +844,7 @@ class PayloadIndex:
             if add:
                 changed.sort()
                 if current:
-                    # Timsort merges the two sorted runs in C.
-                    merged = current.copy()
-                    merged.extend(changed)
-                    merged.sort()
-                    field_ordered[kind] = merged
+                    field_ordered[kind] = _add_sorted_entries(current, changed)
                 else:
                     field_ordered[kind] = changed
             else:
@@ -1893,30 +1889,59 @@ def _exact_and_ne_count(
     return exists - total
 
 
-def _remove_sorted_entries(current, changed):
-    """Remove sorted ``changed`` entries from sorted ``current`` in one pass."""
-    kept = []
-    i = 0
-    j = 0
-    n = len(current)
+def _add_sorted_entries(current, changed):
+    """Insert sorted ``changed`` entries into sorted ``current``.
+
+    A small batch is spliced in at its bisection points, copying the runs
+    between insertions as slices. Sorting ``current + changed`` compares every
+    entry in the field, which made a hundred-row update sort the whole column.
+    """
     m = len(changed)
-    while i < n and j < m:
-        cur = current[i]
-        rem = changed[j]
-        if cur < rem:
-            kept.append(cur)
-            i += 1
-        elif rem < cur:
-            j += 1
+    n = len(current)
+    if m * 8 >= n:
+        merged = current.copy()
+        merged.extend(changed)
+        merged.sort()
+        return merged
+    kept = []
+    pos = 0
+    for entry in changed:
+        cut = bisect_left(current, entry, pos)
+        if cut > pos:
+            kept.extend(current[pos:cut])
+        kept.append(entry)
+        pos = cut
+    if pos < n:
+        kept.extend(current[pos:])
+    return kept
+
+
+def _remove_sorted_entries(current, changed):
+    """Remove sorted ``changed`` entries from sorted ``current``.
+
+    Both lists are sorted, so every removal is a bisection and the survivors
+    are copied as whole slices at C speed. A per-element merge walked all of
+    ``current`` in Python, which made one scattered row update cost a full
+    pass over the field's entries.
+    """
+    if not changed:
+        return current
+    kept = []
+    pos = 0
+    n = len(current)
+    for rem in changed:
+        cut = bisect_left(current, rem, pos)
+        if cut > pos:
+            kept.extend(current[pos:cut])
+        if cut < n and current[cut] == rem:
+            # Match the merge's behaviour: every equal entry goes.
+            pos = cut + 1
+            while pos < n and current[pos] == rem:
+                pos += 1
         else:
-            i += 1
-            while i < n and current[i] == cur:
-                i += 1
-            j += 1
-            while j < m and changed[j] == rem:
-                j += 1
-    if i < n:
-        kept.extend(current[i:])
+            pos = cut
+    if pos < n:
+        kept.extend(current[pos:])
     return kept
 
 

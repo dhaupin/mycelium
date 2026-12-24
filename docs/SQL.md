@@ -146,6 +146,12 @@ send the same JSON text through `$1`.
   SQLite sort `NULL` first ascending and last descending.
 - Vector order: `ORDER BY embedding <-> $1` or
   `ORDER BY vector_distance(embedding, $1, 'l2'|'cosine')`.
+- A `LIMIT` page ordered by one indexed column, optionally tie-broken by the
+  primary key, is read from the payload index's sorted `(value, key)` list: only
+  the rows on the page are fetched. Ties follow the declared direction, with an
+  integer key compared numerically and a text key in key order. When every row
+  carries a non-null value for the ordering column there is no null group to
+  place, so the page does not walk the key set to find one.
 - `LIMIT` and `OFFSET`.
 - `SELECT` without `FROM` for constants and `version()`.
 - `SHOW` for a small set of PostgreSQL settings, and MySQL `SHOW VARIABLES

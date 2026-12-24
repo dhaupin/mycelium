@@ -519,3 +519,84 @@ def test_a_zero_limit_offset_page_reads_no_rows(tmp_path):
         db.close()
     assert rows == ()
     assert reads == []
+
+
+def _prefixed_items(path, rows=120, qty_values=4):
+    """An integer-keyed, prefixed table, which is where the tie bug lived.
+
+    The index stores ``items\x1f<id>``; a tiebreak that parses the whole key as
+    an integer fails silently and leaves the run in index order.
+    """
+    from mycelium_ext.connectors import get_connector
+
+    session = get_connector("embedded").connect(path, dim=4)
+    session.execute(
+        "CREATE TABLE items (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "qty INTEGER NOT NULL, price REAL NOT NULL)"
+    )
+    params = []
+    for number in range(rows):
+        params.extend([number, number % qty_values, float(number % 10)])
+    group = "(?, ?, ?)"
+    session.execute(
+        "INSERT INTO items (id, qty, price) VALUES " + ", ".join([group] * rows),
+        params=params,
+    )
+    session.execute("CREATE INDEX items_qty_idx ON items (qty)")
+    session.execute("CREATE INDEX items_price_idx ON items (price)")
+    return session
+
+
+TIE_STATEMENTS = (
+    "SELECT id, qty FROM items ORDER BY qty DESC, id DESC LIMIT 10",
+    "SELECT id, qty FROM items ORDER BY qty DESC, id ASC LIMIT 10",
+    "SELECT id, qty FROM items ORDER BY qty ASC, id DESC LIMIT 10",
+    "SELECT id, qty FROM items ORDER BY qty ASC, id ASC LIMIT 10",
+    "SELECT id, qty FROM items ORDER BY qty DESC, id DESC LIMIT 10 OFFSET 25",
+    "SELECT id, price FROM items ORDER BY price DESC, id DESC LIMIT 10",
+    "SELECT id, price FROM items ORDER BY price ASC, id ASC LIMIT 10",
+)
+
+
+@pytest.mark.parametrize("sql", TIE_STATEMENTS)
+def test_integer_tiebreak_orders_numerically_behind_a_table_prefix(tmp_path, sql):
+    session = _prefixed_items(tmp_path / "prefixed.npz")
+    try:
+        engine = session.engine
+        rows = [tuple(row) for row in engine.execute(sql).rows]
+        engine._order_index_rows = lambda *args, **kwargs: None
+        sorted_rows = [tuple(row) for row in engine.execute(sql).rows]
+    finally:
+        session.close()
+    assert rows == sorted_rows
+    assert len(rows) == 10
+
+
+def test_integer_tiebreak_picks_the_highest_ids(tmp_path):
+    session = _prefixed_items(tmp_path / "highest.npz")
+    try:
+        rows = session.execute(
+            "SELECT id, qty FROM items ORDER BY qty DESC, id DESC LIMIT 10"
+        ).rows
+    finally:
+        session.close()
+    # qty = 3 holds ids 3, 7, 11, ...; the ten largest are the answer.
+    assert [row[0] for row in rows] == [119, 115, 111, 107, 103, 99, 95, 91, 87, 83]
+    assert {row[1] for row in rows} == {3}
+
+
+def test_an_ordered_page_without_a_range_predicate_skips_the_null_group(tmp_path):
+    session = _prefixed_items(tmp_path / "norange.npz")
+    try:
+        engine = session.engine
+        store = engine.db.store
+        index = store._payload_index
+        # Every key carries a non-null price, so there is no null group to
+        # order and the walk must not build the missing-key set.
+        assert len(index._exists["price"]) == len(index._keys)
+        rows = engine.execute(
+            "SELECT id, price FROM items ORDER BY price DESC LIMIT 3"
+        ).rows
+    finally:
+        session.close()
+    assert [row[1] for row in rows] == [9.0, 9.0, 9.0]

@@ -7033,7 +7033,18 @@ class Engine:
             if key_type in _TEXT_DATA_TYPES:
                 tie_sort = None
             elif key_type in _INTEGER_DATA_TYPES:
-                tie_sort = int
+
+                def tie_sort(key, _table=table, _engine=self):
+                    # The index stores the full storage key, so the table
+                    # prefix has to come off before the id is a number. Keys
+                    # that are not ids (another table's rows in the same run)
+                    # sort after the numeric ones and are filtered later.
+                    text = _engine._display_storage_key(_table, key)
+                    try:
+                        return (0, int(text))
+                    except (TypeError, ValueError):
+                        return (1, key)
+
             else:
                 return None
             tie_descending = bool(tie.descending)
@@ -7080,15 +7091,22 @@ class Engine:
             return []
         if want >= visible or (ranged and want >= stop - start):
             return None
-        null_keys = (
-            []
-            if ranged
-            else sorted(
-                set(index._values.get(name, {}).get(("null",), ()))
-                | (index._keys - index._exists.get(name, set())),
-                reverse=tie_descending,
-            )
-        )
+        if ranged:
+            null_keys = []
+        else:
+            explicit_nulls = index._values.get(name, {}).get(("null",))
+            present = index._exists.get(name)
+            if not explicit_nulls and present is not None and len(present) == len(index._keys):
+                # Every key has a non-null value for the field, so there is no
+                # null group to order. Building the missing-key set difference
+                # walked the whole index on every query.
+                null_keys = []
+            else:
+                null_keys = sorted(
+                    set(explicit_nulls or ())
+                    | (index._keys - (present if present is not None else set())),
+                    reverse=tie_descending,
+                )
         if prefix is not None:
             null_keys = [key for key in null_keys if key.startswith(prefix)]
         nulls_first = self._order_nulls_first(item)
@@ -7155,14 +7173,20 @@ class Engine:
             return
 
         def emit(run: list[str]):
-            if tie_sort is None:
-                ordered = run
-            else:
+            ordered = None
+            if tie_sort is not None:
                 try:
                     ordered = sorted(run, key=tie_sort)
                 except (TypeError, ValueError):
-                    ordered = run
-            if descending != tie_descending:
+                    ordered = None
+            if ordered is None:
+                # The run is still in walk order, so it turns around when the
+                # walk runs against the tie direction.
+                ordered = run
+                if descending != tie_descending:
+                    ordered = list(reversed(ordered))
+            elif tie_descending:
+                # A sorted run is always ascending, whatever the walk did.
                 ordered = list(reversed(ordered))
             yield from ordered
 
