@@ -269,24 +269,35 @@ Two data-only tracks feed the registry. They use different JSON shapes, so pick
 the one that matches the idea:
 
 1. **A parameter lane on a registered codec.** Run
-   `python -m experiments.lane_worker --lane <lane-id>` on the fixed corpus,
-   then validate the result with `python -m experiments.lane_submit --result
-   <result.json>`. The validator checks the canonical `LaneSpec` hash, corpus
-   hash, code version, and metric ranges, and never runs the submitted command.
-   See [lanes](/mycelium/lanes) and `labs/LANE_DEFAULT.md`.
+   `mycelium lane bench <lane-id> --profile fixed-384 --output /tmp/lane-result.json`
+   (or the legacy `python -m experiments.lane_worker --lane <lane-id>`), then
+   run `mycelium lane verify /tmp/lane-result.json` or validate it with
+   `python -m experiments.lane_submit --result <result.json>`. The validator
+   checks the canonical `LaneSpec` hash, corpus hash, code version, and metric
+   ranges, and never runs the submitted command. Fixed profiles
+   `fixed-64/128/384/768`, the optional `digits-64` holdout, and the `/lab`
+   builder share hashes with Python. See [lanes](/mycelium/lanes) and
+   `labs/LANE_DEFAULT.md`.
 2. **A new codec, kernel, transform, or fit.** Start with a data-only proposal
    JSON that follows `schemas/algo_submission.schema.json` (example:
-   `labs/data/algo_submission_example.json`). Check it with
-   `python -m experiments.algo_arena --check-submission <file>`, then open an
-   issue with the `.github/ISSUE_TEMPLATE/codec_proposal.md` template. A new
+   `labs/data/algo_submission_example.json`). Optional `proposal_type`,
+   `transform`, `transform_seed`, and `fit` fields select allowlisted arena
+   studies; `coordinate-standardize` is an arena-only fit study. Check the JSON
+   with `python -m experiments.algo_arena --check-submission <file>`, then open
+   an issue with the `.github/ISSUE_TEMPLATE/codec_proposal.md` template. A new
    codec id cannot run in the arena until a maintainer implements it in-process
-   and registers it.
+   and registers it. The issue validation workflow labels submissions
+   `submission-valid`, `submission-invalid`, or `submission-needs-json` and
+   never executes them.
 
 A proposal is not a lane. The registry accepts reviewed in-process code with
 tests, never an executable payload from a submission or manifest. The
 [Algorithm arena](/mycelium/algorithms) describes the fixed corpora and the
-submission shape. Outside contributors use their own report filename; a
-maintainer assigns a task key when the work lands.
+submission shape. New codec authors can generate a starter package with
+`python scripts/codec_scaffold.py --codec-id <id> --dim-multiple 8 --out /tmp/<name>`
+and run the Python/Node golden gate with
+`python scripts/check_codec_parity.py --all --json`. Outside contributors use
+their own report filename; a maintainer assigns a task key when the work lands.
 
 ### Pull request checklist for a new codec
 
@@ -298,7 +309,8 @@ id should include:
 - a registry entry in `mycelium/store/codec_registry.py` with the codec id,
   aliases, `pilot` status, and notes;
 - golden fixtures in `labs/data/codec_golden/` for at least two dimensions,
-  with a Python test and the Node fixture test;
+  with a Python test and the Node fixture test that pass
+  `python scripts/check_codec_parity.py --all --json`;
 - the Node and browser implementation in `shared/codec-core.js` and the
   generated `web/public/js/codec-core.js` copy (refresh it with
   `python -m experiments.build_web`), matching the Python codes and decoded
@@ -321,8 +333,9 @@ become a default. It never rewrites an existing collection.
   deterministic arena in [Algorithm arena](/mycelium/algorithms) cover fair
   evaluation of ideas; executable third-party plugins and signing are still out
   of scope.
-- Vector transforms. Hadamard and other pre-rotations are lane properties, not
-  codecs. See `docs/LANES.md` and `docs/FORMAT.md`.
+- Vector transforms. Hadamard and other pre-rotations are lane properties or
+  data-only arena transform proposals, not codecs. See `docs/LANES.md`,
+  [Algorithm arena](/mycelium/algorithms), and `docs/FORMAT.md`.
 
 `MYCS3` keeps the frozen manifest string and fit arrays. `MYCS4` carries the
 optional `codec_descriptor` `{id, version, params, digest}` and validates it in

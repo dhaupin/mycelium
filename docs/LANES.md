@@ -360,3 +360,29 @@ visibility. `experiments/lane_sweep.py`
 runs conformance before metrics, caches by spec/corpus hash, and emits a Pareto
 frontier. The first 56-candidate E8/D4 sweep has 15 frontier lanes; transform,
 layout, and permutation axes are intentionally excluded from this first pass.
+
+## Bench, verify, and submit a lane
+
+The installed package includes the contributor commands:
+
+```bash
+mycelium lane bench e8.v1.d64.b8.q6.r5 --profile fixed-384 --output /tmp/lane-result.json
+mycelium lane verify /tmp/lane-result.json
+mycelium lane submit /tmp/lane-result.json
+```
+
+`mycelium lane bench` defaults to the legacy `synthetic-64` profile and keeps
+its historical hash and metrics. Shared fixed profiles `fixed-64`, `fixed-128`,
+`fixed-384`, and `fixed-768` use one generator and hash in Python and the
+browser builder. `digits-64` is an optional real holdout from scikit-learn and
+fails closed with install guidance when it is missing. The browser lab at `/lab`
+can run the sweep, filter the rows, and build one lane on a fixed profile with
+a matching data-only export. `mycelium lane verify` rebuilds the profile and
+compares deterministic metrics without executing the submitted `command`.
+
+The `flat` and `exact` search profiles run in the bench: `flat` searches
+decoded candidates and `exact` searches raw transformed candidates. Other
+`SearchSpec` policies remain identity metadata for store operations and fail
+closed in the bench. The `experiments.lane_worker` and
+`experiments.lane_submit` scripts remain available, and the experiment worker
+accepts `--profile` and `--verify`.

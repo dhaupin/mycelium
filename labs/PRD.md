@@ -37,7 +37,8 @@ for formats and storage semantics, with first-class Python and Node bindings.
 Runtime and packaging plans are in [PRD_RUNTIMES.md](PRD_RUNTIMES.md); the
 scale, benchmark, and reliability contract is in
 [PRD_SCALE.md](PRD_SCALE.md); differentiated features are in
-[PRD_FEATURES.md](PRD_FEATURES.md); SQL compatibility is in
+[PRD_FEATURES.md](PRD_FEATURES.md); codec discovery is in
+[PRD_CODEC_DISCOVERY.md](PRD_CODEC_DISCOVERY.md); SQL compatibility is in
 [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md); writable serverless decisions are
 in [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md).
 

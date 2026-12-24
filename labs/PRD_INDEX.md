@@ -1,7 +1,7 @@
 # PRD index
 
 **Status:** active
-**Updated:** 2026-12-23
+**Updated:** 2026-12-24
 **Purpose:** entry point for agents and humans. Pick one PRD, respect its gates,
 and leave the repo with evidence.
 
@@ -41,6 +41,7 @@ commands, and the review path.
 | 8 | [PRD_CODEC_STATUS.md](PRD_CODEC_STATUS.md) | declared codec lane status, multiple frontrunners, and public promotion records not tied to GitHub | proposed; status tree and receipt shape need dhaupin/tresridge review | PRD.md; PRD_LIVE_DOCS.md | C1 review with dhaupin and tresridge |
 | 9 | [PRD_ENCRYPTION.md](PRD_ENCRYPTION.md) | opt-in `MYCE1` sealed artifacts: chunked AEAD, key wrapping, airgapped receipts, client-side search | proposed; T322-CRYPTO-HP1PV wrote the contract, no code yet; shares adopt the `dhaupin/vant` horcrux shard record | PRD.md + engine (native wheel) | E1, `crates/mycelium-core/src/crypto.rs` |
 | 10 | [PRD_GAMES.md](PRD_GAMES.md) | world/tick/action contract for game engines and real-time apps, Godot slice, C ABI | proposed; T323-GAMES-8XSVV wrote the contract, no code yet; Synmergia is on Godot 4.7.2 and the C ABI is specified | PRD.md + branches/changefeed/transactions | G1, `mycelium/world.py` |
+| 11 | [PRD_CODEC_DISCOVERY.md](PRD_CODEC_DISCOVERY.md) | codec discovery contribution loop: fixed profiles, CLI, verifier, scaffold, arena proposals, ideas archive, issue triage, browser builder | active; follow-ups 1-8 shipped; follow-up 9 intentionally not started | PRD.md; docs/CODEC_PROPOSALS.md | [CODEC_PROPOSALS.md](../docs/CODEC_PROPOSALS.md) and the PRD work breakdown; item 9 waits for four real confirmed seats |
 
 Voice and audience guidance is cross-cutting: [USER_FLOWS.md](USER_FLOWS.md)
 defines the hobbyist, developer, and agent lanes, the shared marketing starter,
@@ -56,9 +57,13 @@ artifacts; first task E1) and [PRD_GAMES.md](PRD_GAMES.md) (world/tick/action
 contract for game engines and real-time apps; first task G1, with Synmergia as
 the first consumer). Neither changes a default, and neither is blocked.
 
-Codec discovery is open to contributors at any time. A person or an agent who
+Codec discovery follow-ups 1-8 are shipped; the contract and evidence map are
+in [PRD_CODEC_DISCOVERY.md](PRD_CODEC_DISCOVERY.md). A person or an agent who
 wants to test a lane or propose a new codec starts with
-[../docs/CODEC_PROPOSALS.md](../docs/CODEC_PROPOSALS.md), not with a PRD.
+[../docs/CODEC_PROPOSALS.md](../docs/CODEC_PROPOSALS.md). Follow-up 9
+(community seat collection and ballots) is intentionally not started: it waits
+for four real confirmed seats. Do not invent seats, aliases, ballots, voters,
+or votes.
 
 T217-T219 closed the release lane; T220-T223 closed the SQL compatibility lane,
 and T230 completes the shared dialect surface (`INSERT ... SELECT`,
@@ -183,6 +188,7 @@ upload or a substitute for S1/S2.
 | Packaging | passed; Rust is optional | install works without a Rust/C compiler | fix packages before release |
 | Scale claim | 1M/10M receipts exist, including true SIFT 10M; 24 h soak complete (T228) and S7 pilot open | S1 report + baseline table + reliability gates | do not publish a universal million-scale or competitor claim |
 | Community layer | C1 done; roster collection open at `/community` (0/4 seats); T42/T52 maintainer decision recorded, no community vote | C1 stores the record set in MyceliumDB and exports a read-only snapshot; the page collects nominations and ballots through prefilled GitHub issues; ballots open after four real seats are confirmed | do not launch on a second database, ad hoc KV, aliases, or same-owner accounts |
+| Codec discovery | follow-ups 1-8 shipped; follow-up 9 blocked on four real seats | data-only bench/verify/submit, fixed profiles, scaffold/parity gate, arena transform/fit, `/ideas`, issue triage, `/lab` custom lane with matching Python hashes | do not invent seats, ballots, votes, or results; do not execute submitted JSON |
 | Browser field reports | B1 shipped | B1 is opt-in, aggregate-only, labeled `field`, and has no raw vectors, keys, IDs, IPs, or full UA | do not auto-upload or use field data as a scale claim |
 
 ## Definition of ready
@@ -231,6 +237,7 @@ A PRD slice is done when:
 - **Serverless writes:** `PRD_SERVERLESS_WRITES.md`. Decisions before code.
 - **Live docs:** `PRD_LIVE_DOCS.md`. Generated stats frames rendered through islands and hooks on the web, docs site, root docs, and labs, so current stats come from receipts instead of typed prose. The frames are read-only from committed receipts with a `--check` freshness gate; the lanes, SQL, durability, scale, and releases frames are live.
 - **Codec search and submission:** `CODEC_SEARCH.md` is the framing and idea list; the practical path is `../docs/CODEC_PROPOSALS.md`. Codec proposals are data-only and never change a default.
+- **Codec discovery:** `PRD_CODEC_DISCOVERY.md`. Follow-ups 1-8 add fixed profiles, `mycelium lane bench/submit/verify`, the reproduction verifier, codec scaffold and parity gate, arena transform/fit proposals, the `/ideas` hypothesis and negative-results archive, safe issue JSON triage, and the `/lab` custom lane builder. Follow-up 9 stays blocked until four real community seats exist.
 - **Codec status:** `PRD_CODEC_STATUS.md`. Proposed lane for declared `frontrunner` and `deprecated` status, multiple concurrent frontrunners with profiles, and public promotion records that do not depend on GitHub. Starts with review of the status tree and receipt shape by dhaupin and tresridge.
 - **Features:** `PRD_FEATURES.md`. Differentiators after the core is stable.
 - **Encryption:** `PRD_ENCRYPTION.md`. Opt-in sealed artifacts (`MYCE1`) for

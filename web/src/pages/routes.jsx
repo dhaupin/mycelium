@@ -20,6 +20,7 @@ import Findings from './Findings.jsx'
 import D4Store from './D4Store.jsx'
 import Community from './Community.jsx'
 import Lab from './Lab.jsx'
+import Ideas from './Ideas.jsx'
 import Bench from './Bench.jsx'
 import Research from './Research.jsx'
 import Penrose from './Penrose.jsx'
@@ -44,6 +45,7 @@ export const routes = [
   { path: '/d4-store', element: <D4Store /> },
   { path: '/community', element: <Community /> },
   { path: '/lab', element: <Lab /> },
+  { path: '/ideas', element: <Ideas /> },
   { path: '/bench', element: <Bench /> },
   { path: '/research', element: <Research /> },
   { path: '/penrose', element: <Penrose /> },

@@ -2,11 +2,12 @@
 
 **Version:** 0.1 draft
 **Status:** active; public/private lanes, range-readable MYCS4, query budgets/explain, snapshot branches, parallel shard fanout, community dogfood, and browser arena shipped; remaining candidates proposed
-**Updated:** 2026-12-17
+**Updated:** 2026-12-24
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_SCALE.md](PRD_SCALE.md),
 [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
-[PRD_SQLITE.md](PRD_SQLITE.md), [TASKS.md](TASKS.md),
+[PRD_SQLITE.md](PRD_SQLITE.md), [PRD_CODEC_DISCOVERY.md](PRD_CODEC_DISCOVERY.md),
+[TASKS.md](TASKS.md),
 [../docs/DB.md](../docs/DB.md), [../docs/BROWSER_COMPUTE.md](../docs/BROWSER_COMPUTE.md)
 
 ## Agent brief
@@ -558,7 +559,13 @@ separately.
 - SQL compatibility for the documented PostgreSQL, MySQL, SQLite/D1, and
   PostgREST-style read subsets;
 - local snapshot branches, diff, merge, and checkout;
-- community dogfood and the browser benchmark arena.
+- community dogfood and the browser benchmark arena;
+- codec discovery follow-ups 1-8: fixed profiles, package CLI, reproduction
+  verifier, codec scaffold and parity gate, arena transform/fit proposals,
+  `/ideas` hypotheses and negative-results archive, safe issue triage, and the
+  `/lab` custom lane builder. Community seats and ballots (follow-up 9) stay
+  blocked until four real seats exist; see
+  [PRD_CODEC_DISCOVERY.md](PRD_CODEC_DISCOVERY.md).
 
 ### Open
 

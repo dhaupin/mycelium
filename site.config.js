@@ -107,6 +107,7 @@ export default {
     { label: 'Lanes', to: '/lanes', group: 'site' },
     { label: 'Community', to: '/community', group: 'site' },
     { label: 'Lab', to: '/lab', group: 'site' },
+    { label: 'Ideas', to: '/ideas', group: 'site' },
     { label: 'Docs', href: 'https://docs.creadev.org/mycelium', group: 'out' },
     ...(npmUrl ? [{ label: 'npm', href: npmUrl, group: 'out' }] : []),
     { label: 'GitHub', href: 'https://github.com/dhaupin/mycelium', group: 'out' },
@@ -278,6 +279,16 @@ export default {
         title: 'Browser lab | mycelium',
         description:
           'Run a local-only E8/D4 lane sweep in a Web Worker: 56 reviewed lanes, opt-in high-recall lanes, exact recall, bytes, and no upload path.',
+      },
+    },
+    {
+      path: '/ideas',
+      priority: '0.7',
+      changefreq: 'monthly',
+      meta: {
+        title: 'Codec ideas and negative results | mycelium',
+        description:
+          'Starter lane hypotheses with committed evidence, plus a searchable archive of codec and search experiments that were rejected, reverted, or deferred.',
       },
     },
     {
