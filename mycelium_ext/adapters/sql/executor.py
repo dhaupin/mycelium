@@ -4671,7 +4671,10 @@ class Engine:
                     )
                 vector = _as_vector(vector_value, table.dim)
             else:
-                vector = zero_vector
+                # The plan's zero vector is one object. Staging hands the array
+                # to the store by reference, so a shared one would make every
+                # row of the batch the same row.
+                vector = zero_vector.copy()
             payload = {}
             for name, slot, coercer in payload_specs:
                 value = params[base + slot]
@@ -4702,7 +4705,11 @@ class Engine:
             rows.append((storage_key, vector, payload))
             last_key = key
         if len(rows) == 1:
-            target.put(*rows[0])
+            stage_one = getattr(target, "_stage_owned", None)
+            if stage_one is not None:
+                stage_one(*rows[0])
+            else:
+                target.put(*rows[0])
         else:
             stage = getattr(target, "_stage_owned_many", None)
             if stage is not None:
@@ -5480,9 +5487,15 @@ class Engine:
             if not triggers:
                 if len(prepared) == 1:
                     _, new_key, vector, payload, _, _ = prepared[0]
-                    target.put(
-                        self._storage_key(table, new_key), vector, payload
-                    )
+                    stage_one = getattr(target, "_stage_owned", None)
+                    if stage_one is not None:
+                        stage_one(
+                            self._storage_key(table, new_key), vector, payload
+                        )
+                    else:
+                        target.put(
+                            self._storage_key(table, new_key), vector, payload
+                        )
                 elif prepared:
                     target.put_many(
                         [

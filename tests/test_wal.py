@@ -1,10 +1,12 @@
 """Tests for the append-only write-ahead log."""
 
 import base64
+import json
 import struct
 import zlib
 
 import numpy as np
+import pytest
 
 from mycelium import MyceliumDB
 from mycelium.store import MyceliumKV
@@ -486,3 +488,39 @@ def test_torn_legacy_line_reports_repair(tmp_path):
     assert report["truncated_bytes"] == 38
     assert report["dropped_frames"] == 0
     assert report["keys"] == []
+
+
+def test_payload_encoder_matches_json_dumps_bytes():
+    """The flat fast lane must reproduce the canonical bytes exactly."""
+    import struct
+
+    from mycelium.store.wal import _write_payload
+
+    def encoded(payload):
+        out = bytearray()
+        _write_payload(out, payload)
+        return bytes(out)
+
+    def expected(payload):
+        raw = json.dumps(payload, separators=(",", ":"), allow_nan=False).encode("utf-8")
+        return struct.pack("<I", len(raw)) + raw
+
+    payloads = [
+        {},
+        {"a": 1},
+        {"a": "x", "b": 2.5, "c": None, "d": True, "e": False},
+        {"a": ""},
+        {"a": "quote\"back\\slash", "b": "tab\tnl\n"},
+        {"a": "unicode \u00e9\u4e2d", "b": "ctrl\x01\x1f\x7f"},
+        {"a": -0.0, "b": 0.1, "c": 1e300, "d": 5e-324},
+        {"a": 2**70, "b": -(2**70)},
+        {"a": [1, True], "b": {"nested": None}},
+        {1: "int key"},
+        {"a": [], "b": {}},
+    ]
+    for payload in payloads:
+        assert encoded(payload) == expected(payload), payload
+
+    for value in (float("inf"), float("-inf"), float("nan")):
+        with pytest.raises(ValueError):
+            encoded({"a": value})

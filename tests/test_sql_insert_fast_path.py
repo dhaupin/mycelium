@@ -159,3 +159,28 @@ def test_vector_table_row_matches_the_general_path(tmp_path):
         assert np.allclose(vector, [1.0, 2.0, 3.0, 4.0])
         assert payload == {"title": "first"}
         db.close()
+
+
+def test_vectorless_batch_rows_do_not_share_one_vector(tmp_path):
+    """A plan's zero vector is one object; staged rows must not alias it."""
+    db = MyceliumDB.open(
+        tmp_path / "alias.myc", dim=4, compact=False,
+        auto_flush=False, log=False, fsync=False,
+    )
+    engine = Engine(db, Catalog.from_store(db), dialect="sqlite")
+    engine.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
+    engine.execute("BEGIN")
+    engine.execute(
+        "INSERT INTO t (id, name) VALUES (?, ?), (?, ?), (?, ?)",
+        (1, "a", 2, "b", 3, "c"),
+    )
+    engine.execute("COMMIT")
+
+    vectors = list(db.store._vectors)
+    assert len({id(vector) for vector in vectors}) == 3
+    assert len({vector.__array_interface__["data"][0] for vector in vectors}) == 3
+
+    vectors[0][0] = 9.0
+    assert np.allclose(vectors[1], 0.0)
+    assert np.allclose(vectors[2], 0.0)
+    db.close()

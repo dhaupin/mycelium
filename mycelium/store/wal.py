@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import os
 import struct
 import zlib
@@ -36,6 +37,16 @@ _MAX_FRAME = 1 << 30
 _NONE_PAYLOAD = struct.pack("<I", 4) + b"null"
 _FAST_READ_LIMIT = 64 * 1024 * 1024
 _PACK_U16 = struct.Struct("<H").pack
+_FLOAT32 = np.dtype(np.float32)
+_SMALL_VECTOR = 64
+_PACK_SMALL = {
+    count: struct.Struct(f"<{count}f").pack for count in range(1, _SMALL_VECTOR + 1)
+}
+_ENCODE_STR = json.encoder.encode_basestring_ascii
+_FLOAT_REPR = float.__repr__
+_INT_REPR = int.__repr__
+_PAYLOAD_ENCODERS: dict[tuple, object] = {}
+_PAYLOAD_ENCODER_LIMIT = 512
 _PACK_U32 = struct.Struct("<I").pack
 _UNPACK_U16_FROM = struct.Struct("<H").unpack_from
 _UNPACK_U32_FROM = struct.Struct("<I").unpack_from
@@ -129,13 +140,65 @@ def _write_key(out: bytearray, key: str) -> None:
     out.extend(encoded)
 
 
+def _compile_payload_encoder(keys: tuple):
+    """Build a flat-JSON writer for one payload key order.
+
+    The result returns ``None`` when a value is not a scalar it can write
+    itself, and the caller then falls back to :func:`json.dumps`. That keeps
+    nesting, non-string keys, and non-finite floats on the canonical path, so
+    the fast lane only ever reproduces bytes the slow lane would have written.
+    """
+    if not keys:
+        return lambda payload: "{}"
+    if not all(type(key) is str for key in keys):
+        return lambda payload: None
+    parts = [
+        ("," if position else "{") + _ENCODE_STR(key) + ":"
+        for position, key in enumerate(keys)
+    ]
+
+    def encode(payload) -> str | None:
+        out: list[str] = []
+        for part, key in zip(parts, keys):
+            out.append(part)
+            value = payload[key]
+            kind = type(value)
+            if kind is str:
+                out.append(_ENCODE_STR(value))
+            elif kind is float:
+                if not math.isfinite(value):
+                    return None
+                out.append(_FLOAT_REPR(value))
+            elif kind is int:
+                out.append(_INT_REPR(value))
+            elif kind is bool:
+                out.append("true" if value else "false")
+            elif value is None:
+                out.append("null")
+            else:
+                return None
+        out.append("}")
+        return "".join(out)
+
+    return encode
+
+
 def _write_payload(out: bytearray, payload) -> None:
     if payload is None:
         out.extend(_NONE_PAYLOAD)
         return
-    encoded = json.dumps(
-        payload, separators=(",", ":"), allow_nan=False
-    ).encode("utf-8")
+    text = None
+    if type(payload) is dict:
+        keys = tuple(payload.keys())
+        encoder = _PAYLOAD_ENCODERS.get(keys)
+        if encoder is None:
+            encoder = _compile_payload_encoder(keys)
+            if len(_PAYLOAD_ENCODERS) < _PAYLOAD_ENCODER_LIMIT:
+                _PAYLOAD_ENCODERS[keys] = encoder
+        text = encoder(payload)
+    if text is None:
+        text = json.dumps(payload, separators=(",", ":"), allow_nan=False)
+    encoded = text.encode("utf-8")
     if len(encoded) > 0xFFFFFFFF:
         raise ValueError("payload is too long")
     out.extend(_PACK_U32(len(encoded)))
@@ -143,13 +206,26 @@ def _write_payload(out: bytearray, payload) -> None:
 
 
 def _write_vector(out: bytearray, vector) -> None:
-    array = np.asarray(vector, dtype=np.float32).reshape(-1)
-    if not np.isfinite(array).all():
-        raise ValueError("WAL vector contains a non-finite number")
+    if isinstance(vector, np.ndarray):
+        array = vector.reshape(-1)
+        if array.dtype != _FLOAT32:
+            array = array.astype(_FLOAT32, copy=False)
+    else:
+        array = np.asarray(vector, dtype=_FLOAT32).reshape(-1)
     if len(array) > 0xFFFF:
         raise ValueError("vector is too long")
+    if len(array) <= _SMALL_VECTOR:
+        # Three NumPy dispatches cost more than the four bytes they write.
+        values = array.tolist()
+        if not all(map(math.isfinite, values)):
+            raise ValueError("WAL vector contains a non-finite number")
+        raw = _PACK_SMALL[len(values)](*values)
+    else:
+        if not np.isfinite(array).all():
+            raise ValueError("WAL vector contains a non-finite number")
+        raw = array.tobytes()
     out.extend(_PACK_U16(len(array)))
-    out.extend(array.tobytes())
+    out.extend(raw)
 
 
 def _write_code(out: bytearray, code) -> None:

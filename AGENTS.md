@@ -910,6 +910,26 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   digest still equal to sqlite's. Gates: 4049 Python, 342 Node, site build and
   doctor clean.
 
+- T391-PERF-9KQ3W: the write lanes moved off the two per-row costs that dominated
+  them. Single-row `INSERT` and single-row `UPDATE` now stage through
+  `_stage_owned` like the multi-row path, so the row the executor just built is
+  not cloned and re-validated. `wal._write_vector` writes vectors of 64 or fewer
+  components with a cached `struct.Struct`, because three NumPy dispatches cost
+  more than the four bytes they write; larger vectors keep the NumPy path.
+  `wal._write_payload` compiles a flat-JSON writer per payload key order and
+  falls back to `json.dumps` for nesting, non-string keys, and non-finite
+  floats, so the fast lane can only ever reproduce canonical bytes
+  (`test_payload_encoder_matches_json_dumps_bytes` pins that, including `{}`,
+  which the first version wrote as `}`). Board: bulk_insert 48,373 -> 64,493
+  rows/s (5.93x of sqlite), bulk_insert_batch 81,324 -> 94,530 (11.18x), txn_100
+  9.26 -> 8.37 ms (1.99x), delete 10,641 -> 11,747 ops/s, every lane digest
+  unchanged. Also fixes a correctness bug from T387: `_insert_fast` staged one
+  shared zero vector for every row of a vectorless multi-row INSERT, so all rows
+  aliased one array; each row now copies it
+  (`test_vectorless_batch_rows_do_not_share_one_vector`). Still open: the
+  `_primary_key_rows` WHERE parse is 33% of UPDATE, and `_write_batch` builds
+  two dicts per row.
+
 ## Current notes (2026-12-18)
 
 - T248/T247 merged through PR #147 (`c4b1453`); `main` and `staging` are aligned

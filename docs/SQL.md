@@ -879,7 +879,21 @@ transaction staged it, and again when the commit handed the same rows to
 promises the store that the vectors came back from `_vector(..., copy=True)` and
 the payloads from `clone_payload`; the public `write_batch` is unchanged and
 still validates, clones, and type-checks. Both doors share one implementation,
-`MyceliumKV._write_batch(operations, owned=)`. The vector finite check
+`MyceliumKV._write_batch(operations, owned=)`.
+
+Single-row `INSERT` and single-row `UPDATE` stage through the same owned door,
+because the executor built that row itself. Ownership means the plan's zero
+vector is copied per row: one shared array would make every row of a batch the
+same row.
+
+The WAL then dominates. Two encoders carry it: `wal._write_vector` packs small
+vectors with a cached `struct.Struct` instead of three NumPy dispatches, and
+`wal._write_payload` compiles a flat-JSON writer per payload key order. The
+payload writer only handles scalars and returns `None` for nesting, non-string
+keys, and non-finite floats, so `json.dumps` still owns those and the fast lane
+can only reproduce canonical bytes. Measured on 100k rows: `bulk_insert` 48,373
+to 64,493 rows/s, `bulk_insert_batch` 81,324 to 94,530, and `txn_100` 9.26 to
+8.37 ms per 100-row transaction. The vector finite check
 also stopped paying two numpy dispatches to prove that a vector the SQL layer
 had just filled with zeros was finite: a vector of 32 elements or fewer is
 checked in Python. The pre-bound row layout now covers a repeated shape, so a
