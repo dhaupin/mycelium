@@ -327,5 +327,32 @@
     "ratified": false,
     "id": "row-0015",
     "ts": 1798077944805
+  },
+  {
+    "type": "wave",
+    "agent": "local-agent",
+    "commit": "uncommitted",
+    "artifacts": [
+      "theme-dark/desktop-1280/current.png",
+      "theme-dark/mobile-390/current.png",
+      "theme-light/desktop-1280/current.png",
+      "theme-light/mobile-390/current.png",
+      "install-theme-dark/desktop-1280/current.png",
+      "install-theme-dark/mobile-390/current.png",
+      "install-theme-light/desktop-1280/current.png",
+      "install-theme-light/mobile-390/current.png",
+      "lab-theme-dark/desktop-1280/current.png",
+      "lab-theme-dark/mobile-390/current.png",
+      "lab-theme-light/desktop-1280/current.png",
+      "lab-theme-light/mobile-390/current.png",
+      "lanes-theme-dark/desktop-1280/current.png",
+      "lanes-theme-dark/mobile-390/current.png",
+      "lanes-theme-light/desktop-1280/current.png",
+      "lanes-theme-light/mobile-390/current.png"
+    ],
+    "note": "align baselines with the CI renderer for the codec follow-up pages (T341-CORE-VAE5V)",
+    "ratified": false,
+    "id": "row-0016",
+    "ts": 1798088511513
   }
 ]
