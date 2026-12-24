@@ -63,25 +63,32 @@ of one statement per row, so the two numbers answer different questions.
 
 | op | mycelium | sqlite | postgres | mysql |
 | --- | --- | --- | --- | --- |
-| point_get p50 (ms) | 0.062 | 0.008 | 0.197 | 0.252 |
-| range_count p50 (ms) | 2.097 | 0.288 | 1.911 | 1.430 |
-| filter_agg p50 (ms) | 0.327 | 3.202 | 1.403 | 4.132 |
-| group_by p50 (ms) | 1.001 | 63.96 | 11.65 | 71.46 |
-| join p50 (ms) | 0.705 | 3.741 | 1.886 | 4.231 |
-| order_limit p50 (ms) | 0.183 | 0.023 | 0.226 | 16.20 |
-| bulk_insert (rows/s) | 30,440 | 350,900 | 44,710 | 89,380 |
-| bulk_insert_batch (rows/s) | 37,900 | 1,033,000 | 47,950 | 104,000 |
-| update (ops/s) | 3,264 | 17,770 | 1,577 | 349 |
-| delete (ops/s) | 2,592 | 5,782 | 1,598 | 460 |
+| point_get p50 (ms) | 0.023 | 0.008 | 0.189 | 0.259 |
+| range_count p50 (ms) | 1.848 | 0.294 | 1.801 | 1.407 |
+| filter_agg p50 (ms) | 0.328 | 3.210 | 1.329 | 4.104 |
+| group_by p50 (ms) | 0.955 | 63.948 | 12.638 | 72.519 |
+| join p50 (ms) | 0.559 | 3.710 | 1.858 | 4.087 |
+| order_limit p50 (ms) | 0.183 | 0.018 | 0.215 | 16.340 |
+| bulk_insert (rows/s) | 29,834 | 379,972 | 44,408 | 94,657 |
+| bulk_insert_batch (rows/s) | 37,382 | 1,031,217 | 48,110 | 103,049 |
+| update (ops/s) | 3,201 | 25,615 | 1,682 | 482 |
+| delete (ops/s) | 2,733 | 6,441 | 1,696 | 631 |
+
+Receipt: `labs/data/sql_1v1.json`.
 
 Real PostgreSQL 17 and MySQL 8.4 in Docker, 100,000 rows, 200 queries per op.
 
 ## What the numbers say
 
-- A point read is now within 4x of SQLite and about 10x faster than the
+The two mycelium INSERT numbers answer different questions. The floor
+experiment opens a store with `auto_flush=False`, `fsync=False`, and `log=False`
+to isolate SQL-layer cost; the 1v1 harness uses the durable defaults, so the
+same 100,000 rows land at 29,834 rows/s there instead of 63,072.
+
+- A point read is now within 3x of SQLite and about 10x faster than the
   PostgreSQL and MySQL wire round trips measured here. The remaining gap is the
   SQL layer's own overhead, not the store read.
-- A row-at-a-time INSERT is still 11x behind SQLite, which is C writing rows
+- A row-at-a-time INSERT is still 13x behind SQLite, which is C writing rows
   with no JSON payload and no WAL frame per row. The batched path closes some of
   it (87k rows/s) and now beats PostgreSQL's `executemany` in this harness.
 - Grouping, joins, and filtered aggregates stay well ahead of SQLite. Grouping
