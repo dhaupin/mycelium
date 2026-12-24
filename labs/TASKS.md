@@ -6,6 +6,20 @@ part of the key. Legacy T1-T254 keys without a nonce stay valid. New keys are
 allocated by the main thread with `python scripts/task_ids.py next --lane <LANE>`
 and checked with `python scripts/task_ids.py check`. Do not choose your own ID.
 Next key: run the allocator; do not write a future key into this file.
+
+Session 2026-12-24 (T350-SQL-CZR5J, branch `staging`): PR #232 (T341-CORE-VAE5V,
+the codec discovery follow-ups) was rebased on `staging`, its eyes baselines were
+re-aligned with the CI renderer, and it merged as `9831ec0` + `3ae1a21`; `main`
+fast-forwards to the same tip. T350 then added the pre-planned full-width INSERT
+row: 20,000 rows go from 56,074 to 83,719 rows/s in one process (1.49x; a first
+run measured 1.57x), and the SQLite gap narrows from about 13x to about 8.7x.
+Full suite 3797 passed, 79 skipped; PostgreSQL 90/90, MySQL 90/90, SQLite 56/56,
+conformance 15/15, D1 16/16, MySQL wire 9/9. Two CI reds were looked at and
+neither is the tree: `scale-gate` at `3ae1a21` failed on the search-perf
+candidate choosing a different plan than the baseline (rerun green; filed as
+issue #235), and `native-wheel-matrix (macos-latest)` was cancelled for runner
+capacity. The competitive scorecard is
+`labs/reports/T350_COMPETITIVE_SCORECARD.md`.
 Session 2026-12-22 (T331-SITE-SPYB4, PR #227, branch
 `core/t364-mycelium-coreforge-1.10.4`): the tree moves from coreforge 1.9.0 to
 1.10.4 with the published package. `npm ci` 0; `coreforge update --check` up to
