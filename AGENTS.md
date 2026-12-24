@@ -2873,6 +2873,27 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   is `labs/data/site_pilot_pre_t247.json` (255 QPS, p99 6.73 ms). This is not
   the durable-host S7 gate; the offline check is in-process socket blocking.
   Report: `labs/reports/T247_SITE_PREPILOT.md`.
+- T383-SQL-96S90: an `ORDER BY` page tie-broken by an integer primary key never
+  sorted. The index stores the full storage key (`items\x1f1225`), so `int()`
+  raised, `emit()` swallowed it, and the run stayed in index order; text keys
+  fail the same way, which is why the text-keyed tests passed. `tie_sort` now
+  strips the table prefix and returns a `(0, int)` / `(1, key)` tuple so it
+  never falls back silently. `emit()` needs two reversal rules: a run that is
+  still in walk order turns around when `descending != tie_descending`, while a
+  `sorted()` run is always ascending and turns around on `tie_descending`
+  alone. The ordered page also built the null-key set difference on every
+  query even when the column had no nulls: `ORDER BY price DESC LIMIT 10` at
+  100k went 1.862 -> 0.099 ms. `_add_sorted_entries`/`_remove_sorted_entries`
+  now splice at bisection points and copy runs as slices instead of walking the
+  column per write; `txn_100` went 44.64 -> 9.89 ms (sqlite 4.11 ms). Verified
+  against sqlite for all four tie directions, offsets, a range predicate, and a
+  category predicate. 9 tests in `tests/test_sql_order_limit.py`; suite 3930
+  passed. Report: `labs/reports/T383_SQL_ORDER_TIES_AND_INDEX_WRITES.md`;
+  receipts: `labs/data/sql_1v1_t383_2eng.json`,
+  `labs/data/sql_order_limit_t383.json`. Still behind: `order_limit` pays a
+  ~117 us generic select preamble (the point read's compile-once treatment
+  applies), and `bulk_insert`/`bulk_insert_batch` are bound by one WAL record
+  per row.
 - T294-SQL-TSXRN: a `LIMIT` may only be pushed into a scan when one scanned row
   is one output row (`row_per_row` in the executor gates both the scan limit
   and the `_primary_key_rows` key stop); `DISTINCT` with a `LIMIT` used to
