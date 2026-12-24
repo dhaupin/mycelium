@@ -1,7 +1,7 @@
 {
   "schema": "mycelium-releases@1",
-  "local_version": "0.4.0",
-  "registry_status": "live",
+  "local_version": "0.5.0",
+  "registry_status": "cached",
   "registry_checked_at": "2026-12-20T09:59:54Z",
   "registries": [
     {
@@ -46,6 +46,40 @@
     }
   ],
   "releases": [
+    {
+      "version": "0.5.0",
+      "date": "2026-12-25",
+      "summary": "",
+      "sections": [
+        {
+          "name": "Added",
+          "notes": [
+            "Lane attestation records the issue body hash and edit time, re-verifies edited issues, removes the valid label on invalid edits, deduplicates outcome comments, uploads verification artifacts, and has a manual self-test job.",
+            "`scripts/preflight.py` maps changed paths to focused checks, `scripts/pr_contract.py` enforces a task key or external-proposal marker and a fresh base, and named CI gate failures point at the failing check.",
+            "`/lanes` and `/ideas` show the verified lane-results ledger (empty until the workflow records a live attestation), and `/lanes` shows the rate-floor and search-budget frontier.",
+            "Timing-free sweep reports have their own gate, `experiments/lane_plan.py` prints a data-only next-experiment plan, and the browser codec path is covered across the full 224-lane LaneSpec grid.",
+            "SQL insert plans are cached per schema generation, and ordered tombstone point delete compacts the row map only when dense reads or snapshots need it."
+          ]
+        },
+        {
+          "name": "Changed",
+          "notes": [
+            "The write lanes stop paying twice per row (T391-PERF-9KQ3W). A single-row `INSERT` or `UPDATE` builds its own row, so it now stages through the owned door instead of the public put, which cloned the payload and copied and re-validated the vector. The WAL then takes over: vectors of 64 components or fewer pack with a cached `struct.Struct` instead of three NumPy dispatches, and flat payloads encode through a compiled JSON writer that falls back to `json.dumps` for nesting, non-string keys, and non-finite floats. The fast lane can only reproduce canonical bytes, and a test pins that across escapes, unicode, control characters, subnormals, and the empty object.",
+            "The same board on 100k rows: `bulk_insert` 48,373 to 64,493 rows/s, `bulk_insert_batch` 81,324 to 94,530 rows/s, `txn_100` 9.26 to 8.37 ms, and point delete 10,641 to 11,747 ops/s. Every lane digest is unchanged.",
+            "`experiments/search_perf.py` receipts record source, corpus, config, commit, and plan provenance; `experiments/search_gate.py` rejects stale baselines and config or plan drift, and the scale gate uses a fresh pinned baseline.",
+            "Changelog entries use `changelog.d/` fragments, and `CONTRIBUTING.md` plus the PR template document task keys, fresh bases, focused preflight, and shared-doc bookkeeping."
+          ]
+        },
+        {
+          "name": "Fixed",
+          "notes": [
+            "A multi-row insert into a table without a vector column shared one vector between rows. The compiled insert plan carries a single zero vector, and staging hands arrays to the store by reference, so every row of the batch aliased one array and mutating one row moved all of them. Each row copies it now, and a test asserts distinct buffers.",
+            "SQL point delete no longer shifts the whole key map per statement, and transaction batches no longer copy caller-owned vectors and payloads."
+          ]
+        }
+      ],
+      "url": "https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md#050---2026-12-25"
+    },
     {
       "version": "0.4.0",
       "date": "2026-12-22",

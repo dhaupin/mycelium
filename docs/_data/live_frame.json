@@ -400,7 +400,7 @@
             "0.3.1",
             "behind"
           ],
-          "scope": "local version 0.4.0; live registry snapshot 2026-12-20",
+          "scope": "local version 0.5.0; cached registry snapshot 2026-12-20",
           "source": "web/src/data/releases.json"
         },
         {
@@ -409,7 +409,7 @@
             "0.3.1",
             "behind"
           ],
-          "scope": "local version 0.4.0; live registry snapshot 2026-12-20",
+          "scope": "local version 0.5.0; cached registry snapshot 2026-12-20",
           "source": "web/src/data/releases.json"
         },
         {
@@ -418,7 +418,7 @@
             "0.3.1",
             "behind"
           ],
-          "scope": "local version 0.4.0; live registry snapshot 2026-12-20",
+          "scope": "local version 0.5.0; cached registry snapshot 2026-12-20",
           "source": "web/src/data/releases.json"
         },
         {
@@ -427,16 +427,16 @@
             "0.3.1",
             "behind"
           ],
-          "scope": "local version 0.4.0; live registry snapshot 2026-12-20",
+          "scope": "local version 0.5.0; cached registry snapshot 2026-12-20",
           "source": "web/src/data/releases.json"
         }
       ],
-      "scope": "local version 0.4.0; live registry snapshot 2026-12-20",
+      "scope": "local version 0.5.0; cached registry snapshot 2026-12-20",
       "sources": [
         {
           "label": "ledger",
           "path": "web/src/data/releases.json",
-          "sha256": "05cd43c16131c28661768f5b50a7ce7dcc0a4e7073e56a29498ee12c48f256bc"
+          "sha256": "79d559243a79237900396a9c4c1f4b0e2ab7ebdbe84232dcd9cbd12831acfdf8"
         }
       ],
       "title": "Release registry status"
