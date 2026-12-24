@@ -66,6 +66,15 @@ Required behavior:
 - manifest round-trip (`lane` + legacy codec fields)
 - Python and Node decode the same bytes
 
+## Agent preflight
+
+Before a sweep, `python -m experiments.doctor` checks numpy, scikit-learn, Node, and lists the
+registered profiles; it prints the install line for anything missing. The submission contract is
+readable without the source: `python -m experiments.lane_submit --print-schema` prints the schema
+and allowed fields. Build a spec with `LaneSpec.d4(dim, bits)` or
+`LaneSpec.e8(dim, base, residual)` instead of positional fields. `python -m experiments.codec_golden`
+refuses to overwrite the committed fixtures unless you pass `--force`.
+
 ## Codec versus search
 
 Codecs and search are intertwined but separable.

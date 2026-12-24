@@ -9,6 +9,7 @@ from pathlib import Path
 from mycelium.lane_lab import (
     RECEIPT_SCHEMA,
     SCHEMA,
+    submission_schema,
     validate_submission_data,
     verify_submission,
 )
@@ -52,7 +53,12 @@ def main(argv: list[str] | None = None) -> None:
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--result", required=True, help="submission JSON file")
+    parser.add_argument("--result", required=False, help="submission JSON file")
+    parser.add_argument(
+        "--print-schema",
+        action="store_true",
+        help="print the data-only submission schema and exit",
+    )
     parser.add_argument("--report", default=str(REPORT), help="fixed-corpus report JSON")
     parser.add_argument("--scores", default=str(SCORES), help="cached score JSONL")
     parser.add_argument(
@@ -66,6 +72,12 @@ def main(argv: list[str] | None = None) -> None:
         help="append a valid receipt to labs/data/lane_receipts.jsonl",
     )
     args = parser.parse_args(argv)
+
+    if args.print_schema:
+        print(json.dumps(submission_schema(), indent=2))
+        return
+    if not args.result:
+        parser.error("--result is required unless --print-schema is given")
 
     submission = _load_json(Path(args.result))
     if args.verify:

@@ -157,7 +157,10 @@ def validate_residual_bits(
     if high == 0:
         if residual == 0:
             return 0
-        raise ValueError(f"{spec.codec} does not support residual bits")
+        raise ValueError(
+            f"{spec.codec} does not support residual bits; pass residual_bits=0 "
+            f"(use LaneSpec.d4(dim, bits) for kernel '{spec.kernel}')"
+        )
     if residual == 0 and allow_zero:
         return 0
     if not low <= residual <= high:
@@ -432,6 +435,22 @@ class LaneSpec:
                 else SearchSpec()
             ),
             visibility=data.get("visibility", PUBLIC),
+        )
+
+    @classmethod
+    def d4(cls, dim: int, bits: int, **kwargs) -> "LaneSpec":
+        """A packed-D4 lane. D4 has no residual section, so residual_bits stays 0."""
+        return cls(kernel="d4", dim=dim, base_bits=bits, residual_bits=0, **kwargs)
+
+    @classmethod
+    def e8(cls, dim: int, base_bits: int, residual_bits: int, **kwargs) -> "LaneSpec":
+        """A packed-residual-E8 lane with an explicit base and residual width."""
+        return cls(
+            kernel="e8",
+            dim=dim,
+            base_bits=base_bits,
+            residual_bits=residual_bits,
+            **kwargs,
         )
 
     @classmethod

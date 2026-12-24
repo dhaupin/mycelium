@@ -938,11 +938,19 @@ LANE_ALLOWED_FIELDS = frozenset(
 )
 
 
+def submission_schema() -> dict:
+    """The data-only submission contract, for agents and ``--print-schema``."""
+    return {"schema": SCHEMA, "allowed_fields": sorted(LANE_ALLOWED_FIELDS)}
+
+
 def _data_only_errors(data: dict) -> list[str]:
     errors: list[str] = []
     unknown = sorted(str(key) for key in data if key not in LANE_ALLOWED_FIELDS)
     if unknown:
-        errors.append(f"submission has unknown fields: {', '.join(unknown)}")
+        errors.append(
+            "submission has unknown fields: %s; allowed: %s"
+            % (", ".join(unknown), ", ".join(sorted(LANE_ALLOWED_FIELDS)))
+        )
 
     def walk(value, path: str, top: bool = False) -> None:
         if isinstance(value, dict):
