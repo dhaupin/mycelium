@@ -446,6 +446,42 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   byte-comparable; its 3 tests pass. Live Actions attestation posting is not yet
   exercised.
 
+## Current notes (2026-12-25) - the 0.5 release shipped
+
+- T391-PERF-9KQ3W shipped in the 0.5 release: single-row `INSERT`/`UPDATE` stage
+  through the owned write door, the WAL packs vectors up to 64 components with a
+  cached `struct.Struct` and writes flat payloads with a compiled encoder that
+  matches `json.dumps(..., sort_keys=True, separators=(",", ":"))` byte for
+  byte, and a compiled insert plan no longer shares one zero vector across
+  staged rows. Board on 100k rows: `bulk_insert` 48,373 -> 64,493 rows/s
+  (7.91x -> 5.93x of sqlite), `bulk_insert_batch` 81,324 -> 94,530
+  (13.00x -> 11.18x), `txn_100` 9.26 -> 8.37 ms (2.21x -> 1.99x), `delete`
+  10,641 -> 11,747 ops/s; every lane digest unchanged. Report:
+  `labs/reports/T391_RELEASE_050.md`.
+- The release is live: the 0.5 tag is at `9fbcb59`, publish run `51585980578`.
+  npm `mycelium-db`, PyPI `mycelium-db`, PyPI `mycelium-db-native` (four
+  wheels), and crates.io `mycelium-db` all serve it; the GitHub Release carries
+  the wheel, sdist, npm tarball, crate, four native wheels, and both
+  attestations. `check_published.py` agrees.
+- The macOS native wheel lost its runner on the first attempt ("not acquired by
+  Runner of type hosted", zero steps) and blocked `release` and `verify`;
+  `gh run rerun --failed` published it in 1m09s. Capacity, not the tree.
+- Cut lessons, in order of cost: run the full suite **after** the version bump,
+  not before (three of the four red gates were version stamps:
+  `lane_sweep_report_timing_free.json` pins `code_version` and the Pareto rows
+  embed it, and `test_bench_web` pins every run in
+  `labs/data/browser_bench_example.json`; regenerate both with their own
+  commands). The coreforge version census reads `capi/Cargo.toml`,
+  `srv/rust/Cargo.toml`, and three docs frontmatter `version` fields that
+  `scripts/check_release.py` does not; `npm run doctor` is the only local gate
+  that catches them. The native job is the only place the zero-width vector path
+  runs: `_PACK_SMALL` must start at 0, because `encode_record` covers 0-64 even
+  though the DB refuses `dim=0` at open.
+- Local native parity is cheap to reproduce: `pip install
+  mycelium-db-native==<version>` into a venv and run
+  `tests/test_wal_native.py tests/test_native_bridge.py` from the repo root (the
+  repo copy wins on `sys.path`), 62 passed.
+
 ## Current notes (2026-12-24) - post-PR #243 follow-ups
 
 - T375-T382: eight parallel follow-ups landed on the integration branch. Report
