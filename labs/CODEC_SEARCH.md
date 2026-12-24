@@ -68,6 +68,14 @@ Required behavior:
   e8 base/residual 2..8 at dims 64/128/384/768 in
   [`tests/test_lane_conformance_grid.py`](../tests/test_lane_conformance_grid.py)
 
+## Sweep controls and budgets
+
+A negative sweep needs a control and a stated budget. `python -m experiments.lane_control
+--profile fixed-128` re-runs the default `e8 6+5` inside the sweep, fails when it drifts from a
+`--baseline`, and records a `coverage` block (candidates, grid extent, timing repeats, seed) so
+"nothing beat the frontier" says what was searched. It writes its own report and does not touch
+`labs/data/lane_sweep_report.json`.
+
 ## Codec versus search
 
 Codecs and search are intertwined but separable.
