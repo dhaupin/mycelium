@@ -155,7 +155,10 @@ send the same JSON text through `$1`.
   column there is no null group to place, so the page does not walk the key set
   to find one. A tie group with no declared order comes back in storage-key
   text order, which for an integer primary key is not numeric order; add the
-  tiebreak (`ORDER BY col DESC, id DESC`) when the tie order matters.
+  tiebreak (`ORDER BY col DESC, id DESC`) when the tie order matters. A
+  predicate that is nothing but bounds on the ordering column is read straight
+  from the SQL tree, so the page does not translate a filter it then only reads
+  bounds back out of; anything else keeps the translated candidate path.
 - `LIMIT` and `OFFSET`.
 - `SELECT` without `FROM` for constants and `version()`.
 - `SHOW` for a small set of PostgreSQL settings, and MySQL `SHOW VARIABLES

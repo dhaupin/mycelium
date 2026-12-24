@@ -427,6 +427,18 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   lane-local pass. `order_limit` decomposes as ~21 us fixed per query, ~4 us
   per emitted row, and ~17 us translating the WHERE, measured interleaved; the
   filter translation is the only clean target left in that lane.
+- T395-SQL-MCEJ0 closes most of that gap: the ordered page reads a predicate
+  that is nothing but bounds on the ordering column straight from the SQL tree
+  (`_ordered_bounds_from_sql`, same kind rule as `range_pushdown_allowed`), so
+  it no longer translates a filter it only reads bounds back out of, and
+  `_ordered_page_keys` yields a run of one key without the sort or the
+  reversal. 100k rows: range page 85.0 to 55.7 us, `OFFSET 100` 141.3 to 59.0,
+  `BETWEEN` 73.6 to 42.2, no-predicate page 42.0 to 33.0; the 1v1 `order_limit`
+  lane goes from 2.9x behind sqlite to 1.5x. `tests/test_sql_order_page_plan.py`
+  is an agreement harness over 19 shapes. Still open and measured: a
+  low-cardinality tie page (`ORDER BY qty DESC, id ASC LIMIT 10`, 4.4 ms) walks
+  a 14k-key tie run and sorts it, where the first ten keys of the run in key
+  order would answer it.
  `test_key_path_agrees_with_the_general_path` runs every
   statement shape twice, once with `_point_key_row` swapped for a stub, and
   compares tag, `RETURNING` rows, final table, and error code. It immediately

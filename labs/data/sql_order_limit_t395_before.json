@@ -1,0 +1,49 @@
+{
+  "rounds": 40,
+  "rows": 100000,
+  "schema": "mycelium-sql-order-page-cost@1",
+  "shapes": {
+    "between_page": {
+      "median_us": 73.63999611698091,
+      "min_us": 69.500005338341,
+      "p10_us": 70.91002771630883,
+      "sql": "SELECT id, price, name FROM items WHERE price >= ? AND price < ? ORDER BY price ASC, id ASC LIMIT 10"
+    },
+    "key_tie_page": {
+      "median_us": 4448.138002771884,
+      "min_us": 4330.178024247289,
+      "p10_us": 4383.9680147357285,
+      "sql": "SELECT id, category, name FROM items WHERE qty >= ? ORDER BY qty DESC, id ASC LIMIT 10"
+    },
+    "no_where_page": {
+      "median_us": 42.00998228043318,
+      "min_us": 39.179984014481306,
+      "p10_us": 40.39995837956667,
+      "sql": "SELECT id, price, name FROM items ORDER BY price DESC, id ASC LIMIT 10"
+    },
+    "offset_page": {
+      "median_us": 141.25500456430018,
+      "min_us": 136.64999278262258,
+      "p10_us": 138.18999286741018,
+      "sql": "SELECT id, price, name FROM items WHERE price >= ? ORDER BY price DESC, id ASC LIMIT 10 OFFSET 100"
+    },
+    "range_page": {
+      "median_us": 85.0000069476664,
+      "min_us": 72.51003989949822,
+      "p10_us": 80.08000440895557,
+      "sql": "SELECT id, price, name FROM items WHERE price >= ? ORDER BY price DESC, id ASC LIMIT 10"
+    },
+    "range_page_1": {
+      "median_us": 96.48001287132502,
+      "min_us": 90.76000424101949,
+      "p10_us": 91.71001147478819,
+      "sql": "SELECT id, price, name FROM items WHERE price >= ? ORDER BY price DESC, id ASC LIMIT 1"
+    },
+    "residual_page": {
+      "median_us": 1807.7845161315054,
+      "min_us": 1747.3489861004055,
+      "p10_us": 1762.2489831410348,
+      "sql": "SELECT id, price, name FROM items WHERE price >= ? AND qty = 3 ORDER BY price DESC, id ASC LIMIT 10"
+    }
+  }
+}
