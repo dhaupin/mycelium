@@ -9,6 +9,7 @@ Run from the repository root:
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -27,6 +28,33 @@ ROOT = Path(__file__).resolve().parent.parent
 REPORT = ROOT / "labs/data/lane_sweep_report.json"
 SCORES = ROOT / "labs/data/lane_scores.jsonl"
 HARNESS_VERSION = "1"
+TIMING_FIELDS = frozenset({"fit_ms", "encode_ms", "decode_ms", "search_ms"})
+
+
+def timing_free_report(report: dict) -> dict:
+    """Drop everything that changes between runs, so two machines can diff bytes.
+
+    ``generated_at``, the cache flag, and the four millisecond fields vary by host
+    and by run. The remaining metrics are deterministic for a pinned corpus.
+    """
+    out = copy.deepcopy(report)
+    out.pop("generated_at", None)
+    out.pop("cached", None)
+
+    def strip(node) -> None:
+        if isinstance(node, dict):
+            for key in list(node):
+                if key in TIMING_FIELDS or key == "cached":
+                    del node[key]
+                else:
+                    strip(node[key])
+        elif isinstance(node, list):
+            for item in node:
+                strip(item)
+
+    strip(out)
+    out["timing_free"] = True
+    return out
 
 
 def cache_key(spec: LaneSpec, corpus_digest: str) -> str:
@@ -40,11 +68,11 @@ def cache_key(spec: LaneSpec, corpus_digest: str) -> str:
     )
 
 
-def load_cache() -> dict:
+def load_cache(path: Path = SCORES) -> dict:
     cached = {}
-    if not SCORES.exists():
+    if not Path(path).exists():
         return cached
-    for line in SCORES.read_text(encoding="utf-8").splitlines():
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
         row = json.loads(line)
@@ -91,6 +119,17 @@ def main() -> None:
     parser.add_argument("--outlier-dims", type=int, default=0, help="leading outlier dimensions")
     parser.add_argument("--outlier-scale", type=float, default=1.0, help="outlier scale")
     parser.add_argument("--force", action="store_true", help="ignore cached scores")
+    parser.add_argument(
+        "--timing-free",
+        action="store_true",
+        help="omit timestamps and milliseconds so the report is byte-comparable",
+    )
+    parser.add_argument(
+        "--out", type=Path, default=REPORT, help="report path"
+    )
+    parser.add_argument(
+        "--scores-out", type=Path, default=SCORES, help="score cache path"
+    )
     args = parser.parse_args()
 
     corpus = build_corpus(
@@ -100,7 +139,7 @@ def main() -> None:
         outlier_scale=args.outlier_scale,
     )
     digest = corpus_hash(corpus)
-    cached = {} if args.force else load_cache()
+    cached = {} if args.force else load_cache(args.scores_out)
     specs = generate_specs(args.dim, args.transform, args.transform_seed)
     rows = []
     for spec in specs:
@@ -152,12 +191,14 @@ def main() -> None:
         "pareto_count": len(frontier),
         "pareto": frontier,
     }
-    REPORT.parent.mkdir(parents=True, exist_ok=True)
-    SCORES.write_text(
+    if args.timing_free:
+        report = timing_free_report(report)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.scores_out.write_text(
         "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows),
         encoding="utf-8",
     )
-    REPORT.write_text(f"{json.dumps(report, indent=2)}\n", encoding="utf-8")
+    args.out.write_text(f"{json.dumps(report, indent=2)}\n", encoding="utf-8")
 
     print(
         json.dumps(

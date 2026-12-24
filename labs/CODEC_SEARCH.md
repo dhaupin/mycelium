@@ -66,6 +66,15 @@ Required behavior:
 - manifest round-trip (`lane` + legacy codec fields)
 - Python and Node decode the same bytes
 
+## Reproducing a sweep
+
+`labs/data/lane_sweep_report.json` embeds `generated_at` and per-lane milliseconds, so two machines
+cannot produce the same file. `python -m experiments.lane_sweep --timing-free` omits the timestamp,
+the cache flags, and `fit_ms`/`encode_ms`/`decode_ms`/`search_ms`, sets `timing_free: true`, and
+leaves only deterministic metrics. Use that file as the reproduction artifact; keep the timed
+report for latency decisions. `--out` and `--scores-out` let you write somewhere other than the
+committed paths.
+
 ## Codec versus search
 
 Codecs and search are intertwined but separable.
