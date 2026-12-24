@@ -148,10 +148,14 @@ send the same JSON text through `$1`.
   `ORDER BY vector_distance(embedding, $1, 'l2'|'cosine')`.
 - A `LIMIT` page ordered by one indexed column, optionally tie-broken by the
   primary key, is read from the payload index's sorted `(value, key)` list: only
-  the rows on the page are fetched. Ties follow the declared direction, with an
-  integer key compared numerically and a text key in key order. When every row
-  carries a non-null value for the ordering column there is no null group to
-  place, so the page does not walk the key set to find one.
+  the rows on the page are fetched, and the shape is compiled once per statement
+  so repeat executions skip the generic plan and projection work. Ties follow
+  the declared direction, with an integer key compared numerically and a text
+  key in key order. When every row carries a non-null value for the ordering
+  column there is no null group to place, so the page does not walk the key set
+  to find one. A tie group with no declared order comes back in storage-key
+  text order, which for an integer primary key is not numeric order; add the
+  tiebreak (`ORDER BY col DESC, id DESC`) when the tie order matters.
 - `LIMIT` and `OFFSET`.
 - `SELECT` without `FROM` for constants and `version()`.
 - `SHOW` for a small set of PostgreSQL settings, and MySQL `SHOW VARIABLES

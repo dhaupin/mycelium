@@ -41,6 +41,7 @@ from .planner import (
     _field_and_value,
     build_select_plan,
     find_vector_order,
+    range_pushdown_allowed,
     to_json_filter,
 )
 from mycelium.payload_index import EXTREME_UNKNOWN, ordered_extreme
@@ -303,6 +304,34 @@ class _PointSelect:
     row_builder: object
     prefix: str
     key_python_type: type | None
+    oid_memo: dict = field(default_factory=dict, compare=False, repr=False, hash=False)
+
+
+@dataclass(frozen=True)
+class _WhereOnly:
+    """The one plan field the ordered page reads, for a compiled caller."""
+
+    where: object
+
+
+@dataclass(frozen=True)
+class _OrderLimitSelect:
+    """A compiled single-table ``ORDER BY`` page on one indexed column.
+
+    Everything the page needs from the statement is resolved once: the result
+    columns, the projection getters, the row builder, and the ordered index the
+    walk reads. The bound values and the page position stay per call.
+    """
+
+    table: Table
+    alias: str
+    columns: tuple[ResultColumn, ...]
+    getters: tuple
+    include_vectors: bool
+    row_builder: object
+    field: str
+    index: object
+    needed: frozenset | None = None
     oid_memo: dict = field(default_factory=dict, compare=False, repr=False, hash=False)
 
 
@@ -2619,6 +2648,7 @@ class Engine:
         self._insert_plan_memo: dict[tuple[int, int], tuple] = {}
         self._point_plan_memo: dict[tuple, tuple] = {}
         self._point_plan_quick: dict[object, tuple] = {}
+        self._order_plan_quick: dict[object, tuple] = {}
 
     _PARSE_CACHE_LIMIT = 256
     _SHAPE_CACHE_LIMIT = 512
@@ -3119,6 +3149,7 @@ class Engine:
         self._plan_memo.clear()  # a table's shape may have changed
         self._point_plan_memo.clear()
         self._point_plan_quick.clear()
+        self._order_plan_quick.clear()
         self._write_check("CREATE TABLE")
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
@@ -3532,6 +3563,7 @@ class Engine:
         self._plan_memo.clear()  # a table's shape may have changed
         self._point_plan_memo.clear()
         self._point_plan_quick.clear()
+        self._order_plan_quick.clear()
         self._write_check("ALTER TABLE")
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
@@ -3982,6 +4014,7 @@ class Engine:
         self._plan_memo.clear()  # a table's shape may have changed
         self._point_plan_memo.clear()
         self._point_plan_quick.clear()
+        self._order_plan_quick.clear()
         self._write_check("DROP TABLE")
         if self._transaction is not None:
             raise SQLError(
@@ -6982,6 +7015,7 @@ class Engine:
         fill_columns: bool,
         limit: int | None,
         offset: int,
+        row_builder=None,
     ) -> list[dict] | None:
         """Read the page an ``ORDER BY`` on one payload column asks for.
 
@@ -7034,12 +7068,17 @@ class Engine:
                 tie_sort = None
             elif key_type in _INTEGER_DATA_TYPES:
 
-                def tie_sort(key, _table=table, _engine=self):
+                tie_prefix = table.prefix or ""
+                tie_prefix_len = len(tie_prefix)
+
+                def tie_sort(
+                    key, _prefix=tie_prefix, _plen=tie_prefix_len
+                ):
                     # The index stores the full storage key, so the table
                     # prefix has to come off before the id is a number. Keys
                     # that are not ids (another table's rows in the same run)
                     # sort after the numeric ones and are filtered later.
-                    text = _engine._display_storage_key(_table, key)
+                    text = key[_plen:] if _prefix and key.startswith(_prefix) else key
                     try:
                         return (0, int(text))
                     except (TypeError, ValueError):
@@ -7118,7 +7157,13 @@ class Engine:
                     if candidates is None or key in candidates:
                         yield key
             for key in self._ordered_page_keys(
-                entries, descending, tie_descending, start, stop, tie_sort
+                entries,
+                descending,
+                tie_descending,
+                start,
+                stop,
+                tie_sort,
+                want,
             ):
                 if prefix is not None and not key.startswith(prefix):
                     continue
@@ -7135,7 +7180,9 @@ class Engine:
         rows = []
         if not page:
             return rows
-        build = self._row_builder(table, alias, fill_columns=fill_columns)
+        build = row_builder or self._row_builder(
+            table, alias, fill_columns=fill_columns
+        )
         for found in _get_many_refs(db, page):
             if not found.found:
                 continue
@@ -7156,6 +7203,7 @@ class Engine:
         start=0,
         stop=None,
         tie_sort=None,
+        limit=None,
     ):
         """Yield index keys in value order, ties in key order.
 
@@ -7176,7 +7224,14 @@ class Engine:
             ordered = None
             if tie_sort is not None:
                 try:
-                    ordered = sorted(run, key=tie_sort)
+                    if limit is not None and limit < len(run):
+                        # Only the first ``limit`` keys of the run can reach
+                        # the page, so a low-cardinality column does not sort
+                        # its whole tie group to answer a ten-row page.
+                        pick = heapq.nlargest if tie_descending else heapq.nsmallest
+                        ordered = pick(limit, run, key=tie_sort)
+                    else:
+                        ordered = sorted(run, key=tie_sort)
                 except (TypeError, ValueError):
                     ordered = None
             if ordered is None:
@@ -7186,8 +7241,10 @@ class Engine:
                 if descending != tie_descending:
                     ordered = list(reversed(ordered))
             elif tie_descending:
-                # A sorted run is always ascending, whatever the walk did.
-                ordered = list(reversed(ordered))
+                # A sorted run is always ascending, whatever the walk did. A
+                # bounded pick already came back in the tie direction.
+                if limit is None or limit >= len(run):
+                    ordered = list(reversed(ordered))
             yield from ordered
 
         run: list[str] = []
@@ -7793,6 +7850,209 @@ class Engine:
             plan.oid_memo[shape] = columns
         return columns
 
+    _ORDER_PLAN_MEMO_LIMIT = 256
+
+    def _order_limit_select(
+        self, statement: SelectStatement, params
+    ) -> "_OrderLimitSelect | None":
+        """Compile the ordered-page shape, or return None for the general path.
+
+        ``ORDER BY col [DESC] [, primary key] LIMIT n`` is answered from the
+        payload index's ordered list, but only after the generic machinery has
+        built a plan, walked the statement for aggregates and windows, compiled
+        the projection, and probed the primary-key page. None of that can
+        change the answer for this shape, so it is resolved once and replayed.
+        """
+        if (
+            statement.ctes
+            or statement.set_ops
+            or statement.group_by
+            or statement.having is not None
+            or statement.distinct
+            or statement.distinct_on
+            or statement.limit is None
+            or len(statement.order) not in (1, 2)
+        ):
+            return None
+        from_item = statement.from_item
+        if not isinstance(from_item, TableRef):
+            return None
+        if (
+            from_item.name.lower() in (self._cte_scope or {})
+            or self._is_virtual(from_item.name)
+            or self.catalog.has_view(from_item.name)
+        ):
+            return None
+        for item in statement.items:
+            if not isinstance(item.expression, (Star, ColumnRef)):
+                return None
+        shape_key = getattr(statement, "_shape_key", None)
+        holder = statement if shape_key is None else shape_key
+        quick = self._order_plan_quick.get(holder)
+        if quick is not None:
+            plan, plan_table = quick
+            try:
+                current = self._table(from_item.name)
+            except SQLError:
+                current = None
+            if (
+                current is plan_table
+                and plan.index is getattr((current.db or self.db).store, "_payload_index", None)
+                and plan.field in plan.index._ordered
+            ):
+                return plan
+        try:
+            table = self._table(from_item.name)
+        except SQLError:
+            return None
+        alias = from_item.alias or _bare_name(from_item.name)
+        expression = statement.order[0].expression
+        if not isinstance(expression, ColumnRef):
+            return None
+        name = expression.name.lower()
+        if "." in name:
+            qualifier, bare = name.split(".", 1)
+            if qualifier != alias.lower():
+                return None
+            name = bare
+        try:
+            table.column(name)
+        except KeyError:
+            return None
+        key_names = table.primary_key()
+        if name in {column.lower() for column in key_names}:
+            return None
+        if table.vector is not None and name == table.vector.lower():
+            return None
+        if len(statement.order) == 2:
+            tie = statement.order[1]
+            tie_expression = tie.expression
+            if (
+                len(key_names) != 1
+                or tie.nulls is not None
+                or not isinstance(tie_expression, ColumnRef)
+                or tie_expression.name.lower().split(".")[-1] != key_names[0].lower()
+                or table.column(key_names[0]).data_type.lower()
+                not in _TEXT_DATA_TYPES + _INTEGER_DATA_TYPES
+            ):
+                return None
+        db = table.db or self.db
+        if not hasattr(db, "count"):
+            # A transaction overlay stages rows the store index cannot see.
+            return None
+        index = getattr(db.store, "_payload_index", None)
+        if index is None or not table.prefix and self._store_has_separator(db.store):
+            return None
+        kinds = index._ordered.get(name)
+        if not kinds or len(kinds) != 1:
+            return None
+        sources = self._table_sources(table, alias)
+        columns = tuple(self._projection_columns(statement, sources, {}))
+        getters = []
+        for item in statement.items:
+            item_expression = item.expression
+            if isinstance(item_expression, Star):
+                for source in self._star_sources(sources, item_expression):
+                    getters.append(_qualify(source.alias, source.name))
+                continue
+            compiled = self._compile_scalar(item_expression, params)
+            if compiled is None:
+                return None
+            getters.append(compiled)
+        # A bare-column projection needs only the columns it names, so the row
+        # builder can skip the rest of the payload. ``SELECT *`` keeps the full
+        # row.
+        needed = None
+        if not any(isinstance(item.expression, Star) for item in statement.items):
+            needed = frozenset(
+                item.expression.name.lower().split(".")[-1]
+                for item in statement.items
+            )
+        plan = _OrderLimitSelect(
+            table=table,
+            alias=alias,
+            columns=columns,
+            getters=tuple(getters),
+            include_vectors=self._select_needs_vector(statement, table),
+            row_builder=self._row_builder(
+                table, alias, fill_columns=True, needed=needed
+            ),
+            field=name,
+            index=index,
+            needed=needed,
+        )
+        if len(self._order_plan_quick) >= self._ORDER_PLAN_MEMO_LIMIT:
+            self._order_plan_quick.clear()
+        self._order_plan_quick[holder] = (plan, table)
+        return plan
+
+    def _run_order_limit_select(
+        self,
+        plan: "_OrderLimitSelect",
+        statement: SelectStatement,
+        params,
+        offset: int,
+        limit: int | None,
+        max_rows: int | None,
+    ) -> Result | None:
+        """Read the compiled page, or None to hand back to the general path."""
+        if limit is None or limit <= 0 or offset < 0:
+            return None
+        table = plan.table
+        db = table.db or self.db
+        where = None
+        if statement.where is not None:
+            allow_range = self.adapter.supports_payload_range_pushdown() or (
+                range_pushdown_allowed(db, table, statement.where, params, self.adapter)
+            )
+            where = to_json_filter(
+                statement.where, table, params, self.adapter, allow_range=allow_range
+            )
+            if where is None:
+                return None
+        rows = self._order_index_rows(
+            statement,
+            table,
+            db,
+            _WhereOnly(where),
+            params,
+            alias=plan.alias,
+            include_vectors=plan.include_vectors,
+            fill_columns=True,
+            limit=limit,
+            offset=offset,
+            row_builder=plan.row_builder,
+        )
+        if rows is None:
+            return None
+        getters = plan.getters
+        projected = tuple(
+            tuple(
+                _result_value(getter(row, None)) if callable(getter) else row.get(getter)
+                for getter in getters
+            )
+            for row in rows
+        )
+        if max_rows is not None:
+            projected = projected[:max_rows]
+        columns = self._order_result_columns(plan, projected[0] if projected else ())
+        return Result(columns, projected, f"SELECT {len(projected)}")
+
+    def _order_result_columns(
+        self, plan: "_OrderLimitSelect", row: tuple
+    ) -> tuple:
+        """Reuse the result columns for a row shape the plan already answered."""
+        shape = tuple(type(value) for value in row)
+        cached = plan.oid_memo.get(shape)
+        if cached is not None:
+            return cached
+        columns = list(plan.columns)
+        self._apply_result_oids(columns, [row] if row else [])
+        columns = tuple(columns)
+        if len(plan.oid_memo) < 64:
+            plan.oid_memo[shape] = columns
+        return columns
+
     def _select(
         self,
         statement: SelectStatement,
@@ -7836,6 +8096,13 @@ class Engine:
         if point is not None:
             fast = self._run_point_select(
                 point, statement, params, offset, limit, max_rows
+            )
+            if fast is not None:
+                return fast
+        ordered = self._order_limit_select(statement, params)
+        if ordered is not None:
+            fast = self._run_order_limit_select(
+                ordered, statement, params, offset, limit, max_rows
             )
             if fast is not None:
                 return fast

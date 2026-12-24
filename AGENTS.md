@@ -2873,6 +2873,28 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   is `labs/data/site_pilot_pre_t247.json` (255 QPS, p99 6.73 ms). This is not
   the durable-host S7 gate; the offline check is in-process socket blocking.
   Report: `labs/reports/T247_SITE_PREPILOT.md`.
+- T385-SQL-KP3P4: the ordered page is compiled once per statement shape, the
+  way the point read is. `_order_limit_select`/`_run_order_limit_select` hold
+  the table, result columns, projection getters, row builder, ordered field, and
+  index; the bound values and the page position stay per call. It engages only
+  for one table, no CTE/view/virtual source, no
+  `GROUP BY`/`HAVING`/`DISTINCT`/set ops, a `LIMIT`, and one or two `ORDER BY`
+  keys whose first is an indexed payload column, with bare columns or `*` in the
+  projection. The row builder is narrowed to the projected columns (`SELECT *`
+  keeps the full row), and `emit()` now picks only the keys that can reach the
+  page (`heapq.nlargest/nsmallest(limit, ...)`) instead of sorting a whole tie
+  group. `order_limit` 0.206 -> 0.089 ms; the statement itself 161 -> 80 µs.
+  Remaining cost is row materialization: `build` x10 is 20.7 µs, `_get_many_refs`
+  9.2, projection 4.6, `to_json_filter` 6.1, `db.count` 2.5; sqlite returns ten
+  tuples from C. A low-cardinality ordering column is still ~330 µs because the
+  index stores ties in key text order, so a numeric tiebreak sorts the group; a
+  numeric tie index would make it O(k) and is an index-format change. Ties with
+  no declared order come back in storage-key text order (`10041, 10212, ...,
+  1113`), not sqlite's numeric rowid order; verified identical on the pre-T383
+  tree, so it predates this work and is documented in `docs/SQL.md`. Tests:
+  `tests/test_sql_order_limit.py`; report:
+  `labs/reports/T385_SQL_COMPILED_ORDER_PAGE.md`; receipt:
+  `labs/data/sql_1v1_t385_2eng.json`.
 - T383-SQL-96S90: an `ORDER BY` page tie-broken by an integer primary key never
   sorted. The index stores the full storage key (`items\x1f1225`), so `int()`
   raised, `emit()` swallowed it, and the run stayed in index order; text keys

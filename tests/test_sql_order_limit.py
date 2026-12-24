@@ -600,3 +600,84 @@ def test_an_ordered_page_without_a_range_predicate_skips_the_null_group(tmp_path
     finally:
         session.close()
     assert [row[1] for row in rows] == [9.0, 9.0, 9.0]
+
+
+@pytest.mark.parametrize("dialect", ["postgres", "mysql", "sqlite"])
+@pytest.mark.parametrize("sql", TIE_STATEMENTS)
+def test_the_compiled_page_matches_the_general_path(tmp_path, dialect, sql):
+    """The compile-once page must answer exactly what the generic path does."""
+    session = _prefixed_items(tmp_path / f"compiled-{dialect}.npz")
+    try:
+        engine = session.engine
+        engine.adapter = engine.adapter
+        fast = [tuple(row) for row in engine.execute(sql).rows]
+        saved = engine._order_limit_select
+        engine._order_limit_select = lambda *args, **kwargs: None
+        general = [tuple(row) for row in engine.execute(sql).rows]
+        engine._order_limit_select = saved
+    finally:
+        session.close()
+    assert fast == general
+
+
+def test_the_compiled_page_narrows_the_row_to_the_projection(tmp_path):
+    session = _prefixed_items(tmp_path / "narrow.npz")
+    try:
+        engine = session.engine
+        plan = engine._order_limit_select(
+            parse("SELECT id FROM items ORDER BY qty LIMIT 3"), ()
+        )
+        wide = engine._order_limit_select(
+            parse("SELECT id, qty + 0 FROM items ORDER BY qty LIMIT 3"), ()
+        )
+    finally:
+        session.close()
+    assert plan is not None and plan.needed == frozenset({"id"})
+    # A computed column keeps the general path: the engine cannot see what the
+    # expression reads, so it does not compile the projection.
+    assert wide is None
+
+
+@pytest.mark.parametrize(
+    "sql",
+    (
+        "SELECT id FROM items ORDER BY qty DESC, id DESC LIMIT 4",
+        "SELECT * FROM items ORDER BY qty ASC, id ASC LIMIT 4",
+        "SELECT price, id FROM items ORDER BY qty DESC, id DESC LIMIT 4",
+        "SELECT id, qty + 0 FROM items ORDER BY qty DESC, id DESC LIMIT 4",
+    ),
+)
+def test_a_narrowed_projection_still_matches_the_row_sort(tmp_path, sql):
+    session = _prefixed_items(tmp_path / "narrow2.npz")
+    try:
+        engine = session.engine
+        rows = [tuple(row) for row in engine.execute(sql).rows]
+        saved = engine._order_limit_select
+        engine._order_limit_select = lambda *args, **kwargs: None
+        engine._order_index_rows = lambda *args, **kwargs: None
+        expected = [tuple(row) for row in engine.execute(sql).rows]
+        engine._order_limit_select = saved
+    finally:
+        session.close()
+    assert rows == expected
+
+
+def test_a_large_tie_group_answers_a_small_page(tmp_path):
+    """A low-cardinality column must not sort its whole tie group to page."""
+    session = _prefixed_items(tmp_path / "ties-group.npz", rows=400, qty_values=2)
+    try:
+        engine = session.engine
+        rows = [tuple(row) for row in engine.execute(
+            "SELECT id, qty FROM items ORDER BY qty DESC, id DESC LIMIT 5"
+        ).rows]
+        saved = engine._order_limit_select
+        engine._order_limit_select = lambda *args, **kwargs: None
+        expected = [tuple(row) for row in engine.execute(
+            "SELECT id, qty FROM items ORDER BY qty DESC, id DESC LIMIT 5"
+        ).rows]
+        engine._order_limit_select = saved
+    finally:
+        session.close()
+    assert rows == expected
+    # qty = 1 holds every odd id; the five largest are the answer.
+    assert [row[0] for row in rows] == [399, 397, 395, 393, 391]
