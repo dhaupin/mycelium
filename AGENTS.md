@@ -396,6 +396,32 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     key from staging without checking open PRs. `python scripts/task_ids.py
     check` must pass.
 
+## Current notes (2026-12-25) - a point UPDATE reuses the point read rule
+
+- T394-SQL-BZVV7: `update` was the widest remaining 1v1 lane after T392
+  (16 ms per 200 updates against sqlite's 9 ms), and a 100k profile put 29% in
+  `_primary_key_rows` and 13% in compiling and evaluating a WHERE the key
+  lookup had already proved. `Engine._point_key_row()` resolves
+  `UPDATE t SET ... WHERE primary_key = <literal|param>` from the storage key
+  and `_update` uses `_always_true` as its predicate on a hit. The guard is the
+  point-read rule from T368: one `Binary` equality, one primary-key column, an
+  unqualified reference, a literal or bound value whose Python type is exactly
+  the declared key type. Coercing values (`id = '2'`), floats, nulls, composite
+  keys, qualified references, and wider trees keep the general path. In one
+  process with identical data: 50.36 -> 37.87 us per in-transaction update
+  (1.33x), identical rows. `python -m experiments.sql_point_update` is the
+  probe, because the 1v1 lane's 200 updates only resolve to the millisecond.
+  Report: `labs/reports/T394_SQL_POINT_UPDATE.md`; tests:
+  `tests/test_sql_point_update.py`; receipt:
+  `labs/data/sql_point_update_t394.json`.
+- Lesson: the worth of a fast path is argued by an *agreement harness*, not by
+  a happy-path test. `test_key_path_agrees_with_the_general_path` runs every
+  statement shape twice, once with `_point_key_row` swapped for a stub, and
+  compares tag, `RETURNING` rows, final table, and error code. It immediately
+  found that `items.id = 2` is a `42703` on the general UPDATE path, which the
+  first cut of the fast path silently accepted. Fast paths must decline
+  whatever the general path rejects, or the grammar widens by accident.
+
 ## Current notes (2026-12-25) - a rejected body still owes its caller a reply
 
 - T393-HTTP-3AC8M: `windows` failed once on `d86c856` with

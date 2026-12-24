@@ -933,6 +933,20 @@ Together these take a point read from 21.07 us to 8.59 us, which is parity with
 `labs/reports/T368_SQL_COMPARATIVE_PASS2.md`; tests:
 `tests/test_sql_point_read.py`.
 
+A point `UPDATE` reuses that rule. `UPDATE t SET ... WHERE primary_key =
+<literal|param>` resolves its row from the storage key instead of walking the
+predicate conjuncts, and uses the exact match as its predicate, so neither the
+conjunct walk nor the per-row re-check runs. The fast path requires an
+unqualified reference, a single equality, one primary-key column, and a literal
+or bound value whose Python type is the declared key type; coercing values,
+float and null values, composite keys, qualified references, and wider trees
+keep the general path. At 100,000 rows an in-transaction update falls from 50.36
+to 37.87 us (1.33x) with identical rows. `python -m
+experiments.sql_point_update` measures both paths in one process; the receipt is
+`labs/data/sql_point_update_t394.json`. Report:
+`labs/reports/T394_SQL_POINT_UPDATE.md`; tests:
+`tests/test_sql_point_update.py`.
+
 A windowed exact count is still linear in its matches. `count(*) WHERE price
 BETWEEN ? AND ?` on a prefixed table reaches `_ordered_count` with the table's
 storage-key prefix as the window, and that function filters every entry in the

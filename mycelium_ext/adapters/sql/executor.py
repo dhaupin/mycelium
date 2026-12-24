@@ -254,6 +254,11 @@ def _get_ref(db, key):
     return db.get(key)
 
 
+def _always_true(context) -> bool:
+    """Stand-in predicate for a key read that already proved the match."""
+    return True
+
+
 def _get_vector_copy(db, key):
     """Read an owned vector copy without re-reading a stored payload."""
     if type(db) is MyceliumDB:
@@ -5340,31 +5345,42 @@ class Engine:
             np.zeros(table.dim, dtype=float) if table.vector is None else None
         )
         if source_rows is None:
-            key_rows = self._primary_key_rows(
+            rows = self._point_key_row(
                 statement.where,
                 table,
                 target,
                 params,
-                alias=None,
                 include_vectors=table.vector is not None,
-                fill_columns=False,
             )
-            if key_rows is not None:
-                rows = key_rows
+            if rows is not None:
+                # The storage key already answered the predicate exactly.
+                predicate = _always_true
             else:
-                pushdown = (
-                    self._homogeneous_range_filter(
-                        table, target, statement.where, params
-                    )
-                    if statement.where is not None
-                    else None
-                )
-                rows = self._collection_rows(
+                key_rows = self._primary_key_rows(
+                    statement.where,
                     table,
-                    extra_filter=pushdown,
+                    target,
+                    params,
+                    alias=None,
                     include_vectors=table.vector is not None,
+                    fill_columns=False,
                 )
-            predicate = self._compile_predicate(statement.where, params)
+                if key_rows is not None:
+                    rows = key_rows
+                else:
+                    pushdown = (
+                        self._homogeneous_range_filter(
+                            table, target, statement.where, params
+                        )
+                        if statement.where is not None
+                        else None
+                    )
+                    rows = self._collection_rows(
+                        table,
+                        extra_filter=pushdown,
+                        include_vectors=table.vector is not None,
+                    )
+                predicate = self._compile_predicate(statement.where, params)
         else:
             rows = self._collection_rows(
                 table,
@@ -6809,6 +6825,56 @@ class Engine:
                 if item.found and predicate(item.payload)
             )
         return max(0, total - excluded)
+
+    def _point_key_row(
+        self, where, table: Table, db, params, *, include_vectors: bool
+    ) -> list[dict] | None:
+        """Resolve ``primary_key = <literal|param>`` without the general walk.
+
+        The storage key *is* the predicate for a single-column key read whose
+        bound value carries the declared column type, so the row needs neither
+        a conjunct walk nor a re-check. Anything else, including a coercing
+        comparison (``id = '12'``), a wider predicate tree, a composite key, or
+        a non-scalar value, returns ``None`` and takes the general path.
+        """
+        if type(where) is not Binary or where.op != "=":
+            return None
+        key_names = table.primary_key()
+        if len(key_names) != 1:
+            return None
+        lowered = (key_names[0].lower(),)
+        # The general UPDATE path reads unqualified rows, so `items.id` is a
+        # 42703 there; the quick path must decline rather than accept it.
+        column = self._key_column(where.left, lowered, ())
+        value_side = where.right
+        if column is None:
+            column = self._key_column(where.right, lowered, ())
+            value_side = where.left
+        if column is None or not isinstance(value_side, (Literal, Param)):
+            return None
+        available, value = self._lookup_key_value(value_side, params)
+        if not available or value is None or isinstance(value, (bool, float)):
+            return None
+        if type(value) is not _declared_python_type(table, key_names[0]):
+            return None
+        try:
+            storage_key = f"{table.prefix}{value}"
+        except (TypeError, ValueError):
+            return None
+        if not self._table_key_visible(table, storage_key):
+            return []
+        try:
+            vector, payload = _get_ref(db, storage_key)
+        except KeyError:
+            return []
+        build = self._row_builder(table, None, fill_columns=False)
+        return [
+            build(
+                payload,
+                self._display_storage_key(table, storage_key),
+                vector if include_vectors else None,
+            )
+        ]
 
     def _primary_key_rows(
         self,
