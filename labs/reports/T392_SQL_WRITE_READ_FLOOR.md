@@ -134,6 +134,12 @@ the zero vector.
 - `tests/test_transaction_owned_batch.py` now spies on `_write_put_rows` for the
   put-only commit; `tests/test_http_sql_paths.py` traces both `_get_many_refs`
   and `_payload_refs` when it asserts the HTTP page reads only its rows.
+- `labs/data/search_perf_baseline_20k.json` is refreshed: the T379 provenance
+  guard fails closed when `mycelium/db.py` or `mycelium/store/kv.py` change, and
+  both did here. The refresh keeps the same chosen plan (`nprobe=2`,
+  `candidates=50`), the same recall (0.982), and the same corpus hash; only the
+  timings and the source fingerprint moved. `experiments/search_gate.py` passes
+  against the refreshed baseline.
 
 ## Reproduce
 
