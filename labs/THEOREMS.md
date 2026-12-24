@@ -63,6 +63,22 @@ leave the set; minimum angle 22.7 degrees vs 36 degrees). Reference:
 **Q-3 (600-cell).** The 120 vertices of the 600-cell are the unit quaternions
 and are closed under quaternion multiplication. Status: known; verified.
 
+## Lane rate floor
+
+**RF-1 (crude bytes floor).** For a corpus of `N` vectors in dimension `d` with mean
+per-dimension variance `var`, a lane whose codec reconstructs with MSE `D` has the crude floor
+`floor_bits = max(log2(N/10), (d/2) * log2(var/D))` and ratio `bytes * 8 / floor_bits`. The first
+term is a cell-count requirement (distinguish at least `N/10` groups to resolve the 10-neighbour
+set); the second is the Gaussian rate-distortion function, exact for a Gaussian source and a
+reference otherwise. Status: verified on `synthetic-64`, `fixed-64/128/384/768`, and
+`digits-64`; every lane sits at ratio >= 1.6. The default `e8 6+5` is 1.72-1.86 on 64D/128D and
+2.19-2.50 at 384D/768D; `d4 q8` is 1.95-3.38. Code: `scripts/lane_rate_floor.py`.
+
+**RF-2 (d4 wins bytes, not rate efficiency).** At 384D and 768D, `d4 4x8` spends fewer bytes than
+`e8 6+5`, but its much higher MSE leaves it further from the floor (2.76x and 3.38x versus 2.19x
+and 2.50x). Bytes and rate efficiency are different questions. Status: verified on the same six
+profiles.
+
 ## Open
 
 - A recall bound for fixed-radius multi-probe search as a function of cell
