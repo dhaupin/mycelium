@@ -892,6 +892,24 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   Core files touched (`store/kv.py`, `db.py`, `transactions.py`) for the owned
   paths; both are additive with `owned=False` defaults.
 
+- T388-SQL-MRG24: PR #244 (T375-T382) landed an independent copy of the T387
+  owned-batch idea, so the merge consolidated instead of pick-a-side. One body:
+  `MyceliumKV._write_batch(operations, owned=)`. Two thin doors at each layer:
+  `write_batch` and `_write_batch_owned`, with `MyceliumDB._apply_batch(writer,
+  operations)` holding the single writable-check/record/BatchResult wrapper.
+  `MyceliumDB._write_batch(operations, owned=)` and both `getattr` fallbacks are
+  gone: `Transaction` is only ever built by `MyceliumDB.transaction()`, so a
+  fallback could only fire on a rename and would then have silently routed
+  commits through the copying public path. `Transaction._record_put` owns the
+  staged-operation shape. Kept from the PR: tombstone point deletes
+  (`_tombstones`, `_compact_deleted()`, keys read from `_key_to_id`), the
+  `_schema_generation` plan invalidation (also clears `_order_plan_quick` from
+  T385), the bigint `last_insert_rowid` fix, and the insert-plan cache. Merged
+  board (`labs/data/sql_1v1_merged_2eng.json`): delete 4,962 -> 10,641 ops/s,
+  bulk_insert +5%, bulk_insert_batch +4%, every other lane flat, every lane
+  digest still equal to sqlite's. Gates: 4049 Python, 342 Node, site build and
+  doctor clean.
+
 ## Current notes (2026-12-18)
 
 - T248/T247 merged through PR #147 (`c4b1453`); `main` and `staging` are aligned
