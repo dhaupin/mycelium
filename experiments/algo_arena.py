@@ -748,6 +748,32 @@ def write_report(receipt: dict[str, Any], path) -> Path:
     return path
 
 
+def check_submission(paths: list[str]) -> list[dict[str, Any]]:
+    """Validate data-only proposals without running any corpus."""
+    proposals: list[dict[str, Any]] = []
+    for path in paths:
+        submission = load_submission(path)
+        record: dict[str, Any] = {
+            "id": submission["id"],
+            "valid": True,
+            "codec_id": submission["codec_id"],
+            "params": submission["params"],
+        }
+        try:
+            entry = submission_codec_entry(submission)
+        except ManifestError as error:
+            record["codec_registered"] = False
+            record["note"] = str(error)
+        else:
+            record["codec_registered"] = True
+            record["algorithm_id"] = entry.id
+            record["next"] = (
+                "run the arena with --submission to measure this proposal on the fixed corpora"
+            )
+        proposals.append(record)
+    return proposals
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -777,6 +803,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--k", type=int, default=10)
     parser.add_argument("--trials", type=int, default=1)
     parser.add_argument("--no-timings", action="store_true")
+    parser.add_argument(
+        "--check-submission",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help="validate a data-only submission JSON and exit without running corpora; repeatable",
+    )
     parser.add_argument("--schema", action="store_true", help="print submission schema path and exit")
     args = parser.parse_args(argv)
 
@@ -784,6 +817,20 @@ def main(argv: list[str] | None = None) -> int:
         print(ALGORITHM_SCHEMA)
         return 0
     try:
+        if args.check_submission:
+            proposals = check_submission(args.check_submission)
+            print(
+                json.dumps(
+                    {
+                        "schema": ALGORITHM_SCHEMA,
+                        "valid": True,
+                        "proposals": proposals,
+                    },
+                    indent=2,
+                    allow_nan=False,
+                )
+            )
+            return 0
         submissions = [load_submission(path) for path in args.submission]
         algorithms = [item for item in args.algorithms.split(",") if item]
         corpora = [item for item in args.corpora.split(",") if item]

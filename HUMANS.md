@@ -14,18 +14,20 @@ the product.
 
 1. [README.md](README.md): the one-screen lander.
 2. **HUMANS.md**: this orientation.
-3. [docs/FINDINGS.md](docs/FINDINGS.md): what has actually been measured.
-4. [docs/PROMOTION.md](docs/PROMOTION.md): lane promotion and the T41 dry run.
-5. [docs/BROWSER_COMPUTE.md](docs/BROWSER_COMPUTE.md): opt-in browser compute contract.
-6. [labs/PRD.md](labs/PRD.md): product intent, runtime modes, and non-goals.
-7. [labs/PRD_RUNTIMES.md](labs/PRD_RUNTIMES.md) and
+3. [docs/CODEC_PROPOSALS.md](docs/CODEC_PROPOSALS.md): find and submit a codec
+   or lane. Start here if you want to help with codecs.
+4. [docs/FINDINGS.md](docs/FINDINGS.md): what has actually been measured.
+5. [docs/PROMOTION.md](docs/PROMOTION.md): lane promotion and the T41 dry run.
+6. [docs/BROWSER_COMPUTE.md](docs/BROWSER_COMPUTE.md): opt-in browser compute contract.
+7. [labs/PRD.md](labs/PRD.md): product intent, runtime modes, and non-goals.
+8. [labs/PRD_RUNTIMES.md](labs/PRD_RUNTIMES.md) and
    [labs/PRD_SCALE.md](labs/PRD_SCALE.md): runtime family, scale tiers, and
    reliability gates.
-8. [labs/TASKS.md](labs/TASKS.md): current work queue and handoff.
-9. [docs/SUBAGENTS.md](docs/SUBAGENTS.md): the three parallel agents and their rules.
-10. [AGENTS.md](AGENTS.md): if you are an AI coding agent.
-11. [DEPLOY.md](DEPLOY.md): if you are deploying or releasing.
-12. [docs/PUBLISHING.md](docs/PUBLISHING.md): if you are publishing npm, PyPI, or crates.
+9. [labs/TASKS.md](labs/TASKS.md): current work queue and handoff.
+10. [docs/SUBAGENTS.md](docs/SUBAGENTS.md): the three parallel agents and their rules.
+11. [AGENTS.md](AGENTS.md): if you are an AI coding agent.
+12. [DEPLOY.md](DEPLOY.md): if you are deploying or releasing.
+13. [docs/PUBLISHING.md](docs/PUBLISHING.md): if you are publishing npm, PyPI, or crates.
 
 ## What is real today
 
@@ -67,6 +69,37 @@ Not yet: network shards, multi-writer replication, consensus, cross-shard
 transactions, and online rebalancing. Local one-way replication and an HTTP
 target exist; they are not a distributed cluster.
 
+## Find or submit a codec
+
+You can help without touching the default lane. Start with
+[docs/CODEC_PROPOSALS.md](docs/CODEC_PROPOSALS.md). Pick the track with one
+question: does the idea need new bytes or a new decoder?
+
+- **New parameters on a registered codec.** Run the fixed-corpus worker and
+  check its JSON result:
+
+  ```bash
+  python -m experiments.lane_worker --lane e8.v1.d64.b8.q7.r5 \
+    --submitter <your-handle> --notes "one line on the hypothesis" \
+    --output /tmp/lane-result.json
+  python -m experiments.lane_submit --result /tmp/lane-result.json
+  ```
+
+  Open an issue with `.github/ISSUE_TEMPLATE/lane_result.md` and paste both
+  outputs.
+- **A new codec, kernel, transform, or fit.** Copy
+  `labs/data/algo_submission_example.json` to `/tmp/proposal.json`, then run
+  `python -m experiments.algo_arena --check-submission /tmp/proposal.json`.
+  Open an issue with `.github/ISSUE_TEMPLATE/codec_proposal.md`. If you can
+  write the code, follow the pull request checklist in
+  [docs/CODECS.md](docs/CODECS.md#submit-a-codec).
+
+A JSON submission never executes code. A proposal is not a lane. A new codec
+enters as an opt-in pilot after review, golden fixtures, Node parity, and
+fail-closed tests. The default lane changes only through
+[docs/PROMOTION.md](docs/PROMOTION.md) and a release. Negative results stay
+documented, and outside contributors do not need to invent a task key.
+
 ## Run parallel agents on OpenHands Cloud Canvas
 
 Mycelium is developed in the **OpenHands Cloud Canvas runtime** at
@@ -103,8 +136,9 @@ There are three reusable project agents in `.agents/agents/`:
 
 ### Good first tasks
 
-- Lane scout: compare default E8 6+5 against 7+5 and one D4 alternative on the
-  real holdout; report bytes, MSE, recall, and latency.
+- Lane scout: read [docs/CODEC_PROPOSALS.md](docs/CODEC_PROPOSALS.md), pick
+  one untested lane parameter on a registered codec, and submit the result with
+  the lane result template.
 - Break hunter: kill a process after an fsynced WAL append but before the first
   snapshot; verify reopen recovers or loses data.
 - Vant bridge: export 7+5 `MYCS3`, read it in Node, and compare codec, checksum,
@@ -166,7 +200,7 @@ python -m http.server -d web/dist 8000
 
 ## Deploy the site
 
-The public site source is a coreforge 1.9.0 React build. Cloudflare Pages uses `web`
+The public site source is a coreforge 1.10.4 React build. Cloudflare Pages uses `web`
 as the project root, `npm run build` as the build command, and `dist` as the
 output directory. The docs deploy separately through
 `.github/workflows/docs-deploy.yml` to
@@ -205,10 +239,15 @@ Vector-aware shards and bounded remote `MYCS4` readers are separate contracts.
 
 ## Contributing
 
+- For a codec or lane idea, start with
+  [docs/CODEC_PROPOSALS.md](docs/CODEC_PROPOSALS.md). It has both tracks, the
+  exact commands, and what happens after you submit.
 - The maintainer flow is direct: commit to `staging`, fast-forward `main`, push
   both. No PR is required for maintainer commits.
 - External contributors and subagents open a PR to `staging`; external
   contributors should open an issue first and keep changes small and measured.
+  Outside contributors do not invent a task key; use your own report filename
+  and a maintainer assigns a key when the work lands.
 - Lane submissions are **data only**. Do not add dynamic code execution, `eval`,
   or an unreviewed decoder.
 - Add a reproduce command for every claim. Negative results stay.
@@ -236,53 +275,19 @@ Vector-aware shards and bounded remote `MYCS4` readers are separate contracts.
 
 ## Current status
 
-The current release is tagged and live; release run `49229716769` is fully
-green, and all four registries publish it. That run created the GitHub Release
-and verified the served npm, PyPI, native PyPI, and crates.io artifacts by
-hash. The current rendered lane's `verify` job checks npm and the GitHub
-Release; each publisher job proves its own registry. T164 and T165 close the direct 1M p99 and streaming confirmations.
-T166 measured one native Rayon worker per request plus `nprobe` and `candidates`
-overrides at recall 0.9695, p99 13.42 ms, and 504 QPS on 1M SIFT at concurrency
-4. T220-T223 add shared SQL schema migration, the expanded MySQL corpus, the
-PostgREST-style read slice, and cross-dialect conformance. T230 completes the
-shared SQL surface with `INSERT ... SELECT`, `UNION`/`INTERSECT`/`EXCEPT`,
-`WITH RECURSIVE`, and read-only views in PostgreSQL, MySQL, and SQLite; the
-corpora pass 88/88, 88/88, and 56/56. T231 tunes the shared SQL executor
-without changing the dialect surface: cached key order, payload-built scan
-rows, hash-bucket join counts, faster aggregates, simple equality pushdown,
-and qualified-column resolution across joins and CTEs. Duplicate bare columns
-raise `42702`. T232 and T233 add shared SQL scalar/collation parity and
-dialect edge hardening; the 32-shard vector routing probe is a measured
-negative for the next 10M build. T234 and T235 add bounded parallel shard
-fanout and read-only index-only graph handles. T236 measures the product
-`ShardedDB` fanout path at 2.13 ms p50 / 477 QPS on true SIFT 1M with four
-workers, and 2.68 ms p50 / 375 QPS on 10M index-only in 8.76 GB RSS. T237-T239
-add SQL compatibility rounds, PostgreSQL table functions and LATERAL joins, and
-MySQL `JSON_TABLE`. T240 adds bounded `ShardedSearch`. T241 adds dialect string
-aggregates.
-
-T225 records a single-maintainer decision to keep the 6+5 default
-(`e8.v1.d64.b8.q6.r5`) because no four distinct real voters exist;
-`community_vote` is false. Roster collection is open at `/community` with 0 of
-4 seats confirmed; ballots stay closed until four real people fill the seats.
-T226 adds the optional faiss HNSW graph lane, batch search, and larger IVF
-lists. T227 adds the chained GitHub-hosted 24-hour soak workflow; T228 completed
-the real 24-hour gate run `49800274737` with 4,182,770 cycles, 403,635,305
-operations, zero errors, and a `complete=true` receipt. T229 measures graph
-efficiency profiles on true SIFT 10M: M8 reaches 0.978 recall at 3.63 ms p50,
-M12 reaches 0.996 at 4.53 ms, and M16 stays at 0.998 at 5.37 ms. The next
-product gate is the S7 site/operations pilot.
-
-The community audit ladder wraps the S0 scale and S5 soak harnesses, and
-`solve --jobs` runs the existing data-only lane worker. The 24-hour soak and
-SIFT 1M profile are opt-in; they are not init defaults. Reference SIFT 100k/1M
-receipts are in `labs/data/audit/`.
-
-The earlier work is also live: S0/S1 scale receipts, T39/T40 real holdout
-frontier, T43 browser lab, T44/T44h production edge and kill-switch drill,
-T54 succession proof, C1 community store, B1 browser arena, and T141-T145
-storage/query work. T42/T52 has a maintainer decision to keep 6+5; no real
-roster or ballots exist, and the default lane remains packed-residual-e8 6+5.
+- **Release:** the current release is live on npm, PyPI, native PyPI (four
+  wheels), and crates.io. The generated
+  [release ledger](https://mycelium.creadev.org/releases) and
+  `python scripts/check_published.py` are the source for versions.
+- **Default lane:** `packed-residual-e8` 6+5 remains the default. Roster
+  collection is open at `/community` with 0 of 4 seats confirmed; ballots stay
+  closed until four real people fill the seats.
+- **Tests and CI:** Python with and without the native wheel, the SQL corpora,
+  Node, Rust, the site build and contract checks, and clean installs of the npm
+  and Python packages.
+- **Next open work:** the S7 site/operations pilot, codec proposals, and the
+  community roster. See [labs/TASKS.md](labs/TASKS.md) and
+  [labs/PRD_INDEX.md](labs/PRD_INDEX.md).
 
 The runtime family includes a site/operations profile for on-prem,
 business-backend, factory-floor, and automation deployments. It is a profile

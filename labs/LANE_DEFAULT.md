@@ -59,6 +59,10 @@ The validator recomputes the spec hash, checks the fixed corpus/version, checks
 metric ranges, and compares against the cached score. It does not execute the
 submitter's command.
 
+A new codec or kernel starts as a data-only proposal before it becomes a lane.
+The whole contributor path is `docs/CODEC_PROPOSALS.md`; the codec checklist is
+`docs/CODECS.md#submit-a-codec` and the arena is `docs/ALGORITHMS.md`.
+
 ## Release checklist for a promoted lane
 
 - [ ] valid data submission

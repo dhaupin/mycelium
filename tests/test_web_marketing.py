@@ -163,6 +163,32 @@ def test_home_points_to_the_live_frame_instead_of_typed_holdout_rows():
     assert "<b>93 B</b>" not in legacy
 
 
+def test_submission_pages_point_to_codec_and_lane_paths():
+    lanes = _text("Lanes.jsx")
+    community = _text("Community.jsx")
+    developer = _text("Developer.jsx")
+    for needle in (
+        "python -m experiments.lane_worker --lane",
+        "python -m experiments.lane_submit --result",
+        "--check-submission",
+        "/data/algo_submission_example.json",
+        "issues/new?template=codec_proposal.md",
+        "issues/new?template=lane_result.md",
+        "docs.url}/codec-proposals",
+        "docs.url}/algorithms",
+        "docs.url}/codecs",
+    ):
+        assert needle in lanes, needle
+    assert "issues/new?template=codec_proposal.md" in community
+    assert "issues/new?template=lane_result.md" in community
+    assert '<Link className="btn btn-ghost" to="/lanes">' in community
+    assert "docs.url}/codecs#submit-a-codec" in community
+    assert "docs.url}/algorithms" in community
+    assert "docs.url}/codec-proposals" in community
+    assert "docs.url}/codec-proposals" in developer
+    assert "--check-submission" in developer
+
+
 def test_docs_shell_keeps_the_static_bestiary_default():
     layout = (ROOT / "docs" / "_layouts" / "default.html").read_text(encoding="utf-8")
     config = (ROOT / "docs" / "_config.yml").read_text(encoding="utf-8")

@@ -11,6 +11,10 @@ A lane is a versioned codec plus its search identity and publication scope, and
 "default" is a compatibility commitment. Promotion is a reviewed decision, not a
 popularity contest and not an automatic metric winner.
 
+To propose a new lane or codec, start with [Find and submit a codec or
+lane](/mycelium/codec-proposals). This page covers the promotion decision after
+the evidence exists.
+
 ## Current dry run (T41)
 
 This is the first initialization of the mechanism. It is deliberately a

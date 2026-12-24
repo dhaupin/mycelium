@@ -48,7 +48,11 @@ The manifest should carry the codec id and every parameter needed to decode.
 The reader dispatches on that id through a registry. Unknown ids fail closed;
 they never guess a decoder. New lanes get a new codec id and a new DB/collection
 rather than silently changing an existing one. The registry and its promotion
-bar are in [CODECS.md](/mycelium/codecs); `scalar-int8` is the first pilot.
+bar are in [CODECS.md](/mycelium/codecs); `scalar-int8` is the first pilot. The
+submission path starts with [Find and submit a codec or
+lane](/mycelium/codec-proposals); the pull request checklist is in
+[CODECS.md](/mycelium/codecs#submit-a-codec) and the arena is in
+[ALGORITHMS.md](/mycelium/algorithms).
 
 Node reads and writes all six registered codecs: `packed-residual-e8`,
 `packed-e8`, `packed-d4`, the `scalar-int8` pilot, and the two opt-in

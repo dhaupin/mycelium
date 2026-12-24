@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
 import {
@@ -19,6 +20,7 @@ import {
 const POINTER = '/data/community/community.manifest.json'
 const READER = '/js/community-reader.mjs'
 const NOMINATION_TEMPLATE = `${site.repo}/blob/main/.github/ISSUE_TEMPLATE/lane_vote_nomination.md`
+const CODEC_PROPOSAL_LINK = `${site.repo}/issues/new?template=codec_proposal.md`
 
 const DEFAULT_OPTIONS = [
   { id: KEEP, label: 'keep', effect: 'Keep 6+5 as the default.' },
@@ -726,6 +728,39 @@ export default function Community() {
           </section>
         </>
       )}
+
+          <section className="section" id="submit">
+            <div className="wrap">
+              <h2 className="section-title">Submit a codec or a lane</h2>
+              <p className="sub">
+                Ideas arrive as data, not code. A result for a registered codec goes through the
+                fixed-corpus lane worker and <code>lane_submit</code>. A new codec or kernel
+                starts as a data-only proposal issue. A maintainer reviews it, adds in-process
+                code with tests and Python/Node parity, and registers it as an opt-in pilot. Only
+                the evidence and recorded decision path on this page can change the default.
+              </p>
+              <div className="grid">
+                <article className="card">
+                  <h3>Measure a lane</h3>
+                  <p>Run the lane worker on the fixed corpus, validate the result JSON, and open a lane result issue or compare it on the leaderboard.</p>
+                  <Link className="btn btn-ghost" to="/lanes">Open the lane leaderboard</Link>
+                </article>
+                <article className="card">
+                  <h3>Propose a codec</h3>
+                  <p>Describe the family, parameters, byte formula, and failure modes in the proposal issue.</p>
+                  <a className="btn btn-ghost" href={CODEC_PROPOSAL_LINK} target="_blank" rel="noreferrer">Open a codec proposal issue</a>
+                </article>
+              </div>
+              <p className="sub">
+                Start here: <a href={`${site.docs.url}/codec-proposals`}>find and submit a codec or lane</a>.{' '}
+                Rules: <a href={`${site.docs.url}/algorithms`}>docs/ALGORITHMS.md</a> and{' '}
+                <a href={`${site.docs.url}/codecs#submit-a-codec`}>docs/CODECS.md</a>. Issues:{' '}
+                <a href={`${site.repo}/issues/new?template=lane_result.md`}>lane result</a> and{' '}
+                <a href={CODEC_PROPOSAL_LINK}>codec proposal</a>. A proposal is
+                not a lane, and an issue is not a recorded decision.
+              </p>
+            </div>
+          </section>
 
       <section className="band band-cta">
         <div className="wrap">

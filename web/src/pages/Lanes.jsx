@@ -191,17 +191,47 @@ export default function Lanes() {
         </div>
       </section>
 
-      <section className="band band-cta">
+      <section className="band band-cta" id="submit">
         <div className="wrap">
-          <h2>Submit a result</h2>
-          <p className="sub">Submit data, not code. The validator never executes the command.</p>
-          <pre className="code">python -m experiments.lane_submit --result path/to/submission.json</pre>
+          <h2>Submit a result or propose a codec</h2>
           <p className="sub">
-            Reference payload: <a href="/data/lane_submission_example.json"><code>lane_submission_example.json</code></a>.
-            Full scores: <a href="/data/lane_scores.jsonl"><code>lane_scores.jsonl</code></a>.
-            Raw report: <a href="/data/lane_sweep_report.json"><code>lane_sweep_report.json</code></a>.
-            Schema: <a href="/data/lane_submission.schema.json"><code>lane_submission.schema.json</code></a>.
+            Submit data, not code. The validator never executes a command, and the arena never
+            imports anything named by a proposal.
           </p>
+          <div className="grid">
+            <article className="card">
+              <h3>Lane result</h3>
+              <p>For a registered codec, run the fixed-corpus worker and validate its JSON result.</p>
+              <pre className="code">{`python -m experiments.lane_worker --lane e8.v1.d64.b8.q7.r5 --output /tmp/lane-result.json
+python -m experiments.lane_submit --result /tmp/lane-result.json`}</pre>
+              <p className="sub">
+                Issue: <a href={`${site.repo}/issues/new?template=lane_result.md`}>lane result</a>.
+                Guide: <a href={`${site.docs.url}/codec-proposals`}>find and submit a codec or lane</a>.
+                Reference payload: <a href="/data/lane_submission_example.json"><code>lane_submission_example.json</code></a>.
+                Full scores: <a href="/data/lane_scores.jsonl"><code>lane_scores.jsonl</code></a>.
+                Raw report: <a href="/data/lane_sweep_report.json"><code>lane_sweep_report.json</code></a>.
+                Schema: <a href="/data/lane_submission.schema.json"><code>lane_submission.schema.json</code></a>.
+              </p>
+            </article>
+            <article className="card">
+              <h3>New codec or kernel</h3>
+              <p>
+                Start with a data-only proposal JSON. Check its shape locally, then open an issue
+                with the codec proposal template. A maintainer reviews it and adds the in-process
+                code, golden fixtures, and Python/Node parity tests before it becomes an opt-in
+                pilot.
+              </p>
+              <pre className="code">python -m experiments.algo_arena --check-submission path/to/proposal.json</pre>
+              <p className="sub">
+                Example: <a href="/data/algo_submission_example.json"><code>algo_submission_example.json</code></a>.
+                Schema: <a href={`${site.repo}/blob/main/schemas/algo_submission.schema.json`}><code>algo_submission.schema.json</code></a>.
+                Issue: <a href={`${site.repo}/issues/new?template=codec_proposal.md`}>codec proposal</a>.
+                Start here: <a href={`${site.docs.url}/codec-proposals`}>find and submit a codec or lane</a>.
+                Guides: <a href={`${site.docs.url}/algorithms`}>algorithm arena</a> and{' '}
+                <a href={`${site.docs.url}/codecs`}>codec contract</a>.
+              </p>
+            </article>
+          </div>
           <p className="sub">
             Current default: packed-residual-e8, base 6 + residual 5. See{' '}
             <a href={`${site.repo}/blob/main/labs/LANE_DEFAULT.md`}>labs/LANE_DEFAULT.md</a> for

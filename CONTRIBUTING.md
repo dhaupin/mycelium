@@ -6,6 +6,10 @@ Keep changes narrow, measured, and reproducible.
 
 ## Before you start
 
+- For a codec or lane idea, start with
+  [`docs/CODEC_PROPOSALS.md`](docs/CODEC_PROPOSALS.md). It walks through both
+  tracks: a fixed-corpus result for a registered codec, or a new codec,
+  kernel, transform, or fit.
 - Read [`AGENTS.md`](AGENTS.md), [`labs/PRD_INDEX.md`](labs/PRD_INDEX.md), and
   the PRD for the area you are changing.
 - For a format, SQL, or wire-protocol change, open an issue or ADR first. Those
@@ -16,6 +20,24 @@ Keep changes narrow, measured, and reproducible.
   agent vocabulary and the shared marketing starter, and keep the content
   checks in [`packs/public/mycelium-content/`](packs/public/mycelium-content/)
   in mind.
+
+## Find or submit a codec or lane
+
+- **Lane result on a registered codec.** Run
+  `python -m experiments.lane_worker --lane <lane-id> --output /tmp/lane-result.json`,
+  check it with `python -m experiments.lane_submit --result /tmp/lane-result.json`,
+  and open an issue with the lane result template.
+- **New codec, kernel, transform, or fit.** Copy
+  `labs/data/algo_submission_example.json`, run
+  `python -m experiments.algo_arena --check-submission /tmp/proposal.json`, and
+  open an issue with the codec proposal template. Add code, golden fixtures,
+  Node parity, and fail-closed tests in a pull request; the checklist is in
+  `docs/CODECS.md#submit-a-codec`.
+
+Submissions are data only. An external contributor does not need to reserve a
+`T###-LANE-<nonce>` task key; use your own report filename and the maintainer
+assigns a key if the work lands. Never change the default lane or an existing
+collection.
 
 ## Workflow
 

@@ -204,6 +204,23 @@ import the extension package. The contracts and JSON schemas are in
 - [`/srv` and EFI](docs/SRV.md)
 - [Extension schemas](schemas/README.md)
 
+## Help find a codec
+
+You can submit a lane result or a codec idea without changing the default lane.
+Start with [docs/CODEC_PROPOSALS.md](docs/CODEC_PROPOSALS.md).
+
+- **New parameters on a registered codec:** run
+  `python -m experiments.lane_worker --lane <lane-id> --output /tmp/lane-result.json`,
+  then check it with `python -m experiments.lane_submit --result /tmp/lane-result.json`.
+- **A new codec, kernel, transform, or fit:** start from
+  `labs/data/algo_submission_example.json`, check it with
+  `python -m experiments.algo_arena --check-submission /tmp/proposal.json`, and
+  open an issue with the codec proposal template.
+
+Submissions are data only. A new codec enters as an opt-in pilot after review,
+tests, and Python/Node parity. The default lane changes only by the recorded
+decision path and a release.
+
 ## What is real
 
 **Shipping today**
@@ -278,7 +295,7 @@ viewers are still public.
   operations, 0 errors).
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. The
-  coreforge 1.9.0 source builds 27 routes; the live site is
+  coreforge 1.10.4 source builds 27 routes; the live site is
   [mycelium.creadev.org](https://mycelium.creadev.org) and docs are at
   [docs.creadev.org/mycelium](https://docs.creadev.org/mycelium). See
   [docs/HOSTS.md](docs/HOSTS.md) and [DEPLOY.md](DEPLOY.md).
@@ -320,6 +337,7 @@ viewers are still public.
 | Looking for a community audit | [docs/AUDIT.md](docs/AUDIT.md): run a 60 s smoke, 24 h soak, or SIFT 100k/1M profile on your own hardware |
 | Looking for the work queue | [labs/TASKS.md](labs/TASKS.md) |
 | Looking for evidence | [docs/FINDINGS.md](docs/FINDINGS.md), [labs/LAWS.md](labs/LAWS.md) |
+| Finding or submitting a codec or lane | [docs/CODEC_PROPOSALS.md](docs/CODEC_PROPOSALS.md): pick a track, run the fixed-corpus check, open an issue or pull request |
 | Looking for codec lanes | [docs/LANES.md](docs/LANES.md), [docs/CODECS.md](docs/CODECS.md), [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |
 | Using the optional graph lane | [docs/GRAPH.md](docs/GRAPH.md): faiss HNSW graph index, batch search, IVF list tuning |
 | Looking for byte formats | [docs/FORMAT.md](docs/FORMAT.md): `MYCS3`, `MYCD3`, packed codes, checksums |

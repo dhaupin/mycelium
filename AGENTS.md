@@ -18,7 +18,10 @@ Read first:
 - [docs/SOAK.md](./docs/SOAK.md) - long soak checkpoint/resume, retention, 24h hosts
 - [labs/TASKS.md](./labs/TASKS.md) - live task log and handoff
 - [CHANGELOG.md](./CHANGELOG.md) - release history
-- [labs/CODEC_SEARCH.md](./labs/CODEC_SEARCH.md) - lane/search framing
+- [docs/CODEC_PROPOSALS.md](./docs/CODEC_PROPOSALS.md) - find and submit a codec or lane (start here)
+- [labs/CODEC_SEARCH.md](./labs/CODEC_SEARCH.md) - lane/search framing and idea list
+- [docs/CODECS.md](./docs/CODECS.md) - codec registry contract, submission checklist, promotion bar
+- [docs/ALGORITHMS.md](./docs/ALGORITHMS.md) - data-only algorithm arena and proposal check
 - [labs/LANE_DEFAULT.md](./labs/LANE_DEFAULT.md) - default lane + promotion
 - [docs/SHARDING.md](./docs/SHARDING.md) - local shard contract and limits
 - [docs/PROMOTION.md](./docs/PROMOTION.md) - lane promotion and T41 dry run
@@ -67,6 +70,29 @@ Before calling a release good:
   `docs/DB.md`.
 
 See `docs/PACKAGE.md`. A frontier result does not override that bar.
+
+## Contributing a codec or lane
+
+Start with [docs/CODEC_PROPOSALS.md](./docs/CODEC_PROPOSALS.md). It is the one
+path for a person or an agent who wants to test a lane or propose a new codec.
+Ask one question first: does the idea need new bytes or a new decoder?
+
+- **No, a registered codec with new parameters will do.** Run
+  `python -m experiments.lane_worker --lane <lane-id> --output /tmp/lane-result.json`,
+  check it with `python -m experiments.lane_submit --result /tmp/lane-result.json`,
+  and open an issue with `.github/ISSUE_TEMPLATE/lane_result.md`.
+- **Yes, a new codec, kernel, transform, or fit is needed.** Copy
+  `labs/data/algo_submission_example.json`, run
+  `python -m experiments.algo_arena --check-submission /tmp/proposal.json`, and
+  open an issue with `.github/ISSUE_TEMPLATE/codec_proposal.md`. In-process code
+  follows the pull request checklist in `docs/CODECS.md`.
+
+A JSON submission never runs code. A proposal is not a lane. A new codec enters
+as an opt-in pilot after review, golden fixtures, Node parity, and fail-closed
+tests. Only a recorded decision and a release can change the default lane
+(`labs/LANE_DEFAULT.md`). Negative results stay documented. External
+contributors do not invent a task key; a maintainer assigns one when the work is
+picked up.
 
 ## Agentic development flow
 
@@ -289,8 +315,9 @@ python -m experiments.search_perf --count 100000 --dim 64 --queries 200
 python -m experiments.replica_slo --out labs/data/s4_replicas.json
 python -m experiments.replica_memory --count 100000 --dim 64 --workers 4
 python -m experiments.sharded_db
-python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
-python -m experiments.lane_submit --result labs/data/lane_worker_submission.json
+python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5 --output /tmp/lane-result.json
+python -m experiments.lane_submit --result /tmp/lane-result.json
+python -m experiments.algo_arena --check-submission labs/data/algo_submission_example.json
 node --test tests/lane_edge.test.mjs
 node --check integrations/vant/lib/mycelium-snapshot.js
 git diff --check
@@ -323,9 +350,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
    reproduce commands. Negative results stay.
 4. **Durability is a gate.** A codec/lane that wins bytes but corrupts recovery
    is rejected. Storage, WAL, checksums, and snapshot compatibility are pass/fail.
-5. **No arbitrary community code.** Leaderboard submissions are data-only.
-   `experiments/lane_submit.py` validates; it never executes the submitted
-   command. Do not add `eval`/dynamic plugin execution.
+5. **No arbitrary community code.** Lane results and codec proposals are
+   data-only. `experiments/lane_submit.py` validates lane results and
+   `experiments/algo_arena.py --check-submission` validates proposals; neither
+   executes submitted data. Do not add `eval`/dynamic plugin execution. New
+   codecs arrive as reviewed in-process code with tests (see
+   `docs/CODEC_PROPOSALS.md`).
 6. **Promotion is release-gated.** `labs/LANE_DEFAULT.md` is the checklist.
    Never silently rewrite an existing collection's lane.
 7. **Version discipline.** A release bumps `pyproject.toml` and
@@ -337,7 +367,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
    pushes `main` ahead of `staging` and inverts the flow.
    No PR unless the user asks. Subagents are the explicit exception: they open
    PRs to `staging` under the flow above; the main thread reviews and merges.
-9. **Coreforge is the site rig.** It is pinned at 1.9.0 and is a real
+9. **Coreforge is the site rig.** It is pinned at 1.10.4 and is a real
    dependency now. See `DEPLOY.md` and ADR-56 before changing the shell,
    docs lane, or deployment settings. Do not fork it casually.
 10. **Stop cleanly.** Leave a handoff in `labs/TASKS.md`; do not invent scope.
@@ -350,6 +380,47 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     the full `T###-LANE-<nonce>` key to every subagent. Do not reuse a base
     key from staging without checking open PRs. `python scripts/task_ids.py
     check` must pass.
+
+## Current notes (2026-12-23)
+
+- T338-DOCS-QDCWA: codec and lane contributor path. The front door is
+  `docs/CODEC_PROPOSALS.md` (permalink `/mycelium/codec-proposals`). One
+  question picks the track: a registered codec with new parameters uses
+  `experiments.lane_worker --lane <id> --output /tmp/lane-result.json` and
+  `experiments.lane_submit --result /tmp/lane-result.json` with the new
+  `.github/ISSUE_TEMPLATE/lane_result.md`; a new codec, kernel, transform, or
+  fit copies `labs/data/algo_submission_example.json`, runs
+  `experiments.algo_arena --check-submission /tmp/proposal.json`, and uses
+  `.github/ISSUE_TEMPLATE/codec_proposal.md` plus optional reviewed code.
+  Every entry point links the guide: `AGENTS.md`, `HUMANS.md`, `CONTRIBUTING.md`,
+  `README.md`, keys under `labs/`, docs pages, `docs/_data/nav.yml`, the
+  subagents doc and lane scout agent, both issue templates, and `/lanes`,
+  `/community`, `/developer`. Outside contributors do not invent a task key;
+  they state `Task ID: none (external proposal)` in the PR body. Stale pins
+  fixed to coreforge 1.10.4; the old release-run status block in `HUMANS.md` is
+  replaced by current status. The committed community snapshot was rebuilt after
+  `docs/PROMOTION.md` changed (roster still 0/4, no ballots). The legacy
+  leaderboard uses the docs base URL for the guide, and the codec proposal
+  template links the lane result template by full GitHub URL. GitHub template
+  frontmatter and bodies were validated locally (the chooser needs sign-in and
+  reads `main`); docs built locally with Jekyll 4.4.1 (`codec-proposals.html`,
+  89 local links resolved). Report:
+  `labs/reports/T338_DOCS_QDCWA_CODEC_CONTRIBUTOR_PATH.md`.
+- T337-DOCS-69K9G: codec and lane submission intake. `/lanes` and `/community`
+  now offer both paths: a lane result for a registered codec through
+  `experiments.lane_worker` and `experiments.lane_submit`, and a new codec,
+  kernel, transform, or fit through a data-only `mycelium-algo-submission@1`
+  proposal. `experiments/algo_arena.py --check-submission PATH` validates the
+  proposal shape without running corpora and reports whether `codec_id` is
+  registered in-process. Example `labs/data/algo_submission_example.json` (site
+  copy pinned by `tests/test_algo_arena.py`); issue template
+  `.github/ISSUE_TEMPLATE/codec_proposal.md`; `docs/CODECS.md` adds the
+  submission track and the pull request checklist for a new codec;
+  `docs/ALGORITHMS.md` separates the two submission schemas. A proposal is not
+  a lane: implementation, golden fixtures, Node parity, and fail-closed tests
+  come before an opt-in pilot, and the default still moves only by the recorded
+  decision and a release. Report:
+  `labs/reports/T337_DOCS_69K9G_CODEC_SUBMISSION.md`.
 
 ## Current notes (2026-12-22)
 

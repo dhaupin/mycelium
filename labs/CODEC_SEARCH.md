@@ -1,5 +1,10 @@
 # Codec/Lane Search: the haystack framework
 
+> **Start here today.** The practical contributor path is
+> [docs/CODEC_PROPOSALS.md](../docs/CODEC_PROPOSALS.md): pick a track, run the
+> fixed-corpus check, and open an issue or pull request. This file is the
+> framing, the idea list, and the negative results behind that path.
+
 ## Premise
 
 There are infinitely many geometric shapes, but the useful codec space is much
@@ -298,7 +303,10 @@ T33 landed: 56 E8/D4 candidates, 56 conformance passes, 15 Pareto lanes, and
 56/56 cache reuse. T34 landed the static leaderboard (now `/lanes`), the
 data-only validator, and the promotion checklist (labs/LANE_DEFAULT.md).
 T35 added a fixed-corpus worker and a bounded Pages Function edge validator;
-the heavy sweep stays off the edge.
+the heavy sweep stays off the edge. T269 added the data-only algorithm arena
+(`experiments/algo_arena.py`, `schemas/algo_submission.schema.json`). The
+current intake for new codecs and lane results is
+[docs/CODEC_PROPOSALS.md](../docs/CODEC_PROPOSALS.md).
 
 That gives us a reusable harness before we chase exotic geometry. The first
 question is not "is there a better shape?" It is "which lane parameters around

@@ -310,3 +310,63 @@ def test_quick_arena_is_deterministic_and_runs_submissions(tmp_path):
     assert exit_code == 0
     assert receipt_path.is_file()
     assert "algorithm arena" in report_path.read_text(encoding="utf-8").lower()
+
+
+def test_example_proposal_matches_schema_and_site_copy():
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    example_path = ROOT / "labs/data/algo_submission_example.json"
+    example = json.loads(example_path.read_text(encoding="utf-8"))
+    assert example == schema["examples"][0]
+    assert load_submission(example_path, require_registered=True) == example
+    site_copy = ROOT / "web/public/data/algo_submission_example.json"
+    assert site_copy.read_text(encoding="utf-8") == example_path.read_text(encoding="utf-8")
+
+
+def test_check_submission_reports_registration_without_running(tmp_path, capsys):
+    from experiments import algo_arena
+
+    example = json.loads(
+        (ROOT / "labs/data/algo_submission_example.json").read_text(encoding="utf-8")
+    )
+    proposal = tmp_path / "proposal.json"
+    proposal.write_text(json.dumps(example), encoding="utf-8")
+    assert algo_arena.main(["--check-submission", str(proposal)]) == 0
+    output = json.loads(capsys.readouterr().out)
+    assert output["schema"] == ALGORITHM_SCHEMA
+    assert output["valid"] is True
+    assert output["proposals"][0]["id"] == "e8.community-example"
+    assert output["proposals"][0]["codec_registered"] is True
+    assert "--submission" in output["proposals"][0]["next"]
+
+    future = copy.deepcopy(example)
+    future.update(
+        {
+            "id": "demo.future-codec",
+            "family": "demo",
+            "codec_id": "packed-future-codec",
+            "params": {"bits": 7},
+        }
+    )
+    future_path = tmp_path / "future.json"
+    future_path.write_text(json.dumps(future), encoding="utf-8")
+    assert algo_arena.main(["--check-submission", str(future_path)]) == 0
+    output = json.loads(capsys.readouterr().out)
+    assert output["proposals"][0]["codec_registered"] is False
+    assert "not registered" in output["proposals"][0]["note"]
+
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({**example, "code": "print(1)"}), encoding="utf-8")
+    assert algo_arena.main(["--check-submission", str(bad)]) == 2
+    assert "ERROR:" in capsys.readouterr().err
+
+
+def test_codec_proposal_template_names_the_check_and_schema():
+    template = (ROOT / ".github/ISSUE_TEMPLATE/codec_proposal.md").read_text(
+        encoding="utf-8"
+    )
+    assert ALGORITHM_SCHEMA in template
+    assert "--check-submission" in template
+    assert "schemas/algo_submission.schema.json" in template
+    assert "docs/CODEC_PROPOSALS.md" in template
+    assert "docs/CODECS.md" in template
+    assert "docs/PROMOTION.md" in template
