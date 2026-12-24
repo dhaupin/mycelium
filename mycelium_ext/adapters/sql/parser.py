@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 
 from .base import SqlAdapter, resolve_sql_adapter
 from .dialect import Dialect
@@ -234,6 +234,160 @@ PUNCTUATION = frozenset("(),;.*+-/=<>@%")
 IDENT_RUN = re.compile(r"[\w$]+")
 NUMBER_RUN = re.compile(r"[\d.]+")
 COMMENT_STARTS = frozenset("/-#")
+
+# A statement issued with its literals inline differs from the next one only in
+# those values, so one parse tree can serve the whole run. The scan is a single
+# regex pass instead of a full tokenize: it only has to find where each literal
+# starts and ends, and `literal_shape` refuses any text where a scanner and the
+# tokenizer could disagree.
+_SHAPE_SCAN = re.compile(
+    r"'(?:[^'\\]|'')*'"
+    r"|\d+(?:\.\d*)?(?:[eE][-+]?\d+)?"
+    r"|\.\d+(?:[eE][-+]?\d+)?"
+    r"|[A-Za-z_][A-Za-z_0-9]*"
+    r"|\?\d*"
+    r"|\S"
+)
+_SHAPE_UNSAFE = re.compile(r"--|/\*|[#\"`\[\]$@:\\]")
+_SHAPE_FIELDS: dict[type, tuple[str, ...]] = {}
+
+
+def literal_shape(sql: str) -> tuple[str | None, list | None]:
+    """Split a statement into a literal-free shape key and its values.
+
+    Two statements with the same key parse to the same tree shape, so the tree
+    can be rebuilt by substituting the values. Returns ``(None, None)`` for any
+    text the scanner cannot read exactly as the tokenizer would: comments,
+    quoted identifiers, dollar quotes, named parameters, and backslash escapes.
+    """
+    if _SHAPE_UNSAFE.search(sql) is not None:
+        return None, None
+    key: list[str] = []
+    values: list = []
+    for token in _SHAPE_SCAN.findall(sql):
+        first = token[0]
+        if first == "'":
+            if len(token) < 2 or token[-1] != "'":
+                return None, None
+            key.append("\x00s")
+            values.append(token[1:-1].replace("''", "'"))
+            continue
+        if first.isdigit() or (first == "." and len(token) > 1):
+            try:
+                if any(c in token for c in ".eE"):
+                    number = float(token)
+                    if not math.isfinite(number):
+                        return None, None
+                else:
+                    number = int(token)
+            except (ValueError, OverflowError):
+                return None, None
+            key.append("\x00n")
+            values.append(number)
+            continue
+        key.append(token)
+    return "\x1f".join(key), values
+
+
+def walk_literals(statement) -> list | None:
+    """Return the literal values of a parsed statement in tree order.
+
+    Returns None when the tree holds a node this walk cannot rebuild, so a
+    caller never caches a shape it could not substitute into.
+    """
+    found: list = []
+    stack = [statement]
+    while stack:
+        item = stack.pop()
+        if item is None or isinstance(item, _LITERAL_SCALARS):
+            continue
+        if type(item) is Literal:
+            found.append(item.value)
+            continue
+        if isinstance(item, tuple):
+            stack.extend(reversed(item))
+            continue
+        if isinstance(item, list):
+            stack.extend(reversed(item))
+            continue
+        names = _shape_fields(item)
+        if names is None:
+            return None
+        for name in reversed(names):
+            stack.append(getattr(item, name))
+    return found
+
+
+def rebind_literals(statement, values: list):
+    """Return ``statement`` with its literal values replaced in tree order.
+
+    Only the path from the root to each literal is rebuilt, so a cached tree is
+    mostly shared. Returns None when the tree does not hold exactly one literal
+    per value, which means the shape key and the tree disagree.
+    """
+    if not values:
+        return statement
+    counter = [0]
+
+    def walk(item):
+        if item is None or isinstance(item, _LITERAL_SCALARS):
+            return item, False
+        if type(item) is Literal:
+            if counter[0] >= len(values):
+                raise _ShapeMismatch
+            value = values[counter[0]]
+            counter[0] += 1
+            return Literal(value), True
+        if isinstance(item, (tuple, list)):
+            changed = False
+            rebuilt = []
+            for element in item:
+                new, moved = walk(element)
+                rebuilt.append(new)
+                changed = changed or moved
+            if not changed:
+                return item, False
+            return type(item)(rebuilt), True
+        names = _shape_fields(item)
+        if names is None:
+            raise _ShapeMismatch
+        changes = {}
+        for name in names:
+            new, moved = walk(getattr(item, name))
+            if moved:
+                changes[name] = new
+        if not changes:
+            return item, False
+        return replace(item, **changes), True
+
+    try:
+        rebuilt, _ = walk(statement)
+    except _ShapeMismatch:
+        return None
+    if counter[0] != len(values):
+        return None
+    return rebuilt
+
+
+def _shape_fields(item) -> tuple[str, ...] | None:
+    """Return a frozen node's field names, or None when it cannot be rebuilt."""
+    node_type = type(item)
+    names = _SHAPE_FIELDS.get(node_type)
+    if names is None:
+        parameters = getattr(node_type, "__dataclass_params__", None)
+        if parameters is None or not parameters.frozen:
+            _SHAPE_FIELDS[node_type] = ()
+            return None
+        names = tuple(entry.name for entry in fields(node_type))
+        _SHAPE_FIELDS[node_type] = names
+    return names or None
+
+
+class _ShapeMismatch(Exception):
+    pass
+
+
+_LITERAL_SCALARS = (str, bytes, bool, int, float)
 
 
 def tokenize(

@@ -37,6 +37,7 @@ class PayloadColumns:
         self._revision = None
         self._numeric: dict[str, tuple[np.ndarray, bool] | None] = {}
         self._coded: dict[str, tuple[np.ndarray, tuple] | None] = {}
+        self._key_coded: dict[tuple, tuple[np.ndarray, tuple] | None] = {}
         self._masks: dict[tuple, np.ndarray] = {}
         self._ranks: np.ndarray | None = None
         self._spellings: set | None = None
@@ -46,6 +47,7 @@ class PayloadColumns:
         if revision != self._revision:
             self._numeric.clear()
             self._coded.clear()
+            self._key_coded.clear()
             self._masks.clear()
             self._ranks = None
             self._spellings = None
@@ -216,6 +218,55 @@ class PayloadColumns:
             return cached
         self.ensure(coded_fields=[field])
         return self._coded.get(field)
+
+    def key_coded(self, prefix: str | None, integer: bool = False):
+        """Return ``(codes, uniques)`` for a table's storage keys, or None.
+
+        A declared table keeps its key column out of the payload, so a join or
+        a group by that column cannot read it from a payload view. The keys are
+        already in memory under one table prefix, which is all a code needs. A
+        composite key, or a non-integer key asked for as an integer, reports
+        None and the caller falls back.
+        """
+        self._sync()
+        cache_key = ("key", prefix or "", bool(integer))
+        cached = self._key_coded.get(cache_key, _MISSING)
+        if cached is not _MISSING:
+            return cached
+        values: list = []
+        for key in self._store._keys:
+            if prefix:
+                if not key.startswith(prefix):
+                    values.append(None)
+                    continue
+                value = key[len(prefix):]
+            else:
+                value = key
+            if "\x1e" in value:
+                self._key_coded[cache_key] = None
+                return None
+            if integer:
+                try:
+                    value = int(value)
+                except (TypeError, ValueError):
+                    values.append(None)
+                    continue
+            values.append(value)
+        codes = np.full(len(values), -1, dtype=np.int32)
+        seen: dict = {}
+        uniques: list = []
+        for index, value in enumerate(values):
+            if value is None:
+                continue
+            code = seen.get(value)
+            if code is None:
+                code = len(uniques)
+                seen[value] = code
+                uniques.append(value)
+            codes[index] = code
+        result = (codes, tuple(uniques))
+        self._key_coded[cache_key] = result
+        return result
 
     def key_ranks(self) -> np.ndarray:
         """Return each id's position in the store's key order."""

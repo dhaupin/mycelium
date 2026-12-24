@@ -1,0 +1,139 @@
+{
+  "cases": [
+    {
+      "column_path": {
+        "count": 30,
+        "max_ms": 1.01,
+        "mean_ms": 0.673,
+        "ops_per_s": 1486.5,
+        "p50_ms": 0.707,
+        "p95_ms": 0.785,
+        "p99_ms": 0.946
+      },
+      "exact_match": true,
+      "name": "join_group_filtered",
+      "row_path": {
+        "count": 30,
+        "max_ms": 909.462,
+        "mean_ms": 122.45,
+        "ops_per_s": 8.2,
+        "p50_ms": 91.643,
+        "p95_ms": 142.516,
+        "p99_ms": 696.421
+      },
+      "speedup": 129.62,
+      "sql": "SELECT i.category, d.label, count(*), sum(i.qty), sum(i.price * d.weight) FROM items i JOIN dim d ON i.category = d.category WHERE i.category = ? GROUP BY i.category, d.label",
+      "value_match": true
+    },
+    {
+      "column_path": {
+        "count": 30,
+        "max_ms": 2.466,
+        "mean_ms": 2.098,
+        "ops_per_s": 476.7,
+        "p50_ms": 2.063,
+        "p95_ms": 2.218,
+        "p99_ms": 2.395
+      },
+      "exact_match": false,
+      "name": "join_group_all",
+      "row_path": {
+        "count": 30,
+        "max_ms": 1150.839,
+        "mean_ms": 1077.566,
+        "ops_per_s": 0.9,
+        "p50_ms": 1086.529,
+        "p95_ms": 1134.474,
+        "p99_ms": 1146.556
+      },
+      "speedup": 526.67,
+      "sql": "SELECT i.category, d.label, count(*), sum(i.qty) FROM items i JOIN dim d ON i.category = d.category GROUP BY i.category, d.label",
+      "value_match": true
+    },
+    {
+      "column_path": {
+        "count": 30,
+        "max_ms": 3.141,
+        "mean_ms": 2.515,
+        "ops_per_s": 397.7,
+        "p50_ms": 2.471,
+        "p95_ms": 2.627,
+        "p99_ms": 2.993
+      },
+      "exact_match": false,
+      "name": "join_group_product",
+      "row_path": {
+        "count": 30,
+        "max_ms": 1572.636,
+        "mean_ms": 1466.483,
+        "ops_per_s": 0.7,
+        "p50_ms": 1476.64,
+        "p95_ms": 1529.548,
+        "p99_ms": 1560.932
+      },
+      "speedup": 597.59,
+      "sql": "SELECT i.category, count(*), sum(i.price * d.weight), avg(i.price) FROM items i JOIN dim d ON i.category = d.category GROUP BY i.category",
+      "value_match": true
+    },
+    {
+      "column_path": {
+        "count": 30,
+        "max_ms": 2.816,
+        "mean_ms": 2.271,
+        "ops_per_s": 440.2,
+        "p50_ms": 2.224,
+        "p95_ms": 2.57,
+        "p99_ms": 2.747
+      },
+      "exact_match": true,
+      "name": "join_group_right_filter",
+      "row_path": {
+        "count": 30,
+        "max_ms": 993.975,
+        "mean_ms": 934.794,
+        "ops_per_s": 1.1,
+        "p50_ms": 948.346,
+        "p95_ms": 976.53,
+        "p99_ms": 989.73
+      },
+      "speedup": 426.41,
+      "sql": "SELECT i.category, count(*), sum(i.qty) FROM items i JOIN dim d ON i.category = d.category WHERE d.weight >= 2.5 GROUP BY i.category",
+      "value_match": true
+    },
+    {
+      "column_path": {
+        "count": 30,
+        "max_ms": 3.295,
+        "mean_ms": 2.812,
+        "ops_per_s": 355.6,
+        "p50_ms": 2.787,
+        "p95_ms": 3.019,
+        "p99_ms": 3.248
+      },
+      "exact_match": false,
+      "name": "join_ungrouped",
+      "row_path": {
+        "count": 30,
+        "max_ms": 1362.825,
+        "mean_ms": 1298.068,
+        "ops_per_s": 0.8,
+        "p50_ms": 1301.807,
+        "p95_ms": 1352.313,
+        "p99_ms": 1360.973
+      },
+      "speedup": 467.1,
+      "sql": "SELECT count(*), sum(i.qty), sum(i.price * d.weight) FROM items i JOIN dim d ON i.category = d.category",
+      "value_match": true
+    }
+  ],
+  "categories": 20,
+  "format": "mycelium-sql-join-columns@1",
+  "hardware": {
+    "cpu_count": 4,
+    "machine": "x86_64",
+    "numpy": "2.5.5",
+    "python": "3.13.15"
+  },
+  "queries": 30,
+  "rows": 100000
+}

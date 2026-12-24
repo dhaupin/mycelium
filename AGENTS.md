@@ -424,6 +424,51 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 
 ## Current notes (2026-12-22)
 
+- T340-SQL-SRG0E: one parse per statement shape, and a range that builds its
+  index. `literal_shape()` in `mycelium_ext/adapters/sql/parser.py` scans a
+  statement into a literal-free key plus its values; `Engine._shape_cache` keeps
+  one tree per key and `rebind_literals()` rebuilds only the path to each
+  literal. A shape is stored only when the parser's literal order and types
+  agree with the scan, unsafe text (comments, quoted identifiers, `$`, `:`,
+  backslash) is refused, and a sign stays an operator, so `= 5` and `= -5` are
+  different shapes. `_select_shape()` and `_insert_plan()` key on the shape, not
+  the statement object. Inline single-row inserts 87.3 -> 42.9 us/row and a
+  varying-text point read 175.0 -> 85.7 us; bound parameters are unchanged
+  because they already hit the exact-text cache. `range_pushdown_allowed()` now
+  builds the payload index for its kind check, but only after it finds an
+  ordered comparison, so the first range on a fresh store no longer falls back
+  to a row scan that never builds the index: `count(*)` with one equality and
+  one range is 46 ms per call at 20k rows before, and a 280 ms one-time build
+  then 1.26 ms after (1.4x faster than sqlite3 at 50k). Report
+  `labs/reports/T340_SQL_STATEMENT_SHAPE.md`; receipt
+  `labs/data/sql_statement_shape_t340.json`; tests
+  `tests/test_sql_statement_shape.py`, `tests/test_sql_planner.py`.
+- T339-SQL-71BJ3: a grouped join aggregate reads column views instead of rows.
+  `Engine._column_join_aggregate` answers a two-table inner equi-join with
+  `count`/`sum`/`avg`/`min`/`max`, grouped or not, from a table mask per side,
+  a match array built by translating the right side's join-key codes into the
+  left side's code space, and the same array reductions the single-table path
+  uses. `PayloadColumns.key_coded(prefix, integer=)` reads a table's storage
+  keys as codes, because a declared table keeps its key column out of the
+  payload and a join key is usually the primary key. `Engine._column_group_result`
+  is now the shared output stage for both column paths (group id back to key
+  values, aggregate entry back to a scalar, then ORDER BY/LIMIT/OFFSET/OIDs).
+  `Engine._join_output_estimate` replaces the cross-product join cap: 2000 x 600
+  pairs used to raise `54000` even when the keyed output was 600 rows, so a fact
+  table against a small dimension table now answers and a real fan-out still
+  fails closed. LEFT/RIGHT joins, HAVING, DISTINCT, windows, extra `ON`
+  predicates, ambiguous names, a duplicate right key, a mixed-side WHERE, CTEs,
+  views, composite keys, and MySQL text group keys keep the row path. 100k rows
+  / 20 categories: filtered grouped join 91.6 -> 0.71 ms (130x), unfiltered
+  1,086.5 -> 2.06 ms (527x), `sum(a.price * b.weight)` 1,476.6 -> 2.47 ms
+  (598x); the 100k 1v1 join op goes 92.97 -> 0.778 ms, from 24.8x slower than
+  sqlite3 to 4.73x faster with an unchanged digest. Counts, `min`, `max`, and
+  integer sums are exact; a float total accumulates in store id order while the
+  row join accumulates in scan order, so a total can differ in its last digits,
+  and a `GROUP BY` without `ORDER BY` emits key order. Report
+  `labs/reports/T339_SQL_JOIN_COLUMNS.md`; receipt
+  `labs/data/sql_join_columns_t339.json`; bench
+  `python -m experiments.sql_join_columns`.
 - T333-SQL-ENYQ0: grouped SQL aggregates read column views of the payloads.
   `mycelium/store/columns.py` (`PayloadColumns`) keeps a table mask, a float64
   numeric view and a coded int32 view per field, and the id-to-key-order rank

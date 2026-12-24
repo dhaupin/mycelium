@@ -1,0 +1,35 @@
+{
+  "cases": {
+    "literal": {
+      "mycelium": {
+        "cold_filtered_count_us": 280703.0,
+        "filtered_count_us": 1324.19,
+        "load_rows_per_s": 16912.9,
+        "point_get_us": 87.21
+      },
+      "sqlite": {
+        "cold_filtered_count_us": 2072.85,
+        "filtered_count_us": 1887.86,
+        "load_rows_per_s": 136488.7,
+        "point_get_us": 20.37
+      }
+    },
+    "parameterized": {
+      "mycelium": {
+        "cold_filtered_count_us": 281515.12,
+        "filtered_count_us": 1262.62,
+        "load_rows_per_s": 30762.0,
+        "point_get_us": 54.96
+      },
+      "sqlite": {
+        "cold_filtered_count_us": 2014.55,
+        "filtered_count_us": 1859.22,
+        "load_rows_per_s": 417366.6,
+        "point_get_us": 15.02
+      }
+    }
+  },
+  "format": "mycelium-sql-statement-shape@1",
+  "queries": 200,
+  "rows": 50000
+}

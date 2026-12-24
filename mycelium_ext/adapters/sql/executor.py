@@ -120,6 +120,9 @@ from .parser import (
     UpdateStatement,
     VariableRef,
     Window,
+    literal_shape,
+    rebind_literals,
+    walk_literals,
 )
 
 AGGREGATES = {"count", "sum", "avg", "min", "max", "group_concat", "string_agg"}
@@ -308,6 +311,22 @@ def _ast_shape(node_type: type) -> tuple[bool, tuple[str, ...]]:
             )
         _AST_FIELD_CACHE[node_type] = entry
     return entry
+
+
+def _shape_matches(statement, values) -> bool:
+    """True when a parsed tree holds exactly the literals the scan found.
+
+    The shape cache substitutes by tree order, so a shape is only cached when
+    the parser's literal order and types agree with the text scan. A parser that
+    folds, reorders, or drops a literal fails this and keeps the exact-text path.
+    """
+    found = walk_literals(statement)
+    if found is None or len(found) != len(values):
+        return False
+    return all(
+        type(found_value) is type(scan_value) and found_value == scan_value
+        for found_value, scan_value in zip(found, values)
+    )
 
 
 def _ast_is_immutable(node) -> bool:
@@ -2547,12 +2566,14 @@ class Engine:
         self._trigger_stack: list[str] = []
         self._trigger_depth = 0
         self._parse_cache: dict[str, object] = {}
+        self._shape_cache: dict[str, object] = {}
         self._parse_cache_bytes = 0
         self._plan_memo: dict[tuple[int, int], tuple] = {}
         self._autoincrement_cache: dict[tuple[int, int], tuple] = {}
         self._insert_plan_memo: dict[tuple[int, int], tuple] = {}
 
     _PARSE_CACHE_LIMIT = 256
+    _SHAPE_CACHE_LIMIT = 512
     _PARSE_CACHE_BYTES = 1_000_000
     _PLAN_MEMO_LIMIT = 256
     _AUTOINCREMENT_CACHE_LIMIT = 256
@@ -2562,27 +2583,44 @@ class Engine:
         """The two AST walks a plain SELECT needs, remembered per statement.
 
         Both answers are pure functions of an immutable statement and the table
-        it reads, and the parse cache hands back the SAME object for repeated
-        SQL -- so a statement's shape is computed once. Together the walks were
-        38% of a 20-key IN select. Holding both objects in the entry keeps their
-        ids unique for as long as the entry lives.
+        it reads. A repeated statement hands back the same object, and a
+        literal rebind hands back a new object under the same shape key, so the
+        entry is keyed on whichever of those identifies the statement. Together
+        the walks were 38% of a 20-key IN select. Holding the statement in the
+        entry keeps its id unique for as long as the entry lives.
         """
-        key = (id(statement), id(table))
+        shape_key = getattr(statement, "_shape_key", None)
+        holder = statement if shape_key is None else shape_key
+        key = (id(statement) if shape_key is None else shape_key, id(table))
         entry = self._plan_memo.get(key)
-        if entry is not None and entry[0] is statement and entry[1] is table:
+        if (
+            entry is not None
+            and entry[1] is table
+            and (entry[0] is statement if shape_key is None else entry[0] == shape_key)
+        ):
             return entry[2]
         qualify = self._needs_qualified(statement)
         needed = None if qualify else self._needed_columns(statement, table)
         shape = (qualify, None if needed is None else frozenset(needed))
         if len(self._plan_memo) >= self._PLAN_MEMO_LIMIT:
             self._plan_memo.clear()
-        self._plan_memo[key] = (statement, table, shape)
+        self._plan_memo[key] = (holder, table, shape)
         return shape
 
     def _parse_cached(self, sql: str):
         statement = self._parse_cache.get(sql)
         if statement is not None:
             return statement
+        shape_key, shape_values = literal_shape(sql)
+        if shape_key is not None:
+            cached = self._shape_cache.get(shape_key)
+            if cached is not None:
+                rebound = rebind_literals(cached, shape_values)
+                if rebound is not None:
+                    # The tree is frozen and has no slots, so the stamp is the
+                    # only field that is set after construction.
+                    object.__setattr__(rebound, "_shape_key", shape_key)
+                    return rebound
         statement = parse(sql, self.adapter)
         size = len(sql)
         if size <= self._PARSE_CACHE_BYTES and _ast_is_immutable(statement):
@@ -2594,6 +2632,11 @@ class Engine:
                 self._parse_cache_bytes = 0
             self._parse_cache[sql] = statement
             self._parse_cache_bytes += size
+            if shape_key is not None and _shape_matches(statement, shape_values):
+                if len(self._shape_cache) >= self._SHAPE_CACHE_LIMIT:
+                    self._shape_cache.clear()
+                object.__setattr__(statement, "_shape_key", shape_key)
+                self._shape_cache[shape_key] = statement
         return statement
 
     def fork(self) -> "Engine":
@@ -4321,19 +4364,22 @@ class Engine:
 
         Every part of it is a pure function of the table's schema, the
         statement, and the connection's foreign-key switch, and a single-row
-        INSERT pays it once per row. The parse cache hands back the same
-        statement object for repeated SQL, so the entry can be keyed on it.
+        INSERT pays it once per row. A repeated statement hands back the same
+        object and a literal rebind hands back a new object under the same shape
+        key, so the entry is keyed on whichever of those identifies it.
         """
-        key = (id(statement), id(table))
+        shape_key = getattr(statement, "_shape_key", None)
+        holder = statement if shape_key is None else shape_key
+        key = (id(statement) if shape_key is None else shape_key, id(table))
         # ALTER TABLE mutates the column list in place, so the entry is only
         # good while the names still match.
         token = (len(table.columns), tuple(c.name for c in table.columns))
         entry = self._insert_plan_memo.get(key)
         if (
             entry is not None
-            and entry[0] is statement
             and entry[1] is table
             and entry[3] == token
+            and (entry[0] is statement if shape_key is None else entry[0] == shape_key)
         ):
             return entry[2]
         if statement.default_values:
@@ -4382,7 +4428,7 @@ class Engine:
         )
         if len(self._insert_plan_memo) >= self._INSERT_PLAN_MEMO_LIMIT:
             self._insert_plan_memo.clear()
-        self._insert_plan_memo[key] = (statement, table, plan, token)
+        self._insert_plan_memo[key] = (holder, table, plan, token)
         return plan
 
     def _insert(
@@ -7644,6 +7690,11 @@ class Engine:
                         stop_after = offset + limit
                     needed_aliases = None
                     if isinstance(from_item, Join):
+                        joined = self._column_join_aggregate(
+                            statement, from_item, local_ctes, params
+                        )
+                        if joined is not None:
+                            return joined
                         needed_aliases = self._join_needed_columns(
                             statement, from_item, local_ctes
                         )
@@ -9372,6 +9423,47 @@ class Engine:
             return None
         return JoinProbe(filters=tuple(filters))
 
+    def _join_output_estimate(
+        self, left_rows, right_rows, keys, join: Join
+    ) -> int:
+        """Estimate joined rows for the cap, keyed when the join is an equi-join.
+
+        A cross product overcounts an equi-join by orders of magnitude: a fact
+        table against a small dimension table has millions of pairs and one
+        output row per fact row. Bucketing the right side gives the count the
+        hash join will actually emit, so a legitimate join is not refused.
+        """
+        if keys is None:
+            return max(
+                len(left_rows) * len(right_rows),
+                len(left_rows) + len(right_rows),
+            )
+        value_key = self._value_key
+        side_value = self._side_value
+        left_keys = [pair[0] for pair in keys]
+        right_keys = [pair[1] for pair in keys]
+        buckets: dict[object, int] = {}
+        for right in right_rows:
+            values = tuple(side_value(right, key) for key in right_keys)
+            if any(value is None for value in values):
+                continue
+            bucket = tuple(value_key(value) for value in values)
+            buckets[bucket] = buckets.get(bucket, 0) + 1
+        keep_unmatched = join.kind in ("left", "full")
+        estimated = 0
+        for left in left_rows:
+            values = tuple(side_value(left, key) for key in left_keys)
+            if any(value is None for value in values):
+                matched = 0
+            else:
+                matched = buckets.get(
+                    tuple(value_key(value) for value in values), 0
+                )
+            estimated += max(matched, 1) if keep_unmatched else matched
+        if join.kind in ("right", "full"):
+            estimated += len(right_rows)
+        return max(estimated, len(left_rows), len(right_rows))
+
     def _join_rows(
         self,
         left_rows: list[dict],
@@ -9382,8 +9474,9 @@ class Engine:
         params,
         stop_after: int | None = None,
     ) -> list[dict]:
-        estimated = max(
-            len(left_rows) * len(right_rows), len(left_rows) + len(right_rows)
+        keys = self._equi_join_keys(join, left_columns, right_columns)
+        estimated = self._join_output_estimate(
+            left_rows, right_rows, keys, join
         )
         if estimated > MAX_JOIN_ROWS and (
             stop_after is None or stop_after > MAX_JOIN_ROWS
@@ -9392,7 +9485,6 @@ class Engine:
                 f"join result would exceed {MAX_JOIN_ROWS} rows; add a WHERE or use a smaller relation",
                 "54000",
             )
-        keys = self._equi_join_keys(join, left_columns, right_columns)
         if keys is not None:
             return self._hash_join(
                 left_rows,
@@ -11935,6 +12027,540 @@ class Engine:
             return data <= value
         return None
 
+    # ------------------------------------------------------------------
+    # column-view join aggregate
+    # ------------------------------------------------------------------
+
+    def _join_side_of(self, reference, left_side, right_side):
+        """Return ``("left"|"right", bare name)`` for a join column, or None."""
+        name = reference.name.lower()
+        if "." in name:
+            qualifier, _, bare = name.partition(".")
+            if qualifier == left_side[0]:
+                return ("left", bare)
+            if qualifier == right_side[0]:
+                return ("right", bare)
+            return None
+        in_left = any(
+            column.name.lower() == name for column in left_side[1].columns
+        )
+        in_right = any(
+            column.name.lower() == name for column in right_side[1].columns
+        )
+        if in_left == in_right:
+            return None
+        return ("left", name) if in_left else ("right", name)
+
+    def _join_column_coded(self, name, table, view):
+        """Return ``(codes, uniques)`` for a join column, keys included.
+
+        One store holds every table, so a payload view answers for a field name
+        across the whole store and a same-named column of another table would
+        leak in. A single-column primary key is read from the storage key,
+        which is what the row builder uses for that column.
+        """
+        if [column.lower() for column in table.primary_key()] == [name]:
+            try:
+                column = table.column(name)
+            except KeyError:
+                return None
+            integer = self._numeric_type(column.data_type)
+            return view.key_coded(table.prefix, integer=bool(integer))
+        return view.coded(name)
+
+    @staticmethod
+    def _join_conjuncts(expression):
+        """Split an AND tree into its conjuncts."""
+        if isinstance(expression, Binary) and expression.op == "AND":
+            return Engine._join_conjuncts(
+                expression.left
+            ) + Engine._join_conjuncts(expression.right)
+        return [expression]
+
+    def _join_expression_sides(self, expression, left_side, right_side):
+        """Return the set of sides an expression reads, or None."""
+        sides = set()
+        stack = [expression]
+        while stack:
+            node = stack.pop()
+            if isinstance(node, ColumnRef):
+                side = self._join_side_of(node, left_side, right_side)
+                if side is None:
+                    return None
+                sides.add(side[0])
+            elif isinstance(node, Binary):
+                stack.append(node.left)
+                stack.append(node.right)
+            elif isinstance(node, (Literal, Param)):
+                continue
+            else:
+                return None
+        return sides
+
+    def _join_strip_qualifiers(self, expression, left_side, right_side):
+        """Rebuild an expression with bare column names, or return None."""
+        if isinstance(expression, ColumnRef):
+            side = self._join_side_of(expression, left_side, right_side)
+            if side is None:
+                return None
+            return ColumnRef(side[1])
+        if isinstance(expression, Binary):
+            left = self._join_strip_qualifiers(
+                expression.left, left_side, right_side
+            )
+            right = self._join_strip_qualifiers(
+                expression.right, left_side, right_side
+            )
+            if left is None or right is None:
+                return None
+            return Binary(expression.op, left, right)
+        if isinstance(expression, (Literal, Param)):
+            return expression
+        return None
+
+    def _join_where_specs(self, where, left_side, right_side, params):
+        """Split a join's WHERE into one pushed spec per side.
+
+        Returns ``(ok, left_spec, right_spec)``. A conjunct that reads both
+        sides, or that the payload filter cannot represent, reports not ok and
+        the row path answers.
+        """
+        if where is None:
+            return True, None, None
+        left_specs: list = []
+        right_specs: list = []
+        for conjunct in self._join_conjuncts(where):
+            sides = self._join_expression_sides(
+                conjunct, left_side, right_side
+            )
+            if sides is None or len(sides) != 1:
+                return False, None, None
+            side = sides.pop()
+            table = left_side[1] if side == "left" else right_side[1]
+            bare = self._join_strip_qualifiers(
+                conjunct, left_side, right_side
+            )
+            if bare is None:
+                return False, None, None
+            spec = to_json_filter(
+                bare, table, params, self.adapter, allow_range=True
+            )
+            if spec is None:
+                return False, None, None
+            (left_specs if side == "left" else right_specs).append(spec)
+        left_spec = (
+            {"$and": left_specs}
+            if len(left_specs) > 1
+            else (left_specs[0] if left_specs else None)
+        )
+        right_spec = (
+            {"$and": right_specs}
+            if len(right_specs) > 1
+            else (right_specs[0] if right_specs else None)
+        )
+        return True, left_spec, right_spec
+
+    def _join_column_present(
+        self, argument, ids, match, left_side, right_side
+    ):
+        """Return a per-matched-row non-null mask for ``count(col)``."""
+        if not isinstance(argument, ColumnRef):
+            return None
+        side = self._join_side_of(argument, left_side, right_side)
+        if side is None:
+            return None
+        table, view = (
+            (left_side[1], left_side[2])
+            if side[0] == "left"
+            else (right_side[1], right_side[2])
+        )
+        index = ids if side[0] == "left" else match
+        numeric = view.numeric(side[1])
+        if numeric is not None:
+            return ~np.isnan(numeric[0][index])
+        coded = self._join_column_coded(side[1], table, view)
+        if coded is None:
+            return None
+        return coded[0][index] >= 0
+
+    def _join_column_values(
+        self, expression, ids, match, left_side, right_side
+    ):
+        """Return ``(values, all_int)`` over matched rows, or None.
+
+        ``ids`` are left store ids and ``match`` is the right store id each
+        left row joins to, so a column reads from whichever side owns it.
+        """
+        if isinstance(expression, ColumnRef):
+            side = self._join_side_of(expression, left_side, right_side)
+            if side is None:
+                return None
+            view = left_side[2] if side[0] == "left" else right_side[2]
+            numeric = view.numeric(side[1])
+            if numeric is None:
+                return None
+            data, all_int = numeric
+            return data[ids if side[0] == "left" else match], all_int
+        if isinstance(expression, Literal):
+            value = expression.value
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                return None
+            return np.full(ids.size, float(value)), isinstance(value, int)
+        if isinstance(expression, Binary) and expression.op in ("+", "-", "*"):
+            left = self._join_column_values(
+                expression.left, ids, match, left_side, right_side
+            )
+            right = self._join_column_values(
+                expression.right, ids, match, left_side, right_side
+            )
+            if left is None or right is None:
+                return None
+            (left_values, left_int), (right_values, right_int) = left, right
+            if expression.op == "+":
+                values = left_values + right_values
+            elif expression.op == "-":
+                values = left_values - right_values
+            else:
+                values = left_values * right_values
+            return values, left_int and right_int
+        return None
+
+    def _column_join_aggregate(
+        self, statement, join, local_ctes, params
+    ) -> Result | None:
+        """Answer a two-table equi-join aggregate from payload columns.
+
+        The row path builds a dict per candidate, merges it with its match, and
+        evaluates every aggregate expression per row. When both sides are
+        declared tables in one store and the right side is unique on the join
+        key, the same answer is a mask, a match array, and a few reductions.
+        Every part of the shape has to be representable exactly; anything else
+        returns None and the row path answers.
+        """
+        if (
+            statement.ctes
+            or statement.set_ops
+            or statement.distinct
+            or statement.distinct_on
+            or statement.having is not None
+            or join.kind != "inner"
+            or join.using
+            or not isinstance(join.left, TableRef)
+            or not isinstance(join.right, TableRef)
+        ):
+            return None
+        if any(
+            window
+            for item in statement.items
+            for window in _iter_windows(item.expression)
+        ):
+            return None
+        for reference in (join.left, join.right):
+            if (
+                reference.name.lower() in local_ctes
+                or self._is_virtual(reference.name)
+                or self.catalog.has_view(reference.name)
+            ):
+                return None
+        try:
+            left_table = self._table(join.left.name)
+            right_table = self._table(join.right.name)
+        except SQLError:
+            return None
+        left_db = left_table.db or self.db
+        right_db = right_table.db or self.db
+        if left_db is not right_db:
+            return None
+        left_store = getattr(left_db, "store", None)
+        right_store = getattr(right_db, "store", None)
+        if left_store is None or right_store is None:
+            return None
+        left_view = left_store.payload_columns()
+        right_view = right_store.payload_columns()
+        if (
+            left_view is None
+            or right_view is None
+            or left_view.over_budget
+            or right_view.over_budget
+        ):
+            return None
+        left_alias = (join.left.alias or _bare_name(join.left.name)).lower()
+        right_alias = (join.right.alias or _bare_name(join.right.name)).lower()
+        if left_alias == right_alias:
+            return None
+        left_side = (left_alias, left_table, left_view)
+        right_side = (right_alias, right_table, right_view)
+        condition = join.condition
+        if (
+            not isinstance(condition, Binary)
+            or condition.op != "="
+            or not isinstance(condition.left, ColumnRef)
+            or not isinstance(condition.right, ColumnRef)
+        ):
+            return None
+        first = self._join_side_of(condition.left, left_side, right_side)
+        second = self._join_side_of(condition.right, left_side, right_side)
+        if first is None or second is None or first[0] == second[0]:
+            return None
+        left_key_name = first[1] if first[0] == "left" else second[1]
+        right_key_name = second[1] if second[0] == "right" else first[1]
+        sources = self._table_sources(
+            left_table, left_alias
+        ) + self._table_sources(right_table, right_alias)
+        if statement.group_by:
+            group_expressions = self._resolved_group_expressions(
+                statement, sources
+            )
+            if not group_expressions:
+                return None
+        else:
+            group_expressions = ()
+        group_sides = []
+        for expression in group_expressions:
+            if not isinstance(expression, ColumnRef):
+                return None
+            side = self._join_side_of(expression, left_side, right_side)
+            if side is None:
+                return None
+            group_sides.append(side)
+        group_names = [name for _, name in group_sides]
+        if len(set(group_names)) != len(group_names):
+            return None
+        if self.dialect.name == "mysql":
+            for side, name in group_sides:
+                table = left_table if side == "left" else right_table
+                try:
+                    column = table.column(name)
+                except KeyError:
+                    return None
+                if _oid_for_type(column.data_type) in (OID_TEXT, OID_JSON):
+                    return None
+        select_values = {
+            item.alias.lower(): index
+            for index, item in enumerate(statement.items)
+            if item.alias is not None
+        }
+        order = []
+        for item in statement.order or ():
+            target = self._positional_expression(
+                item.expression, statement, sources, "ORDER BY"
+            )
+            index = None
+            if isinstance(target, ColumnRef):
+                index = select_values.get(target.name.lower())
+            if index is None:
+                for position, select_item in enumerate(statement.items):
+                    if select_item.expression == target:
+                        index = position
+                        break
+            if index is None:
+                return None
+            order.append((index, item))
+        specs = []
+        for item in statement.items:
+            expression = item.expression
+            if isinstance(expression, ColumnRef):
+                side = self._join_side_of(expression, left_side, right_side)
+                if side is None or side not in group_sides:
+                    return None
+                specs.append(("group", group_sides.index(side)))
+                continue
+            if (
+                not isinstance(expression, Function)
+                or expression.name.lower() not in AGGREGATES
+                or expression.distinct
+                or expression.filter is not None
+                or expression.order_by
+                or len(expression.args) != 1
+            ):
+                return None
+            name = expression.name.lower()
+            if name not in ("count", "sum", "avg", "min", "max"):
+                return None
+            argument = expression.args[0]
+            if isinstance(argument, Star):
+                if name != "count":
+                    return None
+                specs.append(("aggregate", name, None))
+                continue
+            if isinstance(argument, Literal):
+                if name != "count" or argument.value != 1:
+                    return None
+                specs.append(("aggregate", name, None))
+                continue
+            specs.append(("aggregate", name, argument))
+        if not any(spec[0] == "aggregate" for spec in specs):
+            return None
+        ok, left_spec, right_spec = self._join_where_specs(
+            statement.where, left_side, right_side, params
+        )
+        if not ok:
+            return None
+        left_key = self._join_column_coded(
+            left_key_name, left_table, left_view
+        )
+        right_key = self._join_column_coded(
+            right_key_name, right_table, right_view
+        )
+        if left_key is None or right_key is None:
+            return None
+        left_codes, left_uniques = left_key
+        right_codes, right_uniques = right_key
+        left_mask = left_view.table_mask(left_table.prefix)
+        if left_spec is not None:
+            filtered = self._column_filter_mask(left_spec, left_view)
+            if filtered is None:
+                return None
+            left_mask = left_mask & filtered
+        right_mask = right_view.table_mask(right_table.prefix)
+        if right_spec is not None:
+            filtered = self._column_filter_mask(right_spec, right_view)
+            if filtered is None:
+                return None
+            right_mask = right_mask & filtered
+        right_ids = np.flatnonzero(right_mask)
+        right_ids = right_ids[right_codes[right_ids] >= 0]
+        right_selected = right_codes[right_ids]
+        if (
+            right_selected.size
+            and np.unique(right_selected).size != right_selected.size
+        ):
+            # A duplicate join key fans out and changes the row count.
+            return None
+        left_code_of = {
+            value: code for code, value in enumerate(left_uniques)
+        }
+        translate = np.full(len(right_uniques), -1, dtype=np.int64)
+        for code, value in enumerate(right_uniques):
+            mapped = left_code_of.get(value)
+            if mapped is not None:
+                translate[code] = mapped
+        row_for_left_code = np.full(len(left_uniques), -1, dtype=np.int64)
+        if right_ids.size:
+            mapped = translate[right_codes[right_ids]]
+            hit = mapped >= 0
+            row_for_left_code[mapped[hit]] = right_ids[hit]
+        left_ids = np.flatnonzero(left_mask)
+        left_selected = left_codes[left_ids]
+        matched = np.full(left_selected.size, -1, dtype=np.int64)
+        present = left_selected >= 0
+        if present.any():
+            matched[present] = row_for_left_code[left_selected[present]]
+        keep = matched >= 0
+        ids = left_ids[keep]
+        match = matched[keep]
+        group_ids = np.zeros(ids.size, dtype=np.int64)
+        group_uniques = []
+        group_count = 1
+        for side, name in group_sides:
+            if side == "left":
+                coded = self._join_column_coded(
+                    name, left_table, left_view
+                )
+                index = ids
+            else:
+                coded = self._join_column_coded(
+                    name, right_table, right_view
+                )
+                index = match
+            if coded is None:
+                return None
+            codes, uniques = coded
+            group_ids = group_ids * (len(uniques) + 1) + (
+                codes[index].astype(np.int64) + 1
+            )
+            group_uniques.append(uniques)
+            group_count *= len(uniques) + 1
+            if group_count > _MAX_COLUMN_GROUPS:
+                return None
+        counts = (
+            np.bincount(group_ids, minlength=group_count)
+            if ids.size
+            else np.zeros(group_count, dtype=np.int64)
+        )
+        computed = []
+        for spec in specs:
+            if spec[0] == "group":
+                computed.append(None)
+                continue
+            name, argument = spec[1], spec[2]
+            if argument is None:
+                computed.append(counts)
+                continue
+            if name == "count":
+                present = self._join_column_present(
+                    argument, ids, match, left_side, right_side
+                )
+                if present is None:
+                    return None
+                computed.append(
+                    np.bincount(
+                        group_ids[present], minlength=group_count
+                    )
+                )
+                continue
+            values = self._join_column_values(
+                argument, ids, match, left_side, right_side
+            )
+            if values is None:
+                return None
+            data, all_int = values
+            valid = ~np.isnan(data)
+            if not valid.any():
+                computed.append(
+                    (
+                        np.zeros(group_count),
+                        np.zeros(group_count, dtype=np.int64),
+                        all_int,
+                    )
+                )
+                continue
+            if name in ("sum", "avg"):
+                totals = np.bincount(
+                    group_ids[valid],
+                    weights=data[valid],
+                    minlength=group_count,
+                )
+                seen = np.bincount(
+                    group_ids[valid], minlength=group_count
+                )
+                computed.append((totals, seen, all_int))
+                continue
+            limit = np.inf if name == "min" else -np.inf
+            extremes = np.full(group_count, limit, dtype=np.float64)
+            ufunc = np.minimum if name == "min" else np.maximum
+            ufunc.at(extremes, group_ids[valid], data[valid])
+            seen = np.bincount(group_ids[valid], minlength=group_count)
+            computed.append((extremes, seen, all_int))
+        if order:
+            rank_keys = [gid for gid in range(group_count) if counts[gid]]
+        else:
+            ranks = left_view.key_ranks()
+            first_seen = np.full(
+                group_count, np.iinfo(np.int64).max, dtype=np.int64
+            )
+            if ids.size:
+                np.minimum.at(first_seen, group_ids, ranks[ids])
+            rank_keys = [
+                int(gid)
+                for gid in np.argsort(first_seen, kind="stable")
+                if counts[gid]
+            ]
+        if not group_names:
+            rank_keys = [0]
+        return self._column_group_result(
+            statement,
+            specs,
+            computed,
+            group_uniques,
+            counts,
+            rank_keys,
+            order,
+            params,
+            sources,
+            local_ctes,
+        )
+
     def _column_group_aggregate(
         self, statement, table: Table, db, plan, params, sources, local_ctes
     ) -> Result | None:
@@ -12138,12 +12764,7 @@ class Engine:
             present = np.bincount(group_ids[valid], minlength=group_count)
             computed.append((extremes, present, all_int))
         if order:
-            positions = [index for index, _ in order]
-            rank_keys = []
-            for gid in range(group_count):
-                if not counts[gid]:
-                    continue
-                rank_keys.append(gid)
+            rank_keys = [gid for gid in range(group_count) if counts[gid]]
         else:
             ranks = columns.key_ranks()
             first_seen = np.full(group_count, np.iinfo(np.int64).max, dtype=np.int64)
@@ -12157,6 +12778,38 @@ class Engine:
         if not group_names:
             # An ungrouped aggregate answers one row even when nothing matched.
             rank_keys = [0]
+        return self._column_group_result(
+            statement,
+            specs,
+            computed,
+            group_uniques,
+            counts,
+            rank_keys,
+            order,
+            params,
+            sources,
+            local_ctes,
+        )
+
+    def _column_group_result(
+        self,
+        statement,
+        specs,
+        computed,
+        group_uniques,
+        counts,
+        rank_keys,
+        order,
+        params,
+        sources,
+        local_ctes,
+    ) -> Result:
+        """Decode reduced group arrays into result rows.
+
+        The grouped reductions answer per-group arrays; this is the one place
+        that turns a group id back into the group key values and an aggregate
+        entry back into the scalar the row path would have produced.
+        """
         output = []
         for gid in rank_keys:
             values = []
