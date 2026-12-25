@@ -499,6 +499,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   no SQL in it (`grep -r sql crates/` is empty); `labs/PRD_REPO.md` records a
   `mycelium-sql` crate as deferred, not missing. This sandbox has no cargo and no
   `mycelium_core`, so SQL numbers measured here are the pure-Python path.
+- The search perf baseline must be regenerated **on `staging`, with a clean
+  tree**. Its `provenance.git_commit` must be an ancestor of HEAD, and a commit
+  made on a PR branch is orphaned by the squash merge, so a baseline regenerated
+  on a branch passes its own PR and then fails the gate for every branch after
+  it. A dirty tree also records `git_dirty: true`. Verify locally with
+  `experiments.search_gate --baseline ... --candidate <fresh receipt>` before
+  pushing; exit 0 means the pinned plan and the tolerance are aligned.
  `test_key_path_agrees_with_the_general_path` runs every
   statement shape twice, once with `_point_key_row` swapped for a stub, and
   compares tag, `RETURNING` rows, final table, and error code. It immediately
