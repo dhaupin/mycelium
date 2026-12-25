@@ -1296,6 +1296,23 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `::text[]` casts share one typed-literal mechanism, and that is what
   `timestamp - timestamp` needs to become an interval. `ROW_TO_JSON` needs a
   composite value; `GENERATE_SERIES` needs the set-returning row-shape decision.
+- T418-SQL-5BQ6Q (SL8, third slice, merged #265): PostgreSQL typed literals
+  (`DATE '...'`, `TIMESTAMP '...'`), the `::` cast operator (the lexer emits one
+  `::` token), casts to `date`/`timestamp`/`int`/`boolean`/`json[b]`, array
+  casts (`'{1,2,3}'::int[]`, `ARRAY[...]::text[]`), and `date`/`timestamp`
+  subtraction returning an interval. Two new pieces of machinery:
+  `Adapter.cast_type()` (defaults to `column_type()`) so a cast keeps
+  `date`/`timestamp`/`[]` while DDL storage mapping stays `text`, and
+  `Temporal(str)` carrying `stamp`/`kind` so `-` can tell a duration from a text
+  subtraction. Both the typed literals and `::` are PostgreSQL-only; MySQL and
+  SQLite raise `42601`, so the parser dialect-site budget is now 43.
+  `array + array` and `date + date` raise `42883`. PostgreSQL corpus 97.
+  Report: `labs/reports/T418_SQL_POSTGRES_CASTS.md`.
+- PostgreSQL client-list gaps are now only `ROW_TO_JSON` and `GENERATE_SERIES`,
+  and both are blocked on the same thing: the engine has no row or composite
+  value, so a function cannot return one and `FROM generate_series(...)` cannot
+  produce rows. That is a design decision, not a missing branch — write it into
+  `labs/PRD_SQL_LANES.md` as an SL9 question before coding.
 - CI note: `scale-gate` first failed on the search-perf candidate choosing a
   different plan (`nprobe=1`, 150 candidates) than the fixed baseline. A rerun
   was green; the search-perf gate remains sensitive to host timing.
