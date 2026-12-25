@@ -1,2674 +1,2687 @@
 {
-  "version": 1,
-  "dialect": "sqlite",
-  "table": "documents",
-  "dim": 4,
-  "key": "id",
-  "vector": "embedding",
-  "rows": [
-    {
-      "key": "a",
-      "vector": [
-        1,
-        0,
-        0,
-        0
-      ],
-      "payload": {
-        "tenant": "t1",
-        "title": "alpha",
-        "price": 10,
-        "tag": null,
-        "doc": {
-          "a": 1,
-          "b": [
-            2,
-            3
-          ]
-        }
-      }
-    },
-    {
-      "key": "b",
-      "vector": [
-        0,
-        1,
-        0,
-        0
-      ],
-      "payload": {
-        "tenant": "t1",
-        "title": "beta",
-        "price": 20,
-        "tag": "x",
-        "doc": {
-          "a": 2,
-          "b": [
-            4
-          ]
-        }
-      }
-    },
-    {
-      "key": "c",
-      "vector": [
-        0,
-        0,
-        1,
-        0
-      ],
-      "payload": {
-        "tenant": "t2",
-        "title": "gamma",
-        "price": 30,
-        "tag": "y",
-        "doc": {
-          "a": 3
-        }
-      }
+ "version": 1,
+ "dialect": "sqlite",
+ "table": "documents",
+ "dim": 4,
+ "key": "id",
+ "vector": "embedding",
+ "rows": [
+  {
+   "key": "a",
+   "vector": [
+    1,
+    0,
+    0,
+    0
+   ],
+   "payload": {
+    "tenant": "t1",
+    "title": "alpha",
+    "price": 10,
+    "tag": null,
+    "doc": {
+     "a": 1,
+     "b": [
+      2,
+      3
+     ]
     }
-  ],
-  "extra_tables": [
-    {
-      "table": "tenants",
-      "dim": 2,
-      "key": "id",
-      "vector": "embedding",
-      "rows": [
-        {
-          "key": "t1",
-          "vector": [
-            1,
-            0
-          ],
-          "payload": {
-            "name": "Tenant One",
-            "region": "us"
-          }
-        },
-        {
-          "key": "t2",
-          "vector": [
-            0,
-            1
-          ],
-          "payload": {
-            "name": "Tenant Two",
-            "region": "eu"
-          }
-        },
-        {
-          "key": "t3",
-          "vector": [
-            0.5,
-            0.5
-          ],
-          "payload": {
-            "name": "Tenant Three",
-            "region": "apac"
-          }
-        }
-      ]
+   }
+  },
+  {
+   "key": "b",
+   "vector": [
+    0,
+    1,
+    0,
+    0
+   ],
+   "payload": {
+    "tenant": "t1",
+    "title": "beta",
+    "price": 20,
+    "tag": "x",
+    "doc": {
+     "a": 2,
+     "b": [
+      4
+     ]
     }
-  ],
-  "cases": [
-    {
-      "id": "select-basic",
-      "steps": [
-        {
-          "sql": "SELECT id, title FROM documents ORDER BY id",
-          "expect": {
-            "tag": "SELECT 3",
-            "columns": [
-              "id",
-              "title"
-            ],
-            "rows": [
-              [
-                "a",
-                "alpha"
-              ],
-              [
-                "b",
-                "beta"
-              ],
-              [
-                "c",
-                "gamma"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "select-where-order",
-      "steps": [
-        {
-          "sql": "SELECT id FROM documents WHERE tenant = 't1' ORDER BY price DESC",
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "b"
-              ],
-              [
-                "a"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "select-limit-comma",
-      "steps": [
-        {
-          "sql": "SELECT id FROM documents ORDER BY id LIMIT 1, 2",
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "b"
-              ],
-              [
-                "c"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "select-limit-params",
-      "steps": [
-        {
-          "sql": "SELECT id FROM documents ORDER BY id LIMIT ? OFFSET ?",
-          "params": [
-            2,
-            1
-          ],
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "b"
-              ],
-              [
-                "c"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "select-question-params",
-      "steps": [
-        {
-          "sql": "SELECT id, title FROM documents WHERE tenant = ? ORDER BY id",
-          "params": [
-            "t1"
-          ],
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "id",
-              "title"
-            ],
-            "rows": [
-              [
-                "a",
-                "alpha"
-              ],
-              [
-                "b",
-                "beta"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "select-coalesce",
-      "steps": [
-        {
-          "sql": "SELECT id, COALESCE(tag, 'none') AS tag FROM documents ORDER BY id",
-          "expect": {
-            "tag": "SELECT 3",
-            "columns": [
-              "id",
-              "tag"
-            ],
-            "rows": [
-              [
-                "a",
-                "none"
-              ],
-              [
-                "b",
-                "x"
-              ],
-              [
-                "c",
-                "y"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "select-typeof",
-      "steps": [
-        {
-          "sql": "SELECT typeof(price) AS t FROM documents ORDER BY id",
-          "expect": {
-            "tag": "SELECT 3",
-            "columns": [
-              "t"
-            ],
-            "rows": [
-              [
-                "integer"
-              ],
-              [
-                "integer"
-              ],
-              [
-                "integer"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "select-case",
-      "steps": [
-        {
-          "sql": "SELECT id, CASE WHEN price >= 20 THEN 'high' ELSE 'low' END AS band FROM documents ORDER BY id",
-          "expect": {
-            "tag": "SELECT 3",
-            "columns": [
-              "id",
-              "band"
-            ],
-            "rows": [
-              [
-                "a",
-                "low"
-              ],
-              [
-                "b",
-                "high"
-              ],
-              [
-                "c",
-                "high"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "select-like-in-between",
-      "steps": [
-        {
-          "sql": "SELECT id FROM documents WHERE title LIKE 'b%' ORDER BY id",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "b"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT id FROM documents WHERE tenant IN ('t1') ORDER BY id",
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "a"
-              ],
-              [
-                "b"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT id FROM documents WHERE price BETWEEN 10 AND 20 ORDER BY id",
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "a"
-              ],
-              [
-                "b"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "select-null",
-      "steps": [
-        {
-          "sql": "SELECT id FROM documents WHERE tag IS NULL ORDER BY id",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "a"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "select-distinct",
-      "steps": [
-        {
-          "sql": "SELECT DISTINCT tenant FROM documents ORDER BY tenant",
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "tenant"
-            ],
-            "rows": [
-              [
-                "t1"
-              ],
-              [
-                "t2"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "select-aggregate",
-      "steps": [
-        {
-          "sql": "SELECT tenant, COUNT(*) AS n, SUM(price) AS total FROM documents GROUP BY tenant ORDER BY tenant",
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "tenant",
-              "n",
-              "total"
-            ],
-            "rows": [
-              [
-                "t1",
-                2,
-                30
-              ],
-              [
-                "t2",
-                1,
-                30
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "select-join",
-      "steps": [
-        {
-          "sql": "SELECT d.id, t.name FROM documents AS d JOIN tenants AS t ON d.tenant = t.id ORDER BY d.id",
-          "expect": {
-            "tag": "SELECT 3",
-            "columns": [
-              "id",
-              "name"
-            ],
-            "rows": [
-              [
-                "a",
-                "Tenant One"
-              ],
-              [
-                "b",
-                "Tenant One"
-              ],
-              [
-                "c",
-                "Tenant Two"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "select-cte",
-      "steps": [
-        {
-          "sql": "WITH expensive AS (SELECT id, price FROM documents WHERE price >= 20) SELECT id FROM expensive ORDER BY id",
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "b"
-              ],
-              [
-                "c"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "select-subquery",
-      "steps": [
-        {
-          "sql": "SELECT id FROM documents WHERE price > (SELECT AVG(price) FROM documents) ORDER BY id",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "c"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "insert-select",
-      "steps": [
-        {
-          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('d', '[0,0,0,1]', 't2', 'delta', 40)",
-          "expect": {
-            "tag": "INSERT 0 1"
-          }
-        },
-        {
-          "sql": "SELECT id, title, price FROM documents WHERE id = 'd'",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id",
-              "title",
-              "price"
-            ],
-            "rows": [
-              [
-                "d",
-                "delta",
-                40
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "update-select",
-      "steps": [
-        {
-          "sql": "UPDATE documents SET price = 25 WHERE id = 'b'",
-          "expect": {
-            "tag": "UPDATE 1"
-          }
-        },
-        {
-          "sql": "SELECT id, price FROM documents WHERE id = 'b'",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id",
-              "price"
-            ],
-            "rows": [
-              [
-                "b",
-                25
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "delete-select",
-      "steps": [
-        {
-          "sql": "DELETE FROM documents WHERE id = 'c'",
-          "expect": {
-            "tag": "DELETE 1"
-          }
-        },
-        {
-          "sql": "SELECT count(*) AS n FROM documents",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "n"
-            ],
-            "rows": [
-              [
-                2
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "on-conflict-update",
-      "steps": [
-        {
-          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('a', '[1,0,0,0]', 't1', 'alpha2', 11) ON CONFLICT(id) DO UPDATE SET title = excluded.title, price = excluded.price",
-          "expect": {
-            "tag": "INSERT 0 1"
-          }
-        },
-        {
-          "sql": "SELECT id, title, price FROM documents WHERE id = 'a'",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id",
-              "title",
-              "price"
-            ],
-            "rows": [
-              [
-                "a",
-                "alpha2",
-                11
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "on-conflict-nothing",
-      "steps": [
-        {
-          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('b', '[0,1,0,0]', 't1', 'beta2', 21) ON CONFLICT(id) DO NOTHING",
-          "expect": {
-            "tag": "INSERT 0 0"
-          }
-        },
-        {
-          "sql": "SELECT id, title, price FROM documents WHERE id = 'b'",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id",
-              "title",
-              "price"
-            ],
-            "rows": [
-              [
-                "b",
-                "beta",
-                20
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "insert-or-replace",
-      "steps": [
-        {
-          "sql": "INSERT OR REPLACE INTO documents (id, embedding, tenant, title, price) VALUES ('b', '[0,1,0,0]', 't1', 'beta2', 21)",
-          "expect": {
-            "tag": "INSERT 0 1"
-          }
-        },
-        {
-          "sql": "SELECT id, title, price FROM documents WHERE id = 'b'",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id",
-              "title",
-              "price"
-            ],
-            "rows": [
-              [
-                "b",
-                "beta2",
-                21
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "ddl-create-table",
-      "empty": true,
-      "steps": [
-        {
-          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT, title TEXT, price INTEGER)",
-          "expect": {
-            "tag": "CREATE TABLE"
-          }
-        },
-        {
-          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('a', '[1,0,0,0]', 't1', 'alpha', '10')",
-          "expect": {
-            "tag": "INSERT 0 1"
-          }
-        },
-        {
-          "sql": "SELECT id, title, price FROM documents ORDER BY id",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id",
-              "title",
-              "price"
-            ],
-            "rows": [
-              [
-                "a",
-                "alpha",
-                10
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "CREATE TABLE IF NOT EXISTS documents (id TEXT PRIMARY KEY, embedding BLOB)",
-          "expect": {
-            "tag": "CREATE TABLE"
-          }
-        },
-        {
-          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB)",
-          "error": {
-            "kind": "SQLError",
-            "code": "42P07",
-            "message": "already exists"
-          }
-        }
-      ]
-    },
-    {
-      "id": "ddl-create-table-not-null",
-      "empty": true,
-      "steps": [
-        {
-          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT NOT NULL)",
-          "expect": {
-            "tag": "CREATE TABLE"
-          }
-        },
-        {
-          "sql": "INSERT INTO documents (id, embedding) VALUES ('a', '[1,0,0,0]')",
-          "error": {
-            "kind": "SQLError",
-            "code": "23502",
-            "message": "NOT NULL"
-          }
-        }
-      ]
-    },
-    {
-      "id": "ddl-create-table-requires-key",
-      "empty": true,
-      "steps": [
-        {
-          "sql": "CREATE TABLE documents (tenant TEXT)",
-          "error": {
-            "kind": "SQLError",
-            "code": "42601",
-            "message": "primary key"
-          }
-        }
-      ]
-    },
-    {
-      "id": "ddl-drop-table",
-      "empty": true,
-      "steps": [
-        {
-          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
-          "expect": {
-            "tag": "CREATE TABLE"
-          }
-        },
-        {
-          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha')",
-          "expect": {
-            "tag": "INSERT 0 1"
-          }
-        },
-        {
-          "sql": "DROP TABLE documents",
-          "expect": {
-            "tag": "DROP TABLE"
-          }
-        },
-        {
-          "sql": "SELECT id FROM documents",
-          "error": {
-            "kind": "SQLError",
-            "code": "42P01",
-            "message": "relation does not exist"
-          }
-        },
-        {
-          "sql": "DROP TABLE IF EXISTS documents",
-          "expect": {
-            "tag": "DROP TABLE"
-          }
-        },
-        {
-          "sql": "DROP TABLE documents",
-          "error": {
-            "kind": "SQLError",
-            "code": "42P01",
-            "message": "relation does not exist"
-          }
-        }
-      ]
-    },
-    {
-      "id": "ddl-update-not-null",
-      "empty": true,
-      "steps": [
-        {
-          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT NOT NULL)",
-          "expect": {
-            "tag": "CREATE TABLE"
-          }
-        },
-        {
-          "sql": "INSERT INTO documents (id, embedding, tenant) VALUES ('a', '[1,0,0,0]', 't1')",
-          "expect": {
-            "tag": "INSERT 0 1"
-          }
-        },
-        {
-          "sql": "UPDATE documents SET tenant = NULL WHERE id = 'a'",
-          "error": {
-            "kind": "SQLError",
-            "code": "23502",
-            "message": "NOT NULL"
-          }
-        }
-      ]
-    },
-    {
-      "id": "sqlite-master",
-      "empty": true,
-      "steps": [
-        {
-          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
-          "expect": {
-            "tag": "CREATE TABLE"
-          }
-        },
-        {
-          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha')",
-          "expect": {
-            "tag": "INSERT 0 1"
-          }
-        },
-        {
-          "sql": "SELECT type, name FROM sqlite_master WHERE type = 'table' ORDER BY name",
-          "expect": {
-            "columns": [
-              "type",
-              "name"
-            ],
-            "rows": [
-              [
-                "table",
-                "documents"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT type, name FROM sqlite_schema WHERE type = 'table' ORDER BY name",
-          "expect": {
-            "columns": [
-              "type",
-              "name"
-            ],
-            "rows": [
-              [
-                "table",
-                "documents"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "rowid",
-      "empty": true,
-      "steps": [
-        {
-          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
-          "expect": {
-            "tag": "CREATE TABLE"
-          }
-        },
-        {
-          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha'), ('b', '[0,1,0,0]', 'beta')",
-          "expect": {
-            "tag": "INSERT 0 2"
-          }
-        },
-        {
-          "sql": "SELECT rowid, id FROM documents ORDER BY id",
-          "expect": {
-            "columns": [
-              "rowid",
-              "id"
-            ],
-            "rows": [
-              [
-                "a",
-                "a"
-              ],
-              [
-                "b",
-                "b"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT documents.rowid, id FROM documents WHERE rowid = 'b'",
-          "expect": {
-            "columns": [
-              "rowid",
-              "id"
-            ],
-            "rows": [
-              [
-                "b",
-                "b"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "last-insert-rowid",
-      "empty": true,
-      "steps": [
-        {
-          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
-          "expect": {
-            "tag": "CREATE TABLE"
-          }
-        },
-        {
-          "sql": "SELECT last_insert_rowid()",
-          "expect": {
-            "columns": [
-              "last_insert_rowid"
-            ],
-            "rows": [
-              [
-                0
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha')",
-          "expect": {
-            "tag": "INSERT 0 1"
-          }
-        },
-        {
-          "sql": "SELECT last_insert_rowid()",
-          "expect": {
-            "columns": [
-              "last_insert_rowid"
-            ],
-            "rows": [
-              [
-                "a"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('b', '[0,1,0,0]', 'beta')",
-          "expect": {
-            "tag": "INSERT 0 1"
-          }
-        },
-        {
-          "sql": "SELECT last_insert_rowid()",
-          "expect": {
-            "columns": [
-              "last_insert_rowid"
-            ],
-            "rows": [
-              [
-                "b"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "changes",
-      "empty": true,
-      "steps": [
-        {
-          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
-          "expect": {
-            "tag": "CREATE TABLE"
-          }
-        },
-        {
-          "sql": "SELECT changes()",
-          "expect": {
-            "columns": [
-              "changes"
-            ],
-            "rows": [
-              [
-                0
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha'), ('b', '[0,1,0,0]', 'beta')",
-          "expect": {
-            "tag": "INSERT 0 2"
-          }
-        },
-        {
-          "sql": "SELECT changes()",
-          "expect": {
-            "columns": [
-              "changes"
-            ],
-            "rows": [
-              [
-                2
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "UPDATE documents SET title = 'beta2' WHERE id = 'b'",
-          "expect": {
-            "tag": "UPDATE 1"
-          }
-        },
-        {
-          "sql": "SELECT changes()",
-          "expect": {
-            "columns": [
-              "changes"
-            ],
-            "rows": [
-              [
-                1
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "INSERT OR IGNORE INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'ignored')",
-          "expect": {
-            "tag": "INSERT 0 0"
-          }
-        },
-        {
-          "sql": "SELECT changes()",
-          "expect": {
-            "columns": [
-              "changes"
-            ],
-            "rows": [
-              [
-                0
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "DELETE FROM documents WHERE id = 'a'",
-          "expect": {
-            "tag": "DELETE 1"
-          }
-        },
-        {
-          "sql": "SELECT changes()",
-          "expect": {
-            "columns": [
-              "changes"
-            ],
-            "rows": [
-              [
-                1
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "pragma-table-info",
-      "empty": true,
-      "steps": [
-        {
-          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT NOT NULL, title TEXT)",
-          "expect": {
-            "tag": "CREATE TABLE"
-          }
-        },
-        {
-          "sql": "PRAGMA table_info(documents)",
-          "expect": {
-            "columns": [
-              "cid",
-              "name",
-              "type",
-              "notnull",
-              "dflt_value",
-              "pk"
-            ],
-            "rows": [
-              [
-                0,
-                "id",
-                "TEXT",
-                1,
-                null,
-                1
-              ],
-              [
-                1,
-                "embedding",
-                "BLOB",
-                1,
-                null,
-                0
-              ],
-              [
-                2,
-                "tenant",
-                "TEXT",
-                1,
-                null,
-                0
-              ],
-              [
-                3,
-                "title",
-                "TEXT",
-                0,
-                null,
-                0
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "PRAGMA table_info = documents",
-          "expect": {
-            "columns": [
-              "cid",
-              "name",
-              "type",
-              "notnull",
-              "dflt_value",
-              "pk"
-            ],
-            "rows": [
-              [
-                0,
-                "id",
-                "TEXT",
-                1,
-                null,
-                1
-              ],
-              [
-                1,
-                "embedding",
-                "BLOB",
-                1,
-                null,
-                0
-              ],
-              [
-                2,
-                "tenant",
-                "TEXT",
-                1,
-                null,
-                0
-              ],
-              [
-                3,
-                "title",
-                "TEXT",
-                0,
-                null,
-                0
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "PRAGMA table_info(missing)",
-          "expect": {
-            "columns": [
-              "cid",
-              "name",
-              "type",
-              "notnull",
-              "dflt_value",
-              "pk"
-            ],
-            "rows": []
-          }
-        }
-      ]
-    },
-    {
-      "id": "pragma-index-list",
-      "empty": true,
-      "steps": [
-        {
-          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB)",
-          "expect": {
-            "tag": "CREATE TABLE"
-          }
-        },
-        {
-          "sql": "PRAGMA index_list(documents)",
-          "expect": {
-            "columns": [
-              "seq",
-              "name",
-              "unique",
-              "origin",
-              "partial"
-            ],
-            "rows": [
-              [
-                0,
-                "documents_pkey",
-                1,
-                "pk",
-                0
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "PRAGMA index_list(missing)",
-          "expect": {
-            "columns": [
-              "seq",
-              "name",
-              "unique",
-              "origin",
-              "partial"
-            ],
-            "rows": []
-          }
-        }
-      ]
-    },
-    {
-      "id": "pragma-database-list",
-      "empty": true,
-      "steps": [
-        {
-          "sql": "PRAGMA database_list",
-          "expect": {
-            "columns": [
-              "seq",
-              "name",
-              "file"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "affinity-dynamic-types",
-      "steps": [
-        {
-          "sql": "DROP TABLE documents",
-          "expect": {
-            "tag": "DROP TABLE"
-          }
-        },
-        {
-          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, n INTEGER, r REAL, t TEXT, num NUMERIC, flag BOOLEAN)",
-          "expect": {
-            "tag": "CREATE TABLE"
-          }
-        },
-        {
-          "sql": "INSERT INTO documents (id, embedding, n, r, t, num, flag) VALUES ('a', '[1,0,0,0]', '10', '10', 10, '3.0', '1')",
-          "expect": {
-            "tag": "INSERT 0 1"
-          }
-        },
-        {
-          "sql": "INSERT INTO documents (id, embedding, n, r, t, num, flag) VALUES ('b', '[0,1,0,0]', '3.5', '3.5', 3.5, '3.5', 0)",
-          "expect": {
-            "tag": "INSERT 0 1"
-          }
-        },
-        {
-          "sql": "INSERT INTO documents (id, embedding, n, r, t, num, flag) VALUES ('c', '[0,0,1,0]', 'abc', 'abc', 'abc', 'abc', 'abc')",
-          "expect": {
-            "tag": "INSERT 0 1"
-          }
-        },
-        {
-          "sql": "SELECT id, n, r, t, num, flag, typeof(n), typeof(r), typeof(t), typeof(num), typeof(flag) FROM documents ORDER BY id",
-          "expect": {
-            "tag": "SELECT 3",
-            "columns": [
-              "id",
-              "n",
-              "r",
-              "t",
-              "num",
-              "flag",
-              "typeof",
-              "typeof",
-              "typeof",
-              "typeof",
-              "typeof"
-            ],
-            "rows": [
-              [
-                "a",
-                10,
-                10.0,
-                "10",
-                3,
-                1,
-                "integer",
-                "real",
-                "text",
-                "integer",
-                "integer"
-              ],
-              [
-                "b",
-                3.5,
-                3.5,
-                "3.5",
-                3.5,
-                0,
-                "real",
-                "real",
-                "text",
-                "real",
-                "integer"
-              ],
-              [
-                "c",
-                "abc",
-                "abc",
-                "abc",
-                "abc",
-                "abc",
-                "text",
-                "text",
-                "text",
-                "text",
-                "text"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT id FROM documents WHERE n = '3.5' ORDER BY id",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "b"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT id FROM documents WHERE t = 10 ORDER BY id",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "a"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT id FROM documents WHERE n > '3' ORDER BY id",
-          "expect": {
-            "tag": "SELECT 3",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "a"
-              ],
-              [
-                "b"
-              ],
-              [
-                "c"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "returning",
-      "steps": [
-        {
-          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('d', '[0,0,0,1]', 'delta') RETURNING id, title",
-          "expect": {
-            "tag": "INSERT 0 1",
-            "columns": [
-              "id",
-              "title"
-            ],
-            "rows": [
-              [
-                "d",
-                "delta"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "UPDATE documents SET title = 'delta2' WHERE id = 'd' RETURNING id, title",
-          "expect": {
-            "tag": "UPDATE 1",
-            "columns": [
-              "id",
-              "title"
-            ],
-            "rows": [
-              [
-                "d",
-                "delta2"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "DELETE FROM documents WHERE id = 'd' RETURNING id",
-          "expect": {
-            "tag": "DELETE 1",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "d"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "explain-query-plan",
-      "steps": [
-        {
-          "sql": "EXPLAIN QUERY PLAN SELECT id FROM documents WHERE tenant = 't1'",
-          "expect": {
-            "tag": "EXPLAIN",
-            "columns": [
-              "id",
-              "parent",
-              "notused",
-              "detail"
-            ],
-            "rows": [
-              [
-                1,
-                0,
-                0,
-                "SCAN documents"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "EXPLAIN QUERY PLAN SELECT 1",
-          "expect": {
-            "tag": "EXPLAIN",
-            "columns": [
-              "id",
-              "parent",
-              "notused",
-              "detail"
-            ],
-            "rows": [
-              [
-                1,
-                0,
-                0,
-                "SCAN CONSTANT ROW"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "completion-json-arrow",
-      "steps": [
-        {
-          "sql": "SELECT id, doc -> '$.a' AS a, doc ->> '$.b[0]' AS b FROM documents ORDER BY id",
-          "expect": {
-            "tag": "SELECT 3",
-            "columns": [
-              "id",
-              "a",
-              "b"
-            ],
-            "rows": [
-              [
-                "a",
-                1,
-                2
-              ],
-              [
-                "b",
-                2,
-                4
-              ],
-              [
-                "c",
-                3,
-                null
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "completion-json-functions",
-      "steps": [
-        {
-          "sql": "SELECT json_extract(doc, '$.a') AS a, json_type(doc, '$.b') AS t, json_valid(doc) AS v FROM documents ORDER BY id",
-          "expect": {
-            "tag": "SELECT 3",
-            "columns": [
-              "a",
-              "t",
-              "v"
-            ],
-            "rows": [
-              [
-                1,
-                "array",
-                true
-              ],
-              [
-                2,
-                "array",
-                true
-              ],
-              [
-                3,
-                "null",
-                true
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "completion-window",
-      "steps": [
-        {
-          "sql": "SELECT id, row_number() OVER (ORDER BY price) AS rn FROM documents ORDER BY id",
-          "expect": {
-            "tag": "SELECT 3",
-            "columns": [
-              "id",
-              "rn"
-            ],
-            "rows": [
-              [
-                "a",
-                1
-              ],
-              [
-                "b",
-                2
-              ],
-              [
-                "c",
-                3
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "completion-without-rowid",
-      "empty": true,
-      "steps": [
-        {
-          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT) WITHOUT ROWID",
-          "expect": {
-            "tag": "CREATE TABLE"
-          }
-        },
-        {
-          "sql": "SELECT sql FROM sqlite_master WHERE type = 'table'",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "sql"
-            ],
-            "rows": [
-              [
-                "CREATE TABLE \"documents\" (\"id\" TEXT PRIMARY KEY, \"embedding\" BLOB, \"title\" TEXT) WITHOUT ROWID"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "completion-autoincrement",
-      "empty": true,
-      "steps": [
-        {
-          "sql": "CREATE TABLE documents (id INTEGER PRIMARY KEY AUTOINCREMENT, embedding BLOB, title TEXT)",
-          "expect": {
-            "tag": "CREATE TABLE"
-          }
-        },
-        {
-          "sql": "INSERT INTO documents (embedding, title) VALUES ('[1,0,0,0]', 'a')",
-          "expect": {
-            "tag": "INSERT 0 1"
-          }
-        },
-        {
-          "sql": "INSERT INTO documents (embedding, title) VALUES ('[0,1,0,0]', 'b')",
-          "expect": {
-            "tag": "INSERT 0 1"
-          }
-        },
-        {
-          "sql": "SELECT id, title FROM documents ORDER BY id",
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "id",
-              "title"
-            ],
-            "rows": [
-              [
-                1,
-                "a"
-              ],
-              [
-                2,
-                "b"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "completion-savepoints",
-      "steps": [
-        {
-          "sql": "BEGIN",
-          "expect": {
-            "tag": "BEGIN"
-          }
-        },
-        {
-          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('d', '[0,0,0,1]', 'delta')",
-          "expect": {
-            "tag": "INSERT 0 1"
-          }
-        },
-        {
-          "sql": "SAVEPOINT s1",
-          "expect": {
-            "tag": "SAVEPOINT"
-          }
-        },
-        {
-          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('e', '[0.5,0.5,0,0]', 'epsilon')",
-          "expect": {
-            "tag": "INSERT 0 1"
-          }
-        },
-        {
-          "sql": "ROLLBACK TO SAVEPOINT s1",
-          "expect": {
-            "tag": "ROLLBACK"
-          }
-        },
-        {
-          "sql": "COMMIT",
-          "expect": {
-            "tag": "COMMIT"
-          }
-        },
-        {
-          "sql": "SELECT id FROM documents ORDER BY id",
-          "expect": {
-            "tag": "SELECT 4",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "a"
-              ],
-              [
-                "b"
-              ],
-              [
-                "c"
-              ],
-              [
-                "d"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "completion-pragma",
-      "steps": [
-        {
-          "sql": "PRAGMA foreign_keys",
-          "expect": {
-            "tag": "PRAGMA",
-            "columns": [
-              "foreign_keys"
-            ],
-            "rows": [
-              [
-                0
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "PRAGMA journal_mode",
-          "expect": {
-            "tag": "PRAGMA",
-            "columns": [
-              "journal_mode"
-            ],
-            "rows": [
-              [
-                "wal"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "pragma-setters",
-      "steps": [
-        {
-          "sql": "PRAGMA user_version = 7",
-          "expect": {
-            "tag": "PRAGMA"
-          }
-        },
-        {
-          "sql": "PRAGMA user_version",
-          "expect": {
-            "tag": "PRAGMA",
-            "columns": [
-              "user_version"
-            ],
-            "rows": [
-              [
-                7
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "PRAGMA application_id = 12345",
-          "expect": {
-            "tag": "PRAGMA"
-          }
-        },
-        {
-          "sql": "PRAGMA application_id",
-          "expect": {
-            "tag": "PRAGMA",
-            "columns": [
-              "application_id"
-            ],
-            "rows": [
-              [
-                12345
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "PRAGMA journal_mode = WAL",
-          "expect": {
-            "tag": "PRAGMA",
-            "columns": [
-              "journal_mode"
-            ],
-            "rows": [
-              [
-                "wal"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "PRAGMA journal_mode",
-          "expect": {
-            "tag": "PRAGMA",
-            "columns": [
-              "journal_mode"
-            ],
-            "rows": [
-              [
-                "wal"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "PRAGMA synchronous = NORMAL",
-          "expect": {
-            "tag": "PRAGMA"
-          }
-        },
-        {
-          "sql": "PRAGMA synchronous",
-          "expect": {
-            "tag": "PRAGMA",
-            "columns": [
-              "synchronous"
-            ],
-            "rows": [
-              [
-                1
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "PRAGMA foreign_keys = ON",
-          "expect": {
-            "tag": "PRAGMA"
-          }
-        },
-        {
-          "sql": "PRAGMA foreign_keys",
-          "expect": {
-            "tag": "PRAGMA",
-            "columns": [
-              "foreign_keys"
-            ],
-            "rows": [
-              [
-                1
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "PRAGMA legacy_alter_table",
-          "expect": {
-            "tag": "PRAGMA",
-            "columns": [
-              "legacy_alter_table"
-            ],
-            "rows": [
-              [
-                0
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "PRAGMA legacy_alter_table = ON",
-          "expect": {
-            "tag": "PRAGMA"
-          }
-        },
-        {
-          "sql": "PRAGMA legacy_alter_table",
-          "expect": {
-            "tag": "PRAGMA",
-            "columns": [
-              "legacy_alter_table"
-            ],
-            "rows": [
-              [
-                1
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "PRAGMA legacy_alter_table = OFF",
-          "expect": {
-            "tag": "PRAGMA"
-          }
-        },
-        {
-          "sql": "PRAGMA legacy_alter_table",
-          "expect": {
-            "tag": "PRAGMA",
-            "columns": [
-              "legacy_alter_table"
-            ],
-            "rows": [
-              [
-                0
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "completion-create-index",
-      "steps": [
-        {
-          "sql": "CREATE INDEX idx_title ON documents (title)",
-          "expect": {
-            "tag": "CREATE INDEX"
-          }
-        },
-        {
-          "sql": "SELECT name FROM sqlite_master WHERE type = 'index' ORDER BY name",
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "name"
-            ],
-            "rows": [
-              [
-                "documents_pkey"
-              ],
-              [
-                "idx_title"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "completion-alter",
-      "steps": [
-        {
-          "sql": "ALTER TABLE documents ADD COLUMN note TEXT",
-          "expect": {
-            "tag": "ALTER TABLE"
-          }
-        },
-        {
-          "sql": "SELECT id, note FROM documents ORDER BY id LIMIT 1",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id",
-              "note"
-            ],
-            "rows": [
-              [
-                "a",
-                null
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "completion-truncate-rejected",
-      "steps": [
-        {
-          "sql": "TRUNCATE TABLE documents",
-          "error": {
-            "kind": "SQLSyntaxError"
-          }
-        }
-      ]
-    },
-    {
-      "id": "attach-database",
-      "steps": [
-        {
-          "sql": "ATTACH DATABASE '{extra:tenants}' AS tenants",
-          "expect": {
-            "tag": "ATTACH"
-          }
-        },
-        {
-          "sql": "SELECT id, name FROM tenants.documents ORDER BY id",
-          "expect": {
-            "columns": [
-              "id",
-              "name"
-            ],
-            "rows": [
-              [
-                "t1",
-                "Tenant One"
-              ],
-              [
-                "t2",
-                "Tenant Two"
-              ],
-              [
-                "t3",
-                "Tenant Three"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT name FROM tenants.sqlite_master WHERE type = 'table'",
-          "expect": {
-            "columns": [
-              "name"
-            ],
-            "rows": [
-              [
-                "documents"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "DETACH DATABASE tenants",
-          "expect": {
-            "tag": "DETACH"
-          }
-        }
-      ]
-    },
-    {
-      "id": "alter-table-rename",
-      "steps": [
-        {
-          "sql": "CREATE TABLE rename_source (id TEXT PRIMARY KEY, name TEXT)",
-          "expect": {
-            "tag": "CREATE TABLE"
-          }
-        },
-        {
-          "sql": "INSERT INTO rename_source VALUES ('a', 'alpha')",
-          "expect": {
-            "tag": "INSERT 0 1"
-          }
-        },
-        {
-          "sql": "ALTER TABLE rename_source RENAME TO rename_target",
-          "expect": {
-            "tag": "ALTER TABLE"
-          }
-        },
-        {
-          "sql": "SELECT id, name FROM rename_target",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id",
-              "name"
-            ],
-            "rows": [
-              [
-                "a",
-                "alpha"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "ALTER TABLE rename_target RENAME COLUMN name TO title",
-          "expect": {
-            "tag": "ALTER TABLE"
-          }
-        },
-        {
-          "sql": "SELECT id, title FROM rename_target",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id",
-              "title"
-            ],
-            "rows": [
-              [
-                "a",
-                "alpha"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "pragma-recursive-triggers",
-      "steps": [
-        {
-          "sql": "PRAGMA recursive_triggers",
-          "expect": {
-            "tag": "PRAGMA",
-            "columns": [
-              "recursive_triggers"
-            ],
-            "rows": [
-              [
-                0
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "PRAGMA recursive_triggers = ON",
-          "expect": {
-            "tag": "PRAGMA"
-          }
-        },
-        {
-          "sql": "PRAGMA recursive_triggers",
-          "expect": {
-            "tag": "PRAGMA",
-            "columns": [
-              "recursive_triggers"
-            ],
-            "rows": [
-              [
-                1
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "completion-schema-migration",
-      "steps": [
-        {
-          "sql": "CREATE TABLE migration (id TEXT PRIMARY KEY, name TEXT, note TEXT, embedding BLOB)",
-          "expect": {
-            "tag": "CREATE TABLE"
-          }
-        },
-        {
-          "sql": "INSERT INTO migration (id, name, note, embedding) VALUES ('a', 'alpha', 'first', '[1, 0, 0, 0]')",
-          "expect": {
-            "tag": "INSERT 0 1"
-          }
-        },
-        {
-          "sql": "CREATE INDEX migration_note ON migration (note)",
-          "expect": {
-            "tag": "CREATE INDEX"
-          }
-        },
-        {
-          "sql": "DROP INDEX migration_note",
-          "expect": {
-            "tag": "DROP INDEX"
-          }
-        },
-        {
-          "sql": "ALTER TABLE migration DROP COLUMN note",
-          "expect": {
-            "tag": "ALTER TABLE"
-          }
-        },
-        {
-          "sql": "ALTER TABLE migration RENAME COLUMN name TO title",
-          "expect": {
-            "tag": "ALTER TABLE"
-          }
-        },
-        {
-          "sql": "ALTER TABLE migration RENAME TO migrated",
-          "expect": {
-            "tag": "ALTER TABLE"
-          }
-        },
-        {
-          "sql": "SELECT id, title FROM migrated ORDER BY id",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id",
-              "title"
-            ],
-            "rows": [
-              [
-                "a",
-                "alpha"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "completion-insert-select",
-      "steps": [
-        {
-          "sql": "CREATE TABLE copied (id TEXT PRIMARY KEY, title TEXT, embedding BLOB)",
-          "expect": {
-            "tag": "CREATE TABLE"
-          }
-        },
-        {
-          "sql": "INSERT INTO copied (id, title, embedding) SELECT id, title, embedding FROM documents WHERE tenant = 't1'",
-          "expect": {
-            "tag": "INSERT 0 2"
-          }
-        },
-        {
-          "sql": "SELECT id, title FROM copied ORDER BY id",
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "id",
-              "title"
-            ],
-            "rows": [
-              [
-                "a",
-                "alpha"
-              ],
-              [
-                "b",
-                "beta"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "completion-view",
-      "steps": [
-        {
-          "sql": "CREATE VIEW t1 AS SELECT id, title FROM documents WHERE tenant = 't1'",
-          "expect": {
-            "tag": "CREATE VIEW"
-          }
-        },
-        {
-          "sql": "SELECT id, title FROM t1 ORDER BY id",
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "id",
-              "title"
-            ],
-            "rows": [
-              [
-                "a",
-                "alpha"
-              ],
-              [
-                "b",
-                "beta"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "DROP VIEW t1",
-          "expect": {
-            "tag": "DROP VIEW"
-          }
-        }
-      ]
-    },
-    {
-      "id": "completion-set-ops",
-      "steps": [
-        {
-          "sql": "SELECT id FROM documents WHERE tenant = 't1' UNION SELECT id FROM documents WHERE tenant = 't2' ORDER BY id",
-          "expect": {
-            "tag": "SELECT 3",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "a"
-              ],
-              [
-                "b"
-              ],
-              [
-                "c"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT id FROM documents INTERSECT SELECT id FROM documents WHERE price >= 20 ORDER BY id",
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "b"
-              ],
-              [
-                "c"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT id FROM documents EXCEPT SELECT id FROM documents WHERE price >= 20 ORDER BY id",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "a"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "completion-recursive-cte",
-      "steps": [
-        {
-          "sql": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM t WHERE n < 5) SELECT n FROM t ORDER BY n",
-          "expect": {
-            "tag": "SELECT 5",
-            "columns": [
-              "n"
-            ],
-            "rows": [
-              [
-                1
-              ],
-              [
-                2
-              ],
-              [
-                3
-              ],
-              [
-                4
-              ],
-              [
-                5
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "group-concat",
-      "steps": [
-        {
-          "sql": "SELECT group_concat(tag) AS tags FROM documents",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "tags"
-            ],
-            "rows": [
-              [
-                "x,y"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT tenant, group_concat(title, '|') AS titles FROM documents GROUP BY tenant ORDER BY tenant",
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "tenant",
-              "titles"
-            ],
-            "rows": [
-              [
-                "t1",
-                "alpha|beta"
-              ],
-              [
-                "t2",
-                "gamma"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT group_concat(title, '|' ORDER BY price DESC) AS titles FROM documents",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "titles"
-            ],
-            "rows": [
-              [
-                "gamma|beta|alpha"
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "glob-pattern",
-      "steps": [
-        {
-          "sql": "SELECT id FROM documents WHERE title GLOB 'a*'",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "a"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT count(*) AS n FROM documents WHERE title GLOB 'A*'",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "n"
-            ],
-            "rows": [
-              [
-                0
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT id FROM documents WHERE title GLOB '?e*' ORDER BY id",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "b"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT id FROM documents WHERE title GLOB '[ab]*' ORDER BY id",
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "a"
-              ],
-              [
-                "b"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT count(*) AS n FROM documents WHERE title NOT GLOB 'a*'",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "n"
-            ],
-            "rows": [
-              [
-                2
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "null-comparison-semantics",
-      "steps": [
-        {
-          "sql": "SELECT id FROM documents WHERE tag IS NULL ORDER BY id",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "a"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT id FROM documents WHERE tag IS NOT NULL ORDER BY id",
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "b"
-              ],
-              [
-                "c"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT count(*) AS n FROM documents WHERE tag <> 'x'",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "n"
-            ],
-            "rows": [
-              [
-                1
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT id FROM documents WHERE tag IN ('x', NULL) ORDER BY id",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "b"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT count(*) AS n FROM documents WHERE tag = NULL",
-          "expect": {
-            "tag": "SELECT 1",
-            "columns": [
-              "n"
-            ],
-            "rows": [
-              [
-                0
-              ]
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "distinct-limit",
-      "steps": [
-        {
-          "sql": "SELECT DISTINCT tenant FROM documents LIMIT 2",
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "tenant"
-            ],
-            "rows": [
-              [
-                "t1"
-              ],
-              [
-                "t2"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT id FROM documents ORDER BY id LIMIT 2 OFFSET 1",
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "b"
-              ],
-              [
-                "c"
-              ]
-            ]
-          }
-        },
-        {
-          "sql": "SELECT id FROM documents ORDER BY id DESC LIMIT 2",
-          "expect": {
-            "tag": "SELECT 2",
-            "columns": [
-              "id"
-            ],
-            "rows": [
-              [
-                "c"
-              ],
-              [
-                "b"
-              ]
-            ]
-          }
-        }
-      ]
+   }
+  },
+  {
+   "key": "c",
+   "vector": [
+    0,
+    0,
+    1,
+    0
+   ],
+   "payload": {
+    "tenant": "t2",
+    "title": "gamma",
+    "price": 30,
+    "tag": "y",
+    "doc": {
+     "a": 3
     }
-  ],
-  "notes": {
-    "rowid": "SQ3 maps rowid to the primary key for SQLite SELECTs; SELECT * does not expose it.",
-    "ddl": "SQ2 implements CREATE TABLE [IF NOT EXISTS] and DROP TABLE for SQLite tables; the declared schema persists in <database>.schema.json. Schema v2 can hold multiple tables.",
-    "file_format": "No .sqlite file is read or written.",
-    "catalog": "sqlite_master/sqlite_schema list the catalog tables and the implicit primary-key index; PRAGMA table_info, index_list, and database_list are read-only.",
-    "affinity": "SQ5 applies SQLite type affinity: INTEGER, REAL, TEXT, BLOB, and NUMERIC columns convert only lossless values; non-numeric text stays text.",
-    "returning": "SQ5 covers INSERT, UPDATE, and DELETE RETURNING on the SQLite dialect.",
-    "plan": "SQ5 adds SQLite-shaped EXPLAIN QUERY PLAN rows with id, parent, notused, and detail columns.",
-    "attach": "ATTACH DATABASE opens another Mycelium snapshot under a schema name; SQ11 started read-only and SQ19 adds attached DML/DDL on writable snapshots. It never opens a .sqlite/.sqlite3 file."
+   }
   }
+ ],
+ "extra_tables": [
+  {
+   "table": "tenants",
+   "dim": 2,
+   "key": "id",
+   "vector": "embedding",
+   "rows": [
+    {
+     "key": "t1",
+     "vector": [
+      1,
+      0
+     ],
+     "payload": {
+      "name": "Tenant One",
+      "region": "us"
+     }
+    },
+    {
+     "key": "t2",
+     "vector": [
+      0,
+      1
+     ],
+     "payload": {
+      "name": "Tenant Two",
+      "region": "eu"
+     }
+    },
+    {
+     "key": "t3",
+     "vector": [
+      0.5,
+      0.5
+     ],
+     "payload": {
+      "name": "Tenant Three",
+      "region": "apac"
+     }
+    }
+   ]
+  }
+ ],
+ "cases": [
+  {
+   "id": "select-basic",
+   "steps": [
+    {
+     "sql": "SELECT id, title FROM documents ORDER BY id",
+     "expect": {
+      "tag": "SELECT 3",
+      "columns": [
+       "id",
+       "title"
+      ],
+      "rows": [
+       [
+        "a",
+        "alpha"
+       ],
+       [
+        "b",
+        "beta"
+       ],
+       [
+        "c",
+        "gamma"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "select-where-order",
+   "steps": [
+    {
+     "sql": "SELECT id FROM documents WHERE tenant = 't1' ORDER BY price DESC",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "b"
+       ],
+       [
+        "a"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "select-limit-comma",
+   "steps": [
+    {
+     "sql": "SELECT id FROM documents ORDER BY id LIMIT 1, 2",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "b"
+       ],
+       [
+        "c"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "select-limit-params",
+   "steps": [
+    {
+     "sql": "SELECT id FROM documents ORDER BY id LIMIT ? OFFSET ?",
+     "params": [
+      2,
+      1
+     ],
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "b"
+       ],
+       [
+        "c"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "select-question-params",
+   "steps": [
+    {
+     "sql": "SELECT id, title FROM documents WHERE tenant = ? ORDER BY id",
+     "params": [
+      "t1"
+     ],
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "id",
+       "title"
+      ],
+      "rows": [
+       [
+        "a",
+        "alpha"
+       ],
+       [
+        "b",
+        "beta"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "select-coalesce",
+   "steps": [
+    {
+     "sql": "SELECT id, COALESCE(tag, 'none') AS tag FROM documents ORDER BY id",
+     "expect": {
+      "tag": "SELECT 3",
+      "columns": [
+       "id",
+       "tag"
+      ],
+      "rows": [
+       [
+        "a",
+        "none"
+       ],
+       [
+        "b",
+        "x"
+       ],
+       [
+        "c",
+        "y"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "select-typeof",
+   "steps": [
+    {
+     "sql": "SELECT typeof(price) AS t FROM documents ORDER BY id",
+     "expect": {
+      "tag": "SELECT 3",
+      "columns": [
+       "t"
+      ],
+      "rows": [
+       [
+        "integer"
+       ],
+       [
+        "integer"
+       ],
+       [
+        "integer"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "select-case",
+   "steps": [
+    {
+     "sql": "SELECT id, CASE WHEN price >= 20 THEN 'high' ELSE 'low' END AS band FROM documents ORDER BY id",
+     "expect": {
+      "tag": "SELECT 3",
+      "columns": [
+       "id",
+       "band"
+      ],
+      "rows": [
+       [
+        "a",
+        "low"
+       ],
+       [
+        "b",
+        "high"
+       ],
+       [
+        "c",
+        "high"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "select-like-in-between",
+   "steps": [
+    {
+     "sql": "SELECT id FROM documents WHERE title LIKE 'b%' ORDER BY id",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "b"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents WHERE tenant IN ('t1') ORDER BY id",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "a"
+       ],
+       [
+        "b"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents WHERE price BETWEEN 10 AND 20 ORDER BY id",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "a"
+       ],
+       [
+        "b"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "select-null",
+   "steps": [
+    {
+     "sql": "SELECT id FROM documents WHERE tag IS NULL ORDER BY id",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "a"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "select-distinct",
+   "steps": [
+    {
+     "sql": "SELECT DISTINCT tenant FROM documents ORDER BY tenant",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "tenant"
+      ],
+      "rows": [
+       [
+        "t1"
+       ],
+       [
+        "t2"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "select-aggregate",
+   "steps": [
+    {
+     "sql": "SELECT tenant, COUNT(*) AS n, SUM(price) AS total FROM documents GROUP BY tenant ORDER BY tenant",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "tenant",
+       "n",
+       "total"
+      ],
+      "rows": [
+       [
+        "t1",
+        2,
+        30
+       ],
+       [
+        "t2",
+        1,
+        30
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "select-join",
+   "steps": [
+    {
+     "sql": "SELECT d.id, t.name FROM documents AS d JOIN tenants AS t ON d.tenant = t.id ORDER BY d.id",
+     "expect": {
+      "tag": "SELECT 3",
+      "columns": [
+       "id",
+       "name"
+      ],
+      "rows": [
+       [
+        "a",
+        "Tenant One"
+       ],
+       [
+        "b",
+        "Tenant One"
+       ],
+       [
+        "c",
+        "Tenant Two"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "select-cte",
+   "steps": [
+    {
+     "sql": "WITH expensive AS (SELECT id, price FROM documents WHERE price >= 20) SELECT id FROM expensive ORDER BY id",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "b"
+       ],
+       [
+        "c"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "select-subquery",
+   "steps": [
+    {
+     "sql": "SELECT id FROM documents WHERE price > (SELECT AVG(price) FROM documents) ORDER BY id",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "c"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "insert-select",
+   "steps": [
+    {
+     "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('d', '[0,0,0,1]', 't2', 'delta', 40)",
+     "expect": {
+      "tag": "INSERT 0 1"
+     }
+    },
+    {
+     "sql": "SELECT id, title, price FROM documents WHERE id = 'd'",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id",
+       "title",
+       "price"
+      ],
+      "rows": [
+       [
+        "d",
+        "delta",
+        40
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "update-select",
+   "steps": [
+    {
+     "sql": "UPDATE documents SET price = 25 WHERE id = 'b'",
+     "expect": {
+      "tag": "UPDATE 1"
+     }
+    },
+    {
+     "sql": "SELECT id, price FROM documents WHERE id = 'b'",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id",
+       "price"
+      ],
+      "rows": [
+       [
+        "b",
+        25
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "delete-select",
+   "steps": [
+    {
+     "sql": "DELETE FROM documents WHERE id = 'c'",
+     "expect": {
+      "tag": "DELETE 1"
+     }
+    },
+    {
+     "sql": "SELECT count(*) AS n FROM documents",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "n"
+      ],
+      "rows": [
+       [
+        2
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "on-conflict-update",
+   "steps": [
+    {
+     "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('a', '[1,0,0,0]', 't1', 'alpha2', 11) ON CONFLICT(id) DO UPDATE SET title = excluded.title, price = excluded.price",
+     "expect": {
+      "tag": "INSERT 0 1"
+     }
+    },
+    {
+     "sql": "SELECT id, title, price FROM documents WHERE id = 'a'",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id",
+       "title",
+       "price"
+      ],
+      "rows": [
+       [
+        "a",
+        "alpha2",
+        11
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "on-conflict-nothing",
+   "steps": [
+    {
+     "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('b', '[0,1,0,0]', 't1', 'beta2', 21) ON CONFLICT(id) DO NOTHING",
+     "expect": {
+      "tag": "INSERT 0 0"
+     }
+    },
+    {
+     "sql": "SELECT id, title, price FROM documents WHERE id = 'b'",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id",
+       "title",
+       "price"
+      ],
+      "rows": [
+       [
+        "b",
+        "beta",
+        20
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "insert-or-replace",
+   "steps": [
+    {
+     "sql": "INSERT OR REPLACE INTO documents (id, embedding, tenant, title, price) VALUES ('b', '[0,1,0,0]', 't1', 'beta2', 21)",
+     "expect": {
+      "tag": "INSERT 0 1"
+     }
+    },
+    {
+     "sql": "SELECT id, title, price FROM documents WHERE id = 'b'",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id",
+       "title",
+       "price"
+      ],
+      "rows": [
+       [
+        "b",
+        "beta2",
+        21
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "ddl-create-table",
+   "empty": true,
+   "steps": [
+    {
+     "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT, title TEXT, price INTEGER)",
+     "expect": {
+      "tag": "CREATE TABLE"
+     }
+    },
+    {
+     "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('a', '[1,0,0,0]', 't1', 'alpha', '10')",
+     "expect": {
+      "tag": "INSERT 0 1"
+     }
+    },
+    {
+     "sql": "SELECT id, title, price FROM documents ORDER BY id",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id",
+       "title",
+       "price"
+      ],
+      "rows": [
+       [
+        "a",
+        "alpha",
+        10
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS documents (id TEXT PRIMARY KEY, embedding BLOB)",
+     "expect": {
+      "tag": "CREATE TABLE"
+     }
+    },
+    {
+     "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB)",
+     "error": {
+      "kind": "SQLError",
+      "code": "42P07",
+      "message": "already exists"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ddl-create-table-not-null",
+   "empty": true,
+   "steps": [
+    {
+     "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT NOT NULL)",
+     "expect": {
+      "tag": "CREATE TABLE"
+     }
+    },
+    {
+     "sql": "INSERT INTO documents (id, embedding) VALUES ('a', '[1,0,0,0]')",
+     "error": {
+      "kind": "SQLError",
+      "code": "23502",
+      "message": "NOT NULL"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ddl-create-table-requires-key",
+   "empty": true,
+   "steps": [
+    {
+     "sql": "CREATE TABLE documents (tenant TEXT)",
+     "error": {
+      "kind": "SQLError",
+      "code": "42601",
+      "message": "primary key"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ddl-drop-table",
+   "empty": true,
+   "steps": [
+    {
+     "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+     "expect": {
+      "tag": "CREATE TABLE"
+     }
+    },
+    {
+     "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha')",
+     "expect": {
+      "tag": "INSERT 0 1"
+     }
+    },
+    {
+     "sql": "DROP TABLE documents",
+     "expect": {
+      "tag": "DROP TABLE"
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents",
+     "error": {
+      "kind": "SQLError",
+      "code": "42P01",
+      "message": "relation does not exist"
+     }
+    },
+    {
+     "sql": "DROP TABLE IF EXISTS documents",
+     "expect": {
+      "tag": "DROP TABLE"
+     }
+    },
+    {
+     "sql": "DROP TABLE documents",
+     "error": {
+      "kind": "SQLError",
+      "code": "42P01",
+      "message": "relation does not exist"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ddl-update-not-null",
+   "empty": true,
+   "steps": [
+    {
+     "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT NOT NULL)",
+     "expect": {
+      "tag": "CREATE TABLE"
+     }
+    },
+    {
+     "sql": "INSERT INTO documents (id, embedding, tenant) VALUES ('a', '[1,0,0,0]', 't1')",
+     "expect": {
+      "tag": "INSERT 0 1"
+     }
+    },
+    {
+     "sql": "UPDATE documents SET tenant = NULL WHERE id = 'a'",
+     "error": {
+      "kind": "SQLError",
+      "code": "23502",
+      "message": "NOT NULL"
+     }
+    }
+   ]
+  },
+  {
+   "id": "sqlite-master",
+   "empty": true,
+   "steps": [
+    {
+     "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+     "expect": {
+      "tag": "CREATE TABLE"
+     }
+    },
+    {
+     "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha')",
+     "expect": {
+      "tag": "INSERT 0 1"
+     }
+    },
+    {
+     "sql": "SELECT type, name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+     "expect": {
+      "columns": [
+       "type",
+       "name"
+      ],
+      "rows": [
+       [
+        "table",
+        "documents"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT type, name FROM sqlite_schema WHERE type = 'table' ORDER BY name",
+     "expect": {
+      "columns": [
+       "type",
+       "name"
+      ],
+      "rows": [
+       [
+        "table",
+        "documents"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "rowid",
+   "empty": true,
+   "steps": [
+    {
+     "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+     "expect": {
+      "tag": "CREATE TABLE"
+     }
+    },
+    {
+     "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha'), ('b', '[0,1,0,0]', 'beta')",
+     "expect": {
+      "tag": "INSERT 0 2"
+     }
+    },
+    {
+     "sql": "SELECT rowid, id FROM documents ORDER BY id",
+     "expect": {
+      "columns": [
+       "rowid",
+       "id"
+      ],
+      "rows": [
+       [
+        "a",
+        "a"
+       ],
+       [
+        "b",
+        "b"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT documents.rowid, id FROM documents WHERE rowid = 'b'",
+     "expect": {
+      "columns": [
+       "rowid",
+       "id"
+      ],
+      "rows": [
+       [
+        "b",
+        "b"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "last-insert-rowid",
+   "empty": true,
+   "steps": [
+    {
+     "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+     "expect": {
+      "tag": "CREATE TABLE"
+     }
+    },
+    {
+     "sql": "SELECT last_insert_rowid()",
+     "expect": {
+      "columns": [
+       "last_insert_rowid"
+      ],
+      "rows": [
+       [
+        0
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha')",
+     "expect": {
+      "tag": "INSERT 0 1"
+     }
+    },
+    {
+     "sql": "SELECT last_insert_rowid()",
+     "expect": {
+      "columns": [
+       "last_insert_rowid"
+      ],
+      "rows": [
+       [
+        "a"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "INSERT INTO documents (id, embedding, title) VALUES ('b', '[0,1,0,0]', 'beta')",
+     "expect": {
+      "tag": "INSERT 0 1"
+     }
+    },
+    {
+     "sql": "SELECT last_insert_rowid()",
+     "expect": {
+      "columns": [
+       "last_insert_rowid"
+      ],
+      "rows": [
+       [
+        "b"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "changes",
+   "empty": true,
+   "steps": [
+    {
+     "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+     "expect": {
+      "tag": "CREATE TABLE"
+     }
+    },
+    {
+     "sql": "SELECT changes()",
+     "expect": {
+      "columns": [
+       "changes"
+      ],
+      "rows": [
+       [
+        0
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha'), ('b', '[0,1,0,0]', 'beta')",
+     "expect": {
+      "tag": "INSERT 0 2"
+     }
+    },
+    {
+     "sql": "SELECT changes()",
+     "expect": {
+      "columns": [
+       "changes"
+      ],
+      "rows": [
+       [
+        2
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "UPDATE documents SET title = 'beta2' WHERE id = 'b'",
+     "expect": {
+      "tag": "UPDATE 1"
+     }
+    },
+    {
+     "sql": "SELECT changes()",
+     "expect": {
+      "columns": [
+       "changes"
+      ],
+      "rows": [
+       [
+        1
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "INSERT OR IGNORE INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'ignored')",
+     "expect": {
+      "tag": "INSERT 0 0"
+     }
+    },
+    {
+     "sql": "SELECT changes()",
+     "expect": {
+      "columns": [
+       "changes"
+      ],
+      "rows": [
+       [
+        0
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "DELETE FROM documents WHERE id = 'a'",
+     "expect": {
+      "tag": "DELETE 1"
+     }
+    },
+    {
+     "sql": "SELECT changes()",
+     "expect": {
+      "columns": [
+       "changes"
+      ],
+      "rows": [
+       [
+        1
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "pragma-table-info",
+   "empty": true,
+   "steps": [
+    {
+     "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT NOT NULL, title TEXT)",
+     "expect": {
+      "tag": "CREATE TABLE"
+     }
+    },
+    {
+     "sql": "PRAGMA table_info(documents)",
+     "expect": {
+      "columns": [
+       "cid",
+       "name",
+       "type",
+       "notnull",
+       "dflt_value",
+       "pk"
+      ],
+      "rows": [
+       [
+        0,
+        "id",
+        "TEXT",
+        1,
+        null,
+        1
+       ],
+       [
+        1,
+        "embedding",
+        "BLOB",
+        1,
+        null,
+        0
+       ],
+       [
+        2,
+        "tenant",
+        "TEXT",
+        1,
+        null,
+        0
+       ],
+       [
+        3,
+        "title",
+        "TEXT",
+        0,
+        null,
+        0
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "PRAGMA table_info = documents",
+     "expect": {
+      "columns": [
+       "cid",
+       "name",
+       "type",
+       "notnull",
+       "dflt_value",
+       "pk"
+      ],
+      "rows": [
+       [
+        0,
+        "id",
+        "TEXT",
+        1,
+        null,
+        1
+       ],
+       [
+        1,
+        "embedding",
+        "BLOB",
+        1,
+        null,
+        0
+       ],
+       [
+        2,
+        "tenant",
+        "TEXT",
+        1,
+        null,
+        0
+       ],
+       [
+        3,
+        "title",
+        "TEXT",
+        0,
+        null,
+        0
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "PRAGMA table_info(missing)",
+     "expect": {
+      "columns": [
+       "cid",
+       "name",
+       "type",
+       "notnull",
+       "dflt_value",
+       "pk"
+      ],
+      "rows": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "pragma-index-list",
+   "empty": true,
+   "steps": [
+    {
+     "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB)",
+     "expect": {
+      "tag": "CREATE TABLE"
+     }
+    },
+    {
+     "sql": "PRAGMA index_list(documents)",
+     "expect": {
+      "columns": [
+       "seq",
+       "name",
+       "unique",
+       "origin",
+       "partial"
+      ],
+      "rows": [
+       [
+        0,
+        "documents_pkey",
+        1,
+        "pk",
+        0
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "PRAGMA index_list(missing)",
+     "expect": {
+      "columns": [
+       "seq",
+       "name",
+       "unique",
+       "origin",
+       "partial"
+      ],
+      "rows": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "pragma-database-list",
+   "empty": true,
+   "steps": [
+    {
+     "sql": "PRAGMA database_list",
+     "expect": {
+      "columns": [
+       "seq",
+       "name",
+       "file"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "affinity-dynamic-types",
+   "steps": [
+    {
+     "sql": "DROP TABLE documents",
+     "expect": {
+      "tag": "DROP TABLE"
+     }
+    },
+    {
+     "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, n INTEGER, r REAL, t TEXT, num NUMERIC, flag BOOLEAN)",
+     "expect": {
+      "tag": "CREATE TABLE"
+     }
+    },
+    {
+     "sql": "INSERT INTO documents (id, embedding, n, r, t, num, flag) VALUES ('a', '[1,0,0,0]', '10', '10', 10, '3.0', '1')",
+     "expect": {
+      "tag": "INSERT 0 1"
+     }
+    },
+    {
+     "sql": "INSERT INTO documents (id, embedding, n, r, t, num, flag) VALUES ('b', '[0,1,0,0]', '3.5', '3.5', 3.5, '3.5', 0)",
+     "expect": {
+      "tag": "INSERT 0 1"
+     }
+    },
+    {
+     "sql": "INSERT INTO documents (id, embedding, n, r, t, num, flag) VALUES ('c', '[0,0,1,0]', 'abc', 'abc', 'abc', 'abc', 'abc')",
+     "expect": {
+      "tag": "INSERT 0 1"
+     }
+    },
+    {
+     "sql": "SELECT id, n, r, t, num, flag, typeof(n), typeof(r), typeof(t), typeof(num), typeof(flag) FROM documents ORDER BY id",
+     "expect": {
+      "tag": "SELECT 3",
+      "columns": [
+       "id",
+       "n",
+       "r",
+       "t",
+       "num",
+       "flag",
+       "typeof",
+       "typeof",
+       "typeof",
+       "typeof",
+       "typeof"
+      ],
+      "rows": [
+       [
+        "a",
+        10,
+        10.0,
+        "10",
+        3,
+        1,
+        "integer",
+        "real",
+        "text",
+        "integer",
+        "integer"
+       ],
+       [
+        "b",
+        3.5,
+        3.5,
+        "3.5",
+        3.5,
+        0,
+        "real",
+        "real",
+        "text",
+        "real",
+        "integer"
+       ],
+       [
+        "c",
+        "abc",
+        "abc",
+        "abc",
+        "abc",
+        "abc",
+        "text",
+        "text",
+        "text",
+        "text",
+        "text"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents WHERE n = '3.5' ORDER BY id",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "b"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents WHERE t = 10 ORDER BY id",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "a"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents WHERE n > '3' ORDER BY id",
+     "expect": {
+      "tag": "SELECT 3",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "a"
+       ],
+       [
+        "b"
+       ],
+       [
+        "c"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "returning",
+   "steps": [
+    {
+     "sql": "INSERT INTO documents (id, embedding, title) VALUES ('d', '[0,0,0,1]', 'delta') RETURNING id, title",
+     "expect": {
+      "tag": "INSERT 0 1",
+      "columns": [
+       "id",
+       "title"
+      ],
+      "rows": [
+       [
+        "d",
+        "delta"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "UPDATE documents SET title = 'delta2' WHERE id = 'd' RETURNING id, title",
+     "expect": {
+      "tag": "UPDATE 1",
+      "columns": [
+       "id",
+       "title"
+      ],
+      "rows": [
+       [
+        "d",
+        "delta2"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "DELETE FROM documents WHERE id = 'd' RETURNING id",
+     "expect": {
+      "tag": "DELETE 1",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "d"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "explain-query-plan",
+   "steps": [
+    {
+     "sql": "EXPLAIN QUERY PLAN SELECT id FROM documents WHERE tenant = 't1'",
+     "expect": {
+      "tag": "EXPLAIN",
+      "columns": [
+       "id",
+       "parent",
+       "notused",
+       "detail"
+      ],
+      "rows": [
+       [
+        1,
+        0,
+        0,
+        "SCAN documents"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "EXPLAIN QUERY PLAN SELECT 1",
+     "expect": {
+      "tag": "EXPLAIN",
+      "columns": [
+       "id",
+       "parent",
+       "notused",
+       "detail"
+      ],
+      "rows": [
+       [
+        1,
+        0,
+        0,
+        "SCAN CONSTANT ROW"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "completion-json-arrow",
+   "steps": [
+    {
+     "sql": "SELECT id, doc -> '$.a' AS a, doc ->> '$.b[0]' AS b FROM documents ORDER BY id",
+     "expect": {
+      "tag": "SELECT 3",
+      "columns": [
+       "id",
+       "a",
+       "b"
+      ],
+      "rows": [
+       [
+        "a",
+        1,
+        2
+       ],
+       [
+        "b",
+        2,
+        4
+       ],
+       [
+        "c",
+        3,
+        null
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "completion-json-functions",
+   "steps": [
+    {
+     "sql": "SELECT json_extract(doc, '$.a') AS a, json_type(doc, '$.b') AS t, json_valid(doc) AS v FROM documents ORDER BY id",
+     "expect": {
+      "tag": "SELECT 3",
+      "columns": [
+       "a",
+       "t",
+       "v"
+      ],
+      "rows": [
+       [
+        1,
+        "array",
+        true
+       ],
+       [
+        2,
+        "array",
+        true
+       ],
+       [
+        3,
+        "null",
+        true
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "completion-window",
+   "steps": [
+    {
+     "sql": "SELECT id, row_number() OVER (ORDER BY price) AS rn FROM documents ORDER BY id",
+     "expect": {
+      "tag": "SELECT 3",
+      "columns": [
+       "id",
+       "rn"
+      ],
+      "rows": [
+       [
+        "a",
+        1
+       ],
+       [
+        "b",
+        2
+       ],
+       [
+        "c",
+        3
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "completion-without-rowid",
+   "empty": true,
+   "steps": [
+    {
+     "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT) WITHOUT ROWID",
+     "expect": {
+      "tag": "CREATE TABLE"
+     }
+    },
+    {
+     "sql": "SELECT sql FROM sqlite_master WHERE type = 'table'",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "sql"
+      ],
+      "rows": [
+       [
+        "CREATE TABLE \"documents\" (\"id\" TEXT PRIMARY KEY, \"embedding\" BLOB, \"title\" TEXT) WITHOUT ROWID"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "completion-autoincrement",
+   "empty": true,
+   "steps": [
+    {
+     "sql": "CREATE TABLE documents (id INTEGER PRIMARY KEY AUTOINCREMENT, embedding BLOB, title TEXT)",
+     "expect": {
+      "tag": "CREATE TABLE"
+     }
+    },
+    {
+     "sql": "INSERT INTO documents (embedding, title) VALUES ('[1,0,0,0]', 'a')",
+     "expect": {
+      "tag": "INSERT 0 1"
+     }
+    },
+    {
+     "sql": "INSERT INTO documents (embedding, title) VALUES ('[0,1,0,0]', 'b')",
+     "expect": {
+      "tag": "INSERT 0 1"
+     }
+    },
+    {
+     "sql": "SELECT id, title FROM documents ORDER BY id",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "id",
+       "title"
+      ],
+      "rows": [
+       [
+        1,
+        "a"
+       ],
+       [
+        2,
+        "b"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "completion-savepoints",
+   "steps": [
+    {
+     "sql": "BEGIN",
+     "expect": {
+      "tag": "BEGIN"
+     }
+    },
+    {
+     "sql": "INSERT INTO documents (id, embedding, title) VALUES ('d', '[0,0,0,1]', 'delta')",
+     "expect": {
+      "tag": "INSERT 0 1"
+     }
+    },
+    {
+     "sql": "SAVEPOINT s1",
+     "expect": {
+      "tag": "SAVEPOINT"
+     }
+    },
+    {
+     "sql": "INSERT INTO documents (id, embedding, title) VALUES ('e', '[0.5,0.5,0,0]', 'epsilon')",
+     "expect": {
+      "tag": "INSERT 0 1"
+     }
+    },
+    {
+     "sql": "ROLLBACK TO SAVEPOINT s1",
+     "expect": {
+      "tag": "ROLLBACK"
+     }
+    },
+    {
+     "sql": "COMMIT",
+     "expect": {
+      "tag": "COMMIT"
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents ORDER BY id",
+     "expect": {
+      "tag": "SELECT 4",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "a"
+       ],
+       [
+        "b"
+       ],
+       [
+        "c"
+       ],
+       [
+        "d"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "completion-pragma",
+   "steps": [
+    {
+     "sql": "PRAGMA foreign_keys",
+     "expect": {
+      "tag": "PRAGMA",
+      "columns": [
+       "foreign_keys"
+      ],
+      "rows": [
+       [
+        0
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "PRAGMA journal_mode",
+     "expect": {
+      "tag": "PRAGMA",
+      "columns": [
+       "journal_mode"
+      ],
+      "rows": [
+       [
+        "wal"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "pragma-setters",
+   "steps": [
+    {
+     "sql": "PRAGMA user_version = 7",
+     "expect": {
+      "tag": "PRAGMA"
+     }
+    },
+    {
+     "sql": "PRAGMA user_version",
+     "expect": {
+      "tag": "PRAGMA",
+      "columns": [
+       "user_version"
+      ],
+      "rows": [
+       [
+        7
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "PRAGMA application_id = 12345",
+     "expect": {
+      "tag": "PRAGMA"
+     }
+    },
+    {
+     "sql": "PRAGMA application_id",
+     "expect": {
+      "tag": "PRAGMA",
+      "columns": [
+       "application_id"
+      ],
+      "rows": [
+       [
+        12345
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "PRAGMA journal_mode = WAL",
+     "expect": {
+      "tag": "PRAGMA",
+      "columns": [
+       "journal_mode"
+      ],
+      "rows": [
+       [
+        "wal"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "PRAGMA journal_mode",
+     "expect": {
+      "tag": "PRAGMA",
+      "columns": [
+       "journal_mode"
+      ],
+      "rows": [
+       [
+        "wal"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "PRAGMA synchronous = NORMAL",
+     "expect": {
+      "tag": "PRAGMA"
+     }
+    },
+    {
+     "sql": "PRAGMA synchronous",
+     "expect": {
+      "tag": "PRAGMA",
+      "columns": [
+       "synchronous"
+      ],
+      "rows": [
+       [
+        1
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "PRAGMA foreign_keys = ON",
+     "expect": {
+      "tag": "PRAGMA"
+     }
+    },
+    {
+     "sql": "PRAGMA foreign_keys",
+     "expect": {
+      "tag": "PRAGMA",
+      "columns": [
+       "foreign_keys"
+      ],
+      "rows": [
+       [
+        1
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "PRAGMA legacy_alter_table",
+     "expect": {
+      "tag": "PRAGMA",
+      "columns": [
+       "legacy_alter_table"
+      ],
+      "rows": [
+       [
+        0
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "PRAGMA legacy_alter_table = ON",
+     "expect": {
+      "tag": "PRAGMA"
+     }
+    },
+    {
+     "sql": "PRAGMA legacy_alter_table",
+     "expect": {
+      "tag": "PRAGMA",
+      "columns": [
+       "legacy_alter_table"
+      ],
+      "rows": [
+       [
+        1
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "PRAGMA legacy_alter_table = OFF",
+     "expect": {
+      "tag": "PRAGMA"
+     }
+    },
+    {
+     "sql": "PRAGMA legacy_alter_table",
+     "expect": {
+      "tag": "PRAGMA",
+      "columns": [
+       "legacy_alter_table"
+      ],
+      "rows": [
+       [
+        0
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "completion-create-index",
+   "steps": [
+    {
+     "sql": "CREATE INDEX idx_title ON documents (title)",
+     "expect": {
+      "tag": "CREATE INDEX"
+     }
+    },
+    {
+     "sql": "SELECT name FROM sqlite_master WHERE type = 'index' ORDER BY name",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "name"
+      ],
+      "rows": [
+       [
+        "documents_pkey"
+       ],
+       [
+        "idx_title"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "completion-alter",
+   "steps": [
+    {
+     "sql": "ALTER TABLE documents ADD COLUMN note TEXT",
+     "expect": {
+      "tag": "ALTER TABLE"
+     }
+    },
+    {
+     "sql": "SELECT id, note FROM documents ORDER BY id LIMIT 1",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id",
+       "note"
+      ],
+      "rows": [
+       [
+        "a",
+        null
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "completion-truncate-rejected",
+   "steps": [
+    {
+     "sql": "TRUNCATE TABLE documents",
+     "error": {
+      "kind": "SQLSyntaxError"
+     }
+    }
+   ]
+  },
+  {
+   "id": "attach-database",
+   "steps": [
+    {
+     "sql": "ATTACH DATABASE '{extra:tenants}' AS tenants",
+     "expect": {
+      "tag": "ATTACH"
+     }
+    },
+    {
+     "sql": "SELECT id, name FROM tenants.documents ORDER BY id",
+     "expect": {
+      "columns": [
+       "id",
+       "name"
+      ],
+      "rows": [
+       [
+        "t1",
+        "Tenant One"
+       ],
+       [
+        "t2",
+        "Tenant Two"
+       ],
+       [
+        "t3",
+        "Tenant Three"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT name FROM tenants.sqlite_master WHERE type = 'table'",
+     "expect": {
+      "columns": [
+       "name"
+      ],
+      "rows": [
+       [
+        "documents"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "DETACH DATABASE tenants",
+     "expect": {
+      "tag": "DETACH"
+     }
+    }
+   ]
+  },
+  {
+   "id": "alter-table-rename",
+   "steps": [
+    {
+     "sql": "CREATE TABLE rename_source (id TEXT PRIMARY KEY, name TEXT)",
+     "expect": {
+      "tag": "CREATE TABLE"
+     }
+    },
+    {
+     "sql": "INSERT INTO rename_source VALUES ('a', 'alpha')",
+     "expect": {
+      "tag": "INSERT 0 1"
+     }
+    },
+    {
+     "sql": "ALTER TABLE rename_source RENAME TO rename_target",
+     "expect": {
+      "tag": "ALTER TABLE"
+     }
+    },
+    {
+     "sql": "SELECT id, name FROM rename_target",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id",
+       "name"
+      ],
+      "rows": [
+       [
+        "a",
+        "alpha"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "ALTER TABLE rename_target RENAME COLUMN name TO title",
+     "expect": {
+      "tag": "ALTER TABLE"
+     }
+    },
+    {
+     "sql": "SELECT id, title FROM rename_target",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id",
+       "title"
+      ],
+      "rows": [
+       [
+        "a",
+        "alpha"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "pragma-recursive-triggers",
+   "steps": [
+    {
+     "sql": "PRAGMA recursive_triggers",
+     "expect": {
+      "tag": "PRAGMA",
+      "columns": [
+       "recursive_triggers"
+      ],
+      "rows": [
+       [
+        0
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "PRAGMA recursive_triggers = ON",
+     "expect": {
+      "tag": "PRAGMA"
+     }
+    },
+    {
+     "sql": "PRAGMA recursive_triggers",
+     "expect": {
+      "tag": "PRAGMA",
+      "columns": [
+       "recursive_triggers"
+      ],
+      "rows": [
+       [
+        1
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "completion-schema-migration",
+   "steps": [
+    {
+     "sql": "CREATE TABLE migration (id TEXT PRIMARY KEY, name TEXT, note TEXT, embedding BLOB)",
+     "expect": {
+      "tag": "CREATE TABLE"
+     }
+    },
+    {
+     "sql": "INSERT INTO migration (id, name, note, embedding) VALUES ('a', 'alpha', 'first', '[1, 0, 0, 0]')",
+     "expect": {
+      "tag": "INSERT 0 1"
+     }
+    },
+    {
+     "sql": "CREATE INDEX migration_note ON migration (note)",
+     "expect": {
+      "tag": "CREATE INDEX"
+     }
+    },
+    {
+     "sql": "DROP INDEX migration_note",
+     "expect": {
+      "tag": "DROP INDEX"
+     }
+    },
+    {
+     "sql": "ALTER TABLE migration DROP COLUMN note",
+     "expect": {
+      "tag": "ALTER TABLE"
+     }
+    },
+    {
+     "sql": "ALTER TABLE migration RENAME COLUMN name TO title",
+     "expect": {
+      "tag": "ALTER TABLE"
+     }
+    },
+    {
+     "sql": "ALTER TABLE migration RENAME TO migrated",
+     "expect": {
+      "tag": "ALTER TABLE"
+     }
+    },
+    {
+     "sql": "SELECT id, title FROM migrated ORDER BY id",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id",
+       "title"
+      ],
+      "rows": [
+       [
+        "a",
+        "alpha"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "completion-insert-select",
+   "steps": [
+    {
+     "sql": "CREATE TABLE copied (id TEXT PRIMARY KEY, title TEXT, embedding BLOB)",
+     "expect": {
+      "tag": "CREATE TABLE"
+     }
+    },
+    {
+     "sql": "INSERT INTO copied (id, title, embedding) SELECT id, title, embedding FROM documents WHERE tenant = 't1'",
+     "expect": {
+      "tag": "INSERT 0 2"
+     }
+    },
+    {
+     "sql": "SELECT id, title FROM copied ORDER BY id",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "id",
+       "title"
+      ],
+      "rows": [
+       [
+        "a",
+        "alpha"
+       ],
+       [
+        "b",
+        "beta"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "completion-view",
+   "steps": [
+    {
+     "sql": "CREATE VIEW t1 AS SELECT id, title FROM documents WHERE tenant = 't1'",
+     "expect": {
+      "tag": "CREATE VIEW"
+     }
+    },
+    {
+     "sql": "SELECT id, title FROM t1 ORDER BY id",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "id",
+       "title"
+      ],
+      "rows": [
+       [
+        "a",
+        "alpha"
+       ],
+       [
+        "b",
+        "beta"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "DROP VIEW t1",
+     "expect": {
+      "tag": "DROP VIEW"
+     }
+    }
+   ]
+  },
+  {
+   "id": "completion-set-ops",
+   "steps": [
+    {
+     "sql": "SELECT id FROM documents WHERE tenant = 't1' UNION SELECT id FROM documents WHERE tenant = 't2' ORDER BY id",
+     "expect": {
+      "tag": "SELECT 3",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "a"
+       ],
+       [
+        "b"
+       ],
+       [
+        "c"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents INTERSECT SELECT id FROM documents WHERE price >= 20 ORDER BY id",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "b"
+       ],
+       [
+        "c"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents EXCEPT SELECT id FROM documents WHERE price >= 20 ORDER BY id",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "a"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "completion-recursive-cte",
+   "steps": [
+    {
+     "sql": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM t WHERE n < 5) SELECT n FROM t ORDER BY n",
+     "expect": {
+      "tag": "SELECT 5",
+      "columns": [
+       "n"
+      ],
+      "rows": [
+       [
+        1
+       ],
+       [
+        2
+       ],
+       [
+        3
+       ],
+       [
+        4
+       ],
+       [
+        5
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "group-concat",
+   "steps": [
+    {
+     "sql": "SELECT group_concat(tag) AS tags FROM documents",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "tags"
+      ],
+      "rows": [
+       [
+        "x,y"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT tenant, group_concat(title, '|') AS titles FROM documents GROUP BY tenant ORDER BY tenant",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "tenant",
+       "titles"
+      ],
+      "rows": [
+       [
+        "t1",
+        "alpha|beta"
+       ],
+       [
+        "t2",
+        "gamma"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT group_concat(title, '|' ORDER BY price DESC) AS titles FROM documents",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "titles"
+      ],
+      "rows": [
+       [
+        "gamma|beta|alpha"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "glob-pattern",
+   "steps": [
+    {
+     "sql": "SELECT id FROM documents WHERE title GLOB 'a*'",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "a"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT count(*) AS n FROM documents WHERE title GLOB 'A*'",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "n"
+      ],
+      "rows": [
+       [
+        0
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents WHERE title GLOB '?e*' ORDER BY id",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "b"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents WHERE title GLOB '[ab]*' ORDER BY id",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "a"
+       ],
+       [
+        "b"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT count(*) AS n FROM documents WHERE title NOT GLOB 'a*'",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "n"
+      ],
+      "rows": [
+       [
+        2
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "null-comparison-semantics",
+   "steps": [
+    {
+     "sql": "SELECT id FROM documents WHERE tag IS NULL ORDER BY id",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "a"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents WHERE tag IS NOT NULL ORDER BY id",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "b"
+       ],
+       [
+        "c"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT count(*) AS n FROM documents WHERE tag <> 'x'",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "n"
+      ],
+      "rows": [
+       [
+        1
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents WHERE tag IN ('x', NULL) ORDER BY id",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "b"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT count(*) AS n FROM documents WHERE tag = NULL",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "n"
+      ],
+      "rows": [
+       [
+        0
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "distinct-limit",
+   "steps": [
+    {
+     "sql": "SELECT DISTINCT tenant FROM documents LIMIT 2",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "tenant"
+      ],
+      "rows": [
+       [
+        "t1"
+       ],
+       [
+        "t2"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents ORDER BY id LIMIT 2 OFFSET 1",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "b"
+       ],
+       [
+        "c"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents ORDER BY id DESC LIMIT 2",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "c"
+       ],
+       [
+        "b"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "greatest-is-not-a-sqlite-function",
+   "steps": [
+    {
+     "sql": "SELECT GREATEST(1, 5)",
+     "error": {
+      "kind": "SQLError",
+      "code": "42883",
+      "message": "function does not exist"
+     }
+    }
+   ]
+  }
+ ],
+ "notes": {
+  "rowid": "SQ3 maps rowid to the primary key for SQLite SELECTs; SELECT * does not expose it.",
+  "ddl": "SQ2 implements CREATE TABLE [IF NOT EXISTS] and DROP TABLE for SQLite tables; the declared schema persists in <database>.schema.json. Schema v2 can hold multiple tables.",
+  "file_format": "No .sqlite file is read or written.",
+  "catalog": "sqlite_master/sqlite_schema list the catalog tables and the implicit primary-key index; PRAGMA table_info, index_list, and database_list are read-only.",
+  "affinity": "SQ5 applies SQLite type affinity: INTEGER, REAL, TEXT, BLOB, and NUMERIC columns convert only lossless values; non-numeric text stays text.",
+  "returning": "SQ5 covers INSERT, UPDATE, and DELETE RETURNING on the SQLite dialect.",
+  "plan": "SQ5 adds SQLite-shaped EXPLAIN QUERY PLAN rows with id, parent, notused, and detail columns.",
+  "attach": "ATTACH DATABASE opens another Mycelium snapshot under a schema name; SQ11 started read-only and SQ19 adds attached DML/DDL on writable snapshots. It never opens a .sqlite/.sqlite3 file."
+ }
 }

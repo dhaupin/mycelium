@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 90,
-    "total": 90
+    "passed": 93,
+    "total": 93
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "5c9fd634137ace38b1df2af350f41a33937484e9f45836922140baa4bafed904",
+  "corpus_sha256": "6925cd51da3543bfd1e6a8d33861556131bc958fce53b6a123ee0571e1a7370b",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-24T05:37:48+00:00",
+  "generated_at": "2026-12-25T05:58:00+00:00",
   "results": [
     {
       "id": "select-projection",
@@ -1412,6 +1412,42 @@
           "rows": 2,
           "sql": "SELECT id FROM documents ORDER BY id DESC LIMIT 2",
           "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "greatest-least-scalars",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT GREATEST(1, 5, 3) AS g, LEAST(1, 5, 3) AS l",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "greatest-ignores-nulls",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT GREATEST(1, NULL, 3) AS g, LEAST(NULL, 2) AS l",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "greatest-all-null-is-null",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT GREATEST(NULL, NULL) AS g",
+          "tag": "SELECT 1"
         }
       ]
     }

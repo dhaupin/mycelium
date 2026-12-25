@@ -356,6 +356,14 @@ A dialect changes grammar, not storage. `Engine(dialect=...)`, the
 | `mysql` | Backtick or ANSI double-quoted identifiers, `?` parameters, `#` comments, backslash string escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`, `IFNULL`, `NULLIF`, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, `GROUP_CONCAT`, and `CAST(... AS SIGNED|UNSIGNED)`. String comparison, grouping, `DISTINCT`, set operations, joins, `IN`, `BETWEEN`, `min`/`max`, and ordering use a case- and accent-insensitive PAD SPACE collation; `LIKE` folds case and accents but keeps trailing spaces significant. Ascending order puts NULL first and descending order puts NULL last; `NULLS FIRST`/`NULLS LAST` is rejected. |
 | `sqlite` | `?`, `?NNN`, `:name`, `@name`, and `$name` parameters; ANSI or backtick identifiers; `--` and `/* */` comments; `LIMIT offset, count`; ASCII case-insensitive `LIKE`; case-sensitive `GLOB` with `*`, `?`, and `[...]` classes; `CASE`; `typeof`; `INSERT OR REPLACE`/`IGNORE`; `ON CONFLICT`; JSON1 operators; `WITHOUT ROWID`; `AUTOINCREMENT`; savepoints; window functions; and the documented `PRAGMA` set. |
 
+`GREATEST` and `LEAST` follow the dialect's null rule:
+
+| Dialect | `GREATEST(1, NULL, 3)` | Rule |
+| --- | --- | --- |
+| `postgres` | `3` | Null arguments are ignored; the result is null only when every argument is null. |
+| `mysql` | `NULL` | A null in any argument makes the result null. |
+| `sqlite` | `42883` | SQLite has no such function. |
+
 ```bash
 python -m mycelium_ext.connectors.sql --db ./vectors.npz --dialect mysql
 ```
