@@ -48,7 +48,7 @@ from mycelium.payload_index import EXTREME_UNKNOWN, ordered_extreme
 from mycelium.portable import looks_portable
 from mycelium.search_budget import SearchBudget
 from mycelium.search_calibration import SearchCalibration
-from .sqlite.affinity import affinity_for
+from .sqlite.affinity import INTEGER, NUMERIC, REAL, affinity_for, apply_sqlite_affinity
 from .catalog import (
     Catalog,
     Column,
@@ -8047,6 +8047,28 @@ class Engine:
             self._point_plan_quick[quick_key] = (plan, table, alias)
         return plan
 
+    def _key_text_value(self, table, value):
+        """Give a text operand the numeric class its key column declares.
+
+        The storage key for an INTEGER or REAL key is the number's text, so a
+        text operand such as ``'2.0'`` names no key even though SQLite's numeric
+        affinity makes it equal to 2. Anything the affinity leaves as text keeps
+        its own text, and None means the general path must decide.
+        """
+        if not isinstance(value, str) or self.dialect.name != "sqlite":
+            return value
+        try:
+            column = table.column(table.primary_key()[0])
+        except (KeyError, IndexError):
+            return value
+        declared = column.declared_type or column.data_type
+        if affinity_for(declared) not in (INTEGER, REAL, NUMERIC):
+            return value
+        coerced = apply_sqlite_affinity(value, declared)
+        if isinstance(coerced, bool) or coerced is None:
+            return None
+        return coerced
+
     def _run_point_select(
         self, plan: "_PointSelect", statement: SelectStatement, params, offset: int,
         limit: int | None, max_rows: int | None,
@@ -8067,6 +8089,9 @@ class Engine:
         if value is None or isinstance(value, (bool, float)):
             return None
         table = plan.table
+        value = self._key_text_value(table, value)
+        if value is None:
+            return None
         try:
             storage_key = plan.prefix + str(value)
         except (TypeError, ValueError):
