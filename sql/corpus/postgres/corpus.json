@@ -2841,6 +2841,89 @@
      }
     }
    ]
+  },
+  {
+   "id": "postgres-typed-literals",
+   "steps": [
+    {
+     "sql": "SELECT DATE '2026-01-31' AS d, TIMESTAMP '2026-01-31 10:11:12' AS t, '2026-01-31'::date AS same",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "d",
+       "t",
+       "same"
+      ],
+      "rows": [
+       [
+        "2026-01-31",
+        "2026-01-31 10:11:12",
+        "2026-01-31"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT '{1,2,3}'::int[] AS ints, '{a,b}'::text[] AS texts, ARRAY[1,2]::text[] AS widened",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "ints",
+       "texts",
+       "widened"
+      ],
+      "rows": [
+       [
+        [
+         1,
+         2,
+         3
+        ],
+        [
+         "a",
+         "b"
+        ],
+        [
+         "1",
+         "2"
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT DATE '2026-03-15' - DATE '2026-01-01' AS span, TIMESTAMP '2026-03-15 12:30:00' - TIMESTAMP '2026-03-15 10:00:00' AS elapsed",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "span",
+       "elapsed"
+      ],
+      "rows": [
+       [
+        "2 mons 14 days",
+        "02:30:00"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT 'nope'::date AS bad",
+     "error": {
+      "kind": "SQLError",
+      "code": "22007",
+      "message": "invalid input syntax"
+     }
+    },
+    {
+     "sql": "SELECT '{1,2'::int[] AS bad",
+     "error": {
+      "kind": "SQLError",
+      "code": "22P02",
+      "message": "malformed array literal"
+     }
+    }
+   ]
   }
  ],
  "extra_tables": [

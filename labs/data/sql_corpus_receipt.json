@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 96,
-    "total": 96
+    "passed": 97,
+    "total": 97
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "8f8fdc338ae1e10ea561dfe06c0bc4fd72f8eb281a35b52c79db6d334ff394e3",
+  "corpus_sha256": "de0c306bac9d915fe0a8a006b903fe3af8911ad384255d8fcbdd5f871753dd77",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-25T23:06:13+00:00",
+  "generated_at": "2026-12-25T23:34:37+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 91
+    "semantics": 92
   },
   "results": [
     {
@@ -1552,6 +1552,46 @@
           },
           "ok": true,
           "sql": "SELECT INTERVAL 'bogus' AS bad"
+        }
+      ]
+    },
+    {
+      "id": "postgres-typed-literals",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT DATE '2026-01-31' AS d, TIMESTAMP '2026-01-31 10:11:12' AS t, '2026-01-31'::date AS same",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT '{1,2,3}'::int[] AS ints, '{a,b}'::text[] AS texts, ARRAY[1,2]::text[] AS widened",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT DATE '2026-03-15' - DATE '2026-01-01' AS span, TIMESTAMP '2026-03-15 12:30:00' - TIMESTAMP '2026-03-15 10:00:00' AS elapsed",
+          "tag": "SELECT 1"
+        },
+        {
+          "error": {
+            "code": "22007",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT 'nope'::date AS bad"
+        },
+        {
+          "error": {
+            "code": "22P02",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT '{1,2'::int[] AS bad"
         }
       ]
     }

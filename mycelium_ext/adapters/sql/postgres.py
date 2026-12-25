@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import calendar
 
+import json
 import math
 import re
 
@@ -49,9 +50,61 @@ class PostgresAdapter(SqlAdapter):
             left_expr, right_expr, left, right, expression_affinity
         )
 
+    def cast_type(self, declared_type: str) -> str:
+        lowered = declared_type.lower().strip()
+        if lowered.endswith("[]"):
+            return self.cast_type(lowered[:-2]) + "[]"
+        base_name = lowered.split("(", 1)[0].strip()
+        if base_name == "date":
+            return "date"
+        if base_name in (
+            "timestamp",
+            "timestamp without time zone",
+            "timestamp with time zone",
+            "timestamptz",
+        ):
+            return "timestamp"
+        return super().cast_type(declared_type)
+
     def cast_value(self, value, data_type: str, declared_type: str | None = None):
         if value is None:
             return None
+        lowered = data_type.lower()
+        if lowered.endswith("[]"):
+            element = lowered[:-2].strip()
+            items = value if isinstance(value, (list, tuple)) else parse_array_literal(value)
+            if items is None:
+                raise SQLError(
+                    f'malformed array literal: "{value}"', "22P02"
+                )
+            return [self.cast_value(item, element) for item in items]
+        if lowered in ("date", "timestamp", "timestamp without time zone"):
+            stamp = parse_temporal_text(value)
+            if stamp is None:
+                raise SQLError(
+                    f'invalid input syntax for type {lowered}: "{value}"', "22007"
+                )
+            return Temporal(stamp, "date" if lowered == "date" else "timestamp")
+        if lowered in ("boolean", "bool"):
+            if isinstance(value, bool):
+                return value
+            text = str(value).strip().casefold()
+            if text in ("t", "true", "yes", "on", "1"):
+                return True
+            if text in ("f", "false", "no", "off", "0"):
+                return False
+            raise SQLError(
+                f'invalid input syntax for type boolean: "{value}"', "22P02"
+            )
+        if lowered in ("json", "jsonb"):
+            if isinstance(value, (dict, list)):
+                return value
+            try:
+                return json.loads(str(value))
+            except json.JSONDecodeError:
+                raise SQLError(
+                    f'invalid input syntax for type json: "{value}"', "22P02"
+                ) from None
         if data_type.lower() in ("bigint", "integer", "smallint"):
             if isinstance(value, str):
                 text = value.strip()
@@ -489,3 +542,81 @@ def shift_temporal(stamp: datetime.datetime, interval: Interval, sign: int = 1):
     stamp = stamp.replace(year=year, month=month, day=day)
     delta = timedelta(days=interval.days * sign, seconds=interval.seconds * sign)
     return stamp + delta
+
+
+class Temporal(str):
+    """A date or timestamp value that remembers it is temporal.
+
+    The engine has no temporal type, so dates travel as text. Casting is where
+    that knowledge is created, and `Temporal` carries it far enough for
+    subtraction to know it may produce an interval.
+    """
+
+    __slots__ = ("stamp", "kind")
+
+    def __new__(cls, stamp: datetime, kind: str):
+        text = stamp.strftime("%Y-%m-%d" if kind == "date" else "%Y-%m-%d %H:%M:%S")
+        obj = super().__new__(cls, text)
+        obj.stamp = stamp
+        obj.kind = kind
+        return obj
+
+
+def parse_temporal_text(value) -> datetime | None:
+    if isinstance(value, Temporal):
+        return value.stamp
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, date):
+        return datetime(value.year, value.month, value.day)
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    for pattern in (
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%dT%H:%M:%S",
+        "%Y-%m-%d %H:%M",
+        "%Y-%m-%d",
+        "%Y/%m/%d",
+    ):
+        try:
+            return datetime.strptime(text, pattern)
+        except ValueError:
+            continue
+    return None
+
+
+def parse_array_literal(text: str) -> list | None:
+    """`{1,2,NULL}` to `['1', '2', None]`; element typing happens after."""
+    raw = text.strip()
+    if not (raw.startswith("{") and raw.endswith("}")):
+        return None
+    body = raw[1:-1]
+    if not body.strip():
+        return []
+    items, current, quoted = [], [], False
+    index = 0
+    while index < len(body):
+        char = body[index]
+        if char == '"':
+            quoted = not quoted
+            index += 1
+            continue
+        if char == "\\" and quoted and index + 1 < len(body):
+            current.append(body[index + 1])
+            index += 2
+            continue
+        if char == "," and not quoted:
+            items.append("".join(current))
+            current = []
+            index += 1
+            continue
+        current.append(char)
+        index += 1
+    items.append("".join(current))
+    return [None if item.strip().upper() == "NULL" else item.strip() for item in items]
+
+
+def interval_between(start: datetime, end: datetime) -> Interval:
+    """The calendar difference, which is what `timestamp - timestamp` returns."""
+    return parse_interval(age(end, start))

@@ -523,6 +523,10 @@ def tokenize(
                 raise SQLSyntaxError("expected a named parameter after @")
             tokens.append(Token("NAMED_PARAM", sql[start:index]))
             continue
+        if char == ":" and sql[index + 1:index + 2] == ":":
+            tokens.append(Token("PUNCT", "::"))
+            index += 2
+            continue
         if char == ":" and colon_params:
             start = index + 1
             index = start
@@ -2646,6 +2650,13 @@ class Parser:
         return value
 
     def parse_cast_type(self) -> str:
+        name = self._parse_cast_type_name()
+        while self.match("PUNCT", "["):
+            self.expect("PUNCT", "]")
+            name = name + "[]"
+        return name
+
+    def _parse_cast_type_name(self) -> str:
         name = self.parse_identifier()
         lowered = name.lower()
         if lowered in ("double", "character") and self.peek().kind in (
@@ -2856,7 +2867,10 @@ class Parser:
             return Unary("-", self.parse_unary())
         if self.match("PUNCT", "+"):
             return self.parse_unary()
-        return self.parse_primary()
+        value = self.parse_primary()
+        while self.dialect.name == "postgres" and self.match("PUNCT", "::"):
+            value = Cast(value, self.parse_cast_type())
+        return value
 
     def parse_window_spec(self) -> WindowSpec:
         self.expect("PUNCT", "(")
@@ -2982,6 +2996,15 @@ class Parser:
         if token.kind == "NAMED_PARAM":
             self.advance()
             return Param(token.value)
+        if (
+            token.kind in ("IDENT", "KEYWORD")
+            and token.value.upper() in ("DATE", "TIMESTAMP")
+            and self.peek(1).kind == "STRING"
+            and self.dialect.name == "postgres"
+        ):
+            self.advance()
+            amount = self.parse_primary()
+            return Cast(amount, token.value.upper().lower())
         if token.kind in ("IDENT", "KEYWORD") and token.value.upper() == "POSITION":
             self.advance()
             self.expect("PUNCT", "(")
