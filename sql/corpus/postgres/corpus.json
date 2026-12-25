@@ -2614,6 +2614,33 @@
      }
     }
    ]
+  },
+  {
+   "id": "postgres-scalars",
+   "steps": [
+    {
+     "sql": "SELECT TO_CHAR('2026-12-05 07:08:09', 'YYYY-MM-DD HH24:MI:SS') AS f, TO_CHAR('2026-12-05', 'FMDD FMMM YYYY') AS g, TO_TIMESTAMP(0) AS t, PG_TYPEOF(1) AS ty, JSONB_EXTRACT_PATH_TEXT('{\"a\": {\"b\": 2}}', 'a', 'b') AS j",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "f",
+       "g",
+       "t",
+       "ty",
+       "j"
+      ],
+      "rows": [
+       [
+        "2026-12-05 07:08:09",
+        "5 12 2026",
+        "1970-01-01 00:00:00",
+        "integer",
+        "2"
+       ]
+      ]
+     }
+    }
+   ]
   }
  ],
  "extra_tables": [

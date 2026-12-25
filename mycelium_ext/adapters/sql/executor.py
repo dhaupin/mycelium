@@ -24,6 +24,7 @@ import numbers
 import os
 import re
 import time
+import uuid as _uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields, replace
 from datetime import date as _date, datetime as _datetime, timedelta as _timedelta, timezone as _timezone
@@ -35,6 +36,25 @@ import numpy as np
 from mycelium.db import MyceliumDB
 from mycelium.filters import compile_where
 from .base import numeric_value, resolve_sql_adapter
+from .mysql import (
+    bin_string as _mysql_bin,
+    bit_length as _mysql_bit_length,
+    conv as _mysql_conv,
+    date_format as _mysql_date_format_stamp,
+    day_of_week as _mysql_day_of_week,
+    day_of_year as _mysql_day_of_year,
+    find_in_set as _mysql_find_in_set,
+    last_day as _mysql_last_day,
+    str_to_date as _mysql_str_to_date,
+    substring_index as _mysql_substring_index,
+    timestamp_diff as _mysql_timestamp_diff,
+    truncate_number as _mysql_truncate_number,
+)
+from .postgres import (
+    epoch_to_datetime as _postgres_epoch_to_datetime,
+    to_char as _postgres_to_char,
+    type_name as _postgres_type_name,
+)
 from .errors import SQLError
 from .planner import (
     SelectPlan,
@@ -1374,6 +1394,17 @@ def _json_load(value):
     return None
 
 
+def _json_as_text(value):
+    """The `_text` variants return text, as PostgreSQL does."""
+    if value is None or isinstance(value, str):
+        return value
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+    return str(value)
+
+
 def _json_extract(value, path):
     if path is None:
         return value
@@ -1790,60 +1821,11 @@ _MYSQL_DATE_PART = {
     "second": "second",
 }
 
-# MySQL specifiers mapped to strftime. `%i` is minutes in MySQL and `%s` is
-# seconds, which strftime spells differently, so the table translates instead of
-# passing the pattern through.
-_MYSQL_DATE_FORMAT = {
-    "Y": "%Y", "y": "%y", "m": "%m", "d": "%d", "H": "%H", "h": "%I",
-    "I": "%I", "i": "%M", "s": "%S", "S": "%S", "f": "%f", "p": "%p",
-    "M": "%B", "b": "%b", "W": "%A", "a": "%a", "j": "%j",
-    "T": "%H:%M:%S", "r": "%I:%M:%S %p",
-}
-
-
-# MySQL leaves these unpadded; strftime zero-pads, so they are formatted here.
-_MYSQL_DATE_UNPADDED = {
-    "c": lambda stamp: stamp.month,
-    "e": lambda stamp: stamp.day,
-    "k": lambda stamp: stamp.hour,
-    "l": lambda stamp: stamp.hour % 12 or 12,
-}
-
-
-def _ordinal_suffix(day: int) -> str:
-    if 10 <= day % 100 <= 20:
-        return "th"
-    return {1: "st", 2: "nd", 3: "rd"}.get(day % 10, "th")
-
-
-def _mysql_date_format(value, pattern) -> str | None:
+def _mysql_date_format(value, pattern):
     stamp = _parse_temporal(value)
     if stamp is None or pattern is None:
         return None
-    out = []
-    index = 0
-    text = str(pattern)
-    while index < len(text):
-        char = text[index]
-        if char != "%":
-            out.append(char)
-            index += 1
-            continue
-        if index + 1 >= len(text):
-            raise SQLError("DATE_FORMAT: trailing %", "22007")
-        token = text[index + 1]
-        index += 2
-        if token == "%":
-            out.append("%")
-        elif token == "D":
-            out.append(f"{stamp.day}{_ordinal_suffix(stamp.day)}")
-        elif token in _MYSQL_DATE_UNPADDED:
-            out.append(str(_MYSQL_DATE_UNPADDED[token](stamp)))
-        elif token in _MYSQL_DATE_FORMAT:
-            out.append(stamp.strftime(_MYSQL_DATE_FORMAT[token]))
-        else:
-            raise SQLError(f"DATE_FORMAT: unknown specifier %{token}", "22007")
-    return "".join(out)
+    return _mysql_date_format_stamp(stamp, pattern)
 
 
 def _sql_datediff(left, right) -> int | None:
@@ -17437,6 +17419,74 @@ class Engine:
             return _sql_datediff(args[0], args[1])
         if name == "date_format" and len(args) == 2:
             return _mysql_date_format(args[0], args[1])
+        if name == "str_to_date" and len(args) == 2:
+            stamp = _mysql_str_to_date(args[0], args[1])
+            return None if stamp is None else _format_temporal(stamp, "datetime")
+        if name == "timestampdiff" and len(args) == 3:
+            start = _parse_temporal(args[1])
+            end = _parse_temporal(args[2])
+            if args[0] is None or start is None or end is None:
+                return None
+            return _mysql_timestamp_diff(str(args[0]), start, end)
+        if name == "unix_timestamp" and len(args) in (0, 1):
+            stamp = _now_utc() if not args else _parse_temporal(args[0])
+            if stamp is None:
+                return None
+            return int((stamp - _datetime(1970, 1, 1)).total_seconds())
+        if name == "from_unixtime" and len(args) in (1, 2):
+            stamp = _postgres_epoch_to_datetime(args[0])
+            if stamp is None:
+                return None
+            if len(args) == 2:
+                if args[1] is None:
+                    return None
+                return _mysql_date_format_stamp(stamp, args[1])
+            return _format_temporal(stamp, "datetime")
+        if name == "substring_index" and len(args) == 3:
+            if args[0] is None or args[1] is None or args[2] is None:
+                return None
+            try:
+                count = int(args[2])
+            except (TypeError, ValueError):
+                raise SQLError("SUBSTRING_INDEX: count must be an integer", "22007")
+            return _mysql_substring_index(args[0], args[1], count)
+        if name == "find_in_set" and len(args) == 2:
+            return _mysql_find_in_set(args[0], args[1])
+        if name == "isnull" and len(args) == 1:
+            return 1 if args[0] is None else 0
+        if name == "truncate" and len(args) == 2:
+            return _mysql_truncate_number(args[0], args[1])
+        if name == "bit_length" and len(args) == 1:
+            return _mysql_bit_length(args[0])
+        if name == "bin" and len(args) == 1:
+            return _mysql_bin(args[0])
+        if name == "conv" and len(args) == 3:
+            return _mysql_conv(args[0], args[1], args[2])
+        if name in ("dayofweek", "dayofyear", "last_day") and len(args) == 1:
+            stamp = _parse_temporal(args[0])
+            if stamp is None:
+                return None
+            if name == "dayofweek":
+                return _mysql_day_of_week(stamp)
+            if name == "dayofyear":
+                return _mysql_day_of_year(stamp)
+            return _mysql_last_day(stamp)
+        if name == "to_char" and len(args) == 2:
+            stamp = _parse_temporal(args[0])
+            if stamp is None or args[1] is None:
+                return None
+            return _postgres_to_char(stamp, args[1])
+        if name == "to_timestamp" and len(args) == 1:
+            if args[0] is None:
+                return None
+            stamp = _parse_temporal(args[0]) or _postgres_epoch_to_datetime(args[0])
+            return None if stamp is None else _format_temporal(stamp, "datetime")
+        if name == "pg_typeof" and len(args) == 1:
+            return _postgres_type_name(args[0])
+        if name == "gen_random_uuid" and not args:
+            return str(_uuid.uuid4())
+        if name == "clock_timestamp" and not args:
+            return _format_temporal(_now_utc(), "datetime")
         if name == "coalesce":
             for value in args:
                 if value is not None:
@@ -17473,12 +17523,20 @@ class Engine:
             return args[0] if args[0] is not None else args[1]
         if name == "nullif" and len(args) == 2:
             return None if args[0] == args[1] else args[0]
-        if name in ("json_extract", "json_extract_path", "json_extract_path_text"):
+        if name in (
+            "json_extract",
+            "json_extract_path",
+            "json_extract_path_text",
+            "jsonb_extract_path",
+            "jsonb_extract_path_text",
+        ):
             if len(args) < 2:
                 raise SQLError(f"{name} takes a value and a path", "42883")
             value = args[0]
             for path in args[1:]:
                 value = _json_extract(value, path)
+            if name.endswith("_text"):
+                return _json_as_text(value)
             return value
         if name in ("json_type", "jsonb_typeof"):
             if not args:

@@ -47,17 +47,10 @@ CLIENT_NAMES = {
 # Absent on purpose, and honest about it. Removing a name from this set without
 # implementing it must fail, so the two stay in step.
 DOCUMENTED_MISSING = {
-    "mysql": {
-        "str_to_date", "date_add", "date_sub", "timestampdiff", "unix_timestamp",
-        "from_unixtime", "dayofweek", "dayofyear", "last_day",
-        "substring_index", "find_in_set", "bin", "conv", "truncate",
-        "bit_length", "isnull", "json_set", "json_remove", "json_keys",
-    },
+    "mysql": {"date_add", "date_sub", "json_set", "json_remove", "json_keys"},
     "postgres": {
-        "to_char", "to_date", "to_timestamp", "age", "string_to_array",
-        "array_length", "position", "clock_timestamp", "pg_typeof",
-        "generate_series", "jsonb_extract_path", "jsonb_extract_path_text",
-        "row_to_json", "array_agg", "array_to_json", "gen_random_uuid",
+        "to_date", "age", "string_to_array", "array_length", "position",
+        "generate_series", "row_to_json", "array_agg", "array_to_json",
     },
 }
 
@@ -185,3 +178,75 @@ def test_date_format_refuses_an_unknown_specifier(db):
     with pytest.raises(SQLError) as error:
         _one(db, "SELECT DATE_FORMAT('2026-12-05', '%q')")
     assert error.value.code == "22007"
+
+
+def _mysql(db, sql: str):
+    return Engine(db, Catalog.from_store(db), dialect="mysql").execute(sql).rows[0]
+
+
+def test_mysql_string_helpers(db):
+    assert _mysql(db, "SELECT SUBSTRING_INDEX('a,b,c,d', ',', 2)")[0] == "a,b"
+    assert _mysql(db, "SELECT SUBSTRING_INDEX('a,b,c,d', ',', -2)")[0] == "c,d"
+    assert _mysql(db, "SELECT SUBSTRING_INDEX('a,b,c', ',', 9)")[0] == "a,b,c"
+    assert _mysql(db, "SELECT FIND_IN_SET('b', 'a,b,c')")[0] == 2
+    assert _mysql(db, "SELECT FIND_IN_SET('z', 'a,b,c')")[0] == 0
+    assert _mysql(db, "SELECT ISNULL(NULL), ISNULL(1)") == (1, 0)
+    assert _mysql(db, "SELECT TRUNCATE(1.987, 2)")[0] == 1.98
+    assert _mysql(db, "SELECT TRUNCATE(-1.987, 1)")[0] == -1.9
+    assert _mysql(db, "SELECT BIT_LENGTH('abc')")[0] == 24
+    assert _mysql(db, "SELECT BIN(5)")[0] == "101"
+    assert _mysql(db, "SELECT CONV('ff', 16, 10)")[0] == "255"
+    assert _mysql(db, "SELECT CONV(255, 10, 16)")[0] == "ff"
+
+
+def test_mysql_date_math(db):
+    assert _mysql(db, "SELECT STR_TO_DATE('05/12/2026 07:08:09 PM', "
+                      "'%d/%m/%Y %h:%i:%s %p')")[0] == "2026-12-05 19:08:09"
+    assert _mysql(db, "SELECT STR_TO_DATE('nonsense', '%Y-%m-%d')")[0] is None
+    # MySQL counts complete months, so a partial month does not count.
+    assert _mysql(db, "SELECT TIMESTAMPDIFF(MONTH, '2026-01-15', '2026-03-14')")[0] == 1
+    assert _mysql(db, "SELECT TIMESTAMPDIFF(MONTH, '2026-01-15', '2026-03-15')")[0] == 2
+    assert _mysql(db, "SELECT TIMESTAMPDIFF(DAY, '2026-12-20', '2026-12-25')")[0] == 5
+    assert _mysql(db, "SELECT TIMESTAMPDIFF(YEAR, '2000-06-01', '2026-05-31')")[0] == 25
+    assert _mysql(db, "SELECT UNIX_TIMESTAMP('1970-01-02 00:00:00')")[0] == 86400
+    assert _mysql(db, "SELECT FROM_UNIXTIME(86400)")[0] == "1970-01-02 00:00:00"
+    assert _mysql(db, "SELECT FROM_UNIXTIME(0, '%Y-%m')")[0] == "1970-01"
+    assert _mysql(db, "SELECT DAYOFWEEK('2026-12-20')")[0] == 1
+    assert _mysql(db, "SELECT DAYOFYEAR('2026-12-20')")[0] == 354
+    assert _mysql(db, "SELECT LAST_DAY('2026-02-03')")[0] == "2026-02-28"
+
+
+def test_an_unknown_timestampdiff_unit_is_rejected(db):
+    with pytest.raises(SQLError) as error:
+        _mysql(db, "SELECT TIMESTAMPDIFF(FORTNIGHT, '2026-12-20', '2026-12-25')")
+    assert error.value.code == "42000"
+
+
+def _postgres(db, sql: str):
+    return Engine(db, Catalog.from_store(db)).execute(sql).rows[0]
+
+
+def test_postgres_scalar_functions(db):
+    assert _postgres(db, "SELECT TO_CHAR('2026-12-05 07:08:09', "
+                         "'YYYY-MM-DD HH24:MI:SS')")[0] == "2026-12-05 07:08:09"
+    assert _postgres(db, "SELECT TO_CHAR('2026-12-05', 'FMDD FMMM YYYY')")[0] == "5 12 2026"
+    quoted = "SELECT TO_CHAR('2026-12-05', 'DD \"of\" Month')"
+    assert _postgres(db, quoted)[0] == "05 of December"
+    assert _postgres(db, "SELECT TO_TIMESTAMP(0)")[0] == "1970-01-01 00:00:00"
+    assert _postgres(db, "SELECT TO_TIMESTAMP('2026-12-05 07:08:09')")[0] == (
+        "2026-12-05 07:08:09"
+    )
+    assert _postgres(db, "SELECT PG_TYPEOF(1)")[0] == "integer"
+    assert _postgres(db, "SELECT PG_TYPEOF('x')")[0] == "text"
+    payload = '{"a": {"b": [10, 20]}}'
+    assert _postgres(db, f"SELECT JSONB_EXTRACT_PATH_TEXT('{payload}', 'a', 'b', '0')")[0] == (
+        "10"
+    )
+
+
+def test_gen_random_uuid_and_clock_timestamp(db):
+    value = _postgres(db, "SELECT GEN_RANDOM_UUID()")[0]
+    assert len(value) == 36 and value.count("-") == 4
+    assert value != _postgres(db, "SELECT GEN_RANDOM_UUID()")[0]
+    stamp = _postgres(db, "SELECT CLOCK_TIMESTAMP()")[0]
+    assert len(stamp) == 19 and stamp[4] == "-"
