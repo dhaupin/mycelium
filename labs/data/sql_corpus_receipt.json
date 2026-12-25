@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 95,
-    "total": 95
+    "passed": 96,
+    "total": 96
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "9b32f0fe3153c83dec7d4bc8003f49a7c370352e28ea19de158f124082bae5d1",
+  "corpus_sha256": "8f8fdc338ae1e10ea561dfe06c0bc4fd72f8eb281a35b52c79db6d334ff394e3",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-25T22:28:41+00:00",
+  "generated_at": "2026-12-25T23:06:13+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 90
+    "semantics": 91
   },
   "results": [
     {
@@ -1506,6 +1506,52 @@
           "rows": 1,
           "sql": "SELECT ARRAY_AGG(id ORDER BY id) AS ids FROM documents",
           "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "postgres-interval-arithmetic",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT INTERVAL '1 day' AS one, INTERVAL '1' DAY AS same, INTERVAL '90 minutes' AS ninety, INTERVAL '1.5 hours' AS half",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT '2026-01-31' + INTERVAL '1 mon' AS clamped, '2024-01-31' + INTERVAL '1 mon' AS leap",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT '2026-03-15 10:00:00' - INTERVAL '2 hours' AS back, '2026-01-31' + INTERVAL '1 mon 12:00:00' AS mixed",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT INTERVAL '1 day' + INTERVAL '2 hours' AS sum, INTERVAL '1 year' - INTERVAL '1 mon' AS diff",
+          "tag": "SELECT 1"
+        },
+        {
+          "error": {
+            "code": "42883",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT INTERVAL '1 day' * 2 AS bad"
+        },
+        {
+          "error": {
+            "code": "22007",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT INTERVAL 'bogus' AS bad"
         }
       ]
     }

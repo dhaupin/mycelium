@@ -2752,6 +2752,95 @@
      }
     }
    ]
+  },
+  {
+   "id": "postgres-interval-arithmetic",
+   "steps": [
+    {
+     "sql": "SELECT INTERVAL '1 day' AS one, INTERVAL '1' DAY AS same, INTERVAL '90 minutes' AS ninety, INTERVAL '1.5 hours' AS half",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "one",
+       "same",
+       "ninety",
+       "half"
+      ],
+      "rows": [
+       [
+        "1 day",
+        "1 day",
+        "01:30:00",
+        "01:30:00"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT '2026-01-31' + INTERVAL '1 mon' AS clamped, '2024-01-31' + INTERVAL '1 mon' AS leap",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "clamped",
+       "leap"
+      ],
+      "rows": [
+       [
+        "2026-02-28",
+        "2024-02-29"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT '2026-03-15 10:00:00' - INTERVAL '2 hours' AS back, '2026-01-31' + INTERVAL '1 mon 12:00:00' AS mixed",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "back",
+       "mixed"
+      ],
+      "rows": [
+       [
+        "2026-03-15 08:00:00",
+        "2026-02-28 12:00:00"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT INTERVAL '1 day' + INTERVAL '2 hours' AS sum, INTERVAL '1 year' - INTERVAL '1 mon' AS diff",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "sum",
+       "diff"
+      ],
+      "rows": [
+       [
+        "1 day 02:00:00",
+        "11 mons"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT INTERVAL '1 day' * 2 AS bad",
+     "error": {
+      "kind": "SQLError",
+      "code": "42883",
+      "message": "operator does not exist"
+     }
+    },
+    {
+     "sql": "SELECT INTERVAL 'bogus' AS bad",
+     "error": {
+      "kind": "SQLError",
+      "code": "22007",
+      "message": "invalid input syntax"
+     }
+    }
+   ]
   }
  ],
  "extra_tables": [

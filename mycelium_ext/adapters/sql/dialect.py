@@ -91,6 +91,7 @@ POSTGRES_FUNCTIONS = frozenset(
         "jsonb_extract_path_text",
         "to_char",
         "array",
+        "interval",
         "to_date",
         "age",
         "string_to_array",
@@ -337,6 +338,20 @@ class Dialect:
                 return value
         return default
 
+
+# `INTERVAL '2' DAY` takes a unit keyword; the parser only consumes one of
+# these, so a following `AS` or `FROM` is never mistaken for a qualifier.
+INTERVAL_UNITS = frozenset(
+    {
+        "year", "years", "yr", "yrs", "y",
+        "mon", "mons", "month", "months",
+        "week", "weeks",
+        "day", "days", "d",
+        "hour", "hours", "hr", "hrs", "h",
+        "min", "mins", "minute", "minutes", "m",
+        "sec", "secs", "second", "seconds", "s",
+    }
+)
 
 POSTGRES = Dialect(
     "postgres",
