@@ -1243,6 +1243,16 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   (`DATE_ADD`/`DATE_SUB`), a JSON path setter (`JSON_SET`/`REMOVE`/`KEYS`), and
   the array type system. Corpora 94/95/60. Report:
   `labs/reports/T412_SQL_FUNCTION_GAPS.md`.
+- T413-SQL-5411P (SL6): MySQL `INTERVAL <expr> <unit>` parses inside
+  `DATE_ADD`/`DATE_SUB`/`ADDDATE`/`SUBDATE` and is a syntax error anywhere else
+  (MySQL rejects `SELECT INTERVAL 1 DAY` too), so no half-built interval can
+  reach the projection. Units run `SECOND` to `YEAR`; month/quarter/year steps
+  clamp through `calendar.monthrange` (`2024-01-31 + 1 MONTH` is
+  `2024-02-29`), a date-only argument stays a date, an unknown unit is `42000`,
+  and another dialect answers `42883` because the allowlist decides.
+  `ADDDATE(d, 7)`/`SUBDATE(d, 7)` are day counts. MySQL corpus 96; tests
+  `tests/test_sql_interval.py`. PostgreSQL `interval '1 day'` literals remain
+  out of scope. Report: `labs/reports/T413_SQL_INTERVAL.md`.
 - CI note: `scale-gate` first failed on the search-perf candidate choosing a
   different plan (`nprobe=1`, 150 candidates) than the fixed baseline. A rerun
   was green; the search-perf gate remains sensitive to host timing.
