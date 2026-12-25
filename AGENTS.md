@@ -1269,6 +1269,19 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   value), `ARRAY_AGG` joins the existing aggregate machinery, and
   `GENERATE_SERIES` waits on a set-returning decision. Done means the PostgreSQL
   gap set is empty with a corpus case per name. See `labs/PRD_SQL_LANES.md`.
+- T416-SQL-NQ02W (SL8, first slice, merged #263): PostgreSQL has
+  `ARRAY[...]` (the lexer gained `[`/`]`; an array is a function node returning
+  a Python list, not a new AST type), `STRING_TO_ARRAY`, `ARRAY_LENGTH`,
+  `ARRAY_TO_JSON`, `ARRAY_AGG` (with `DISTINCT`/`ORDER BY`/`FILTER`, and it
+  **keeps NULL elements** because its branch runs before the usual None filter),
+  `POSITION(x IN y)` as grammar lowered to `strpos`, `TO_DATE` (inverse of the
+  documented `TO_CHAR` subset), and `AGE`. The coverage test now has three
+  categories: allowlisted, `DOCUMENTED_MISSING` (answers `42883`), and
+  `SYNTAX_ONLY` (a plain call is a syntax error; currently only `position`).
+  PostgreSQL corpus 95. Still open: `interval` literals (needs typed literals
+  and date operators), `ROW_TO_JSON` (no composite value), `GENERATE_SERIES`
+  (set-returning), and `::text[]` casts. Report:
+  `labs/reports/T416_SQL_POSTGRES_ARRAYS.md`.
 - CI note: `scale-gate` first failed on the search-perf candidate choosing a
   different plan (`nprobe=1`, 150 candidates) than the fixed baseline. A rerun
   was green; the search-perf gate remains sensitive to host timing.
