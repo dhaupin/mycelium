@@ -47,7 +47,7 @@ CLIENT_NAMES = {
 # Absent on purpose, and honest about it. Removing a name from this set without
 # implementing it must fail, so the two stay in step.
 DOCUMENTED_MISSING = {
-    "mysql": {"json_set", "json_remove", "json_keys"},
+    "mysql": set(),
     "postgres": {
         "to_date", "age", "string_to_array", "array_length", "position",
         "generate_series", "row_to_json", "array_agg", "array_to_json",
@@ -130,7 +130,10 @@ def test_a_client_name_is_supported_or_recorded_as_missing(dialect, db):
 @pytest.mark.parametrize("dialect", sorted(DIALECTS), ids=sorted(DIALECTS))
 def test_a_documented_missing_name_answers_42883(dialect, db):
     engine = Engine(db, Catalog.from_store(db), dialect=dialect)
-    for name in sorted(DOCUMENTED_MISSING[dialect])[:5]:
+    missing = sorted(DOCUMENTED_MISSING[dialect])
+    if not missing:
+        pytest.skip(f"{dialect} has no recorded gap left")
+    for name in missing[:5]:
         with pytest.raises(SQLError) as error:
             engine.execute(f"SELECT {name}('a')")
         assert error.value.code == "42883", name

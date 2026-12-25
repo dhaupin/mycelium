@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 96,
-    "total": 96
+    "passed": 97,
+    "total": 97
   },
   "corpus": "sql/corpus/mysql/corpus.json",
-  "corpus_sha256": "6025d7dfef54374ef090e78e0acc028033b320d6d476a6c2762668d949c183ea",
+  "corpus_sha256": "1255c53a340414a98b302f610917a77981d8d7290fe305ca62f727b8dd405b7c",
   "dialect": "mysql",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-25T20:54:11+00:00",
+  "generated_at": "2026-12-25T22:07:00+00:00",
   "lanes": {
     "execution": 2,
-    "semantics": 94
+    "semantics": 95
   },
   "results": [
     {
@@ -1572,6 +1572,44 @@
           "rows": 1,
           "sql": "SELECT DATE_ADD('2026-01-31', INTERVAL 1 MONTH) AS a, DATE_ADD('2026-12-05 07:08:09', INTERVAL 90 MINUTE) AS b, DATE_SUB('2024-03-31', INTERVAL 1 MONTH) AS c, ADDDATE('2026-01-01', 7) AS d, SUBDATE('2026-01-08', 7) AS e, DATE_ADD('2024-02-29', INTERVAL 1 YEAR) AS f",
           "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "mysql-json-mutators",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT JSON_EXTRACT(JSON_SET('{\"a\": 1}', '$.a', 2, '$.c', 4), '$.a') AS a, JSON_EXTRACT(JSON_SET('{\"a\": 1}', '$.a', 2, '$.c', 4), '$.c') AS c",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT JSON_EXTRACT(JSON_SET('{\"a\": 1}', '$.b.c', 3), '$.b') AS b",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT JSON_EXTRACT(JSON_REMOVE('[10, 20, 30]', '$[1]'), '$[1]') AS x",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT JSON_KEYS('{\"a\": 1, \"b\": 2}') AS k, JSON_LENGTH('{\"a\": 1, \"b\": 2}') AS n",
+          "tag": "SELECT 1"
+        },
+        {
+          "error": {
+            "code": "42000",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT JSON_SET('{\"a\": 1}', '$.*', 1) AS v"
         }
       ]
     }

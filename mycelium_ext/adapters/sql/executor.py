@@ -36,6 +36,13 @@ import numpy as np
 from mycelium.db import MyceliumDB
 from mycelium.filters import compile_where
 from .base import numeric_value, resolve_sql_adapter
+from .jsonpath import (
+    get_path as _json_get_path,
+    keys_at as _json_keys_at,
+    parse_mysql_path as _json_parse_path,
+    remove_path as _json_remove_path,
+    set_path as _json_set_path,
+)
 from .mysql import (
     add_interval as _mysql_add_interval,
     bin_string as _mysql_bin,
@@ -17575,8 +17582,37 @@ class Engine:
         if name in ("json_array_length", "json_length", "jsonb_array_length"):
             if not args:
                 raise SQLError(f"{name} takes a value", "42883")
-            value = _json_extract(args[0], args[1] if len(args) > 1 else None)
+            if len(args) == 1:
+                value = _json_load(args[0])
+            else:
+                value = _json_extract(args[0], args[1])
             return len(value) if isinstance(value, (list, dict)) else None
+        if name == "json_set" and len(args) >= 3 and len(args) % 2 == 1:
+            document = _json_load(args[0])
+            if document is None:
+                return None
+            for position in range(1, len(args) - 1, 2):
+                document = _json_set_path(
+                    document, _json_parse_path(args[position]), args[position + 1]
+                )
+            return document
+        if name == "json_remove" and len(args) >= 2:
+            document = _json_load(args[0])
+            if document is None:
+                return None
+            for path in args[1:]:
+                document = _json_remove_path(document, _json_parse_path(path))
+            return document
+        if name == "json_keys" and len(args) in (1, 2):
+            document = _json_load(args[0])
+            if document is None:
+                return None
+            if len(args) == 2:
+                found = _json_extract(document, args[1])
+                if found is None:
+                    return None
+                document = _json_load(found)
+            return _json_keys_at(document)
         if name == "json_quote" and len(args) == 1:
             return _json_text(args[0])
         if name == "json_unquote" and len(args) == 1:
