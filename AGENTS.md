@@ -1282,6 +1282,20 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   and date operators), `ROW_TO_JSON` (no composite value), `GENERATE_SERIES`
   (set-returning), and `::text[]` casts. Report:
   `labs/reports/T416_SQL_POSTGRES_ARRAYS.md`.
+- T417-SQL-6CHQH (SL8, second slice, merged #264): PostgreSQL `INTERVAL`
+  literals (`'1 day'`, `'1' DAY`, `'1-2'`, `'7 days 03:04:05'`, fractional
+  units) plus `date`/`timestamp` `+`/`-` interval and `interval ± interval`.
+  `Interval` subclasses `str` and keeps `months`/`days`/`seconds` apart, because
+  a month is not a fixed length (`2026-01-31 + 1 mon` is `2026-02-28`); month
+  steps clamp through `calendar.monthrange`. The unit vocabulary lives in
+  `dialect.INTERVAL_UNITS` so the parser never mistakes a following `AS` for a
+  qualifier. `interval * n` is refused with `42883`, and `timestamp -
+  timestamp` still needs temporal typing. Parser dialect-site budget is now 41.
+  PostgreSQL corpus 96. Report: `labs/reports/T417_SQL_POSTGRES_INTERVAL.md`.
+- Next PostgreSQL slice: `DATE '...'`/`TIMESTAMP '...'` typed literals and
+  `::text[]` casts share one typed-literal mechanism, and that is what
+  `timestamp - timestamp` needs to become an interval. `ROW_TO_JSON` needs a
+  composite value; `GENERATE_SERIES` needs the set-returning row-shape decision.
 - CI note: `scale-gate` first failed on the search-perf candidate choosing a
   different plan (`nprobe=1`, 150 candidates) than the fixed baseline. A rerun
   was green; the search-perf gate remains sensitive to host timing.
