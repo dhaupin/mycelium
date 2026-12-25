@@ -156,7 +156,7 @@ that makes divergence impossible to merge rather than merely discouraged.
 | SL5 | Shadow engine lane plus a CI matrix over `semantics` cases | SL4 | parity receipt; no divergence on the corpus |
 | SL6 | MySQL `INTERVAL` grammar and `DATE_ADD`/`DATE_SUB` (done, T413) | SL1 | `tests/test_sql_interval.py`; corpus case |
 | SL7 | MySQL JSON mutators on a shared path walker (done, T415) | SL1 | `tests/test_sql_json_mutators.py`; MySQL gap set empty |
-| SL8 | PostgreSQL scalar and array completeness (T416, todo): `TO_DATE`, `AGE`, `POSITION`, `interval` literals, and the array family | SL7 | corpus per function; PostgreSQL gap set empty |
+| SL8 | PostgreSQL scalar and array completeness (T416, in progress): `TO_DATE`, `AGE`, `POSITION`, `ARRAY[...]`, `ARRAY_AGG`, `STRING_TO_ARRAY`, `ARRAY_LENGTH`, `ARRAY_TO_JSON` are in; `interval` literals, `ROW_TO_JSON`, and `GENERATE_SERIES` remain | SL7 | corpus per function; PostgreSQL gap set empty |
 
 SL1 is done (T407): the sweep found no allowlisted-but-undefined name, so the
 T404 class is closed and held closed by a test. It also named the reverse gap,

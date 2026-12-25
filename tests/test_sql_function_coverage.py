@@ -46,11 +46,15 @@ CLIENT_NAMES = {
 
 # Absent on purpose, and honest about it. Removing a name from this set without
 # implementing it must fail, so the two stay in step.
+# Grammar forms: supported through syntax, so a plain call is a syntax error
+# rather than the 42883 an absent function raises.
+SYNTAX_ONLY = {"mysql": set(), "postgres": {"position"}, "sqlite": set()}
+
 DOCUMENTED_MISSING = {
     "mysql": set(),
     "postgres": {
-        "to_date", "age", "string_to_array", "array_length", "position",
-        "generate_series", "row_to_json", "array_agg", "array_to_json",
+        # Set-returning and row-valued: they need the row-shape decision.
+        "generate_series", "row_to_json",
     },
 }
 
@@ -112,10 +116,11 @@ def test_a_client_name_is_supported_or_recorded_as_missing(dialect, db):
     engine = Engine(db, Catalog.from_store(db), dialect=dialect)
     allowed = DIALECTS[dialect].functions
     missing = DOCUMENTED_MISSING[dialect]
+    syntax_only = SYNTAX_ONLY[dialect]
     unrecorded = [
         name
         for name in CLIENT_NAMES[dialect]
-        if name not in allowed and name not in missing
+        if name not in allowed and name not in missing and name not in syntax_only
     ]
     assert unrecorded == [], (
         "these names are neither supported nor recorded as missing: "
@@ -137,6 +142,17 @@ def test_a_documented_missing_name_answers_42883(dialect, db):
         with pytest.raises(SQLError) as error:
             engine.execute(f"SELECT {name}('a')")
         assert error.value.code == "42883", name
+
+
+@pytest.mark.parametrize("dialect", sorted(SYNTAX_ONLY), ids=sorted(SYNTAX_ONLY))
+def test_a_grammar_only_name_is_a_syntax_error_not_a_missing_function(dialect, db):
+    names = sorted(SYNTAX_ONLY[dialect])
+    if not names:
+        pytest.skip(f"{dialect} has no grammar-only name")
+    engine = Engine(db, Catalog.from_store(db), dialect=dialect)
+    for name in names:
+        with pytest.raises(SQLSyntaxError):
+            engine.execute(f"SELECT {name}('a')")
 
 
 def _one(db, sql: str):

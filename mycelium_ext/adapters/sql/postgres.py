@@ -229,3 +229,124 @@ def epoch_to_datetime(value) -> datetime | None:
         return datetime.fromtimestamp(seconds, tz=timezone.utc).replace(tzinfo=None)
     except (OverflowError, OSError, ValueError):
         return None
+
+
+_TO_DATE_PATTERNS = {
+    "YYYY": r"(?P<Y>\d{4})",
+    "YYY": r"(?P<Y>\d{4})",
+    "YY": r"(?P<y>\d{2})",
+    "MM": r"(?P<M>\d{1,2})",
+    "DD": r"(?P<D>\d{1,2})",
+    "HH24": r"(?P<H>\d{1,2})",
+    "HH12": r"(?P<h>\d{1,2})",
+    "HH": r"(?P<h>\d{1,2})",
+    "MI": r"(?P<i>\d{1,2})",
+    "SS": r"(?P<s>\d{1,2})",
+    "MON": r"(?P<mon>[A-Za-z]{3})",
+    "MONTH": r"(?P<month>[A-Za-z]+)",
+    "AM": r"(?P<mer>[AaPp][Mm])",
+    "PM": r"(?P<mer>[AaPp][Mm])",
+}
+
+_TO_DATE_ORDER = sorted(_TO_DATE_PATTERNS, key=len, reverse=True)
+
+
+def to_date(text, pattern) -> datetime | None:
+    """The inverse of the documented `TO_CHAR` subset."""
+    if text is None or pattern is None:
+        return None
+    pieces = []
+    index = 0
+    raw = str(pattern)
+    while index < len(raw):
+        char = raw[index]
+        if char == '"':
+            end = raw.find('"', index + 1)
+            if end < 0:
+                raise SQLError("TO_DATE: unterminated quoted literal", "22007")
+            pieces.append(re.escape(raw[index + 1:end]))
+            index = end + 1
+            continue
+        upper = raw[index:].upper()
+        token = next((name for name in _TO_DATE_ORDER if upper.startswith(name)), None)
+        if token is None:
+            pieces.append(re.escape(char))
+            index += 1
+            continue
+        pieces.append(_TO_DATE_PATTERNS[token])
+        index += len(token)
+    match = re.fullmatch("".join(pieces), str(text).strip(), re.IGNORECASE)
+    if match is None:
+        return None
+    found = match.groupdict()
+    year = int(found["Y"]) if found.get("Y") else (
+        2000 + int(found["y"]) if found.get("y") else 1900
+    )
+    month = int(found.get("M") or 1)
+    if found.get("mon") or found.get("month"):
+        name = (found.get("mon") or found.get("month")).casefold()
+        for number, full in enumerate(
+            ("january", "february", "march", "april", "may", "june", "july",
+             "august", "september", "october", "november", "december"),
+            start=1,
+        ):
+            if name == full or name == full[:3]:
+                month = number
+                break
+        else:
+            return None
+    day = int(found.get("D") or 1)
+    hour = int(found.get("H") or found.get("h") or 0)
+    meridian = (found.get("mer") or "").casefold()
+    if meridian == "pm" and hour < 12:
+        hour += 12
+    elif meridian == "am" and hour == 12:
+        hour = 0
+    minute = int(found.get("i") or 0)
+    second = int(found.get("s") or 0)
+    try:
+        return datetime(year, month, day, hour, minute, second)
+    except ValueError:
+        return None
+
+
+def age(start, end) -> str:
+    """PostgreSQL-style interval text between two timestamps."""
+    if start is None or end is None:
+        return None
+    if end < start:
+        start, end = end, start
+        sign = "-"
+    else:
+        sign = ""
+    years = end.year - start.year
+    months = end.month - start.month
+    days = end.day - start.day
+    seconds = (
+        (end.hour - start.hour) * 3600
+        + (end.minute - start.minute) * 60
+        + (end.second - start.second)
+    )
+    if seconds < 0:
+        seconds += 86400
+        days -= 1
+    if days < 0:
+        days += 28
+        months -= 1
+    if months < 0:
+        months += 12
+        years -= 1
+    parts = []
+    if years:
+        parts.append(f"{abs(years)} year" + ("" if abs(years) == 1 else "s"))
+    if months:
+        parts.append(f"{abs(months)} mon" + ("" if abs(months) == 1 else "s"))
+    if days:
+        parts.append(f"{abs(days)} day" + ("" if abs(days) == 1 else "s"))
+    if seconds:
+        hours, rest = divmod(abs(seconds), 3600)
+        minutes, secs = divmod(rest, 60)
+        parts.append(f"{hours:02d}:{minutes:02d}:{secs:02d}")
+    if not parts:
+        return "00:00:00"
+    return sign + " ".join(parts)
