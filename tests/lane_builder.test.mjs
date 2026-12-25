@@ -19,6 +19,7 @@ import {
 const EXPECTED_HASHES = {
   'fixed-64': 'b21f3db7fd2472320221d8d6a4c3f23ad04452ea5767e421c598cdd526b582b1',
   'fixed-128': 'c8b8ff35ec0178218c555d1cdac79a4fbf5b6acf589ff092a4ba1692d0595cb6',
+  'fixed-128-lg': '74acfcd3d9f76f0fa9e250b99260686a2ebcec70b91777c536033ad125ffa462',
   'fixed-384': '768ec92be6d2ed506946718e6e4a22f9bab6086cfd271c0a5532f03e77cc87d4',
   'fixed-768': '6767a7f2cc708485b6ee02892e4568261f6658ac953d7db9ff4ca43e269df8c1',
 };
@@ -31,7 +32,7 @@ test('synchronous SHA-256 matches Node crypto on small inputs', () => {
 });
 
 test('fixed profiles use the shared generator and pinned corpus hashes', () => {
-  assert.deepEqual(FIXED_PROFILE_NAMES, ['fixed-64', 'fixed-128', 'fixed-384', 'fixed-768']);
+  assert.deepEqual(FIXED_PROFILE_NAMES, ['fixed-64', 'fixed-128', 'fixed-128-lg', 'fixed-384', 'fixed-768']);
   for (const name of FIXED_PROFILE_NAMES) {
     const profile = FIXED_PROFILES[name];
     const corpus = buildFixedCorpus(name);

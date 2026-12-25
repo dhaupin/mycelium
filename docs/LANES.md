@@ -372,7 +372,7 @@ mycelium lane submit /tmp/lane-result.json
 ```
 
 `mycelium lane bench` defaults to the legacy `synthetic-64` profile and keeps
-its historical hash and metrics. Shared fixed profiles `fixed-64`, `fixed-128`,
+its historical hash and metrics. Shared fixed profiles `fixed-64`, `fixed-128`, `fixed-128-lg`,
 `fixed-384`, and `fixed-768` use one generator and hash in Python and the
 browser builder. `digits-64` is an optional real holdout from scikit-learn and
 fails closed with install guidance when it is missing. The browser lab at `/lab`

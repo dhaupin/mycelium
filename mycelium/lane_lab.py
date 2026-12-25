@@ -39,6 +39,11 @@ LEGACY_CORPUS_HASH = (
     "e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a"
 )
 
+
+class ProfileHashMismatch(RuntimeError):
+    """A named corpus profile no longer builds to its pinned digest."""
+
+
 # Fixed cross-language profiles.  The generator and hashes are pinned by
 # tests/test_lane_lab_core.py and tests/lane_builder.test.mjs.
 FIXED_PROFILES = {
@@ -57,6 +62,14 @@ FIXED_PROFILES = {
         "clusters": 8,
         "seed": 3302,
         "hash": "c8b8ff35ec0178218c555d1cdac79a4fbf5b6acf589ff092a4ba1692d0595cb6",
+    },
+    "fixed-128-lg": {
+        "dim": 128,
+        "train": 512,
+        "queries": 128,
+        "clusters": 8,
+        "seed": 3305,
+        "hash": "74acfcd3d9f76f0fa9e250b99260686a2ebcec70b91777c536033ad125ffa462",
     },
     "fixed-384": {
         "dim": 384,
@@ -215,6 +228,15 @@ PROFILES = {
 }
 
 
+def _assert_profile_hash(name: str, digest: str) -> None:
+    expected = (PROFILES.get(name) or {}).get("hash")
+    if expected and digest != expected:
+        raise ProfileHashMismatch(
+            f"corpus profile {name} hashes to {digest}, expected {expected}; "
+            "the generator or data changed under a pinned name"
+        )
+
+
 def profile_names() -> list[str]:
     """Return the known fixed profile names without loading optional data."""
     return list(PROFILE_NAMES)
@@ -235,8 +257,7 @@ def _digits_profile() -> dict:
     train = raw[order[:256]].copy()
     queries = raw[order[256:320]].copy()
     digest = _profile_hash(train, queries)
-    if digest != DIGITS_META["hash"]:
-        raise RuntimeError("digits profile hash mismatch")
+    _assert_profile_hash("digits-64", digest)
     return {**DIGITS_META, "train_data": train, "query_data": queries}
 
 
@@ -388,7 +409,10 @@ def _holdout_profile(name: str) -> dict:
         queries = rows[query_indices].astype(np.float32).astype(np.float64)
         split_hash = _profile_hash(train, queries)
         if split_hash != split_spec["hash"]:
-            raise RuntimeError(f"public holdout split hash mismatch for {name}")
+            raise ProfileHashMismatch(
+                f"public holdout split hash mismatch for {name}: "
+                f"{split_hash} != {split_spec['hash']}"
+            )
         digest.update(np.asarray(train, dtype="<f4").tobytes())
         digest.update(np.asarray(queries, dtype="<f4").tobytes())
         splits.append(
@@ -406,7 +430,7 @@ def _holdout_profile(name: str) -> dict:
             }
         )
     if digest.hexdigest() != spec["hash"]:
-        raise RuntimeError(f"public holdout dataset hash mismatch for {name}")
+        raise ProfileHashMismatch(f"public holdout dataset hash mismatch for {name}")
     first = splits[0]
     return {
         **HOLDOUT_META[name],
@@ -421,6 +445,7 @@ def build_profile(name: str) -> dict:
     if name == LEGACY_PROFILE:
         train = build_corpus(64, 128, 8, 33)
         digest = corpus_hash(train)
+        _assert_profile_hash(name, digest)
         return {
             "name": name,
             "kind": "synthetic-legacy",
@@ -444,8 +469,7 @@ def build_profile(name: str) -> dict:
             spec["clusters"],
             spec["seed"],
         )
-        if digest != spec["hash"]:
-            raise RuntimeError(f"fixed profile hash mismatch for {name}")
+        _assert_profile_hash(name, digest)
         return {
             "name": name,
             "kind": "synthetic-fixed",
@@ -470,6 +494,27 @@ def build_profile(name: str) -> dict:
             "queries": built["query_data"],
         }
     raise ValueError(f"unknown corpus profile: {name}")
+
+
+def check_profiles(names=None) -> list[dict]:
+    """Build each named profile and report whether it matches its pinned digest."""
+    rows = []
+    for name in (PROFILE_NAMES if names is None else names):
+        info = profile_info(name)
+        try:
+            built = build_profile(name)
+        except ProfileHashMismatch as error:
+            rows.append({"name": name, "ok": False, "error": str(error)})
+        else:
+            rows.append(
+                {
+                    "name": name,
+                    "ok": built["hash"] == info["hash"],
+                    "hash": built["hash"],
+                    "pinned": info["hash"],
+                }
+            )
+    return rows
 
 
 def generate_specs(
@@ -1248,6 +1293,7 @@ __all__ = [
     "HOLDOUT_SPECS",
     "LEGACY_CORPUS_HASH",
     "LEGACY_PROFILE",
+    "ProfileHashMismatch",
     "PROFILES",
     "PROFILE_NAMES",
     "RECEIPT_SCHEMA",
@@ -1255,6 +1301,7 @@ __all__ = [
     "SUPPORTED_SEARCH_POLICIES",
     "build_corpus",
     "build_profile",
+    "check_profiles",
     "conformance",
     "corpus_hash",
     "evaluate_lane",

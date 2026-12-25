@@ -11,9 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from mycelium import cli
+from mycelium import cli, lane_lab
 from mycelium.lane_lab import (
     FIXED_PROFILES,
+    ProfileHashMismatch,
+    check_profiles,
     build_profile,
     lane_submission,
     profile_info,
@@ -33,6 +35,7 @@ def test_fixed_profiles_pin_cross_language_hashes():
         "synthetic-64": "e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a",
         "fixed-64": "b21f3db7fd2472320221d8d6a4c3f23ad04452ea5767e421c598cdd526b582b1",
         "fixed-128": "c8b8ff35ec0178218c555d1cdac79a4fbf5b6acf589ff092a4ba1692d0595cb6",
+        "fixed-128-lg": "74acfcd3d9f76f0fa9e250b99260686a2ebcec70b91777c536033ad125ffa462",
         "fixed-384": "768ec92be6d2ed506946718e6e4a22f9bab6086cfd271c0a5532f03e77cc87d4",
         "fixed-768": "6767a7f2cc708485b6ee02892e4568261f6658ac953d7db9ff4ca43e269df8c1",
     }
@@ -51,6 +54,8 @@ def test_fixed_profiles_pin_cross_language_hashes():
             assert profile["queries"].shape == (info["query_count"], info["dim"])
             assert profile["self_queries"] is False
             assert abs(float(profile["train"][0, 0])) > 0
+    assert FIXED_PROFILES["fixed-128-lg"]["train"] == 512
+    assert FIXED_PROFILES["fixed-128-lg"]["queries"] == 128
     assert FIXED_PROFILES["fixed-384"]["dim"] == 384
     assert FIXED_PROFILES["fixed-768"]["dim"] == 768
 
@@ -402,3 +407,39 @@ def test_cli_parses_flat_lane_commands_and_does_not_import_experiments(tmp_path)
     )
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.strip() == "False"
+
+
+def test_every_registered_profile_matches_its_pin():
+    for name in profile_names():
+        info = profile_info(name)
+        try:
+            built = build_profile(name)
+        except RuntimeError as error:
+            if "scikit-learn" in str(error):
+                continue
+            raise
+        assert built["hash"] == info["hash"]
+
+
+def test_profile_hash_guard_raises_on_drift(monkeypatch):
+    monkeypatch.setitem(
+        lane_lab.PROFILES,
+        "fixed-64",
+        dict(lane_lab.PROFILES["fixed-64"], hash="0" * 64),
+    )
+    with pytest.raises(ProfileHashMismatch, match="fixed-64"):
+        build_profile("fixed-64")
+
+    monkeypatch.setitem(
+        lane_lab.PROFILES,
+        "synthetic-64",
+        dict(lane_lab.PROFILES["synthetic-64"], hash="0" * 64),
+    )
+    with pytest.raises(ProfileHashMismatch, match="synthetic-64"):
+        build_profile("synthetic-64")
+
+
+def test_check_profiles_reports_pins():
+    rows = {row["name"]: row for row in check_profiles(("fixed-64", "fixed-128-lg"))}
+    assert rows["fixed-64"]["ok"] is True
+    assert rows["fixed-128-lg"]["ok"] is True
