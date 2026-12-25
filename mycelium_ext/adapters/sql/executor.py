@@ -60,6 +60,8 @@ from .mysql import (
 )
 from .postgres import (
     Interval as _Interval,
+    Temporal as _Temporal,
+    interval_between as _postgres_interval_between,
     age as _postgres_age,
     epoch_to_datetime as _postgres_epoch_to_datetime,
     parse_interval as _postgres_parse_interval,
@@ -6212,7 +6214,7 @@ class Engine:
             return self._source_oid(expression, sources)
         if isinstance(expression, Cast):
             return _oid_for_type(
-                self.adapter.column_type(expression.data_type)
+                self.adapter.cast_type(expression.data_type)
             )
         if isinstance(expression, Collate):
             return self._expression_oid(expression.expression, sources, ctes)
@@ -8033,6 +8035,16 @@ class Engine:
             return None
         if isinstance(left, _Interval) or isinstance(right, _Interval):
             return self._interval_arithmetic(op, left, right)
+        if isinstance(left, (list, tuple)) or isinstance(right, (list, tuple)):
+            raise SQLError(
+                f"operator does not exist: array {op} value", "42883"
+            )
+        if isinstance(left, _Temporal) and isinstance(right, _Temporal):
+            if op != "-":
+                raise SQLError(
+                    f"operator does not exist: {left.kind} {op} {right.kind}", "42883"
+                )
+            return _postgres_interval_between(left.stamp, right.stamp)
         left = self.adapter.numeric_operand(left)
         right = self.adapter.numeric_operand(right)
         if op == "%" and self.adapter.integer_modulo():
@@ -16498,7 +16510,7 @@ class Engine:
             )
             if value is None:
                 return None
-            data_type = self.adapter.column_type(expression.data_type)
+            data_type = self.adapter.cast_type(expression.data_type)
             return self.adapter.cast_value(
                 value, data_type, expression.data_type
             )

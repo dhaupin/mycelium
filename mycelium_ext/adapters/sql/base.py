@@ -89,6 +89,11 @@ class SqlAdapter(Adapter):
     def supports_autoincrement(self) -> bool:
         return False
 
+    def cast_type(self, declared_type: str) -> str:
+        """The storage type a CAST targets. Dialects with real temporal or
+        array types override this without changing DDL storage mapping."""
+        return self.column_type(declared_type)
+
     def column_type(self, declared_type: str) -> str:
         name = declared_type.lower().split("(", 1)[0].strip()
         if name in {"text", "varchar", "char", "character", "character varying", "clob", "string", "uuid", "date", "time", "timestamp", "timestamptz", "datetime"}:
