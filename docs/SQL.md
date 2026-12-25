@@ -346,6 +346,17 @@ alias. `USING` hides the duplicate right-hand column from an unqualified
 
 ## Dialect adapters
 
+A dialect is a `Dialect` record plus a `SqlAdapter` subclass. Decisions belong in
+the record as fields whenever two execution lanes must agree on them: identifier
+quoting, parameter style, collation flags, null ordering, function allowlists,
+error maps, and the rules added in T405 - `length_counts_bytes`,
+`greatest_nulls`, `ceil_floor_returns_integer`, `concat_nulls_propagate`,
+`pipe_operator`, `pipe_requires_text`. The executor reads the field instead of
+asking the dialect's name. `tests/test_sql_dialect_census.py` holds the number of
+remaining name branches as an exact ratchet (executor 33, parser 40), so a new
+branch is a visible decision rather than drift. Behaviour that may legitimately
+differ per engine, such as join order, chunk sizes, or scan shape, stays a branch.
+
 A dialect changes grammar, not storage. `Engine(dialect=...)`, the
 `python -m mycelium_ext.connectors.sql --dialect` flag, and
 `mycelium serve-http --sql-dialect` select one. The default is `postgres`.

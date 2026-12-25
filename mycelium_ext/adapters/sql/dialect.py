@@ -273,6 +273,14 @@ class Dialect:
     returning: bool = True
     identifier_case: str = "lower"
     functions: frozenset[str] = field(default_factory=lambda: POSTGRES_FUNCTIONS)
+    # Semantic rules as fields, so a second execution lane reads the decision
+    # instead of restating it as its own branch.
+    length_counts_bytes: bool = False
+    greatest_nulls: str = "ignore"
+    ceil_floor_returns_integer: bool = False
+    concat_nulls_propagate: bool = False
+    pipe_operator: str = "concat"
+    pipe_requires_text: bool = False
     catalog_views: tuple[str, ...] = ("pg_catalog", "information_schema")
     error_map: tuple[tuple[str, int], ...] = ()
 
@@ -287,11 +295,19 @@ class Dialect:
 
 
 POSTGRES = Dialect(
-    "postgres", like_default_escape="\\", like_trailing_escape_error=True
+    "postgres",
+    like_default_escape="\\",
+    like_trailing_escape_error=True,
+    pipe_requires_text=True,
 )
 MYSQL = Dialect(
     "mysql",
     identifier_quotes=("`", '"'),
+    length_counts_bytes=True,
+    greatest_nulls="propagate",
+    ceil_floor_returns_integer=True,
+    concat_nulls_propagate=True,
+    pipe_operator="or",
     backslash_escapes=True,
     hash_comments=True,
     like_case_insensitive=True,

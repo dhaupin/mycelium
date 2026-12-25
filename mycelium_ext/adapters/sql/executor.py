@@ -16551,11 +16551,11 @@ class Engine:
             if expression.op == "||":
                 left = self._eval(expression.left, row, params, aliases, group_rows)
                 right = self._eval(expression.right, row, params, aliases, group_rows)
-                if self.dialect.name == "mysql":
+                if self.dialect.pipe_operator == "or":
                     return self._or3(left, right)
                 if left is None or right is None:
                     return None
-                if self.dialect.name == "postgres" and not all(
+                if self.dialect.pipe_requires_text and not all(
                     isinstance(value, (str, bytes)) for value in (left, right)
                 ):
                     raise SQLError(
@@ -16917,7 +16917,9 @@ class Engine:
             if not math.isfinite(number):
                 return float(number)
             value = math.ceil(number)
-            return value if self.dialect.name == "mysql" else float(value)
+            if self.dialect.ceil_floor_returns_integer:
+                return value
+            return float(value)
         if name == "floor" and len(args) == 1:
             if args[0] is None:
                 return None
@@ -16925,7 +16927,9 @@ class Engine:
             if not math.isfinite(number):
                 return float(number)
             value = math.floor(number)
-            return value if self.dialect.name == "mysql" else float(value)
+            if self.dialect.ceil_floor_returns_integer:
+                return value
+            return float(value)
         if name == "round" and len(args) in (1, 2):
             if args[0] is None:
                 return None
@@ -17349,7 +17353,7 @@ class Engine:
             if isinstance(args[0], (bytes, bytearray, memoryview)):
                 return len(bytes(args[0]))
             text = str(args[0])
-            if self.dialect.name == "mysql":
+            if self.dialect.length_counts_bytes:
                 return len(text.encode("utf-8"))
             return len(text)
         if name == "coalesce":
@@ -17360,8 +17364,7 @@ class Engine:
         if name in ("greatest", "least"):
             if not args:
                 raise SQLError(f"{name} takes at least one argument", "42883")
-            if self.dialect.name == "mysql":
-                # MySQL propagates NULL from any argument.
+            if self.dialect.greatest_nulls == "propagate":
                 if any(value is None for value in args):
                     return None
                 values = list(args)
@@ -17384,7 +17387,7 @@ class Engine:
                     best = value
             return best
         if name == "concat":
-            return _sql_concat(args, self.dialect.name == "mysql")
+            return _sql_concat(args, self.dialect.concat_nulls_propagate)
         if name == "ifnull" and len(args) == 2:
             return args[0] if args[0] is not None else args[1]
         if name == "nullif" and len(args) == 2:
