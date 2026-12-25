@@ -48,7 +48,7 @@ from mycelium.payload_index import EXTREME_UNKNOWN, ordered_extreme
 from mycelium.portable import looks_portable
 from mycelium.search_budget import SearchBudget
 from mycelium.search_calibration import SearchCalibration
-from .sqlite.affinity import INTEGER, NUMERIC, REAL, affinity_for, apply_sqlite_affinity
+from .sqlite.affinity import INTEGER, NUMERIC, REAL, affinity_for
 from .catalog import (
     Catalog,
     Column,
@@ -8055,7 +8055,7 @@ class Engine:
         affinity makes it equal to 2. Anything the affinity leaves as text keeps
         its own text, and None means the general path must decide.
         """
-        if not isinstance(value, str) or self.dialect.name != "sqlite":
+        if not isinstance(value, str):
             return value
         try:
             column = table.column(table.primary_key()[0])
@@ -8064,7 +8064,7 @@ class Engine:
         declared = column.declared_type or column.data_type
         if affinity_for(declared) not in (INTEGER, REAL, NUMERIC):
             return value
-        coerced = apply_sqlite_affinity(value, declared)
+        coerced = self.adapter.cast_value(value, column.data_type, column.declared_type)
         if isinstance(coerced, bool) or coerced is None:
             return None
         return coerced

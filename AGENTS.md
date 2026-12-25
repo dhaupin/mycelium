@@ -447,6 +447,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   stay ambiguous. `tests/test_sql_key_affinity.py` pins it against stdlib
   sqlite3. Still open: `id = '2.0'` because `apply_sqlite_affinity` keeps `'2.0'`
   as text instead of the real number 2.0.
+- T397/T398 close that last case. T397 taught the point-read and write
+  shortcuts to convert a text operand before building the storage key
+  (`_key_text_value`), which is why `WHERE id = '2.0'` reached row 2. T398
+  replaced the SQLite-only gate with `adapter.cast_value`, so the three dialects
+  now answer differently on purpose: PostgreSQL raises `22P02` for `'2.0'` and
+  `'abc'`, MySQL reads `'2.0'` as 2, SQLite keeps numeric affinity.
+  `Engine(dialect=...)` over an embedded session's db and catalog is the way to
+  measure the non-SQLite rules; `sql.embedded` always pins the SQLite adapter.
  `test_key_path_agrees_with_the_general_path` runs every
   statement shape twice, once with `_point_key_row` swapped for a stub, and
   compares tag, `RETURNING` rows, final table, and error code. It immediately

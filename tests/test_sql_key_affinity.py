@@ -76,3 +76,17 @@ def test_a_real_literal_text_operand_reaches_the_integer_key(session):
     assert rows(session, "SELECT id FROM items WHERE id = 2.0") == [(2,)]
     assert session.execute("UPDATE items SET name = 'z' WHERE id = '2.0'").tag == "UPDATE 1"
     assert rows(session, "SELECT id FROM items WHERE name = 'z'") == [(2,)]
+
+
+@pytest.mark.parametrize("dialect", ["postgres", "mysql"])
+def test_a_dialect_key_read_uses_its_own_literal_rule(session, dialect):
+    from mycelium_ext.adapters.sql.executor import Engine
+
+    engine = Engine(session.engine.db, session.engine.catalog, dialect=dialect)
+    assert sorted(engine.execute("SELECT id FROM items WHERE id = '2'").rows) == [(2,)]
+    if dialect == "postgres":
+        with pytest.raises(Exception) as error:
+            engine.execute("SELECT id FROM items WHERE id = '2.0'")
+        assert getattr(error.value, "code", None) == "22P02"
+    else:
+        assert sorted(engine.execute("SELECT id FROM items WHERE id = '2.0'").rows) == [(2,)]
