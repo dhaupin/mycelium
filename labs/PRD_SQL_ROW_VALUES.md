@@ -1,0 +1,218 @@
+# PRD - SQL row values and set-returning function completion
+
+**Version:** 0.1 draft
+**Status:** proposed
+**Owner:** unassigned
+**Updated:** 2026-12-20
+**Related:** [PRD_SQL_LANES.md](./PRD_SQL_LANES.md) (SL9), [docs/SQL.md](../docs/SQL.md),
+[docs/FORMAT.md](../docs/FORMAT.md), [labs/TASKS.md](./TASKS.md)
+
+## Agent brief
+
+- **Build:** transient row values (`ROW(...)`, field access, row comparison,
+  `ROW_TO_JSON`), the two small FROM gaps that need no design (comma join with a
+  table function, `json_each`), and target-list set-returning functions.
+- **Start here:** SL9a, the two FROM gaps. They are mechanical and prove the
+  table-function path before anything new is designed.
+- **Do not:** add a composite *column* type. Row values never enter a snapshot,
+  the WAL, the payload index, or a schema. Do not implement `LATERAL` here.
+- **Done when:** each phase has corpus cases, a test file, and `EXPLAIN` output
+  that shows a function source; `tests/test_format_freeze.py` is untouched and
+  a test proves a row value cannot be stored.
+- **Blocked by:** nothing for SL9a and SL9b. SL9d needs the projection contract
+  change described below accepted first.
+- **Read next:** [docs/SQL.md](../docs/SQL.md) table functions section,
+  `mycelium_ext/adapters/sql/executor.py` (`_table_function_rows`,
+  `_project_with`), `mycelium_ext/adapters/sql/planner.py`.
+
+## Problem
+
+PostgreSQL users write three things this engine cannot express, and they are
+often mistaken for one missing feature:
+
+```sql
+SELECT ROW(1, 'a');                    -- 42883 function does not exist: row
+SELECT ROW_TO_JSON(d) FROM documents d; -- 42883
+SELECT generate_series(1, 3);           -- 42883 (works in FROM, not here)
+```
+
+The third line is the misleading one. `generate_series` **already works in
+`FROM`**, so the gap is not "set-returning functions" but "a set-returning
+function in the target list", which is a different semantic: it multiplies
+rows. Reading the three together as one gap is how a parser ends up with a
+half-supported composite type.
+
+## What already exists
+
+Measured against the PostgreSQL engine on 2026-12-20, not assumed:
+
+| form | state |
+| --- | --- |
+| `FROM generate_series(1, 3)` | works; column `generate_series`; `AS g(n)` renames |
+| `FROM unnest(ARRAY['a','b'])` | works |
+| `FROM json_array_elements('[1,2,3]')` | works; column `value` |
+| `FROM jsonb_object_keys('{...}')` | works |
+| `FROM regexp_split_to_table('a,b', ',')` | works |
+| `WHERE`, `count(*)`, `LIMIT` over a function source | works |
+| `FROM f(...) JOIN t ON true` | works |
+| `FROM (SELECT 1) s` derived table | works |
+| `d.*` expansion | works |
+| `FROM t, f(...)` comma join | **42601** |
+| `FROM t, LATERAL f(...)` | **42601** |
+| `SELECT generate_series(1, 3)` | **42883** |
+| `ROW(1, 'a')` | **42883** |
+| `ROW_TO_JSON(d)` | **42883** |
+| `(1, 2) = (1, 2)` | **42601** |
+| `(d).t` | **42601** |
+| `FROM json_each('{...}')` | **42883** |
+
+`MAX_TABLE_FUNCTION_ROWS` is `1_000_000` and an oversized generator raises
+`54000`. That cap and its error code are the precedent for every row-producing
+feature in this PRD.
+
+`generate_series` sits in `DOCUMENTED_MISSING` in
+`tests/test_sql_function_coverage.py` because a plain *call* answers `42883`.
+That entry is about the scalar call shape, not about `FROM`. Do not read it as
+"the function is unimplemented".
+
+## Decisions
+
+### D1. A row value is a transient query value, never a column type
+
+This is the decision that keeps the format safe. Row values exist only while a
+statement runs: they are produced by `ROW(...)` or by naming a table, consumed
+by comparison, field access, or `ROW_TO_JSON`, and discarded.
+
+They are never written. No `MYCS3`/`MYCS4` section, no WAL frame, no payload
+index posting, no `<database>.schema.json` column, no SQLite schema version
+bump. A composite column type would touch every one of those plus Node parity,
+for a feature whose whole value is expression-level.
+
+Enforced, not documented: casting or assigning a row value raises `42804`, and
+`tests/test_format_freeze.py` must keep passing without a digest update. If a
+phase needs to change a frozen digest, the phase is wrong.
+
+### D2. One representation, deliberately not a list
+
+`RowValue` is a small immutable wrapper around a tuple, with `names` for the
+field labels. It is **not** a `list`, because arrays are lists: making a row a
+list would let `ARRAY[ROW(1,2)]`, `ARRAY_LENGTH`, `unnest`, and `ARRAY_AGG`
+silently accept rows, and every one of those would then need a special case.
+
+This mirrors the two value types that already work: `Interval` and `Temporal`
+are `str` subclasses so they serialize without a new output path, while
+`RowValue` is not serializable at all, which is the point.
+
+### D3. Anonymous rows and table rows share one type
+
+- `ROW(a, b)` is anonymous; fields are `f1`, `f2`, which is what
+  `ROW_TO_JSON(ROW(1,2))` must produce.
+- A table alias used as a value (`d`) is a row with the table's column names, so
+  `(d).t` reads a field and `ROW_TO_JSON(d)` uses `{"id": ..., "t": ...}`.
+
+Field access is `(expr).name` and `(expr).*`; the parenthesised form is required
+so `d.t` keeps meaning "qualified column" exactly as it does today.
+
+### D4. Row comparison is lexicographic and arity-checked
+
+`(a, b) = (c, d)` compares element-wise, left to right, first difference wins,
+for `=`, `<>`, `<`, `<=`, `>`, `>=`. Rules:
+
+- unequal arity raises `42601`, never a silent partial compare;
+- a NULL in a compared pair yields unknown, like scalar comparison, so `<>` on a
+  row containing NULL is not true;
+- `(a, b) IN ((1, 2), (3, 4))` desugars to an OR of row equalities, so the
+  existing `IN` planner path keeps working.
+
+`TupleExpr` already exists for `BETWEEN` and `IN` lists; this reuses it and adds
+the comparison parse, which is why the syntax gap is small.
+
+### D5. Target-list set-returning functions are their own task
+
+An SRF in the target list is evaluated once per input row and the results are
+expanded, so one input row can produce many output rows. The rules to match:
+
+- multiple SRFs in one target list expand in lockstep; the longest wins and
+  shorter results are padded with NULL;
+- an SRF inside an aggregate is an error;
+- SRFs are not allowed in `WHERE`, `GROUP BY`, `HAVING`, or `ORDER BY`;
+- `LIMIT`/`OFFSET` count output rows, not input rows.
+
+Why it is not folded into SL9b: it changes the projection contract from 1:1 to
+1:N in `_project_with`, which every aggregate, window, and `DISTINCT` path
+assumes. That is a real change with a real blast radius, and it deserves its own
+PR with its own tests.
+
+### D6. `LATERAL` is a non-goal
+
+`FROM t, LATERAL f(t.n)` re-evaluates the function per outer row. The current
+pipeline materialises each source once, so LATERAL is not a parser flag: it
+changes source evaluation, join ordering, and the cost estimate. A correlated
+subquery is the supported way to express the same result today. Write a separate
+PRD section if it is ever needed.
+
+### D7. Two FROM gaps need no design
+
+- `FROM t, f(...)` — a comma join where the right item is a table function.
+  Today the comma is a syntax error while `JOIN ... ON true` works, so the
+  source machinery is already there.
+- `FROM json_each('{...}')` — a table function returning `key`/`value`, the same
+  shape as `jsonb_object_keys` and `json_array_elements`.
+
+Both are mechanical and belong in the first phase precisely because they prove
+the existing path without new semantics.
+
+### D8. Dialect matrix: PostgreSQL only
+
+`ROW(...)`, row comparison, `ROW_TO_JSON`, and target-list SRFs are PostgreSQL
+only in this PRD. MySQL and SQLite have row values too, but only in comparisons,
+and their lanes are closed; adding a partial row type to them would be worse
+than the honest syntax error they raise today. Record the decision in
+`sql/corpus/<dialect>/unsupported.json` so `experiments/sql_conformance.py`
+reports it as a deliberate non-goal rather than an accident.
+
+## Non-goals
+
+| item | reason |
+| --- | --- |
+| composite column types, `CREATE TYPE ... AS` | storage and format change; D1 |
+| `LATERAL` | source re-evaluation; D6 |
+| `ROWS FROM (...)` | multi-function FROM form; lockstep target-list SRF covers the common case |
+| SRFs in `WHERE`/`GROUP BY`/`ORDER BY` | PostgreSQL rejects them too |
+| row values in MySQL/SQLite | closed lanes; D8 |
+| `json_build_object`, `json_agg` | adjacent JSON surface, separate decision |
+
+## Phases
+
+| phase | content | gate |
+| --- | --- | --- |
+| SL9a | comma join with a table function; `json_each` | corpus case; no behaviour change elsewhere |
+| SL9b | `ROW(...)`, `RowValue`, `(expr).field`, row comparison, row `IN` | corpus case; `42804` on storage; format freeze untouched |
+| SL9c | `ROW_TO_JSON`, including anonymous `f1`/`f2` naming | corpus case; JSON output matches PostgreSQL |
+| SL9d | target-list SRF with lockstep expansion | corpus case; aggregates/window/`DISTINCT` regression tests |
+
+SL9a is deliberately first: it is the cheapest evidence that the table-function
+source path is sound, and it removes two entries from the "missing" list without
+touching semantics.
+
+## Proof
+
+- corpus: one case per phase in `sql/corpus/postgres/corpus.json`, plus
+  `unsupported.json` entries for MySQL and SQLite;
+- tests: `tests/test_sql_row_values.py` (SL9b/SL9c) and
+  `tests/test_sql_table_functions.py` (SL9a/SL9d);
+- `EXPLAIN` shows the function source for SL9a;
+- `tests/test_format_freeze.py`, `docs/FORMAT.md`, and the SQLite schema version
+  are unchanged by every phase — this is the D1 gate;
+- full suite, three corpora, and shared conformance green.
+
+## Open questions
+
+1. Should `json_build_object`/`json_agg` ship with SL9c? They are the natural
+   neighbours of `ROW_TO_JSON` and users will ask within a week of using it.
+2. Does target-list SRF (SL9d) need an opt-in switch while it settles, or is the
+   lockstep rule well-enough specified to ship directly?
+3. Should `(t)` — a bare parenthesised table alias — be a row value, or stay
+   invalid so `t.*` remains the only expansion? PostgreSQL allows both; allowing
+   the bare form makes `ROW_TO_JSON(t)` ergonomic but adds an ambiguity with
+   parenthesised joins.

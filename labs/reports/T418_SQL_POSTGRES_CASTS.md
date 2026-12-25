@@ -45,10 +45,15 @@ text raises `22007`.
 
 ## Still absent
 
-`ROW_TO_JSON` and `GENERATE_SERIES` both need a row or composite value the
-engine does not model, which is the same blocker `GENERATE_SERIES` has had since
-the array slice. `interval * n` is still refused, and `timestamp with time zone`
-normalizes to a naive timestamp rather than tracking offsets.
+`ROW_TO_JSON` needs a row or composite value the engine does not model.
+`interval * n` is still refused, and `timestamp with time zone` normalizes to a
+naive timestamp rather than tracking offsets.
+
+Correction (2026-12-20, T419): this report first said `GENERATE_SERIES` was also
+missing. It is not. `FROM generate_series(...)` works, along with `unnest`,
+`json_array_elements`, `jsonb_object_keys`, and `regexp_split_to_table`; only
+the target-list call shape is open, which is a row-multiplication semantic, not
+a missing value type. See `labs/PRD_SQL_ROW_VALUES.md`.
 
 ## Gates
 

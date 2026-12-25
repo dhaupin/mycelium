@@ -156,7 +156,10 @@ that makes divergence impossible to merge rather than merely discouraged.
 | SL5 | Shadow engine lane plus a CI matrix over `semantics` cases | SL4 | parity receipt; no divergence on the corpus |
 | SL6 | MySQL `INTERVAL` grammar and `DATE_ADD`/`DATE_SUB` (done, T413) | SL1 | `tests/test_sql_interval.py`; corpus case |
 | SL7 | MySQL JSON mutators on a shared path walker (done, T415) | SL1 | `tests/test_sql_json_mutators.py`; MySQL gap set empty |
-| SL8 | PostgreSQL scalar and array completeness (T416, in progress): `TO_DATE`, `AGE`, `POSITION`, `ARRAY[...]`, `ARRAY_AGG`, `STRING_TO_ARRAY`, `ARRAY_LENGTH`, `ARRAY_TO_JSON` are in; `INTERVAL` literals, date arithmetic, typed literals, `::` casts, and array casts are in (T417/T418); `ROW_TO_JSON` and `GENERATE_SERIES` remain, and both need a row/composite value the engine does not have | SL7 | corpus per function; PostgreSQL gap set empty |
+| SL8 | PostgreSQL scalar and array completeness (T416, in progress): `TO_DATE`, `AGE`, `POSITION`, `ARRAY[...]`, `ARRAY_AGG`, `STRING_TO_ARRAY`, `ARRAY_LENGTH`, `ARRAY_TO_JSON` are in; `INTERVAL` literals, date arithmetic, typed literals, `::` casts, and array casts are in (T417/T418); `ROW_TO_JSON` remains (it needs a row value), while `GENERATE_SERIES` already works in `FROM` and only the target-list call shape is open | SL7 | corpus per function; PostgreSQL gap set empty |
+
+| SL9 | Row values and set-returning completion (T419, design): `ROW(...)`, field access, row comparison, `ROW_TO_JSON`, the comma join with a table function, `json_each`, and target-list SRFs. Contract: `labs/PRD_SQL_ROW_VALUES.md` | SL8 | corpus case per phase; format freeze untouched; a row value cannot be stored |
+| SL10 | Lane follow-ups named by SL9's open questions (`json_build_object`/`json_agg`, `LATERAL`, `ROWS FROM`) | SL9 design accepted | decision recorded before code |
 
 SL1 is done (T407): the sweep found no allowlisted-but-undefined name, so the
 T404 class is closed and held closed by a test. It also named the reverse gap,
