@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 94,
-    "total": 94
+    "passed": 95,
+    "total": 95
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "47a36dc34d828bada2afdec2a0362da1bf518faad00512fc325c348da67a2bc3",
+  "corpus_sha256": "9b32f0fe3153c83dec7d4bc8003f49a7c370352e28ea19de158f124082bae5d1",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-25T09:18:17+00:00",
+  "generated_at": "2026-12-25T22:28:41+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 89
+    "semantics": 90
   },
   "results": [
     {
@@ -1463,6 +1463,48 @@
           "ok": true,
           "rows": 1,
           "sql": "SELECT TO_CHAR('2026-12-05 07:08:09', 'YYYY-MM-DD HH24:MI:SS') AS f, TO_CHAR('2026-12-05', 'FMDD FMMM YYYY') AS g, TO_TIMESTAMP(0) AS t, PG_TYPEOF(1) AS ty, JSONB_EXTRACT_PATH_TEXT('{\"a\": {\"b\": 2}}', 'a', 'b') AS j",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "postgres-arrays-and-dates",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT POSITION('b' IN 'abc') AS found, POSITION('z' IN 'abc') AS missing",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT STRING_TO_ARRAY('a,b,c', ',') AS parts, ARRAY_LENGTH(STRING_TO_ARRAY('a,b,c', ','), 1) AS n",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT ARRAY[1, 2, 3] AS nums, ARRAY_LENGTH(ARRAY[1, 2, 3], 1) AS n",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT TO_DATE('05/12/2026', 'DD/MM/YYYY') AS d, TO_DATE('2026-12-05 07:08:09', 'YYYY-MM-DD HH24:MI:SS') AS t",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT AGE('2025-01-01', '2026-03-15') AS span, AGE('2026-03-15', '2026-03-15') AS same",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT ARRAY_AGG(id ORDER BY id) AS ids FROM documents",
           "tag": "SELECT 1"
         }
       ]

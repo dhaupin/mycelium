@@ -59,7 +59,9 @@ from .mysql import (
     truncate_number as _mysql_truncate_number,
 )
 from .postgres import (
+    age as _postgres_age,
     epoch_to_datetime as _postgres_epoch_to_datetime,
+    to_date as _postgres_to_date,
     to_char as _postgres_to_char,
     type_name as _postgres_type_name,
 )
@@ -154,7 +156,7 @@ from .parser import (
     walk_literals,
 )
 
-AGGREGATES = {"count", "sum", "avg", "min", "max", "group_concat", "string_agg"}
+AGGREGATES = {"count", "sum", "avg", "min", "max", "group_concat", "string_agg", "array_agg"}
 
 # MySQL refuses a text GROUP BY key because its collation is not the byte order
 # the index sorts by, so only a non-text declared type may group there; a column
@@ -1389,6 +1391,14 @@ def _sql_null_safe_equal(adapter, left_expr, right_expr, left, right):
         return left is None and right is None
     left, right = adapter.compare_values(left_expr, right_expr, left, right)
     return left == right
+
+
+def _sort_key(value):
+    if value is None:
+        return (1, "")
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return (0, value)
+    return (0, str(value))
 
 
 def _json_load(value):
@@ -16909,6 +16919,17 @@ class Engine:
             return self._string_aggregate(
                 expression, name, params, aliases, group_rows
             )
+        if name == "array_agg" and expression.order_by:
+            if any(_is_aggregate(item.expression) for item in expression.order_by):
+                raise SQLError("aggregate functions cannot be nested", "42803")
+            for item in reversed(expression.order_by):
+                group_rows = sorted(
+                    group_rows,
+                    key=lambda row, item=item: _sort_key(
+                        self._eval(item.expression, row, params, aliases, group_rows)
+                    ),
+                    reverse=bool(item.descending),
+                )
         argument = expression.args[0]
         if isinstance(argument, Star):
             if name != "count" or expression.distinct:
@@ -16917,6 +16938,21 @@ class Engine:
         if _is_aggregate(argument):
             raise SQLError("aggregate functions cannot be nested", "42803")
         values = self._eval_series(argument, group_rows, params, aliases)
+        if name == "array_agg":
+            # PostgreSQL keeps NULL elements in an array, unlike the other
+            # aggregates, so this runs before the None filter below.
+            if not values:
+                return None
+            if not expression.distinct:
+                return [_unwrap_value(value) for value in values]
+            kept, seen = [], set()
+            for value in values:
+                key = self._value_key(value)
+                if key in seen:
+                    continue
+                seen.add(key)
+                kept.append(_unwrap_value(value))
+            return kept
         present = [value for value in values if value is not None]
         if expression.distinct:
             present = self._unique_values(present)
@@ -17505,6 +17541,33 @@ class Engine:
                 return None
             stamp = _parse_temporal(args[0]) or _postgres_epoch_to_datetime(args[0])
             return None if stamp is None else _format_temporal(stamp, "datetime")
+        if name == "to_date" and len(args) == 2:
+            stamp = _postgres_to_date(args[0], args[1])
+            return None if stamp is None else _format_temporal(stamp, "date")
+        if name == "age" and len(args) in (1, 2):
+            start = _parse_temporal(args[0])
+            end = _now_utc() if len(args) == 1 else _parse_temporal(args[1])
+            if start is None or end is None:
+                return None
+            return _postgres_age(start, end)
+        if name == "array":
+            return list(args)
+        if name == "string_to_array" and len(args) in (2, 3):
+            if args[0] is None or args[1] is None:
+                return None
+            parts = str(args[0]).split(str(args[1]))
+            if len(args) == 3 and args[2] is not None:
+                null_text = str(args[2])
+                parts = [None if part == null_text else part for part in parts]
+            return parts
+        if name == "array_length" and len(args) == 2:
+            if args[0] is None or args[1] is None:
+                return None
+            if not isinstance(args[0], (list, tuple)):
+                raise SQLError("ARRAY_LENGTH expects an array", "42804")
+            return len(args[0]) if int(args[1]) == 1 else None
+        if name == "array_to_json" and len(args) == 1:
+            return list(args[0]) if isinstance(args[0], (list, tuple)) else None
         if name == "pg_typeof" and len(args) == 1:
             return _postgres_type_name(args[0])
         if name == "gen_random_uuid" and not args:

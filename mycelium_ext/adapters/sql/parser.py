@@ -230,7 +230,7 @@ MULTI_CHAR_OPERATORS = {
     "@": ("@>",),
     "|": ("||",),
 }
-PUNCTUATION = frozenset("(),;.*+-/=<>@%")
+PUNCTUATION = frozenset("(),;.*+-/=<>@%[]")
 IDENT_RUN = re.compile(r"[\w$]+")
 NUMBER_RUN = re.compile(r"[\d.]+")
 COMMENT_STARTS = frozenset("/-#")
@@ -2982,6 +2982,26 @@ class Parser:
         if token.kind == "NAMED_PARAM":
             self.advance()
             return Param(token.value)
+        if token.kind in ("IDENT", "KEYWORD") and token.value.upper() == "POSITION":
+            self.advance()
+            self.expect("PUNCT", "(")
+            needle = self.parse_primary()
+            self.expect_keyword("IN")
+            haystack = self.parse_expression()
+            self.expect("PUNCT", ")")
+            return Function("strpos", (haystack, needle))
+        if token.kind in ("IDENT", "KEYWORD") and token.value.upper() == "ARRAY":
+            self.advance()
+            if not self.match("PUNCT", "["):
+                raise SQLSyntaxError("ARRAY must be followed by [ ... ]")
+            items = []
+            if not self.match("PUNCT", "]"):
+                while True:
+                    items.append(self.parse_expression())
+                    if self.match("PUNCT", "]"):
+                        break
+                    self.expect("PUNCT", ",")
+            return Function("array", tuple(items))
         if token.kind in ("IDENT", "KEYWORD") and token.value.upper() == "INTERVAL":
             raise SQLSyntaxError(
                 "INTERVAL is only supported inside DATE_ADD/DATE_SUB"
@@ -3030,7 +3050,7 @@ class Parser:
                         args.append(self.parse_expression())
                         if not self.match("PUNCT", ","):
                             break
-                    if name.lower() in ("group_concat", "string_agg"):
+                    if name.lower() in ("group_concat", "string_agg", "array_agg"):
                         order_by = self.parse_order_items()
                     if (
                         name.lower() == "group_concat"
