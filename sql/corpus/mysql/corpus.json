@@ -2808,6 +2808,82 @@
      }
     }
    ]
+  },
+  {
+   "id": "mysql-json-mutators",
+   "steps": [
+    {
+     "sql": "SELECT JSON_EXTRACT(JSON_SET('{\"a\": 1}', '$.a', 2, '$.c', 4), '$.a') AS a, JSON_EXTRACT(JSON_SET('{\"a\": 1}', '$.a', 2, '$.c', 4), '$.c') AS c",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "a",
+       "c"
+      ],
+      "rows": [
+       [
+        2,
+        4
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT JSON_EXTRACT(JSON_SET('{\"a\": 1}', '$.b.c', 3), '$.b') AS b",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "b"
+      ],
+      "rows": [
+       [
+        null
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT JSON_EXTRACT(JSON_REMOVE('[10, 20, 30]', '$[1]'), '$[1]') AS x",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "x"
+      ],
+      "rows": [
+       [
+        30
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT JSON_KEYS('{\"a\": 1, \"b\": 2}') AS k, JSON_LENGTH('{\"a\": 1, \"b\": 2}') AS n",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "k",
+       "n"
+      ],
+      "rows": [
+       [
+        [
+         "a",
+         "b"
+        ],
+        2
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT JSON_SET('{\"a\": 1}', '$.*', 1) AS v",
+     "error": {
+      "kind": "SQLError",
+      "code": "42000",
+      "message": "wildcards"
+     }
+    }
+   ]
   }
  ]
 }

@@ -155,12 +155,30 @@ that makes divergence impossible to merge rather than merely discouraged.
 | SL4 | Execution seam: `plan -> rows` and `expr -> value` named, typed, and unit-tested | engine decision | no behaviour change; full suite green |
 | SL5 | Shadow engine lane plus a CI matrix over `semantics` cases | SL4 | parity receipt; no divergence on the corpus |
 | SL6 | MySQL `INTERVAL` grammar and `DATE_ADD`/`DATE_SUB` (done, T413) | SL1 | `tests/test_sql_interval.py`; corpus case |
+| SL7 | MySQL JSON mutators on a shared path walker (done, T415) | SL1 | `tests/test_sql_json_mutators.py`; MySQL gap set empty |
+| SL8 | PostgreSQL scalar and array completeness (T416, todo): `TO_DATE`, `AGE`, `POSITION`, `interval` literals, and the array family | SL7 | corpus per function; PostgreSQL gap set empty |
 
 SL1 is done (T407): the sweep found no allowlisted-but-undefined name, so the
 T404 class is closed and held closed by a test. It also named the reverse gap,
 client functions that are absent, and those are recorded in
 `DOCUMENTED_MISSING` plus the follow-up task T412, which is now also done (T412 fills the
 callable gaps, T413 adds the `INTERVAL` grammar). SL2 is next.
+
+SL7 closes the MySQL gap list. SL8 is the PostgreSQL counterpart and is the
+larger job, because the array family is a type change rather than a function:
+
+- `ARRAY[1, 2]` and `'{1,2}'::text[]` produce a value the engine has no type for
+  today. The plan is Python lists as the array value, with `ARRAY[...]` in the
+  expression grammar and one element type per array.
+- `STRING_TO_ARRAY`, `ARRAY_LENGTH`, `ARRAY_TO_JSON`, and `ROW_TO_JSON` read or
+  convert those values.
+- `ARRAY_AGG` is an aggregate and must join the existing aggregate path, which
+  means the string-aggregate machinery (`DISTINCT`, `ORDER BY`, `FILTER`) is
+  the model to follow, not a new mechanism.
+- `GENERATE_SERIES` and `POSITION` are the odd two: `POSITION(x IN y)` needs the
+  same parser special case as `EXTRACT`, and `GENERATE_SERIES` is set-returning
+  in the FROM clause, which is out of scope until a second slice decides how
+  set-returning functions become rows.
 
 ## Acceptance evidence
 
