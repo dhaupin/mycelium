@@ -37,6 +37,7 @@ from mycelium.db import MyceliumDB
 from mycelium.filters import compile_where
 from .base import numeric_value, resolve_sql_adapter
 from .mysql import (
+    add_interval as _mysql_add_interval,
     bin_string as _mysql_bin,
     bit_length as _mysql_bit_length,
     conv as _mysql_conv,
@@ -17419,6 +17420,22 @@ class Engine:
             return _sql_datediff(args[0], args[1])
         if name == "date_format" and len(args) == 2:
             return _mysql_date_format(args[0], args[1])
+        if name in ("date_add", "date_sub", "adddate", "subdate") and len(args) in (2, 3):
+            stamp = _parse_temporal(args[0])
+            if stamp is None:
+                return None
+            if len(args) == 2:
+                amount, unit = args[1], "day"
+            else:
+                amount, unit = args[1], args[2]
+            if amount is None or unit is None:
+                return None
+            sign = -1 if name in ("date_sub", "subdate") else 1
+            result = _mysql_add_interval(stamp, amount, unit, sign)
+            if result is None:
+                return None
+            date_only = isinstance(args[0], str) and len(args[0].strip()) == 10
+            return _format_temporal(result, "date" if date_only else "datetime")
         if name == "str_to_date" and len(args) == 2:
             stamp = _mysql_str_to_date(args[0], args[1])
             return None if stamp is None else _format_temporal(stamp, "datetime")

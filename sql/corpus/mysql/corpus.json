@@ -2779,6 +2779,35 @@
      }
     }
    ]
+  },
+  {
+   "id": "mysql-date-arithmetic",
+   "steps": [
+    {
+     "sql": "SELECT DATE_ADD('2026-01-31', INTERVAL 1 MONTH) AS a, DATE_ADD('2026-12-05 07:08:09', INTERVAL 90 MINUTE) AS b, DATE_SUB('2024-03-31', INTERVAL 1 MONTH) AS c, ADDDATE('2026-01-01', 7) AS d, SUBDATE('2026-01-08', 7) AS e, DATE_ADD('2024-02-29', INTERVAL 1 YEAR) AS f",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "a",
+       "b",
+       "c",
+       "d",
+       "e",
+       "f"
+      ],
+      "rows": [
+       [
+        "2026-02-28",
+        "2026-12-05 08:38:09",
+        "2024-02-29",
+        "2026-01-08",
+        "2026-01-01",
+        "2025-02-28"
+       ]
+      ]
+     }
+    }
+   ]
   }
  ]
 }
