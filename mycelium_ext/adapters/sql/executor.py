@@ -4684,6 +4684,26 @@ class Engine:
         checker = getattr(target, "key_checker", None)
         contains = target.__contains__ if checker is None else checker()
         zero_rows = None
+        vector_matrix = None
+        if table_vector is not None and row_count > 1:
+            # One conversion and one finiteness pass for the whole statement.
+            # Anything that is not a plain list of numbers, or that would make
+            # the matrix the wrong shape, falls back to the per-row parser so
+            # the error code and message stay the ones a single row gives.
+            raw_vectors = [
+                params[index * arity + vector_slot] for index in range(row_count)
+            ]
+            if all(
+                isinstance(value, (list, tuple, np.ndarray)) for value in raw_vectors
+            ):
+                try:
+                    candidate = np.asarray(raw_vectors, dtype=float)
+                except (TypeError, ValueError):
+                    candidate = None
+                if candidate is not None and candidate.shape == (row_count, table.dim):
+                    if not np.isfinite(candidate).all():
+                        raise SQLError("vector parameter must be finite", "22000")
+                    vector_matrix = candidate
         for index in range(row_count):
             base = index * arity
             key_value = params[base + position]
@@ -4699,7 +4719,11 @@ class Engine:
                     raise SQLError(
                         f"INSERT needs an {table_vector} value", "23502"
                     )
-                vector = _as_vector(vector_value, table.dim)
+                vector = (
+                    vector_matrix[index]
+                    if vector_matrix is not None
+                    else _as_vector(vector_value, table.dim)
+                )
             else:
                 # The plan's zero vector is one object. Staging hands the array
                 # to the store by reference, so a shared one would make every

@@ -487,6 +487,18 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/data/sql_write_lanes_t401.json`. Lesson: `tests/test_sql_insert_batch.py`
   already existed, and a draft that overwrote it dropped nine cases; the
   collected-test count is the cheap alarm for that.
+- T403-SQL-YEF66: a multi-row insert converts the vector column once per
+  statement (one `asarray`, one shape check, one finite pass) instead of once per
+  row, with a guarded fallback so a JSON string, ragged list, or bad dimension
+  still gives the per-row error. 100k rows at 64 dims: 67,254 -> 73,656 rows/s
+  (+9.5%); row-at-a-time flat. `sql_write_lanes --vector-dim N` measures that
+  lane. Report: `labs/reports/T403_SQL_VECTOR_INSERT.md`.
+- The Rust core is `crates/mycelium-core`: codec (D4/E8), packed formats, CRC-32,
+  `MYCS3`/`MYCS4`/`MYCD3`, WAL, manifests, `quantize_i8_f32`, and `nearest_l2*`
+  (AVX2/NEON), exposed by PyO3 (`python.rs`) and a codec-only WASM build. There is
+  no SQL in it (`grep -r sql crates/` is empty); `labs/PRD_REPO.md` records a
+  `mycelium-sql` crate as deferred, not missing. This sandbox has no cargo and no
+  `mycelium_core`, so SQL numbers measured here are the pure-Python path.
  `test_key_path_agrees_with_the_general_path` runs every
   statement shape twice, once with `_point_key_row` swapped for a stub, and
   compares tag, `RETURNING` rows, final table, and error code. It immediately
