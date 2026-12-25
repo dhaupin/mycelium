@@ -655,6 +655,15 @@ class MyceliumDB:
         self._check_open()
         return key in self.store
 
+    def key_checker(self):
+        """Return a ``key -> bool`` check for one write batch.
+
+        A batch resolves the key mapping once instead of paying the open-state
+        check and the method chain for every row.
+        """
+        self._check_open()
+        return self.store.key_membership().__contains__
+
     def __iter__(self):
         self._check_open()
         return iter(self.store.keys())

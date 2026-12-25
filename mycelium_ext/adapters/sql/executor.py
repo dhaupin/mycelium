@@ -4681,12 +4681,18 @@ class Engine:
         prefix = table.prefix
         guard_separator = not prefix
         last_key = None
+        checker = getattr(target, "key_checker", None)
+        contains = target.__contains__ if checker is None else checker()
+        zero_rows = None
         for index in range(row_count):
             base = index * arity
             key_value = params[base + position]
             if key_value is None:
                 raise SQLError(f"INSERT needs a {key_name} value", "23502")
-            key = str(coerce_key(key_value))
+            if coerce_key is None and type(key_value) is str:
+                key = key_value
+            else:
+                key = str(coerce_key(key_value))
             if table_vector is not None:
                 vector_value = params[base + vector_slot]
                 if vector_value is None:
@@ -4697,8 +4703,17 @@ class Engine:
             else:
                 # The plan's zero vector is one object. Staging hands the array
                 # to the store by reference, so a shared one would make every
-                # row of the batch the same row.
-                vector = zero_vector.copy()
+                # row of the batch the same row. One buffer of rows per
+                # statement gives each row its own data without an allocation
+                # per row.
+                if row_count == 1:
+                    vector = zero_vector.copy()
+                else:
+                    if zero_rows is None:
+                        zero_rows = np.zeros(
+                            (row_count,) + zero_vector.shape, dtype=zero_vector.dtype
+                        )
+                    vector = zero_rows[index]
             if plain is not None:
                 payload = {
                     name: params[base + slot] for name, slot in plain
@@ -4734,7 +4749,7 @@ class Engine:
             storage_key = prefix + key
             # Every row is checked before any is written, so a statement that
             # collides part-way leaves nothing behind.
-            if storage_key in target or (
+            if contains(storage_key) or (
                 seen is not None and storage_key in seen
             ):
                 raise SQLError(

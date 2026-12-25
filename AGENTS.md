@@ -475,6 +475,18 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   --rows 100000 --batch 1000 --out labs/data/sql_write_lanes_t400.json`. Report:
   `labs/reports/T400_SQL_WRITE_LANES.md`. Open candidates, each no format change:
   `_insert_fast` body, one duplicate-key set per batch, and the vector copy.
+- T401-SQL-RTYPK took all three. `MyceliumDB.key_checker()` and
+  `Transaction.key_checker()` resolve the duplicate-key chain once per statement
+  (the transaction closure keeps reading its live operations, so a staged put is
+  seen and a staged delete still reports absent), one `(row_count, dim)` buffer
+  gives each batch row its own view instead of a per-row `copy()`, and a text key
+  with no coercer is used as is. Multi-row lane 119,325 -> 131,797 rows/s
+  (+10.4%); row-at-a-time flat, because a one-row statement saves nothing.
+  Remaining: `_insert_fast` own body, now 55% of the lane. Report:
+  `labs/reports/T401_SQL_INSERT_BATCH_KEYS.md`; receipt:
+  `labs/data/sql_write_lanes_t401.json`. Lesson: `tests/test_sql_insert_batch.py`
+  already existed, and a draft that overwrote it dropped nine cases; the
+  collected-test count is the cheap alarm for that.
  `test_key_path_agrees_with_the_general_path` runs every
   statement shape twice, once with `_point_key_row` swapped for a stub, and
   compares tag, `RETURNING` rows, final table, and error code. It immediately

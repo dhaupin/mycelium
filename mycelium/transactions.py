@@ -229,6 +229,24 @@ class Transaction:
             return operation[0] == "put"
         return key in self.db
 
+    def key_checker(self):
+        """Return a ``key -> bool`` check for one write batch.
+
+        Staged operations stay live, so a row staged by an earlier statement is
+        seen, and a staged delete still reports the key absent.
+        """
+        self._check_open()
+        operations = self._operations
+        committed = self.db.store.key_membership()
+
+        def check(key: str) -> bool:
+            operation = operations.get(key)
+            if operation is not None:
+                return operation[0] == "put"
+            return key in committed
+
+        return check
+
     def __len__(self) -> int:
         self._check_open()
         count = len(self.db)

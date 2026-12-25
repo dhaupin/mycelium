@@ -133,3 +133,51 @@ def test_an_owned_batch_still_checks_its_operations(tmp_path):
             db._write_batch_owned([{"op": "nope"}])
     finally:
         db.close()
+
+
+@pytest.fixture()
+def key_session(tmp_path):
+    connection = get_connector("embedded").connect(tmp_path / "keys.myc", dim=4)
+    connection.execute(
+        "CREATE TABLE keys (id INTEGER PRIMARY KEY, name TEXT NOT NULL)"
+    )
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
+def test_a_key_staged_by_an_earlier_statement_is_seen(key_session):
+    # A batch resolves its key check once, so it must still see what an earlier
+    # statement in the same transaction staged.
+    key_session.begin()
+    key_session.execute("INSERT INTO keys (id, name) VALUES (1, 'a'), (2, 'b')")
+    with pytest.raises(SQLError) as error:
+        key_session.execute("INSERT INTO keys (id, name) VALUES (2, 'again')")
+    assert error.value.code == "23505"
+    key_session.rollback()
+
+
+def test_a_staged_delete_frees_the_key_for_the_batch(key_session):
+    key_session.execute("INSERT INTO keys (id, name) VALUES (5, 'old')")
+    key_session.begin()
+    key_session.execute("DELETE FROM keys WHERE id = 5")
+    key_session.execute("INSERT INTO keys (id, name) VALUES (5, 'new'), (6, 'six')")
+    key_session.commit()
+    rows = sorted(key_session.execute("SELECT id, name FROM keys").rows)
+    assert rows == [(5, "new"), (6, "six")]
+
+
+def test_a_batch_that_collides_partway_writes_nothing(key_session):
+    with pytest.raises(SQLError):
+        key_session.execute(
+            "INSERT INTO keys (id, name) VALUES (7, 'a'), (7, 'b'), (8, 'c')"
+        )
+    assert list(key_session.execute("SELECT id FROM keys").rows) == []
+
+
+def test_a_batch_into_a_store_without_a_transaction_still_rejects_a_collision(key_session):
+    key_session.execute("INSERT INTO keys (id, name) VALUES (9, 'stored')")
+    with pytest.raises(SQLError) as error:
+        key_session.execute("INSERT INTO keys (id, name) VALUES (9, 'clash')")
+    assert error.value.code == "23505"

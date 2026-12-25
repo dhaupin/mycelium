@@ -2378,6 +2378,10 @@ class MyceliumKV:
     def __contains__(self, key: str) -> bool:
         return key in self._key_to_id
 
+    def key_membership(self) -> dict:
+        """The committed key mapping, for read-only batch membership checks."""
+        return self._key_to_id
+
     def keys(self) -> list[str]:
         return list(self._key_to_id)
 
