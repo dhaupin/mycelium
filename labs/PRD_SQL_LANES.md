@@ -155,6 +155,11 @@ that makes divergence impossible to merge rather than merely discouraged.
 | SL4 | Execution seam: `plan -> rows` and `expr -> value` named, typed, and unit-tested | engine decision | no behaviour change; full suite green |
 | SL5 | Shadow engine lane plus a CI matrix over `semantics` cases | SL4 | parity receipt; no divergence on the corpus |
 
+SL1 is done (T407): the sweep found no allowlisted-but-undefined name, so the
+T404 class is closed and held closed by a test. It also named the reverse gap,
+client functions that are absent, and those are recorded in
+`DOCUMENTED_MISSING` plus the follow-up task T412. SL2 is next.
+
 ## Acceptance evidence
 
 ```bash

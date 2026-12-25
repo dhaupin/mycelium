@@ -1780,6 +1780,80 @@ def _days_in_month(year: int, month: int) -> int:
     return (_date(year, month + 1, 1) - _timedelta(days=1)).day
 
 
+_MYSQL_DATE_PART = {
+    "year": "year",
+    "month": "month",
+    "day": "day",
+    "dayofmonth": "day",
+    "hour": "hour",
+    "minute": "minute",
+    "second": "second",
+}
+
+# MySQL specifiers mapped to strftime. `%i` is minutes in MySQL and `%s` is
+# seconds, which strftime spells differently, so the table translates instead of
+# passing the pattern through.
+_MYSQL_DATE_FORMAT = {
+    "Y": "%Y", "y": "%y", "m": "%m", "d": "%d", "H": "%H", "h": "%I",
+    "I": "%I", "i": "%M", "s": "%S", "S": "%S", "f": "%f", "p": "%p",
+    "M": "%B", "b": "%b", "W": "%A", "a": "%a", "j": "%j",
+    "T": "%H:%M:%S", "r": "%I:%M:%S %p",
+}
+
+
+# MySQL leaves these unpadded; strftime zero-pads, so they are formatted here.
+_MYSQL_DATE_UNPADDED = {
+    "c": lambda stamp: stamp.month,
+    "e": lambda stamp: stamp.day,
+    "k": lambda stamp: stamp.hour,
+    "l": lambda stamp: stamp.hour % 12 or 12,
+}
+
+
+def _ordinal_suffix(day: int) -> str:
+    if 10 <= day % 100 <= 20:
+        return "th"
+    return {1: "st", 2: "nd", 3: "rd"}.get(day % 10, "th")
+
+
+def _mysql_date_format(value, pattern) -> str | None:
+    stamp = _parse_temporal(value)
+    if stamp is None or pattern is None:
+        return None
+    out = []
+    index = 0
+    text = str(pattern)
+    while index < len(text):
+        char = text[index]
+        if char != "%":
+            out.append(char)
+            index += 1
+            continue
+        if index + 1 >= len(text):
+            raise SQLError("DATE_FORMAT: trailing %", "22007")
+        token = text[index + 1]
+        index += 2
+        if token == "%":
+            out.append("%")
+        elif token == "D":
+            out.append(f"{stamp.day}{_ordinal_suffix(stamp.day)}")
+        elif token in _MYSQL_DATE_UNPADDED:
+            out.append(str(_MYSQL_DATE_UNPADDED[token](stamp)))
+        elif token in _MYSQL_DATE_FORMAT:
+            out.append(stamp.strftime(_MYSQL_DATE_FORMAT[token]))
+        else:
+            raise SQLError(f"DATE_FORMAT: unknown specifier %{token}", "22007")
+    return "".join(out)
+
+
+def _sql_datediff(left, right) -> int | None:
+    first = _parse_temporal(left)
+    second = _parse_temporal(right)
+    if first is None or second is None:
+        return None
+    return (first.date() - second.date()).days
+
+
 def _format_temporal(value: _datetime, kind: str) -> str:
     if kind == "date":
         return value.strftime("%Y-%m-%d")
@@ -17356,6 +17430,13 @@ class Engine:
             if self.dialect.length_counts_bytes:
                 return len(text.encode("utf-8"))
             return len(text)
+        if name in _MYSQL_DATE_PART and len(args) == 1:
+            stamp = _parse_temporal(args[0])
+            return None if stamp is None else getattr(stamp, _MYSQL_DATE_PART[name])
+        if name == "datediff" and len(args) == 2:
+            return _sql_datediff(args[0], args[1])
+        if name == "date_format" and len(args) == 2:
+            return _mysql_date_format(args[0], args[1])
         if name == "coalesce":
             for value in args:
                 if value is not None:
