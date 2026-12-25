@@ -17,7 +17,7 @@ import re
 from dataclasses import dataclass, field, fields, replace
 
 from .base import SqlAdapter, resolve_sql_adapter
-from .dialect import Dialect
+from .dialect import INTERVAL_UNITS, Dialect
 from .errors import SQLSyntaxError
 
 
@@ -3003,6 +3003,18 @@ class Parser:
                     self.expect("PUNCT", ",")
             return Function("array", tuple(items))
         if token.kind in ("IDENT", "KEYWORD") and token.value.upper() == "INTERVAL":
+            if self.dialect.name == "postgres":
+                self.advance()
+                if self.peek().kind != "STRING":
+                    raise SQLSyntaxError("INTERVAL requires a string literal")
+                amount = self.parse_primary()
+                qualifier = ""
+                if (
+                    self.peek().kind in ("IDENT", "KEYWORD")
+                    and self.peek().value.lower() in INTERVAL_UNITS
+                ):
+                    qualifier = self.parse_identifier().lower()
+                return Function("interval", (amount, Literal(qualifier)))
             raise SQLSyntaxError(
                 "INTERVAL is only supported inside DATE_ADD/DATE_SUB"
             )

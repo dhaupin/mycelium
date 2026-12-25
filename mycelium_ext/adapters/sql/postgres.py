@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import calendar
+
 import math
 import re
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from .dialect import POSTGRES
 from .base import SqlAdapter
@@ -350,3 +352,140 @@ def age(start, end) -> str:
     if not parts:
         return "00:00:00"
     return sign + " ".join(parts)
+
+
+_INTERVAL_UNITS = {
+    "year": 12, "years": 12, "yr": 12, "yrs": 12, "y": 12,
+    "mon": 1, "mons": 1, "month": 1, "months": 1,
+    "week": 0, "weeks": 0,
+    "day": 0, "days": 0, "d": 0,
+    "hour": 0, "hours": 0, "hr": 0, "hrs": 0, "h": 0,
+    "min": 0, "mins": 0, "minute": 0, "minutes": 0, "m": 0,
+    "sec": 0, "secs": 0, "second": 0, "seconds": 0, "s": 0,
+}
+
+
+class Interval(str):
+    """A PostgreSQL interval. The text is the PostgreSQL rendering, so a bare
+    `SELECT INTERVAL '1 day'` serializes without a special output path."""
+
+    __slots__ = ("months", "days", "seconds")
+
+    def __new__(cls, months: int, days: int, seconds: int):
+        obj = super().__new__(cls, format_interval(months, days, seconds))
+        obj.months = months
+        obj.days = days
+        obj.seconds = seconds
+        return obj
+
+
+def format_interval(months: int, days: int, seconds: int) -> str:
+    sign = "-" if months < 0 or days < 0 or seconds < 0 else ""
+    months, days, seconds = abs(months), abs(days), abs(seconds)
+    years, months = divmod(months, 12)
+    parts = []
+    if years:
+        parts.append(f"{years} year" + ("" if years == 1 else "s"))
+    if months:
+        parts.append(f"{months} mon" + ("" if months == 1 else "s"))
+    if days:
+        parts.append(f"{days} day" + ("" if days == 1 else "s"))
+    if seconds or not parts:
+        hours, rest = divmod(seconds, 3600)
+        minutes, secs = divmod(rest, 60)
+        parts.append(f"{hours:02d}:{minutes:02d}:{secs:02d}")
+    return sign + " ".join(parts)
+
+
+def parse_interval(text, qualifier: str | None = None) -> Interval:
+    """`1 day 02:30:00`, `1-2` (year-month), or a number with a unit qualifier."""
+    if text is None:
+        raise SQLError("INTERVAL requires a value", "22007")
+    raw = str(text).strip()
+    if qualifier:
+        try:
+            amount = int(raw)
+        except ValueError:
+            raise SQLError(f"invalid input syntax for type interval: {raw!r}", "22007") from None
+        return _interval_from_parts(amount, str(qualifier).casefold())
+    sign = 1
+    if raw.startswith("-"):
+        sign, raw = -1, raw[1:].strip()
+    elif raw.startswith("+"):
+        raw = raw[1:].strip()
+    months = days = seconds = 0
+    tokens = raw.replace(",", " ").split()
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if ":" in token:
+            pieces = token.split(":")
+            if len(pieces) != 3:
+                raise SQLError(f"invalid input syntax for type interval: {raw!r}", "22007")
+            try:
+                hours, minutes, secs = (int(piece) for piece in pieces)
+            except ValueError:
+                raise SQLError(f"invalid input syntax for type interval: {raw!r}", "22007") from None
+            seconds += hours * 3600 + minutes * 60 + secs
+            index += 1
+            continue
+        if "-" in token and token.replace("-", "").isdigit():
+            years, _, month_text = token.partition("-")
+            months += int(years) * 12 + int(month_text)
+            index += 1
+            continue
+        try:
+            amount = float(token) if "." in token else int(token)
+        except ValueError:
+            raise SQLError(f"invalid input syntax for type interval: {raw!r}", "22007") from None
+        if index + 1 >= len(tokens):
+            raise SQLError(f"missing unit in interval: {raw!r}", "22007")
+        unit = tokens[index + 1].casefold()
+        if unit not in _INTERVAL_UNITS:
+            raise SQLError(f"unknown interval unit {unit!r}", "22007")
+        months, days, seconds = _accumulate(months, days, seconds, amount, unit)
+        index += 2
+    return Interval(sign * months, sign * days, sign * seconds)
+
+
+def _accumulate(months, days, seconds, amount, unit):
+    if unit in ("year", "years", "yr", "yrs", "y"):
+        return months + int(amount) * 12, days, seconds
+    if unit in ("mon", "mons", "month", "months"):
+        return months + int(amount), days, seconds
+    if unit in ("week", "weeks"):
+        total = float(amount) * 7
+        whole = int(total)
+        return months, days + whole, seconds + int(round((total - whole) * 86400))
+    if unit in ("day", "days", "d"):
+        whole, fraction = _split_amount(amount)
+        return months, days + whole, seconds + int(round(fraction * 86400))
+    if unit in ("hour", "hours", "hr", "hrs", "h"):
+        return months, days, seconds + int(round(float(amount) * 3600))
+    if unit in ("min", "mins", "minute", "minutes", "m"):
+        return months, days, seconds + int(round(float(amount) * 60))
+    return months, days, seconds + int(round(float(amount)))
+
+
+def _split_amount(amount) -> tuple[int, float]:
+    whole = int(amount)
+    return whole, float(amount) - whole
+
+
+def _interval_from_parts(amount: int, unit: str) -> Interval:
+    if unit not in _INTERVAL_UNITS:
+        raise SQLError(f"unknown interval unit {unit!r}", "22007")
+    months, days, seconds = _accumulate(0, 0, 0, amount, unit)
+    return Interval(months, days, seconds)
+
+
+def shift_temporal(stamp: datetime.datetime, interval: Interval, sign: int = 1):
+    """Move a timestamp by an interval, clamping month ends like PostgreSQL."""
+    months = interval.months * sign
+    total = stamp.month - 1 + months
+    year = stamp.year + total // 12
+    month = total % 12 + 1
+    day = min(stamp.day, calendar.monthrange(year, month)[1])
+    stamp = stamp.replace(year=year, month=month, day=day)
+    delta = timedelta(days=interval.days * sign, seconds=interval.seconds * sign)
+    return stamp + delta

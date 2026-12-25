@@ -25,7 +25,9 @@ PARSER = ROOT / "mycelium_ext" / "adapters" / "sql" / "parser.py"
 
 # T405 lowered the executor from 40 to 33.
 EXECUTOR_DIALECT_SITES = 33
-PARSER_DIALECT_SITES = 40
+# T417 added one: the PostgreSQL INTERVAL literal is grammar only in that
+# dialect, and MySQL must keep rejecting it.
+PARSER_DIALECT_SITES = 41
 
 
 def _count(path: Path) -> int:

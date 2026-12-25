@@ -59,8 +59,11 @@ from .mysql import (
     truncate_number as _mysql_truncate_number,
 )
 from .postgres import (
+    Interval as _Interval,
     age as _postgres_age,
     epoch_to_datetime as _postgres_epoch_to_datetime,
+    parse_interval as _postgres_parse_interval,
+    shift_temporal as _postgres_shift_temporal,
     to_date as _postgres_to_date,
     to_char as _postgres_to_char,
     type_name as _postgres_type_name,
@@ -1391,6 +1394,10 @@ def _sql_null_safe_equal(adapter, left_expr, right_expr, left, right):
         return left is None and right is None
     left, right = adapter.compare_values(left_expr, right_expr, left, right)
     return left == right
+
+
+def _midnight():
+    return _datetime.min.time()
 
 
 def _sort_key(value):
@@ -8024,6 +8031,8 @@ class Engine:
     def _arithmetic3(self, op, left, right):
         if left is None or right is None:
             return None
+        if isinstance(left, _Interval) or isinstance(right, _Interval):
+            return self._interval_arithmetic(op, left, right)
         left = self.adapter.numeric_operand(left)
         right = self.adapter.numeric_operand(right)
         if op == "%" and self.adapter.integer_modulo():
@@ -8053,6 +8062,39 @@ class Engine:
         if isinstance(left, int) and isinstance(right, int):
             return int(result)
         return result
+
+    def _interval_arithmetic(self, op, left, right):
+        if op not in ("+", "-"):
+            raise SQLError(f"operator does not exist: interval {op}", "42883")
+        if isinstance(left, _Interval) and isinstance(right, _Interval):
+            if op == "-":
+                return _Interval(
+                    left.months - right.months,
+                    left.days - right.days,
+                    left.seconds - right.seconds,
+                )
+            return _Interval(
+                left.months + right.months,
+                left.days + right.days,
+                left.seconds + right.seconds,
+            )
+        if isinstance(right, _Interval):
+            stamp = _parse_temporal(left)
+            if stamp is None:
+                raise SQLError("operator does not exist: interval", "42883")
+            date_only = isinstance(left, str) and len(left.strip()) == 10
+            shifted = _postgres_shift_temporal(stamp, right, 1 if op == "+" else -1)
+            keeps_date = date_only and shifted.time() == _midnight()
+            return _format_temporal(shifted, "date" if keeps_date else "datetime")
+        if op != "+":
+            raise SQLError("operator does not exist: interval - timestamp", "42883")
+        stamp = _parse_temporal(right)
+        if stamp is None:
+            raise SQLError("operator does not exist: interval + value", "42883")
+        date_only = isinstance(right, str) and len(right.strip()) == 10
+        shifted = _postgres_shift_temporal(stamp, left, 1)
+        keeps_date = date_only and shifted.time() == _midnight()
+        return _format_temporal(shifted, "date" if keeps_date else "datetime")
 
     _POINT_PLAN_MEMO_LIMIT = 256
 
@@ -17541,6 +17583,11 @@ class Engine:
                 return None
             stamp = _parse_temporal(args[0]) or _postgres_epoch_to_datetime(args[0])
             return None if stamp is None else _format_temporal(stamp, "datetime")
+        if name == "interval" and len(args) in (1, 2):
+            qualifier = args[1] if len(args) == 2 else None
+            if args[0] is None:
+                return None
+            return _postgres_parse_interval(args[0], qualifier or None)
         if name == "to_date" and len(args) == 2:
             stamp = _postgres_to_date(args[0], args[1])
             return None if stamp is None else _format_temporal(stamp, "date")
