@@ -88,7 +88,7 @@ and any default-lane change.
 ### Shared fixed profiles
 
 `synthetic-64` is the legacy profile and keeps its existing hash, metrics, and
-worker command. `fixed-64`, `fixed-128`, `fixed-384`, and `fixed-768` use a
+worker command. `fixed-64`, `fixed-128`, `fixed-128-lg`, `fixed-384`, and `fixed-768` use a
 shared SplitMix32 generator in Python and JavaScript so a browser export
 matches Python bytes and hashes. `digits-64` is an optional real holdout from
 `sklearn.datasets.load_digits` with pinned hash `d86da8d1...`; its metadata

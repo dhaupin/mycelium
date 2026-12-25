@@ -43,6 +43,15 @@ export const FIXED_PROFILES = Object.freeze({
     seed: 3302,
     hash: 'c8b8ff35ec0178218c555d1cdac79a4fbf5b6acf589ff092a4ba1692d0595cb6',
   }),
+  'fixed-128-lg': Object.freeze({
+    name: 'fixed-128-lg',
+    dim: 128,
+    train: 512,
+    queries: 128,
+    clusters: 8,
+    seed: 3305,
+    hash: '74acfcd3d9f76f0fa9e250b99260686a2ebcec70b91777c536033ad125ffa462',
+  }),
   'fixed-384': Object.freeze({
     name: 'fixed-384',
     dim: 384,

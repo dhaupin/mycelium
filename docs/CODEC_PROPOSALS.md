@@ -57,7 +57,7 @@ registry table is in [codecs](/mycelium/codecs).
    ```
 
    The browser lab at `/lab` runs the local sweep, filters the rows, builds
-   a single lane on `fixed-64`, `fixed-128`, `fixed-384`, or `fixed-768`, and
+   a single lane on `fixed-64`, `fixed-128`, `fixed-128-lg`, `fixed-384`, or `fixed-768`, and
    can evaluate a local file without uploading it. The `/lanes` page also shows
    the verified candidate ledger: data-only submissions that reproduced locally,
    marked `not-promoted` and kept separate from default-lane decisions.
@@ -81,6 +81,7 @@ registry table is in [codecs](/mycelium/codecs).
    | --- | --- | --- |
    | `synthetic-64` | 64D, 128 fit vectors, self-hit queries | Legacy T35 profile; keeps the historical metrics and hash |
    | `fixed-64`, `fixed-128`, `fixed-384`, `fixed-768` | 64D/128D/384D/768D with held-out queries | Shared SplitMix32 generator; hashes match the browser builder |
+   | `fixed-128-lg` | 128D, 512 fit vectors, 128 held-out queries | Same generator; for 128D recall estimates that need more than 24 queries |
    | `digits-64` | 64D real digits, 256 fit vectors, 64 held-out queries | Pinned hash validates without scikit-learn; bench and verify load it lazily, so install `.[experiments]` first |
    | `uci-iris-8`, `uci-wine-16`, `uci-cancer-32` | 8D/16D/32D public UCI holdouts, 3 frozen splits each | Base-install package data; CC BY 4.0 attribution in `mycelium/data/holdout/ATTRIBUTION.md`; public holdouts, not hidden tests |
 

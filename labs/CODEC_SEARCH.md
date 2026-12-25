@@ -173,9 +173,10 @@ mycelium lane submit /tmp/lane-result.json
 ```
 
 `mycelium lane bench` defaults to the legacy `synthetic-64` profile. Fixed
-profiles `fixed-64`, `fixed-128`, `fixed-384`, and `fixed-768` share one
+profiles `fixed-64`, `fixed-128`, `fixed-128-lg`, `fixed-384`, and `fixed-768` share one
 deterministic generator and hash in Python and the browser; `digits-64` is an
-optional real holdout from scikit-learn. `flat` and `exact` search profiles run
+optional real holdout from scikit-learn. Every named profile asserts its pinned hash in
+`build_profile`, so drift raises `ProfileHashMismatch`. `flat` and `exact` search profiles run
 in the bench; other `SearchSpec` policies fail closed there. The experiment
 scripts `python -m experiments.lane_sweep`, `python -m experiments.lane_worker`,
 and `python -m experiments.lane_submit --result <result.json>` remain valid.
