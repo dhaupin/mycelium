@@ -1,0 +1,56 @@
+{
+  "schema": "mycelium-sql-tie-page-cost@1",
+  "task": "T399-SQL-FSW77",
+  "rows": 100000,
+  "distinct_qty": 7,
+  "cases": [
+    {
+      "case": "tie_page",
+      "before_ms": 4.472,
+      "after_ms": 2.363,
+      "speedup": 1.89,
+      "rows": 10,
+      "same": true
+    },
+    {
+      "case": "tie_desc",
+      "before_ms": 4.322,
+      "after_ms": 2.261,
+      "speedup": 1.91,
+      "rows": 10,
+      "same": true
+    },
+    {
+      "case": "tie_offset",
+      "before_ms": 5.524,
+      "after_ms": 3.411,
+      "speedup": 1.62,
+      "rows": 10,
+      "same": true
+    },
+    {
+      "case": "tie_no_filter",
+      "before_ms": 4.455,
+      "after_ms": 2.307,
+      "speedup": 1.93,
+      "rows": 10,
+      "same": true
+    },
+    {
+      "case": "unique_key",
+      "before_ms": 3.315,
+      "after_ms": 3.106,
+      "speedup": 1.07,
+      "rows": 10,
+      "same": true
+    },
+    {
+      "case": "tie_big_limit",
+      "before_ms": 17.386,
+      "after_ms": 14.531,
+      "speedup": 1.2,
+      "rows": 2000,
+      "same": true
+    }
+  ]
+}

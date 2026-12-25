@@ -201,3 +201,30 @@ def test_bounds_from_sql_declines_what_it_cannot_prove(tmp_path):
         ) is None
     finally:
         session.close()
+
+
+def test_ordered_tie_page_sees_writes_after_the_sort_keys_are_cached(tmp_path):
+    from mycelium_ext.connectors import get_connector
+
+    session = get_connector("embedded").connect(tmp_path / "tie.npz", dim=4)
+    try:
+        session.execute(
+            "CREATE TABLE items (id INTEGER PRIMARY KEY, qty INTEGER NOT NULL, name TEXT NOT NULL)"
+        )
+        session.execute("CREATE INDEX items_qty_idx ON items (qty)")
+        session.execute(
+            "INSERT INTO items (id, qty, name) VALUES "
+            "(7, 6, 'a'), (70, 6, 'b'), (700, 5, 'c')"
+        )
+        page = "SELECT id FROM items ORDER BY qty DESC, id ASC LIMIT 2"
+        assert list(session.execute(page).rows) == [(7,), (70,)]
+        # The sort keys are cached for this index state; a write must drop them
+        # so a new tie member smaller than the page head enters the page.
+        session.execute("INSERT INTO items (id, qty, name) VALUES (3, 6, 'd')")
+        assert list(session.execute(page).rows) == [(3,), (7,)]
+        session.execute("UPDATE items SET qty = 9 WHERE id = 700")
+        assert list(session.execute(page).rows) == [(700,), (3,)]
+        session.execute("DELETE FROM items WHERE id = 3")
+        assert list(session.execute(page).rows) == [(700,), (7,)]
+    finally:
+        session.close()
