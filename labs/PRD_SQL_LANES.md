@@ -154,11 +154,13 @@ that makes divergence impossible to merge rather than merely discouraged.
 | SL3 | Parser dialect fields: `RETURNING`, keyword and function tables, parameter style | SL2 | parser budget falls from 40; corpora unchanged |
 | SL4 | Execution seam: `plan -> rows` and `expr -> value` named, typed, and unit-tested | engine decision | no behaviour change; full suite green |
 | SL5 | Shadow engine lane plus a CI matrix over `semantics` cases | SL4 | parity receipt; no divergence on the corpus |
+| SL6 | MySQL `INTERVAL` grammar and `DATE_ADD`/`DATE_SUB` (done, T413) | SL1 | `tests/test_sql_interval.py`; corpus case |
 
 SL1 is done (T407): the sweep found no allowlisted-but-undefined name, so the
 T404 class is closed and held closed by a test. It also named the reverse gap,
 client functions that are absent, and those are recorded in
-`DOCUMENTED_MISSING` plus the follow-up task T412. SL2 is next.
+`DOCUMENTED_MISSING` plus the follow-up task T412, which is now also done (T412 fills the
+callable gaps, T413 adds the `INTERVAL` grammar). SL2 is next.
 
 ## Acceptance evidence
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 import math
 import re
 import unicodedata
@@ -473,3 +474,41 @@ def last_day(stamp: datetime) -> str:
     else:
         last = date(stamp.year, stamp.month + 1, 1) - timedelta(days=1)
     return last.isoformat()
+
+
+_INTERVAL_UNITS = frozenset(
+    {"second", "minute", "hour", "day", "week", "month", "quarter", "year"}
+)
+
+
+def _add_months(stamp: datetime, months: int) -> datetime:
+    total = stamp.month - 1 + months
+    year = stamp.year + total // 12
+    month = total % 12 + 1
+    day = min(stamp.day, calendar.monthrange(year, month)[1])
+    return stamp.replace(year=year, month=month, day=day)
+
+
+def add_interval(stamp: datetime, amount, unit, sign: int = 1) -> datetime | None:
+    unit = str(unit).casefold()
+    if unit not in _INTERVAL_UNITS:
+        raise SQLError(f"DATE_ADD: unknown interval unit {unit!r}", "42000")
+    try:
+        count = int(amount) * sign
+    except (TypeError, ValueError):
+        return None
+    if unit == "second":
+        return stamp + timedelta(seconds=count)
+    if unit == "minute":
+        return stamp + timedelta(minutes=count)
+    if unit == "hour":
+        return stamp + timedelta(hours=count)
+    if unit == "day":
+        return stamp + timedelta(days=count)
+    if unit == "week":
+        return stamp + timedelta(weeks=count)
+    if unit == "month":
+        return _add_months(stamp, count)
+    if unit == "quarter":
+        return _add_months(stamp, count * 3)
+    return _add_months(stamp, count * 12)

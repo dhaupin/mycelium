@@ -102,6 +102,10 @@ POSTGRES_FUNCTIONS = frozenset(
 
 MYSQL_FUNCTIONS = frozenset(
     {
+        "date_add",
+        "date_sub",
+        "adddate",
+        "subdate",
         "date_format",
         "datediff",
         "str_to_date",

@@ -47,7 +47,7 @@ CLIENT_NAMES = {
 # Absent on purpose, and honest about it. Removing a name from this set without
 # implementing it must fail, so the two stay in step.
 DOCUMENTED_MISSING = {
-    "mysql": {"date_add", "date_sub", "json_set", "json_remove", "json_keys"},
+    "mysql": {"json_set", "json_remove", "json_keys"},
     "postgres": {
         "to_date", "age", "string_to_array", "array_length", "position",
         "generate_series", "row_to_json", "array_agg", "array_to_json",

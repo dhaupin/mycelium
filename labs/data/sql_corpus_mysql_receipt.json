@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 95,
-    "total": 95
+    "passed": 96,
+    "total": 96
   },
   "corpus": "sql/corpus/mysql/corpus.json",
-  "corpus_sha256": "89bcd3a5c7b1e13c3923f5f195b7373c7c4c2412c5b49e0dd5fdd96570aca579",
+  "corpus_sha256": "6025d7dfef54374ef090e78e0acc028033b320d6d476a6c2762668d949c183ea",
   "dialect": "mysql",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-25T09:18:17+00:00",
+  "generated_at": "2026-12-25T20:54:11+00:00",
   "lanes": {
     "execution": 2,
-    "semantics": 93
+    "semantics": 94
   },
   "results": [
     {
@@ -1560,6 +1560,18 @@
           },
           "ok": true,
           "sql": "SELECT TIMESTAMPDIFF(FORTNIGHT, '2026-12-20', '2026-12-25') AS n"
+        }
+      ]
+    },
+    {
+      "id": "mysql-date-arithmetic",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT DATE_ADD('2026-01-31', INTERVAL 1 MONTH) AS a, DATE_ADD('2026-12-05 07:08:09', INTERVAL 90 MINUTE) AS b, DATE_SUB('2024-03-31', INTERVAL 1 MONTH) AS c, ADDDATE('2026-01-01', 7) AS d, SUBDATE('2026-01-08', 7) AS e, DATE_ADD('2024-02-29', INTERVAL 1 YEAR) AS f",
+          "tag": "SELECT 1"
         }
       ]
     }

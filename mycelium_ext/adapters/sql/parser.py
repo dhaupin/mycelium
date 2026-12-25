@@ -2937,6 +2937,21 @@ class Parser:
             return Literal(token.value)
         return Literal({"TRUE": True, "FALSE": False, "NULL": None}[token.value])
 
+    def parse_interval_call(self, name: str):
+        """MySQL date arithmetic: `DATE_ADD(d, INTERVAL 1 MONTH)` or `ADDDATE(d, 7)`."""
+        args = [self.parse_expression()]
+        while self.match("PUNCT", ","):
+            token = self.peek()
+            if token.kind in ("IDENT", "KEYWORD") and token.value.upper() == "INTERVAL":
+                self.advance()
+                amount = self.parse_expression()
+                unit = self.parse_identifier()
+                args.extend([amount, Literal(unit.lower())])
+                continue
+            args.append(self.parse_expression())
+        self.expect("PUNCT", ")")
+        return Function(name, tuple(args))
+
     def parse_primary(self):
         token = self.peek()
         if token.kind == "KEYWORD" and token.value == "CASE":
@@ -2967,6 +2982,10 @@ class Parser:
         if token.kind == "NAMED_PARAM":
             self.advance()
             return Param(token.value)
+        if token.kind in ("IDENT", "KEYWORD") and token.value.upper() == "INTERVAL":
+            raise SQLSyntaxError(
+                "INTERVAL is only supported inside DATE_ADD/DATE_SUB"
+            )
         if token.kind == "KEYWORD" and token.value in ("TRUE", "FALSE", "NULL"):
             self.advance()
             return Literal({"TRUE": True, "FALSE": False, "NULL": None}[token.value])
@@ -2992,6 +3011,8 @@ class Parser:
         if token.kind in ("IDENT", "KEYWORD"):
             name = self.parse_identifier()
             if self.match("PUNCT", "("):
+                if name.lower() in ("date_add", "date_sub", "adddate", "subdate"):
+                    return self.parse_interval_call(name.lower())
                 if name.lower() == "timestampdiff":
                     # The unit is a bare keyword in MySQL, not a column.
                     unit = self.parse_identifier()
