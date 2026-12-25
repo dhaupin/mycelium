@@ -1200,6 +1200,20 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   the PyPI action on Linux x86_64 and `scripts/pypi_oidc_publish.py` on
   arm/macOS/Windows because the action is Linux-only; the proof runs under
   bash.
+- T405-SQL-408C1: dialect semantics live in `Dialect` **fields**, not executor
+  branches, so a second execution lane reads the decision instead of restating
+  it. Added `length_counts_bytes`, `greatest_nulls`,
+  `ceil_floor_returns_integer`, `concat_nulls_propagate`, `pipe_operator`,
+  `pipe_requires_text`; the executor's `dialect.name` sites fell 40 -> 33.
+  `tests/test_sql_dialect_census.py` holds both counts as an exact ratchet
+  (executor 33, parser 40): lowering is a win, raising is a deliberate edit.
+  Report: `labs/reports/T405_SQL_DIALECT_FIELDS.md`.
+- T406-SQL-2BQ0G: corpus cases carry an optional `lane`. `semantics` (default)
+  means every engine lane must answer identically; `execution` marks a pinned
+  plan or scan shape another engine may choose differently, which today is only
+  the eight `EXPLAIN` cases (5/2/1). `load_corpus` rejects other values, the
+  receipts report `lanes` counts, and a test requires an `execution` tag to be
+  earned by an EXPLAIN step. Report: `labs/reports/T406_SQL_CORPUS_LANES.md`.
 - CI note: `scale-gate` first failed on the search-perf candidate choosing a
   different plan (`nprobe=1`, 150 candidates) than the fixed baseline. A rerun
   was green; the search-perf gate remains sensitive to host timing.
