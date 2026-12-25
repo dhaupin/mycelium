@@ -5,11 +5,15 @@
     "total": 60
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "7920e65e0e64659acafa1945a894571b18559072aa11238028babdd46d0c5213",
+  "corpus_sha256": "37313d8b417bdea75ba37c4343c4558764bbba569cdf1a3e13972668aa673b0b",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-25T07:06:31+00:00",
+  "generated_at": "2026-12-25T07:20:37+00:00",
+  "lanes": {
+    "execution": 1,
+    "semantics": 59
+  },
   "results": [
     {
       "id": "select-basic",
@@ -1094,7 +1098,7 @@
         {
           "ok": true,
           "rows": 0,
-          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-55qxs4md/attach-database.tenants.npz' AS tenants",
+          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-fozxpy_5/attach-database.tenants.npz' AS tenants",
           "tag": "ATTACH"
         },
         {

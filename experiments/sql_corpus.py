@@ -41,6 +41,11 @@ RECEIPT_PATHS = {
 }
 PLANNED_DIALECTS: set[str] = set()
 CORPUS_PATH = CORPUS_PATHS["postgres"]
+
+# A corpus case is `semantics` unless it says otherwise: every engine lane must
+# answer it identically. An `execution` case pins a plan or scan shape that
+# another engine is allowed to choose differently.
+CORPUS_LANES = frozenset({"semantics", "execution"})
 RECEIPT_PATH = RECEIPT_PATHS["postgres"]
 FORMAT = "mycelium-sql-corpus@1"
 
@@ -58,6 +63,13 @@ def _finite(value) -> None:
     elif isinstance(value, list):
         for item in value:
             _finite(item)
+
+
+def _lane_counts(cases: list) -> dict:
+    counts = {"semantics": 0, "execution": 0}
+    for case in cases:
+        counts[case.get("lane", "semantics")] += 1
+    return counts
 
 
 def load_corpus(
@@ -155,6 +167,11 @@ def load_corpus(
             raise ValueError(f"corpus case {case_id} needs at least one step")
         if "empty" in case and not isinstance(case["empty"], bool):
             raise ValueError(f"corpus case {case_id} empty must be a boolean")
+        lane = case.get("lane", "semantics")
+        if lane not in CORPUS_LANES:
+            raise ValueError(
+                f"corpus case {case_id} lane must be one of {sorted(CORPUS_LANES)}"
+            )
         for step in steps:
             if not isinstance(step, dict):
                 raise ValueError(f"corpus case {case_id} steps must be objects")
@@ -384,6 +401,7 @@ def run_corpus(
         ),
         "corpus_sha256": hashlib.sha256(corpus_path.read_bytes()).hexdigest(),
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "lanes": _lane_counts(corpus["cases"]),
         "cases": {
             "total": len(results),
             "passed": len(results) - len(failures),

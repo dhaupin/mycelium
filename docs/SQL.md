@@ -470,6 +470,15 @@ or connect over pgwire for a multi-statement transaction.
 
 ## Compatibility corpus
 
+Each case may carry a `lane` tag. `semantics` (the default) means every engine
+lane must answer the case identically: same rows, columns, error code, and
+message. `execution` marks a case that pins a plan, scan shape, or cost, which a
+different engine is allowed to choose differently; today those are the `EXPLAIN`
+cases. The loader rejects any other value, and the receipt reports both counts,
+so a future engine-lane matrix can require semantic parity and tolerate plan
+differences.
+
+
 The committed PostgreSQL corpus is
 `sql/corpus/postgres/corpus.json`. It has 90 cases over one deterministic
 fixture plus a second `tenants` table: projection, constants, `SHOW`, filters,

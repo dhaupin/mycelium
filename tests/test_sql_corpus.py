@@ -105,3 +105,32 @@ def test_corpus_rejects_duplicate_case_ids(tmp_path):
     path.write_text(json.dumps(corpus), encoding="utf-8")
     with pytest.raises(ValueError, match="duplicate corpus case id"):
         load_corpus(path)
+
+
+def test_a_corpus_case_is_semantics_unless_it_says_otherwise():
+    corpus = load_corpus(CORPUS_PATHS["postgres"], "postgres")
+    lanes = [case.get("lane", "semantics") for case in corpus["cases"]]
+    assert lanes.count("semantics") == 88
+    assert lanes.count("execution") == 5
+
+
+def test_every_dialect_marks_only_plan_cases_as_execution():
+    expected = {"postgres": 5, "mysql": 2, "sqlite": 1}
+    for name, count in expected.items():
+        corpus = load_corpus(CORPUS_PATHS[name], name)
+        execution = [c for c in corpus["cases"] if c.get("lane") == "execution"]
+        assert len(execution) == count, name
+        for case in execution:
+            # An execution tag must be earned by pinning a plan, not by habit.
+            assert any(
+                "EXPLAIN" in step["sql"].upper() for step in case["steps"]
+            ), case["id"]
+
+
+def test_an_unknown_corpus_lane_is_rejected(tmp_path):
+    corpus = json.loads(CORPUS_PATHS["sqlite"].read_text())
+    corpus["cases"][0]["lane"] = "fastest"
+    path = tmp_path / "corpus.json"
+    path.write_text(json.dumps(corpus))
+    with pytest.raises(ValueError, match="lane must be one of"):
+        load_corpus(path, "sqlite")

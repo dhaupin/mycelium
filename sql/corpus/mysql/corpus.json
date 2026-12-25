@@ -2038,7 +2038,8 @@
       }
      }
     }
-   ]
+   ],
+   "lane": "execution"
   },
   {
    "id": "mysql-explain-vector",
@@ -2072,7 +2073,8 @@
       }
      }
     }
-   ]
+   ],
+   "lane": "execution"
   },
   {
    "id": "mysql-ddl-index-alter",
