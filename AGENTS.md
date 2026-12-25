@@ -1230,6 +1230,19 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `semantics`/`execution` tags, a shared plan (never a second parser), and
   `MYCELIUM_SQL_ENGINE=shadow` parity as the merge gate. SL1 is done; SL2/SL3
   are unblocked Python work; SL4/SL5 wait on a second-engine decision.
+- T412-SQL-9W1PE: the MySQL and PostgreSQL function gaps named by T407 are
+  filled except where a language feature blocks them. MySQL `STR_TO_DATE`,
+  `TIMESTAMPDIFF` (complete units; the bare unit keyword gets a parser special
+  case next to `EXTRACT`), `UNIX_TIMESTAMP`/`FROM_UNIXTIME`, `SUBSTRING_INDEX`,
+  `FIND_IN_SET`, `ISNULL`, `TRUNCATE`, `BIN`, `CONV`, `BIT_LENGTH`,
+  `DAYOFWEEK`/`DAYOFYEAR`/`LAST_DAY`; PostgreSQL `TO_CHAR`/`TO_TIMESTAMP`,
+  `PG_TYPEOF`, `GEN_RANDOM_UUID`, `CLOCK_TIMESTAMP`, `JSONB_EXTRACT_PATH[_TEXT]`.
+  The `_text` JSON variants return text, which also fixed a pre-existing wrong
+  return type. Scalar helpers live in `mysql.py`/`postgres.py`; the executor
+  name-site count stays 33. Still absent with reasons: `INTERVAL` grammar
+  (`DATE_ADD`/`DATE_SUB`), a JSON path setter (`JSON_SET`/`REMOVE`/`KEYS`), and
+  the array type system. Corpora 94/95/60. Report:
+  `labs/reports/T412_SQL_FUNCTION_GAPS.md`.
 - CI note: `scale-gate` first failed on the search-perf candidate choosing a
   different plan (`nprobe=1`, 150 candidates) than the fixed baseline. A rerun
   was green; the search-perf gate remains sensitive to host timing.
