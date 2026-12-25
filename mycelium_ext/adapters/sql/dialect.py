@@ -95,6 +95,15 @@ POSTGRES_FUNCTIONS = frozenset(
 
 MYSQL_FUNCTIONS = frozenset(
     {
+        "date_format",
+        "datediff",
+        "year",
+        "month",
+        "day",
+        "dayofmonth",
+        "hour",
+        "minute",
+        "second",
         "version",
         "current_database",
         "database",

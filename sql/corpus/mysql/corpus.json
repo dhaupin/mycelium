@@ -2628,6 +2628,81 @@
      }
     }
    ]
+  },
+  {
+   "id": "mysql-date-functions",
+   "steps": [
+    {
+     "sql": "SELECT DATE_FORMAT('2026-12-05 07:08:09', '%Y-%m-%d %H:%i:%s') AS d",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "d"
+      ],
+      "rows": [
+       [
+        "2026-12-05 07:08:09"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT DATE_FORMAT('2026-01-02 13:08:09', '%b %e %Y %h %p %D') AS d",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "d"
+      ],
+      "rows": [
+       [
+        "Jan 2 2026 01 PM 2nd"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT YEAR('2026-12-05') AS y, MONTH('2026-12-05') AS m, DAY('2026-12-05') AS d, HOUR('2026-12-05 07:08:09') AS h",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "y",
+       "m",
+       "d",
+       "h"
+      ],
+      "rows": [
+       [
+        2026,
+        12,
+        5,
+        7
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT DATEDIFF('2026-12-25', '2026-12-20') AS n",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "n"
+      ],
+      "rows": [
+       [
+        5
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT DATE_FORMAT('2026-12-05', '%q') AS d",
+     "error": {
+      "kind": "SQLError",
+      "code": "22007",
+      "message": "unknown specifier"
+     }
+    }
+   ]
   }
  ]
 }
