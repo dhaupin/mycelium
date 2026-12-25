@@ -66,3 +66,13 @@ def test_two_declared_affinities_that_disagree_stay_ambiguous(session):
     engine._affinity_cache = None
     assert engine._column_affinity("id") is None
     assert engine._column_affinity("other.id") == "TEXT"
+
+
+def test_a_real_literal_text_operand_reaches_the_integer_key(session):
+    # The storage key for an INTEGER key is the number's text, so '2.0' names no
+    # key until numeric affinity turns it into the number 2.
+    assert rows(session, "SELECT id FROM items WHERE id = '2.0'") == [(2,)]
+    assert rows(session, "SELECT id FROM items WHERE id = ' 2 '") == [(2,)]
+    assert rows(session, "SELECT id FROM items WHERE id = 2.0") == [(2,)]
+    assert session.execute("UPDATE items SET name = 'z' WHERE id = '2.0'").tag == "UPDATE 1"
+    assert rows(session, "SELECT id FROM items WHERE name = 'z'") == [(2,)]
