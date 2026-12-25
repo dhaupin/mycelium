@@ -723,7 +723,8 @@
       }
      }
     }
-   ]
+   ],
+   "lane": "execution"
   },
   {
    "id": "explain-vector",
@@ -744,7 +745,8 @@
       }
      }
     }
-   ]
+   ],
+   "lane": "execution"
   },
   {
    "id": "explain-analyze",
@@ -762,7 +764,8 @@
       }
      }
     }
-   ]
+   ],
+   "lane": "execution"
   },
   {
    "id": "error-unknown-table",
@@ -1312,7 +1315,8 @@
       }
      }
     }
-   ]
+   ],
+   "lane": "execution"
   },
   {
    "id": "error-ambiguous-column",
@@ -1679,7 +1683,8 @@
       }
      }
     }
-   ]
+   ],
+   "lane": "execution"
   },
   {
    "id": "error-catalog-write",
