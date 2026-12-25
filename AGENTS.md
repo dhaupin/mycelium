@@ -1253,6 +1253,22 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `ADDDATE(d, 7)`/`SUBDATE(d, 7)` are day counts. MySQL corpus 96; tests
   `tests/test_sql_interval.py`. PostgreSQL `interval '1 day'` literals remain
   out of scope. Report: `labs/reports/T413_SQL_INTERVAL.md`.
+- T415-SQL-B8DG9 (SL7): MySQL `JSON_SET`/`JSON_REMOVE`/`JSON_KEYS` on
+  `mycelium_ext/adapters/sql/jsonpath.py`, a token-based walker that both
+  spellings can use (MySQL `$.a[0]`, PostgreSQL one argument per step). A
+  mutator only touches paths that exist, refuses a wildcard with `42000`, and
+  returns a new document. The MySQL `DOCUMENTED_MISSING` set is **empty**; the
+  coverage test now skips that check with a reason rather than passing
+  vacuously. `JSON_LENGTH` also stopped returning `NULL` for a one-argument
+  object or array. MySQL corpus 97. Report:
+  `labs/reports/T415-SQL-B8DG9_SQL_JSON_MUTATORS.md`.
+- T416-SQL-NQ02W (SL8, todo): PostgreSQL scalar and array completeness —
+  `TO_DATE`, `AGE`, `POSITION(x IN y)`, `interval` literals, `ARRAY[...]`,
+  `STRING_TO_ARRAY`, `ARRAY_LENGTH`, `ARRAY_AGG`, `ARRAY_TO_JSON`,
+  `ROW_TO_JSON`. The array family is a type change (Python lists as the array
+  value), `ARRAY_AGG` joins the existing aggregate machinery, and
+  `GENERATE_SERIES` waits on a set-returning decision. Done means the PostgreSQL
+  gap set is empty with a corpus case per name. See `labs/PRD_SQL_LANES.md`.
 - CI note: `scale-gate` first failed on the search-perf candidate choosing a
   different plan (`nprobe=1`, 150 candidates) than the fixed baseline. A rerun
   was green; the search-perf gate remains sensitive to host timing.
