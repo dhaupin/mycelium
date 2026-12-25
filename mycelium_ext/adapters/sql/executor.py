@@ -7341,6 +7341,9 @@ class Engine:
             null_keys = [key for key in null_keys if key.startswith(prefix)]
         nulls_first = self._order_nulls_first(item)
         descending = bool(item.descending)
+        sort_keys = None
+        if tie_sort is not None:
+            sort_keys = index.sort_keys(name, entries, tie_sort)
 
         def matching_keys():
             if nulls_first:
@@ -7355,6 +7358,7 @@ class Engine:
                 stop,
                 tie_sort,
                 want,
+                sort_keys,
             ):
                 if prefix is not None and not key.startswith(prefix):
                     continue
@@ -7400,12 +7404,15 @@ class Engine:
         stop=None,
         tie_sort=None,
         limit=None,
+        sort_keys=None,
     ):
         """Yield index keys in value order, ties in key order.
 
         The index stores ties by ascending key text. A descending tiebreak turns
         each equal-value run around; ``tie_sort`` re-orders a run whose key text
-        is not its key order (an integer key).
+        is not its key order (an integer key). ``sort_keys`` carries one
+        precomputed ``tie_sort`` result per entry, so a page does not decorate
+        every key of a tie run on every execution.
         """
         stop = len(entries) if stop is None else stop
         positions = (
@@ -7416,24 +7423,25 @@ class Engine:
                 yield entries[position][1]
             return
 
-        def ordered_run(run: list[str]) -> list[str]:
+        def ordered_run(run: list, ranked: bool = False) -> list[str]:
             ordered = None
             if tie_sort is not None:
+                key_of = sort_keys.__getitem__ if ranked else tie_sort
                 try:
                     if limit is not None and limit < len(run):
                         # Only the first ``limit`` keys of the run can reach
                         # the page, so a low-cardinality column does not sort
                         # its whole tie group to answer a ten-row page.
                         pick = heapq.nlargest if tie_descending else heapq.nsmallest
-                        ordered = pick(limit, run, key=tie_sort)
+                        ordered = pick(limit, run, key=key_of)
                     else:
-                        ordered = sorted(run, key=tie_sort)
+                        ordered = sorted(run, key=key_of)
                 except (TypeError, ValueError):
                     ordered = None
             if ordered is None:
                 # The run is still in walk order, so it turns around when the
                 # walk runs against the tie direction.
-                ordered = run
+                ordered = list(run)
                 if descending != tie_descending:
                     ordered = list(reversed(ordered))
             elif tie_descending:
@@ -7441,28 +7449,37 @@ class Engine:
                 # bounded pick already came back in the tie direction.
                 if limit is None or limit >= len(run):
                     ordered = list(reversed(ordered))
+            if ranked:
+                return [entries[position][1] for position in ordered]
             return ordered
 
         # A run of one key is the common case on a high-cardinality column, and
         # every branch of ``ordered_run`` answers it with that same key, so it is
-        # yielded without the sort or the reversal.
-        run: list[str] = []
+        # yielded without the sort or the reversal. With precomputed sort keys a
+        # run is carried as entry positions, so the selection indexes the ranks
+        # instead of decorating every key.
+        ranked = sort_keys is not None
+        run: list = []
         last = object()
+
+        def run_keys(chunk: list) -> list[str]:
+            return [entries[position][1] for position in chunk] if ranked else chunk
+
         for position in positions:
             value, key = entries[position]
             if run and value != last:
                 if len(run) == 1:
-                    yield run[0]
+                    yield run_keys(run)[0]
                 else:
-                    yield from ordered_run(run)
+                    yield from ordered_run(run, ranked)
                 run = []
-            run.append(key)
+            run.append(position if ranked else key)
             last = value
         if run:
             if len(run) == 1:
-                yield run[0]
+                yield run_keys(run)[0]
             else:
-                yield from ordered_run(run)
+                yield from ordered_run(run, ranked)
 
     def _order_where_filter(self, expression, table, db, params):
         """Translate an ordered-page predicate into the payload filter language."""

@@ -455,6 +455,17 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `'abc'`, MySQL reads `'2.0'` as 2, SQLite keeps numeric affinity.
   `Engine(dialect=...)` over an embedded session's db and catalog is the way to
   measure the non-SQLite rules; `sql.embedded` always pins the SQLite adapter.
+- T399-SQL-FSW77 made a tie run cheap. Profiling said ~45% of a
+  low-cardinality ordered page was `tie_sort` called once per key, so
+  `PayloadIndex.sort_keys()` now caches one tie key per ordered entry (dropped
+  in `_invalidate_kinds()`, which every mutation path calls) and the page walk
+  carries a run as entry positions so `nsmallest` indexes the ranks. 4.47 ->
+  2.36 ms (1.89x) with identical rows; unique key 1.07x and `LIMIT 2000` 1.20x
+  also improve. Selecting from `zip(ranks, run)` was the first attempt and it
+  regressed the big limit 29% by allocating a tuple per entry. Report:
+  `labs/reports/T399_SQL_TIE_PAGE_SORT_KEYS.md`; receipt:
+  `labs/data/sql_tie_page_t399.json`. Open: `T400-SQL-XD6J6` profiles the write
+  lanes before any `MYCW2` change.
  `test_key_path_agrees_with_the_general_path` runs every
   statement shape twice, once with `_point_key_row` swapped for a stub, and
   compares tag, `RETURNING` rows, final table, and error code. It immediately

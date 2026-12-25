@@ -315,6 +315,7 @@ class PayloadIndex:
         self._values = values
         self._exists = exists
         self._ordered = ordered
+        self._sort_cache: dict[str, tuple] = {}
         for kinds in ordered.values():
             for entries in kinds.values():
                 entries.sort()
@@ -970,8 +971,32 @@ class PayloadIndex:
 
     def _invalidate_kinds(self) -> None:
         self._kinds_dirty = True
+        sort_cache = getattr(self, "_sort_cache", None)
+        if sort_cache is None:
+            self._sort_cache = {}
+        else:
+            sort_cache.clear()
         if self._window_cache is not None:
             self._window_cache.clear()
+
+    def sort_keys(self, field: str, entries, make_key):
+        """Return one precomputed sort key per ordered entry of ``field``.
+
+        An ordered page selects from a tie run on every execution, so the
+        per-key decoration is paid once per index state rather than once per
+        key per query. The cache is dropped whenever the index mutates.
+        """
+        if not entries:
+            return None
+        cache = getattr(self, "_sort_cache", None)
+        if cache is None:
+            cache = self._sort_cache = {}
+        cached = cache.get(field)
+        if cached is not None and cached[0] is entries and len(cached[1]) == len(entries):
+            return cached[1]
+        keys = [make_key(key) for _value, key in entries]
+        cache[field] = (entries, keys)
+        return keys
 
     def stats(self) -> dict:
         return {
