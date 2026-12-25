@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 90,
-    "total": 90
+    "passed": 92,
+    "total": 92
   },
   "corpus": "sql/corpus/mysql/corpus.json",
-  "corpus_sha256": "8b20f03e3eb8b244e779deec88d054665cc312de966aba858119e9745c7488dc",
+  "corpus_sha256": "9995bf647a0de9971e006215053be235332bb6f9229415c25afbc03943d850ad",
   "dialect": "mysql",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-22T08:49:52+00:00",
+  "generated_at": "2026-12-25T05:58:04+00:00",
   "results": [
     {
       "id": "select-backticks",
@@ -1462,6 +1462,30 @@
           "rows": 2,
           "sql": "SELECT id FROM documents ORDER BY id DESC LIMIT 2",
           "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "greatest-least-scalars",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT GREATEST(1, 5, 3) AS g, LEAST(1, 5, 3) AS l",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "greatest-propagates-null",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT GREATEST(1, NULL, 3) AS g, LEAST(NULL, 2) AS l",
+          "tag": "SELECT 1"
         }
       ]
     }

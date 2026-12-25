@@ -17357,6 +17357,32 @@ class Engine:
                 if value is not None:
                     return value
             return None
+        if name in ("greatest", "least"):
+            if not args:
+                raise SQLError(f"{name} takes at least one argument", "42883")
+            if self.dialect.name == "mysql":
+                # MySQL propagates NULL from any argument.
+                if any(value is None for value in args):
+                    return None
+                values = list(args)
+            else:
+                # PostgreSQL and the SQL standard ignore NULL arguments.
+                values = [value for value in args if value is not None]
+                if not values:
+                    return None
+            best = values[0]
+            want_greater = name == "greatest"
+            for value in values[1:]:
+                try:
+                    better = value > best if want_greater else value < best
+                except TypeError:
+                    # Mixed types have no ordering; compare their text form so a
+                    # text column against an integer literal still answers.
+                    left, right = str(value), str(best)
+                    better = left > right if want_greater else left < right
+                if better:
+                    best = value
+            return best
         if name == "concat":
             return _sql_concat(args, self.dialect.name == "mysql")
         if name == "ifnull" and len(args) == 2:

@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 59,
-    "total": 59
+    "passed": 60,
+    "total": 60
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "a81f2bf64bcb057ab40c372c8f45c96ccbb84cb0c3994224c172db5c07df3fa1",
+  "corpus_sha256": "7920e65e0e64659acafa1945a894571b18559072aa11238028babdd46d0c5213",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-22T08:49:52+00:00",
+  "generated_at": "2026-12-25T05:58:04+00:00",
   "results": [
     {
       "id": "select-basic",
@@ -1094,7 +1094,7 @@
         {
           "ok": true,
           "rows": 0,
-          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-mtzkgy8d/attach-database.tenants.npz' AS tenants",
+          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-5lpd3squ/attach-database.tenants.npz' AS tenants",
           "tag": "ATTACH"
         },
         {
@@ -1438,6 +1438,20 @@
           "rows": 2,
           "sql": "SELECT id FROM documents ORDER BY id DESC LIMIT 2",
           "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "greatest-is-not-a-sqlite-function",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "42883",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT GREATEST(1, 5)"
         }
       ]
     }
