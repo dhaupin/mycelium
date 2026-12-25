@@ -439,6 +439,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   low-cardinality tie page (`ORDER BY qty DESC, id ASC LIMIT 10`, 4.4 ms) walks
   a 14k-key tie run and sorts it, where the first ten keys of the run in key
   order would answer it.
+- T396-SQL-ND2DC fixes the affinity hole that the T394 note recorded as a
+  declined case: the implicit `documents` table's untyped `id` made every bare
+  `id` ambiguous, the affinity was dropped, and `WHERE id = '2'` compared an
+  INTEGER key with text by storage class and matched nothing. A declared
+  affinity now outranks an implicit one; two declared affinities that disagree
+  stay ambiguous. `tests/test_sql_key_affinity.py` pins it against stdlib
+  sqlite3. Still open: `id = '2.0'` because `apply_sqlite_affinity` keeps `'2.0'`
+  as text instead of the real number 2.0.
  `test_key_path_agrees_with_the_general_path` runs every
   statement shape twice, once with `_point_key_row` swapped for a stub, and
   compares tag, `RETURNING` rows, final table, and error code. It immediately

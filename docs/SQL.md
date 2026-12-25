@@ -159,6 +159,10 @@ send the same JSON text through `$1`.
   predicate that is nothing but bounds on the ordering column is read straight
   from the SQL tree, so the page does not translate a filter it then only reads
   bounds back out of; anything else keeps the translated candidate path.
+- A text operand compared with a column uses that column's affinity. An
+  unqualified name takes the affinity its declaration gives it, and a declared
+  column outranks an untyped one from the implicit `documents` table, so
+  `WHERE id = '2'` on an INTEGER key compares numbers rather than text.
 - `LIMIT` and `OFFSET`.
 - `SELECT` without `FROM` for constants and `version()`.
 - `SHOW` for a small set of PostgreSQL settings, and MySQL `SHOW VARIABLES
