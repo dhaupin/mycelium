@@ -466,6 +466,15 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/reports/T399_SQL_TIE_PAGE_SORT_KEYS.md`; receipt:
   `labs/data/sql_tie_page_t399.json`. Open: `T400-SQL-XD6J6` profiles the write
   lanes before any `MYCW2` change.
+- T400-SQL-XD6J6 answered that: no `MYCW2` change. At 100k rows one transaction
+  writes one frame, so payload encode, frame build, and fsync never reach the
+  profile; the batch lane is `_insert_fast` (32%), affinity coercion (24%),
+  duplicate-key membership (11%), and an empty-vector `ndarray.copy` (6%).
+  Exact-type fast paths in the affinity helpers cut 1.1M calls per 100k rows and
+  lift the lanes 2.0% / 3.6%. Probe: `python -m experiments.sql_write_lanes
+  --rows 100000 --batch 1000 --out labs/data/sql_write_lanes_t400.json`. Report:
+  `labs/reports/T400_SQL_WRITE_LANES.md`. Open candidates, each no format change:
+  `_insert_fast` body, one duplicate-key set per batch, and the vector copy.
  `test_key_path_agrees_with_the_general_path` runs every
   statement shape twice, once with `_point_key_row` swapped for a stub, and
   compares tag, `RETURNING` rows, final table, and error code. It immediately
