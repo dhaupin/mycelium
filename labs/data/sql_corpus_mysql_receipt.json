@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 93,
-    "total": 93
+    "passed": 95,
+    "total": 95
   },
   "corpus": "sql/corpus/mysql/corpus.json",
-  "corpus_sha256": "5fd7126482d507160da4ababdde39c1887eb2f91b0c382da809f515354944b10",
+  "corpus_sha256": "89bcd3a5c7b1e13c3923f5f195b7373c7c4c2412c5b49e0dd5fdd96570aca579",
   "dialect": "mysql",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-25T08:09:36+00:00",
+  "generated_at": "2026-12-25T09:18:17+00:00",
   "lanes": {
     "execution": 2,
-    "semantics": 91
+    "semantics": 93
   },
   "results": [
     {
@@ -1528,6 +1528,38 @@
           },
           "ok": true,
           "sql": "SELECT DATE_FORMAT('2026-12-05', '%q') AS d"
+        }
+      ]
+    },
+    {
+      "id": "mysql-string-helpers",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT SUBSTRING_INDEX('a,b,c,d', ',', 2) AS s1, SUBSTRING_INDEX('a,b,c,d', ',', -2) AS s2, FIND_IN_SET('b', 'a,b,c') AS f, ISNULL(NULL) AS n, ISNULL(1) AS k, TRUNCATE(1.987, 2) AS t, BIT_LENGTH('abc') AS b, BIN(5) AS bn, CONV('ff', 16, 10) AS c",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "mysql-date-math",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT STR_TO_DATE('05/12/2026 07:08:09 PM', '%d/%m/%Y %h:%i:%s %p') AS d, TIMESTAMPDIFF(MONTH, '2026-01-15', '2026-03-14') AS m, TIMESTAMPDIFF(DAY, '2026-12-20', '2026-12-25') AS n, UNIX_TIMESTAMP('1970-01-02 00:00:00') AS e, FROM_UNIXTIME(86400) AS u, DAYOFWEEK('2026-12-20') AS w, DAYOFYEAR('2026-12-20') AS y, LAST_DAY('2026-02-03') AS l",
+          "tag": "SELECT 1"
+        },
+        {
+          "error": {
+            "code": "42000",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT TIMESTAMPDIFF(FORTNIGHT, '2026-12-20', '2026-12-25') AS n"
         }
       ]
     }

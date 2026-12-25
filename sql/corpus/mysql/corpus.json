@@ -2703,6 +2703,82 @@
      }
     }
    ]
+  },
+  {
+   "id": "mysql-string-helpers",
+   "steps": [
+    {
+     "sql": "SELECT SUBSTRING_INDEX('a,b,c,d', ',', 2) AS s1, SUBSTRING_INDEX('a,b,c,d', ',', -2) AS s2, FIND_IN_SET('b', 'a,b,c') AS f, ISNULL(NULL) AS n, ISNULL(1) AS k, TRUNCATE(1.987, 2) AS t, BIT_LENGTH('abc') AS b, BIN(5) AS bn, CONV('ff', 16, 10) AS c",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "s1",
+       "s2",
+       "f",
+       "n",
+       "k",
+       "t",
+       "b",
+       "bn",
+       "c"
+      ],
+      "rows": [
+       [
+        "a,b",
+        "c,d",
+        2,
+        1,
+        0,
+        1.98,
+        24,
+        "101",
+        "255"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mysql-date-math",
+   "steps": [
+    {
+     "sql": "SELECT STR_TO_DATE('05/12/2026 07:08:09 PM', '%d/%m/%Y %h:%i:%s %p') AS d, TIMESTAMPDIFF(MONTH, '2026-01-15', '2026-03-14') AS m, TIMESTAMPDIFF(DAY, '2026-12-20', '2026-12-25') AS n, UNIX_TIMESTAMP('1970-01-02 00:00:00') AS e, FROM_UNIXTIME(86400) AS u, DAYOFWEEK('2026-12-20') AS w, DAYOFYEAR('2026-12-20') AS y, LAST_DAY('2026-02-03') AS l",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "d",
+       "m",
+       "n",
+       "e",
+       "u",
+       "w",
+       "y",
+       "l"
+      ],
+      "rows": [
+       [
+        "2026-12-05 19:08:09",
+        1,
+        5,
+        86400,
+        "1970-01-02 00:00:00",
+        1,
+        354,
+        "2026-02-28"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT TIMESTAMPDIFF(FORTNIGHT, '2026-12-20', '2026-12-25') AS n",
+     "error": {
+      "kind": "SQLError",
+      "code": "42000",
+      "message": "unknown unit"
+     }
+    }
+   ]
   }
  ]
 }

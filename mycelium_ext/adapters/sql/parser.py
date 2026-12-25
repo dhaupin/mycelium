@@ -2992,6 +2992,14 @@ class Parser:
         if token.kind in ("IDENT", "KEYWORD"):
             name = self.parse_identifier()
             if self.match("PUNCT", "("):
+                if name.lower() == "timestampdiff":
+                    # The unit is a bare keyword in MySQL, not a column.
+                    unit = self.parse_identifier()
+                    args = [Literal(unit.lower())]
+                    while self.match("PUNCT", ","):
+                        args.append(self.parse_expression())
+                    self.expect("PUNCT", ")")
+                    return Function("timestampdiff", tuple(args))
                 distinct = self.match_keyword("DISTINCT")
                 args = []
                 order_by = ()
