@@ -16095,26 +16095,47 @@ class Engine:
 
     def _column_affinity(self, name: str) -> str | None:
         if self._affinity_cache is None:
-            affinities: dict[str, str] = {}
-            ambiguous: set[str] = set()
-            for table in self.catalog.tables.values():
-                for column in table.columns:
-                    affinity = affinity_for(
-                        column.declared_type or column.data_type
-                    )
-                    for key in (
-                        column.name.lower(),
-                        f"{table.name.lower()}.{column.name.lower()}",
-                    ):
-                        previous = affinities.get(key)
-                        if previous is not None and previous != affinity:
-                            ambiguous.add(key)
-                        else:
-                            affinities[key] = affinity
-            for key in ambiguous:
-                affinities.pop(key, None)
-            self._affinity_cache = affinities
+            self._affinity_cache = self._build_affinity_cache()
         return self._affinity_cache.get(name.lower())
+
+    def _build_affinity_cache(self) -> dict[str, str]:
+        """Map every column name to the affinity its declarations agree on.
+
+        An untyped column from an implicit schema (the default ``documents``
+        table) is a weaker claim than a declared one, so a declared affinity
+        wins over it. Two declared affinities that disagree leave the bare name
+        ambiguous, which is what an unqualified reference across those two
+        tables is.
+        """
+        affinities: dict[str, str] = {}
+        declared: dict[str, bool] = {}
+        ambiguous: set[str] = set()
+        for table in self.catalog.tables.values():
+            for column in table.columns:
+                affinity = affinity_for(column.declared_type or column.data_type)
+                is_declared = bool(column.declared_type)
+                for key in (
+                    column.name.lower(),
+                    f"{table.name.lower()}.{column.name.lower()}",
+                ):
+                    if key in ambiguous:
+                        continue
+                    previous = affinities.get(key)
+                    if previous is None:
+                        affinities[key] = affinity
+                        declared[key] = is_declared
+                    elif previous == affinity:
+                        declared[key] = declared[key] or is_declared
+                    elif is_declared and not declared[key]:
+                        affinities[key] = affinity
+                        declared[key] = True
+                    elif declared[key] and not is_declared:
+                        continue
+                    else:
+                        ambiguous.add(key)
+                        affinities.pop(key, None)
+                        declared.pop(key, None)
+        return affinities
 
     def _expression_affinity(self, expression) -> str | None:
         if not isinstance(expression, ColumnRef):
