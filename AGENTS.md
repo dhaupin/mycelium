@@ -1214,6 +1214,22 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   the eight `EXPLAIN` cases (5/2/1). `load_corpus` rejects other values, the
   receipts report `lanes` counts, and a test requires an `execution` tag to be
   earned by an EXPLAIN step. Report: `labs/reports/T406_SQL_CORPUS_LANES.md`.
+- T407-SQL-6NXZT (SL1 of `labs/PRD_SQL_LANES.md`): `tests/test_sql_function_coverage.py`
+  sweeps every PostgreSQL (77) and MySQL (78) allowlisted name with seven
+  argument shapes and fails if any name is entirely undefined; no name is, so
+  the T404 class is closed. The sweep's other direction named the real gap:
+  `DATE_FORMAT` now works with the documented token set (`%i` minutes, `%s`
+  seconds, `%c`/`%e`/`%k`/`%l` unpadded, `%D` ordinal; unknown specifier
+  `22007`), alongside `DATEDIFF` and the `YEAR`/`MONTH`/`DAY`/`DAYOFMONTH`/
+  `HOUR`/`MINUTE`/`SECOND` extractors. Absent client functions live in
+  `DOCUMENTED_MISSING` (19 MySQL, 16 PostgreSQL) and are asserted to answer
+  `42883`; T412 fills them. MySQL corpus 93. Report:
+  `labs/reports/T407_SQL_FUNCTION_COVERAGE.md`.
+- `labs/PRD_SQL_LANES.md` is the contract for one dialect surface across more
+  than one execution engine: semantics in `Dialect` fields, corpus
+  `semantics`/`execution` tags, a shared plan (never a second parser), and
+  `MYCELIUM_SQL_ENGINE=shadow` parity as the merge gate. SL1 is done; SL2/SL3
+  are unblocked Python work; SL4/SL5 wait on a second-engine decision.
 - CI note: `scale-gate` first failed on the search-perf candidate choosing a
   different plan (`nprobe=1`, 150 candidates) than the fixed baseline. A rerun
   was green; the search-perf gate remains sensitive to host timing.
