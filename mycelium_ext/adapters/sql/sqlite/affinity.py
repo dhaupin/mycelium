@@ -69,6 +69,10 @@ def _fit_integer(value: int):
 
 
 def _integer_value(value):
+    # A batch insert presents values that already have the column's class, so
+    # the exact-type check keeps the common case off the isinstance ladder.
+    if type(value) is int and _MIN_INT <= value <= _MAX_INT:
+        return value
     if isinstance(value, bool):
         return int(value)
     if isinstance(value, int):
@@ -88,6 +92,8 @@ def _integer_value(value):
 
 
 def _real_value(value):
+    if type(value) is float:
+        return value
     if isinstance(value, bool):
         return float(int(value))
     if isinstance(value, str):
@@ -99,6 +105,8 @@ def _real_value(value):
 
 
 def _numeric_value(value):
+    if type(value) is int and _MIN_INT <= value <= _MAX_INT:
+        return value
     if isinstance(value, bool):
         return int(value)
     if isinstance(value, str):
@@ -116,6 +124,8 @@ def _numeric_value(value):
 
 
 def _text_value(value):
+    if type(value) is str:
+        return value
     if isinstance(value, str):
         return value
     if isinstance(value, bool):

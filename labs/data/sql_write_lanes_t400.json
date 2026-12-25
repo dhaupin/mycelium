@@ -1,0 +1,14 @@
+{
+  "schema": "mycelium-sql-write-lanes@1",
+  "rows": 100000,
+  "batch": 1000,
+  "bulk_insert": {
+    "wall_s": 1.225,
+    "rows_per_s": 81601.0
+  },
+  "bulk_insert_batch": {
+    "wall_s": 0.816,
+    "rows_per_s": 122476.8
+  },
+  "profile": "         1505201 function calls in 0.648 seconds\n\n   Ordered by: internal time\n   List reduced from 40 to 12 due to restriction <12>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n      100    0.260    0.003    0.632    0.006 /workspace/project/mycelium/mycelium_ext/adapters/sql/executor.py:4652(_insert_fast)\n   100000    0.061    0.000    0.176    0.000 /workspace/project/mycelium/mycelium/transactions.py:225(__contains__)\n   100000    0.048    0.000    0.048    0.000 {method 'copy' of 'numpy.ndarray' objects}\n   200000    0.042    0.000    0.042    0.000 /workspace/project/mycelium/mycelium_ext/adapters/sql/sqlite/affinity.py:71(_integer_value)\n   100000    0.039    0.000    0.057    0.000 /workspace/project/mycelium/mycelium/db.py:654(__contains__)\n   200000    0.032    0.000    0.032    0.000 /workspace/project/mycelium/mycelium_ext/adapters/sql/sqlite/affinity.py:126(_text_value)\n      100    0.029    0.000    0.029    0.000 /workspace/project/mycelium/mycelium/transactions.py:143(_stage_owned_many)\n   100200    0.026    0.000    0.026    0.000 {method 'get' of 'dict' objects}\n   100000    0.025    0.000    0.032    0.000 /workspace/project/mycelium/mycelium/transactions.py:118(_check_open)\n   100000    0.016    0.000    0.016    0.000 {method 'add' of 'set' objects}\n   100000    0.015    0.000    0.015    0.000 /workspace/project/mycelium/mycelium_ext/adapters/sql/sqlite/affinity.py:94(_real_value)\n   200000    0.015    0.000    0.015    0.000 /workspace/project/mycelium/mycelium/db.py:634(_check_open)\n\n\n"
+}
