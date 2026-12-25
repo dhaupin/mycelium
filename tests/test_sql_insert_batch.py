@@ -181,3 +181,47 @@ def test_a_batch_into_a_store_without_a_transaction_still_rejects_a_collision(ke
     with pytest.raises(SQLError) as error:
         key_session.execute("INSERT INTO keys (id, name) VALUES (9, 'clash')")
     assert error.value.code == "23505"
+
+
+@pytest.fixture()
+def vector_session(tmp_path):
+    connection = get_connector("embedded").connect(tmp_path / "vec.myc", dim=3)
+    connection.execute(
+        "CREATE TABLE points (id INTEGER PRIMARY KEY, embedding BLOB)"
+    )
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
+def test_a_batch_of_json_string_vectors_falls_back_per_row(vector_session):
+    # The one-pass matrix conversion only takes plain lists, so string values
+    # must still parse exactly as a single row does.
+    vector_session.execute(
+        "INSERT INTO points (id, embedding) VALUES (?, ?), (?, ?)",
+        (1, "[0,1,2]", 2, [3, 4, 5]),
+    )
+    rows = sorted(vector_session.execute("SELECT id, embedding FROM points").rows)
+    assert [row[0] for row in rows] == [1, 2]
+    assert [list(row[1]) for row in rows] == [[0, 1, 2], [3, 4, 5]]
+
+
+def test_a_batch_with_a_wrong_dimension_writes_nothing(vector_session):
+    with pytest.raises(SQLError) as error:
+        vector_session.execute(
+            "INSERT INTO points (id, embedding) VALUES (?, ?), (?, ?)",
+            (1, [0, 1, 2], 2, [3, 4]),
+        )
+    assert error.value.code == "22000"
+    assert list(vector_session.execute("SELECT id FROM points").rows) == []
+
+
+def test_a_batch_with_a_non_finite_vector_writes_nothing(vector_session):
+    with pytest.raises(SQLError) as error:
+        vector_session.execute(
+            "INSERT INTO points (id, embedding) VALUES (?, ?), (?, ?)",
+            (1, [0, 1, 2], 2, [3, float("inf"), 5]),
+        )
+    assert error.value.code == "22000"
+    assert list(vector_session.execute("SELECT id FROM points").rows) == []
