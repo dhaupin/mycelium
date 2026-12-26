@@ -3293,6 +3293,54 @@
      }
     }
    ]
+  },
+  {
+   "id": "postgres-row-field-star",
+   "steps": [
+    {
+     "sql": "SELECT (ROW(1, 'a')).*",
+     "expect": {
+      "columns": [
+       "f1",
+       "f2"
+      ],
+      "rows": [
+       [
+        1,
+        "a"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT (s).* FROM (SELECT 5 AS b) s",
+     "expect": {
+      "columns": [
+       "b"
+      ],
+      "rows": [
+       [
+        5
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT (title).* FROM documents",
+     "error": {
+      "kind": "SQLError",
+      "code": "42809",
+      "message": "not a composite type"
+     }
+    },
+    {
+     "sql": "SELECT (ROW(1, 2)).* AS pair",
+     "error": {
+      "kind": "SQLSyntaxError",
+      "message": "cannot name a row expansion"
+     }
+    }
+   ]
   }
  ],
  "extra_tables": [

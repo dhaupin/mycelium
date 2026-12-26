@@ -318,3 +318,67 @@ def test_json_row_functions_stay_postgres_only(tmp_path, dialect):
             assert error.value.code == "42883", statement
     finally:
         db.close()
+
+
+def test_field_star_expands_a_row_constructor(engine):
+    sql_engine, _ = engine
+    result = sql_engine.execute("SELECT (ROW(1, 'a')).*")
+    assert [column.name for column in result.columns] == ["f1", "f2"]
+    assert result.rows == ((1, "a"),)
+    assert sql_engine.execute(
+        "SELECT (ROW(1, 2)).f2 AS second, (ROW(3, 4)).*"
+    ).rows == ((2, 3, 4),)
+
+
+def test_field_star_expands_a_table_row(engine):
+    sql_engine, _ = engine
+    plain = sql_engine.execute("SELECT pairs.* FROM pairs ORDER BY id")
+    parenthesised = sql_engine.execute("SELECT (pairs).* FROM pairs ORDER BY id")
+    assert parenthesised.rows == plain.rows
+    assert [column.name for column in parenthesised.columns] == [
+        column.name for column in plain.columns
+    ]
+    aliased = sql_engine.execute("SELECT (p).* FROM pairs p WHERE p.id = 'p3'")
+    assert aliased.rows == sql_engine.execute(
+        "SELECT * FROM pairs WHERE id = 'p3'"
+    ).rows
+    assert sql_engine.execute(
+        "SELECT * FROM (SELECT (ROW(1, 2)).*) s"
+    ).rows == ((1, 2),)
+
+
+def test_field_star_rejections(engine):
+    sql_engine, _ = engine
+    with pytest.raises(SQLError) as error:
+        sql_engine.execute("SELECT (a).* FROM pairs")
+    assert error.value.code == "42809"
+    with pytest.raises(SQLError) as error:
+        sql_engine.execute("SELECT (missing).* FROM pairs")
+    assert error.value.code == "42P01"
+    with pytest.raises(SQLSyntaxError, match="row expansion"):
+        sql_engine.execute("SELECT (ROW(1, 2)).* AS pair")
+    with pytest.raises(SQLSyntaxError, match="no fields"):
+        sql_engine.execute("SELECT (ROW()).*")
+    with pytest.raises(SQLSyntaxError):
+        sql_engine.execute("SELECT (1 + 1)..*")
+
+
+@pytest.mark.parametrize("dialect", ["mysql", "sqlite"])
+def test_field_star_is_postgres_only(tmp_path, dialect):
+    from mycelium_ext.adapters.sql.catalog import Catalog
+    from mycelium_ext.adapters.sql.executor import Engine
+
+    db = MyceliumDB.open(
+        tmp_path / f"field-star-{dialect}.npz",
+        dim=2,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    try:
+        engine = Engine(db, Catalog.from_store(db), dialect=dialect)
+        with pytest.raises(SQLSyntaxError):
+            engine.execute("SELECT (ROW(1, 2)).*")
+    finally:
+        db.close()

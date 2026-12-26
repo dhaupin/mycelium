@@ -115,9 +115,11 @@ Field access is `(expr).name`; the parenthesised form is required so `d.t`
 keeps meaning "qualified column" exactly as it does today. T424 completed it
 against any parenthesised column reference, not only a row constructor, so
 `(d).t` reads a field of a table row and a scalar operand raises `42809`.
-`(expr).*` stays out: it needs static field expansion, and `d.*` already covers
-the table case. `(1 + 1).f1` stops at parse time (`42601`) where PostgreSQL
-answers `42809`, because a parenthesised expression is not retained as a node.
+T426 added `(expr).*`: a row constructor expands to `f1`..`fn` and a
+parenthesised table alias expands like `t.*`, both by rewriting in the
+select-item parser, so the projection never sees a new node. `(1 + 1).f1` and
+`(1 + 1).*` stop at parse time (`42601`) where PostgreSQL answers `42809`,
+because a parenthesised expression is not retained as a node.
 
 ### D4. Row comparison is lexicographic and arity-checked
 

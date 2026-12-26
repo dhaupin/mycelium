@@ -584,6 +584,9 @@ def tokenize(
 @dataclass(frozen=True)
 class Star:
     qualifier: str | None = None
+    # True for the parenthesised form, `(d).*`, which PostgreSQL reports as a
+    # non-composite type rather than a missing FROM entry.
+    composite: bool = False
 
 
 @dataclass(frozen=True)
@@ -692,6 +695,13 @@ class RowExpr:
 class FieldAccess:
     row: object
     name: str
+
+
+@dataclass(frozen=True)
+class FieldStar:
+    """`(expr).*`, expanded by the select-item parser."""
+
+    row: object
 
 
 @dataclass(frozen=True)
@@ -2630,6 +2640,15 @@ class Parser:
                 expression = Star(qualifier)
             else:
                 expression = self.parse_expression()
+                if isinstance(expression, FieldStar):
+                    if self.match_keyword("AS"):
+                        raise SQLSyntaxError(
+                            "AS cannot name a row expansion; list the fields instead"
+                        )
+                    items.extend(self._field_star_items(expression))
+                    if not self.match("PUNCT", ","):
+                        break
+                    continue
             alias = None
             if self.match_keyword("AS"):
                 alias = self.parse_identifier()
@@ -2639,6 +2658,17 @@ class Parser:
             if not self.match("PUNCT", ","):
                 break
         return items
+
+    def _field_star_items(self, star: FieldStar) -> list[SelectItem]:
+        row = star.row
+        if isinstance(row, RowExpr):
+            if not row.values:
+                raise SQLSyntaxError("(ROW()).* has no fields")
+            return [
+                SelectItem(FieldAccess(row, f"f{index}"), None)
+                for index in range(1, len(row.values) + 1)
+            ]
+        return [SelectItem(Star(row.name.lower(), composite=True), None)]
 
     def _qualified_star_ahead(self) -> bool:
         return (
@@ -2893,7 +2923,10 @@ class Parser:
                 and isinstance(value, (RowExpr, ColumnRef))
                 and self.match("PUNCT", ".")
             ):
-                value = FieldAccess(value, self.parse_identifier())
+                if self.match("PUNCT", "*"):
+                    value = FieldStar(value)
+                else:
+                    value = FieldAccess(value, self.parse_identifier())
                 continue
             break
         return value

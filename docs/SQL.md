@@ -258,9 +258,12 @@ send the same JSON text through `$1`.
   `a`, and a table row works the same way, so `(d).id` reads the primary key and
   the result column is named `id`. A scalar operand raises `42809`
   (`column notation .f1 applied to type integer, which is not a composite
-  type`), and an unknown field raises `42703`. Two divergences remain:
-  `(1 + 1).f1` stops at parse time with `42601` where PostgreSQL answers
-  `42809`, and `(expr).*` is not implemented - use `d.*` for a table.
+  type`), and an unknown field raises `42703`. `(expr).*` expands a row
+  constructor into its fields, so `SELECT (ROW(1, 'a')).*` gives `f1`/`f2`, and
+  a parenthesised table row behaves like `d.*` (`SELECT (p).*` is
+  `SELECT p.*`); a scalar operand raises `42809` and an unknown name `42P01`.
+  `AS` cannot rename an expansion. One divergence remains: `(1 + 1).f1` and
+  `(1 + 1).*` stop at parse time with `42601` where PostgreSQL answers `42809`.
 - PostgreSQL row JSON. `ROW_TO_JSON(row)` renders a row as an object: an
   anonymous row uses `f1`, `f2`, ..., and a table alias such as `ROW_TO_JSON(d)`
   uses the column names in declared order, including the primary key. A bare
