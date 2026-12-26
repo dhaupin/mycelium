@@ -1317,6 +1317,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   rows and is a different semantic. `tests/test_sql_function_coverage.py` lists
   `generate_series` under `DOCUMENTED_MISSING` because a plain call answers
   `42883`; that entry is about the scalar call shape, not about `FROM`.
+- T424-SQL-11M55 (merged #277): `(expr).field` parses after a column
+  reference as well as a row constructor, so `(d).id` reads a field of a table
+  row, including an alias, a CTE source, and a derived table. A scalar operand
+  raises `42809`; the result column takes the field name. `(expr).*` and
+  `(1 + 1).f1` stay documented divergences (`42601`). Report:
+  `labs/reports/T424_SQL_FIELD_ACCESS.md`.
 - T423-SQL-R8W2D (SL9c, merged #276): row JSON. `ROW_TO_JSON` uses `f1`/`f2`
   for an anonymous row and the column names in declared order for a table
   alias; a bare alias (`SELECT d`) is a row value, which meant disabling
