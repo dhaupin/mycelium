@@ -1317,6 +1317,18 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   rows and is a different semantic. `tests/test_sql_function_coverage.py` lists
   `generate_series` under `DOCUMENTED_MISSING` because a plain call answers
   `42883`; that entry is about the scalar call shape, not about `FROM`.
+- T425-SQL-TMHM3 (SL9d, merged #278): a set-returning function in the
+  target list expands one input row into several output rows.
+  `_table_function_values` is shared with `FROM`; `_project_rows_raw` is the
+  1:N seam. `LIMIT`/`OFFSET` count expanded rows, several SRFs expand in
+  lockstep with `NULL` padding, and `generate_series` clamps to the remaining
+  row budget, so `LIMIT 5` over 1M is 0.03 ms instead of 213 ms. The
+  DISTINCT-adjacent paths moved to the seam; `plain_projection` excludes SRF
+  items, which also switches off the scan `LIMIT` pushdown and
+  `_distinct_stop`. Rejections: `0A000` for a misplaced SRF, an SRF beside an
+  aggregate, ordering by an expanded alias, and multi-column SRFs; `42803`
+  inside an aggregate argument; `42883` for MySQL/SQLite via the new
+  `Dialect.select_srf` field. Report: `labs/reports/T425_SQL_TARGET_SRF.md`.
 - T424-SQL-11M55 (merged #277): `(expr).field` parses after a column
   reference as well as a row constructor, so `(d).id` reads a field of a table
   row, including an alias, a CTE source, and a derived table. A scalar operand
