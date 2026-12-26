@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 98,
-    "total": 98
+    "passed": 99,
+    "total": 99
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "0f66afeee5cb9888a2688bd8ff4ac883f1dba3a94694df3082b7e87c79024202",
+  "corpus_sha256": "6fa51f25ec1ab874caaf1c0f691e0c56b3efa2ebbd42777130801c5773189ce6",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-26T01:09:24+00:00",
+  "generated_at": "2026-12-26T02:56:58+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 93
+    "semantics": 94
   },
   "results": [
     {
@@ -1622,6 +1622,46 @@
           "rows": 1,
           "sql": "SELECT key FROM json_object_keys('{\"z\": 1}') AS k(key)",
           "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "postgres-row-values",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT ROW(1, 'a')::text AS rendered, (1, 2)::text AS shorthand",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT (ROW(1, 2)).f1 AS first, (ROW(1, 2)).f2 AS second",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT (1, 2) = (1, 2) AS eq, (1, 3) > (1, 2) AS gt, ((1, NULL) = (1, 2)) IS NULL AS unknown",
+          "tag": "SELECT 1"
+        },
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT (1, 2) = (1, 2, 3)"
+        },
+        {
+          "error": {
+            "code": "42804",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "INSERT INTO documents (id, embedding) VALUES (ROW(1, 2), '[1,0,0,0]')"
         }
       ]
     }

@@ -58,6 +58,7 @@ from .mysql import (
     timestamp_diff as _mysql_timestamp_diff,
     truncate_number as _mysql_truncate_number,
 )
+from .values import RowValue as _RowValue
 from .postgres import (
     Interval as _Interval,
     Temporal as _Temporal,
@@ -152,6 +153,8 @@ from .parser import (
     TransactionStatement,
     TruncateStatement,
     TupleExpr,
+    RowExpr,
+    FieldAccess,
     Unary,
     UpdateStatement,
     VariableRef,
@@ -184,6 +187,9 @@ _MAX_JSON_DEPTH = 100
 _MAX_JSON_PATH_COMPONENTS = 256
 _MAX_JSON_PATH_CHARS = 4_096
 MAX_TABLE_FUNCTION_ROWS = 1_000_000
+_TEXT_TYPES = frozenset(
+    {"text", "varchar", "char", "character", "character varying", "name"}
+)
 
 
 @dataclass(frozen=True)
@@ -763,8 +769,10 @@ def _is_aggregate(expression) -> bool:
         return _is_aggregate(expression.left) or _is_aggregate(expression.right)
     if isinstance(expression, Unary):
         return _is_aggregate(expression.operand)
-    if isinstance(expression, (ListExpr, TupleExpr)):
+    if isinstance(expression, (ListExpr, TupleExpr, RowExpr)):
         return any(_is_aggregate(value) for value in expression.values)
+    if isinstance(expression, FieldAccess):
+        return _is_aggregate(expression.row)
     if isinstance(expression, CaseExpr):
         return any(
             _is_aggregate(when) or _is_aggregate(then)
@@ -791,9 +799,11 @@ def _iter_windows(expression):
         yield from _iter_windows(expression.expression)
     elif isinstance(expression, Collate):
         yield from _iter_windows(expression.expression)
-    elif isinstance(expression, (ListExpr, TupleExpr)):
+    elif isinstance(expression, (ListExpr, TupleExpr, RowExpr)):
         for value in expression.values:
             yield from _iter_windows(value)
+    elif isinstance(expression, FieldAccess):
+        yield from _iter_windows(expression.row)
     elif isinstance(expression, CaseExpr):
         if expression.operand is not None:
             yield from _iter_windows(expression.operand)
@@ -4223,6 +4233,8 @@ class Engine:
         return display[0] if isinstance(display, tuple) else display
 
     def _storage_key(self, table: Table, key) -> str:
+        if isinstance(key, _RowValue):
+            raise SQLError("cannot store a row value in a column", "42804")
         return f"{table.prefix}{key}"
 
     def _display_storage_key(self, table: Table, key: str):
@@ -4866,6 +4878,7 @@ class Engine:
                 )
             if seen is not None:
                 seen.add(storage_key)
+            self._reject_row_values(payload)
             rows.append((storage_key, vector, payload))
             last_key = key
         if len(rows) == 1:
@@ -5117,6 +5130,7 @@ class Engine:
             else:
                 result_row = None
                 pending[key] = True
+            self._reject_row_values(payload)
             prepared.append((storage_key, vector, payload, result_row))
         cascade_deletes, cascade_updates = (
             self._foreign_key_delete_plan(table, replace_keys, replace=True)
@@ -5644,6 +5658,7 @@ class Engine:
                     )
             else:
                 new_row = None
+            self._reject_row_values(payload)
             prepared.append((old_key, new_key, vector, payload, row, new_row))
         result = None
         if statement.returning is not None:
@@ -16234,6 +16249,8 @@ class Engine:
     def _compare3(self, op, left_expr, right_expr, left, right):
         if left is None or right is None:
             return None
+        if isinstance(left, _RowValue) or isinstance(right, _RowValue):
+            return self._compare_rows(op, left_expr, right_expr, left, right)
         if isinstance(left, _Collated) or isinstance(right, _Collated):
             collated = left if isinstance(left, _Collated) else right
             left_key = (
@@ -16267,6 +16284,48 @@ class Engine:
             return left > right
         return left >= right
 
+    @staticmethod
+    def _reject_row_values(payload) -> None:
+        if not isinstance(payload, dict):
+            return
+        for value in payload.values():
+            if isinstance(value, _RowValue) or (
+                isinstance(value, (list, tuple))
+                and any(isinstance(item, _RowValue) for item in value)
+            ):
+                raise SQLError("cannot store a row value in a column", "42804")
+
+    def _compare_rows(self, op, left_expr, right_expr, left, right):
+        if not isinstance(left, _RowValue) or not isinstance(right, _RowValue):
+            raise SQLError("cannot compare a row value with a non-row value", "42804")
+        if len(left.values) != len(right.values):
+            raise SQLError(
+                "unequal number of entries in row expressions "
+                f"({len(left.values)} and {len(right.values)})",
+                "42601",
+            )
+        if op in ("=", "!=", "<>"):
+            unknown = False
+            for first, second in zip(left.values, right.values):
+                verdict = self._compare3("=", left_expr, right_expr, first, second)
+                if verdict is None:
+                    unknown = True
+                elif not verdict:
+                    return op != "="
+            return None if unknown else op == "="
+        for first, second in zip(left.values, right.values):
+            less = self._compare3("<", left_expr, right_expr, first, second)
+            if less is None:
+                return None
+            if less:
+                return op in ("<", "<=")
+            greater = self._compare3(">", left_expr, right_expr, first, second)
+            if greater is None:
+                return None
+            if greater:
+                return op in (">", ">=")
+        return op in ("<=", ">=")
+
     def _in3(self, left_expr, candidate_exprs, left, candidates):
         if not candidates:
             return False
@@ -16278,8 +16337,8 @@ class Engine:
             if value is not None
         ]
         present = [value for value in candidates if value is not None]
-        if isinstance(left, _Collated) or any(
-            isinstance(value, _Collated) for value in present
+        if isinstance(left, _Collated) or isinstance(left, _RowValue) or any(
+            isinstance(value, (_Collated, _RowValue)) for value in present
         ):
             for expr, value in zip(present_exprs, present):
                 if self._compare3("=", left_expr, expr, left, value) is True:
@@ -16511,6 +16570,12 @@ class Engine:
             if value is None:
                 return None
             data_type = self.adapter.cast_type(expression.data_type)
+            if isinstance(value, _RowValue):
+                if data_type.lower().split("(", 1)[0].strip() in _TEXT_TYPES:
+                    return str(value)
+                raise SQLError(
+                    f"cannot cast a row value to {data_type}", "42804"
+                )
             return self.adapter.cast_value(
                 value, data_type, expression.data_type
             )
@@ -16777,6 +16842,20 @@ class Engine:
             if expression.op in ("+", "-", "*", "/", "%"):
                 return self._arithmetic3(expression.op, left, right)
             raise SQLError(f"unsupported operator: {expression.op}", "42883")
+        if isinstance(expression, RowExpr):
+            return _RowValue(
+                tuple(
+                    self._eval(value, row, params, aliases, group_rows)
+                    for value in expression.values
+                )
+            )
+        if isinstance(expression, FieldAccess):
+            value = self._eval(expression.row, row, params, aliases, group_rows)
+            if value is None:
+                return None
+            if not isinstance(value, _RowValue):
+                raise SQLError("field access requires a row value", "42804")
+            return value.field(expression.name)
         if isinstance(expression, ListExpr):
             return [
                 self._eval(value, row, params, aliases, group_rows)
@@ -17610,6 +17689,8 @@ class Engine:
                 return None
             return _postgres_age(start, end)
         if name == "array":
+            if any(isinstance(value, _RowValue) for value in args):
+                raise SQLError("an array element cannot be a row value", "42804")
             return list(args)
         if name == "string_to_array" and len(args) in (2, 3):
             if args[0] is None or args[1] is None:

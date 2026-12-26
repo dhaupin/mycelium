@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 from .dialect import POSTGRES
 from .base import SqlAdapter
 from .errors import SQLError
+from .values import RowValue
 
 _INTEGER_TEXT = re.compile(r"[+-]?\d+\Z")
 
@@ -69,6 +70,8 @@ class PostgresAdapter(SqlAdapter):
     def cast_value(self, value, data_type: str, declared_type: str | None = None):
         if value is None:
             return None
+        if isinstance(value, RowValue):
+            raise SQLError("cannot store a row value in a column", "42804")
         lowered = data_type.lower()
         if lowered.endswith("[]"):
             element = lowered[:-2].strip()
