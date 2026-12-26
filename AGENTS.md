@@ -1317,6 +1317,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   rows and is a different semantic. `tests/test_sql_function_coverage.py` lists
   `generate_series` under `DOCUMENTED_MISSING` because a plain call answers
   `42883`; that entry is about the scalar call shape, not about `FROM`.
+- T426-SQL-XNGXF (D3 close-out, merged #279): `(expr).*` expands a row. The
+  select-item parser rewrites it, so no projection path sees a new node: a row
+  constructor becomes one `FieldAccess` item per field (`f1`..`fn`), and a
+  parenthesised table alias becomes `Star(name, composite=True)`. That flag
+  keeps PostgreSQL's distinction: `(a).*` on a scalar column is `42809`, while a
+  bare `a.*` stays `42P01`. `AS` on an expansion and `(ROW()).*` are `42601`.
+  Report: `labs/reports/T426_SQL_FIELD_STAR.md`.
 - T425-SQL-TMHM3 (SL9d, merged #278): a set-returning function in the
   target list expands one input row into several output rows.
   `_table_function_values` is shared with `FROM`; `_project_rows_raw` is the
