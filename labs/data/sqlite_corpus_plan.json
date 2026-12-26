@@ -56,17 +56,20 @@
     "completion-set-ops",
     "completion-recursive-cte",
     "group-concat",
-    "glob-pattern"
+    "glob-pattern",
+    "null-comparison-semantics",
+    "distinct-limit",
+    "greatest-is-not-a-sqlite-function"
   ],
   "cases": {
-    "steps": 169,
-    "total": 57
+    "steps": 178,
+    "total": 60
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "081ea6f5fb592b1eda71bd44a312673409e9af5c5d0139add91e126d10929ce2",
+  "corpus_sha256": "37313d8b417bdea75ba37c4343c4558764bbba569cdf1a3e13972668aa673b0b",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-20T09:34:09+00:00",
+  "generated_at": "2026-12-26T00:02:23+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [
@@ -227,6 +230,7 @@
   },
   "unsupported": {
     "by_status": {
+      "later": 1,
       "never": 5
     },
     "features": [
@@ -254,10 +258,15 @@
         "id": "virtual-tables",
         "reason": "No virtual table modules in v1.",
         "status": "never"
+      },
+      {
+        "id": "row-values",
+        "reason": "SQLite row values only participate in comparisons. Row values, ROW_TO_JSON, and target-list set-returning functions are PostgreSQL-only here; see labs/PRD_SQL_ROW_VALUES.md D8.",
+        "status": "later"
       }
     ],
     "path": "sql/corpus/sqlite/unsupported.json",
-    "sha256": "1a3f507677f5426a220e7e6554f1262492bb70102b1425c3d66d9a4d6d39df7c",
-    "total": 5
+    "sha256": "dc0248934d80f0905f06ada70da26de88af2ae738cd694c5592300d49ce749a7",
+    "total": 6
   }
 }

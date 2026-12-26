@@ -61,8 +61,9 @@ def test_explain_snapshots_agree():
 def test_unsupported_manifests_are_valid_and_explicit():
     expected = {
         "postgres": {"later": 5, "never": 10},
-        "mysql": {"later": 1, "never": 14},
-        "sqlite": {"later": 0, "never": 5},
+        # T419 records `row-values` as a deliberate later item in both lanes.
+        "mysql": {"later": 2, "never": 14},
+        "sqlite": {"later": 1, "never": 5},
     }
     for dialect in DIALECTS:
         manifest = load_unsupported(dialect)

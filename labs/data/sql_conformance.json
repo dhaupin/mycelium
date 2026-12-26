@@ -142,14 +142,14 @@
     }
   },
   "format": "mycelium-sql-conformance@1",
-  "generated_at": "2026-12-16T22:40:00+00:00",
+  "generated_at": "2026-12-26T00:02:23+00:00",
   "unsupported": {
     "mysql": {
       "by_status": {
-        "later": 1,
+        "later": 2,
         "never": 14
       },
-      "total": 15
+      "total": 16
     },
     "postgres": {
       "by_status": {
@@ -160,10 +160,10 @@
     },
     "sqlite": {
       "by_status": {
-        "later": 0,
+        "later": 1,
         "never": 5
       },
-      "total": 5
+      "total": 6
     }
   }
 }

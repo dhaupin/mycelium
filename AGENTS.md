@@ -30,6 +30,8 @@ Read first:
 - [docs/BROWSER_COMPUTE.md](./docs/BROWSER_COMPUTE.md) - opt-in browser compute contract
 - [docs/FORMAT.md](./docs/FORMAT.md) - shared byte formats: `MYCS3`, `MYCD3`, packed codes, checksums
 - [docs/SQL.md](./docs/SQL.md) - SQL adapters, connectors, D1, and `/srv`
+- [labs/PRD_SQL_ROW_VALUES.md](./labs/PRD_SQL_ROW_VALUES.md) - SL9: row
+  values, target-list SRFs, and what must never be stored
 - [srv/CONTRACT.md](./srv/CONTRACT.md) - sidecar `/health`, `/call`, `/stop`, and EFI
 - [docs/FORMAT_PLAN.md](./docs/FORMAT_PLAN.md) - `MYCS4` section-directory plan
 - [docs/HOSTS.md](./docs/HOSTS.md) - canonical host, direct Pages origin, shard fallback
@@ -1308,11 +1310,20 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   SQLite raise `42601`, so the parser dialect-site budget is now 43.
   `array + array` and `date + date` raise `42883`. PostgreSQL corpus 97.
   Report: `labs/reports/T418_SQL_POSTGRES_CASTS.md`.
-- PostgreSQL client-list gaps are now only `ROW_TO_JSON` and `GENERATE_SERIES`,
-  and both are blocked on the same thing: the engine has no row or composite
-  value, so a function cannot return one and `FROM generate_series(...)` cannot
-  produce rows. That is a design decision, not a missing branch — write it into
-  `labs/PRD_SQL_LANES.md` as an SL9 question before coding.
+- Correction to the T418 note above: `generate_series` **already works in
+  `FROM`** (as do `unnest`, `json_array_elements`, `jsonb_object_keys`, and
+  `regexp_split_to_table`, with a `MAX_TABLE_FUNCTION_ROWS` cap of 1,000,000 and
+  error `54000`). The open gap is the *target-list* call shape, which multiplies
+  rows and is a different semantic. `tests/test_sql_function_coverage.py` lists
+  `generate_series` under `DOCUMENTED_MISSING` because a plain call answers
+  `42883`; that entry is about the scalar call shape, not about `FROM`.
+- T419-SQL-SCRSP (SL9 design, docs only): `labs/PRD_SQL_ROW_VALUES.md` is the
+  contract for row values. D1 is the load-bearing decision: a row value is a
+  **transient query value**, never a column type, so no snapshot, WAL, payload
+  index, schema, or format digest changes. `RowValue` is deliberately not a
+  `list` (arrays are lists) so `ARRAY[...]`, `unnest`, and `ARRAY_AGG` cannot
+  silently accept rows. `LATERAL` is a non-goal; target-list SRFs are their own
+  phase because they change projection from 1:1 to 1:N.
 - CI note: `scale-gate` first failed on the search-perf candidate choosing a
   different plan (`nprobe=1`, 150 candidates) than the fixed baseline. A rerun
   was green; the search-perf gate remains sensitive to host timing.
