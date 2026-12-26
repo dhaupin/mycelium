@@ -1317,6 +1317,18 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   rows and is a different semantic. `tests/test_sql_function_coverage.py` lists
   `generate_series` under `DOCUMENTED_MISSING` because a plain call answers
   `42883`; that entry is about the scalar call shape, not about `FROM`.
+- T423-SQL-R8W2D (SL9c, merged #276): row JSON. `ROW_TO_JSON` uses `f1`/`f2`
+  for an anonymous row and the column names in declared order for a table
+  alias; a bare alias (`SELECT d`) is a row value, which meant disabling
+  column narrowing for that name and compiling the alias into the source's
+  columns. `json_build_object`/`json_build_array` (and `jsonb` forms) build
+  nested JSON: built JSON is a `JsonRaw` `str` subclass so a nested builder is
+  not quoted. `json_agg`/`jsonb_agg` keep `NULL`, and honour `DISTINCT`,
+  aggregate `ORDER BY`, `GROUP BY`, and windows. Two pre-existing bugs fixed:
+  window `array_agg`/`json_agg` raised `UnboundLocalError`, and nested JSON was
+  double-encoded. The alias shortcut must not shadow a real column
+  (`SELECT json_object_keys FROM json_object_keys(...)` is a column). Report:
+  `labs/reports/T423_SQL_ROW_JSON.md`.
 - T422-SQL-7YQ4M (SL9b, merged #275): PostgreSQL row values. `ROW(a, b)` and
   `(a, b)` build a `RowValue`; `(expr).f1` reads an anonymous field; comparison
   is lexicographic with SQL null semantics through the single `_compare3`
