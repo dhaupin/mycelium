@@ -6340,6 +6340,15 @@ class Engine:
                 if source.alias.lower() == star.qualifier.lower()
             ]
             if not selected:
+                if star.composite and any(
+                    source.name.lower() == star.qualifier.lower()
+                    for source in sources
+                ):
+                    raise SQLError(
+                        f"column notation .* applied to column {star.qualifier}, "
+                        "which is not a composite type",
+                        "42809",
+                    )
                 raise SQLError(
                     f"missing FROM-clause entry for table {star.qualifier!r}", "42P01"
                 )

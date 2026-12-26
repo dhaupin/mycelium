@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 102,
-    "total": 102
+    "passed": 103,
+    "total": 103
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "ddf102022b5293639226bf4d1c74af140ecb37c1ffafc288434998e5c5ab47f5",
+  "corpus_sha256": "17ee7d1f7ce029877ae3ffa1fd3a8ede755bd9d9a905903ca1e1e98aa26178d7",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-26T07:11:38+00:00",
+  "generated_at": "2026-12-26T08:46:57+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 97
+    "semantics": 98
   },
   "results": [
     {
@@ -1786,6 +1786,40 @@
           },
           "ok": true,
           "sql": "SELECT array_agg(generate_series(1, 2))"
+        }
+      ]
+    },
+    {
+      "id": "postgres-row-field-star",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT (ROW(1, 'a')).*",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT (s).* FROM (SELECT 5 AS b) s",
+          "tag": "SELECT 1"
+        },
+        {
+          "error": {
+            "code": "42809",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT (title).* FROM documents"
+        },
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLSyntaxError"
+          },
+          "ok": true,
+          "sql": "SELECT (ROW(1, 2)).* AS pair"
         }
       ]
     }
