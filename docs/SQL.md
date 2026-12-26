@@ -517,7 +517,8 @@ The runner writes `labs/data/sql_corpus_receipt.json`,
 results, and failures. `sql/corpus/{postgres,mysql,sqlite}/unsupported.json`
 records explicit non-goals and later features (`row-values` is one of them:
 row values, `ROW_TO_JSON`, and target-list set-returning functions are
-PostgreSQL-only, see [labs/PRD_SQL_ROW_VALUES.md](../labs/PRD_SQL_ROW_VALUES.md));
+PostgreSQL-only, see
+[../labs/PRD_SQL_ROW_VALUES.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_SQL_ROW_VALUES.md));
 `experiments/sql_conformance.py`
 validates those manifests, runs 15 shared cases on all three dialects, and
 captures scan/vector `EXPLAIN` snapshots:
