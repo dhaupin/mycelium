@@ -27,6 +27,8 @@ TAG_DEFLATE = 0x02
 MAX_DECODED_PLAINTEXT_BYTES = 64 * 1024 * 1024
 PULL_LIMIT = 500
 DEFAULT_RELAY = "https://gistory.creadev.org"
+# Cloudflare's browser-integrity guard answers Python-urllib's default UA with 1010.
+USER_AGENT = "mycelium-gistory/0.1 (+https://github.com/dhaupin/mycelium)"
 
 _TOKEN = re.compile(r"^GS1-([A-Za-z0-9-]{8,64})\.([A-Za-z0-9_-]{43,128})$")
 
@@ -185,7 +187,7 @@ class GistoryClient:
 
     def _request(self, method: str, path: str, *, body=None, headers=None) -> dict:
         data = None if body is None else json.dumps(body).encode("utf-8")
-        request_headers = {"Accept": "application/json"}
+        request_headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
         if body is not None:
             request_headers["Content-Type"] = "application/json"
         request_headers.update(headers or {})
