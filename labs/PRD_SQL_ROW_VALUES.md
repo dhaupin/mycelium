@@ -1,7 +1,7 @@
 # PRD - SQL row values and set-returning function completion
 
 **Version:** 0.2
-**Status:** accepted (SL9a-SL9c shipped; SL9d open)
+**Status:** accepted and implemented (SL9a-SL9d shipped)
 **Owner:** unassigned
 **Updated:** 2026-12-20
 **Related:** [PRD_SQL_LANES.md](./PRD_SQL_LANES.md) (SL9), [docs/SQL.md](../docs/SQL.md),
@@ -153,10 +153,12 @@ PR with its own tests.
 
 1. An SRF in the target list is evaluated once per input row, after window
    functions and aggregation, so a window value repeats across the expansion.
-2. Several SRFs in one target list expand in lockstep, as PostgreSQL's
-   `ROWS FROM` rule describes: the longest result wins, shorter results pad with
-   NULL, and if any SRF yields no rows for an input row the whole output row is
-   dropped rather than padded.
+2. Several SRFs in one target list expand in lockstep, following PostgreSQL's
+   documented `ROWS FROM` rule: the longest result wins and shorter results pad
+   with NULL, including a zero-row result. The input row disappears only when
+   every SRF is empty, which is also the single-SRF case. Without a server to
+   ask, the documented padding rule is the one to follow, not a guessed
+   row-drop.
 3. `LIMIT` and `OFFSET` count output rows. Expansion stops as soon as the limit
    is satisfied, so `LIMIT 5` over `generate_series(1, 1000000)` costs five
    rows.
@@ -170,11 +172,17 @@ PR with its own tests.
 6. `DISTINCT` deduplicates the expanded rows. The `_distinct_stop` scan
    short-circuit counts input rows, so it is disabled whenever the target list
    holds an SRF.
-7. PostgreSQL only. MySQL and SQLite keep answering `42883`, and D8 already
-   records the family as a deliberate non-goal there.
+7. PostgreSQL only, through the `Dialect.select_srf` field. MySQL and SQLite
+   keep answering `42883`, and D8 already records the family as a deliberate
+   non-goal there.
+8. Added while implementing: multi-column SRFs (`json_each` and friends) stay in
+   `FROM` and raise `0A000` in a target list, and an `ORDER BY` that names an
+   expanded alias raises `0A000` because the sort runs on input rows. Both are
+   documented in `docs/SQL.md`.
 
-The implementation seam is one method, `_project_rows`, that falls back to the
-existing 1:1 path when no SRF is present. Four call sites project rows today
+The implementation seam is one method, `_project_rows_raw`, that falls back to
+the existing 1:1 path when no SRF is present. The dialect decision is the
+`Dialect.select_srf` field, not a new executor branch. Four call sites project rows today
 (the `_select_impl` main path and its inline DISTINCT loop, the
 table-projection helper, and `_distinct_stop`), and the DISTINCT pair is where a
 1:N change breaks silently.
@@ -236,7 +244,7 @@ is not usable. `json_agg` of a row is an array of objects, which is how
 | SL9a | implicit cross join in the `FROM` list; `json_each`/`json_each_text`/`json_object_keys` (done, T421) | corpus case; no behaviour change elsewhere |
 | SL9b | `ROW(...)`, `RowValue`, `(expr).field`, row comparison, row `IN` (done, T422; field access on table rows finished in T424) | corpus case; `42804` on storage; format freeze untouched |
 | SL9c | `ROW_TO_JSON`, `json_build_object`/`json_build_array`, `json_agg`, table rows (done, T423) | corpus case; JSON output matches PostgreSQL |
-| SL9d | target-list SRF with lockstep expansion | corpus case; aggregates/window/`DISTINCT` regression tests |
+| SL9d | target-list SRF with lockstep expansion (done, T425) | corpus case; aggregates/window/`DISTINCT` regression tests |
 
 SL9a was deliberately first, and it paid off: the "comma join with a table
 function" gap turned out to be **no comma join at all** in `SELECT`. `FROM a, b`

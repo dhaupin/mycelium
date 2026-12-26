@@ -287,6 +287,22 @@ send the same JSON text through `$1`.
   claim: porting Mycelium SQL to PostgreSQL may need `LATERAL` added.
   `unnest` accepts a JSON array text; SQL array literals are not parsed yet.
   Table functions are PostgreSQL-only and return at most 1,000,000 rows.
+- Target-list set-returning functions: `SELECT generate_series(1, 3)` and the
+  same family expand one input row into several output rows, so
+  `SELECT id, unnest(tags) FROM documents` yields one row per element. Several
+  SRFs in one target list expand in lockstep, the longest wins, and shorter
+  results pad with `NULL` (`SELECT generate_series(1, 2), generate_series(1, 3)`
+  is three rows). An input row disappears only when every SRF is empty.
+  `LIMIT` and `OFFSET` count expanded rows, so `LIMIT 5` over a million-element
+  series costs five rows. `DISTINCT` deduplicates expanded rows and `*` mixes
+  with an SRF. Expansion runs after windows. The family is capped at 1,000,000
+  rows with `54000`, and the form is PostgreSQL only (`select_srf`): MySQL and
+  SQLite answer `42883`. These stay rejected with `0A000`: an SRF in `WHERE`,
+  `GROUP BY`, `HAVING`, `ORDER BY`, or nested inside another expression; an SRF
+  beside an aggregate in one target list; `DISTINCT ON` or vector ordering with
+  an SRF; and ordering by an expanded alias, because the sort runs on input
+  rows. A multi-column SRF such as `json_each` stays in `FROM`, and an SRF
+  inside an aggregate argument raises `42803`.
 - MySQL `JSON_TABLE(expr, path COLUMNS (...))` with typed `PATH` columns,
   `FOR ORDINALITY`, `EXISTS PATH`, and recursive `NESTED [PATH] ... COLUMNS`.
   Paths support `$`, `$.key`, `$[n]`, `$[*]`, and combinations such as

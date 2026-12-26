@@ -215,3 +215,167 @@ def test_implicit_cross_join_is_shared_grammar(tmp_path, dialect):
         ).rows == ((4,),)
     finally:
         db.close()
+
+
+# --- target-list set-returning functions (SL9d) ----------------------------
+
+
+def test_target_list_generate_series(engine):
+    result = engine.execute("SELECT generate_series(1, 3)")
+    assert result.rows == ((1,), (2,), (3,))
+    assert [column.name for column in result.columns] == ["generate_series"]
+    assert result.tag == "SELECT 3"
+    assert engine.execute("SELECT generate_series(1, 3) AS n").rows == (
+        (1,),
+        (2,),
+        (3,),
+    )
+    assert engine.execute("SELECT generate_series(0, 6, 3) AS n").rows == (
+        (0,),
+        (3,),
+        (6,),
+    )
+
+
+def test_target_list_srf_expands_per_row(engine):
+    assert engine.execute(
+        "SELECT id, generate_series(1, 2) AS n FROM authors ORDER BY id"
+    ).rows == (
+        ("a1", 1),
+        ("a1", 2),
+        ("a2", 1),
+        ("a2", 2),
+        ("a3", 1),
+        ("a3", 2),
+    )
+
+
+def test_two_target_list_srfs_expand_in_lockstep(engine):
+    assert engine.execute(
+        "SELECT generate_series(1, 2), generate_series(1, 3)"
+    ).rows == ((1, 1), (2, 2), (None, 3))
+
+
+def test_an_empty_srf_pads_with_null(engine):
+    # ROWS FROM semantics: the longest result wins and the shorter pads.
+    assert engine.execute(
+        "SELECT generate_series(1, 2), generate_series(1, 0)"
+    ).rows == ((1, None), (2, None))
+    assert engine.execute("SELECT generate_series(1, 0)").rows == ()
+
+
+def test_an_empty_srf_removes_every_row(engine):
+    assert engine.execute(
+        "SELECT id, generate_series(1, 0) AS n FROM authors"
+    ).rows == ()
+    assert engine.execute(
+        "SELECT id, unnest(tags) AS tag FROM authors ORDER BY id"
+    ).rows == (
+        ("a1", "x"),
+        ("a1", "y"),
+        ("a3", "z"),
+    )
+
+
+def test_other_target_list_srfs(engine):
+    assert engine.execute("SELECT unnest(ARRAY[10, 20]) AS n").rows == ((10,), (20,))
+    assert engine.execute("SELECT json_array_elements('[1, 2]') AS j").rows == (
+        (1,),
+        (2,),
+    )
+    assert engine.execute(
+        "SELECT regexp_split_to_table('a,b', ',') AS part"
+    ).rows == (("a",), ("b",))
+    assert engine.execute(
+        "SELECT json_object_keys('{\"a\": 1}') AS k"
+    ).rows == (("a",),)
+
+
+def test_srf_limit_and_offset_count_expanded_rows(engine):
+    assert engine.execute("SELECT generate_series(1, 1000) LIMIT 3").rows == (
+        (1,),
+        (2,),
+        (3,),
+    )
+    assert engine.execute("SELECT generate_series(1, 5) OFFSET 3").rows == ((4,), (5,))
+    assert engine.execute(
+        "SELECT generate_series(1, 5) LIMIT 2 OFFSET 2"
+    ).rows == ((3,), (4,))
+    assert engine.execute(
+        "SELECT id, generate_series(1, 3) AS n FROM authors LIMIT 4"
+    ).rows == (("a1", 1), ("a1", 2), ("a1", 3), ("a2", 1))
+
+
+def test_srf_distinct_and_star(engine):
+    assert engine.execute(
+        "SELECT DISTINCT generate_series(1, 2) AS n"
+    ).rows == ((1,), (2,))
+    assert engine.execute(
+        "SELECT DISTINCT id FROM authors ORDER BY id"
+    ).rows == (("a1",), ("a2",), ("a3",))
+    assert engine.execute(
+        "SELECT *, generate_series(1, 2) AS n FROM authors WHERE id = 'a2'"
+    ).rows == (("a2", "Grace", "[]", 1), ("a2", "Grace", "[]", 2))
+
+
+def test_srf_after_windows_and_aggregates_across_statements(engine):
+    assert engine.execute(
+        "SELECT row_number() OVER (ORDER BY id) AS rn, generate_series(1, 2) AS n "
+        "FROM authors WHERE id = 'a1'"
+    ).rows == ((1, 1), (1, 2))
+    # Ordering by an expanded alias is not supported: the sort runs on input
+    # rows, before expansion.
+    with pytest.raises(SQLError) as error:
+        engine.execute(
+            "SELECT generate_series(1, 2) AS n FROM authors ORDER BY n"
+        )
+    assert error.value.code == "0A000"
+
+
+def test_srf_rejections(engine):
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT id FROM authors WHERE id = generate_series(1, 2)")
+    assert error.value.code == "0A000"
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT 1 ORDER BY generate_series(1, 2)")
+    assert error.value.code == "0A000"
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT abs(generate_series(1, 2))")
+    assert error.value.code == "0A000"
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT array_agg(generate_series(1, 2))")
+    assert error.value.code == "42803"
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT count(*), generate_series(1, 2) FROM authors")
+    assert error.value.code == "0A000"
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT json_each('{\"a\": 1}')")
+    assert error.value.code == "0A000"
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT DISTINCT ON (id) generate_series(1, 2) FROM authors")
+    assert error.value.code == "0A000"
+
+
+def test_srf_keeps_the_generator_cap(engine):
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT generate_series(1, 1000001)")
+    assert error.value.code == "54000"
+
+
+@pytest.mark.parametrize("dialect", ["mysql", "sqlite"])
+def test_srf_is_postgres_only(tmp_path, dialect):
+    db = MyceliumDB.open(
+        tmp_path / f"srf-{dialect}.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    engine = Engine(db, Catalog.from_store(db), dialect=dialect)
+    try:
+        with pytest.raises(SQLError) as error:
+            engine.execute("SELECT generate_series(1, 2) AS n")
+        assert error.value.code == "42883"
+    finally:
+        db.close()
