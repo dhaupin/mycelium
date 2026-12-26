@@ -58,6 +58,7 @@ from .mysql import (
     timestamp_diff as _mysql_timestamp_diff,
     truncate_number as _mysql_truncate_number,
 )
+from .values import JsonRaw as _JsonRaw
 from .values import RowValue as _RowValue
 from .postgres import (
     Interval as _Interval,
@@ -164,7 +165,18 @@ from .parser import (
     walk_literals,
 )
 
-AGGREGATES = {"count", "sum", "avg", "min", "max", "group_concat", "string_agg", "array_agg"}
+AGGREGATES = {
+    "count",
+    "sum",
+    "avg",
+    "min",
+    "max",
+    "group_concat",
+    "string_agg",
+    "array_agg",
+    "json_agg",
+    "jsonb_agg",
+}
 
 # MySQL refuses a text GROUP BY key because its collation is not the byte order
 # the index sorts by, so only a non-text declared type may group there; a column
@@ -1505,6 +1517,52 @@ def _json_text(value) -> str:
         raise SQLError("JSON value is too deeply nested", "22023") from None
 
 
+def _json_dump(value) -> str:
+    if isinstance(value, _JsonRaw):
+        return str(value)
+    if isinstance(value, dict):
+        return "{" + ",".join(
+            _json_dump(str(key)) + ":" + _json_dump(item)
+            for key, item in value.items()
+        ) + "}"
+    if isinstance(value, (list, tuple)):
+        return "[" + ",".join(_json_dump(item) for item in value) + "]"
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def _json_encode(value):
+    """Turn an engine value into something ``json.dumps`` accepts."""
+    value = _unwrap_value(value)
+    if isinstance(value, _RowValue):
+        return {
+            name: _json_encode(item)
+            for name, item in zip(value.names, value.values)
+        }
+    if isinstance(value, (list, tuple)):
+        return [_json_encode(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): _json_encode(item) for key, item in value.items()}
+    if isinstance(value, float) and not math.isfinite(value):
+        raise SQLError("cannot convert a non-finite number to JSON", "22003")
+    return value
+
+
+def _alias_source_name(expression, sources):
+    if not isinstance(expression, ColumnRef) or "." in expression.name:
+        return None
+    name = expression.name.lower()
+    if any(source.name.lower() == name for source in sources):
+        # A column of that name wins, as it does in the runtime lookup.
+        return None
+    for source in sources:
+        if source.alias.lower() == name and source.visible:
+            return name
+    return None
+
+
+
+
+
 def _json_scalar_text(value):
     if value is None:
         return None
@@ -2747,6 +2805,7 @@ class Engine:
         self._affinity_cache: dict[str, str] | None = None
         self._view_stack: set[str] = set()
         self._trigger_rows: list[dict] = []
+        self._alias_orders: dict[str, list] = {}
         self._trigger_stack: list[str] = []
         self._trigger_depth = 0
         self._parse_cache: dict[str, object] = {}
@@ -2799,6 +2858,10 @@ class Engine:
             return entry[2]
         qualify = self._needs_qualified(statement)
         needed = None if qualify else self._needed_columns(statement, table)
+        if needed is not None and self._names_a_table(needed, statement):
+            # `SELECT d FROM documents d` asks for the whole row, so every
+            # column of the alias is needed.
+            needed = None
         shape = (qualify, None if needed is None else frozenset(needed))
         if len(self._plan_memo) >= self._PLAN_MEMO_LIMIT:
             self._plan_memo.clear()
@@ -8993,6 +9056,7 @@ class Engine:
             or _is_aggregate(statement.having)
             or any(_is_aggregate(item.expression) for item in statement.order)
         ) or bool(statement.group_by)
+        self._set_alias_orders(sources)
         if statement.distinct and plan is not None and plan.strategy == "vector_search":
             raise SQLError("SELECT DISTINCT cannot use vector ordering", "0A000")
         if statement.distinct_on and plan is not None and plan.strategy == "vector_search":
@@ -11247,6 +11311,7 @@ class Engine:
         raise SQLError(f"column does not exist: {name}", "42703")
 
     def _projection_evaluators(self, statement, sources, params):
+        self._set_alias_orders(sources)
         evaluators = []
         for item in statement.items:
             expression = item.expression
@@ -11254,6 +11319,14 @@ class Engine:
                 for source in self._star_sources(sources, expression):
                     key = _qualify(source.alias, source.name)
                     evaluators.append(lambda row, key=key: row.get(key))
+                continue
+            alias_name = _alias_source_name(expression, sources)
+            if alias_name is not None:
+                evaluators.append(
+                    lambda row, alias_name=alias_name: self._alias_row(
+                        row, alias_name
+                    )
+                )
                 continue
             compiled = self._compile_scalar(expression, params)
             if compiled is None:
@@ -11282,6 +11355,7 @@ class Engine:
         ]
 
     def _project_row(self, statement, row, sources, params):
+        self._set_alias_orders(sources)
         values = []
         for item in statement.items:
             if isinstance(item.expression, Star):
@@ -15479,6 +15553,8 @@ class Engine:
                 return None
         if not names:
             return None
+        if any("." not in name and name in alias_keys for name in names):
+            return None
         needed = {}
         for _, key in leaves:
             selected = {name for name in names if "." not in name}
@@ -15489,6 +15565,14 @@ class Engine:
                         selected.add(bare)
             needed[key] = selected
         return needed
+
+    @staticmethod
+    def _names_a_table(names: set[str], statement) -> bool:
+        item = statement.from_item
+        if not isinstance(item, TableRef):
+            return False
+        alias = (item.alias or _bare_name(item.name)).lower()
+        return alias in names and "." not in alias
 
     @classmethod
     def _needed_columns(cls, statement, table: Table):
@@ -16110,6 +16194,22 @@ class Engine:
                             self._eval(function.args[0], candidate, params)
                             for candidate in frame
                         ]
+                        if name in ("array_agg", "json_agg", "jsonb_agg"):
+                            kept = (
+                                self._unique_values(values)
+                                if function.distinct
+                                else values
+                            )
+                            if not kept:
+                                value = None
+                            elif name == "array_agg":
+                                value = [_unwrap_value(item) for item in kept]
+                            else:
+                                value = _JsonRaw(
+                                    _json_dump([_json_encode(item) for item in kept])
+                                )
+                            results[id(row)] = value
+                            continue
                         present = [item for item in values if item is not None]
                         if function.distinct:
                             present = self._unique_values(present)
@@ -16475,6 +16575,37 @@ class Engine:
             raise SQLError(f"column reference {name!r} is ambiguous", "42702")
         return False, None
 
+    def _set_alias_orders(self, sources) -> None:
+        orders: dict[str, list] = {}
+        for source in sources:
+            if not source.visible:
+                continue
+            orders.setdefault(source.alias.lower(), []).append(
+                (source.name, (_qualify(source.alias, source.name), source.name.lower()))
+            )
+        self._alias_orders = orders
+
+    def _alias_row(self, row: dict, name: str):
+        """The row of a table alias, for ``ROW_TO_JSON(d)`` and bare ``d`` (D3)."""
+        names, values = [], []
+        for label, keys in self._alias_orders.get(name, ()):
+            for key in keys:
+                if key in row:
+                    names.append(label)
+                    values.append(row[key])
+                    break
+        if names:
+            return _RowValue(values, names)
+        prefix = f"{_QUALIFIED_PREFIX}{name}."
+        pairs = [
+            (key[len(prefix) :], value)
+            for key, value in row.items()
+            if key.startswith(prefix)
+        ]
+        if not pairs:
+            return None
+        return _RowValue([value for _, value in pairs], [key for key, _ in pairs])
+
     def _column_value(self, expression: ColumnRef, row: dict, aliases: dict):
         if expression.name in aliases:
             return aliases[expression.name]
@@ -16506,6 +16637,9 @@ class Engine:
             return "test"
         if name == "current_database":
             return "mycelium"
+        alias_row = self._alias_row(row, name)
+        if alias_row is not None:
+            return alias_row
         raise SQLError(f"column does not exist: {expression.name}", "42703")
 
     def _eval_series(self, expression, rows, params, aliases):
@@ -17052,7 +17186,7 @@ class Engine:
             return self._string_aggregate(
                 expression, name, params, aliases, group_rows
             )
-        if name == "array_agg" and expression.order_by:
+        if name in ("array_agg", "json_agg", "jsonb_agg") and expression.order_by:
             if any(_is_aggregate(item.expression) for item in expression.order_by):
                 raise SQLError("aggregate functions cannot be nested", "42803")
             for item in reversed(expression.order_by):
@@ -17086,6 +17220,19 @@ class Engine:
                 seen.add(key)
                 kept.append(_unwrap_value(value))
             return kept
+        if name in ("json_agg", "jsonb_agg"):
+            if not values:
+                return None
+            if expression.distinct:
+                kept, seen = [], set()
+                for value in values:
+                    key = self._value_key(value)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    kept.append(value)
+                values = kept
+            return _JsonRaw(_json_dump([_json_encode(value) for value in values]))
         present = [value for value in values if value is not None]
         if expression.distinct:
             present = self._unique_values(present)
@@ -17125,6 +17272,10 @@ class Engine:
                 key = key.lower()
                 if key in aliases:
                     return aliases[key]
+        if name in ("json_agg", "jsonb_agg", "row_to_json") and not (
+            self.dialect.supports_function(name)
+        ):
+            raise SQLError(f"function does not exist: {expression.name}", "42883")
         if name in AGGREGATES:
             return self._aggregate(expression, name, params, aliases, group_rows)
         if expression.distinct:
@@ -17706,6 +17857,28 @@ class Engine:
             if not isinstance(args[0], (list, tuple)):
                 raise SQLError("ARRAY_LENGTH expects an array", "42804")
             return len(args[0]) if int(args[1]) == 1 else None
+        if name in ("json_build_object", "jsonb_build_object"):
+            if len(args) % 2:
+                raise SQLError(
+                    "argument list must have even number of elements", "22023"
+                )
+            pairs = {}
+            for index in range(0, len(args), 2):
+                key = args[index]
+                if key is None:
+                    raise SQLError(
+                        "null value not allowed for object key", "22004"
+                    )
+                pairs[str(_unwrap_value(key))] = _json_encode(args[index + 1])
+            return _JsonRaw(_json_dump(pairs))
+        if name in ("json_build_array", "jsonb_build_array"):
+            return _JsonRaw(_json_dump([_json_encode(value) for value in args]))
+        if name in ("row_to_json", "jsonb_row_to_json", "json_row"):
+            if len(args) != 1:
+                raise SQLError("row_to_json takes exactly one argument", "42883")
+            if not isinstance(args[0], _RowValue):
+                raise SQLError("row_to_json requires a row value", "42883")
+            return _JsonRaw(_json_dump(_json_encode(args[0])))
         if name == "array_to_json" and len(args) == 1:
             return list(args[0]) if isinstance(args[0], (list, tuple)) else None
         if name == "pg_typeof" and len(args) == 1:

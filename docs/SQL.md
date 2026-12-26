@@ -254,6 +254,16 @@ send the same JSON text through `$1`.
   inserting, updating, using one as a key, or placing one in an `ARRAY[...]`
   fails with `42804`. MySQL and SQLite reject the syntax. Contract:
   `labs/PRD_SQL_ROW_VALUES.md`.
+- PostgreSQL row JSON. `ROW_TO_JSON(row)` renders a row as an object: an
+  anonymous row uses `f1`, `f2`, ..., and a table alias such as `ROW_TO_JSON(d)`
+  uses the column names in declared order, including the primary key. A bare
+  alias (`SELECT d`) is the same row. `json_build_object`/`jsonb_build_object`
+  and `json_build_array`/`jsonb_build_array` build JSON, and nesting is real
+  JSON rather than a quoted string. `json_agg`/`jsonb_agg` collect values into
+  an array, keep `NULL` as JSON `null`, and support `DISTINCT`, aggregate
+  `ORDER BY`, `GROUP BY`, and window frames. Odd argument counts raise `22023`
+  and a `NULL` object key raises `22004`. These functions are PostgreSQL only;
+  MySQL and SQLite answer `42883`.
 - Implicit cross joins in the `FROM` list: `FROM a, b` and longer chains join
   every item in order, so `FROM documents d, generate_series(1, 2) AS g(n)`
   works in all three dialects. An explicit `CROSS JOIN` is equivalent.

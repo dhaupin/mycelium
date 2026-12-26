@@ -105,6 +105,13 @@ POSTGRES_FUNCTIONS = frozenset(
         "jsonb_typeof",
         "jsonb_array_length",
         "jsonb_valid",
+        "json_build_object",
+        "jsonb_build_object",
+        "json_build_array",
+        "jsonb_build_array",
+        "row_to_json",
+        "json_agg",
+        "jsonb_agg",
     }
 )
 

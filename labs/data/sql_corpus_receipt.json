@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 99,
-    "total": 99
+    "passed": 100,
+    "total": 100
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "6fa51f25ec1ab874caaf1c0f691e0c56b3efa2ebbd42777130801c5773189ce6",
+  "corpus_sha256": "b42703cef8d14fc4d3451d99714d75822574c38379a1470c494ad937a367bbff",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-26T02:56:58+00:00",
+  "generated_at": "2026-12-26T05:40:46+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 94
+    "semantics": 95
   },
   "results": [
     {
@@ -1662,6 +1662,38 @@
           },
           "ok": true,
           "sql": "INSERT INTO documents (id, embedding) VALUES (ROW(1, 2), '[1,0,0,0]')"
+        }
+      ]
+    },
+    {
+      "id": "postgres-row-json",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT json_build_object('id', 'p1', 'tags', json_build_array('a', NULL)) AS built",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT ROW_TO_JSON(ROW(1, 'a')) AS rendered",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT json_agg(ROW(1, 2)) AS collected",
+          "tag": "SELECT 1"
+        },
+        {
+          "error": {
+            "code": "22023",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT json_build_object('odd')"
         }
       ]
     }

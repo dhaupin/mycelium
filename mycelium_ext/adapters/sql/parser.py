@@ -3130,7 +3130,13 @@ class Parser:
                         args.append(self.parse_expression())
                         if not self.match("PUNCT", ","):
                             break
-                    if name.lower() in ("group_concat", "string_agg", "array_agg"):
+                    if name.lower() in (
+                        "group_concat",
+                        "string_agg",
+                        "array_agg",
+                        "json_agg",
+                        "jsonb_agg",
+                    ):
                         order_by = self.parse_order_items()
                     if (
                         name.lower() == "group_concat"
