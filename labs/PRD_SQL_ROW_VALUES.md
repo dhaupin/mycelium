@@ -111,8 +111,13 @@ are `str` subclasses so they serialize without a new output path, while
 - A table alias used as a value (`d`) is a row with the table's column names, so
   `(d).t` reads a field and `ROW_TO_JSON(d)` uses `{"id": ..., "t": ...}`.
 
-Field access is `(expr).name` and `(expr).*`; the parenthesised form is required
-so `d.t` keeps meaning "qualified column" exactly as it does today.
+Field access is `(expr).name`; the parenthesised form is required so `d.t`
+keeps meaning "qualified column" exactly as it does today. T424 completed it
+against any parenthesised column reference, not only a row constructor, so
+`(d).t` reads a field of a table row and a scalar operand raises `42809`.
+`(expr).*` stays out: it needs static field expansion, and `d.*` already covers
+the table case. `(1 + 1).f1` stops at parse time (`42601`) where PostgreSQL
+answers `42809`, because a parenthesised expression is not retained as a node.
 
 ### D4. Row comparison is lexicographic and arity-checked
 
@@ -199,7 +204,7 @@ is not usable. `json_agg` of a row is an array of objects, which is how
 | phase | content | gate |
 | --- | --- | --- |
 | SL9a | implicit cross join in the `FROM` list; `json_each`/`json_each_text`/`json_object_keys` (done, T421) | corpus case; no behaviour change elsewhere |
-| SL9b | `ROW(...)`, `RowValue`, `(expr).field`, row comparison, row `IN` (done, T422) | corpus case; `42804` on storage; format freeze untouched |
+| SL9b | `ROW(...)`, `RowValue`, `(expr).field`, row comparison, row `IN` (done, T422; field access on table rows finished in T424) | corpus case; `42804` on storage; format freeze untouched |
 | SL9c | `ROW_TO_JSON`, `json_build_object`/`json_build_array`, `json_agg`, table rows (done, T423) | corpus case; JSON output matches PostgreSQL |
 | SL9d | target-list SRF with lockstep expansion | corpus case; aggregates/window/`DISTINCT` regression tests |
 

@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 100,
-    "total": 100
+    "passed": 101,
+    "total": 101
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "b42703cef8d14fc4d3451d99714d75822574c38379a1470c494ad937a367bbff",
+  "corpus_sha256": "40f3cf1e0b851858c9ce8ec8d904741a49aac6182f280516e395f1659843e099",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-26T05:40:46+00:00",
+  "generated_at": "2026-12-26T06:28:29+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 95
+    "semantics": 96
   },
   "results": [
     {
@@ -1694,6 +1694,40 @@
           },
           "ok": true,
           "sql": "SELECT json_build_object('odd')"
+        }
+      ]
+    },
+    {
+      "id": "postgres-row-field-access",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT (ROW(1, 'a')).f2 AS second",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT (s).b FROM (SELECT 5 AS b) s",
+          "tag": "SELECT 1"
+        },
+        {
+          "error": {
+            "code": "42703",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT (ROW(1, 2)).f9"
+        },
+        {
+          "error": {
+            "code": "42809",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT (a).f1 FROM (SELECT 1 AS a) s"
         }
       ]
     }

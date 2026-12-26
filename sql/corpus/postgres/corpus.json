@@ -3123,6 +3123,55 @@
      }
     }
    ]
+  },
+  {
+   "id": "postgres-row-field-access",
+   "steps": [
+    {
+     "sql": "SELECT (ROW(1, 'a')).f2 AS second",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "second"
+      ],
+      "rows": [
+       [
+        "a"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT (s).b FROM (SELECT 5 AS b) s",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "b"
+      ],
+      "rows": [
+       [
+        5
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT (ROW(1, 2)).f9",
+     "error": {
+      "kind": "SQLError",
+      "code": "42703",
+      "message": "does not exist in row value"
+     }
+    },
+    {
+     "sql": "SELECT (a).f1 FROM (SELECT 1 AS a) s",
+     "error": {
+      "kind": "SQLError",
+      "code": "42809",
+      "message": "not a composite type"
+     }
+    }
+   ]
   }
  ],
  "extra_tables": [

@@ -48,9 +48,51 @@ def test_field_access(engine):
     with pytest.raises(SQLError) as error:
         sql_engine.execute("SELECT (ROW(1, 2)).f9")
     assert error.value.code == "42703"
-    # Field access only parses on a row constructor, as in PostgreSQL.
+    # PostgreSQL parses this and rejects it as a non-composite (42809); we
+    # stop at parse time because a parenthesised expression is not retained.
     with pytest.raises(SQLSyntaxError):
         sql_engine.execute("SELECT (1 + 1).f1")
+
+
+def test_field_access_on_a_table_row(engine):
+    sql_engine, _ = engine
+    assert sql_engine.execute("SELECT (pairs).id FROM pairs ORDER BY id").rows == (
+        ("p1",),
+        ("p2",),
+        ("p3",),
+    )
+    assert sql_engine.execute(
+        "SELECT (p).a AS field FROM pairs p WHERE p.id = 'p3'"
+    ).rows == ((2,),)
+    result = sql_engine.execute("SELECT (pairs).note FROM pairs WHERE id = 'p1'")
+    assert [column.name for column in result.columns] == ["note"]
+    assert result.rows == (("one",),)
+    assert sql_engine.execute(
+        "WITH t AS (SELECT 1 AS a, 2 AS b) SELECT (t).b FROM t"
+    ).rows == ((2,),)
+    assert sql_engine.execute(
+        "SELECT (s).b FROM (SELECT 5 AS b) s"
+    ).rows == ((5,),)
+
+
+def test_field_access_names_its_column(engine):
+    sql_engine, _ = engine
+    result = sql_engine.execute("SELECT (ROW(1, 2)).f2")
+    assert [column.name for column in result.columns] == ["f2"]
+    with pytest.raises(SQLError) as error:
+        sql_engine.execute("SELECT (ROW(1, 2)).f7")
+    assert error.value.code == "42703"
+
+
+def test_field_access_on_a_scalar_is_not_composite(engine):
+    sql_engine, _ = engine
+    with pytest.raises(SQLError) as error:
+        sql_engine.execute("SELECT (a).f1 FROM pairs")
+    assert error.value.code == "42809"
+    assert "not a composite type" in str(error.value)
+    with pytest.raises(SQLError) as error:
+        sql_engine.execute("SELECT (note).x FROM pairs")
+    assert error.value.code == "42809"
 
 
 def test_equality_and_ordering_are_lexicographic(engine):

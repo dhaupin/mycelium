@@ -763,6 +763,8 @@ def _name_of(expression) -> str:
         return expression.function.name.split(".")[-1]
     if isinstance(expression, VariableRef):
         return expression.name
+    if isinstance(expression, FieldAccess):
+        return expression.name
     return "?column?"
 
 
@@ -1515,6 +1517,13 @@ def _json_text(value) -> str:
         return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     except RecursionError:
         raise SQLError("JSON value is too deeply nested", "22023") from None
+
+
+def _type_label(value) -> str:
+    try:
+        return _postgres_type_name(value)
+    except (TypeError, ValueError):
+        return type(value).__name__
 
 
 def _json_dump(value) -> str:
@@ -16988,7 +16997,11 @@ class Engine:
             if value is None:
                 return None
             if not isinstance(value, _RowValue):
-                raise SQLError("field access requires a row value", "42804")
+                raise SQLError(
+                    f"column notation .{expression.name} applied to type "
+                    f"{_type_label(value)}, which is not a composite type",
+                    "42809",
+                )
             return value.field(expression.name)
         if isinstance(expression, ListExpr):
             return [
