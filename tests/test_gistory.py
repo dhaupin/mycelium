@@ -17,6 +17,7 @@ from mycelium.gistory import (
     GistoryClient,
     GistoryError,
     decrypt_payload,
+    default_relay,
     derive_key,
     encrypt_payload,
     pairing_token,
@@ -56,11 +57,11 @@ class Relay:
                     self._send(
                         200,
                         {
-                            "head": outer.seq,
+                            "serverSeq": outer.seq,
                             "version": 1,
                             "writeAuth": authed,
-                            "roster": [
-                                {"deviceId": key, "deviceName": value}
+                            "devices": [
+                                {"id": key, "name": value, "lastSeen": 0}
                                 for key, value in outer.roster.items()
                             ]
                             if authed
@@ -105,10 +106,10 @@ class Relay:
                     self._send(
                         200,
                         {
-                            "head": outer.seq,
+                            "serverSeq": outer.seq,
                             "version": 1,
-                            "roster": [
-                                {"deviceId": key, "deviceName": value}
+                            "devices": [
+                                {"id": key, "name": value, "lastSeen": 0}
                                 for key, value in outer.roster.items()
                             ]
                             if authed
@@ -184,7 +185,7 @@ def test_two_devices_exchange_a_colony_state(relay):
     assert len(pulled["records"]) == 1
     assert pulled["records"][0]["data"]["devices"]["hypha-a"]["name"] == "hypha-a"
     assert a.pull()["records"] == []
-    assert [row["deviceId"] for row in b.status()["roster"]] == ["hypha-a", "hypha-b"]
+    assert [row["id"] for row in b.status()["devices"]] == ["hypha-a", "hypha-b"]
 
 
 def test_wrong_write_secret_is_refused(relay):
@@ -271,3 +272,10 @@ def test_two_devices_claim_different_shards(relay, monkeypatch, tmp_path):
     second = run("hypha-b", "claim")
     assert len(second["claimed"]) == 1
     assert second["claimed"][0] != first["claimed"][0]
+
+
+def test_default_relay_uses_environment(monkeypatch):
+    monkeypatch.delenv("MYCELIUM_FORAGE_RELAY", raising=False)
+    assert default_relay() == "https://gistory.creadev.org"
+    monkeypatch.setenv("MYCELIUM_FORAGE_RELAY", "https://mycelium-sync.creadev.org/")
+    assert default_relay() == "https://mycelium-sync.creadev.org"
