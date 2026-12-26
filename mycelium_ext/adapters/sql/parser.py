@@ -2890,7 +2890,7 @@ class Parser:
                 continue
             if (
                 self.dialect.name == "postgres"
-                and isinstance(value, RowExpr)
+                and isinstance(value, (RowExpr, ColumnRef))
                 and self.match("PUNCT", ".")
             ):
                 value = FieldAccess(value, self.parse_identifier())
