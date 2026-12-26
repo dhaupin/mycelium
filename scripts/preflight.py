@@ -198,6 +198,10 @@ def plan(paths: list[str], root: Path = ROOT) -> dict[str, Any]:
             )
         if path == "mycelium/forage.py":
             add("forage", _py("-m", "pytest", "-q", "tests/test_forage.py"))
+        if path == "mycelium/gistory.py":
+            add("gistory", _py("-m", "pytest", "-q", "tests/test_gistory.py"))
+        if path == "mycelium/colony.py":
+            add("colony", _py("-m", "pytest", "-q", "tests/test_colony.py"))
         if path == "experiments/lane_plan.py":
             add("lane-plan", _py("-m", "pytest", "-q", "tests/test_lane_plan.py"))
         if path == "scripts/lane_rate_floor.py":
