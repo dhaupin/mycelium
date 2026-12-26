@@ -1317,6 +1317,17 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   rows and is a different semantic. `tests/test_sql_function_coverage.py` lists
   `generate_series` under `DOCUMENTED_MISSING` because a plain call answers
   `42883`; that entry is about the scalar call shape, not about `FROM`.
+- T422-SQL-7YQ4M (SL9b, merged #275): PostgreSQL row values. `ROW(a, b)` and
+  `(a, b)` build a `RowValue`; `(expr).f1` reads an anonymous field; comparison
+  is lexicographic with SQL null semantics through the single `_compare3`
+  funnel, so `=`, `<>`, `<`, `<=`, `>`, `>=`, `IN`, `ORDER BY`, and `DISTINCT`
+  all gain rows; `::text` renders record text `(1,a)`. D1 ("a row is never a
+  column type") is enforced at *every* route to storage, and three leaked:
+  untyped payload columns, the primary key, and integer assignment coercion
+  (which calls `coerce_value`, not `cast_value`). `RowValue` lives in
+  `mycelium_ext/adapters/sql/values.py` because `base.py` cannot import
+  `postgres.py`; it is a `str` subclass, like `Temporal`, and deliberately not a
+  tuple, because arrays are lists. Report: `labs/reports/T422_SQL_ROW_VALUES.md`.
 - T421-SQL-2K9VD (SL9a, merged #272): implicit cross join in the `FROM` list.
   `FROM a, b` had never parsed in `SELECT`; every comma was `42601`, so the
   commonest cross join in SQL was unavailable. `parse_select` now folds
