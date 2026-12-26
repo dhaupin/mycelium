@@ -1,7 +1,7 @@
 # PRD - SQL row values and set-returning function completion
 
-**Version:** 0.1 draft
-**Status:** proposed
+**Version:** 0.2
+**Status:** accepted (SL9a-SL9c shipped; SL9d open)
 **Owner:** unassigned
 **Updated:** 2026-12-20
 **Related:** [PRD_SQL_LANES.md](./PRD_SQL_LANES.md) (SL9), [docs/SQL.md](../docs/SQL.md),
@@ -149,6 +149,36 @@ Why it is not folded into SL9b: it changes the projection contract from 1:1 to
 assumes. That is a real change with a real blast radius, and it deserves its own
 PR with its own tests.
 
+#### SL9d contract (accepted 2026-12-20)
+
+1. An SRF in the target list is evaluated once per input row, after window
+   functions and aggregation, so a window value repeats across the expansion.
+2. Several SRFs in one target list expand in lockstep, as PostgreSQL's
+   `ROWS FROM` rule describes: the longest result wins, shorter results pad with
+   NULL, and if any SRF yields no rows for an input row the whole output row is
+   dropped rather than padded.
+3. `LIMIT` and `OFFSET` count output rows. Expansion stops as soon as the limit
+   is satisfied, so `LIMIT 5` over `generate_series(1, 1000000)` costs five
+   rows.
+4. Expanded output is capped at `MAX_TABLE_FUNCTION_ROWS` (1,000,000) with
+   `54000`, the same cap and code as `FROM generate_series`.
+5. SRF inside an aggregate raises `42803`; SRF in `WHERE`, `GROUP BY`,
+   `HAVING`, or directly in `ORDER BY` raises `0A000`. An SRF beside an
+   aggregate in the same target list raises `0A000` until PostgreSQL's exact
+   rule is verified against a server, because this repository has no PostgreSQL
+   to ask.
+6. `DISTINCT` deduplicates the expanded rows. The `_distinct_stop` scan
+   short-circuit counts input rows, so it is disabled whenever the target list
+   holds an SRF.
+7. PostgreSQL only. MySQL and SQLite keep answering `42883`, and D8 already
+   records the family as a deliberate non-goal there.
+
+The implementation seam is one method, `_project_rows`, that falls back to the
+existing 1:1 path when no SRF is present. Four call sites project rows today
+(the `_select_impl` main path and its inline DISTINCT loop, the
+table-projection helper, and `_distinct_stop`), and the DISTINCT pair is where a
+1:N change breaks silently.
+
 ### D6. `LATERAL` is supported; the divergence is that it is not required
 
 Correction: this PRD first called `LATERAL` a non-goal on the assumption that
@@ -217,7 +247,7 @@ had never parsed. The fix is four lines that mirror what `UPDATE ... FROM` and
 
 - corpus: one case per phase in `sql/corpus/postgres/corpus.json`, plus
   `unsupported.json` entries for MySQL and SQLite;
-- tests: `tests/test_sql_row_values.py` (SL9b/SL9c) and
+- tests: `tests/test_sql_row_values.py` (SL9b/SL9c/T424) and
   `tests/test_sql_table_functions.py` (SL9a/SL9d);
 - `EXPLAIN` shows the function source for SL9a;
 - `tests/test_format_freeze.py`, `docs/FORMAT.md`, and the SQLite schema version
@@ -226,11 +256,18 @@ had never parsed. The fix is four lines that mirror what `UPDATE ... FROM` and
 
 ## Open questions
 
-1. Should `json_build_object`/`json_agg` ship with SL9c? They are the natural
-   neighbours of `ROW_TO_JSON` and users will ask within a week of using it.
-2. Does target-list SRF (SL9d) need an opt-in switch while it settles, or is the
-   lockstep rule well-enough specified to ship directly?
-3. Should `(t)` — a bare parenthesised table alias — be a row value, or stay
-   invalid so `t.*` remains the only expansion? PostgreSQL allows both; allowing
-   the bare form makes `ROW_TO_JSON(t)` ergonomic but adds an ambiguity with
-   parenthesised joins.
+1. **Answered: yes, shipped in SL9c (T423).** `ROW_TO_JSON` needed the same
+   serializer, and a row type nobody can emit is not usable.
+2. **Answered 2026-12-20: no opt-in switch.** Two reasons. First, there is
+   nothing to protect: `SELECT generate_series(1, 3)` answers `42883` today, so
+   turning the form on cannot change the meaning of an existing query, which is
+   the whole purpose of a gate. The one opt-in switch in the SQL surface,
+   `MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC`, gates a durability guarantee that
+   previously held; syntax is not that. Second, the risks a switch would cover
+   are already bounded elsewhere: runaway expansion by the 1,000,000-row cap and
+   `54000`, latency by stopping at `LIMIT`, and contract churn by one
+   `_project_rows` seam. A switch would add a second code path to test and a
+   portability gap for PostgreSQL SQL that uses the form.
+3. **Answered: yes.** `SELECT (d) FROM d` and `SELECT d FROM d` both return the
+   row, and T424 added `(d).t`. `(expr).*` stays out because it needs static
+   field expansion and `d.*` covers the table case.
