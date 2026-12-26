@@ -3068,6 +3068,61 @@
      }
     }
    ]
+  },
+  {
+   "id": "postgres-row-json",
+   "steps": [
+    {
+     "sql": "SELECT json_build_object('id', 'p1', 'tags', json_build_array('a', NULL)) AS built",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "built"
+      ],
+      "rows": [
+       [
+        "{\"id\":\"p1\",\"tags\":[\"a\",null]}"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT ROW_TO_JSON(ROW(1, 'a')) AS rendered",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "rendered"
+      ],
+      "rows": [
+       [
+        "{\"f1\":1,\"f2\":\"a\"}"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT json_agg(ROW(1, 2)) AS collected",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "collected"
+      ],
+      "rows": [
+       [
+        "[{\"f1\":1,\"f2\":2}]"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT json_build_object('odd')",
+     "error": {
+      "kind": "SQLError",
+      "code": "22023",
+      "message": "even number of elements"
+     }
+    }
+   ]
   }
  ],
  "extra_tables": [

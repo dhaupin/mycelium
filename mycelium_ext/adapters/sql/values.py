@@ -5,6 +5,10 @@ from __future__ import annotations
 from .errors import SQLError
 
 
+class JsonRaw(str):
+    """JSON text that is already serialized, so nesting does not quote it."""
+
+
 def _row_text(value) -> str:
     if value is None:
         return ""

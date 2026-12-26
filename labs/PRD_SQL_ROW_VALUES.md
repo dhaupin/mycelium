@@ -179,6 +179,12 @@ reports it as a deliberate non-goal rather than an accident.
 
 ## Non-goals
 
+`json_build_object`, `json_build_array`, and `json_agg` were listed here as a
+separate decision. SL9c made it: they are part of the row-value surface because
+`ROW_TO_JSON` needs the same serializer, and a row type without a way to emit it
+is not usable. `json_agg` of a row is an array of objects, which is how
+`SELECT json_agg(ROW_TO_JSON(d)) FROM d` works.
+
 | item | reason |
 | --- | --- |
 | composite column types, `CREATE TYPE ... AS` | storage and format change; D1 |
@@ -186,7 +192,7 @@ reports it as a deliberate non-goal rather than an accident.
 | `ROWS FROM (...)` | multi-function FROM form; lockstep target-list SRF covers the common case |
 | SRFs in `WHERE`/`GROUP BY`/`ORDER BY` | PostgreSQL rejects them too |
 | row values in MySQL/SQLite | closed lanes; D8 |
-| `json_build_object`, `json_agg` | adjacent JSON surface, separate decision |
+
 
 ## Phases
 
@@ -194,7 +200,7 @@ reports it as a deliberate non-goal rather than an accident.
 | --- | --- | --- |
 | SL9a | implicit cross join in the `FROM` list; `json_each`/`json_each_text`/`json_object_keys` (done, T421) | corpus case; no behaviour change elsewhere |
 | SL9b | `ROW(...)`, `RowValue`, `(expr).field`, row comparison, row `IN` (done, T422) | corpus case; `42804` on storage; format freeze untouched |
-| SL9c | `ROW_TO_JSON`, including anonymous `f1`/`f2` naming | corpus case; JSON output matches PostgreSQL |
+| SL9c | `ROW_TO_JSON`, `json_build_object`/`json_build_array`, `json_agg`, table rows (done, T423) | corpus case; JSON output matches PostgreSQL |
 | SL9d | target-list SRF with lockstep expansion | corpus case; aggregates/window/`DISTINCT` regression tests |
 
 SL9a was deliberately first, and it paid off: the "comma join with a table

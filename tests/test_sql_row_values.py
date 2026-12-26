@@ -158,3 +158,121 @@ def test_row_values_stay_postgres_only(tmp_path, dialect):
             engine.execute("SELECT (1, 2)")
     finally:
         db.close()
+
+
+def test_json_build_object_and_array(engine):
+    sql_engine, _ = engine
+    assert sql_engine.execute(
+        "SELECT json_build_object('a', 1, 'b', 'two')"
+    ).rows == (('{"a":1,"b":"two"}',),)
+    assert sql_engine.execute(
+        "SELECT json_build_object('nest', json_build_array(1, NULL, ROW(1, 2)))"
+    ).rows == (('{"nest":[1,null,{"f1":1,"f2":2}]}',),)
+    assert sql_engine.execute("SELECT jsonb_build_array()").rows == (("[]",),)
+
+
+def test_json_build_object_rejects_bad_arguments(engine):
+    sql_engine, _ = engine
+    with pytest.raises(SQLError) as error:
+        sql_engine.execute("SELECT json_build_object('a', 1, 'b')")
+    assert error.value.code == "22023"
+    with pytest.raises(SQLError) as error:
+        sql_engine.execute("SELECT json_build_object(NULL, 1)")
+    assert error.value.code == "22004"
+
+
+def test_row_to_json_uses_anonymous_field_names(engine):
+    sql_engine, _ = engine
+    assert sql_engine.execute("SELECT ROW_TO_JSON(ROW(1, 'a', NULL))").rows == (
+        ('{"f1":1,"f2":"a","f3":null}',),
+    )
+    assert sql_engine.execute("SELECT ROW_TO_JSON((1, 2))").rows == (
+        ('{"f1":1,"f2":2}',),
+    )
+
+
+def test_row_to_json_uses_table_column_names(engine):
+    sql_engine, _ = engine
+    expected = (('{"id":"p1","a":1,"b":2,"note":"one"}',),)
+    assert sql_engine.execute(
+        "SELECT ROW_TO_JSON(pairs) FROM pairs WHERE id = 'p1'"
+    ).rows == expected
+    assert sql_engine.execute(
+        "SELECT ROW_TO_JSON(p) FROM pairs p WHERE p.id = 'p1'"
+    ).rows == expected
+    assert sql_engine.execute("SELECT ROW_TO_JSON(pairs) FROM pairs ORDER BY id").rows == (
+        ('{"id":"p1","a":1,"b":2,"note":"one"}',),
+        ('{"id":"p2","a":1,"b":3,"note":"two"}',),
+        ('{"id":"p3","a":2,"b":1,"note":"three"}',),
+    )
+
+
+def test_a_table_alias_alone_is_a_row(engine):
+    sql_engine, _ = engine
+    assert sql_engine.execute("SELECT p FROM pairs p ORDER BY p.id").rows == (
+        ("(p1,1,2,one)",),
+        ("(p2,1,3,two)",),
+        ("(p3,2,1,three)",),
+    )
+
+
+def test_json_agg(engine):
+    sql_engine, _ = engine
+    assert sql_engine.execute("SELECT json_agg(b) FROM pairs").rows == (("[2,3,1]",),)
+    assert sql_engine.execute(
+        "SELECT json_agg(b ORDER BY b DESC) FROM pairs"
+    ).rows == (("[3,2,1]",),)
+    assert sql_engine.execute(
+        "SELECT json_agg(DISTINCT a) FROM pairs"
+    ).rows == (("[1,2]",),)
+    assert sql_engine.execute(
+        "SELECT a, json_agg(b) FROM pairs GROUP BY a ORDER BY a"
+    ).rows == ((1, "[2,3]"), (2, "[1]"))
+    assert sql_engine.execute(
+        "SELECT json_agg(ROW_TO_JSON(p)) FROM pairs p WHERE p.a = 2"
+    ).rows == (('[{"id":"p3","a":2,"b":1,"note":"three"}]',),)
+
+
+def test_json_agg_keeps_nulls(engine):
+    sql_engine, _ = engine
+    assert sql_engine.execute(
+        "SELECT json_agg(note) FROM pairs WHERE id = 'p1'"
+    ).rows == (('["one"]',),)
+    sql_engine.execute("INSERT INTO pairs VALUES ('p4', 9, 9, NULL)")
+    assert sql_engine.execute(
+        "SELECT json_agg(note) FROM pairs WHERE a = 9"
+    ).rows == (("[null]",),)
+
+
+def test_window_json_and_array_aggregates(engine):
+    sql_engine, _ = engine
+    assert sql_engine.execute(
+        "SELECT id, json_agg(b) OVER () AS all_b FROM pairs ORDER BY id"
+    ).rows == (("p1", "[2,3,1]"), ("p2", "[2,3,1]"), ("p3", "[2,3,1]"))
+    assert sql_engine.execute(
+        "SELECT id, array_agg(b) OVER () AS all_b FROM pairs ORDER BY id"
+    ).rows == (("p1", [2, 3, 1]), ("p2", [2, 3, 1]), ("p3", [2, 3, 1]))
+
+
+@pytest.mark.parametrize("dialect", ["mysql", "sqlite"])
+def test_json_row_functions_stay_postgres_only(tmp_path, dialect):
+    db = MyceliumDB.open(
+        tmp_path / f"row-json-{dialect}.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    try:
+        engine = Engine(db, Catalog.from_store(db), dialect=dialect)
+        for statement in (
+            "SELECT json_build_object('a', 1)",
+            "SELECT ROW_TO_JSON(1)",
+            "SELECT json_agg(1)",
+        ):
+            with pytest.raises(SQLError) as error:
+                engine.execute(statement)
+            assert error.value.code == "42883", statement
+    finally:
+        db.close()

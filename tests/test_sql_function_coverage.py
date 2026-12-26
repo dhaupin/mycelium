@@ -54,8 +54,15 @@ DOCUMENTED_MISSING = {
     "mysql": set(),
     "postgres": {
         # Set-returning and row-valued: they need the row-shape decision.
-        "generate_series", "row_to_json",
+        "generate_series",
     },
+}
+
+# Implemented, but only for a row argument: a scalar call is a missing function.
+ROW_ARGUMENT = {
+    "mysql": set(),
+    "sqlite": set(),
+    "postgres": {"row_to_json"},
 }
 
 SHAPES = (
@@ -105,6 +112,8 @@ def test_no_allowlisted_function_is_entirely_undefined(dialect, db):
     engine = Engine(db, Catalog.from_store(db), dialect=dialect)
     undefined = []
     for name in sorted(DIALECTS[dialect].functions):
+        if name in ROW_ARGUMENT[dialect]:
+            continue
         codes = _codes(engine, name)
         if codes == {"42883"}:
             undefined.append(name)
@@ -129,7 +138,19 @@ def test_a_client_name_is_supported_or_recorded_as_missing(dialect, db):
     stale = sorted(missing - set(CLIENT_NAMES[dialect]))
     assert stale == [], "recorded as missing but not on the client list: " + ", ".join(stale)
     for name in sorted(allowed & set(CLIENT_NAMES[dialect])):
+        if name in ROW_ARGUMENT[dialect]:
+            continue
         assert _codes(engine, name) != {"42883"}, name
+
+
+def test_a_row_only_function_needs_a_row(db):
+    engine = Engine(db, Catalog.from_store(db))
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT row_to_json(1)")
+    assert error.value.code == "42883"
+    assert engine.execute("SELECT row_to_json(ROW(1, 2))").rows == (
+        ('{"f1":1,"f2":2}',),
+    )
 
 
 @pytest.mark.parametrize("dialect", sorted(DIALECTS), ids=sorted(DIALECTS))
