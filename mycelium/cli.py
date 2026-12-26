@@ -76,8 +76,8 @@ from .colony import (
     merge as merge_colony,
 )
 from .gistory import (
-    DEFAULT_RELAY,
     GistoryClient,
+    default_relay,
     GistoryError,
     device_id_for,
     parse_pairing_token,
@@ -1654,7 +1654,7 @@ def _forage_client(args) -> GistoryClient:
     device_id = args.device or device_id_for(name)
     try:
         return GistoryClient(
-            relay=args.relay,
+            relay=args.relay or default_relay(),
             chain_id=pairing.chain_id,
             write_secret=pairing.write_secret,
             device_id=device_id,
@@ -1686,7 +1686,7 @@ def cmd_forage_join(args) -> dict:
         "forage-join",
         chain=client.chain_id,
         device=client.device_id,
-        head=status.get("head"),
+        head=status.get("serverSeq"),
         seq=pushed.get("seq"),
         pulled=pulled,
         **colony_counts(state),
@@ -1700,13 +1700,13 @@ def cmd_forage_status(args) -> dict:
         state, pulled = _pull_colony(client)
     except (GistoryError, OSError) as exc:
         raise ValidationError(str(exc)) from None
-    roster = status.get("roster") or []
+    devices = status.get("devices") or []
     return _result(
         "forage-status",
         chain=client.chain_id,
         device=client.device_id,
-        head=status.get("head"),
-        roster=len(roster),
+        head=status.get("serverSeq"),
+        roster=len(devices),
         pulled=pulled,
         **colony_counts(state),
     )
@@ -2688,7 +2688,11 @@ def build_parser() -> argparse.ArgumentParser:
     forage_verify.set_defaults(handler=cmd_forage_verify)
 
     def forage_chain_options(parser):
-        parser.add_argument("--relay", default=DEFAULT_RELAY, help="Gistory relay origin")
+        parser.add_argument(
+            "--relay",
+            default=None,
+            help="Gistory relay origin (default: MYCELIUM_FORAGE_RELAY or the hosted relay)",
+        )
         parser.add_argument(
             "--token-env",
             default="MYCELIUM_FORAGE_TOKEN",

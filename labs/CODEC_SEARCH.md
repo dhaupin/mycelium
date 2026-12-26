@@ -109,8 +109,15 @@ python -m mycelium forage publish /tmp/forage
 `join` registers the device and pushes the merged colony state. `status` pulls
 and prints counts. `publish` appends the receipts in a forage directory.
 `--relay` selects another Gistory relay, and `--token-env` / `--passphrase-env`
-name a different environment variable. The forager accepts only a
+name a different environment variable. Set `MYCELIUM_FORAGE_RELAY` to change
+the default for every command. The forager accepts only a
 `GS1-<chainId>.<writeSecret>` token and writes no credential anywhere.
+
+The self-hosted relay is `dhaupin/mycelium-sync` at
+`https://mycelium-sync.creadev.org`: a coreforge site plus Gistory's sync
+routes at `v1.2.0` (`27125938`). Point a colony at it with
+`--relay https://mycelium-sync.creadev.org` or the environment variable; the
+wire protocol is the same.
 
 ## Sign and claim
 

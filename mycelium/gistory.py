@@ -31,6 +31,10 @@ DEFAULT_RELAY = "https://gistory.creadev.org"
 _TOKEN = re.compile(r"^GS1-([A-Za-z0-9-]{8,64})\.([A-Za-z0-9_-]{43,128})$")
 
 
+def default_relay() -> str:
+    return (os.environ.get("MYCELIUM_FORAGE_RELAY") or DEFAULT_RELAY).rstrip("/")
+
+
 class GistoryError(RuntimeError):
     """The relay, the token, or the ciphertext is unusable."""
 
