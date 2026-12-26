@@ -1317,6 +1317,19 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   rows and is a different semantic. `tests/test_sql_function_coverage.py` lists
   `generate_series` under `DOCUMENTED_MISSING` because a plain call answers
   `42883`; that entry is about the scalar call shape, not about `FROM`.
+- T421-SQL-2K9VD (SL9a, merged #272): implicit cross join in the `FROM` list.
+  `FROM a, b` had never parsed in `SELECT`; every comma was `42601`, so the
+  commonest cross join in SQL was unavailable. `parse_select` now folds
+  comma-separated items into `Join(..., "cross")`, mirroring `UPDATE ... FROM`.
+  Adds `json_each`/`json_each_text`/`json_object_keys` beside the `jsonb_`
+  spellings. Watch the parser's local names: calling the FROM list `items`
+  shadowed the select list and made comma queries project the FROM items.
+- Two corrections to the SL9 PRD found while building SL9a. `LATERAL` is
+  **supported** (`JOIN LATERAL (SELECT ...)` and `LATERAL` table functions), so
+  it is not a non-goal. The real divergence runs the other way: a PostgreSQL
+  table function is always evaluated per outer row, so `FROM t, f(t.n)` works
+  where PostgreSQL demands `LATERAL`. That is a documented superset, not a
+  parity claim. Lesson: in a section headed "measured", infer nothing.
 - T419-SQL-SCRSP (SL9 design, docs only): `labs/PRD_SQL_ROW_VALUES.md` is the
   contract for row values. D1 is the load-bearing decision: a row value is a
   **transient query value**, never a column type, so no snapshot, WAL, payload
