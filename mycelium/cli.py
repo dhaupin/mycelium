@@ -50,7 +50,9 @@ from .store.lane_spec import (
 )
 from .store.locking import DatabaseLockedError, FileLock
 from .lane_lab import (
+    check_profiles,
     lane_submission,
+    profile_info,
     profile_names,
     validate_submission_data,
     verify_submission,
@@ -1584,6 +1586,24 @@ def cmd_lane_bench(args) -> dict:
     )
 
 
+def cmd_lane_profiles(args) -> dict:
+    names = profile_names()
+    if args.check:
+        rows = check_profiles(names, skip_missing=True)
+        mismatched = [row["name"] for row in rows if row.get("ok") is False]
+        if mismatched:
+            raise ValidationError("profile hash mismatch: " + ", ".join(mismatched))
+        return _result("lane-profiles", checked=True, profiles=rows)
+    rows = [
+        {
+            key: profile_info(name).get(key)
+            for key in ("name", "kind", "dim", "train_count", "query_count", "source", "hash")
+        }
+        for name in names
+    ]
+    return _result("lane-profiles", checked=False, profiles=rows)
+
+
 def cmd_lane_submit(args) -> dict:
     data = _load_lane_result(args.result)
     receipt = validate_submission_data(data)
@@ -2423,6 +2443,19 @@ def build_parser() -> argparse.ArgumentParser:
     lane_verify.add_argument("result", help="submission JSON file")
     lane_verify.add_argument("--receipt", help="write the receipt JSON")
     lane_verify.set_defaults(handler=cmd_lane_verify)
+
+    lane_profiles = lane_actions.add_parser(
+        "profiles",
+        help="list or check named corpus profiles",
+        description="list or check named corpus profiles",
+    )
+    _add_json(lane_profiles, argparse.SUPPRESS)
+    lane_profiles.add_argument(
+        "--check",
+        action="store_true",
+        help="rebuild each profile and compare its pinned hash",
+    )
+    lane_profiles.set_defaults(handler=cmd_lane_profiles)
 
     update_range = _command(
         subparsers, "update-range", "update payloads for keys in [start, end)"

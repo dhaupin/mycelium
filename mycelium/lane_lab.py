@@ -496,8 +496,12 @@ def build_profile(name: str) -> dict:
     raise ValueError(f"unknown corpus profile: {name}")
 
 
-def check_profiles(names=None) -> list[dict]:
-    """Build each named profile and report whether it matches its pinned digest."""
+def check_profiles(names=None, skip_missing: bool = False) -> list[dict]:
+    """Build each named profile and report whether it matches its pinned digest.
+
+    ``skip_missing`` marks a profile that needs an optional dependency as
+    ``ok=None`` instead of failing the audit.
+    """
     rows = []
     for name in (PROFILE_NAMES if names is None else names):
         info = profile_info(name)
@@ -505,6 +509,11 @@ def check_profiles(names=None) -> list[dict]:
             built = build_profile(name)
         except ProfileHashMismatch as error:
             rows.append({"name": name, "ok": False, "error": str(error)})
+        except RuntimeError as error:
+            if skip_missing and "scikit-learn" in str(error):
+                rows.append({"name": name, "ok": None, "skipped": str(error)})
+            else:
+                rows.append({"name": name, "ok": False, "error": str(error)})
         else:
             rows.append(
                 {
