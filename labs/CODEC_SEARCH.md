@@ -84,6 +84,15 @@ pinned hash, and writes `labs/data/lane_sweep_fixed-128-lg.json` unless `--out`
 names another path. The legacy `--dim`/`--samples` sweep keeps
 `labs/data/lane_sweep_report.json` and its self-query metrics.
 
+## Forage a pinned foray
+
+`python -m mycelium forage run foray.json --out /tmp/forage` expands a grid of
+lane specs on a pinned profile and writes one content-addressed receipt per
+unit; `python -m mycelium forage verify /tmp/forage` recomputes every receipt.
+Receipts are data only. The foray carries the corpus hash and the code/harness
+pins, and the forager refuses a corpus that does not match. Signing and colony
+sync are the next phase.
+
 ## Reproduced and attested results
 
 A lane result moves from validated to reproduced to attested without trusting the

@@ -57,6 +57,7 @@ from .lane_lab import (
     validate_submission_data,
     verify_submission,
 )
+from .forage import run_foray, verify_foray
 
 SCHEMA = "mycelium-cli@1"
 
@@ -1586,6 +1587,28 @@ def cmd_lane_bench(args) -> dict:
     )
 
 
+def cmd_forage_run(args) -> dict:
+    try:
+        summary = run_foray(
+            args.foray,
+            args.out,
+            max_units=args.max_units,
+            device=args.device,
+        )
+    except (OSError, ValueError) as exc:
+        raise ValidationError(str(exc)) from None
+    return _result("forage-run", **summary)
+
+
+def cmd_forage_verify(args) -> dict:
+    report = verify_foray(args.out)
+    if not report["valid"]:
+        raise ValidationError(
+            "forage verification failed: " + "; ".join(report["errors"][:3])
+        )
+    return _result("forage-verify", **report)
+
+
 def cmd_lane_profiles(args) -> dict:
     names = profile_names()
     if args.check:
@@ -2456,6 +2479,29 @@ def build_parser() -> argparse.ArgumentParser:
         help="rebuild each profile and compare its pinned hash",
     )
     lane_profiles.set_defaults(handler=cmd_lane_profiles)
+
+    forage = _command(subparsers, "forage", "run or verify a pinned foray")
+    forage_actions = forage.add_subparsers(
+        dest="forage_action", metavar="ACTION", required=True
+    )
+    forage_run = forage_actions.add_parser(
+        "run", help="run a foray into receipts", description="run a foray into receipts"
+    )
+    _add_json(forage_run, argparse.SUPPRESS)
+    forage_run.add_argument("foray", help="foray manifest JSON")
+    forage_run.add_argument("--out", required=True, help="receipt directory")
+    forage_run.add_argument("--max-units", type=int, help="stop after this many units")
+    forage_run.add_argument("--device", default="local", help="device label on receipts")
+    forage_run.set_defaults(handler=cmd_forage_run)
+
+    forage_verify = forage_actions.add_parser(
+        "verify",
+        help="recompute every receipt in a forage directory",
+        description="recompute every receipt in a forage directory",
+    )
+    _add_json(forage_verify, argparse.SUPPRESS)
+    forage_verify.add_argument("out", help="receipt directory")
+    forage_verify.set_defaults(handler=cmd_forage_verify)
 
     update_range = _command(
         subparsers, "update-range", "update payloads for keys in [start, end)"

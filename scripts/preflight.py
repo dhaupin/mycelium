@@ -196,6 +196,8 @@ def plan(paths: list[str], root: Path = ROOT) -> dict[str, Any]:
                     "tests/test_lane_sweep_profile.py",
                 ),
             )
+        if path == "mycelium/forage.py":
+            add("forage", _py("-m", "pytest", "-q", "tests/test_forage.py"))
         if path == "experiments/lane_plan.py":
             add("lane-plan", _py("-m", "pytest", "-q", "tests/test_lane_plan.py"))
         if path == "scripts/lane_rate_floor.py":
