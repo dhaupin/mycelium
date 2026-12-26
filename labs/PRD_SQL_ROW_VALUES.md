@@ -193,7 +193,7 @@ reports it as a deliberate non-goal rather than an accident.
 | phase | content | gate |
 | --- | --- | --- |
 | SL9a | implicit cross join in the `FROM` list; `json_each`/`json_each_text`/`json_object_keys` (done, T421) | corpus case; no behaviour change elsewhere |
-| SL9b | `ROW(...)`, `RowValue`, `(expr).field`, row comparison, row `IN` | corpus case; `42804` on storage; format freeze untouched |
+| SL9b | `ROW(...)`, `RowValue`, `(expr).field`, row comparison, row `IN` (done, T422) | corpus case; `42804` on storage; format freeze untouched |
 | SL9c | `ROW_TO_JSON`, including anonymous `f1`/`f2` naming | corpus case; JSON output matches PostgreSQL |
 | SL9d | target-list SRF with lockstep expansion | corpus case; aggregates/window/`DISTINCT` regression tests |
 

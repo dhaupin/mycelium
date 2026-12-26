@@ -110,7 +110,7 @@ def test_corpus_rejects_duplicate_case_ids(tmp_path):
 def test_a_corpus_case_is_semantics_unless_it_says_otherwise():
     corpus = load_corpus(CORPUS_PATHS["postgres"], "postgres")
     lanes = [case.get("lane", "semantics") for case in corpus["cases"]]
-    assert lanes.count("semantics") == 93
+    assert lanes.count("semantics") == 94
     assert lanes.count("execution") == 5
 
 

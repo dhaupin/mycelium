@@ -12,6 +12,7 @@ from mycelium import __version__
 
 from .dialect import Dialect
 from .errors import SQLError
+from .values import RowValue
 from ..base import Adapter
 
 
@@ -205,6 +206,8 @@ class SqlAdapter(Adapter):
         return partial(self.coerce_value, data_type=data_type, declared_type=declared_type)
 
     def coerce_value(self, value, data_type: str, declared_type: str | None = None):
+        if isinstance(value, RowValue):
+            raise SQLError("cannot store a row value in a column", "42804")
         if value is None:
             return None
         lowered = data_type.lower()
@@ -257,6 +260,8 @@ class SqlAdapter(Adapter):
     def cast_value(self, value, data_type: str, declared_type: str | None = None):
         if value is None:
             return None
+        if isinstance(value, RowValue):
+            raise SQLError("cannot store a row value in a column", "42804")
         declared = (declared_type or "").lower().split("(", 1)[0].strip()
         if declared in {"blob", "bytea", "binary", "varbinary"}:
             return blob_value(value)

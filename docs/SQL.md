@@ -246,6 +246,14 @@ send the same JSON text through `$1`.
 - PostgreSQL and MySQL `CROSS|INNER|LEFT JOIN LATERAL (SELECT ...) alias`.
   The derived table is evaluated once per left row and can reference left-row
   columns; SQLite rejects `LATERAL`.
+- PostgreSQL row values. `ROW(a, b)` and `(a, b)` build a transient row value;
+  `(expr).f1` reads a field, and anonymous fields are named `f1`, `f2`, and so
+  on. Comparison is lexicographic with SQL null semantics, `IN` accepts rows,
+  `ORDER BY (a, b)` and `DISTINCT` on a row work, and `::text` renders
+  PostgreSQL record text such as `(1,a)`. A row is never a column type:
+  inserting, updating, using one as a key, or placing one in an `ARRAY[...]`
+  fails with `42804`. MySQL and SQLite reject the syntax. Contract:
+  `labs/PRD_SQL_ROW_VALUES.md`.
 - Implicit cross joins in the `FROM` list: `FROM a, b` and longer chains join
   every item in order, so `FROM documents d, generate_series(1, 2) AS g(n)`
   works in all three dialects. An explicit `CROSS JOIN` is equivalent.

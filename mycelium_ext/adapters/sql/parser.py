@@ -684,6 +684,17 @@ class TupleExpr:
 
 
 @dataclass(frozen=True)
+class RowExpr:
+    values: tuple
+
+
+@dataclass(frozen=True)
+class FieldAccess:
+    row: object
+    name: str
+
+
+@dataclass(frozen=True)
 class CaseExpr:
     operand: object | None
     branches: tuple[tuple[object, object], ...]
@@ -2873,8 +2884,18 @@ class Parser:
         if self.match("PUNCT", "+"):
             return self.parse_unary()
         value = self.parse_primary()
-        while self.dialect.name == "postgres" and self.match("PUNCT", "::"):
-            value = Cast(value, self.parse_cast_type())
+        while True:
+            if self.dialect.name == "postgres" and self.match("PUNCT", "::"):
+                value = Cast(value, self.parse_cast_type())
+                continue
+            if (
+                self.dialect.name == "postgres"
+                and isinstance(value, RowExpr)
+                and self.match("PUNCT", ".")
+            ):
+                value = FieldAccess(value, self.parse_identifier())
+                continue
+            break
         return value
 
     def parse_window_spec(self) -> WindowSpec:
@@ -2973,6 +2994,25 @@ class Parser:
 
     def parse_primary(self):
         token = self.peek()
+        if (
+            token.kind in ("IDENT", "KEYWORD")
+            and token.value.upper() == "ROW"
+            and self.peek(1).value == "("
+        ):
+            if self.dialect.name != "postgres":
+                raise SQLSyntaxError(
+                    f"ROW constructors are not supported by the {self.dialect.name} dialect"
+                )
+            self.advance()
+            self.expect("PUNCT", "(")
+            values = []
+            if not self.match("PUNCT", ")"):
+                while True:
+                    values.append(self.parse_expression())
+                    if not self.match("PUNCT", ","):
+                        break
+                self.expect("PUNCT", ")")
+            return RowExpr(tuple(values))
         if token.kind == "KEYWORD" and token.value == "CASE":
             return self.parse_case()
         if self.match("PUNCT", "*"):
@@ -3137,9 +3177,21 @@ class Parser:
                     raise SQLSyntaxError("subquery must be a SELECT")
                 self.expect("PUNCT", ")")
                 return SubqueryExpr(select)
-            expression = self.parse_expression()
+            first = self.parse_expression()
+            if self.match("PUNCT", ","):
+                if self.dialect.name != "postgres":
+                    raise SQLSyntaxError(
+                        f"row values are not supported by the {self.dialect.name} dialect"
+                    )
+                values = [first]
+                while True:
+                    values.append(self.parse_expression())
+                    if not self.match("PUNCT", ","):
+                        break
+                self.expect("PUNCT", ")")
+                return RowExpr(tuple(values))
             self.expect("PUNCT", ")")
-            return expression
+            return first
         raise SQLSyntaxError(f"unexpected token {token.value or token.kind}")
 
 
