@@ -58,8 +58,16 @@ from .lane_lab import (
     validate_submission_data,
     verify_submission,
 )
-from .forage import run_foray, verify_foray
+from .forage import (
+    generate_keypair,
+    load_foray,
+    run_foray,
+    select_claims,
+    verify_foray,
+    verify_receipt_signature,
+)
 from .colony import (
+    add_claims,
     add_device,
     add_receipts,
     counts as colony_counts,
@@ -1604,12 +1612,21 @@ def cmd_lane_bench(args) -> dict:
 
 
 def cmd_forage_run(args) -> dict:
+    signing_key = None
+    if args.sign:
+        signing_key = os.environ.get(args.signing_key_env, "")
+        if not signing_key:
+            raise ValidationError(
+                f"set {args.signing_key_env} to a base64url Ed25519 key, or drop --sign"
+            )
     try:
         summary = run_foray(
             args.foray,
             args.out,
             max_units=args.max_units,
             device=args.device,
+            signing_key=signing_key,
+            shards=args.shard,
         )
     except (OSError, ValueError) as exc:
         raise ValidationError(str(exc)) from None
@@ -1617,7 +1634,7 @@ def cmd_forage_run(args) -> dict:
 
 
 def cmd_forage_verify(args) -> dict:
-    report = verify_foray(args.out)
+    report = verify_foray(args.out, require_signature=args.require_signature)
     if not report["valid"]:
         raise ValidationError(
             "forage verification failed: " + "; ".join(report["errors"][:3])
@@ -1701,6 +1718,13 @@ def cmd_forage_publish(args) -> dict:
         client.handshake()
         state, pulled = _pull_colony(client)
         receipts = load_receipts(args.dir)
+        for receipt in receipts:
+            if receipt.get("signature"):
+                verify_receipt_signature(receipt)
+            elif args.require_signature:
+                raise ValidationError(
+                    f"receipt {receipt.get('shard')} is unsigned"
+                )
         state = add_receipts(state, receipts)
         pushed = client.push(state)
     except (GistoryError, OSError, ValueError) as exc:
@@ -1713,6 +1737,47 @@ def cmd_forage_publish(args) -> dict:
         pulled=pulled,
         published=len(receipts),
         **colony_counts(state),
+    )
+
+
+def cmd_forage_claim(args) -> dict:
+    client = _forage_client(args)
+    try:
+        client.handshake()
+        state, pulled = _pull_colony(client)
+        foray = load_foray(args.foray)
+        claims = select_claims(
+            foray,
+            state,
+            client.device_id,
+            count=args.count,
+            ttl_minutes=args.expires_minutes,
+        )
+        if claims:
+            state = add_claims(state, claims)
+            pushed = client.push(state)
+        else:
+            pushed = {}
+    except (GistoryError, OSError, ValueError) as exc:
+        raise ValidationError(str(exc)) from None
+    return _result(
+        "forage-claim",
+        chain=client.chain_id,
+        device=client.device_id,
+        seq=pushed.get("seq"),
+        pulled=pulled,
+        claimed=[claim["shard"] for claim in claims],
+        **colony_counts(state),
+    )
+
+
+def cmd_forage_keygen(args) -> dict:
+    private, public = generate_keypair()
+    return _result(
+        "forage-keygen",
+        env="MYCELIUM_FORAGE_KEY",
+        private_key=private,
+        public_key=public,
     )
 
 
@@ -2599,6 +2664,15 @@ def build_parser() -> argparse.ArgumentParser:
     forage_run.add_argument("--out", required=True, help="receipt directory")
     forage_run.add_argument("--max-units", type=int, help="stop after this many units")
     forage_run.add_argument("--device", default="local", help="device label on receipts")
+    forage_run.add_argument("--shard", action="append", help="run only this shard (repeatable)")
+    forage_run.add_argument(
+        "--sign", action="store_true", help="sign each receipt with an Ed25519 key"
+    )
+    forage_run.add_argument(
+        "--signing-key-env",
+        default="MYCELIUM_FORAGE_KEY",
+        help="environment variable holding the base64url Ed25519 seed",
+    )
     forage_run.set_defaults(handler=cmd_forage_run)
 
     forage_verify = forage_actions.add_parser(
@@ -2608,6 +2682,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_json(forage_verify, argparse.SUPPRESS)
     forage_verify.add_argument("out", help="receipt directory")
+    forage_verify.add_argument(
+        "--require-signature", action="store_true", help="fail on an unsigned receipt"
+    )
     forage_verify.set_defaults(handler=cmd_forage_verify)
 
     def forage_chain_options(parser):
@@ -2646,8 +2723,33 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_json(forage_publish, argparse.SUPPRESS)
     forage_publish.add_argument("dir", help="receipt directory")
+    forage_publish.add_argument(
+        "--require-signature", action="store_true", help="refuse an unsigned receipt"
+    )
     forage_chain_options(forage_publish)
     forage_publish.set_defaults(handler=cmd_forage_publish)
+
+    forage_claim = forage_actions.add_parser(
+        "claim",
+        help="claim free shards in a colony",
+        description="claim free shards in a colony",
+    )
+    _add_json(forage_claim, argparse.SUPPRESS)
+    forage_claim.add_argument("foray", help="foray manifest JSON")
+    forage_claim.add_argument(
+        "--expires-minutes", type=int, default=15, help="claim lease in minutes"
+    )
+    forage_claim.add_argument("--count", type=int, default=1, help="shards to claim")
+    forage_chain_options(forage_claim)
+    forage_claim.set_defaults(handler=cmd_forage_claim)
+
+    forage_keygen = forage_actions.add_parser(
+        "keygen",
+        help="print a new Ed25519 signing key (store it in a secret manager)",
+        description="print a new Ed25519 signing key (store it in a secret manager)",
+    )
+    _add_json(forage_keygen, argparse.SUPPRESS)
+    forage_keygen.set_defaults(handler=cmd_forage_keygen)
 
     update_range = _command(
         subparsers, "update-range", "update payloads for keys in [start, end)"

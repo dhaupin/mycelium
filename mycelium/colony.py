@@ -13,7 +13,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .forage import RECEIPT_SCHEMA, digest
+from .forage import RECEIPT_SCHEMA, digest, receipt_body
 
 COLONY_SCHEMA = "mycelium-colony@1"
 SECTIONS = ("devices", "delegations", "forays", "claims", "receipts", "summaries")
@@ -126,19 +126,26 @@ def add_receipts(state: dict, receipts) -> dict:
     for receipt in receipts:
         if receipt.get("schema") != RECEIPT_SCHEMA:
             raise ColonyError(f"receipt schema must be {RECEIPT_SCHEMA}")
-        body = {key: value for key, value in receipt.items() if key != "receipt_hash"}
-        if receipt.get("receipt_hash") != digest(body):
+        if receipt.get("receipt_hash") != digest(receipt_body(receipt)):
             raise ColonyError("receipt hash does not match its body")
         batch[receipt["receipt_hash"]] = receipt
     return merge(state, {**empty_colony(), "receipts": batch})
+
+
+def add_claims(state: dict, claims) -> dict:
+    batch = {}
+    for claim in claims:
+        if not claim.get("shard") or not claim.get("device"):
+            raise ColonyError("claim needs a shard and a device")
+        batch[claim["shard"]] = claim
+    return merge(state, {**empty_colony(), "claims": batch})
 
 
 def load_receipts(folder) -> list[dict]:
     receipts = []
     for path in sorted(Path(folder).glob("*.json")):
         receipt = json.loads(path.read_text(encoding="utf-8"))
-        body = {key: value for key, value in receipt.items() if key != "receipt_hash"}
-        if receipt.get("receipt_hash") != digest(body):
+        if receipt.get("receipt_hash") != digest(receipt_body(receipt)):
             raise ColonyError(f"{path.name}: receipt hash does not match its body")
         receipts.append(receipt)
     return receipts
