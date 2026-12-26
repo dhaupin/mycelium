@@ -57,14 +57,15 @@ Measured against the PostgreSQL engine on 2026-12-20, not assumed:
 | `FROM f(...) JOIN t ON true` | works |
 | `FROM (SELECT 1) s` derived table | works |
 | `d.*` expansion | works |
-| `FROM t, f(...)` comma join | **42601** |
-| `FROM t, LATERAL f(...)` | **42601** |
+| `FROM t, f(...)` comma join | works (T421); implicit cross join is shared grammar |
+| `FROM t, LATERAL f(...)` and `JOIN LATERAL (SELECT ...) s` | works |
+| correlated function args without `LATERAL` | works, where PostgreSQL requires the keyword |
 | `SELECT generate_series(1, 3)` | **42883** |
 | `ROW(1, 'a')` | **42883** |
 | `ROW_TO_JSON(d)` | **42883** |
 | `(1, 2) = (1, 2)` | **42601** |
 | `(d).t` | **42601** |
-| `FROM json_each('{...}')` | **42883** |
+| `FROM json_each('{...}')` | works (T421) |
 
 `MAX_TABLE_FUNCTION_ROWS` is `1_000_000` and an oversized generator raises
 `54000`. That cap and its error code are the precedent for every row-producing
@@ -143,13 +144,18 @@ Why it is not folded into SL9b: it changes the projection contract from 1:1 to
 assumes. That is a real change with a real blast radius, and it deserves its own
 PR with its own tests.
 
-### D6. `LATERAL` is a non-goal
+### D6. `LATERAL` is supported; the divergence is that it is not required
 
-`FROM t, LATERAL f(t.n)` re-evaluates the function per outer row. The current
-pipeline materialises each source once, so LATERAL is not a parser flag: it
-changes source evaluation, join ordering, and the cost estimate. A correlated
-subquery is the supported way to express the same result today. Write a separate
-PRD section if it is ever needed.
+Correction: this PRD first called `LATERAL` a non-goal on the assumption that
+the source pipeline materialises each source once. Probing showed that
+`JOIN LATERAL (SELECT ...) s` and `LATERAL` table functions both work, and after
+T421 the comma forms do too. The real divergence runs the other way: a
+PostgreSQL table function is always evaluated per outer row, so
+`FROM t, f(t.n)` succeeds where PostgreSQL demands `LATERAL`. That is a
+superset. Porting Mycelium SQL to PostgreSQL may need the keyword added, so it
+is documented in `docs/SQL.md` and tracked as a follow-up rather than left
+implicit. Rejecting the correlated form without the keyword would need scope
+resolution in the parser, which is a larger change than the behaviour is worth.
 
 ### D7. Two FROM gaps need no design
 
@@ -176,7 +182,7 @@ reports it as a deliberate non-goal rather than an accident.
 | item | reason |
 | --- | --- |
 | composite column types, `CREATE TYPE ... AS` | storage and format change; D1 |
-| `LATERAL` | source re-evaluation; D6 |
+| requiring `LATERAL` for correlated function args | needs parser scope resolution; D6 |
 | `ROWS FROM (...)` | multi-function FROM form; lockstep target-list SRF covers the common case |
 | SRFs in `WHERE`/`GROUP BY`/`ORDER BY` | PostgreSQL rejects them too |
 | row values in MySQL/SQLite | closed lanes; D8 |
@@ -186,14 +192,15 @@ reports it as a deliberate non-goal rather than an accident.
 
 | phase | content | gate |
 | --- | --- | --- |
-| SL9a | comma join with a table function; `json_each` | corpus case; no behaviour change elsewhere |
+| SL9a | implicit cross join in the `FROM` list; `json_each`/`json_each_text`/`json_object_keys` (done, T421) | corpus case; no behaviour change elsewhere |
 | SL9b | `ROW(...)`, `RowValue`, `(expr).field`, row comparison, row `IN` | corpus case; `42804` on storage; format freeze untouched |
 | SL9c | `ROW_TO_JSON`, including anonymous `f1`/`f2` naming | corpus case; JSON output matches PostgreSQL |
 | SL9d | target-list SRF with lockstep expansion | corpus case; aggregates/window/`DISTINCT` regression tests |
 
-SL9a is deliberately first: it is the cheapest evidence that the table-function
-source path is sound, and it removes two entries from the "missing" list without
-touching semantics.
+SL9a was deliberately first, and it paid off: the "comma join with a table
+function" gap turned out to be **no comma join at all** in `SELECT`. `FROM a, b`
+had never parsed. The fix is four lines that mirror what `UPDATE ... FROM` and
+`DELETE ... USING` already did.
 
 ## Proof
 

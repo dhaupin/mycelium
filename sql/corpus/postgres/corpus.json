@@ -2924,6 +2924,79 @@
      }
     }
    ]
+  },
+  {
+   "id": "postgres-implicit-cross-join",
+   "steps": [
+    {
+     "sql": "SELECT d.id AS doc, g.n AS n FROM documents d, generate_series(1, 2) AS g(n) WHERE d.id = 'a' ORDER BY n",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "doc",
+       "n"
+      ],
+      "rows": [
+       [
+        "a",
+        1
+       ],
+       [
+        "a",
+        2
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT count(*) AS c FROM documents a, documents b",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "c"
+      ],
+      "rows": [
+       [
+        9
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT key, value FROM json_each('{\"a\": 1, \"b\": 2}') ORDER BY key",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "key",
+       "value"
+      ],
+      "rows": [
+       [
+        "a",
+        1
+       ],
+       [
+        "b",
+        2
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT key FROM json_object_keys('{\"z\": 1}') AS k(key)",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "key"
+      ],
+      "rows": [
+       [
+        "z"
+       ]
+      ]
+     }
+    }
+   ]
   }
  ],
  "extra_tables": [

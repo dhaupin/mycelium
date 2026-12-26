@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 97,
-    "total": 97
+    "passed": 98,
+    "total": 98
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "de0c306bac9d915fe0a8a006b903fe3af8911ad384255d8fcbdd5f871753dd77",
+  "corpus_sha256": "0f66afeee5cb9888a2688bd8ff4ac883f1dba3a94694df3082b7e87c79024202",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-25T23:34:37+00:00",
+  "generated_at": "2026-12-26T01:09:24+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 92
+    "semantics": 93
   },
   "results": [
     {
@@ -1592,6 +1592,36 @@
           },
           "ok": true,
           "sql": "SELECT '{1,2'::int[] AS bad"
+        }
+      ]
+    },
+    {
+      "id": "postgres-implicit-cross-join",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT d.id AS doc, g.n AS n FROM documents d, generate_series(1, 2) AS g(n) WHERE d.id = 'a' ORDER BY n",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT count(*) AS c FROM documents a, documents b",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT key, value FROM json_each('{\"a\": 1, \"b\": 2}') ORDER BY key",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT key FROM json_object_keys('{\"z\": 1}') AS k(key)",
+          "tag": "SELECT 1"
         }
       ]
     }

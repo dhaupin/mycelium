@@ -246,12 +246,20 @@ send the same JSON text through `$1`.
 - PostgreSQL and MySQL `CROSS|INNER|LEFT JOIN LATERAL (SELECT ...) alias`.
   The derived table is evaluated once per left row and can reference left-row
   columns; SQLite rejects `LATERAL`.
+- Implicit cross joins in the `FROM` list: `FROM a, b` and longer chains join
+  every item in order, so `FROM documents d, generate_series(1, 2) AS g(n)`
+  works in all three dialects. An explicit `CROSS JOIN` is equivalent.
 - PostgreSQL table functions `generate_series`, `unnest`,
-  `json[b]_array_elements[_text]`, `jsonb_each[_text]`, `jsonb_object_keys`,
+  `json[b]_array_elements[_text]`, `json[b]_each[_text]`, `json[b]_object_keys`,
   and `regexp_split_to_table`, with optional `WITH ORDINALITY` and column
-  aliases such as `AS g(n)`. A table function can follow `LATERAL` and read
-  left-row columns, for example
+  aliases such as `AS g(n)`. `json_each` returns `key`/`value` pairs;
+  `json_each_text` stringifies non-string values. A table function can follow
+  `LATERAL` and read left-row columns, for example
   `CROSS JOIN LATERAL jsonb_array_elements_text(a.tags) AS x(value)`.
+  A PostgreSQL table function is always evaluated per outer row, so correlated
+  arguments also work in a plain comma join without the `LATERAL` keyword,
+  where PostgreSQL requires it. That is a deliberate superset, not a parity
+  claim: porting Mycelium SQL to PostgreSQL may need `LATERAL` added.
   `unnest` accepts a JSON array text; SQL array literals are not parsed yet.
   Table functions are PostgreSQL-only and return at most 1,000,000 rows.
 - MySQL `JSON_TABLE(expr, path COLUMNS (...))` with typed `PATH` columns,

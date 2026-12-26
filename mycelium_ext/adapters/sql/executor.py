@@ -9821,7 +9821,7 @@ class Engine:
                 (element if isinstance(element, str) else _json_text(element),)
                 for element in value
             ]
-        elif name in ("jsonb_each", "jsonb_each_text"):
+        elif name in ("jsonb_each", "jsonb_each_text", "json_each", "json_each_text"):
             if len(args) != 1:
                 raise SQLError(f"{name} takes one argument", "42883")
             value = {} if args[0] is None else _json_value(args[0])
@@ -9835,13 +9835,13 @@ class Engine:
                 if text and not isinstance(value, str):
                     value = _json_text(value)
                 rows.append((key, value))
-        elif name == "jsonb_object_keys":
+        elif name in ("jsonb_object_keys", "json_object_keys"):
             if len(args) != 1:
-                raise SQLError("jsonb_object_keys takes one argument", "42883")
+                raise SQLError(f"{name} takes one argument", "42883")
             value = {} if args[0] is None else _json_value(args[0])
             if not isinstance(value, dict):
-                raise SQLError("jsonb_object_keys requires a JSON object", "22023")
-            columns, oids = ["jsonb_object_keys"], [OID_TEXT]
+                raise SQLError(f"{name} requires a JSON object", "22023")
+            columns, oids = [name], [OID_TEXT]
             rows = [(key,) for key in value]
         elif name == "regexp_split_to_table":
             if len(args) not in (2, 3):
