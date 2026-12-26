@@ -15,6 +15,7 @@ import json
 import math
 import os
 import shutil
+import socket
 import sys
 from pathlib import Path
 
@@ -58,6 +59,21 @@ from .lane_lab import (
     verify_submission,
 )
 from .forage import run_foray, verify_foray
+from .colony import (
+    add_device,
+    add_receipts,
+    counts as colony_counts,
+    empty_colony,
+    load_receipts,
+    merge as merge_colony,
+)
+from .gistory import (
+    DEFAULT_RELAY,
+    GistoryClient,
+    GistoryError,
+    device_id_for,
+    parse_pairing_token,
+)
 
 SCHEMA = "mycelium-cli@1"
 
@@ -1609,6 +1625,97 @@ def cmd_forage_verify(args) -> dict:
     return _result("forage-verify", **report)
 
 
+def _forage_client(args) -> GistoryClient:
+    token = os.environ.get(args.token_env, "")
+    if not token:
+        raise ValidationError(f"set {args.token_env} to a GS1-... pairing token")
+    passphrase = os.environ.get(args.passphrase_env, "")
+    if not passphrase:
+        raise ValidationError(f"set {args.passphrase_env} to the colony passphrase")
+    pairing = parse_pairing_token(token)
+    name = args.device_name or socket.gethostname()
+    device_id = args.device or device_id_for(name)
+    try:
+        return GistoryClient(
+            relay=args.relay,
+            chain_id=pairing.chain_id,
+            write_secret=pairing.write_secret,
+            device_id=device_id,
+            device_name=name,
+            passphrase=passphrase,
+        )
+    except GistoryError as exc:
+        raise ValidationError(str(exc)) from None
+
+
+def _pull_colony(client: GistoryClient) -> tuple[dict, int]:
+    pulled = client.pull()
+    state = empty_colony()
+    for record in pulled["records"]:
+        state = merge_colony(state, record["data"])
+    return state, len(pulled["records"])
+
+
+def cmd_forage_join(args) -> dict:
+    client = _forage_client(args)
+    try:
+        status = client.handshake()
+        state, pulled = _pull_colony(client)
+        state = add_device(state, device_id=client.device_id, name=client.device_name)
+        pushed = client.push(state)
+    except (GistoryError, OSError) as exc:
+        raise ValidationError(str(exc)) from None
+    return _result(
+        "forage-join",
+        chain=client.chain_id,
+        device=client.device_id,
+        head=status.get("head"),
+        seq=pushed.get("seq"),
+        pulled=pulled,
+        **colony_counts(state),
+    )
+
+
+def cmd_forage_status(args) -> dict:
+    client = _forage_client(args)
+    try:
+        status = client.handshake()
+        state, pulled = _pull_colony(client)
+    except (GistoryError, OSError) as exc:
+        raise ValidationError(str(exc)) from None
+    roster = status.get("roster") or []
+    return _result(
+        "forage-status",
+        chain=client.chain_id,
+        device=client.device_id,
+        head=status.get("head"),
+        roster=len(roster),
+        pulled=pulled,
+        **colony_counts(state),
+    )
+
+
+def cmd_forage_publish(args) -> dict:
+    client = _forage_client(args)
+    try:
+        client.handshake()
+        state, pulled = _pull_colony(client)
+        receipts = load_receipts(args.dir)
+        state = add_receipts(state, receipts)
+        pushed = client.push(state)
+    except (GistoryError, OSError, ValueError) as exc:
+        raise ValidationError(str(exc)) from None
+    return _result(
+        "forage-publish",
+        chain=client.chain_id,
+        device=client.device_id,
+        seq=pushed.get("seq"),
+        pulled=pulled,
+        published=len(receipts),
+        **colony_counts(state),
+    )
+
+
 def cmd_lane_profiles(args) -> dict:
     names = profile_names()
     if args.check:
@@ -2502,6 +2609,45 @@ def build_parser() -> argparse.ArgumentParser:
     _add_json(forage_verify, argparse.SUPPRESS)
     forage_verify.add_argument("out", help="receipt directory")
     forage_verify.set_defaults(handler=cmd_forage_verify)
+
+    def forage_chain_options(parser):
+        parser.add_argument("--relay", default=DEFAULT_RELAY, help="Gistory relay origin")
+        parser.add_argument(
+            "--token-env",
+            default="MYCELIUM_FORAGE_TOKEN",
+            help="environment variable holding the GS1 pairing token",
+        )
+        parser.add_argument(
+            "--passphrase-env",
+            default="MYCELIUM_FORAGE_PASSPHRASE",
+            help="environment variable holding the colony passphrase",
+        )
+        parser.add_argument("--device", help="stable device id (default: hash of the name)")
+        parser.add_argument("--device-name", help="label shown in the colony roster")
+
+    forage_join = forage_actions.add_parser(
+        "join", help="join a colony chain", description="join a colony chain"
+    )
+    _add_json(forage_join, argparse.SUPPRESS)
+    forage_chain_options(forage_join)
+    forage_join.set_defaults(handler=cmd_forage_join)
+
+    forage_status = forage_actions.add_parser(
+        "status", help="read a colony chain", description="read a colony chain"
+    )
+    _add_json(forage_status, argparse.SUPPRESS)
+    forage_chain_options(forage_status)
+    forage_status.set_defaults(handler=cmd_forage_status)
+
+    forage_publish = forage_actions.add_parser(
+        "publish",
+        help="push receipts into a colony chain",
+        description="push receipts into a colony chain",
+    )
+    _add_json(forage_publish, argparse.SUPPRESS)
+    forage_publish.add_argument("dir", help="receipt directory")
+    forage_chain_options(forage_publish)
+    forage_publish.set_defaults(handler=cmd_forage_publish)
 
     update_range = _command(
         subparsers, "update-range", "update payloads for keys in [start, end)"

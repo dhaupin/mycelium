@@ -93,6 +93,25 @@ Receipts are data only. The foray carries the corpus hash and the code/harness
 pins, and the forager refuses a corpus that does not match. Signing and colony
 sync are the next phase.
 
+## Join a colony
+
+A colony is a Gistory chain. The pairing token and passphrase stay in the
+environment, never in a file.
+
+```bash
+export MYCELIUM_FORAGE_TOKEN='GS1-...'
+export MYCELIUM_FORAGE_PASSPHRASE='...'
+python -m mycelium forage join --device-name hypha-1
+python -m mycelium forage status
+python -m mycelium forage publish /tmp/forage
+```
+
+`join` registers the device and pushes the merged colony state. `status` pulls
+and prints counts. `publish` appends the receipts in a forage directory.
+`--relay` selects another Gistory relay, and `--token-env` / `--passphrase-env`
+name a different environment variable. The forager accepts only a
+`GS1-<chainId>.<writeSecret>` token and writes no credential anywhere.
+
 ## Reproduced and attested results
 
 A lane result moves from validated to reproduced to attested without trusting the
