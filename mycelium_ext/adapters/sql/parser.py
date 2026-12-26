@@ -2227,7 +2227,12 @@ class Parser:
         table = None
         from_item = None
         if self.match_keyword("FROM"):
-            from_item = self.parse_from_item()
+            from_items = [self.parse_from_item()]
+            while self.match("PUNCT", ","):
+                from_items.append(self.parse_from_item())
+            from_item = from_items[0]
+            for item in from_items[1:]:
+                from_item = Join(from_item, item, "cross")
             if isinstance(from_item, TableRef):
                 table = from_item.name
         where = None

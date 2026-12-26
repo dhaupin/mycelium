@@ -121,3 +121,97 @@ def test_table_functions_are_postgres_only(tmp_path):
             engine.execute("SELECT * FROM generate_series(1, 2)")
     finally:
         db.close()
+
+
+def test_implicit_cross_join_between_tables(engine):
+    assert engine.execute(
+        "SELECT a.id, b.id FROM authors a, authors b ORDER BY a.id, b.id"
+    ).rows == (
+        ("a1", "a1"),
+        ("a1", "a2"),
+        ("a1", "a3"),
+        ("a2", "a1"),
+        ("a2", "a2"),
+        ("a2", "a3"),
+        ("a3", "a1"),
+        ("a3", "a2"),
+        ("a3", "a3"),
+    )
+    assert engine.execute(
+        "SELECT count(*) FROM authors a, authors b"
+    ).rows == ((9,),)
+    assert engine.execute(
+        "SELECT a.id, b.id FROM authors a, authors b "
+        "WHERE a.name = 'Ada' ORDER BY b.id"
+    ).rows == (("a1", "a1"), ("a1", "a2"), ("a1", "a3"))
+
+
+def test_implicit_cross_join_chains_three_items(engine):
+    assert engine.execute(
+        "SELECT count(*) FROM authors a, authors b, generate_series(1, 2) AS g(n)"
+    ).rows == ((18,),)
+    assert engine.execute(
+        "SELECT a.id, b.id, g.n FROM authors a, authors b, "
+        "generate_series(1, 2) AS g(n) "
+        "WHERE a.id = 'a1' AND b.id = 'a2' ORDER BY g.n"
+    ).rows == (("a1", "a2", 1), ("a1", "a2", 2))
+
+
+def test_implicit_cross_join_with_table_function(engine):
+    assert engine.execute(
+        "SELECT a.id, g.n FROM authors a, generate_series(1, 2) AS g(n) "
+        "WHERE a.id = 'a1' ORDER BY g.n"
+    ).rows == (("a1", 1), ("a1", 2))
+    assert engine.execute(
+        "SELECT a.id, x.value FROM authors a, "
+        "jsonb_array_elements_text(a.tags) AS x(value) ORDER BY a.id, x.value"
+    ).rows == (("a1", "x"), ("a1", "y"), ("a3", "z"))
+
+
+def test_implicit_cross_join_order_and_limit(engine):
+    assert engine.execute(
+        "SELECT a.id FROM authors a, authors b ORDER BY a.id, b.id LIMIT 4"
+    ).rows == (("a1",), ("a1",), ("a1",), ("a2",))
+
+
+def test_implicit_cross_join_keeps_the_generator_cap(engine):
+    with pytest.raises(SQLError) as error:
+        engine.execute(
+            "SELECT count(*) FROM authors a, generate_series(1, 1000001) AS g(n)"
+        )
+    assert error.value.code == "54000"
+
+
+def test_json_each_spellings(engine):
+    assert engine.execute(
+        "SELECT key, value FROM json_each('{\"a\": 1, \"b\": 2}') ORDER BY key"
+    ).rows == (("a", 1), ("b", 2))
+    assert engine.execute(
+        "SELECT key, value FROM json_each_text('{\"a\": 1}')"
+    ).rows == (("a", "1"),)
+    assert engine.execute(
+        "SELECT json_object_keys FROM json_object_keys('{\"z\": 1}')"
+    ).rows == (("z",),)
+    with pytest.raises(SQLError, match="requires a JSON object"):
+        engine.execute("SELECT * FROM json_each('[1, 2]')")
+
+
+@pytest.mark.parametrize("dialect", ["mysql", "sqlite"])
+def test_implicit_cross_join_is_shared_grammar(tmp_path, dialect):
+    db = MyceliumDB.open(
+        tmp_path / f"table-functions-{dialect}-comma.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    try:
+        db.put("a", [1, 0, 0, 0], {"t": "x"})
+        db.put("b", [0, 1, 0, 0], {"t": "y"})
+        engine = Engine(db, Catalog.from_store(db), dialect=dialect)
+        assert engine.execute(
+            "SELECT count(*) FROM documents x, documents y"
+        ).rows == ((4,),)
+    finally:
+        db.close()
