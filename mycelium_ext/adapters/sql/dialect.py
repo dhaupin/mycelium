@@ -333,6 +333,9 @@ class Dialect:
     concat_nulls_propagate: bool = False
     pipe_operator: str = "concat"
     pipe_requires_text: bool = False
+    # A set-returning function may expand a SELECT list into more rows. FROM
+    # table functions are shared grammar; this is the target-list form.
+    select_srf: bool = False
     catalog_views: tuple[str, ...] = ("pg_catalog", "information_schema")
     error_map: tuple[tuple[str, int], ...] = ()
 
@@ -365,6 +368,7 @@ POSTGRES = Dialect(
     like_default_escape="\\",
     like_trailing_escape_error=True,
     pipe_requires_text=True,
+    select_srf=True,
 )
 MYSQL = Dialect(
     "mysql",

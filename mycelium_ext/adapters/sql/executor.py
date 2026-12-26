@@ -165,6 +165,24 @@ from .parser import (
     walk_literals,
 )
 
+# Single-column set-returning functions that may expand a target list (SL9d).
+SRF_NAMES = frozenset(
+    {
+        "generate_series",
+        "unnest",
+        "jsonb_array_elements",
+        "json_array_elements",
+        "jsonb_array_elements_text",
+        "json_array_elements_text",
+        "jsonb_object_keys",
+        "json_object_keys",
+        "regexp_split_to_table",
+    }
+)
+MULTI_COLUMN_SRF = frozenset(
+    {"jsonb_each", "jsonb_each_text", "json_each", "json_each_text"}
+)
+
 AGGREGATES = {
     "count",
     "sum",
@@ -766,6 +784,57 @@ def _name_of(expression) -> str:
     if isinstance(expression, FieldAccess):
         return expression.name
     return "?column?"
+
+
+def _is_srf(expression) -> bool:
+    if not isinstance(expression, Function):
+        return False
+    name = expression.name.lower().split(".")[-1]
+    return name in SRF_NAMES or name in MULTI_COLUMN_SRF
+
+
+def _srf_names_in(expression) -> set[str]:
+    """Set-returning function names used inside one expression.
+
+    A subquery is its own statement, so its target list is not searched: an SRF
+    there is a separate, legal projection.
+    """
+    names: set[str] = set()
+    stack = [expression]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (SelectStatement, SubqueryExpr)):
+            continue
+        if isinstance(node, Function):
+            name = node.name.lower().split(".")[-1]
+            if name in SRF_NAMES or name in MULTI_COLUMN_SRF:
+                names.add(name)
+        if hasattr(node, "__dataclass_fields__"):
+            for field in fields(node):
+                value = getattr(node, field.name)
+                if isinstance(value, (list, tuple)):
+                    stack.extend(value)
+                elif value is not None:
+                    stack.append(value)
+    return names
+
+
+def _column_refs(expression):
+    """Every column reference in one expression, subqueries excluded."""
+    stack = [expression]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (SelectStatement, SubqueryExpr)):
+            continue
+        if isinstance(node, ColumnRef):
+            yield node
+        if hasattr(node, "__dataclass_fields__"):
+            for field in fields(node):
+                value = getattr(node, field.name)
+                if isinstance(value, (list, tuple)):
+                    stack.extend(value)
+                elif value is not None:
+                    stack.append(value)
 
 
 def _is_aggregate(expression) -> bool:
@@ -8839,6 +8908,9 @@ class Engine:
                         for item in statement.items
                     )
                     and not any(
+                        _is_srf(item.expression) for item in statement.items
+                    )
+                    and not any(
                         window
                         for item in statement.items
                         for window in _iter_windows(item.expression)
@@ -9070,8 +9142,24 @@ class Engine:
             raise SQLError("SELECT DISTINCT cannot use vector ordering", "0A000")
         if statement.distinct_on and plan is not None and plan.strategy == "vector_search":
             raise SQLError("DISTINCT ON cannot use vector ordering", "0A000")
+        expanding = any(_is_srf(item.expression) for item in statement.items)
+        if expanding and plan is not None and plan.strategy == "vector_search":
+            raise SQLError(
+                "set-returning functions cannot use vector ordering", "0A000"
+            )
+        if expanding and statement.distinct_on:
+            raise SQLError(
+                "DISTINCT ON cannot be combined with set-returning functions",
+                "0A000",
+            )
         if statement.distinct_on and aggregate:
             raise SQLError("DISTINCT ON cannot be combined with aggregates", "0A000")
+        if aggregate and expanding:
+            raise SQLError(
+                "set-returning functions cannot be combined with aggregates in "
+                "the same select list",
+                "0A000",
+            )
         windows = []
         seen_windows = set()
         for item in statement.items:
@@ -9184,12 +9272,10 @@ class Engine:
             rows = self._distinct_on(rows, statement.distinct_on, params)
         columns = self._projection_columns(statement, sources, local_ctes)
         if statement.distinct:
-            evaluators = self._projection_evaluators(statement, sources, params)
             projected = []
             seen = set()
             value_key = self._value_key
-            for row in rows:
-                raw = tuple(evaluate(row) for evaluate in evaluators)
+            for raw in self._project_rows_raw(statement, rows, sources, params):
                 key = tuple(value_key(value) for value in raw)
                 if key in seen:
                     continue
@@ -9206,15 +9292,34 @@ class Engine:
                 tuple(columns), tuple(projected), f"SELECT {len(projected)}"
             )
 
-        if offset and not offset_applied:
-            rows = rows[offset:]
-        if limit is not None:
-            rows = rows[:limit]
-        if max_rows is not None:
-            rows = rows[:max_rows]
+        if expanding:
+            # One input row can become many output rows, so LIMIT and OFFSET
+            # count projections rather than scanned rows.
+            wanted = None
+            if limit is not None:
+                wanted = offset + limit
+            elif max_rows is not None:
+                wanted = offset + max_rows
+            raw = self._project_rows_raw(
+                statement, rows, sources, params, limit=wanted
+            )
+            if offset:
+                raw = raw[offset:]
+            if limit is not None:
+                raw = raw[:limit]
+            if max_rows is not None:
+                raw = raw[:max_rows]
+            projected = [tuple(_result_value(value) for value in row) for row in raw]
+        else:
+            if offset and not offset_applied:
+                rows = rows[offset:]
+            if limit is not None:
+                rows = rows[:limit]
+            if max_rows is not None:
+                rows = rows[:max_rows]
 
-        evaluators = self._projection_evaluators(statement, sources, params)
-        projected = self._project_with(evaluators, rows)
+            evaluators = self._projection_evaluators(statement, sources, params)
+            projected = self._project_with(evaluators, rows)
         self._apply_result_oids(columns, projected)
         return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
 
@@ -9802,22 +9907,8 @@ class Engine:
             return rows, left_columns + right_columns
         raise SQLError(f"unsupported FROM item: {type(item).__name__}", "42601")
 
-    def _table_function_rows(
-        self, item: TableFunctionRef, params, outer_row: dict | None = None
-    ) -> tuple[list[dict], list[SourceColumn]]:
-        if outer_row is not None:
-            self._outer_rows.append(outer_row)
-        try:
-            args = [
-                self._eval(argument, {}, params, {}) for argument in item.args
-            ]
-        finally:
-            if outer_row is not None:
-                self._outer_rows.pop()
-        name = item.name.lower().split(".")[-1]
-        columns: list[str]
-        oids: list[int]
-        rows: list[tuple]
+    def _table_function_values(self, name: str, args, label: str, max_rows=None):
+        """Columns, OIDs, and rows of one table function, before FROM aliasing."""
         if name == "generate_series":
             series_oid = OID_INT8
             if len(args) not in (2, 3):
@@ -9852,6 +9943,8 @@ class Engine:
                         count = 0 if start < stop else (start - stop) // (-step) + 1
                     if count > MAX_TABLE_FUNCTION_ROWS:
                         raise SQLError("generate_series is too large", "54000")
+                    if max_rows is not None:
+                        count = min(count, max_rows)
                     values = [start + index * step for index in range(count)]
                 else:
                     start, stop, step = float(start), float(stop), float(step)
@@ -9870,6 +9963,8 @@ class Engine:
                         )
                     if count > MAX_TABLE_FUNCTION_ROWS:
                         raise SQLError("generate_series is too large", "54000")
+                    if max_rows is not None:
+                        count = min(count, max_rows)
                     values = [start + index * step for index in range(count)]
             columns, oids = ["generate_series"], [series_oid]
             rows = [(value,) for value in values]
@@ -9961,7 +10056,23 @@ class Engine:
                 rows = [(value,) for value in values]
             columns, oids = ["regexp_split_to_table"], [OID_TEXT]
         else:
-            raise SQLError(f"table function does not exist: {item.name}", "42883")
+            raise SQLError(f"table function does not exist: {label}", "42883")
+        return rows, columns, oids
+
+    def _table_function_rows(
+        self, item: TableFunctionRef, params, outer_row: dict | None = None
+    ) -> tuple[list[dict], list[SourceColumn]]:
+        if outer_row is not None:
+            self._outer_rows.append(outer_row)
+        try:
+            args = [
+                self._eval(argument, {}, params, {}) for argument in item.args
+            ]
+        finally:
+            if outer_row is not None:
+                self._outer_rows.pop()
+        name = item.name.lower().split(".")[-1]
+        rows, columns, oids = self._table_function_values(name, args, item.name)
         if len(rows) > MAX_TABLE_FUNCTION_ROWS:
             raise SQLError("table function returned too many rows", "54000")
         if item.ordinality:
@@ -11319,36 +11430,135 @@ class Engine:
             raise SQLError(f"column reference {name!r} is ambiguous", "42702")
         raise SQLError(f"column does not exist: {name}", "42703")
 
-    def _projection_evaluators(self, statement, sources, params):
+    def _projection_items(self, statement, sources, params):
+        """One list of evaluators per target item; a star yields several."""
         self._set_alias_orders(sources)
-        evaluators = []
+        per_item = []
         for item in statement.items:
             expression = item.expression
+            if _is_srf(expression):
+                # A set-returning item is expanded by _project_rows_raw; compiling
+                # it here would evaluate it against a single row.
+                per_item.append([])
+                continue
             if isinstance(expression, Star):
-                for source in self._star_sources(sources, expression):
-                    key = _qualify(source.alias, source.name)
-                    evaluators.append(lambda row, key=key: row.get(key))
+                per_item.append(
+                    [
+                        lambda row, key=_qualify(source.alias, source.name): row.get(
+                            key
+                        )
+                        for source in self._star_sources(sources, expression)
+                    ]
+                )
                 continue
             alias_name = _alias_source_name(expression, sources)
             if alias_name is not None:
-                evaluators.append(
-                    lambda row, alias_name=alias_name: self._alias_row(
-                        row, alias_name
-                    )
+                per_item.append(
+                    [
+                        lambda row, alias_name=alias_name: self._alias_row(
+                            row, alias_name
+                        )
+                    ]
                 )
                 continue
             compiled = self._compile_scalar(expression, params)
             if compiled is None:
-                evaluators.append(
-                    lambda row, expression=expression: self._eval(
-                        expression, row, params
-                    )
+                per_item.append(
+                    [
+                        lambda row, expression=expression: self._eval(
+                            expression, row, params
+                        )
+                    ]
                 )
             else:
-                evaluators.append(
-                    lambda row, compiled=compiled: compiled(row, None)
+                per_item.append([lambda row, compiled=compiled: compiled(row, None)])
+        return per_item
+
+    def _projection_evaluators(self, statement, sources, params):
+        return [
+            evaluator
+            for item in self._projection_items(statement, sources, params)
+            for evaluator in item
+        ]
+
+    def _target_srf_items(self, statement):
+        """The target items that are single-column set-returning functions."""
+        found = []
+        for index, item in enumerate(statement.items):
+            expression = item.expression
+            if not _is_srf(expression):
+                continue
+            if not self.dialect.select_srf:
+                raise SQLError(
+                    f"function does not exist: {expression.name}", "42883"
                 )
-        return evaluators
+            name = expression.name.lower().split(".")[-1]
+            if name in MULTI_COLUMN_SRF:
+                raise SQLError(
+                    f"{name} returns several columns, so it is only valid in "
+                    "a FROM item",
+                    "0A000",
+                )
+            found.append((index, expression))
+        return found
+
+    def _project_rows_raw(self, statement, rows, sources, params, limit=None):
+        """Projected rows as engine values; a target-list SRF expands 1:N."""
+        srf_items = self._target_srf_items(statement)
+        per_item = self._projection_items(statement, sources, params)
+        if not srf_items:
+            return self._project_with(
+                [evaluate for item in per_item for evaluate in item], rows, unwrap=False
+            )
+        for index, _ in srf_items:
+            per_item[index] = []
+        projected: list[tuple] = []
+        for row in rows:
+            expansions: dict[int, list] = {}
+            for index, expression in srf_items:
+                arguments = [
+                    self._eval(argument, row, params)
+                    for argument in expression.args
+                ]
+                remaining = (
+                    None if limit is None else max(limit - len(projected), 0)
+                )
+                values, _, _ = self._table_function_values(
+                    expression.name.lower().split(".")[-1],
+                    arguments,
+                    expression.name,
+                    max_rows=remaining,
+                )
+                expansions[index] = [value[0] for value in values]
+            width = max(len(column) for column in expansions.values())
+            if width == 0:
+                # A set-returning function with no rows drops the input row.
+                continue
+            shared = [
+                [evaluate(row) for evaluate in evaluators] for evaluators in per_item
+            ]
+            for position in range(width):
+                values = []
+                for index, evaluator_values in enumerate(shared):
+                    if index in expansions:
+                        column = expansions[index]
+                        values.append(
+                            column[position] if position < len(column) else None
+                        )
+                    else:
+                        values.extend(evaluator_values)
+                projected.append(tuple(values))
+                if limit is not None and len(projected) >= limit:
+                    return projected
+        return projected
+
+    def _project_rows(self, statement, rows, sources, params, limit=None):
+        return [
+            tuple(_result_value(value) for value in row)
+            for row in self._project_rows_raw(
+                statement, rows, sources, params, limit=limit
+            )
+        ]
 
     @staticmethod
     def _project_with(evaluators, rows, unwrap: bool = True):
@@ -16261,8 +16471,13 @@ class Engine:
         alias_items = [
             (item.alias, item.expression)
             for item in statement.items
-            if item.alias is not None
+            if item.alias is not None and not _is_srf(item.expression)
         ]
+        expanded_aliases = {
+            item.alias.lower()
+            for item in statement.items
+            if item.alias is not None and _is_srf(item.expression)
+        }
         compiled_aliases = [
             (alias, self._compile_scalar(expression, params), expression)
             for alias, expression in alias_items
@@ -16272,6 +16487,12 @@ class Engine:
             target = self._positional_expression(
                 item.expression, statement, sources, "ORDER BY"
             )
+            for reference in _column_refs(target):
+                if reference.name.lower().split(".")[-1] in expanded_aliases:
+                    raise SQLError(
+                        f"cannot order by the expanded column {reference.name}",
+                        "0A000",
+                    )
             nulls_first = self._order_nulls_first(item)
             descending = item.descending
             compiled = self._compile_scalar(target, params)
@@ -17178,6 +17399,13 @@ class Engine:
         return separator_text.join(values)
 
     def _aggregate(self, expression: Function, name: str, params, aliases, group_rows):
+        if self.dialect.select_srf and any(
+            _srf_names_in(argument) for argument in expression.args
+        ):
+            raise SQLError(
+                "aggregate function calls cannot contain set-returning function calls",
+                "42803",
+            )
         if group_rows is None:
             raise SQLError(
                 f"aggregate function {name} used outside an aggregate query", "42803"
@@ -17285,6 +17513,14 @@ class Engine:
                 key = key.lower()
                 if key in aliases:
                     return aliases[key]
+        if self.dialect.select_srf and (
+            name in SRF_NAMES or name in MULTI_COLUMN_SRF
+        ):
+            raise SQLError(
+                f"set-returning function {name} is only valid in a FROM item or "
+                "as a top-level SELECT item",
+                "0A000",
+            )
         if name in ("json_agg", "jsonb_agg", "row_to_json") and not (
             self.dialect.supports_function(name)
         ):
