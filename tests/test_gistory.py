@@ -217,3 +217,57 @@ def test_forage_cli_join_and_status(relay, monkeypatch):
     status = args.handler(args)
     assert status["chain"] == chain
     assert status["pulled"] == 1
+
+
+FORAY = {
+    "schema": "mycelium-foray@1",
+    "foray": "claim-test",
+    "project": "mycelium-db",
+    "corpus": {
+        "profile": "fixed-64",
+        "hash": "b21f3db7fd2472320221d8d6a4c3f23ad04452ea5767e421c598cdd526b582b1",
+    },
+    "pins": {"code": "9814c70f", "code_version": "0.5.0", "harness": "1"},
+    "grid": {
+        "kernel": ["e8"],
+        "dim": [64],
+        "base_bits": [6],
+        "residual_bits": [5, 6],
+        "block": [0],
+        "fit": ["per-block-center-scale"],
+    },
+}
+
+
+def test_two_devices_claim_different_shards(relay, monkeypatch, tmp_path):
+    chain = "chain-1234"
+    monkeypatch.setenv("MYCELIUM_FORAGE_TOKEN", pairing_token(chain, "s" * 43))
+    monkeypatch.setenv("MYCELIUM_FORAGE_PASSPHRASE", "pw")
+    foray = tmp_path / "foray.json"
+    foray.write_text(json.dumps(FORAY))
+
+    def run(device, action, *extra):
+        argv = ["forage", action]
+        if action == "claim":
+            argv.append(str(foray))
+        argv.extend(
+            [
+                *extra,
+                "--relay",
+                relay.url,
+                "--device",
+                device,
+                "--device-name",
+                device,
+            ]
+        )
+        args = cli.build_parser().parse_args(argv)
+        return args.handler(args)
+
+    assert run("hypha-a", "join")["devices"] == 1
+    first = run("hypha-a", "claim")
+    assert len(first["claimed"]) == 1
+    assert run("hypha-b", "join")["devices"] == 2
+    second = run("hypha-b", "claim")
+    assert len(second["claimed"]) == 1
+    assert second["claimed"][0] != first["claimed"][0]

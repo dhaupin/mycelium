@@ -78,3 +78,43 @@ def test_forage_cli_run_and_verify(tmp_path):
     args = cli.build_parser().parse_args(["forage", "verify", str(out)])
     result = args.handler(args)
     assert result["valid"] is True
+
+
+def test_forage_signs_and_verifies(tmp_path):
+    private, public = forage.generate_keypair()
+    out = tmp_path / "out"
+    summary = forage.run_foray(_foray(tmp_path), out, signing_key=private)
+    assert summary["signed"] is True
+    path = next((out / "receipts").glob("*.json"))
+    receipt = json.loads(path.read_text())
+    assert receipt["signature"].startswith("ed25519:")
+    assert forage.verify_receipt_signature(receipt)
+    assert forage.verify_foray(out, require_signature=True)["valid"] is True
+
+    receipt["signature"] = receipt["signature"][:-4] + "AAAA"
+    path.write_text(json.dumps(receipt))
+    report = forage.verify_foray(out)
+    assert report["valid"] is False
+    assert any("signature" in error for error in report["errors"])
+
+
+def test_forage_unsigned_receipts_are_visible_and_refusable(tmp_path):
+    out = tmp_path / "out"
+    forage.run_foray(_foray(tmp_path), out)
+    report = forage.verify_foray(out)
+    assert report["valid"] is True
+    assert report["unsigned"] == 2
+
+    args = cli.build_parser().parse_args(
+        ["forage", "verify", str(out), "--require-signature"]
+    )
+    with pytest.raises(cli.ValidationError):
+        args.handler(args)
+
+
+def test_forage_run_filters_to_one_shard(tmp_path):
+    foray = forage.load_foray(_foray(tmp_path))
+    shards = [forage.shard_id(unit, foray) for unit in forage.expand_units(foray)]
+    summary = forage.run_foray(_foray(tmp_path), tmp_path / "one", shards=[shards[0]])
+    assert summary["units"] == 1
+    assert summary["receipts"][0]["shard"] == shards[0]

@@ -112,6 +112,26 @@ and prints counts. `publish` appends the receipts in a forage directory.
 name a different environment variable. The forager accepts only a
 `GS1-<chainId>.<writeSecret>` token and writes no credential anywhere.
 
+## Sign and claim
+
+`forage keygen` prints an Ed25519 seed and its public key. Keep the seed in a
+secret manager, never in a file.
+
+```bash
+export MYCELIUM_FORAGE_KEY='...'
+python -m mycelium forage run foray.json --out /tmp/forage --sign
+python -m mycelium forage verify /tmp/forage --require-signature
+python -m mycelium forage claim foray.json --count 2 --expires-minutes 15
+python -m mycelium forage run foray.json --out /tmp/forage --shard <shard> --sign
+python -m mycelium forage publish /tmp/forage --require-signature
+```
+
+A receipt's signature covers its `receipt_hash`. Verification recomputes the
+metrics and checks the signature when present; `--require-signature` refuses an
+unsigned receipt. `claim` picks free shards by this device's hash priority,
+skips live claims, and writes a lease that expires; `run --shard` then runs
+only the claimed units.
+
 ## Reproduced and attested results
 
 A lane result moves from validated to reproduced to attested without trusting the
