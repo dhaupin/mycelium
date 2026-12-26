@@ -76,6 +76,14 @@ A negative sweep needs a control and a stated budget. `python -m experiments.lan
 "nothing beat the frontier" says what was searched. It writes its own report and does not touch
 `labs/data/lane_sweep_report.json`.
 
+## Sweep a named profile
+
+`python -m experiments.lane_sweep --profile fixed-128-lg --timing-free` uses the
+profile's train split and held-out queries, records `corpus.profile` with the
+pinned hash, and writes `labs/data/lane_sweep_fixed-128-lg.json` unless `--out`
+names another path. The legacy `--dim`/`--samples` sweep keeps
+`labs/data/lane_sweep_report.json` and its self-query metrics.
+
 ## Reproduced and attested results
 
 A lane result moves from validated to reproduced to attested without trusting the

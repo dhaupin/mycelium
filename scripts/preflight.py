@@ -193,6 +193,7 @@ def plan(paths: list[str], root: Path = ROOT) -> dict[str, Any]:
                     "-q",
                     "tests/test_timing_free_report.py",
                     "tests/test_lane_worker.py",
+                    "tests/test_lane_sweep_profile.py",
                 ),
             )
         if path == "experiments/lane_plan.py":

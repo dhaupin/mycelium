@@ -369,7 +369,14 @@ The installed package includes the contributor commands:
 mycelium lane bench e8.v1.d64.b8.q6.r5 --profile fixed-384 --output /tmp/lane-result.json
 mycelium lane verify /tmp/lane-result.json
 mycelium lane submit /tmp/lane-result.json
+mycelium lane profiles
+mycelium lane profiles --check
 ```
+
+`mycelium lane profiles` lists every named profile and its pinned corpus digest.
+`--check` rebuilds them and exits non-zero when a digest moved; a profile that
+needs an optional dependency is reported as skipped instead of failing the
+audit.
 
 `mycelium lane bench` defaults to the legacy `synthetic-64` profile and keeps
 its historical hash and metrics. Shared fixed profiles `fixed-64`, `fixed-128`, `fixed-128-lg`,

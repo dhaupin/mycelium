@@ -443,3 +443,33 @@ def test_check_profiles_reports_pins():
     rows = {row["name"]: row for row in check_profiles(("fixed-64", "fixed-128-lg"))}
     assert rows["fixed-64"]["ok"] is True
     assert rows["fixed-128-lg"]["ok"] is True
+
+
+
+def test_lane_profiles_cli_lists_metadata():
+    args = cli.build_parser().parse_args(["lane", "profiles"])
+    result = args.handler(args)
+    assert result["command"] == "lane-profiles"
+    assert result["checked"] is False
+    names = {row["name"] for row in result["profiles"]}
+    assert {"fixed-128-lg", "synthetic-64"} <= names
+
+
+def test_lane_profiles_cli_checks_pins():
+    args = cli.build_parser().parse_args(["lane", "profiles", "--check"])
+    result = args.handler(args)
+    assert result["checked"] is True
+    rows = {row["name"]: row for row in result["profiles"]}
+    assert rows["fixed-64"]["ok"] is True
+    assert rows["fixed-128-lg"]["ok"] is True
+
+
+def test_check_profiles_skip_missing_marks_optional(monkeypatch):
+    def missing(name):
+        raise RuntimeError(
+            "profile 'digits-64' requires scikit-learn; install .[experiments]"
+        )
+
+    monkeypatch.setattr(lane_lab, "build_profile", missing)
+    rows = lane_lab.check_profiles(("digits-64",), skip_missing=True)
+    assert rows[0]["ok"] is None

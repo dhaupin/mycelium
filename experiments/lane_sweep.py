@@ -20,9 +20,12 @@ import numpy as np
 import mycelium
 from mycelium.lane_lab import (
     build_corpus,
+    build_profile,
     conformance,
     corpus_hash,
+    evaluate_lane,
     generate_specs,
+    profile_names,
     run_spec,
 )
 from mycelium.store.lane_spec import LaneSpec
@@ -128,8 +131,13 @@ def main() -> None:
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--dim", type=int, default=64, help="vector dimension")
-    parser.add_argument("--samples", type=int, default=128, help="corpus samples")
+    parser.add_argument("--dim", type=int, default=64, help="vector dimension (ignored with --profile)")
+    parser.add_argument("--samples", type=int, default=128, help="corpus samples (ignored with --profile)")
+    parser.add_argument(
+        "--profile",
+        choices=profile_names(),
+        help="named fixed profile; uses its train and held-out queries",
+    )
     parser.add_argument("--transform", default="identity", help="lane transform name")
     parser.add_argument("--transform-seed", type=int, default=0, help="transform seed")
     parser.add_argument("--outlier-dims", type=int, default=0, help="leading outlier dimensions")
@@ -147,24 +155,38 @@ def main() -> None:
         help="omit timestamps and milliseconds so the report is byte-comparable",
     )
     parser.add_argument(
-        "--out", type=Path, default=REPORT, help="report path"
+        "--out", type=Path, default=None, help="report path"
     )
     parser.add_argument(
-        "--scores-out", type=Path, default=SCORES, help="score cache path"
+        "--scores-out", type=Path, default=None, help="score cache path"
     )
     args = parser.parse_args()
     if args.search_budget_ms <= 0:
         parser.error("--search-budget-ms must be positive")
 
-    corpus = build_corpus(
-        args.dim,
-        args.samples,
-        outlier_dims=args.outlier_dims,
-        outlier_scale=args.outlier_scale,
-    )
-    digest = corpus_hash(corpus)
-    cached = {} if args.force else load_cache(args.scores_out)
-    specs = generate_specs(args.dim, args.transform, args.transform_seed)
+    profile = None
+    if args.profile:
+        if args.outlier_dims or args.outlier_scale != 1.0:
+            parser.error("--profile cannot be combined with outlier options")
+        profile = build_profile(args.profile)
+        corpus = profile["train"]
+        digest = profile["hash"]
+        dim = int(profile["dim"])
+        out = args.out or ROOT / "labs" / "data" / f"lane_sweep_{args.profile}.json"
+        scores_out = args.scores_out or ROOT / "labs" / "data" / f"lane_scores_{args.profile}.jsonl"
+    else:
+        corpus = build_corpus(
+            args.dim,
+            args.samples,
+            outlier_dims=args.outlier_dims,
+            outlier_scale=args.outlier_scale,
+        )
+        digest = corpus_hash(corpus)
+        dim = args.dim
+        out = args.out or REPORT
+        scores_out = args.scores_out or SCORES
+    cached = {} if args.force else load_cache(scores_out)
+    specs = generate_specs(dim, args.transform, args.transform_seed)
     rows = []
     for spec in specs:
         key = cache_key(spec, digest)
@@ -184,7 +206,9 @@ def main() -> None:
             "cached": False,
         }
         try:
-            row["metrics"] = run_spec(spec, corpus)
+            row["metrics"] = (
+                evaluate_lane(spec, profile) if profile is not None else run_spec(spec, corpus)
+            )
             row["status"] = "ok"
         except Exception as error:
             row["status"] = "failed"
@@ -202,7 +226,7 @@ def main() -> None:
         metrics = row["metrics"]
         search_ms = metrics.get("search_ms")
         fields = rate_floor_fields(
-            args.dim,
+            dim,
             count,
             variance,
             float(metrics["mse"]),
@@ -234,10 +258,13 @@ def main() -> None:
         "code_version": mycelium.__version__,
         "corpus": {
             "hash": digest,
-            "dim": args.dim,
-            "samples": args.samples,
-            "clusters": 8,
-            "seed": 33,
+            "dim": dim,
+            "samples": int(len(corpus)),
+            "queries": int(profile.get("query_count") or 0) if profile else 0,
+            "clusters": int(profile.get("clusters") or 0) if profile else 8,
+            "seed": int(profile.get("seed") or 0) if profile else 33,
+            "profile": args.profile,
+            "self_queries": bool(profile.get("self_queries")) if profile else True,
             "transform": args.transform,
             "transform_seed": args.transform_seed,
             "outlier_dims": args.outlier_dims,
@@ -252,7 +279,7 @@ def main() -> None:
         "search_budget_ms": budget_ms,
         "rate_floor": {
             "formula": RATE_FLOOR_FORMULA,
-            "dim": args.dim,
+            "dim": dim,
             "count": count,
             "variance": round(variance, 6),
         },
@@ -260,12 +287,12 @@ def main() -> None:
     }
     if args.timing_free:
         report = timing_free_report(report)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.scores_out.write_text(
+    out.parent.mkdir(parents=True, exist_ok=True)
+    scores_out.write_text(
         "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows),
         encoding="utf-8",
     )
-    args.out.write_text(f"{json.dumps(report, indent=2)}\n", encoding="utf-8")
+    out.write_text(f"{json.dumps(report, indent=2)}\n", encoding="utf-8")
 
     print(
         json.dumps(
