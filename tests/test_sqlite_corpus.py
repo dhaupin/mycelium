@@ -43,7 +43,8 @@ def test_sqlite_plan_receipt(tmp_path):
     assert receipt["planned"]["total"] == 0
     assert receipt["planned"]["by_gate"] == {}
     assert receipt["implemented_features"]["total"] == 22
-    assert receipt["unsupported"]["total"] == 5
-    assert receipt["unsupported"]["by_status"] == {"never": 5}
+    # T419 records `row-values` as a deliberate later item.
+    assert receipt["unsupported"]["total"] == 6
+    assert receipt["unsupported"]["by_status"] == {"later": 1, "never": 5}
     assert len(receipt["case_ids"]) == len(set(receipt["case_ids"]))
     assert plan()["corpus_sha256"] == receipt["corpus_sha256"]
