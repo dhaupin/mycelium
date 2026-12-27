@@ -109,6 +109,7 @@ export default {
     { label: 'Developer', to: '/developer', group: 'site' },
     { label: 'Agent', to: '/agent', group: 'site' },
     { label: 'Lanes', to: '/lanes', group: 'site' },
+    { label: 'Pools', to: '/pools', group: 'site' },
     { label: 'Community', to: '/community', group: 'site' },
     { label: 'Lab', to: '/lab', group: 'site' },
     { label: 'Ideas', to: '/ideas', group: 'site' },
@@ -243,6 +244,16 @@ export default {
         title: 'Lane leaderboard | mycelium',
         description:
           'The fixed synthetic lane frontier, the real 20 Newsgroups LSA holdout, opt-in high-recall lanes, and the promotion dry run.',
+      },
+    },
+    {
+      path: '/pools',
+      priority: '0.8',
+      changefreq: 'weekly',
+      meta: {
+        title: 'Official pools | mycelium',
+        description:
+          'Public foray selections for local contribution: the mycelium-pools@1 catalog, local receipts, pool progress, and the colony device view.',
       },
     },
     {
