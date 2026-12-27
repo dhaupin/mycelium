@@ -1333,6 +1333,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   rows and is a different semantic. `tests/test_sql_function_coverage.py` lists
   `generate_series` under `DOCUMENTED_MISSING` because a plain call answers
   `42883`; that entry is about the scalar call shape, not about `FROM`.
+- T430-SQL-1M32T (merged #282): `ROWS FROM (f(...), g(...))` zips table
+  functions row by row, padding a shorter one with `NULL`, with `AS (a, b)`
+  labels, `WITH ORDINALITY`, and an outer alias column list. The shape for the
+  pre-row path comes from `TABLE_FUNCTION_SCHEMA`; `Dialect.rows_from` keeps the
+  parser dialect budget at 48. Two functions of one name raise `42702` and name
+  the fix (`AS (name)`), which is deliberate: PostgreSQL splits them by
+  position, but a row here is a dict keyed by name, so the second value would
+  silently replace the first. Report: `labs/reports/T430_SQL_ROWS_FROM.md`.
 - T428-SQL-BJJMJ (merged #280): a table function works in a derived table or
   CTE `FROM`. `_source_columns` had no `TableFunctionRef` branch, so the same
   query worked at the top level and failed one level down; the shape now comes
