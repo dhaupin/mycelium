@@ -289,7 +289,18 @@ send the same JSON text through `$1`.
   where PostgreSQL requires it. That is a deliberate superset, not a parity
   claim: porting Mycelium SQL to PostgreSQL may need `LATERAL` added.
   `unnest` accepts a JSON array text; SQL array literals are not parsed yet.
-  Table functions are PostgreSQL-only and return at most 1,000,000 rows.
+  Table functions are PostgreSQL-only and return at most 1,000,000 rows. They
+  also work in a derived table or CTE, so
+  `SELECT (SELECT count(*) FROM generate_series(1, 3))` and
+  `WITH t AS (SELECT * FROM json_each(...)) SELECT ... FROM t` are valid. The
+  result shape there comes from `TABLE_FUNCTION_SCHEMA`, not from the
+  arguments, because a subquery's arguments may reference outer rows.
+- A derived table may name its columns: `FROM (SELECT 1, 2) s(a, b)` renames
+  them, a mismatch is `42P10` (`table s has 2 columns available but 1 columns
+  specified`), and the names work with `SELECT *`, qualification (`s.a`),
+  `WHERE`, aggregates, and nesting. All three dialects accept the form for the
+  same reason implicit cross joins are shared grammar: it cannot change the
+  meaning of a query that parsed before.
 - Target-list set-returning functions: `SELECT generate_series(1, 3)` and the
   same family expand one input row into several output rows, so
   `SELECT id, unnest(tags) FROM documents` yields one row per element. Several

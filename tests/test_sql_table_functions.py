@@ -379,3 +379,105 @@ def test_srf_is_postgres_only(tmp_path, dialect):
         assert error.value.code == "42883"
     finally:
         db.close()
+
+
+# --- table functions in a subquery or CTE FROM (T428) ----------------------
+
+
+def test_a_table_function_in_a_subquery_from(engine):
+    assert engine.execute(
+        "SELECT (SELECT count(*) FROM generate_series(1, 3)) AS n"
+    ).rows == ((3,),)
+    assert engine.execute(
+        "SELECT * FROM (SELECT * FROM generate_series(1, 3)) AS s"
+    ).rows == ((1,), (2,), (3,))
+    assert engine.execute(
+        "SELECT * FROM (SELECT * FROM generate_series(1, 2) "
+        "WITH ORDINALITY AS g(n, i)) s"
+    ).rows == ((1, 1), (2, 2))
+
+
+def test_a_table_function_in_a_cte(engine):
+    assert engine.execute(
+        "WITH t AS (SELECT * FROM json_each('{\"a\": 1}')) "
+        "SELECT key, value FROM t"
+    ).rows == (("a", 1),)
+    assert engine.execute(
+        "WITH t AS (SELECT n FROM generate_series(1, 3) AS g(n)) "
+        "SELECT sum(n) FROM t"
+    ).rows == ((6,),)
+
+
+def test_subquery_table_function_columns_and_aliases(engine):
+    result = engine.execute("SELECT * FROM (SELECT * FROM unnest(ARRAY[10, 20])) s")
+    assert [column.name for column in result.columns] == ["unnest"]
+    assert result.rows == ((10,), (20,))
+    renamed = engine.execute(
+        "SELECT * FROM (SELECT * FROM unnest(ARRAY[1, 2])) AS s(x)"
+    )
+    assert [column.name for column in renamed.columns] == ["x"]
+    assert renamed.rows == ((1,), (2,))
+    both = engine.execute(
+        "SELECT * FROM (SELECT * FROM json_each_text('{\"a\": 1}')) s"
+    )
+    assert [column.name for column in both.columns] == ["key", "value"]
+    assert both.rows == (("a", "1"),)
+    with pytest.raises(SQLError) as error:
+        engine.execute(
+            "SELECT * FROM (SELECT * FROM json_each('{\"a\": 1}') AS g(one)) s"
+        )
+    assert error.value.code == "42601"
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT (SELECT count(*) FROM missing_function(1))")
+    assert error.value.code == "42883"
+
+
+def test_subquery_table_function_reads_no_outer_row(engine):
+    assert engine.execute(
+        "SELECT id, (SELECT count(*) FROM generate_series(1, 2)) AS n "
+        "FROM authors WHERE id = 'a2'"
+    ).rows == (("a2", 2),)
+    # A LATERAL subquery may still read the left row.
+    assert engine.execute(
+        "SELECT d.id, s.n FROM authors d, "
+        "LATERAL (SELECT * FROM generate_series(1, 2) AS g(n)) s "
+        "WHERE d.id = 'a3'"
+    ).rows == (("a3", 1), ("a3", 2))
+
+
+# --- a derived table may name its columns (T428) ---------------------------
+
+
+def test_a_derived_table_names_its_columns(engine):
+    result = engine.execute("SELECT * FROM (SELECT 1, 2) s(a, b)")
+    assert [column.name for column in result.columns] == ["a", "b"]
+    assert result.rows == ((1, 2),)
+    assert engine.execute(
+        "SELECT a FROM (SELECT 1 AS x, 2 AS y) s(a, b) WHERE b = 2"
+    ).rows == ((1,),)
+    assert engine.execute("SELECT s.a FROM (SELECT 1) s(a)").rows == ((1,),)
+    assert engine.execute(
+        "SELECT sum(n) FROM (SELECT * FROM generate_series(1, 3)) g(n)"
+    ).rows == ((6,),)
+    assert engine.execute(
+        "SELECT * FROM (SELECT * FROM json_each('{\"a\": 1}')) s(k, v)"
+    ).rows == (("a", 1),)
+    assert engine.execute(
+        "SELECT * FROM (SELECT * FROM (SELECT 1) inner_s(x)) outer_s(y)"
+    ).rows == ((1,),)
+
+
+def test_a_derived_table_column_list_must_match(engine):
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT * FROM (SELECT 1, 2) s(a)")
+    assert error.value.code == "42P10"
+    assert "2 columns available but 1 columns specified" in str(error.value)
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT * FROM (SELECT 1) s(a, b)")
+    assert error.value.code == "42P10"
+
+
+def test_a_derived_table_column_list_keeps_select_distinct(engine):
+    assert engine.execute(
+        "SELECT DISTINCT a FROM (SELECT 1, 2) s(a, b)"
+    ).rows == ((1,),)

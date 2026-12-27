@@ -732,6 +732,7 @@ class SubqueryRef:
     select: object
     alias: str
     lateral: bool = False
+    columns: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -2376,7 +2377,8 @@ class Parser:
                 raise SQLSyntaxError("subquery in FROM must be a SELECT")
             self.expect("PUNCT", ")")
             alias = self.parse_relation_alias(required=True)
-            return SubqueryRef(select, alias, lateral)
+            return SubqueryRef(select, alias, lateral, self._parse_alias_columns())
+
         if self.peek().kind in ("IDENT", "KEYWORD") and self.peek(1).value == "(":
             name = self.parse_identifier()
             if name.lower().split(".")[-1] == "json_table":
@@ -2617,6 +2619,18 @@ class Parser:
                 if mode == "default":
                     default_error = value
         return on_empty, on_error, default_empty, default_error
+
+    def _parse_alias_columns(self) -> tuple[str, ...]:
+        """The `(a, b)` column list a derived table may carry."""
+        if not self.match("PUNCT", "("):
+            return ()
+        names = []
+        while True:
+            names.append(self.parse_identifier())
+            if not self.match("PUNCT", ","):
+                break
+        self.expect("PUNCT", ")")
+        return tuple(names)
 
     def parse_relation_alias(self, required: bool = False) -> str | None:
         if self.match_keyword("AS"):
