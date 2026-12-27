@@ -100,7 +100,15 @@ def test_symbiont_can_run_without_a_chain(tmp_path):
 def test_package_exports_the_symbiont_api():
     import mycelium
 
-    for name in ("ForageError", "run_foray", "verify_foray", "SymbiontConfig", "run_symbiont"):
+    for name in (
+        "ForageError",
+        "run_foray",
+        "verify_foray",
+        "SymbiontConfig",
+        "run_symbiont",
+        "official_pools",
+        "resolve_pools",
+    ):
         assert name in mycelium.__all__
         assert hasattr(mycelium, name)
 

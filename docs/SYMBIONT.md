@@ -17,6 +17,39 @@ The foray is data only. A symbiont never reads the user's collection, never
 uploads an embedding, query, key, passphrase, or signing seed, and never runs
 code from the relay.
 
+## Official pools: contribute without a pool
+
+The official pools are public foray selections. They are **not** a shared
+chain, a membership list, or a write capability. `mycelium forage pools` lists
+them; `*` is the catch-all that combines every official pool:
+
+```bash
+mycelium forage pools
+mycelium forage symbiont --pool '*' --out ./haul --max-units 1 --once --always
+```
+
+That second command needs no token and no chain. It runs locally, verifies the
+receipt, and stops. The default is local: a compute chain is used only when
+`--publish` is passed, or when the `MYCELIUM_SYMBIONT_*` variables are already
+configured. This is the low-anxiety path: the database helps a public pool
+without joining anything.
+
+To put the same work in **your** colony, or any colony whose token you hold,
+pass `--publish` and its relay:
+
+```bash
+mycelium forage symbiont --pool '*' --out ./haul \
+  --relay https://mycelium-sync.creadev.org --publish
+```
+
+A colony is a Gistory chain. The relay carries the chain; it does not own a
+pool, allocate work, or verify a receipt. `mycelium-sync` is the colony, not
+the pool. A pool can select work for a colony; it cannot write to one.
+
+`--pool e8-64,d4-128` selects named pools. `*` combines all of them and writes
+each foray's receipts under `forays/<foray>/receipts/`; `forage verify` walks
+that tree. There is no pool credential to leak and no pool join to forget.
+
 ## Consent contract
 
 Symbiont mode is off unless the user runs it. The defaults are deliberately
@@ -27,7 +60,8 @@ small:
 - `--max-units` is a receipt cap;
 - idle gating is on unless `--always` is passed;
 - the loop stops before the next unit when the cap is reached;
-- `--no-publish` keeps everything local;
+- local is the default; `--publish` uses the configured compute chain;
+- `--no-publish` keeps everything local even when a chain is configured;
 - `--once` is a one-unit smoke test.
 
 The daemon must not be started by a package import, a site visit, or a relay
@@ -36,9 +70,10 @@ contract, but the CLI remains the authority.
 
 ## Two chains, one rule
 
-Use a **separate compute chain** for a symbiont. It has its own pairing token,
-passphrase, device identity, and signing key. Never give the symbiont the write
-secret for the user's primary data chain.
+When a symbiont publishes, use a **separate compute chain**. It has its own
+pairing token, passphrase, device identity, and signing key. Never give the
+symbiont the write secret for the user's primary data chain. A local run has no
+chain and therefore no credential.
 
 The symbiont device is derived as `hash("symbiont:" + name)`, so it cannot
 accidentally impersonate the user's primary device. The primary sync surface
@@ -47,34 +82,35 @@ may show an opt-in summary later; the receipts belong to the compute chain.
 ## Run it
 
 ```bash
-# The compute chain's credentials live in environment variables only.
+# Local: no chain, no credential, one verified unit.
+mycelium forage symbiont --pool '*' --out ./haul --max-units 1 --once --always
+
+# Publish to your compute chain; credentials stay in environment variables.
 export MYCELIUM_SYMBIONT_TOKEN='GS1-...'
 export MYCELIUM_SYMBIONT_PASSPHRASE='...'
 export MYCELIUM_SYMBIONT_KEY='...'          # only with --sign
 export MYCELIUM_FORAGE_RELAY='https://mycelium-sync.creadev.org'
 
-mycelium forage symbiont foray.json \
-  --out ./symbiont-haul \
-  --share 5 --max-minutes 30 \
+mycelium forage symbiont --pool '*' --out ./symbiont-haul \
+  --share 5 --max-minutes 30 --publish \
   --sign --require-signature
 ```
 
 `--token-env` and `--passphrase-env` name other variables. `--relay` overrides
-the environment. A local smoke test needs no chain:
+the environment. An explicit `foray.json` remains supported in place of
+`--pool`; the two are mutually exclusive.
 
-```bash
-mycelium forage symbiont foray.json --out ./haul --no-publish --once --always
-```
-
-The loop claims one free shard, runs its LaneSpec, verifies the receipt, signs
-it when requested, and publishes the merged colony snapshot to the compute
-chain. A busy host is left alone; a failed verification stops the loop rather
-than publishing a bad number.
+The loop claims one free shard across the selected forays, runs its LaneSpec,
+verifies the receipt, signs it when requested, and publishes the merged colony
+snapshot to the compute chain. A busy host is left alone; a failed verification
+stops the loop rather than publishing a bad number.
 
 ## Work source
 
-The only work source is a `mycelium-foray@1` manifest with a pinned corpus hash,
-code pin, harness pin, and a data-only lane grid. The grid includes the codec
+The work source is a `mycelium-foray@1` manifest with a pinned corpus hash,
+code pin, harness pin, and a data-only lane grid. The official catalog is
+`mycelium/data/pools/official.json`; it is shipped data, not code, and `*`
+combines its pools. The grid includes the codec
 half and the search half, including `search`, so a foray can compare flat,
 exact, or other registered policies without executing submitted code.
 
@@ -115,3 +151,5 @@ observer identity used to read its own writes.
 
 `mycelium-sync` is the self-hosted relay. It stays a blind transport; it does
 not schedule work or see a plaintext. The compute chain is just another chain.
+Official pools are Mycelium-side work selection; the relay has no pool object,
+no membership, and no allocation.

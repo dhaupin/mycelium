@@ -195,10 +195,8 @@ def select_claims(
     return candidates[: int(count)]
 
 
-def load_foray(path) -> dict:
-    data = json.loads(
-        Path(path).read_text(encoding="utf-8"), parse_constant=_reject_constant
-    )
+def validate_foray(data: dict) -> None:
+    """Validate a foray object without reading or mutating it."""
     if not isinstance(data, dict):
         raise ForageError("foray must be a JSON object")
     if data.get("schema") != FORAY_SCHEMA:
@@ -223,6 +221,13 @@ def load_foray(path) -> dict:
     for key in GRID_KEYS:
         if key in grid and (not isinstance(grid[key], list) or not grid[key]):
             raise ForageError(f"foray grid {key} must be a non-empty list")
+
+
+def load_foray(path) -> dict:
+    data = json.loads(
+        Path(path).read_text(encoding="utf-8"), parse_constant=_reject_constant
+    )
+    validate_foray(data)
     return data
 
 
@@ -354,7 +359,11 @@ def run_foray(
     signing_key: str | None = None,
     shards: list[str] | None = None,
 ) -> dict:
-    foray = load_foray(foray_path)
+    if isinstance(foray_path, dict):
+        foray = foray_path
+        validate_foray(foray)
+    else:
+        foray = load_foray(foray_path)
     check_code_pin(foray)
     profile = build_profile(foray["corpus"]["profile"])
     if profile["hash"] != foray["corpus"]["hash"]:
@@ -417,9 +426,8 @@ def run_foray(
     }
 
 
-def verify_foray(out_dir, *, require_signature: bool = False) -> dict:
-    out = Path(out_dir)
-    foray = load_foray(out / "foray.json")
+def _verify_one(root: Path, *, require_signature: bool) -> dict:
+    foray = load_foray(root / "foray.json")
     check_code_pin(foray)
     profile = build_profile(foray["corpus"]["profile"])
     if profile["hash"] != foray["corpus"]["hash"]:
@@ -427,7 +435,7 @@ def verify_foray(out_dir, *, require_signature: bool = False) -> dict:
     errors = []
     checked = 0
     unsigned = 0
-    for path in sorted((out / "receipts").glob("*.json")):
+    for path in sorted((root / "receipts").glob("*.json")):
         receipt = json.loads(path.read_text(encoding="utf-8"))
         checked += 1
         if not receipt.get("signature"):
@@ -447,10 +455,33 @@ def verify_foray(out_dir, *, require_signature: bool = False) -> dict:
                 )
         if len(errors) > 20:
             break
+    return {"checked": checked, "unsigned": unsigned, "errors": errors}
+
+
+def verify_foray(out_dir, *, require_signature: bool = False) -> dict:
+    out = Path(out_dir)
+    if (out / "foray.json").is_file():
+        roots = [out]
+    else:
+        roots = [path.parent for path in sorted((out / "forays").glob("*/foray.json"))]
+    if not roots:
+        raise ForageError("no foray.json found in the output")
+    checked = unsigned = 0
+    errors = []
+    for root in roots:
+        result = _verify_one(root, require_signature=require_signature)
+        checked += result["checked"]
+        unsigned += result["unsigned"]
+        errors.extend(
+            f"{root.name}/{error}" if len(roots) > 1 else error
+            for error in result["errors"]
+        )
+        if len(errors) > 20:
+            break
     return {
         "valid": not errors,
         "checked": checked,
         "unsigned": unsigned,
-        "errors": errors,
+        "errors": errors[:20],
         "out": str(out),
     }

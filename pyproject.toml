@@ -54,7 +54,7 @@ dev = ["pytest>=8", "pg8000>=1.31", "pymysql>=1.1", "mysql-connector-python>=9.0
 include = ["mycelium*", "mycelium_ext*"]
 
 [tool.setuptools.package-data]
-mycelium = ["data/holdout/*.json", "data/holdout/*.md"]
+mycelium = ["data/holdout/*.json", "data/holdout/*.md", "data/pools/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "integrations/vant/srv/mycelium-sidecar"]

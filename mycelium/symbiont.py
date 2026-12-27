@@ -41,20 +41,25 @@ class SymbiontError(ValueError):
 
 @dataclass(frozen=True)
 class SymbiontConfig:
-    foray: Path
     out: Path
+    foray: Path | None = None
+    pool: str | None = None
     share: int = DEFAULT_SHARE
     max_minutes: float = DEFAULT_MAX_MINUTES
     max_units: int | None = None
     ttl_minutes: int = DEFAULT_CLAIM_MINUTES
     interval_seconds: float = DEFAULT_INTERVAL_SECONDS
     idle_only: bool = True
-    publish: bool = True
+    publish: bool = False
     require_signature: bool = False
     device: str = ""
     device_name: str = ""
 
     def __post_init__(self):
+        if self.foray is not None and self.pool:
+            raise SymbiontError("pass a foray or a pool, not both")
+        if self.foray is None and not self.pool:
+            object.__setattr__(self, "pool", "*")
         if not 1 <= int(self.share) <= 100:
             raise SymbiontError("share must be between 1 and 100")
         if float(self.max_minutes) <= 0:
@@ -134,6 +139,21 @@ def make_client(
     )
 
 
+def load_symbiont_forays(config: SymbiontConfig) -> list[dict]:
+    """One explicit foray, or every foray selected by the official pool."""
+    if config.foray is not None:
+        return [load_foray(config.foray)]
+    from .pools import resolve_pools
+
+    return [pool["foray"] for pool in resolve_pools(config.pool or "*")]
+
+
+def _foray_out(out: Path, foray: dict, count: int) -> Path:
+    if count == 1:
+        return out
+    return out / "forays" / foray["foray"]
+
+
 def _pull_state(client: GistoryClient) -> tuple[dict, int]:
     pulled = client.pull(include_self=True)
     failures = pulled.get("failures") or []
@@ -155,7 +175,7 @@ def _claim_one(
     ttl_minutes: int,
 ) -> tuple[dict | None, dict]:
     state, _ = _pull_state(client)
-    state = add_device(state, device_id=device_id, name=device_id)
+    state = add_device(state, device_id=device_id, name=getattr(client, "device_name", device_id))
     claims = select_claims(foray, state, device_id, count=1, ttl_minutes=ttl_minutes)
     if not claims:
         return None, state
@@ -185,8 +205,9 @@ def run_symbiont(
     clock=time.monotonic,
     sleep=time.sleep,
 ) -> dict:
-    foray = load_foray(config.foray)
-    check_code_pin(foray)
+    forays = load_symbiont_forays(config)
+    for foray in forays:
+        check_code_pin(foray)
     if config.publish and client is None:
         raise SymbiontError("publishing needs a compute-chain client")
     if client is not None:
@@ -221,34 +242,52 @@ def run_symbiont(
 
         unit_started = clock()
         claim = None
+        foray = None
+        sid = None
         if client is not None:
-            claim, _ = _claim_one(client, foray, device_id, config.ttl_minutes)
-            if claim is None:
+            for candidate in forays:
+                claim, _ = _claim_one(client, candidate, device_id, config.ttl_minutes)
+                if claim is not None:
+                    foray = candidate
+                    sid = claim["shard"]
+                    break
+            if foray is None:
                 report.stopped = "no_free_shards"
                 break
-            sid = claim["shard"]
         else:
-            units = expand_units(foray)
-            sid = next(
-                (shard_id(unit, foray) for unit in units if shard_id(unit, foray) not in seen),
-                None,
-            )
-            if sid is None:
+            for candidate in forays:
+                units = expand_units(candidate)
+                candidate_sid = next(
+                    (
+                        shard_id(unit, candidate)
+                        for unit in units
+                        if shard_id(unit, candidate) not in seen
+                    ),
+                    None,
+                )
+                if candidate_sid is not None:
+                    foray = candidate
+                    sid = candidate_sid
+                    break
+            if foray is None:
                 report.stopped = "no_units"
                 break
+        assert foray is not None and sid is not None
         seen.add(sid)
         if claim is not None:
             report.claimed.append(sid)
 
+        target = _foray_out(out, foray, len(forays))
+        target.mkdir(parents=True, exist_ok=True)
         result = run_foray(
-            config.foray,
-            out,
+            foray,
+            target,
             max_units=1,
             device=device_id,
             signing_key=signing_key,
             shards=[sid],
         )
-        verified = verify_foray(out, require_signature=config.require_signature)
+        verified = verify_foray(target, require_signature=config.require_signature)
         if not verified["valid"]:
             report.errors.extend(verified["errors"][:3])
             report.stopped = "verification_failed"
@@ -277,4 +316,6 @@ def run_symbiont(
     data["device"] = device_id
     data["share"] = int(config.share)
     data["maxMinutes"] = float(config.max_minutes)
+    data["forays"] = [foray["foray"] for foray in forays]
+    data["pool"] = config.pool
     return data

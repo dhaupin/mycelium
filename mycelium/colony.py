@@ -147,8 +147,13 @@ def load_receipts(folder) -> list[dict]:
     root = Path(folder)
     if (root / "receipts").is_dir():
         root = root / "receipts"
+        paths = sorted(root.glob("*.json"))
+    elif (root / "forays").is_dir():
+        paths = sorted((root / "forays").glob("*/receipts/*.json"))
+    else:
+        paths = sorted(root.glob("*.json"))
     receipts = []
-    for path in sorted(root.glob("*.json")):
+    for path in paths:
         receipt = json.loads(path.read_text(encoding="utf-8"))
         try:
             validate_receipt(receipt)

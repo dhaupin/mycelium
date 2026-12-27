@@ -27,6 +27,21 @@ commands and does not carry the extra.
 install. The base install depends on `gistory-sync>=1.3.0` for transport;
 `forage` adds `cryptography` for AES-GCM and Ed25519.
 
+## Official pools
+
+The official pools are a shipped catalog of public forays, not a chain and not
+a membership. `mycelium forage pools` lists them; `*` combines all of them.
+
+```bash
+mycelium forage pools
+mycelium forage symbiont --pool '*' --out ./haul --max-units 1 --once --always
+```
+
+The symbiont runs locally unless `--publish` is passed or the
+`MYCELIUM_SYMBIONT_*` variables are configured. Contribute to an official pool
+without joining anything; publish to your own colony, or any colony whose
+token you hold, when you choose. See [Symbiont mode](/mycelium/symbiont).
+
 ## Run and verify a foray
 
 A foray is a JSON manifest with schema `mycelium-foray@1`. It names a corpus
