@@ -1333,6 +1333,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   rows and is a different semantic. `tests/test_sql_function_coverage.py` lists
   `generate_series` under `DOCUMENTED_MISSING` because a plain call answers
   `42883`; that entry is about the scalar call shape, not about `FROM`.
+- T428-SQL-BJJMJ (merged #280): a table function works in a derived table or
+  CTE `FROM`. `_source_columns` had no `TableFunctionRef` branch, so the same
+  query worked at the top level and failed one level down; the shape now comes
+  from `TABLE_FUNCTION_SCHEMA` because a subquery's arguments may read outer
+  rows. A derived table also names its columns (`FROM (SELECT 1, 2) s(a, b)`),
+  mismatch `42P10`, accepted in all three dialects since the form was a parse
+  error before. Report: `labs/reports/T428_SQL_SUBQUERY_TABLE_FUNCTIONS.md`.
 - T426-SQL-XNGXF (D3 close-out, merged #279): `(expr).*` expands a row. The
   select-item parser rewrites it, so no projection path sees a new node: a row
   constructor becomes one `FieldAccess` item per field (`f1`..`fn`), and a

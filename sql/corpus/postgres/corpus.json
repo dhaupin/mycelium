@@ -3341,6 +3341,75 @@
      }
     }
    ]
+  },
+  {
+   "id": "postgres-derived-table-columns",
+   "steps": [
+    {
+     "sql": "SELECT * FROM (SELECT 1, 2) s(a, b)",
+     "expect": {
+      "columns": [
+       "a",
+       "b"
+      ],
+      "rows": [
+       [
+        1,
+        2
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT sum(n) FROM (SELECT * FROM generate_series(1, 3)) g(n)",
+     "expect": {
+      "columns": [
+       "sum"
+      ],
+      "rows": [
+       [
+        6
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT (SELECT count(*) FROM generate_series(1, 3)) AS n",
+     "expect": {
+      "columns": [
+       "n"
+      ],
+      "rows": [
+       [
+        3
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "WITH t AS (SELECT * FROM json_each('{\"a\": 1}')) SELECT key, value FROM t",
+     "expect": {
+      "columns": [
+       "key",
+       "value"
+      ],
+      "rows": [
+       [
+        "a",
+        1
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT * FROM (SELECT 1) s(a, b)",
+     "error": {
+      "kind": "SQLError",
+      "code": "42P10",
+      "message": "columns available"
+     }
+    }
+   ]
   }
  ],
  "extra_tables": [
