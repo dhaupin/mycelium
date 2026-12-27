@@ -3,6 +3,21 @@
 This file is the agent cheat sheet and persistent memory. Humans are the primary
 audience; this exists so the next session does not re-learn the same lessons.
 
+Current notes (2026-12-27) - symbiont milestone
+
+- `mycelium forage symbiont` is the opt-in idle-cycle forager. It uses a
+  separate compute identity (`MYCELIUM_SYMBIONT_*`) and chain, a bounded
+  `--share` duty cycle, an active-minute cap, and a receipt cap. It never reads
+  the user's collection.
+- `mycelium/gistory.py` now wraps the published `gistory-sync>=1.3.0`; Mycelium
+  keeps the relay env, bounded 429/503 retries, and own-read semantics.
+- Receipts bind to unit, spec, foray, corpus, pins, and shard; `forage verify`,
+  `publish`, and colony merges reject an unbound or rehashed receipt.
+- Docs: `docs/SYMBIONT.md`; see Read first. The design is recorded at
+  `CreadevOrg/theorums/threads/mycelium-db/symbiont-mode/`.
+- Release is still the maintainer's call; the local wheel includes
+  `symbiont.py`, `forage.py`, `colony.py`, and `gistory.py`.
+
 Read first:
 
 - [HUMANS.md](./HUMANS.md) - human on-ramp, architecture, T36 operations
@@ -20,6 +35,7 @@ Read first:
 - [CHANGELOG.md](./CHANGELOG.md) - release history
 - [docs/CODEC_PROPOSALS.md](./docs/CODEC_PROPOSALS.md) - find and submit a codec or lane (start here)
 - [docs/FORAGE.md](./docs/FORAGE.md) - pinned forays, signed receipts, and colony sync
+- [docs/SYMBIONT.md](./docs/SYMBIONT.md) - opt-in idle-cycle foraging on a separate compute chain
 - [labs/CODEC_SEARCH.md](./labs/CODEC_SEARCH.md) - lane/search framing and idea list
 - [docs/CODECS.md](./docs/CODECS.md) - codec registry contract, submission checklist, promotion bar
 - [docs/ALGORITHMS.md](./docs/ALGORITHMS.md) - data-only algorithm arena and proposal check

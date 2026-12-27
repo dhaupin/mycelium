@@ -248,6 +248,9 @@ decision path and a release.
 - Pinned forays and signed receipts: `mycelium forage run|verify|keygen` writes
   data-only receipts per lane unit, and colony commands sync them over a
   Gistory chain with credentials held only in environment variables.
+- Opt-in symbiont mode: `mycelium forage symbiont` lends a bounded sliver of
+  idle cycles to a pinned public foray on a separate compute chain; it is
+  reverse telemetry, not a background data collector.
 - Lane-level public/private scope with `--lane-visibility` and a per-export
   `--release-lane` gate.
 - A version-gated release lane for PyPI, native PyPI, npm, and crates.io OIDC.
@@ -363,6 +366,7 @@ viewers are still public.
 | Running the Vant sidecar | [integrations/vant/README.md](integrations/vant/README.md) |
 | Running the database from a shell | [docs/CLI.md](docs/CLI.md): commands, JSON, exit codes |
 | Running a pinned foray or joining a colony | [docs/FORAGE.md](docs/FORAGE.md): forage run/verify, signed receipts, colony sync |
+| Lending idle cycles to a pinned foray | [docs/SYMBIONT.md](docs/SYMBIONT.md): opt-in symbiont mode, consent caps, separate compute chain |
 | Looking for lane promotion | [docs/PROMOTION.md](docs/PROMOTION.md) |
 | Looking for the lane vote packet | [docs/VOTES.md](docs/VOTES.md): roles, COI, ballot, quorum |
 | Looking for lane migration | [docs/MIGRATION.md](docs/MIGRATION.md) |

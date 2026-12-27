@@ -48,6 +48,8 @@
     url: /codec-proposals
   - title: Pinned forays and colonies
     url: /forage
+  - title: Symbiont mode
+    url: /symbiont
   - title: Payload filters
     url: /filters
   - title: Query budgets and explain

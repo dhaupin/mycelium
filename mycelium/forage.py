@@ -11,6 +11,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import math
+import os
 import time
 from datetime import datetime, timedelta, timezone
 from itertools import product
@@ -21,7 +23,16 @@ from .store.lane_spec import LaneSpec, SearchSpec
 
 FORAY_SCHEMA = "mycelium-foray@1"
 RECEIPT_SCHEMA = "mycelium-forage-receipt@1"
-GRID_KEYS = ("kernel", "dim", "base_bits", "residual_bits", "block", "fit", "packing")
+GRID_KEYS = (
+    "kernel",
+    "dim",
+    "base_bits",
+    "residual_bits",
+    "block",
+    "fit",
+    "packing",
+    "search",
+)
 GRID_DEFAULTS = {
     "residual_bits": [0],
     "block": [0],
@@ -209,6 +220,9 @@ def load_foray(path) -> dict:
     for key in ("kernel", "dim", "base_bits"):
         if not isinstance(grid.get(key), list) or not grid[key]:
             raise ForageError(f"foray grid is missing {key}")
+    for key in GRID_KEYS:
+        if key in grid and (not isinstance(grid[key], list) or not grid[key]):
+            raise ForageError(f"foray grid {key} must be a non-empty list")
     return data
 
 
@@ -253,6 +267,84 @@ def _metrics(measured: dict) -> dict:
     return {key: measured[key] for key in DETERMINISTIC_METRICS if key in measured}
 
 
+def observed_code_pin() -> str | None:
+    """The commit/build the caller says it is running, if it declares one."""
+    return os.environ.get("MYCELIUM_CODE_PIN") or os.environ.get("MYCELIUM_GIT_COMMIT")
+
+
+def check_code_pin(foray: dict) -> None:
+    actual = observed_code_pin()
+    expected = str(foray["pins"].get("code", ""))
+    if actual and actual != expected:
+        raise ForageError(
+            f"code pin is {expected!r} but this process is {actual!r}"
+        )
+
+
+def validate_receipt(
+    receipt: dict,
+    foray: dict | None = None,
+    *,
+    require_signature: bool = False,
+) -> None:
+    """Bind a receipt to its claimed unit, spec, foray, corpus, and pins."""
+    if not isinstance(receipt, dict):
+        raise ForageError("receipt must be a JSON object")
+    if receipt.get("schema") != RECEIPT_SCHEMA:
+        raise ForageError(f"receipt schema must be {RECEIPT_SCHEMA}")
+    for field in ("shard", "foray", "unit", "spec", "corpus", "pins", "metrics"):
+        if field not in receipt:
+            raise ForageError(f"receipt is missing {field}")
+    if receipt.get("receipt_hash") != digest(receipt_body(receipt)):
+        raise ForageError("receipt hash does not match its body")
+    if receipt.get("signature"):
+        verify_receipt_signature(receipt)
+    elif require_signature:
+        raise ForageError("receipt is unsigned")
+
+    unit = receipt["unit"]
+    if not isinstance(unit, dict):
+        raise ForageError("receipt unit must be an object")
+    try:
+        expected_spec = _spec(unit).to_dict()
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ForageError(f"receipt unit is not a valid lane: {exc}") from None
+    if receipt["spec"] != expected_spec:
+        raise ForageError("receipt spec does not match its unit")
+
+    if foray is not None:
+        if receipt["foray"] != foray["foray"]:
+            raise ForageError("receipt foray does not match the manifest")
+        if receipt["corpus"] != foray["corpus"]:
+            raise ForageError("receipt corpus does not match the manifest")
+        if receipt["pins"] != foray["pins"]:
+            raise ForageError("receipt pins do not match the manifest")
+        expected_shard = shard_id(unit, foray)
+    else:
+        expected_shard = shard_id(
+            unit,
+            {
+                "foray": receipt["foray"],
+                "corpus": receipt["corpus"],
+                "pins": receipt["pins"],
+            },
+        )
+    if receipt["shard"] != expected_shard:
+        raise ForageError("receipt shard does not match its unit and pins")
+
+    metrics = receipt["metrics"]
+    if not isinstance(metrics, dict):
+        raise ForageError("receipt metrics must be an object")
+    for key in DETERMINISTIC_METRICS:
+        if key not in metrics:
+            raise ForageError(f"receipt is missing metric {key}")
+        value = metrics[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ForageError(f"receipt metric {key} is not numeric")
+        if not math.isfinite(float(value)):
+            raise ForageError(f"receipt metric {key} is not finite")
+
+
 def run_foray(
     foray_path,
     out_dir,
@@ -263,6 +355,7 @@ def run_foray(
     shards: list[str] | None = None,
 ) -> dict:
     foray = load_foray(foray_path)
+    check_code_pin(foray)
     profile = build_profile(foray["corpus"]["profile"])
     if profile["hash"] != foray["corpus"]["hash"]:
         raise ForageError("corpus hash does not match the foray pin")
@@ -327,6 +420,7 @@ def run_foray(
 def verify_foray(out_dir, *, require_signature: bool = False) -> dict:
     out = Path(out_dir)
     foray = load_foray(out / "foray.json")
+    check_code_pin(foray)
     profile = build_profile(foray["corpus"]["profile"])
     if profile["hash"] != foray["corpus"]["hash"]:
         raise ForageError("corpus hash does not match the foray pin")
@@ -336,25 +430,16 @@ def verify_foray(out_dir, *, require_signature: bool = False) -> dict:
     for path in sorted((out / "receipts").glob("*.json")):
         receipt = json.loads(path.read_text(encoding="utf-8"))
         checked += 1
-        if receipt.get("receipt_hash") != digest(receipt_body(receipt)):
-            errors.append(f"{path.name}: receipt hash does not match its body")
-            continue
-        if receipt.get("signature"):
-            try:
-                verify_receipt_signature(receipt)
-            except ForageError as exc:
-                errors.append(f"{path.name}: {exc}")
-                continue
-        else:
+        if not receipt.get("signature"):
             unsigned += 1
-            if require_signature:
-                errors.append(f"{path.name}: receipt is unsigned")
-                continue
-        if receipt.get("shard") != shard_id(receipt["unit"], foray):
-            errors.append(f"{path.name}: shard id does not match the unit and pins")
+        try:
+            validate_receipt(receipt, foray, require_signature=require_signature)
+        except ForageError as exc:
+            errors.append(f"{path.name}: {exc}")
             continue
         measured = _metrics(evaluate_lane(_spec(receipt["unit"]), profile))
-        for key, expected in receipt.get("metrics", {}).items():
+        for key in DETERMINISTIC_METRICS:
+            expected = receipt["metrics"][key]
             actual = measured.get(key)
             if actual is None or abs(float(actual) - float(expected)) > 1e-12:
                 errors.append(

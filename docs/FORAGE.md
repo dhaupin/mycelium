@@ -19,8 +19,13 @@ or using a colony:
 pip install "mycelium-db[forage]"
 ```
 
+Until the next `mycelium-db` release is cut, install the current checkout:
+`pip install -e '.[forage]'`. The published wheel predates the forage
+commands and does not carry the extra.
+
 `forage run` and `forage verify` on unsigned receipts work with the base
-install.
+install. The base install depends on `gistory-sync>=1.3.0` for transport;
+`forage` adds `cryptography` for AES-GCM and Ed25519.
 
 ## Run and verify a foray
 
@@ -84,6 +89,13 @@ mycelium forage run foray.json --out receipts/ --shard <shard> --sign
 
 Claims are last-write-wins by expiry, and live claims are skipped. Receipts
 merge as a set; a receipt whose hash does not match is refused.
+
+## Opt in to idle-cycle foraging
+
+`mycelium forage symbiont` is the bounded, opt-in version of a forager. It runs
+a pinned foray only while the host is idle, uses a separate compute chain, and
+never reads the user's collection. See [Symbiont mode](/mycelium/symbiont) for the consent
+contract, the `--share`/`--max-minutes` caps, and the verification rule.
 
 The default relay is `https://gistory.creadev.org`. Set `MYCELIUM_FORAGE_RELAY`
 or pass `--relay` to use another relay, including the self-hosted

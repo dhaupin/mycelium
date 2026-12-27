@@ -43,6 +43,9 @@ from .store.lane_spec import LaneSpec, SearchSpec
 from .store.locking import DatabaseLockedError
 from .store.receipt import FitSaturationError, FitSaturationWarning
 from .transactions import Transaction
+from .forage import FORAY_SCHEMA, RECEIPT_SCHEMA, ForageError, run_foray, verify_foray
+from .colony import ColonyError, empty_colony, merge
+from .symbiont import SymbiontConfig, SymbiontError, run_symbiont
 
 __all__ = [
     "MyceliumDB",
@@ -102,5 +105,16 @@ __all__ = [
     "Polytope",
     "duoprism",
     "polygon_vertices",
+    "FORAY_SCHEMA",
+    "RECEIPT_SCHEMA",
+    "ForageError",
+    "run_foray",
+    "verify_foray",
+    "ColonyError",
+    "empty_colony",
+    "merge",
+    "SymbiontConfig",
+    "SymbiontError",
+    "run_symbiont",
     "__version__",
 ]

@@ -13,7 +13,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .forage import RECEIPT_SCHEMA, digest, receipt_body
+from .forage import validate_receipt
 
 COLONY_SCHEMA = "mycelium-colony@1"
 SECTIONS = ("devices", "delegations", "forays", "claims", "receipts", "summaries")
@@ -94,6 +94,8 @@ def merge(left: dict, right: dict) -> dict:
         left["forays"], right["forays"], lambda r: int(r.get("version", 0))
     )
     out["claims"] = _merge_lww(left["claims"], right["claims"], _claim_clock)
+    for receipt in right["receipts"].values():
+        validate_receipt(receipt)
     out["receipts"] = _merge_lww(
         left["receipts"], right["receipts"], lambda r: str(r.get("receipt_hash", ""))
     )
@@ -124,10 +126,10 @@ def add_device(
 def add_receipts(state: dict, receipts) -> dict:
     batch = {}
     for receipt in receipts:
-        if receipt.get("schema") != RECEIPT_SCHEMA:
-            raise ColonyError(f"receipt schema must be {RECEIPT_SCHEMA}")
-        if receipt.get("receipt_hash") != digest(receipt_body(receipt)):
-            raise ColonyError("receipt hash does not match its body")
+        try:
+            validate_receipt(receipt)
+        except ValueError as exc:
+            raise ColonyError(str(exc)) from None
         batch[receipt["receipt_hash"]] = receipt
     return merge(state, {**empty_colony(), "receipts": batch})
 
@@ -148,10 +150,10 @@ def load_receipts(folder) -> list[dict]:
     receipts = []
     for path in sorted(root.glob("*.json")):
         receipt = json.loads(path.read_text(encoding="utf-8"))
-        if receipt.get("schema") != RECEIPT_SCHEMA:
-            raise ColonyError(f"{path.name}: not a forage receipt")
-        if receipt.get("receipt_hash") != digest(receipt_body(receipt)):
-            raise ColonyError(f"{path.name}: receipt hash does not match its body")
+        try:
+            validate_receipt(receipt)
+        except ValueError as exc:
+            raise ColonyError(f"{path.name}: {exc}") from None
         receipts.append(receipt)
     return receipts
 
