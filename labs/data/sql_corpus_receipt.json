@@ -5,11 +5,11 @@
     "total": 106
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "f0850269873c821563338dea6cf6dc3025f1e43fb41a27748b9419377d67c0f5",
+  "corpus_sha256": "38a9eece20ed7dda6b4d56c30455e5d03b13d25cad884095bd154f62806b8524",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-27T01:24:45+00:00",
+  "generated_at": "2026-12-27T02:08:45+00:00",
   "lanes": {
     "execution": 5,
     "semantics": 101
@@ -1552,6 +1552,12 @@
           },
           "ok": true,
           "sql": "SELECT INTERVAL 'bogus' AS bad"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT interval '90', interval '1 day 3'",
+          "tag": "SELECT 1"
         }
       ]
     },
