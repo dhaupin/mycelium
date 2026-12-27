@@ -3833,6 +3833,81 @@
      }
     }
    ]
+  },
+  {
+   "id": "postgres-partial-pushdown",
+   "steps": [
+    {
+     "sql": "SELECT id FROM documents WHERE tenant = 't1' AND lower(title) = 'alpha' ORDER BY id",
+     "expect": {
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "a"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT count(*) FROM documents WHERE tenant = 't1' AND lower(title) <> 'alpha'",
+     "expect": {
+      "columns": [
+       "count"
+      ],
+      "rows": [
+       [
+        1
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id, price FROM documents WHERE price > 5 AND lower(title) >= 'a' ORDER BY price DESC, id LIMIT 2 OFFSET 1",
+     "expect": {
+      "columns": [
+       "id",
+       "price"
+      ],
+      "rows": [
+       [
+        "b",
+        20
+       ],
+       [
+        "a",
+        10
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT DISTINCT tenant FROM documents WHERE price >= 10 AND upper(title) <> '' ORDER BY tenant LIMIT 2",
+     "expect": {
+      "columns": [
+       "tenant"
+      ],
+      "rows": [
+       [
+        "t1"
+       ],
+       [
+        "t2"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents WHERE tenant = 't9' AND lower(title) = 'alpha' ORDER BY id",
+     "expect": {
+      "columns": [
+       "id"
+      ],
+      "rows": []
+     }
+    }
+   ]
   }
  ],
  "extra_tables": [

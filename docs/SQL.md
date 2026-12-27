@@ -1146,6 +1146,21 @@ so string predicates are evaluated by the adapter after the scan instead of
 using the byte-ordered payload index. The planner never silently returns an
 approximate answer.
 
+A predicate that does not translate whole still narrows the scan. The planner
+splits the top-level `AND` tree, translates each conjunct on its own, and keeps
+the ones that translate as `where_partial`, so `WHERE tenant = 't1' AND
+lower(title) = 'alpha'` reads the `tenant` candidates and then applies the whole
+predicate to every row. Partial is a separate plan field, not a flag on `where`:
+`where` is the only field that stands in for the predicate, so a reader that
+ignores `where_partial` falls back to a correct full scan instead of trusting a
+superset. An `OR` is one conjunct and is never split, because dropping a branch
+would be wrong. The candidates must also at least halve the scan; below that the
+plain ordered scan is cheaper, so the plan keeps the full scan. Counts,
+aggregates, `DISTINCT` stops, and index fast paths are left off a partial plan:
+they read a filter as the predicate, and a superset would over-count. A join
+side predicate takes the same split in its collection scan, where each row is
+still checked.
+
 `EXPLAIN` shows the chosen strategy, index, source, pushed filter, `k`, limit,
 offset, estimated candidates, budget, and fallback. For a join, the plan
 reports a `nested_loop` join node; the executor uses hash buckets for a

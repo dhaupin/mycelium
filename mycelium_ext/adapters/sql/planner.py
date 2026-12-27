@@ -58,9 +58,13 @@ class SelectPlan:
     estimated_candidates: int
     budget: dict | None
     fallback: str | None
+    # A superset filter for a predicate that did not translate whole. It is not
+    # the plan: `where` is the only field a consumer may treat as the predicate,
+    # and a partial filter only ever narrows a scan whose rows are still checked.
+    where_partial: dict | None = None
 
     def to_dict(self) -> dict:
-        return {
+        plan = {
             "version": 1,
             "strategy": self.strategy,
             "table": self.table,
@@ -83,6 +87,9 @@ class SelectPlan:
             "budget": self.budget,
             "fallback": self.fallback,
         }
+        if self.where_partial is not None:
+            plan["where_partial"] = self.where_partial
+        return plan
 
 
 def build_select_plan(
@@ -97,6 +104,7 @@ def build_select_plan(
 ) -> SelectPlan:
     adapter = resolve_sql_adapter(dialect)
     where = None
+    where_partial = None
     if statement.where is not None:
         allow_range = adapter.supports_payload_range_pushdown() or range_pushdown_allowed(
             db, table, statement.where, params, adapter
@@ -104,6 +112,12 @@ def build_select_plan(
         where = to_json_filter(
             statement.where, table, params, adapter, allow_range=allow_range
         )
+        if where is None:
+            where_partial, _complete = to_json_filter_parts(
+                statement.where, table, params, adapter, allow_range=allow_range
+            )
+            if where_partial is not None and not _partial_narrows(db, where_partial):
+                where_partial = None
     vector_order = (
         find_vector_order(statement, table.vector)
         if table is not None and table.vector is not None
@@ -147,6 +161,7 @@ def build_select_plan(
         estimated_candidates=estimated,
         budget=budget.to_dict() if budget is not None else None,
         fallback=fallback,
+        where_partial=where_partial,
     )
 
 
@@ -257,6 +272,49 @@ def range_pushdown_allowed(db, table, expression, params, adapter) -> bool:
         if kinds_for(field) != {expected}:
             return False
     return True
+
+
+# A partial filter must at least halve the scan before its candidate set is
+# worth building; below that the plain ordered scan is the cheaper shape.
+PARTIAL_SCAN_DIVISOR = 2
+
+
+def _partial_narrows(db, where_partial) -> bool:
+    total = len(db)
+    if total <= 1:
+        return False
+    return _scan_candidates(db, where_partial) * PARTIAL_SCAN_DIVISOR <= total
+
+
+def _and_conjuncts(expression) -> list:
+    if isinstance(expression, Binary) and expression.op == "AND":
+        return [*_and_conjuncts(expression.left), *_and_conjuncts(expression.right)]
+    return [expression]
+
+
+def to_json_filter_parts(expression, table, params, dialect=None, *, allow_range=False):
+    """Translate the conjuncts of an ``AND`` tree on their own.
+
+    Returns ``(filter, complete)``. ``filter`` is the ``AND`` of the conjuncts
+    that translate, so it is a superset of the SQL predicate; ``complete`` is
+    true when every conjunct translated, which is when ``filter`` may stand in
+    for the whole predicate. A caller that still evaluates the predicate row by
+    row may use an incomplete filter to narrow candidates.
+    """
+    adapter = resolve_sql_adapter(dialect)
+    parts = []
+    complete = True
+    for conjunct in _and_conjuncts(expression):
+        translated = to_json_filter(
+            conjunct, table, params, adapter, allow_range=allow_range
+        )
+        if translated is None:
+            complete = False
+            continue
+        parts.append(translated)
+    if not parts:
+        return None, False
+    return (parts[0] if len(parts) == 1 else {"$and": parts}), complete
 
 
 def to_json_filter(expression, table, params, dialect=None, *, allow_range=False):

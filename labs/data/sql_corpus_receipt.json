@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 108,
-    "total": 108
+    "passed": 109,
+    "total": 109
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "8a7b0b7dc7973fe2dcb3bbcff4ad49eb517053da48f37d44fd4cc689a6d15a04",
+  "corpus_sha256": "58fd7e0a9d76ea2f92d63c2fcf1b8b59dc52b14c68fa812facbf21832ebf3d2f",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-27T22:16:31+00:00",
+  "generated_at": "2026-12-27T22:23:12+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 103
+    "semantics": 104
   },
   "results": [
     {
@@ -2042,6 +2042,42 @@
           },
           "ok": true,
           "sql": "SELECT 1 = ANY(SELECT id, price FROM documents)"
+        }
+      ]
+    },
+    {
+      "id": "postgres-partial-pushdown",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE tenant = 't1' AND lower(title) = 'alpha' ORDER BY id",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT count(*) FROM documents WHERE tenant = 't1' AND lower(title) <> 'alpha'",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id, price FROM documents WHERE price > 5 AND lower(title) >= 'a' ORDER BY price DESC, id LIMIT 2 OFFSET 1",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT DISTINCT tenant FROM documents WHERE price >= 10 AND upper(title) <> '' ORDER BY tenant LIMIT 2",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "SELECT id FROM documents WHERE tenant = 't9' AND lower(title) = 'alpha' ORDER BY id",
+          "tag": "SELECT 0"
         }
       ]
     }

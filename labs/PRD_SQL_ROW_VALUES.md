@@ -249,6 +249,7 @@ is not usable. `json_agg` of a row is an array of objects, which is how
 | SL9d | target-list SRF with lockstep expansion (done, T425) | corpus case; aggregates/window/`DISTINCT` regression tests |
 | SL9e | array element access, `ANY`/`ALL`, `\|\|` concat, `unnest(a, b)` (done, T434) | corpus case; three-valued-logic and slicing tests |
 | SL9f | `x op ANY/ALL (SELECT ...)` quantified subquery (done, T435) | corpus case `postgres-any-subquery`; correlated, empty-set, and one-column tests |
+| SL9g | partial `AND` pushdown with a `where_partial` plan field (done, T437) | corpus case `postgres-partial-pushdown`; order/limit and fuzz comparisons; `sql_partial_pushdown` receipt |
 
 SL9a was deliberately first, and it paid off: the "comma join with a table
 function" gap turned out to be **no comma join at all** in `SELECT`. `FROM a, b`
