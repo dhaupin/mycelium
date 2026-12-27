@@ -104,6 +104,11 @@ const site = {
       "group": "site"
     },
     {
+      "label": "Pools",
+      "to": "/pools",
+      "group": "site"
+    },
+    {
       "label": "Community",
       "to": "/community",
       "group": "site"
@@ -370,6 +375,15 @@ const site = {
       "meta": {
         "title": "Lane leaderboard | mycelium",
         "description": "The fixed synthetic lane frontier, the real 20 Newsgroups LSA holdout, opt-in high-recall lanes, and the promotion dry run."
+      }
+    },
+    {
+      "path": "/pools",
+      "priority": "0.8",
+      "changefreq": "weekly",
+      "meta": {
+        "title": "Official pools | mycelium",
+        "description": "Public foray selections for local contribution: the mycelium-pools@1 catalog, local receipts, pool progress, and the colony device view."
       }
     },
     {

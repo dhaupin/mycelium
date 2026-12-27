@@ -16,6 +16,7 @@ import Succession from './Succession.jsx'
 import Scale from './Scale.jsx'
 import Releases from './Releases.jsx'
 import Lanes from './Lanes.jsx'
+import Pools from './Pools.jsx'
 import Findings from './Findings.jsx'
 import D4Store from './D4Store.jsx'
 import Community from './Community.jsx'
@@ -41,6 +42,7 @@ export const routes = [
   { path: '/scale', element: <Scale /> },
   { path: '/releases', element: <Releases /> },
   { path: '/lanes', element: <Lanes /> },
+  { path: '/pools', element: <Pools /> },
   { path: '/findings', element: <Findings /> },
   { path: '/d4-store', element: <D4Store /> },
   { path: '/community', element: <Community /> },

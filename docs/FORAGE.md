@@ -42,6 +42,21 @@ The symbiont runs locally unless `--publish` is passed or the
 without joining anything; publish to your own colony, or any colony whose
 token you hold, when you choose. See [Symbiont mode](/mycelium/symbiont).
 
+## See your work
+
+`forage work` reads a receipt directory and groups it by foray and official
+pool. `forage pools --dir` compares the local receipts with each pool's full
+unit count:
+
+```bash
+mycelium forage work ./haul
+mycelium forage pools --dir ./haul
+```
+
+Both commands are read-only and local. `work` verifies each receipt's own hash;
+it does not recompute the measurement. Use `forage verify` for that. Neither
+command uploads anything, chooses a default, or changes a collection.
+
 ## Run and verify a foray
 
 A foray is a JSON manifest with schema `mycelium-foray@1`. It names a corpus
@@ -104,6 +119,17 @@ mycelium forage run foray.json --out receipts/ --shard <shard> --sign
 
 Claims are last-write-wins by expiry, and live claims are skipped. Receipts
 merge as a set; a receipt whose hash does not match is refused.
+
+To see the roster and what each device has contributed:
+
+```bash
+mycelium forage devices
+```
+
+The view pulls and decrypts the chain locally, then prints each device's name,
+last-seen time, current shard, claim count, and receipt count. It is a view, not
+an authority: write access is chain-wide, and the roster is advisory. A device
+leaves by losing the chain credentials; there is no pool membership to revoke.
 
 ## Opt in to idle-cycle foraging
 

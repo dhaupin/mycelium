@@ -50,6 +50,16 @@ the pool. A pool can select work for a colony; it cannot write to one.
 each foray's receipts under `forays/<foray>/receipts/`; `forage verify` walks
 that tree. There is no pool credential to leak and no pool join to forget.
 
+After a run, the local views are the same for every chain:
+
+```bash
+mycelium forage work ./haul
+mycelium forage pools --dir ./haul
+```
+
+`work` groups receipts by foray and pool; `pools --dir` shows how many distinct
+shards each pool has. Both are read-only and do not contact a relay.
+
 ## Consent contract
 
 Symbiont mode is off unless the user runs it. The defaults are deliberately
