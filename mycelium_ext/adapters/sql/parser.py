@@ -736,6 +736,16 @@ class SubqueryRef:
 
 
 @dataclass(frozen=True)
+class RowsFromRef:
+    """`ROWS FROM (f(...), g(...))`: functions zipped row by row."""
+
+    entries: tuple[object, ...]
+    alias: str
+    columns: tuple[str, ...] = ()
+    ordinality: bool = False
+
+
+@dataclass(frozen=True)
 class TableFunctionRef:
     name: str
     args: tuple
@@ -2371,6 +2381,12 @@ class Parser:
             raise SQLSyntaxError(
                 f"LATERAL is not supported by the {self.dialect.name} dialect"
             )
+        if (
+            self.peek().kind == "KEYWORD"
+            and self.peek().value == "ROWS"
+            and self.peek(1).value == "FROM"
+        ):
+            return self.parse_rows_from(lateral)
         if self.match("PUNCT", "("):
             select = self._parse_statement()
             if not isinstance(select, SelectStatement):
@@ -2424,6 +2440,61 @@ class Parser:
         name = self.parse_identifier()
         alias = self.parse_relation_alias()
         return TableRef(name, alias or name.split(".")[-1])
+
+    def parse_rows_from(self, lateral: bool) -> RowsFromRef:
+        if not self.dialect.rows_from:
+            raise SQLSyntaxError("ROWS FROM is not supported by this dialect")
+        self.expect_keyword("ROWS")
+        self.expect_word("FROM")
+        self.expect("PUNCT", "(")
+        entries = []
+        while True:
+            name = self.parse_identifier()
+            self.expect("PUNCT", "(")
+            args = []
+            if not self.match("PUNCT", ")"):
+                while True:
+                    args.append(self.parse_expression())
+                    if not self.match("PUNCT", ","):
+                        break
+                self.expect("PUNCT", ")")
+            default = name.lower().split(".")[-1]
+            alias, columns = default, ()
+            if self.match_keyword("AS"):
+                self.expect("PUNCT", "(")
+                names = []
+                while True:
+                    names.append(self.parse_identifier())
+                    if not self.match("PUNCT", ","):
+                        break
+                self.expect("PUNCT", ")")
+                columns = tuple(names)
+            entries.append(
+                TableFunctionRef(name, tuple(args), alias, columns, False, True)
+            )
+            if not self.match("PUNCT", ","):
+                break
+        self.expect("PUNCT", ")")
+        ordinality = False
+        if self.match_keyword("WITH"):
+            if not (
+                self.match("KEYWORD", "ORDINALITY")
+                or self.match("IDENT", "ORDINALITY")
+            ):
+                raise SQLSyntaxError("expected ORDINALITY after WITH")
+            ordinality = True
+        alias = self.parse_relation_alias()
+        columns: tuple[str, ...] = ()
+        if alias is not None and self.match("PUNCT", "("):
+            names = []
+            while True:
+                names.append(self.parse_identifier())
+                if not self.match("PUNCT", ","):
+                    break
+            self.expect("PUNCT", ")")
+            columns = tuple(names)
+            return RowsFromRef(tuple(entries), alias, columns, ordinality)
+        return RowsFromRef(tuple(entries), alias, columns, ordinality)
 
     def parse_table_function_alias(self, default: str) -> tuple[str, tuple[str, ...]]:
         alias = None

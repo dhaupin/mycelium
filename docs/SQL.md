@@ -295,6 +295,10 @@ send the same JSON text through `$1`.
   `WITH t AS (SELECT * FROM json_each(...)) SELECT ... FROM t` are valid. The
   result shape there comes from `TABLE_FUNCTION_SCHEMA`, not from the
   arguments, because a subquery's arguments may reference outer rows.
+  `ROWS FROM (f(...) AS (a), g(...) AS (b))` zips the functions row by row,
+  padding a shorter one with `NULL`, and accepts `WITH ORDINALITY` and an outer
+  alias column list. Two functions of the same name in one `ROWS FROM` raise
+  `42702`, because a row is read by name: label them with `AS (name)` instead.
 - A derived table may name its columns: `FROM (SELECT 1, 2) s(a, b)` renames
   them, a mismatch is `42P10` (`table s has 2 columns available but 1 columns
   specified`), and the names work with `SELECT *`, qualification (`s.a`),
