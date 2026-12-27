@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from mycelium.forage import ForageError, verify_foray
@@ -12,6 +15,7 @@ from mycelium.pools import (
     resolve_pools,
 )
 from mycelium.symbiont import SymbiontConfig, run_symbiont
+from mycelium.views import device_view, pool_progress, work_summary
 
 
 def test_catalog_is_data_only_and_valid():
@@ -71,3 +75,61 @@ def test_cli_lists_the_same_catalog():
         "e8-128",
         "d4-128",
     ]
+
+
+def test_local_views_report_work_and_pool_progress(tmp_path):
+    out = tmp_path / "haul"
+    run_symbiont(
+        SymbiontConfig(out=out, max_units=1, idle_only=False),
+        once=True,
+    )
+    work = work_summary(out)
+    assert work["receipts"] == 1
+    assert work["signed"] == 0
+    assert work["forays"][0]["pool"] == "e8-64"
+    assert work["rows"][0]["lane_id"].startswith("e8.v1.d64")
+
+    progress = pool_progress(out)
+    assert progress["units"] == 8
+    assert progress["done"] == 1
+    assert progress["pools"][0]["id"] == "e8-64"
+    assert progress["pools"][0]["done"] == 1
+
+
+def test_device_view_marks_this_device_and_counts_work():
+    state = {
+        "devices": {
+            "a": {"name": "alpha", "lastSeen": "2026-01-01T00:00:00Z", "currentShard": "s1"},
+            "b": {"name": "beta", "lastSeen": "2026-01-01T00:01:00Z"},
+        },
+        "claims": {"s1": {"device": "a"}},
+        "receipts": {"h1": {"device": "a"}, "h2": {"device": "a"}},
+    }
+    view = device_view(state, "a")
+    assert view["roster"] == 2
+    alpha = view["devices"][0]
+    assert alpha["id"] == "a"
+    assert alpha["this"] is True
+    assert alpha["claims"] == 1
+    assert alpha["receipts"] == 2
+    assert view["devices"][1]["this"] is False
+
+
+def test_cli_exposes_the_view_commands():
+    from mycelium import cli
+
+    args = cli.build_parser().parse_args(["forage", "work"])
+    assert args.dir == "haul"
+    args = cli.build_parser().parse_args(["forage", "pools", "--dir", "haul"])
+    assert args.dir == "haul"
+    args = cli.build_parser().parse_args(["forage", "devices", "--device", "me"])
+    assert args.device == "me"
+
+
+def test_site_pool_data_matches_the_catalog():
+    root = Path(__file__).resolve().parents[1]
+    served = json.loads((root / "web" / "public" / "data" / "pools.json").read_text())
+    catalog = json.loads(
+        (root / "mycelium" / "data" / "pools" / "official.json").read_text()
+    )
+    assert served == catalog

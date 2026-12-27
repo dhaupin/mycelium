@@ -114,7 +114,9 @@ lane     profiles [--check]
 forage   run FORAY --out DIR [--max-units N] [--device LABEL] [--shard SHARD]
          [--sign] [--signing-key-env VAR]
 forage   verify DIR [--require-signature]
-forage   pools
+forage   work [DIR]
+forage   pools [--dir DIR]
+forage   devices [--relay URL] [--token-env VAR] [--passphrase-env VAR]
 forage   join [--relay URL] [--token-env VAR] [--passphrase-env VAR]
          [--device ID] [--device-name NAME]
 forage   status [--relay URL] [--token-env VAR] [--passphrase-env VAR]
@@ -193,7 +195,9 @@ branch-gc PATH [--keep N] [--root DIR]
 | `forage run` | Expand a `mycelium-foray@1` foray, evaluate its lane grid, and write one content-addressed receipt per unit. `--max-units` bounds the run, `--shard` selects a shard, `--device` labels receipts, and `--sign` signs with the key in `--signing-key-env` (default `MYCELIUM_FORAGE_KEY`). |
 | `forage verify` | Recompute every receipt in a forage output directory and fail on a mismatch. `--require-signature` refuses an unsigned receipt. |
 | `forage keygen` | Print a new base64url Ed25519 seed and its public key. Store the seed in a secret manager, never in a file. Signing needs `mycelium-db[forage]`. |
-| `forage pools` | List the official public pools, their foray names, corpora, and unit counts. `*` combines every pool. The catalog is data only and carries no credential. |
+| `forage work` | Show receipts already on this device, grouped by foray and official pool. It reads `DIR` (default `haul`), verifies each receipt's own hash, and never uses the network. |
+| `forage pools` | List the official public pools, their foray names, corpora, and unit counts. `*` combines every pool. `--dir DIR` adds local progress: distinct shards done, receipts, and signed receipts per pool. The catalog is data only and carries no credential. |
+| `forage devices` | Pull the colony chain and show the roster with each device's name, last-seen time, current shard, claim count, and receipt count. It marks this device. Accepts the same relay and device options as `join`. |
 | `forage join` | Join a colony chain: handshake, pull, add this device, and push. The pairing token and passphrase come from environment variables. `--relay`, `--token-env`, `--passphrase-env`, `--device`, and `--device-name` override the defaults. |
 | `forage status` | Pull the colony chain and print counts and the relay roster size. Accepts the same relay and device options as `join`. |
 | `forage publish` | Merge receipts from a forage receipt directory into the colony chain and push. `--require-signature` refuses an unsigned receipt. Accepts the same relay and device options as `join`. |

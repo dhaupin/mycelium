@@ -21,6 +21,7 @@ export const sidebarSections = [
     links: [
       { label: 'Hobbyist', to: '/hobbyist' },
       { label: 'Benchmarks', to: '/bench' },
+      { label: 'Official pools', to: '/pools' },
       { label: 'Scale', to: '/scale' },
     ],
   },

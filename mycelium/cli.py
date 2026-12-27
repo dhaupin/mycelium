@@ -83,6 +83,7 @@ from .gistory import (
     parse_pairing_token,
 )
 from .pools import default_pool, pool_summary
+from .views import device_view, pool_progress, work_summary
 from .symbiont import SymbiontConfig, make_client, run_symbiont, symbiont_device
 
 SCHEMA = "mycelium-cli@1"
@@ -1787,7 +1788,42 @@ def cmd_forage_keygen(args) -> dict:
     )
 
 
+def cmd_forage_work(args) -> dict:
+    try:
+        report = work_summary(args.dir)
+    except (OSError, ValueError) as exc:
+        raise ValidationError(str(exc)) from None
+    return _result("forage-work", **report)
+
+
+def cmd_forage_devices(args) -> dict:
+    client = _forage_client(args)
+    try:
+        status = client.handshake()
+        state, pulled = _pull_colony(client)
+    except (GistoryError, OSError) as exc:
+        raise ValidationError(str(exc)) from None
+    return _result(
+        "forage-devices",
+        chain=client.chain_id,
+        device=client.device_id,
+        head=status.get("serverSeq"),
+        pulled=pulled,
+        **device_view(state, client.device_id),
+    )
+
+
 def cmd_forage_pools(args) -> dict:
+    if args.dir:
+        try:
+            report = pool_progress(args.dir)
+        except (OSError, ValueError) as exc:
+            raise ValidationError(str(exc)) from None
+        return _result(
+            "forage-pools",
+            default=default_pool(),
+            **report,
+        )
     rows = pool_summary()
     return _result(
         "forage-pools",
@@ -2825,12 +2861,35 @@ def build_parser() -> argparse.ArgumentParser:
     _add_json(forage_keygen, argparse.SUPPRESS)
     forage_keygen.set_defaults(handler=cmd_forage_keygen)
 
+    forage_work = forage_actions.add_parser(
+        "work",
+        help="show receipts already on this device",
+        description="show the local work view: receipts grouped by foray and pool",
+    )
+    _add_json(forage_work, argparse.SUPPRESS)
+    forage_work.add_argument(
+        "dir", nargs="?", default="haul", help="receipt directory (default: haul)"
+    )
+    forage_work.set_defaults(handler=cmd_forage_work)
+
+    forage_devices = forage_actions.add_parser(
+        "devices",
+        help="show the colony device roster",
+        description="show the colony roster and each device's claims and receipts",
+    )
+    _add_json(forage_devices, argparse.SUPPRESS)
+    forage_chain_options(forage_devices)
+    forage_devices.set_defaults(handler=cmd_forage_devices)
+
     forage_pools = forage_actions.add_parser(
         "pools",
         help="list the official public pools",
         description="list the official public pools; '*' combines all of them",
     )
     _add_json(forage_pools, argparse.SUPPRESS)
+    forage_pools.add_argument(
+        "--dir", help="receipt directory to compare with each pool's unit count"
+    )
     forage_pools.set_defaults(handler=cmd_forage_pools)
 
     forage_symbiont = forage_actions.add_parser(
@@ -3329,6 +3388,43 @@ def _human(data: dict) -> str:
             f"verified {data['path']} ({data['kind']}, "
             f"{data['count']} records, dim {data['dim']})"
         )
+    if command == "forage-work":
+        if not data["receipts"]:
+            return f"work {data['dir']}: no receipts"
+        lines = [
+            f"work {data['dir']}: {data['receipts']} receipts "
+            f"({data['signed']} signed, {data['unsigned']} unsigned)"
+        ]
+        for row in data["forays"]:
+            lines.append(
+                f"{row['pool'] or '-':<24} {row['foray']:<36} "
+                f"units {row['units']:>4} signed {row['signed']:>4} "
+                f"lane {', '.join(row['lanes'])}"
+            )
+        return "\n".join(lines)
+    if command == "forage-devices":
+        lines = [
+            f"devices on {data['chain']}: {data['roster']} "
+            f"(this device: {data['thisDevice']})"
+        ]
+        for row in data["devices"]:
+            lines.append(
+                f"{'*' if row['this'] else ' '} {row['name']:<24} "
+                f"{row['id']:<16} claims {row['claims']:>3} "
+                f"receipts {row['receipts']:>4} shard {row['currentShard'] or '-'}"
+            )
+        return "\n".join(lines)
+    if command == "forage-pools" and "done" in data:
+        lines = [
+            f"pools: {data['done']}/{data['units']} units done, "
+            f"{data['receipts']} receipts in {data['dir']}"
+        ]
+        for row in data["pools"]:
+            lines.append(
+                f"{row['id']:<12} {row['foray']:<36} "
+                f"done {row['done']:>3}/{row['units']:<3} signed {row['signed']:>3}"
+            )
+        return "\n".join(lines)
     if command == "forage-symbiont":
         return (
             f"symbiont ran {data['units']} unit(s), "
