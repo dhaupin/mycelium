@@ -1333,6 +1333,22 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   rows and is a different semantic. `tests/test_sql_function_coverage.py` lists
   `generate_series` under `DOCUMENTED_MISSING` because a plain call answers
   `42883`; that entry is about the scalar call shape, not about `FROM`.
+- T434-SQL-BMWA6 (merged #286) and T433-SQL-CATX1 (merged #284): the
+  PostgreSQL array surface is readable now. `arr[1]` is 1-based and `NULL` out
+  of range, `arr[2][1]` walks nested arrays, `arr[1:2]`/`arr[:2]`/`arr[2:]`/`arr[:]`
+  clamp their bounds, `x op ANY|ALL|SOME (array)` uses three-valued logic folded
+  through `_compare3`, `||` concatenates an array on either side, and
+  `unnest(a, b)` zips with `NULL` padding (derived tables and CTEs resolve
+  through a per-arity source shape). Two parser notes: the tokenizer treats `:`
+  inside `[` `]` as a slice delimiter instead of a named parameter, and
+  `any_all` is a `Dialect` field so the parser ratchet stays at 48. `ANY` over a
+  subquery is a recorded `later` item; array lower bounds are `never`.
+  `INTERVAL '90'` is seconds now too. Open follow-up: dropping an untranslatable
+  `AND` conjunct from payload pushdown is logically safe but breaks the
+  order/limit fast paths, which treat an exact plan as the whole predicate; it
+  needs a partial bit through `payload_plan`. Reports:
+  `labs/reports/T434_SQL_ARRAY_ACCESS.md`,
+  `labs/reports/T432_SQL_CALENDAR_SERIES.md`.
 - T432-SQL-JD7Q2 (merged #283): `generate_series(start, stop, interval)` walks
   `date`/`timestamp` with `shift_temporal`, so month ends clamp, a negative step
   descends, a step pointing away from the range returns nothing, a zero step is
