@@ -3,9 +3,9 @@
  * ==============
  * Engine file -- copy once, never edit.
  *
- * Mounts dynamic React components into <pre-island> placeholders after
- * the main app hydrates. Each island is a hole punched through the
- * prerendered HTML: invisible to crawlers, filled for human visitors.
+ * Mounts dynamic React components into <pre-island> placeholders after the
+ * main app hydrates. Each island is a hole punched through the prerendered
+ * HTML: invisible to crawlers, filled for human visitors.
  *
  * Usage -- call mountIslands() in AppLayout's route-change effect after each
  * navigation. This ensures islands mount on both hard loads and SPA transitions.
@@ -18,12 +18,24 @@
  *   const t = setTimeout(() => mountIslands(islands), 0)
  *   return () => clearTimeout(t)
  *
- * Islands are declared in src/AppIslands.jsx as a name -> component map.
- * Each island in the HTML is a <pre-island> custom element:
+ * Islands are declared in src/AppIslands.jsx as a name -> component map, or a
+ * name -> { load } lazy map. Each island in the HTML is a <pre-island> custom
+ * element:
  *
  *   <pre-island data-pre-island="recently-viewed"></pre-island>
  *   <pre-island data-pre-island="cart-widget" data-pre-load="visible"></pre-island>
  *   <pre-island data-pre-island="promo-banner" data-pre-load="idle"></pre-island>
+ *
+ * Lazy registration keeps an island out of the page bundle:
+ *
+ *   export const islands = {
+ *     booking: { load: () => import('./islands/Booking.jsx') },
+ *   }
+ *
+ * Props travel as a JSON object in data-pre-props:
+ *
+ *   <pre-island data-pre-island="booking"
+ *               data-pre-props='{"service":"cut"}'>...</pre-island>
  *
  * Load strategies (data-pre-load):
  *   eager   -- mount immediately. Default if omitted.
@@ -43,14 +55,12 @@
  *   through as plain HTML -- no guard needed. Fallback content renders
  *   in the static HTML and is visible to crawlers. The React component
  *   never runs at build time.
- *
- * Island components receive no props by default. To pass data, use
- * data attributes and read them from the element ref inside the component,
- * or pull from a global store / localStorage / fetch.
  */
 
 import ReactDOM from 'react-dom/client'
-import React    from 'react'
+import React from 'react'
+
+const LOADS = new Set(['eager', 'visible', 'idle'])
 
 // Tracks elements that have already been mounted to prevent double createRoot
 // calls when mountIslands is called again on SPA route change.
@@ -65,7 +75,31 @@ const observing = new WeakSet()
 // the observer that got it here instead of leaving the one-shot entry firing.
 const observers = new WeakMap()
 
-function mount(el, Component) {
+function resolveEntry(entry) {
+  if (typeof entry === 'function') return Promise.resolve(entry)
+  if (entry && typeof entry.component === 'function') return Promise.resolve(entry.component)
+  if (entry && typeof entry.load === 'function') {
+    return Promise.resolve()
+      .then(() => entry.load())
+      .then((mod) => (mod && (mod.default || mod)) || null)
+  }
+  return Promise.reject(new Error('registry entry is not a component or { load }'))
+}
+
+function readProps(el, name) {
+  const raw = el.dataset.preProps
+  if (raw === undefined || raw === '') return {}
+  try {
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object')
+    return parsed
+  } catch {
+    console.error(`[islands] "${name}" data-pre-props is not a JSON object -- skipping`)
+    return null
+  }
+}
+
+function mount(el, entry, props) {
   if (mounted.has(el)) return
   mounted.add(el)
   // Disconnect the 'visible' island's observer exactly once, at the moment
@@ -77,18 +111,27 @@ function mount(el, Component) {
     observing.delete(el)
     io.disconnect()
   }
-  el.innerHTML = ''
-  ReactDOM.createRoot(el).render(React.createElement(Component))
+  resolveEntry(entry)
+    .then((Component) => {
+      if (typeof Component !== 'function') throw new Error('the registry entry did not resolve to a component')
+      el.innerHTML = ''
+      ReactDOM.createRoot(el).render(React.createElement(Component, props))
+    })
+    .catch((error) => {
+      // Keep the fallback children visible and allow a later scan to retry.
+      mounted.delete(el)
+      console.error(`[islands] could not mount "${el.dataset.preIsland}": ${error.message}`)
+    })
 }
 
-function observe(el, Component) {
+function observe(el, entry, props) {
   if (mounted.has(el)) return
   if (observing.has(el)) return // already waiting on one observer
   observing.add(el)
-  const io = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (entry.isIntersecting) {
-        mount(el, Component) // mount() does the disconnect now
+  const io = new IntersectionObserver((records) => {
+    for (const record of records) {
+      if (record.isIntersecting) {
+        mount(el, entry, props) // mount() does the disconnect now
       }
     }
   }, { rootMargin: '0px', threshold: 0.1 })
@@ -96,17 +139,17 @@ function observe(el, Component) {
   io.observe(el)
 }
 
-function whenIdle(el, Component) {
+function whenIdle(el, entry, props) {
   if (mounted.has(el)) return
   if ('requestIdleCallback' in window) {
     requestIdleCallback(() => {
       // Guard against the element being removed from the DOM before the
       // callback fires (e.g. user navigated away within the idle window).
-      if (el.isConnected) mount(el, Component)
+      if (el.isConnected) mount(el, entry, props)
     }, { timeout: 2000 })
   } else {
     // requestIdleCallback not available -- fall back to a short timeout
-    setTimeout(() => { if (el.isConnected) mount(el, Component) }, 200)
+    setTimeout(() => { if (el.isConnected) mount(el, entry, props) }, 200)
   }
 }
 
@@ -119,7 +162,7 @@ function whenIdle(el, Component) {
  * Unregistered island names are skipped with a console warning.
  * Safe to call with an empty registry -- nothing happens.
  *
- * @param {Record<string, Function>} [registry={}] - island name -> React component
+ * @param {Record<string, Function | { load: Function }>} [registry={}]
  * @returns {void}
  */
 export function mountIslands(registry = {}) {
@@ -128,21 +171,27 @@ export function mountIslands(registry = {}) {
   const elements = document.querySelectorAll('pre-island[data-pre-island]')
 
   for (const el of elements) {
-    const name      = el.dataset.preIsland
-    const strategy  = el.dataset.preLoad || 'eager'
-    const Component = registry[name]
+    const name = el.dataset.preIsland
+    const declaredStrategy = el.dataset.preLoad || 'eager'
+    const entry = registry[name]
 
-    if (!Component) {
+    if (!entry) {
       console.warn(`[islands] no component registered for "${name}" -- skipping`)
       continue
     }
+    const props = readProps(el, name)
+    if (props === null) continue
+    const strategy = LOADS.has(declaredStrategy) ? declaredStrategy : 'eager'
+    if (strategy !== declaredStrategy) {
+      console.warn(`[islands] unknown data-pre-load "${declaredStrategy}" on "${name}" -- using eager`)
+    }
 
     if (strategy === 'visible') {
-      observe(el, Component)
+      observe(el, entry, props)
     } else if (strategy === 'idle') {
-      whenIdle(el, Component)
+      whenIdle(el, entry, props)
     } else {
-      mount(el, Component)
+      mount(el, entry, props)
     }
   }
 }

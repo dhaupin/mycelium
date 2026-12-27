@@ -120,6 +120,8 @@
     url: /engines
 - title: Site rig
   items:
+  - title: App integrations
+    url: /apps/
   - title: Coreforge site CLI
     url: /shell-cli/
   - title: Site theme primitives

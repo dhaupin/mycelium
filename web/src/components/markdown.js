@@ -4,8 +4,9 @@
  * A page that appears on both halves lives once, as `web/src/shared/<name>.md`:
  * the landing renders it through Markdown.jsx and `coreforge sync` projects the same file into
  * the docs lane. The subset is deliberately small (headings, paragraphs, lists,
- * fenced code, quotes, inline code/bold/italic/links) because the docs lane has
- * no React: anything richer than this could not survive the projection.
+ * fenced code, quotes, pipe tables, inline code/bold/italic/links) because the
+ * docs lane has no React: anything richer than this could not survive the
+ * projection. GFM pipe tables are part of the subset the shared pages use.
  */
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
@@ -24,11 +25,21 @@ export function parseFrontmatter(text) {
   return { data, body: text.slice(end + 5).replace(/^\n+/, '') }
 }
 
+const safeHref = (href) => {
+  if (/^\/\//.test(href)) return '#'
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href)
+  if (!scheme) return href
+  return /^(https?|mailto|tel)$/i.test(scheme[1]) ? href : '#'
+}
 const inline = (s) => esc(s)
   .replace(/`([^`]+)`/g, '<code>$1</code>')
   .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
   .replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>')
-  .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2">$1</a>')
+  .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, href) => `<a href="${safeHref(href)}">${label}</a>`)
+
+const isTableRow = (text) => text.includes('|')
+const isTableSep = (text) => /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?$/.test(text.trim())
+const tableCells = (text) => text.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim())
 
 export function renderMarkdown(source) {
   const lines = parseFrontmatter(source).body.split('\n')
@@ -52,6 +63,25 @@ export function renderMarkdown(source) {
       const buf = []
       for (i++; i < lines.length && !lines[i].startsWith('```'); i++) buf.push(lines[i])
       out.push(`<pre><code${lang ? ` class="language-${esc(lang)}"` : ''}>${esc(buf.join('\n'))}</code></pre>`)
+      continue
+    }
+    if (isTableRow(line) && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      flushPara()
+      closeList()
+      const head = tableCells(line)
+      const rows = []
+      let j = i + 2
+      while (j < lines.length && lines[j].trim() && isTableRow(lines[j]) && !isTableSep(lines[j])) {
+        rows.push(tableCells(lines[j]))
+        j++
+      }
+      const cell = (tag, value) => `<${tag}>${inline(value ?? '')}</${tag}>`
+      const headHtml = head.map((value) => cell('th', value)).join('')
+      const rowsHtml = rows.map((row) =>
+        `<tr>${Array.from({ length: head.length }, (_, c) => cell('td', row[c])).join('')}</tr>`).join('')
+      out.push(`<div class="table-scroll"><table><thead><tr>${headHtml}</tr></thead>` +
+        (rows.length ? `<tbody>${rowsHtml}</tbody>` : '') + '</table></div>')
+      i = j - 1
       continue
     }
     const heading = line.match(/^(#{1,4})\s+(.*)$/)
