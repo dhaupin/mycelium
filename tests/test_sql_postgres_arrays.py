@@ -17,8 +17,8 @@ def engine(tmp_path):
         log=False,
         fsync=False,
     )
-    store.put("a", [1, 0, 0], {"tenant": "t1"})
-    store.put("b", [0, 1, 0], {"tenant": "t2"})
+    store.put("a", [1, 0, 0], {"tenant": "t1", "n": 1})
+    store.put("b", [0, 1, 0], {"tenant": "t2", "n": 2})
     try:
         yield Engine(store, Catalog.from_store(store), dialect="postgres")
     finally:
@@ -193,10 +193,52 @@ def test_any_and_all_need_an_array_on_the_right(engine):
         assert error.value.code == "42809"
 
 
-def test_any_over_a_subquery_stays_out(engine):
-    with pytest.raises(Exception) as error:
-        engine.execute("SELECT 3 = ANY(SELECT 1)")
-    assert "ANY/ALL over a subquery is not supported" in str(error.value)
+def test_any_over_a_subquery_folds_the_quantifier(engine):
+    assert _one(engine, "SELECT 1 = ANY(SELECT n FROM documents)") is True
+    assert _one(engine, "SELECT 9 = ANY(SELECT n FROM documents)") is False
+    assert _one(engine, "SELECT 1 = ALL(SELECT n FROM documents WHERE n <= 1)") is True
+    assert _one(engine, "SELECT 1 = ALL(SELECT n FROM documents)") is False
+    assert _one(engine, "SELECT 3 = ANY(SELECT n FROM documents WHERE n > 9)") is False
+    assert _one(engine, "SELECT 3 = ALL(SELECT n FROM documents WHERE n > 9)") is True
+    assert _one(engine, "SELECT 1 = SOME(SELECT n FROM documents)") is True
+
+
+def test_any_over_a_subquery_keeps_three_valued_logic(engine):
+    assert _one(engine, "SELECT 3 = ANY(SELECT NULL::int)") is None
+    assert _one(engine, "SELECT 3 = ALL(SELECT NULL::int)") is None
+    assert _one(engine, "SELECT NULL = ANY(SELECT n FROM documents)") is None
+    # An empty set decides the fold before the scalar's NULL is considered.
+    assert _one(engine, "SELECT NULL = ANY(SELECT n FROM documents WHERE n > 9)") is False
+    assert _one(engine, "SELECT NULL = ALL(SELECT n FROM documents WHERE n > 9)") is True
+    assert _one(engine, "SELECT NULL = ANY(ARRAY[]::int[])") is False
+    assert _one(engine, "SELECT NULL = ALL(ARRAY[]::int[])") is True
+
+
+def test_any_over_a_subquery_is_correlated_and_composable(engine):
+    rows = engine.execute(
+        "SELECT id FROM documents WHERE n = ANY(SELECT n FROM documents "
+        "WHERE tenant = documents.tenant AND n < 2) ORDER BY id"
+    ).rows
+    assert rows == (("a",),)
+    rows = engine.execute(
+        "SELECT id FROM documents WHERE tenant = 't1' "
+        "AND n > ALL(SELECT n FROM documents WHERE tenant = 't1') ORDER BY id"
+    ).rows
+    assert rows == ()
+    rows = engine.execute(
+        "SELECT id, n = ANY(SELECT n FROM documents WHERE tenant = documents.tenant) "
+        "FROM documents ORDER BY id"
+    ).rows
+    assert rows == (("a", True), ("b", True))
+
+
+def test_any_over_a_subquery_requires_one_column(engine):
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT 1 = ANY(SELECT id, n FROM documents)")
+    assert error.value.code == "42601"
+    with pytest.raises(SQLError) as in_error:
+        engine.execute("SELECT 1 IN (SELECT id, n FROM documents)")
+    assert in_error.value.code == "42601"
 
 
 def test_array_concat_takes_an_array_on_either_side(engine):

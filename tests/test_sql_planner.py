@@ -6,7 +6,10 @@ from mycelium import MyceliumDB
 from mycelium_ext.adapters.sql.catalog import Catalog
 from mycelium_ext.adapters.sql.executor import Engine
 from mycelium_ext.adapters.sql.parser import parse
-from mycelium_ext.adapters.sql.planner import build_select_plan
+from mycelium_ext.adapters.sql.planner import (
+    build_select_plan,
+    to_json_filter_parts,
+)
 
 
 @pytest.fixture()
@@ -261,3 +264,94 @@ def test_a_mixed_column_keeps_the_exact_scan(tmp_path):
         assert engine.execute("SELECT id FROM t WHERE n > 1").rows == ((2,),)
     finally:
         db.close()
+
+
+@pytest.fixture()
+def selective_engine(tmp_path):
+    """Twelve rows, three of them in one tenant, so a partial filter narrows."""
+    db = MyceliumDB.open(
+        tmp_path / "selective.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    keys = [f"k{number:02d}" for number in range(12)]
+    vectors = [[1, 0, 0, 0]] * 12
+    payloads = [
+        {"tenant": "t1" if number % 4 == 0 else f"t{number}", "n": number}
+        for number in range(12)
+    ]
+    db.put_many(keys, vectors, payloads)
+    catalog = Catalog.from_store(db, table="documents", key="id", vector="embedding")
+    engine = Engine(db, catalog)
+    try:
+        yield engine
+    finally:
+        db.close()
+
+
+
+
+def test_a_partial_filter_keeps_only_the_translatable_conjuncts(selective_engine):
+    plan = explain(
+        selective_engine,
+        "EXPLAIN SELECT id FROM documents "
+        "WHERE tenant = 't1' AND lower(tenant) = 't1'",
+    )
+    assert plan["where_pushdown"] is False
+    assert plan["where"] is None
+    assert plan["where_partial"] == {"tenant": "t1"}
+    assert plan["fallback"] == "where_not_pushable"
+
+
+def test_a_non_selective_partial_filter_is_dropped(selective_engine):
+    # `n > 0` keeps eleven of twelve rows, so the candidate set costs more than
+    # the plain scan and the plan keeps the old full-scan shape.
+    plan = explain(
+        selective_engine,
+        "EXPLAIN SELECT id FROM documents WHERE n > 0 AND lower(tenant) <> ''",
+    )
+    assert plan["where_pushdown"] is False
+    assert plan["where"] is None
+    assert "where_partial" not in plan
+    assert plan["fallback"] == "where_not_pushable"
+
+
+def test_a_complete_predicate_carries_no_partial_filter(engine):
+    plan = explain(engine, "EXPLAIN SELECT id FROM documents WHERE tenant = 't1'")
+    assert plan["where"] == {"tenant": "t1"}
+    assert "where_partial" not in plan
+    plan = explain(
+        engine, "EXPLAIN SELECT id FROM documents WHERE lower(title) = 'alpha'"
+    )
+    assert plan["where"] is None
+    assert "where_partial" not in plan
+
+
+def test_to_json_filter_parts_splits_only_top_level_ands(engine):
+    table = engine.catalog.table("documents")
+    statement = parse(
+        "SELECT id FROM documents WHERE tenant = 't1' AND price > 10"
+    )
+    translated, complete = to_json_filter_parts(
+        statement.where, table, {}, engine.adapter
+    )
+    assert translated == {"$and": [{"tenant": "t1"}, {"price": {"$gt": 10}}]}
+    assert complete is True
+    statement = parse(
+        "SELECT id FROM documents "
+        "WHERE tenant = 't1' AND (price > 10 OR lower(title) = 'alpha')"
+    )
+    translated, complete = to_json_filter_parts(
+        statement.where, table, {}, engine.adapter
+    )
+    # An OR is one conjunct: it cannot be split, so only the AND keys survive.
+    assert translated == {"tenant": "t1"}
+    assert complete is False
+    statement = parse("SELECT id FROM documents WHERE lower(title) = 'alpha'")
+    assert to_json_filter_parts(statement.where, table, {}, engine.adapter) == (
+        None,
+        False,
+    )

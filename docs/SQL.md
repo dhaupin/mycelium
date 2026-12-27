@@ -310,8 +310,14 @@ send the same JSON text through `$1`.
   bounds. Subscripting a value that is not an array is `42804`. PostgreSQL's
   `x op ANY (array)` and `x op ALL (array)` (`SOME` is `ANY`) use three-valued
   logic: `= ANY` is `NULL` when no element matches but one is `NULL`, and
-  `= ALL` is `NULL` only when every element matches or is `NULL`. `ANY` over a
-  subquery is rejected, `||` concatenates arrays on either side
+  `= ALL` is `NULL` only when every element matches or is `NULL`. An empty set
+  decides the fold on its own, so `NULL = ANY (empty)` is `FALSE` and
+  `NULL = ALL (empty)` is `TRUE`. The quantified form also takes a subquery:
+  `x op ANY (SELECT ...)` and `x op ALL (SELECT ...)` run the subquery with the
+  outer row in scope, fold one column, and share the `IN (SELECT ...)` column
+  check, so a multi-column subquery is `42601`. It executes once per candidate
+  row, so a large uncorrelated subquery is a per-row cost, not a join.
+  `||` concatenates arrays on either side
   (`ARRAY[1] || 2` is `{1,2}`), and a payload JSON array reads as an array
   column, so `WHERE 'y' = ANY(tags)` works.
   `ROWS FROM (f(...) AS (a), g(...) AS (b))` zips the functions row by row,
@@ -1139,6 +1145,21 @@ Unsupported vector forms fail over to an exact scan and the plan records why:
 so string predicates are evaluated by the adapter after the scan instead of
 using the byte-ordered payload index. The planner never silently returns an
 approximate answer.
+
+A predicate that does not translate whole still narrows the scan. The planner
+splits the top-level `AND` tree, translates each conjunct on its own, and keeps
+the ones that translate as `where_partial`, so `WHERE tenant = 't1' AND
+lower(title) = 'alpha'` reads the `tenant` candidates and then applies the whole
+predicate to every row. Partial is a separate plan field, not a flag on `where`:
+`where` is the only field that stands in for the predicate, so a reader that
+ignores `where_partial` falls back to a correct full scan instead of trusting a
+superset. An `OR` is one conjunct and is never split, because dropping a branch
+would be wrong. The candidates must also at least halve the scan; below that the
+plain ordered scan is cheaper, so the plan keeps the full scan. Counts,
+aggregates, `DISTINCT` stops, and index fast paths are left off a partial plan:
+they read a filter as the predicate, and a superset would over-count. A join
+side predicate takes the same split in its collection scan, where each row is
+still checked.
 
 `EXPLAIN` shows the chosen strategy, index, source, pushed filter, `k`, limit,
 offset, estimated candidates, budget, and fallback. For a join, the plan

@@ -207,6 +207,16 @@ def text_predicates(rng):
     ]
 
 
+def and_predicates(rng):
+    """One pushable conjunct beside one that cannot translate (T437)."""
+    return [
+        f"(n = {rng.randrange(0, 20)} AND n + 0 >= 0)",
+        f"(n > {rng.randrange(0, 20)} AND lower(s) = 'a')",
+        f"(s = '{rng.choice(TEXT_VALUES)}' AND n * 1 < 40)",
+        f"(n <> {rng.randrange(0, 20)} AND (s = 'a' OR n = 1))",
+    ]
+
+
 def key_predicates(rng):
     return [
         f"id > 'k{rng.randrange(0, 60):04d}'",
@@ -274,7 +284,12 @@ ASSIGNMENTS = (
 def make_write(rng, dialect: str = "postgres"):
     """Return an UPDATE or DELETE that shares the fast paths under test."""
     pool = rng.choice(
-        [int_predicates(rng), text_predicates(rng), key_predicates(rng)]
+        [
+            int_predicates(rng),
+            text_predicates(rng),
+            key_predicates(rng),
+            and_predicates(rng),
+        ]
     )
     where = rng.choice(pool)
     if rng.random() < 0.45:
@@ -313,7 +328,10 @@ def make_query(rng):
     roll = rng.random()
     if roll < 0.10:
         predicate = rng.choice(
-            int_predicates(rng) + text_predicates(rng) + key_predicates(rng)
+            int_predicates(rng)
+            + text_predicates(rng)
+            + key_predicates(rng)
+            + and_predicates(rng)
         )
         on = rng.choice(
             ["d.id = t.id", "d.n = t.n", "d.id = t.id AND d.n = t.n"]
@@ -415,7 +433,12 @@ def make_query(rng):
     parts = []
     for _ in range(rng.randrange(1, 3)):
         pool = rng.choice(
-            [int_predicates(rng), text_predicates(rng), key_predicates(rng)]
+            [
+                int_predicates(rng),
+                text_predicates(rng),
+                key_predicates(rng),
+                and_predicates(rng),
+            ]
         )
         parts.append(rng.choice(pool))
     joiner = " AND " if rng.random() < 0.75 else " OR "

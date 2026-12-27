@@ -9054,11 +9054,14 @@ class Engine:
                     table, db, statement.where, params, alias=alias
                 )
                 if like_filter is not None:
+                    # The prefix range is the whole predicate, so no partial
+                    # filter is left beside it.
                     plan = replace(
                         plan,
                         where=like_filter,
                         where_pushdown=True,
                         fallback=None,
+                        where_partial=None,
                     )
                     self._last_plan = plan.to_dict()
             if plan.strategy == "vector_search":
@@ -9241,7 +9244,9 @@ class Engine:
                             table, db, statement.where, params
                         )
                         if pushdown is not None:
-                            plan = replace(plan, where=pushdown)
+                            plan = replace(
+                                plan, where=pushdown, where_partial=None
+                            )
                     rows = self._scan_rows(
                         table,
                         plan,
@@ -11013,7 +11018,7 @@ class Engine:
 
     def _pushdown_chunks(self, table, conjuncts, params, extra_filter):
         """Combine the alias predicate with each chunked join-key filter."""
-        base = self._payload_filter(table, conjuncts, params)
+        base = self._payload_filter(table, conjuncts, params, partial=True)
         if extra_filter is None:
             return [base] if base is not None else []
         chunks = (
@@ -15521,7 +15526,11 @@ class Engine:
             fill_columns=True,
             needed=needed,
         )
-        if plan.where is None and type(db) is MyceliumDB:
+        # A partial filter is a superset of the predicate, so it may only narrow
+        # this scan: the caller still applies the compiled predicate to every
+        # row, and `scan_all` keeps the limit and stop decisions off a superset.
+        where = plan.where if plan.where is not None else plan.where_partial
+        if where is None and type(db) is MyceliumDB:
             db._check_open()
             store = db.store
             keys = store.ordered_keys()
@@ -15556,7 +15565,7 @@ class Engine:
             page = _scan_ref_page(
                 db,
                 prefix=scan_prefix,
-                where=plan.where,
+                where=where,
                 limit=(
                     page_limit
                     if wanted is None
@@ -15966,15 +15975,26 @@ class Engine:
             return None
         return {field: {"$gte": literal, "$lt": upper}}
 
-    def _payload_filter(self, table, conjuncts, params):
+    def _payload_filter(self, table, conjuncts, params, partial=False):
+        """Translate conjuncts to a payload filter.
+
+        ``partial`` keeps the conjuncts that translate and drops the rest, for a
+        caller that re-checks every row with the compiled predicate. Without it
+        one untranslatable conjunct makes the whole filter unknown, because a
+        count or a range bound reads the filter as the predicate.
+        """
         if not conjuncts:
             return None
         filters = []
         for conjunct in conjuncts:
             translated = to_json_filter(conjunct, table, params, self.adapter)
             if translated is None:
+                if partial:
+                    continue
                 return None
             filters.append(translated)
+        if not filters:
+            return None
         return filters[0] if len(filters) == 1 else {"$and": filters}
 
     @staticmethod
@@ -16941,6 +16961,23 @@ class Engine:
                 return op in (">", ">=")
         return op in ("<=", ">=")
 
+    def _subquery_column(self, subquery: SubqueryExpr, row, params, purpose: str):
+        """Run a one-column subquery for the current row and return its values."""
+        previous_scope = self._cte_scope
+        try:
+            result = self._select(
+                subquery.select,
+                params,
+                None,
+                self._cte_scope,
+                outer_row=row,
+            )
+        finally:
+            self._cte_scope = previous_scope
+        if len(result.columns) != 1:
+            raise SQLError(f"subquery has too many columns for {purpose}", "42601")
+        return [values[0] for values in result.rows]
+
     def _any_all3(self, op, kind, left_expr, array_expr, left, values):
         if values is None:
             return None
@@ -16948,6 +16985,10 @@ class Engine:
             raise SQLError(
                 "op ANY/ALL (array) requires an array on the right side", "42809"
             )
+        # An empty set decides the quantified comparison on its own: the fold has
+        # no element to compare, so the NULL test on the scalar never runs.
+        if not values:
+            return False if kind == "ANY" else True
         if left is None:
             return None
         unknown = False
@@ -17368,22 +17409,9 @@ class Engine:
                 left = self._eval(
                     expression.left, row, params, aliases, group_rows
                 )
-                previous_scope = self._cte_scope
-                try:
-                    result = self._select(
-                        expression.right.select,
-                        params,
-                        None,
-                        self._cte_scope,
-                        outer_row=row,
-                    )
-                finally:
-                    self._cte_scope = previous_scope
-                if len(result.columns) != 1:
-                    raise SQLError(
-                        "subquery has too many columns for IN", "42601"
-                    )
-                candidates = [values[0] for values in result.rows]
+                candidates = self._subquery_column(
+                    expression.right, row, params, "IN"
+                )
                 return self._in3(
                     expression.left,
                     [None] * len(candidates),
@@ -17448,15 +17476,19 @@ class Engine:
                 return left_text + right_text
             left = self._eval(expression.left, row, params, aliases, group_rows)
             if isinstance(expression.right, AnyAll):
+                target = expression.right.value
+                values = (
+                    self._subquery_column(target, row, params, "ANY/ALL")
+                    if isinstance(target, SubqueryExpr)
+                    else self._eval(target, row, params, aliases, group_rows)
+                )
                 return self._any_all3(
                     expression.op,
                     expression.right.kind,
                     expression.left,
-                    expression.right.value,
+                    target,
                     left,
-                    self._eval(
-                        expression.right.value, row, params, aliases, group_rows
-                    ),
+                    values,
                 )
             right = self._eval(expression.right, row, params, aliases, group_rows)
             if expression.op in ("=", "!=", "<>", "<", "<=", ">", ">="):

@@ -1,0 +1,880 @@
+{
+ "baseline_commit": "afe737c",
+ "candidate_commit": "afe737c",
+ "cases": {
+  "full_scan_count": {
+   "baseline_ms": 368.623,
+   "candidate_ms": 369.908,
+   "digests": [
+    "8debbb3a390e455f"
+   ],
+   "same_answer": true,
+   "speedup": 0.997,
+   "sql": "SELECT count(*) FROM docs WHERE upper(s) <> ''"
+  },
+  "partial_count": {
+   "baseline_ms": 263.464,
+   "candidate_ms": 14.159,
+   "digests": [
+    "02813c89a82b97bb"
+   ],
+   "same_answer": true,
+   "speedup": 18.608,
+   "sql": "SELECT count(*) FROM docs WHERE tenant = 't7' AND upper(s) <> ''"
+  },
+  "partial_distinct": {
+   "baseline_ms": 99.064,
+   "candidate_ms": 7.502,
+   "digests": [
+    "a5afdc0cf87200a4"
+   ],
+   "same_answer": true,
+   "speedup": 13.205,
+   "sql": "SELECT DISTINCT s FROM docs WHERE tenant = 't7' AND n * 1 >= 0 ORDER BY s LIMIT 3"
+  },
+  "partial_order_page": {
+   "baseline_ms": 100.037,
+   "candidate_ms": 6.581,
+   "digests": [
+    "e3d90ba98cbaf28a"
+   ],
+   "same_answer": true,
+   "speedup": 15.201,
+   "sql": "SELECT id, n FROM docs WHERE tenant = 't7' AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5"
+  },
+  "partial_scan_page": {
+   "baseline_ms": 259.406,
+   "candidate_ms": 14.622,
+   "digests": [
+    "2b4dee3ba4bbdd13"
+   ],
+   "same_answer": true,
+   "speedup": 17.741,
+   "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' AND upper(s) <> '' ORDER BY id LIMIT 20"
+  },
+  "pushed_count": {
+   "baseline_ms": 0.073,
+   "candidate_ms": 0.07,
+   "digests": [
+    "02813c89a82b97bb"
+   ],
+   "same_answer": true,
+   "speedup": 1.043,
+   "sql": "SELECT count(*) FROM docs WHERE tenant = 't7'"
+  },
+  "wide_partial_order_page": {
+   "baseline_ms": 236.247,
+   "candidate_ms": 234.08,
+   "digests": [
+    "1a9294b4683d762f"
+   ],
+   "same_answer": true,
+   "speedup": 1.009,
+   "sql": "SELECT id, n FROM docs WHERE n >= 10 AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5"
+  }
+ },
+ "count": 50000,
+ "dim": 8,
+ "format": "mycelium-sql-partial-pushdown@1",
+ "generated_at": "2026-12-27T22:22:57.646322+00:00",
+ "repeats": 1,
+ "rounds": 5,
+ "rounds_detail": [
+  {
+   "baseline": {
+    "commit": "afe737c",
+    "count": 50000,
+    "dim": 8,
+    "repeats": 1,
+    "results": {
+     "full_scan_count": {
+      "digest": "8debbb3a390e455f",
+      "median_ms": 368.623,
+      "min_ms": 365.636,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE upper(s) <> ''",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 258.762,
+      "min_ms": 258.486,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7' AND upper(s) <> ''",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_distinct": {
+      "digest": "a5afdc0cf87200a4",
+      "median_ms": 97.957,
+      "min_ms": 97.486,
+      "rows": 3,
+      "sql": "SELECT DISTINCT s FROM docs WHERE tenant = 't7' AND n * 1 >= 0 ORDER BY s LIMIT 3",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_order_page": {
+      "digest": "e3d90ba98cbaf28a",
+      "median_ms": 98.362,
+      "min_ms": 97.901,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE tenant = 't7' AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_scan_page": {
+      "digest": "2b4dee3ba4bbdd13",
+      "median_ms": 259.406,
+      "min_ms": 258.65,
+      "rows": 20,
+      "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' AND upper(s) <> '' ORDER BY id LIMIT 20",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "pushed_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 0.071,
+      "min_ms": 0.058,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7'",
+      "where_partial": null,
+      "where_pushdown": true
+     },
+     "wide_partial_order_page": {
+      "digest": "1a9294b4683d762f",
+      "median_ms": 230.46,
+      "min_ms": 229.021,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE n >= 10 AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": null,
+      "where_pushdown": false
+     }
+    },
+    "trials": 3
+   },
+   "candidate": {
+    "commit": "afe737c",
+    "count": 50000,
+    "dim": 8,
+    "repeats": 1,
+    "results": {
+     "full_scan_count": {
+      "digest": "8debbb3a390e455f",
+      "median_ms": 364.115,
+      "min_ms": 361.065,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE upper(s) <> ''",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 13.732,
+      "min_ms": 13.602,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7' AND upper(s) <> ''",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "partial_distinct": {
+      "digest": "a5afdc0cf87200a4",
+      "median_ms": 7.346,
+      "min_ms": 7.191,
+      "rows": 3,
+      "sql": "SELECT DISTINCT s FROM docs WHERE tenant = 't7' AND n * 1 >= 0 ORDER BY s LIMIT 3",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "partial_order_page": {
+      "digest": "e3d90ba98cbaf28a",
+      "median_ms": 6.621,
+      "min_ms": 6.456,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE tenant = 't7' AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "partial_scan_page": {
+      "digest": "2b4dee3ba4bbdd13",
+      "median_ms": 14.395,
+      "min_ms": 14.074,
+      "rows": 20,
+      "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' AND upper(s) <> '' ORDER BY id LIMIT 20",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "pushed_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 0.069,
+      "min_ms": 0.055,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7'",
+      "where_partial": null,
+      "where_pushdown": true
+     },
+     "wide_partial_order_page": {
+      "digest": "1a9294b4683d762f",
+      "median_ms": 230.316,
+      "min_ms": 227.413,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE n >= 10 AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": null,
+      "where_pushdown": false
+     }
+    },
+    "trials": 3
+   },
+   "order": [
+    "baseline",
+    "candidate"
+   ],
+   "round": 1
+  },
+  {
+   "baseline": {
+    "commit": "afe737c",
+    "count": 50000,
+    "dim": 8,
+    "repeats": 1,
+    "results": {
+     "full_scan_count": {
+      "digest": "8debbb3a390e455f",
+      "median_ms": 374.509,
+      "min_ms": 367.809,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE upper(s) <> ''",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 264.171,
+      "min_ms": 260.065,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7' AND upper(s) <> ''",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_distinct": {
+      "digest": "a5afdc0cf87200a4",
+      "median_ms": 99.064,
+      "min_ms": 98.975,
+      "rows": 3,
+      "sql": "SELECT DISTINCT s FROM docs WHERE tenant = 't7' AND n * 1 >= 0 ORDER BY s LIMIT 3",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_order_page": {
+      "digest": "e3d90ba98cbaf28a",
+      "median_ms": 100.905,
+      "min_ms": 100.386,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE tenant = 't7' AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_scan_page": {
+      "digest": "2b4dee3ba4bbdd13",
+      "median_ms": 266.811,
+      "min_ms": 260.623,
+      "rows": 20,
+      "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' AND upper(s) <> '' ORDER BY id LIMIT 20",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "pushed_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 0.073,
+      "min_ms": 0.057,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7'",
+      "where_partial": null,
+      "where_pushdown": true
+     },
+     "wide_partial_order_page": {
+      "digest": "1a9294b4683d762f",
+      "median_ms": 243.598,
+      "min_ms": 240.666,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE n >= 10 AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": null,
+      "where_pushdown": false
+     }
+    },
+    "trials": 3
+   },
+   "candidate": {
+    "commit": "afe737c",
+    "count": 50000,
+    "dim": 8,
+    "repeats": 1,
+    "results": {
+     "full_scan_count": {
+      "digest": "8debbb3a390e455f",
+      "median_ms": 369.908,
+      "min_ms": 364.685,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE upper(s) <> ''",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 18.561,
+      "min_ms": 13.642,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7' AND upper(s) <> ''",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "partial_distinct": {
+      "digest": "a5afdc0cf87200a4",
+      "median_ms": 7.474,
+      "min_ms": 7.428,
+      "rows": 3,
+      "sql": "SELECT DISTINCT s FROM docs WHERE tenant = 't7' AND n * 1 >= 0 ORDER BY s LIMIT 3",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "partial_order_page": {
+      "digest": "e3d90ba98cbaf28a",
+      "median_ms": 6.536,
+      "min_ms": 6.468,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE tenant = 't7' AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "partial_scan_page": {
+      "digest": "2b4dee3ba4bbdd13",
+      "median_ms": 14.752,
+      "min_ms": 14.593,
+      "rows": 20,
+      "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' AND upper(s) <> '' ORDER BY id LIMIT 20",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "pushed_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 0.07,
+      "min_ms": 0.059,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7'",
+      "where_partial": null,
+      "where_pushdown": true
+     },
+     "wide_partial_order_page": {
+      "digest": "1a9294b4683d762f",
+      "median_ms": 234.08,
+      "min_ms": 232.378,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE n >= 10 AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": null,
+      "where_pushdown": false
+     }
+    },
+    "trials": 3
+   },
+   "order": [
+    "candidate",
+    "baseline"
+   ],
+   "round": 2
+  },
+  {
+   "baseline": {
+    "commit": "afe737c",
+    "count": 50000,
+    "dim": 8,
+    "repeats": 1,
+    "results": {
+     "full_scan_count": {
+      "digest": "8debbb3a390e455f",
+      "median_ms": 363.897,
+      "min_ms": 363.458,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE upper(s) <> ''",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 263.464,
+      "min_ms": 258.356,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7' AND upper(s) <> ''",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_distinct": {
+      "digest": "a5afdc0cf87200a4",
+      "median_ms": 98.724,
+      "min_ms": 96.676,
+      "rows": 3,
+      "sql": "SELECT DISTINCT s FROM docs WHERE tenant = 't7' AND n * 1 >= 0 ORDER BY s LIMIT 3",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_order_page": {
+      "digest": "e3d90ba98cbaf28a",
+      "median_ms": 99.136,
+      "min_ms": 97.714,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE tenant = 't7' AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_scan_page": {
+      "digest": "2b4dee3ba4bbdd13",
+      "median_ms": 256.372,
+      "min_ms": 253.939,
+      "rows": 20,
+      "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' AND upper(s) <> '' ORDER BY id LIMIT 20",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "pushed_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 0.073,
+      "min_ms": 0.058,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7'",
+      "where_partial": null,
+      "where_pushdown": true
+     },
+     "wide_partial_order_page": {
+      "digest": "1a9294b4683d762f",
+      "median_ms": 236.247,
+      "min_ms": 233.86,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE n >= 10 AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": null,
+      "where_pushdown": false
+     }
+    },
+    "trials": 3
+   },
+   "candidate": {
+    "commit": "afe737c",
+    "count": 50000,
+    "dim": 8,
+    "repeats": 1,
+    "results": {
+     "full_scan_count": {
+      "digest": "8debbb3a390e455f",
+      "median_ms": 389.613,
+      "min_ms": 377.83,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE upper(s) <> ''",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 15.595,
+      "min_ms": 14.356,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7' AND upper(s) <> ''",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "partial_distinct": {
+      "digest": "a5afdc0cf87200a4",
+      "median_ms": 8.601,
+      "min_ms": 7.407,
+      "rows": 3,
+      "sql": "SELECT DISTINCT s FROM docs WHERE tenant = 't7' AND n * 1 >= 0 ORDER BY s LIMIT 3",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "partial_order_page": {
+      "digest": "e3d90ba98cbaf28a",
+      "median_ms": 6.581,
+      "min_ms": 6.557,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE tenant = 't7' AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "partial_scan_page": {
+      "digest": "2b4dee3ba4bbdd13",
+      "median_ms": 14.953,
+      "min_ms": 14.743,
+      "rows": 20,
+      "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' AND upper(s) <> '' ORDER BY id LIMIT 20",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "pushed_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 0.07,
+      "min_ms": 0.061,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7'",
+      "where_partial": null,
+      "where_pushdown": true
+     },
+     "wide_partial_order_page": {
+      "digest": "1a9294b4683d762f",
+      "median_ms": 235.033,
+      "min_ms": 233.819,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE n >= 10 AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": null,
+      "where_pushdown": false
+     }
+    },
+    "trials": 3
+   },
+   "order": [
+    "baseline",
+    "candidate"
+   ],
+   "round": 3
+  },
+  {
+   "baseline": {
+    "commit": "afe737c",
+    "count": 50000,
+    "dim": 8,
+    "repeats": 1,
+    "results": {
+     "full_scan_count": {
+      "digest": "8debbb3a390e455f",
+      "median_ms": 360.082,
+      "min_ms": 359.213,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE upper(s) <> ''",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 258.647,
+      "min_ms": 256.138,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7' AND upper(s) <> ''",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_distinct": {
+      "digest": "a5afdc0cf87200a4",
+      "median_ms": 100.65,
+      "min_ms": 99.736,
+      "rows": 3,
+      "sql": "SELECT DISTINCT s FROM docs WHERE tenant = 't7' AND n * 1 >= 0 ORDER BY s LIMIT 3",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_order_page": {
+      "digest": "e3d90ba98cbaf28a",
+      "median_ms": 100.037,
+      "min_ms": 99.852,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE tenant = 't7' AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_scan_page": {
+      "digest": "2b4dee3ba4bbdd13",
+      "median_ms": 258.285,
+      "min_ms": 257.933,
+      "rows": 20,
+      "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' AND upper(s) <> '' ORDER BY id LIMIT 20",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "pushed_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 0.076,
+      "min_ms": 0.058,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7'",
+      "where_partial": null,
+      "where_pushdown": true
+     },
+     "wide_partial_order_page": {
+      "digest": "1a9294b4683d762f",
+      "median_ms": 231.534,
+      "min_ms": 230.874,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE n >= 10 AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": null,
+      "where_pushdown": false
+     }
+    },
+    "trials": 3
+   },
+   "candidate": {
+    "commit": "afe737c",
+    "count": 50000,
+    "dim": 8,
+    "repeats": 1,
+    "results": {
+     "full_scan_count": {
+      "digest": "8debbb3a390e455f",
+      "median_ms": 361.256,
+      "min_ms": 360.972,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE upper(s) <> ''",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 13.576,
+      "min_ms": 13.511,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7' AND upper(s) <> ''",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "partial_distinct": {
+      "digest": "a5afdc0cf87200a4",
+      "median_ms": 7.502,
+      "min_ms": 7.162,
+      "rows": 3,
+      "sql": "SELECT DISTINCT s FROM docs WHERE tenant = 't7' AND n * 1 >= 0 ORDER BY s LIMIT 3",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "partial_order_page": {
+      "digest": "e3d90ba98cbaf28a",
+      "median_ms": 6.479,
+      "min_ms": 6.47,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE tenant = 't7' AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "partial_scan_page": {
+      "digest": "2b4dee3ba4bbdd13",
+      "median_ms": 14.202,
+      "min_ms": 14.201,
+      "rows": 20,
+      "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' AND upper(s) <> '' ORDER BY id LIMIT 20",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "pushed_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 0.077,
+      "min_ms": 0.058,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7'",
+      "where_partial": null,
+      "where_pushdown": true
+     },
+     "wide_partial_order_page": {
+      "digest": "1a9294b4683d762f",
+      "median_ms": 226.162,
+      "min_ms": 225.963,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE n >= 10 AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": null,
+      "where_pushdown": false
+     }
+    },
+    "trials": 3
+   },
+   "order": [
+    "candidate",
+    "baseline"
+   ],
+   "round": 4
+  },
+  {
+   "baseline": {
+    "commit": "afe737c",
+    "count": 50000,
+    "dim": 8,
+    "repeats": 1,
+    "results": {
+     "full_scan_count": {
+      "digest": "8debbb3a390e455f",
+      "median_ms": 384.317,
+      "min_ms": 380.139,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE upper(s) <> ''",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 276.325,
+      "min_ms": 270.111,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7' AND upper(s) <> ''",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_distinct": {
+      "digest": "a5afdc0cf87200a4",
+      "median_ms": 100.321,
+      "min_ms": 99.516,
+      "rows": 3,
+      "sql": "SELECT DISTINCT s FROM docs WHERE tenant = 't7' AND n * 1 >= 0 ORDER BY s LIMIT 3",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_order_page": {
+      "digest": "e3d90ba98cbaf28a",
+      "median_ms": 103.534,
+      "min_ms": 101.823,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE tenant = 't7' AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_scan_page": {
+      "digest": "2b4dee3ba4bbdd13",
+      "median_ms": 286.576,
+      "min_ms": 271.747,
+      "rows": 20,
+      "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' AND upper(s) <> '' ORDER BY id LIMIT 20",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "pushed_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 0.074,
+      "min_ms": 0.057,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7'",
+      "where_partial": null,
+      "where_pushdown": true
+     },
+     "wide_partial_order_page": {
+      "digest": "1a9294b4683d762f",
+      "median_ms": 245.132,
+      "min_ms": 242.797,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE n >= 10 AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": null,
+      "where_pushdown": false
+     }
+    },
+    "trials": 3
+   },
+   "candidate": {
+    "commit": "afe737c",
+    "count": 50000,
+    "dim": 8,
+    "repeats": 1,
+    "results": {
+     "full_scan_count": {
+      "digest": "8debbb3a390e455f",
+      "median_ms": 370.843,
+      "min_ms": 370.286,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE upper(s) <> ''",
+      "where_partial": null,
+      "where_pushdown": false
+     },
+     "partial_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 14.159,
+      "min_ms": 13.936,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7' AND upper(s) <> ''",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "partial_distinct": {
+      "digest": "a5afdc0cf87200a4",
+      "median_ms": 8.064,
+      "min_ms": 7.348,
+      "rows": 3,
+      "sql": "SELECT DISTINCT s FROM docs WHERE tenant = 't7' AND n * 1 >= 0 ORDER BY s LIMIT 3",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "partial_order_page": {
+      "digest": "e3d90ba98cbaf28a",
+      "median_ms": 6.732,
+      "min_ms": 6.61,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE tenant = 't7' AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "partial_scan_page": {
+      "digest": "2b4dee3ba4bbdd13",
+      "median_ms": 14.622,
+      "min_ms": 14.353,
+      "rows": 20,
+      "sql": "SELECT id, n, s FROM docs WHERE tenant = 't7' AND upper(s) <> '' ORDER BY id LIMIT 20",
+      "where_partial": {
+       "tenant": "t7"
+      },
+      "where_pushdown": false
+     },
+     "pushed_count": {
+      "digest": "02813c89a82b97bb",
+      "median_ms": 0.071,
+      "min_ms": 0.067,
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't7'",
+      "where_partial": null,
+      "where_pushdown": true
+     },
+     "wide_partial_order_page": {
+      "digest": "1a9294b4683d762f",
+      "median_ms": 235.838,
+      "min_ms": 230.36,
+      "rows": 10,
+      "sql": "SELECT id, n FROM docs WHERE n >= 10 AND n + 0 >= 0 ORDER BY n DESC, id LIMIT 10 OFFSET 5",
+      "where_partial": null,
+      "where_pushdown": false
+     }
+    },
+    "trials": 3
+   },
+   "order": [
+    "baseline",
+    "candidate"
+   ],
+   "round": 5
+  }
+ ],
+ "trials": 3
+}

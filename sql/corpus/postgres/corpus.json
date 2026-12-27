@@ -3724,6 +3724,190 @@
      }
     }
    ]
+  },
+  {
+   "id": "postgres-any-subquery",
+   "steps": [
+    {
+     "sql": "SELECT 20 = ANY(SELECT price FROM documents) AS hit, 99 = ANY(SELECT price FROM documents) AS miss, 20 >= ALL(SELECT price FROM documents WHERE price <= 20) AS highest",
+     "expect": {
+      "columns": [
+       "hit",
+       "miss",
+       "highest"
+      ],
+      "rows": [
+       [
+        true,
+        false,
+        true
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents WHERE price = ANY(SELECT price FROM documents WHERE tenant = 't2') ORDER BY id",
+     "expect": {
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "c"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents WHERE price > ALL(SELECT price FROM documents WHERE tenant = 't1') ORDER BY id",
+     "expect": {
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "c"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents WHERE price = ANY(SELECT price FROM documents WHERE tenant = documents.tenant AND price < 20) ORDER BY id",
+     "expect": {
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "a"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT 5 = ANY(SELECT price FROM documents WHERE price > 99) AS any_empty, 5 = ALL(SELECT price FROM documents WHERE price > 99) AS all_empty, NULL = ANY(SELECT price FROM documents WHERE price > 99) AS null_empty",
+     "expect": {
+      "columns": [
+       "any_empty",
+       "all_empty",
+       "null_empty"
+      ],
+      "rows": [
+       [
+        false,
+        true,
+        false
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id, price = ANY(SELECT price FROM documents WHERE tenant = documents.tenant AND price < 20) AS seen FROM documents ORDER BY id",
+     "expect": {
+      "columns": [
+       "id",
+       "seen"
+      ],
+      "rows": [
+       [
+        "a",
+        true
+       ],
+       [
+        "b",
+        false
+       ],
+       [
+        "c",
+        false
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT 1 = ANY(SELECT id, price FROM documents)",
+     "error": {
+      "kind": "SQLError",
+      "code": "42601",
+      "message": "subquery has too many columns for ANY/ALL"
+     }
+    }
+   ]
+  },
+  {
+   "id": "postgres-partial-pushdown",
+   "steps": [
+    {
+     "sql": "SELECT id FROM documents WHERE tenant = 't1' AND lower(title) = 'alpha' ORDER BY id",
+     "expect": {
+      "columns": [
+       "id"
+      ],
+      "rows": [
+       [
+        "a"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT count(*) FROM documents WHERE tenant = 't1' AND lower(title) <> 'alpha'",
+     "expect": {
+      "columns": [
+       "count"
+      ],
+      "rows": [
+       [
+        1
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id, price FROM documents WHERE price > 5 AND lower(title) >= 'a' ORDER BY price DESC, id LIMIT 2 OFFSET 1",
+     "expect": {
+      "columns": [
+       "id",
+       "price"
+      ],
+      "rows": [
+       [
+        "b",
+        20
+       ],
+       [
+        "a",
+        10
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT DISTINCT tenant FROM documents WHERE price >= 10 AND upper(title) <> '' ORDER BY tenant LIMIT 2",
+     "expect": {
+      "columns": [
+       "tenant"
+      ],
+      "rows": [
+       [
+        "t1"
+       ],
+       [
+        "t2"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT id FROM documents WHERE tenant = 't9' AND lower(title) = 'alpha' ORDER BY id",
+     "expect": {
+      "columns": [
+       "id"
+      ],
+      "rows": []
+     }
+    }
+   ]
   }
  ],
  "extra_tables": [

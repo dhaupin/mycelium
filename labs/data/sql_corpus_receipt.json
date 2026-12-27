@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 107,
-    "total": 107
+    "passed": 109,
+    "total": 109
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "604bbfce2b4c0ab355b04f188b4517cd54bddabeb2660c503b4b33759d937444",
+  "corpus_sha256": "58fd7e0a9d76ea2f92d63c2fcf1b8b59dc52b14c68fa812facbf21832ebf3d2f",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-27T02:26:39+00:00",
+  "generated_at": "2026-12-27T22:23:12+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 102
+    "semantics": 104
   },
   "results": [
     {
@@ -1992,6 +1992,92 @@
           },
           "ok": true,
           "sql": "SELECT 3 = ANY(5)"
+        }
+      ]
+    },
+    {
+      "id": "postgres-any-subquery",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT 20 = ANY(SELECT price FROM documents) AS hit, 99 = ANY(SELECT price FROM documents) AS miss, 20 >= ALL(SELECT price FROM documents WHERE price <= 20) AS highest",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE price = ANY(SELECT price FROM documents WHERE tenant = 't2') ORDER BY id",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE price > ALL(SELECT price FROM documents WHERE tenant = 't1') ORDER BY id",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE price = ANY(SELECT price FROM documents WHERE tenant = documents.tenant AND price < 20) ORDER BY id",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT 5 = ANY(SELECT price FROM documents WHERE price > 99) AS any_empty, 5 = ALL(SELECT price FROM documents WHERE price > 99) AS all_empty, NULL = ANY(SELECT price FROM documents WHERE price > 99) AS null_empty",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, price = ANY(SELECT price FROM documents WHERE tenant = documents.tenant AND price < 20) AS seen FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        },
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT 1 = ANY(SELECT id, price FROM documents)"
+        }
+      ]
+    },
+    {
+      "id": "postgres-partial-pushdown",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE tenant = 't1' AND lower(title) = 'alpha' ORDER BY id",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT count(*) FROM documents WHERE tenant = 't1' AND lower(title) <> 'alpha'",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id, price FROM documents WHERE price > 5 AND lower(title) >= 'a' ORDER BY price DESC, id LIMIT 2 OFFSET 1",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT DISTINCT tenant FROM documents WHERE price >= 10 AND upper(title) <> '' ORDER BY tenant LIMIT 2",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "SELECT id FROM documents WHERE tenant = 't9' AND lower(title) = 'alpha' ORDER BY id",
+          "tag": "SELECT 0"
         }
       ]
     }

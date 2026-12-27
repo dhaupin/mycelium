@@ -16,6 +16,9 @@ from mycelium import MyceliumDB
 from mycelium_ext.adapters.sql.catalog import Catalog
 from mycelium_ext.adapters.sql.executor import Engine
 from mycelium_ext.adapters.sql.parser import parse
+from dataclasses import replace
+
+from mycelium_ext.adapters.sql import executor as executor_module
 from mycelium_ext.adapters.sql.planner import build_select_plan
 
 ROWS = 60
@@ -88,6 +91,32 @@ def sorted_answer(db, catalog, dialect, sql):
     return [tuple(row) for row in engine.execute(sql).rows]
 
 
+def superset_answer(db, catalog, dialect, sql):
+    """The same statement with the partial AND filter switched off."""
+    original = executor_module.build_select_plan
+
+    def without_partial(*args, **kwargs):
+        return replace(original(*args, **kwargs), where_partial=None)
+
+    executor_module.build_select_plan = without_partial
+    try:
+        return answer(db, catalog, dialect, sql)
+    finally:
+        executor_module.build_select_plan = original
+
+
+# A pushable conjunct plus one that cannot translate, so the scan narrows to a
+# superset and the compiled predicate still guards every row.
+PARTIAL_STATEMENTS = (
+    "SELECT id, n FROM t WHERE n = 2 AND n + 0 > 0 ORDER BY n LIMIT 4",
+    "SELECT id, n FROM t WHERE s = 's1' AND n + 0 >= 0 ORDER BY n DESC LIMIT 4 OFFSET 2",
+    "SELECT DISTINCT s FROM t WHERE n = 4 AND n + 0 > 0 ORDER BY s LIMIT 2",
+    "SELECT count(*) FROM t WHERE s = 's2' AND n + 0 > 0",
+    "SELECT id FROM t WHERE s = 's1' AND n + 0 > 0 ORDER BY id DESC LIMIT 3",
+    "SELECT id, n FROM t WHERE n + 0 > 1 AND s = 's0' ORDER BY n, id LIMIT 5",
+)
+
+
 NULL_ORDER_STATEMENTS = (
     "SELECT id, n FROM t ORDER BY n NULLS FIRST LIMIT 4",
     "SELECT id, n FROM t ORDER BY n NULLS LAST LIMIT 4",
@@ -102,6 +131,18 @@ def test_the_page_matches_the_row_sort(tmp_path, dialect, sql):
         assert answer(db, catalog, dialect, sql) == sorted_answer(
             db, catalog, dialect, sql
         )
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("dialect", ["postgres", "mysql", "sqlite"])
+@pytest.mark.parametrize("sql", PARTIAL_STATEMENTS)
+def test_a_partial_filter_scan_matches_both_full_answers(tmp_path, dialect, sql):
+    db, catalog = build(tmp_path / f"partial-{dialect}.npz")
+    try:
+        expected = sorted_answer(db, catalog, dialect, sql)
+        assert answer(db, catalog, dialect, sql) == expected
+        assert superset_answer(db, catalog, dialect, sql) == expected
     finally:
         db.close()
 
