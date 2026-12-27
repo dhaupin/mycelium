@@ -288,7 +288,8 @@ send the same JSON text through `$1`.
   arguments also work in a plain comma join without the `LATERAL` keyword,
   where PostgreSQL requires it. That is a deliberate superset, not a parity
   claim: porting Mycelium SQL to PostgreSQL may need `LATERAL` added.
-  `unnest` accepts a JSON array text; SQL array literals are not parsed yet.
+  `unnest` accepts an array value or a JSON array text, and
+  `unnest(a, b)` zips several arrays, padding the shorter ones with `NULL`.
   `generate_series` also walks calendar values:
   `generate_series(timestamp '2024-01-01', timestamp '2024-02-01',
   interval '1 day')` steps by the interval, clamps month ends the way
@@ -303,6 +304,16 @@ send the same JSON text through `$1`.
   `WITH t AS (SELECT * FROM json_each(...)) SELECT ... FROM t` are valid. The
   result shape there comes from `TABLE_FUNCTION_SCHEMA`, not from the
   arguments, because a subquery's arguments may reference outer rows.
+  Array values support element access and slicing: `arr[1]` is 1-based and
+  returns `NULL` past either end, `arr[2][1]` walks a nested array, and
+  `arr[1:2]`, `arr[:2]`, `arr[2:]`, and `arr[:]` return sub-arrays with clamped
+  bounds. Subscripting a value that is not an array is `42804`. PostgreSQL's
+  `x op ANY (array)` and `x op ALL (array)` (`SOME` is `ANY`) use three-valued
+  logic: `= ANY` is `NULL` when no element matches but one is `NULL`, and
+  `= ALL` is `NULL` only when every element matches or is `NULL`. `ANY` over a
+  subquery is rejected, `||` concatenates arrays on either side
+  (`ARRAY[1] || 2` is `{1,2}`), and a payload JSON array reads as an array
+  column, so `WHERE 'y' = ANY(tags)` works.
   `ROWS FROM (f(...) AS (a), g(...) AS (b))` zips the functions row by row,
   padding a shorter one with `NULL`, and accepts `WITH ORDINALITY` and an outer
   alias column list. Two functions of the same name in one `ROWS FROM` raise

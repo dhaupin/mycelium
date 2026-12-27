@@ -338,6 +338,8 @@ class Dialect:
     select_srf: bool = False
     # `ROWS FROM (...)` is PostgreSQL's lockstep multi-function FROM form.
     rows_from: bool = False
+    # `x op ANY (array)` / `x op ALL (array)`, including `SOME`.
+    any_all: bool = False
     catalog_views: tuple[str, ...] = ("pg_catalog", "information_schema")
     error_map: tuple[tuple[str, int], ...] = ()
 
@@ -372,6 +374,7 @@ POSTGRES = Dialect(
     pipe_requires_text=True,
     select_srf=True,
     rows_from=True,
+    any_all=True,
 )
 MYSQL = Dialect(
     "mysql",
