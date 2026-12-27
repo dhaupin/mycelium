@@ -68,7 +68,7 @@ export default function Pools() {
             <article className="card">
               <h3>Work selection</h3>
               <p>
-                A pool names a pinned foray: a corpus, a code grid, and a harness pin. It does not
+                A pool names a pinned foray: a corpus, a code grid, and a lane-lab pin. It does not
                 own a chain, allocate shards, or verify a receipt.
               </p>
             </article>
