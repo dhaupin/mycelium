@@ -36,7 +36,7 @@ author:
 # Maintainer identity - custom JSON-LD appended after the built-in
 # Organization + WebSite pair (the legacy list form).
 jsonLd:
-  - "@type": Person
+  - '@type': Person
     name: Mycelium contributors
     url: https://github.com/dhaupin/mycelium
     jobTitle: mycelium maintainer

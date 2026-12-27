@@ -81,6 +81,10 @@ export default {
     defaultScheme: 'bestiary',
   },
 
+  web: {
+    mode: 'shell',
+  },
+
   // --- build lifecycle (the site's engine runs inside mycelium) ----------
   build: {
     prebuild: [],

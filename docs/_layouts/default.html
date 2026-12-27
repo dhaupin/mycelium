@@ -1,6 +1,6 @@
 ---
 # Jekyll layout for YOUR docs - the site rig shape: fixed header
-# (search trigger > GitHub icon > light/dark switch > apps launcher > hamburger),
+# (search trigger > website icon > GitHub icon > light/dark switch > apps launcher > hamburger),
 # slide-out mobile sidebar, and a pagefind modal search (Cmd+K). Search
 # requires the pagefind index the docs workflow builds
 # (.github/workflows/docs-deploy.yml); without it the modal reports the
@@ -272,6 +272,9 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
                 <span class="search-key">Ctrl K</span>
             </button>
+            <a href="{{ site.site_url }}" class="header-btn" aria-label="{{ site.title }} website" target="_blank" rel="noopener">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11.5 12 3l9 8.5"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></svg>
+            </a>
             <a href="{{ site.repo }}" class="header-btn" aria-label="{{ site.title }} on GitHub" target="_blank" rel="noopener">
                 <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
             </a>
@@ -422,27 +425,76 @@
     var searchClose = document.getElementById('searchClose');
 
     async function doSearch(q) {
-        if (q.length < 2) { searchResults.innerHTML = ''; return; }
-        searchResults.innerHTML = '<div class="search-empty">Searching for "' + q + '"...</div>';
+        function message(text) {
+            searchResults.textContent = '';
+            var div = document.createElement('div');
+            div.className = 'search-empty';
+            div.textContent = text;
+            searchResults.appendChild(div);
+        }
+        // Pagefind's excerpt is the one HTML fragment here (it carries <mark>).
+        // Keep only that tag, and never interpolate the query or a result title
+        // into markup: both are page/free-text data, not trusted HTML.
+        function excerptNode(html) {
+            var template = document.createElement('template');
+            template.innerHTML = html;
+            var nodes = [];
+            var walker = document.createTreeWalker(template.content, NodeFilter.SHOW_ELEMENT);
+            while (walker.nextNode()) nodes.push(walker.currentNode);
+            for (var i = 0; i < nodes.length; i++) {
+                var el = nodes[i];
+                if (el.tagName !== 'MARK') {
+                    while (el.firstChild) el.parentNode.insertBefore(el.firstChild, el);
+                    el.parentNode.removeChild(el);
+                } else {
+                    while (el.attributes.length) el.removeAttribute(el.attributes[0].name);
+                }
+            }
+            return template.content;
+        }
+        if (q.length < 2) { searchResults.textContent = ''; return; }
+        message('Searching for "' + q + '"...');
         try {
             var pagefind = await import('{{ site.baseurl }}/pagefind/pagefind.js');
             await pagefind.init();
             var resp = await pagefind.search(q);
             if (resp.results.length === 0) {
-                searchResults.innerHTML = '<div class="search-empty">No results for "' + q + '"</div>';
+                message('No results for "' + q + '"');
                 return;
             }
-            var html = '';
+            var fragment = document.createDocumentFragment();
             for (var i = 0; i < resp.results.length && i < 5; i++) {
                 var data = await resp.results[i].data();
-                html += '<a href="' + data.url + '" class="search-result">';
-                html += '<div class="search-result-title">' + data.meta.title + '</div>';
-                if (data.excerpt) html += '<div class="search-result-excerpt">' + data.excerpt + '</div>';
-                html += '</a>';
+                if (!data.url) continue;
+                var href;
+                try {
+                    href = new URL(data.url, window.location.href);
+                } catch (e) { continue; }
+                if (href.origin !== window.location.origin ||
+                    (href.protocol !== 'https:' && href.protocol !== 'http:')) continue;
+                var a = document.createElement('a');
+                a.href = href.href;
+                a.className = 'search-result';
+                var title = document.createElement('div');
+                title.className = 'search-result-title';
+                title.textContent = (data.meta && data.meta.title) || '';
+                a.appendChild(title);
+                if (data.excerpt) {
+                    var excerpt = document.createElement('div');
+                    excerpt.className = 'search-result-excerpt';
+                    excerpt.appendChild(excerptNode(data.excerpt));
+                    a.appendChild(excerpt);
+                }
+                fragment.appendChild(a);
             }
-            searchResults.innerHTML = html;
+            if (!fragment.childNodes.length) {
+                message('No results for "' + q + '"');
+                return;
+            }
+            searchResults.textContent = '';
+            searchResults.appendChild(fragment);
         } catch (e) {
-            searchResults.innerHTML = '<div class="search-empty">Search index not available on this URL - run the docs deploy.</div>';
+            message('Search index not available on this URL - run the docs deploy.');
         }
     }
 

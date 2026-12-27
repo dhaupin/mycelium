@@ -64,6 +64,9 @@ const site = {
     "defaultMode": "light",
     "defaultScheme": "bestiary"
   },
+  "web": {
+    "mode": "shell"
+  },
   "build": {
     "prebuild": [],
     "check": [],
