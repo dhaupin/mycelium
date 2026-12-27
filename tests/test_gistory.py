@@ -240,6 +240,59 @@ FORAY = {
 }
 
 
+def test_forage_cli_publishes_from_the_foray_root(relay, monkeypatch, tmp_path):
+    chain = "chain-1234"
+    monkeypatch.setenv("MYCELIUM_FORAGE_TOKEN", pairing_token(chain, "s" * 43))
+    monkeypatch.setenv("MYCELIUM_FORAGE_PASSPHRASE", "pw")
+    foray = tmp_path / "foray.json"
+    foray.write_text(json.dumps(FORAY))
+    out = tmp_path / "out"
+    args = cli.build_parser().parse_args(
+        [
+            "forage",
+            "run",
+            str(foray),
+            "--out",
+            str(out),
+            "--max-units",
+            "1",
+            "--device",
+            "hypha-a",
+        ]
+    )
+    assert args.handler(args)["written"] == 1
+    args = cli.build_parser().parse_args(
+        [
+            "forage",
+            "publish",
+            str(out),
+            "--relay",
+            relay.url,
+            "--device",
+            "hypha-a",
+            "--device-name",
+            "hypha-a",
+        ]
+    )
+    published = args.handler(args)
+    assert published["published"] == 1
+    assert published["receipts"] == 1
+
+    args = cli.build_parser().parse_args(
+        [
+            "forage",
+            "status",
+            "--relay",
+            relay.url,
+            "--device",
+            "hypha-b",
+            "--device-name",
+            "hypha-b",
+        ]
+    )
+    assert args.handler(args)["receipts"] == 1
+
+
 def test_two_devices_claim_different_shards(relay, monkeypatch, tmp_path):
     chain = "chain-1234"
     monkeypatch.setenv("MYCELIUM_FORAGE_TOKEN", pairing_token(chain, "s" * 43))
