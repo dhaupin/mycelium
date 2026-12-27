@@ -114,6 +114,7 @@ lane     profiles [--check]
 forage   run FORAY --out DIR [--max-units N] [--device LABEL] [--shard SHARD]
          [--sign] [--signing-key-env VAR]
 forage   verify DIR [--require-signature]
+forage   pools
 forage   join [--relay URL] [--token-env VAR] [--passphrase-env VAR]
          [--device ID] [--device-name NAME]
 forage   status [--relay URL] [--token-env VAR] [--passphrase-env VAR]
@@ -123,6 +124,11 @@ forage   publish DIR [--require-signature] [--relay URL] [--token-env VAR]
 forage   claim FORAY [--expires-minutes N] [--count N] [--relay URL]
          [--token-env VAR] [--passphrase-env VAR] [--device ID]
          [--device-name NAME]
+forage   symbiont [FORAY | --pool IDS] --out DIR [--share N] [--max-minutes N]
+         [--max-units N] [--expires-minutes N] [--interval-seconds N]
+         [--always] [--once] [--publish] [--no-publish] [--require-signature]
+         [--sign] [--signing-key-env VAR] [--relay URL] [--token-env VAR]
+         [--passphrase-env VAR] [--device ID] [--device-name NAME]
 forage   keygen
 remote-info URL [--header NAME=VALUE] [--token-file FILE] [--token-env VAR]
 remote-record URL INDEX [--header NAME=VALUE] [--token-file FILE]
@@ -187,10 +193,12 @@ branch-gc PATH [--keep N] [--root DIR]
 | `forage run` | Expand a `mycelium-foray@1` foray, evaluate its lane grid, and write one content-addressed receipt per unit. `--max-units` bounds the run, `--shard` selects a shard, `--device` labels receipts, and `--sign` signs with the key in `--signing-key-env` (default `MYCELIUM_FORAGE_KEY`). |
 | `forage verify` | Recompute every receipt in a forage output directory and fail on a mismatch. `--require-signature` refuses an unsigned receipt. |
 | `forage keygen` | Print a new base64url Ed25519 seed and its public key. Store the seed in a secret manager, never in a file. Signing needs `mycelium-db[forage]`. |
+| `forage pools` | List the official public pools, their foray names, corpora, and unit counts. `*` combines every pool. The catalog is data only and carries no credential. |
 | `forage join` | Join a colony chain: handshake, pull, add this device, and push. The pairing token and passphrase come from environment variables. `--relay`, `--token-env`, `--passphrase-env`, `--device`, and `--device-name` override the defaults. |
 | `forage status` | Pull the colony chain and print counts and the relay roster size. Accepts the same relay and device options as `join`. |
 | `forage publish` | Merge receipts from a forage receipt directory into the colony chain and push. `--require-signature` refuses an unsigned receipt. Accepts the same relay and device options as `join`. |
 | `forage claim` | Claim up to `--count` free shards for a foray with a lease in `--expires-minutes`. Skips live claims and pushes the updated colony state. Accepts the same relay and device options as `join`. |
+| `forage symbiont` | Run a bounded, opt-in symbiont loop on an explicit foray or an official pool. With no foray, `--pool '*'` is the default; it combines the official pools. `--share` is the idle duty cycle, `--max-minutes` caps active time, `--max-units` caps receipts, `--always` disables idle gating, and `--once` runs one unit. Local is the default; `--publish` uses the compute chain, while `--no-publish` forces local even when credentials exist. `--sign` uses `--signing-key-env`; `--require-signature` refuses unsigned receipts. The default token and passphrase variables are `MYCELIUM_SYMBIONT_TOKEN` and `MYCELIUM_SYMBIONT_PASSPHRASE`, so a publishing chain is separate from the primary colony. |
 | `remote-info` | Read a remote `MYCS4` header and manifest through HTTP Range requests; reports requests, bytes read, count, dimension, and codec. |
 | `remote-record` | Read one remote `MYCS4` record by index through bounded HTTP Range requests. `--verify` re-reads and checks every section. |
 | `branch` | Flush the database and create an immutable named snapshot branch with parent, hash, count, dimension, and lane metadata. |
@@ -287,8 +295,8 @@ Corrupt, truncated, or inconsistent files exit `5`.
 The `lane` and `forage` commands write and verify data-only files. `lane`
 commands use the fixed corpus profiles in [LANES.md](/mycelium/lanes). `forage`
 commands evaluate a pinned foray grid, write one receipt per unit, and can sign
-receipts; the colony actions under `forage` are the only `forage` commands that
-use the network. Signing and colony commands need the optional extra
+receipts; the colony actions under `forage` and `forage symbiont` are the only
+`forage` commands that use the network. Signing and colony commands need the optional extra
 `pip install "mycelium-db[forage]"`. Credentials stay in environment variables:
 `MYCELIUM_FORAGE_KEY` for signing, `MYCELIUM_FORAGE_TOKEN` and
 `MYCELIUM_FORAGE_PASSPHRASE` for a colony, and `MYCELIUM_FORAGE_RELAY` for the

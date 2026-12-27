@@ -369,3 +369,57 @@ def test_default_relay_uses_environment(monkeypatch):
     assert default_relay() == "https://gistory.creadev.org"
     monkeypatch.setenv("MYCELIUM_FORAGE_RELAY", "https://mycelium-sync.creadev.org/")
     assert default_relay() == "https://mycelium-sync.creadev.org"
+
+def test_forage_symbiont_cli_uses_a_separate_compute_chain(relay, monkeypatch, tmp_path):
+    from mycelium.lane_lab import build_profile
+
+    chain = "compute-1234"
+    monkeypatch.setenv("MYCELIUM_SYMBIONT_TOKEN", pairing_token(chain, "s" * 43))
+    monkeypatch.setenv("MYCELIUM_SYMBIONT_PASSPHRASE", "pw")
+    foray = {
+        "schema": "mycelium-foray@1",
+        "foray": "symbiont-transport-test",
+        "project": "mycelium-db",
+        "corpus": {
+            "profile": "fixed-64",
+            "hash": build_profile("fixed-64")["hash"],
+        },
+        "pins": {"code": "test", "harness": "1"},
+        "grid": {
+            "kernel": ["e8"],
+            "dim": [64],
+            "base_bits": [6],
+            "residual_bits": [5],
+            "block": [0],
+            "fit": ["per-block-center-scale"],
+        },
+    }
+    path = tmp_path / "foray.json"
+    path.write_text(json.dumps(foray))
+    args = cli.build_parser().parse_args(
+        [
+            "forage",
+            "symbiont",
+            str(path),
+            "--out",
+            str(tmp_path / "out"),
+            "--relay",
+            relay.url,
+            "--share",
+            "100",
+            "--max-units",
+            "1",
+            "--once",
+            "--always",
+        ]
+    )
+    report = args.handler(args)
+    assert report["units"] == 1
+    assert report["published"] == 1
+    assert len(report["claimed"]) == 1
+    assert len(relay.blobs) == 2
+    key = derive_key("pw", chain)
+    last = decrypt_payload(relay.blobs[-1]["data"], key)
+    assert len(last["receipts"]) == 1
+    assert list(last["devices"]) == [report["device"]]
+

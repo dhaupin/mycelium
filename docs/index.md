@@ -83,6 +83,9 @@ remain the authority.
   contributor tracks, exact checks, and what happens after you submit.
 - [Pinned forays and colonies](/mycelium/forage) for data-only lane grids,
   signed receipts, and colony sync over a Gistory chain.
+- [Symbiont mode](/mycelium/symbiont) for opt-in, bounded idle-cycle foraging,
+  including official catch-all pools that need no colony join
+  on a separate compute chain.
 - [Lanes](/mycelium/lanes) for `LaneSpec`, codec lanes, and the fit lifecycle.
 - [High-recall lanes](/mycelium/high-recall) for the opt-in `e8-hp` and `e8-e8`
   codecs at 6+10, 6+14, and 6+16, and how to select them.

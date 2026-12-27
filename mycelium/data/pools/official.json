@@ -1,0 +1,190 @@
+{
+  "default": "*",
+  "homepage": "https://mycelium.creadev.org",
+  "license": "MIT",
+  "pools": [
+    {
+      "description": "Official E8 6+5 and 7+5 lanes on fixed-64; public corpus, signed receipts.",
+      "foray": {
+        "corpus": {
+          "hash": "b21f3db7fd2472320221d8d6a4c3f23ad04452ea5767e421c598cdd526b582b1",
+          "profile": "fixed-64"
+        },
+        "foray": "mycelium-official-e8-64",
+        "grid": {
+          "base_bits": [
+            6,
+            7
+          ],
+          "block": [
+            0
+          ],
+          "dim": [
+            64
+          ],
+          "fit": [
+            "per-block-center-scale"
+          ],
+          "kernel": [
+            "e8"
+          ],
+          "packing": [
+            "little-endian-contiguous"
+          ],
+          "residual_bits": [
+            5
+          ],
+          "search": [
+            "flat"
+          ]
+        },
+        "pins": {
+          "code": "7bed8d69",
+          "harness": "mycelium-lane-lab@1"
+        },
+        "project": "mycelium-db",
+        "schema": "mycelium-foray@1"
+      },
+      "id": "e8-64",
+      "title": "E8 64D frontier"
+    },
+    {
+      "description": "Official D4 6-bit and 7-bit lanes on fixed-64; public corpus, signed receipts.",
+      "foray": {
+        "corpus": {
+          "hash": "b21f3db7fd2472320221d8d6a4c3f23ad04452ea5767e421c598cdd526b582b1",
+          "profile": "fixed-64"
+        },
+        "foray": "mycelium-official-d4-64",
+        "grid": {
+          "base_bits": [
+            6,
+            7
+          ],
+          "block": [
+            0
+          ],
+          "dim": [
+            64
+          ],
+          "fit": [
+            "per-block-center-scale"
+          ],
+          "kernel": [
+            "d4"
+          ],
+          "packing": [
+            "little-endian-contiguous"
+          ],
+          "residual_bits": [
+            0
+          ],
+          "search": [
+            "flat"
+          ]
+        },
+        "pins": {
+          "code": "7bed8d69",
+          "harness": "mycelium-lane-lab@1"
+        },
+        "project": "mycelium-db",
+        "schema": "mycelium-foray@1"
+      },
+      "id": "d4-64",
+      "title": "D4 64D frontier"
+    },
+    {
+      "description": "Official E8 6+5 and 7+5 lanes on fixed-128; public corpus, signed receipts.",
+      "foray": {
+        "corpus": {
+          "hash": "c8b8ff35ec0178218c555d1cdac79a4fbf5b6acf589ff092a4ba1692d0595cb6",
+          "profile": "fixed-128"
+        },
+        "foray": "mycelium-official-e8-128",
+        "grid": {
+          "base_bits": [
+            6,
+            7
+          ],
+          "block": [
+            0
+          ],
+          "dim": [
+            128
+          ],
+          "fit": [
+            "per-block-center-scale"
+          ],
+          "kernel": [
+            "e8"
+          ],
+          "packing": [
+            "little-endian-contiguous"
+          ],
+          "residual_bits": [
+            5
+          ],
+          "search": [
+            "flat"
+          ]
+        },
+        "pins": {
+          "code": "7bed8d69",
+          "harness": "mycelium-lane-lab@1"
+        },
+        "project": "mycelium-db",
+        "schema": "mycelium-foray@1"
+      },
+      "id": "e8-128",
+      "title": "E8 128D frontier"
+    },
+    {
+      "description": "Official D4 6-bit and 7-bit lanes on fixed-128; public corpus, signed receipts.",
+      "foray": {
+        "corpus": {
+          "hash": "c8b8ff35ec0178218c555d1cdac79a4fbf5b6acf589ff092a4ba1692d0595cb6",
+          "profile": "fixed-128"
+        },
+        "foray": "mycelium-official-d4-128",
+        "grid": {
+          "base_bits": [
+            6,
+            7
+          ],
+          "block": [
+            0
+          ],
+          "dim": [
+            128
+          ],
+          "fit": [
+            "per-block-center-scale"
+          ],
+          "kernel": [
+            "d4"
+          ],
+          "packing": [
+            "little-endian-contiguous"
+          ],
+          "residual_bits": [
+            0
+          ],
+          "search": [
+            "flat"
+          ]
+        },
+        "pins": {
+          "code": "7bed8d69",
+          "harness": "mycelium-lane-lab@1"
+        },
+        "project": "mycelium-db",
+        "schema": "mycelium-foray@1"
+      },
+      "id": "d4-128",
+      "title": "D4 128D frontier"
+    }
+  ],
+  "schema": "mycelium-pools@1",
+  "updated": "2026-12-27",
+  "version": 1
+}

@@ -14,7 +14,14 @@ from mycelium.colony import (
     load_receipts,
     merge,
 )
-from mycelium.forage import RECEIPT_SCHEMA, digest, run_foray
+from mycelium.forage import (
+    DETERMINISTIC_METRICS,
+    RECEIPT_SCHEMA,
+    digest,
+    run_foray,
+    shard_id,
+)
+from mycelium.store.lane_spec import LaneSpec
 
 
 def _claim(device: str, expires: str) -> dict:
@@ -35,13 +42,39 @@ def test_devices_merge_on_last_seen():
     assert merged["devices"]["a"]["name"] == "new"
 
 
-def test_receipts_are_a_union_and_bad_hashes_are_refused():
+def _receipt():
+    foray = {
+        "foray": "unit-test",
+        "corpus": {"profile": "fixed-64", "hash": "00" * 32},
+        "pins": {"code": "test", "harness": "1"},
+    }
+    unit = {
+        "kernel": "e8",
+        "dim": 64,
+        "base_bits": 6,
+        "residual_bits": 5,
+        "block": 0,
+        "fit": "per-block-center-scale",
+        "packing": "little-endian-contiguous",
+    }
     receipt = {
         "schema": RECEIPT_SCHEMA,
-        "shard": "s1",
-        "metrics": {"bytes_per_code": 198},
+        "shard": shard_id(unit, foray),
+        "foray": foray["foray"],
+        "unit": unit,
+        "spec": LaneSpec(
+            kernel="e8", dim=64, base_bits=6, residual_bits=5, block=0
+        ).to_dict(),
+        "corpus": foray["corpus"],
+        "pins": foray["pins"],
+        "metrics": {key: 0 for key in DETERMINISTIC_METRICS},
     }
     receipt["receipt_hash"] = digest(receipt)
+    return receipt
+
+
+def test_receipts_are_a_union_and_bad_hashes_are_refused():
+    receipt = _receipt()
     state = add_receipts(empty_colony(), [receipt])
     assert receipt["receipt_hash"] in state["receipts"]
     same = merge(state, add_receipts(empty_colony(), [receipt]))

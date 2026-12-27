@@ -82,6 +82,8 @@ from .gistory import (
     device_id_for,
     parse_pairing_token,
 )
+from .pools import default_pool, pool_summary
+from .symbiont import SymbiontConfig, make_client, run_symbiont, symbiont_device
 
 SCHEMA = "mycelium-cli@1"
 
@@ -1667,6 +1669,10 @@ def _forage_client(args) -> GistoryClient:
 
 def _pull_colony(client: GistoryClient) -> tuple[dict, int]:
     pulled = client.pull(include_self=True)
+    failures = pulled.get("failures") or []
+    if failures:
+        seq = ", ".join(str(item.get("seq")) for item in failures[:3])
+        raise GistoryError(f"colony has undecryptable blob(s) at seq {seq}")
     state = empty_colony()
     for record in pulled["records"]:
         state = merge_colony(state, record["data"])
@@ -1779,6 +1785,70 @@ def cmd_forage_keygen(args) -> dict:
         private_key=private,
         public_key=public,
     )
+
+
+def cmd_forage_pools(args) -> dict:
+    rows = pool_summary()
+    return _result(
+        "forage-pools",
+        schema="mycelium-pools@1",
+        default=default_pool(),
+        pools=rows,
+        units=sum(row["units"] for row in rows),
+    )
+
+
+def cmd_forage_symbiont(args) -> dict:
+    if args.foray and args.pool:
+        raise ValidationError("pass a foray or --pool, not both")
+    if args.publish and args.no_publish:
+        raise ValidationError("--publish and --no-publish are mutually exclusive")
+    name = args.device_name or f"symbiont-{socket.gethostname()}"
+    device_id = args.device or symbiont_device(name)
+    signing_key = None
+    if args.sign:
+        signing_key = os.environ.get(args.signing_key_env, "")
+        if not signing_key:
+            raise ValidationError(f"set {args.signing_key_env} to an Ed25519 seed")
+    # Local is the default unless a compute chain is configured or --publish
+    # asks for one. A catch-all pool must not require joining a colony.
+    publish = bool(args.publish) or (
+        not args.no_publish
+        and bool(os.environ.get(args.token_env))
+        and bool(os.environ.get(args.passphrase_env))
+    )
+    client = None
+    if publish:
+        try:
+            client = make_client(
+                relay=args.relay,
+                token_env=args.token_env,
+                passphrase_env=args.passphrase_env,
+                device_id=device_id,
+                device_name=name,
+            )
+        except (GistoryError, ValueError) as exc:
+            raise ValidationError(str(exc)) from None
+    config = SymbiontConfig(
+        out=Path(args.out),
+        foray=Path(args.foray) if args.foray else None,
+        pool=args.pool,
+        share=args.share,
+        max_minutes=args.max_minutes,
+        max_units=args.max_units,
+        ttl_minutes=args.expires_minutes,
+        interval_seconds=args.interval_seconds,
+        idle_only=not args.always,
+        publish=publish,
+        require_signature=args.require_signature,
+        device=device_id,
+        device_name=name,
+    )
+    try:
+        report = run_symbiont(config, client=client, signing_key=signing_key, once=args.once)
+    except (GistoryError, OSError, ValueError) as exc:
+        raise ValidationError(str(exc)) from None
+    return _result("forage-symbiont", **report)
 
 
 def cmd_lane_profiles(args) -> dict:
@@ -2755,6 +2825,81 @@ def build_parser() -> argparse.ArgumentParser:
     _add_json(forage_keygen, argparse.SUPPRESS)
     forage_keygen.set_defaults(handler=cmd_forage_keygen)
 
+    forage_pools = forage_actions.add_parser(
+        "pools",
+        help="list the official public pools",
+        description="list the official public pools; '*' combines all of them",
+    )
+    _add_json(forage_pools, argparse.SUPPRESS)
+    forage_pools.set_defaults(handler=cmd_forage_pools)
+
+    forage_symbiont = forage_actions.add_parser(
+        "symbiont",
+        help="opt in to idle cycles on a foray or official pool",
+        description="run a bounded, opt-in symbiont loop",
+    )
+    _add_json(forage_symbiont, argparse.SUPPRESS)
+    forage_symbiont.add_argument("foray", nargs="?", help="foray manifest JSON")
+    forage_symbiont.add_argument(
+        "--pool",
+        help="official pool id or '*' (default when no foray is given)",
+    )
+    forage_symbiont.add_argument("--out", required=True, help="receipt directory")
+    forage_symbiont.add_argument(
+        "--share", type=int, default=5, help="duty cycle percent of idle time (1-100)"
+    )
+    forage_symbiont.add_argument(
+        "--max-minutes", type=float, default=30.0, help="active-time cap"
+    )
+    forage_symbiont.add_argument("--max-units", type=int, help="receipt cap")
+    forage_symbiont.add_argument(
+        "--expires-minutes", type=int, default=15, help="claim lease in minutes"
+    )
+    forage_symbiont.add_argument(
+        "--interval-seconds", type=float, default=5.0, help="idle poll interval"
+    )
+    forage_symbiont.add_argument(
+        "--always", action="store_true", help="do not wait for idle load"
+    )
+    forage_symbiont.add_argument(
+        "--once", action="store_true", help="run one unit and return (smoke test)"
+    )
+    forage_symbiont.add_argument(
+        "--publish", action="store_true", help="publish to the configured compute chain"
+    )
+    forage_symbiont.add_argument(
+        "--no-publish", action="store_true", help="run locally and do not use a chain"
+    )
+    forage_symbiont.add_argument(
+        "--require-signature", action="store_true", help="refuse an unsigned receipt"
+    )
+    forage_symbiont.add_argument(
+        "--sign", action="store_true", help="sign receipts with the seed in the key env"
+    )
+    forage_symbiont.add_argument(
+        "--signing-key-env",
+        default="MYCELIUM_SYMBIONT_KEY",
+        help="environment variable holding the Ed25519 seed",
+    )
+    forage_symbiont.add_argument(
+        "--relay",
+        default=None,
+        help="compute-chain relay (default: MYCELIUM_FORAGE_RELAY)",
+    )
+    forage_symbiont.add_argument(
+        "--token-env",
+        default="MYCELIUM_SYMBIONT_TOKEN",
+        help="environment variable holding the compute-chain pair token",
+    )
+    forage_symbiont.add_argument(
+        "--passphrase-env",
+        default="MYCELIUM_SYMBIONT_PASSPHRASE",
+        help="environment variable holding the compute-chain passphrase",
+    )
+    forage_symbiont.add_argument("--device", help="stable symbiont device id")
+    forage_symbiont.add_argument("--device-name", help="symbiont roster label")
+    forage_symbiont.set_defaults(handler=cmd_forage_symbiont)
+
     update_range = _command(
         subparsers, "update-range", "update payloads for keys in [start, end)"
     )
@@ -3183,6 +3328,11 @@ def _human(data: dict) -> str:
         return (
             f"verified {data['path']} ({data['kind']}, "
             f"{data['count']} records, dim {data['dim']})"
+        )
+    if command == "forage-symbiont":
+        return (
+            f"symbiont ran {data['units']} unit(s), "
+            f"{data['activeSeconds']:.1f}s active, stopped={data['stopped']}"
         )
     return json.dumps(data)
 
