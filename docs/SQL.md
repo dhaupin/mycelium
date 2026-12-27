@@ -310,8 +310,14 @@ send the same JSON text through `$1`.
   bounds. Subscripting a value that is not an array is `42804`. PostgreSQL's
   `x op ANY (array)` and `x op ALL (array)` (`SOME` is `ANY`) use three-valued
   logic: `= ANY` is `NULL` when no element matches but one is `NULL`, and
-  `= ALL` is `NULL` only when every element matches or is `NULL`. `ANY` over a
-  subquery is rejected, `||` concatenates arrays on either side
+  `= ALL` is `NULL` only when every element matches or is `NULL`. An empty set
+  decides the fold on its own, so `NULL = ANY (empty)` is `FALSE` and
+  `NULL = ALL (empty)` is `TRUE`. The quantified form also takes a subquery:
+  `x op ANY (SELECT ...)` and `x op ALL (SELECT ...)` run the subquery with the
+  outer row in scope, fold one column, and share the `IN (SELECT ...)` column
+  check, so a multi-column subquery is `42601`. It executes once per candidate
+  row, so a large uncorrelated subquery is a per-row cost, not a join.
+  `||` concatenates arrays on either side
   (`ARRAY[1] || 2` is `{1,2}`), and a payload JSON array reads as an array
   column, so `WHERE 'y' = ANY(tags)` works.
   `ROWS FROM (f(...) AS (a), g(...) AS (b))` zips the functions row by row,

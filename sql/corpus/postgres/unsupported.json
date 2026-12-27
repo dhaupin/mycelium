@@ -73,11 +73,6 @@
    "reason": "Declarative table partitioning is not implemented."
   },
   {
-   "id": "array-any-subquery",
-   "status": "later",
-   "reason": "ANY/ALL over a subquery is rejected. Only the array form is evaluated, because the subquery form needs its own plan shape."
-  },
-  {
    "id": "array-lower-bounds",
    "status": "never",
    "reason": "Arrays are plain JSON lists with a lower bound of 1, so `'[0:2]={1,2,3}'::int[]` and array dimension metadata are not modelled."

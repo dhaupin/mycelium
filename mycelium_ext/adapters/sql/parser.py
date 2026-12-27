@@ -757,7 +757,7 @@ class ArraySubscript:
 
 @dataclass(frozen=True)
 class AnyAll:
-    """The right side of `x op ANY (array)`, holding only the array."""
+    """The right side of `x op ANY (array|subquery)`: the set, not the operator."""
 
     kind: str
     value: object
@@ -3023,7 +3023,20 @@ class Parser:
                 self.advance()
                 self.advance()
                 if self.peek().kind == "KEYWORD" and self.peek().value in ("SELECT", "WITH"):
-                    raise SQLSyntaxError("ANY/ALL over a subquery is not supported")
+                    select = self._parse_statement()
+                    if not isinstance(select, SelectStatement):
+                        raise SQLSyntaxError("ANY/ALL subquery must be a SELECT")
+                    # ``x op ANY (SELECT ...)`` is the quantified form of
+                    # ``IN (SELECT ...)``: the same single column, folded with
+                    # three-valued logic.
+                    self.expect("PUNCT", ")")
+                    node = Binary(
+                        op,
+                        left,
+                        AnyAll("ANY" if kind == "SOME" else kind, SubqueryExpr(select)),
+                    )
+                    left = Unary("NOT", node) if negated else node
+                    continue
                 inner = self.parse_expression()
                 self.expect("PUNCT", ")")
                 node = Binary(op, left, AnyAll("ANY" if kind == "SOME" else kind, inner))

@@ -62,7 +62,7 @@ def test_unsupported_manifests_are_valid_and_explicit():
     expected = {
         # T434 removes the `arrays` placeholder and records the two limits
         # that remain: ANY over a subquery, and array lower-bound metadata.
-        "postgres": {"later": 5, "never": 11},
+        "postgres": {"later": 4, "never": 11},
         # T419 records `row-values` as a deliberate later item in both lanes.
         "mysql": {"later": 2, "never": 14},
         "sqlite": {"later": 1, "never": 5},

@@ -16941,6 +16941,23 @@ class Engine:
                 return op in (">", ">=")
         return op in ("<=", ">=")
 
+    def _subquery_column(self, subquery: SubqueryExpr, row, params, purpose: str):
+        """Run a one-column subquery for the current row and return its values."""
+        previous_scope = self._cte_scope
+        try:
+            result = self._select(
+                subquery.select,
+                params,
+                None,
+                self._cte_scope,
+                outer_row=row,
+            )
+        finally:
+            self._cte_scope = previous_scope
+        if len(result.columns) != 1:
+            raise SQLError(f"subquery has too many columns for {purpose}", "42601")
+        return [values[0] for values in result.rows]
+
     def _any_all3(self, op, kind, left_expr, array_expr, left, values):
         if values is None:
             return None
@@ -16948,6 +16965,10 @@ class Engine:
             raise SQLError(
                 "op ANY/ALL (array) requires an array on the right side", "42809"
             )
+        # An empty set decides the quantified comparison on its own: the fold has
+        # no element to compare, so the NULL test on the scalar never runs.
+        if not values:
+            return False if kind == "ANY" else True
         if left is None:
             return None
         unknown = False
@@ -17368,22 +17389,9 @@ class Engine:
                 left = self._eval(
                     expression.left, row, params, aliases, group_rows
                 )
-                previous_scope = self._cte_scope
-                try:
-                    result = self._select(
-                        expression.right.select,
-                        params,
-                        None,
-                        self._cte_scope,
-                        outer_row=row,
-                    )
-                finally:
-                    self._cte_scope = previous_scope
-                if len(result.columns) != 1:
-                    raise SQLError(
-                        "subquery has too many columns for IN", "42601"
-                    )
-                candidates = [values[0] for values in result.rows]
+                candidates = self._subquery_column(
+                    expression.right, row, params, "IN"
+                )
                 return self._in3(
                     expression.left,
                     [None] * len(candidates),
@@ -17448,15 +17456,19 @@ class Engine:
                 return left_text + right_text
             left = self._eval(expression.left, row, params, aliases, group_rows)
             if isinstance(expression.right, AnyAll):
+                target = expression.right.value
+                values = (
+                    self._subquery_column(target, row, params, "ANY/ALL")
+                    if isinstance(target, SubqueryExpr)
+                    else self._eval(target, row, params, aliases, group_rows)
+                )
                 return self._any_all3(
                     expression.op,
                     expression.right.kind,
                     expression.left,
-                    expression.right.value,
+                    target,
                     left,
-                    self._eval(
-                        expression.right.value, row, params, aliases, group_rows
-                    ),
+                    values,
                 )
             right = self._eval(expression.right, row, params, aliases, group_rows)
             if expression.op in ("=", "!=", "<>", "<", "<=", ">", ">="):
