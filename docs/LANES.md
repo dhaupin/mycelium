@@ -382,7 +382,10 @@ audit.
 its historical hash and metrics. Shared fixed profiles `fixed-64`, `fixed-128`, `fixed-128-lg`,
 `fixed-384`, and `fixed-768` use one generator and hash in Python and the
 browser builder. `digits-64` is an optional real holdout from scikit-learn and
-fails closed with install guidance when it is missing. The browser lab at `/lab`
+fails closed with install guidance when it is missing. `uci-iris-8`,
+`uci-wine-16`, and `uci-cancer-32` are public UCI holdouts bundled with the base
+package. To run a pinned grid of lane specs and write signed receipts, see
+[FORAGE.md](/mycelium/forage). The browser lab at `/lab`
 can run the sweep, filter the rows, and build one lane on a fixed profile with
 a matching data-only export. `mycelium lane verify` rebuilds the profile and
 compares deterministic metrics without executing the submitted `command`.

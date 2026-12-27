@@ -46,6 +46,8 @@
   items:
   - title: Find and submit a codec
     url: /codec-proposals
+  - title: Pinned forays and colonies
+    url: /forage
   - title: Payload filters
     url: /filters
   - title: Query budgets and explain

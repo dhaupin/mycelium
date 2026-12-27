@@ -132,7 +132,8 @@ The frame is generated from committed receipts by `scripts/live_frame.py`.
   canonical parity. `SearchSpec` is not a runtime query planner yet.
 - Promotion: T225 records a maintainer decision to keep 6+5; no community
   ballot or fake roster exists; the default lane is unchanged.
-- Browser lab: 56 lanes, 1-1000 runs; 5 runs in 1.85 s; no upload path.
+- Browser lab: 56 default lanes plus 6 opt-in high-recall lanes (62 total),
+  1-1000 runs; 5 runs in 1.85 s; no upload path.
 - Community store: 26 records in MyceliumDB, public `MYCS3` + pointer +
   receipt, `/community`; roster collection open with 0 of 4 seats confirmed,
   ballots closed; maintainer decision record included.
@@ -152,9 +153,9 @@ The frame is generated from committed receipts by `scripts/live_frame.py`.
   T231 tunes the shared executor, T232 adds scalar and MySQL collation parity,
   and T233 closes SQL edge gaps. T237-T239 add compatibility rounds, PostgreSQL
   table functions and LATERAL joins, and MySQL `JSON_TABLE`; T241 adds dialect
-  string aggregates. The corpora pass 88/88, 88/88, and 56/56, and shared
-  conformance passes 15/15.
-- Main-thread tasks through T241 are recorded; T228 completed the 24-hour soak
+  string aggregates. The corpora now pass PostgreSQL 103/103, MySQL 97/97, and
+  SQLite 60/60, and shared conformance passes 15/15; see `docs/SQL.md`.
+- Main-thread tasks through T429 are recorded; T228 completed the 24-hour soak
   gate run (run `49800274737`, 86,400.048 s, 0 errors). T10 remains an open research fork; T11 closed
   negative. C1 shipped the community store and `/community`; B1 shipped
   `/bench`. T42/T52 recorded a maintainer decision to keep 6+5; roster
@@ -168,7 +169,7 @@ The frame is generated from committed receipts by `scripts/live_frame.py`.
   verify-release`; `scripts/verify_release.py` remains a manual check. The
   24-hour soak gate is complete (T228, run `49800274737`, receipt
   `labs/data/t228_soak_24h.json`); the S7 site/operations pilot remains open.
-- Site/docs: coreforge 1.9.0 builds 27 routes from `site.config.js` +
+- Site/docs: coreforge 1.10.4 builds 28 routes from `site.config.js` +
   `web/src` + `web/public`; `web/dist` is generated and ignored. Docs deploy to
   `https://docs.creadev.org/mycelium`.
 - DB contract: one writer lock, context close, iteration, closed errors.

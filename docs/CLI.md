@@ -11,10 +11,10 @@ description: "python -m mycelium and the installed mycelium console script expos
 local database without importing `experiments/`, `web/`, or `web/functions/`.
 The local database commands are a thin shell over `MyceliumDB` and make no
 network calls. The same binary also exposes opt-in network surfaces:
-`serve-http`, `serve-snapshots`, `remote-info`, `remote-record`, and
-`replicate --target-url`. `serve-http` imports the optional `mycelium_ext`
-package only when the command runs; importing `mycelium.cli` does not load
-extension code.
+`serve-http`, `serve-snapshots`, `remote-info`, `remote-record`,
+`replicate --target-url`, and the colony commands under `forage`. `serve-http`
+imports the optional `mycelium_ext` package only when the command runs;
+importing `mycelium.cli` does not load extension code.
 
 ## Install and run
 
@@ -35,6 +35,7 @@ mycelium [--json] COMMAND ...
 init     PATH --dim N [--index INDEX] [--nlist N] [--nprobe N] [--codec CODEC]
          [--residual-bits N] [--lane-visibility public|private]
          [--compact | --no-compact]
+         [--select-lane [--candidates FILE] [--min-recall F]]
 put      PATH --key KEY --vector JSON [--payload JSON]
 put-many PATH --file BATCH
 batch    PATH (--file OPS | --ops JSON)
@@ -72,6 +73,7 @@ lane-add ROOT --spec JSON [--metadata JSON] [--overwrite]
 lane-recommend --dim N [--report PATH] [--max-bytes N] [--min-recall F]
                [--max-mse F] [--kernel d4|e8|e8-hp|e8-e8]
                [--high-recall] [--near-exact]
+               [--verified [--candidates FILE]]
                [--prefer bytes|recall|mse|balanced|latency] [--index INDEX]
 vector-shard-train --input FILE --shards N [--dim N] [--metric l2|cosine]
                    [--seed N] [--iterations N] [--output FILE]
@@ -96,13 +98,32 @@ serve-http PATH [--host HOST] [--port PORT] [--table NAME] [--key NAME]
             [--native-in-workers] [--native-threads N] [--nprobe N]
             [--candidates N] [--calibration FILE] [--max-concurrent N]
             [--request-timeout SECONDS] [--workers N] [--warm-index]
-            [--no-preload] [--sql-dialect DIALECT]
+            [--no-preload] [--no-auto-defaults] [--portable]
+            [--sql-dialect DIALECT]
 serve-snapshots [--snapshot NAME=PATH] [--snapshot-dir DIR]
             [--snapshot-allow TOKEN=NAME[,NAME]] [--host HOST] [--port PORT]
             [--token TOKEN] [--api-key TOKEN:SCOPE] [--cors ORIGIN]
 lane-list ROOT [--visibility public|private]
 lane-show ROOT LANE_ID
 lane-release ROOT LANE_ID [--metadata JSON]
+lane     bench LANE_ID [--profile PROFILE] [--backend compute|store]
+         [--submitter NAME] [--notes TEXT] [--output FILE]
+lane     submit RESULT [--receipt FILE]
+lane     verify RESULT [--receipt FILE]
+lane     profiles [--check]
+forage   run FORAY --out DIR [--max-units N] [--device LABEL] [--shard SHARD]
+         [--sign] [--signing-key-env VAR]
+forage   verify DIR [--require-signature]
+forage   join [--relay URL] [--token-env VAR] [--passphrase-env VAR]
+         [--device ID] [--device-name NAME]
+forage   status [--relay URL] [--token-env VAR] [--passphrase-env VAR]
+         [--device ID] [--device-name NAME]
+forage   publish DIR [--require-signature] [--relay URL] [--token-env VAR]
+         [--passphrase-env VAR] [--device ID] [--device-name NAME]
+forage   claim FORAY [--expires-minutes N] [--count N] [--relay URL]
+         [--token-env VAR] [--passphrase-env VAR] [--device ID]
+         [--device-name NAME]
+forage   keygen
 remote-info URL [--header NAME=VALUE] [--token-file FILE] [--token-env VAR]
 remote-record URL INDEX [--header NAME=VALUE] [--token-file FILE]
             [--token-env VAR] [--verify]
@@ -121,7 +142,7 @@ branch-gc PATH [--keep N] [--root DIR]
 
 | Command | Meaning |
 | --- | --- |
-| `init` | Create a new local database. Refuses to overwrite an existing path. Compact storage is on by default only when `--dim` is a multiple of 8. `--codec` is `packed-residual-e8` (default for a compact multiple of 8), `packed-e8`, `packed-d4` (dimension multiple of 4; default for a compact multiple of 4 that is not a multiple of 8), `scalar-int8` (any dimension), or the opt-in high-recall `packed-residual-e8-hp` or `packed-residual-e8-e8` (dimension multiple of 8; 10 residual bits unless `--residual-bits` sets 2-16). No pilot is a default lane. `--lane-visibility private` keeps the lane (index + codec) local until an export explicitly releases it. |
+| `init` | Create a new local database. Refuses to overwrite an existing path. Compact storage is on by default only when `--dim` is a multiple of 8. `--codec` is `packed-residual-e8` (default for a compact multiple of 8), `packed-e8`, `packed-d4` (dimension multiple of 4; default for a compact multiple of 4 that is not a multiple of 8), `scalar-int8` (any dimension), or the opt-in high-recall `packed-residual-e8-hp` or `packed-residual-e8-e8` (dimension multiple of 8; 10 residual bits unless `--residual-bits` sets 2-16). No pilot is a default lane. `--lane-visibility private` keeps the lane (index + codec) local until an export explicitly releases it. `--select-lane` opts in to verified-candidate lane selection at creation and needs compact storage; `--candidates` names a ledger JSON (the committed ledger by default), and `--min-recall` sets the recall@10 floor (0.8 by default). |
 | `put` | Write or replace one key. `--vector` is a JSON array of numbers; `--payload` is any JSON value. |
 | `put-many` | Write a JSON or JSONL batch. Each record is `{"key", "vector", "payload"}`; `id` is accepted as a key alias. |
 | `batch` | Apply ordered `put` and `delete` operations as one atomic WAL frame. See [BATCHES.md](/mycelium/batches). |
@@ -144,7 +165,7 @@ branch-gc PATH [--keep N] [--root DIR]
 | `stats` | Show path, dimension, count, index, compact codec, lane, lane visibility, fit state, WAL state, payload-index state, and snapshot size. |
 | `export` | Write a checksummed `MYCS3` or `MYCS4` portable snapshot from a local database. A private lane requires `--release-lane`; the flag publishes the codec recipe and `lane_visibility` in the exported manifest without changing the local database. `--sort-keys` writes records in key order and `--no-timestamps` omits `created` for a reproducible export. |
 | `lane-add` | Add a `LaneSpec` JSON object to a local catalog under `private/` or `public/` according to its visibility. `--metadata` stores an arbitrary JSON object. |
-| `lane-recommend` | Pick a measured Pareto lane for a dimension, bytes/recall/MSE constraints, and preference. `--high-recall` chooses only the opt-in `e8-hp`/`e8-e8` rows and `--near-exact` requires recall@10 of at least 0.999. The index is a heuristic unless `--index` overrides it. See [HIGH_RECALL.md](/mycelium/high-recall). |
+| `lane-recommend` | Pick a measured Pareto lane for a dimension, bytes/recall/MSE constraints, and preference. `--high-recall` chooses only the opt-in `e8-hp`/`e8-e8` rows and `--near-exact` requires recall@10 of at least 0.999. `--verified` chooses from the verified real-holdout candidate ledger and `--candidates` names a ledger JSON. The index is a heuristic unless `--index` overrides it. See [HIGH_RECALL.md](/mycelium/high-recall). |
 | `vector-shard-train` | Fit deterministic k-means centroids from JSONL/JSON vectors and write a vector shard spec. |
 | `vector-shard-route` | Route one vector to its nearest shard and an `nprobe` list. |
 | `changes` | Read the opt-in local change feed with an exclusive sequence cursor. |
@@ -154,11 +175,22 @@ branch-gc PATH [--keep N] [--root DIR]
 | `backup-restore` | Restore a backup into a new database; `--overwrite` replaces an existing target. |
 | `backup-delete` / `backup-prune` | Delete one backup or keep only recent backups. |
 | `replicate` | Incrementally copy one local database into a local database or an HTTP target. `--keep-extra` keeps target-only keys; `--dry-run` only compares. |
-| `serve-http` | Serve the JSON, D1-style SQLite, and read-only PostgREST-style HTTP API over one Mycelium database. The `/v1/collections/{name}` routes check the name against the SQL catalog and use the served database; SQLite schemas can hold multiple tables for SQL queries. `--read-only` rejects writes; `--token` enables bearer auth and repeatable `--api-key TOKEN:SCOPE` adds read, write, or admin scopes; `--native-threads`, `--nprobe`, and `--candidates` tune search at startup; `--calibration` loads a measured plan receipt for budgeted searches; `--sql-dialect` selects the SQL grammar dialect. |
+| `serve-http` | Serve the JSON, D1-style SQLite, and read-only PostgREST-style HTTP API over one Mycelium database. The `/v1/collections/{name}` routes check the name against the SQL catalog and use the served database; SQLite schemas can hold multiple tables for SQL queries. `--read-only` rejects writes; `--token` enables bearer auth and repeatable `--api-key TOKEN:SCOPE` adds read, write, or admin scopes; `--native-threads`, `--nprobe`, and `--candidates` tune search at startup; `--calibration` loads a measured plan receipt for budgeted searches; `--no-auto-defaults` keeps stored index settings and the default native thread pool; `--portable` serves a `MYCS3`/`MYCS4` snapshot read-only and refuses `--workers` above 1 or `--warm-index`; `--sql-dialect` selects the SQL grammar dialect. |
 | `serve-snapshots` | Serve `MYCS4` snapshots over HTTP Range requests with optional bearer tokens and per-token snapshot access. |
 | `lane-list` | List catalog entries in read order, private first then public. `--visibility` filters one root. |
 | `lane-show` | Show one catalog entry by lane id. |
 | `lane-release` | Move a private lane to the public root, write the public spec and new hash, and record `released_from`. |
+| `lane bench` | Run one lane id on a named fixed corpus profile and write a data-only submission JSON. `--backend store` runs the compact store path; `--profile` defaults to `synthetic-64`. See [LANES.md](/mycelium/lanes). |
+| `lane submit` | Validate a data-only lane submission without running its command. `--receipt` writes the validation receipt JSON. |
+| `lane verify` | Rebuild the profile and recompute the metrics in a lane submission without running its command. `--receipt` writes the verification receipt JSON. |
+| `lane profiles` | List every named corpus profile and its pinned digest. `--check` rebuilds each profile and fails on a moved digest; an optional dependency is reported as skipped. |
+| `forage run` | Expand a `mycelium-foray@1` foray, evaluate its lane grid, and write one content-addressed receipt per unit. `--max-units` bounds the run, `--shard` selects a shard, `--device` labels receipts, and `--sign` signs with the key in `--signing-key-env` (default `MYCELIUM_FORAGE_KEY`). |
+| `forage verify` | Recompute every receipt in a forage output directory and fail on a mismatch. `--require-signature` refuses an unsigned receipt. |
+| `forage keygen` | Print a new base64url Ed25519 seed and its public key. Store the seed in a secret manager, never in a file. Signing needs `mycelium-db[forage]`. |
+| `forage join` | Join a colony chain: handshake, pull, add this device, and push. The pairing token and passphrase come from environment variables. `--relay`, `--token-env`, `--passphrase-env`, `--device`, and `--device-name` override the defaults. |
+| `forage status` | Pull the colony chain and print counts and the relay roster size. Accepts the same relay and device options as `join`. |
+| `forage publish` | Merge receipts from a forage receipt directory into the colony chain and push. `--require-signature` refuses an unsigned receipt. Accepts the same relay and device options as `join`. |
+| `forage claim` | Claim up to `--count` free shards for a foray with a lease in `--expires-minutes`. Skips live claims and pushes the updated colony state. Accepts the same relay and device options as `join`. |
 | `remote-info` | Read a remote `MYCS4` header and manifest through HTTP Range requests; reports requests, bytes read, count, dimension, and codec. |
 | `remote-record` | Read one remote `MYCS4` record by index through bounded HTTP Range requests. `--verify` re-reads and checks every section. |
 | `branch` | Flush the database and create an immutable named snapshot branch with parent, hash, count, dimension, and lane metadata. |
@@ -249,6 +281,20 @@ backup, not a portable snapshot; use `import` for `MYCS3`.
   manifest/code lengths, count, unique keys, finite vectors, and payloads.
 
 Corrupt, truncated, or inconsistent files exit `5`.
+
+### Lanes, forays, and signing
+
+The `lane` and `forage` commands write and verify data-only files. `lane`
+commands use the fixed corpus profiles in [LANES.md](/mycelium/lanes). `forage`
+commands evaluate a pinned foray grid, write one receipt per unit, and can sign
+receipts; the colony actions under `forage` are the only `forage` commands that
+use the network. Signing and colony commands need the optional extra
+`pip install "mycelium-db[forage]"`. Credentials stay in environment variables:
+`MYCELIUM_FORAGE_KEY` for signing, `MYCELIUM_FORAGE_TOKEN` and
+`MYCELIUM_FORAGE_PASSPHRASE` for a colony, and `MYCELIUM_FORAGE_RELAY` for the
+relay. See [FORAGE.md](/mycelium/forage) for the full contract and
+[CODEC_PROPOSALS.md](/mycelium/codec-proposals) for how a lane result enters
+review.
 
 ## Exit codes
 
@@ -350,8 +396,50 @@ stderr as `{"ok": false, "code": <exit code>, "error": "..."}`. The Python CLI
 uses `mycelium-cli@1` errors on stdout instead. Node exit codes are `0` ok,
 `2` usage or validation, `3` missing or not found, and `5` integrity failure.
 
-Run `npx mycelium-db --help` for the command list. The Node library's `search()`
-returns hits with `id`; the Node CLI returns `key`. See
+Run `npx mycelium-db --help` for the Node command list:
+
+```text
+mycelium-db init FILE --dim N [--codec CODEC] [--file BATCH] [--json]
+mycelium-db compact FILE [--json]
+mycelium-db inspect FILE [--json]
+mycelium-db get FILE --key KEY [--json]
+mycelium-db get-many FILE --keys JSON [--json]
+mycelium-db search FILE|DIR --vector JSON [--k N] [--where JSON] [--json]
+mycelium-db scan FILE|DIR [--prefix P] [--where JSON] [--limit N]
+    [--start KEY] [--end KEY] [--after KEY] [--before KEY]
+    [--reverse] [--vectors] [--json]
+mycelium-db count FILE [--where JSON] [--prefix P]
+    [--start KEY] [--end KEY] [--after KEY] [--before KEY] [--json]
+mycelium-db update-where FILE --where JSON (--payload JSON | --merge-payload JSON)
+    [--json]
+mycelium-db update-range FILE [--start KEY] [--end KEY]
+    (--payload JSON | --merge-payload JSON) [--json]
+mycelium-db delete-where FILE --where JSON [--json]
+mycelium-db delete-range FILE [--start KEY] [--end KEY] [--json]
+mycelium-db put FILE --key KEY --vector JSON [--payload JSON] [--json]
+mycelium-db put-many FILE --file BATCH [--json]
+mycelium-db batch FILE --file OPS [--json]
+mycelium-db update FILE --key KEY [--vector JSON] [--payload JSON]
+    [--merge-payload JSON] [--create] [--json]
+mycelium-db delete FILE --key KEY [--json]
+mycelium-db delete-many FILE --keys JSON [--json]
+mycelium-db delete-prefix FILE --prefix P [--limit N] [--json]
+mycelium-db clear FILE [--json]
+mycelium-db compare-and-set FILE --key KEY --vector JSON [--payload JSON]
+    [--expected-payload JSON] [--expected-vector JSON] [--create] [--json]
+mycelium-db delete-if FILE --key KEY [--expected-payload JSON]
+    [--expected-vector JSON] [--json]
+mycelium-db verify FILE [--json]
+mycelium-db inspect-shards DIR [--json]
+mycelium-db doctor [--url URL] [--token TOKEN] [--collection NAME] [--json]
+mycelium-db --help
+mycelium-db --version
+```
+
+`search --k` defaults to 5. `inspect` reads one snapshot, `inspect-shards`
+reads a portable shard directory, and `doctor` checks a sidecar URL with an
+optional token and collection. The Node library's `search()` returns hits with
+`id`; the Node CLI returns `key`. See
 [the Node README](https://github.com/dhaupin/mycelium/blob/main/integrations/vant/README.md)
 for examples.
 

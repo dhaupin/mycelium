@@ -15,4 +15,37 @@ export const extraNav = []
 // links stay in the drawer so the inline row does not duplicate the GitHub
 // icon or carry two outbound labels. The footer renders npm and Docs.
 export const headerLinks = site.nav.filter(item => !['npm', 'GitHub'].includes(item.label))
-export const sidebarSections = []
+export const sidebarSections = [
+  {
+    title: 'Product',
+    links: [
+      { label: 'Hobbyist', to: '/hobbyist' },
+      { label: 'Benchmarks', to: '/bench' },
+      { label: 'Scale', to: '/scale' },
+    ],
+  },
+  {
+    title: 'Research',
+    links: [
+      { label: 'Research', to: '/research' },
+      { label: 'Findings', to: '/findings' },
+      { label: 'D4 store proof', to: '/d4-store' },
+      { label: 'Storage succession', to: '/succession' },
+      { label: 'Penrose tiling', to: '/penrose' },
+      { label: 'Duoprism', to: '/duoprism' },
+      { label: '{5}x{12}: half-step (p-plane)', to: '/duoprism-halfstep-p' },
+      { label: '{5}x{12}: half-step (both planes)', to: '/duoprism-halfstep-both' },
+      { label: '{5}x{12}: generic 6 degrees', to: '/duoprism-generic-6deg' },
+      { label: '600-cell', to: '/600cell' },
+      { label: '24-cell', to: '/24cell' },
+      { label: 'D4 quantizer', to: '/d4' },
+      { label: '120 vertices', to: '/compare120' },
+    ],
+  },
+  {
+    title: 'Site',
+    links: [
+      { label: 'Style guide', to: '/kit' },
+    ],
+  },
+]
