@@ -182,6 +182,24 @@ SRF_NAMES = frozenset(
 MULTI_COLUMN_SRF = frozenset(
     {"jsonb_each", "jsonb_each_text", "json_each", "json_each_text"}
 )
+# Column names and OIDs of each table function. `generate_series` widens to
+# float8 when its arguments are not all integers, so the static entry is the
+# integer shape; the evaluated path overrides it from the arguments.
+TABLE_FUNCTION_SCHEMA = {
+    "generate_series": (("generate_series",), (OID_INT8,)),
+    "unnest": (("unnest",), (OID_TEXT,)),
+    "jsonb_array_elements": (("value",), (OID_JSON,)),
+    "json_array_elements": (("value",), (OID_JSON,)),
+    "jsonb_array_elements_text": (("value",), (OID_TEXT,)),
+    "json_array_elements_text": (("value",), (OID_TEXT,)),
+    "jsonb_each": (("key", "value"), (OID_TEXT, OID_JSON)),
+    "json_each": (("key", "value"), (OID_TEXT, OID_JSON)),
+    "jsonb_each_text": (("key", "value"), (OID_TEXT, OID_TEXT)),
+    "json_each_text": (("key", "value"), (OID_TEXT, OID_TEXT)),
+    "jsonb_object_keys": (("jsonb_object_keys",), (OID_TEXT,)),
+    "json_object_keys": (("json_object_keys",), (OID_TEXT,)),
+    "regexp_split_to_table": (("regexp_split_to_table",), (OID_TEXT,)),
+}
 
 AGGREGATES = {
     "count",
@@ -817,6 +835,15 @@ def _srf_names_in(expression) -> set[str]:
                 elif value is not None:
                     stack.append(value)
     return names
+
+
+def _check_alias_columns(alias: str, columns, names) -> None:
+    if len(names) != len(columns):
+        raise SQLError(
+            f"table {alias} has {len(columns)} columns available but "
+            f"{len(names)} columns specified",
+            "42P10",
+        )
 
 
 def _column_refs(expression):
@@ -6308,10 +6335,18 @@ class Engine:
             return self._table_sources(table, alias)
         if isinstance(item, SubqueryRef):
             columns = self._select_columns(item.select, ctes)
+            if item.columns:
+                _check_alias_columns(item.alias, columns, item.columns)
+                columns = [
+                    replace(column, name=name)
+                    for column, name in zip(columns, item.columns)
+                ]
             return [
                 SourceColumn(item.alias, column.name, column.oid)
                 for column in columns
             ]
+        if isinstance(item, TableFunctionRef):
+            return self._table_function_source_columns(item)
         if isinstance(item, Join):
             left = self._source_columns(item.left, ctes)
             right = self._source_columns(item.right, ctes)
@@ -6330,6 +6365,33 @@ class Engine:
                 ]
             return left + right
         raise SQLError(f"unsupported FROM item: {type(item).__name__}", "42601")
+
+    def _table_function_source_columns(self, item: TableFunctionRef):
+        """Columns of a table function without evaluating its arguments.
+
+        A subquery's FROM may reference outer rows, so the arguments are not
+        available when the result shape is needed.
+        """
+        name = item.name.lower().split(".")[-1]
+        schema = TABLE_FUNCTION_SCHEMA.get(name)
+        if schema is None:
+            raise SQLError(f"function does not exist: {item.name}", "42883")
+        columns, oids = list(schema[0]), list(schema[1])
+        if item.ordinality:
+            columns.append("ordinality")
+            oids.append(OID_INT8)
+        if item.columns:
+            if len(item.columns) != len(columns):
+                raise SQLError(
+                    f"table function {name} has {len(columns)} columns but "
+                    f"{len(item.columns)} aliases were specified",
+                    "42601",
+                )
+            columns = list(item.columns)
+        return [
+            SourceColumn(item.alias, column, oid)
+            for column, oid in zip(columns, oids)
+        ]
 
     @staticmethod
     def _star_sources(sources: list[SourceColumn], star: Star) -> list[SourceColumn]:
@@ -9751,7 +9813,7 @@ class Engine:
                 )
             finally:
                 self._cte_scope = previous_scope
-            return self._rows_from_result(result, item.alias)
+            return self._rows_from_result(result, item.alias, item.columns)
         if isinstance(item, TableFunctionRef):
             return self._table_function_rows(item, params, outer_row)
         if isinstance(item, JsonTableRef):
@@ -10237,13 +10299,17 @@ class Engine:
         return result
 
     def _rows_from_result(
-        self, result: Result, alias: str
+        self, result: Result, alias: str, columns=()
     ) -> tuple[list[dict], list[SourceColumn]]:
+        if columns:
+            _check_alias_columns(alias, result.columns, columns)
+        names = [
+            name for name in columns
+        ] or [column.name for column in result.columns]
         rows = []
         for values in result.rows:
             row = {}
-            for column, value in zip(result.columns, values):
-                name = column.name
+            for name, value in zip(names, values):
                 if name in row:
                     row[name] = AMBIGUOUS
                 else:
@@ -10251,8 +10317,8 @@ class Engine:
                 row[_qualify(alias, name)] = value
             rows.append(row)
         return rows, [
-            SourceColumn(alias, column.name, column.oid)
-            for column in result.columns
+            SourceColumn(alias, name, column.oid)
+            for name, column in zip(names, result.columns)
         ]
 
     @staticmethod
