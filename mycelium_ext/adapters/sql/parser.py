@@ -407,6 +407,8 @@ def tokenize(
     colon_params = adapter.supports_named_parameter(":")
     dollar_params = adapter.supports_named_parameter("$")
     keywords = KEYWORDS
+    # Inside `arr[i:j]` a colon is a slice delimiter, never a parameter name.
+    bracket_depth = 0
     while index < length:
         char = sql[index]
         if char.isspace():
@@ -527,7 +529,11 @@ def tokenize(
             tokens.append(Token("PUNCT", "::"))
             index += 2
             continue
-        if char == ":" and colon_params:
+        if char == "[":
+            bracket_depth += 1
+        elif char == "]" and bracket_depth:
+            bracket_depth -= 1
+        if char == ":" and colon_params and not bracket_depth:
             start = index + 1
             index = start
             while index < length and (sql[index].isalnum() or sql[index] == "_"):
@@ -535,6 +541,10 @@ def tokenize(
             if index == start:
                 raise SQLSyntaxError("expected a named parameter after :")
             tokens.append(Token("NAMED_PARAM", sql[start:index]))
+            continue
+        if char == ":" and bracket_depth:
+            tokens.append(Token("PUNCT", ":"))
+            index += 1
             continue
         if char.isdigit() or (
             char == "." and index + 1 < length and sql[index + 1].isdigit()
@@ -733,6 +743,24 @@ class SubqueryRef:
     alias: str
     lateral: bool = False
     columns: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ArraySubscript:
+    """`arr[i]` or the slice `arr[lower:upper]`; bounds stay unevaluated."""
+
+    value: object
+    lower: object | None
+    upper: object | None
+    is_slice: bool = False
+
+
+@dataclass(frozen=True)
+class AnyAll:
+    """The right side of `x op ANY (array)`, holding only the array."""
+
+    kind: str
+    value: object
 
 
 @dataclass(frozen=True)
@@ -2441,6 +2469,17 @@ class Parser:
         alias = self.parse_relation_alias()
         return TableRef(name, alias or name.split(".")[-1])
 
+    def parse_subscript(self, value):
+        lower = None
+        if self.peek().value != ":":
+            lower = self.parse_expression()
+        is_slice = self.match("PUNCT", ":") is not None
+        upper = None
+        if is_slice and self.peek().value != "]":
+            upper = self.parse_expression()
+        self.expect("PUNCT", "]")
+        return ArraySubscript(value, lower, upper, is_slice)
+
     def parse_rows_from(self, lateral: bool) -> RowsFromRef:
         if not self.dialect.rows_from:
             raise SQLSyntaxError("ROWS FROM is not supported by this dialect")
@@ -2973,6 +3012,23 @@ class Parser:
                 node = Binary("BETWEEN", left, TupleExpr((low, high)))
                 left = Unary("NOT", node) if negated else node
                 continue
+            if (
+                self.dialect.any_all
+                and op in ("=", "!=", "<>", "<", "<=", ">", ">=")
+                and self.peek().kind in ("IDENT", "KEYWORD")
+                and self.peek().value.upper() in ("ANY", "ALL", "SOME")
+                and self.peek(1).value == "("
+            ):
+                kind = self.peek().value.upper()
+                self.advance()
+                self.advance()
+                if self.peek().kind == "KEYWORD" and self.peek().value in ("SELECT", "WITH"):
+                    raise SQLSyntaxError("ANY/ALL over a subquery is not supported")
+                inner = self.parse_expression()
+                self.expect("PUNCT", ")")
+                node = Binary(op, left, AnyAll("ANY" if kind == "SOME" else kind, inner))
+                left = Unary("NOT", node) if negated else node
+                continue
             right = self.parse_expression(level + 1)
             escape = None
             if (
@@ -3000,6 +3056,9 @@ class Parser:
             return self.parse_unary()
         value = self.parse_primary()
         while True:
+            if self.match("PUNCT", "["):
+                value = self.parse_subscript(value)
+                continue
             if self.dialect.name == "postgres" and self.match("PUNCT", "::"):
                 value = Cast(value, self.parse_cast_type())
                 continue

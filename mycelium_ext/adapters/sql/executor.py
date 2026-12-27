@@ -144,6 +144,8 @@ from .parser import (
     PragmaStatement,
     SavepointStatement,
     RowsFromRef,
+    ArraySubscript,
+    AnyAll,
     SelectStatement,
     ShowStatement,
     SQLSyntaxError,
@@ -1835,6 +1837,72 @@ def _json_path_lookup(value, keys):
         else:
             return None
     return current
+
+
+def _subscript_index(value):
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise SQLError("array subscript must be an integer", "42804")
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise SQLError("array subscript must be an integer", "42804") from None
+    if isinstance(value, float) and value != int(value):
+        raise SQLError("array subscript must be an integer", "42804")
+    return number
+
+
+def _subscript(expr, value, lower, upper, is_slice):
+    """`arr[i]` and `arr[l:u]` with PostgreSQL's 1-based bounds and NULL misses."""
+    if value is None:
+        return None
+    if not isinstance(value, (list, tuple)):
+        raise SQLError(
+            "cannot subscript a value that is not an array", "42804"
+        )
+    items = list(value)
+    if not is_slice:
+        index = _subscript_index(lower)
+        if index is None or index < 1 or index > len(items):
+            return None
+        return items[index - 1]
+    start = 1 if lower is None else _subscript_index(lower)
+    stop = len(items) if upper is None else _subscript_index(upper)
+    if start is None or stop is None:
+        return None
+    start = max(start, 1)
+    stop = min(stop, len(items))
+    if stop < start:
+        return []
+    return items[start - 1:stop]
+
+
+def _array_concat(left, right):
+    """`||` with an array on either side, so `ARRAY[1] || 2` is `{1,2}`."""
+    if isinstance(left, (list, tuple)):
+        if right is None:
+            return list(left)
+        if isinstance(right, (list, tuple)):
+            return list(left) + list(right)
+        return list(left) + [right]
+    if isinstance(right, (list, tuple)):
+        if left is None:
+            return None
+        return [left] + list(right)
+    return None
+
+
+def _unnest_values(value):
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    if isinstance(value, str):
+        parsed = _json_value(value)
+        if isinstance(parsed, list):
+            return parsed
+    raise SQLError("unnest requires an array", "22023")
 
 
 def _json_value(value):
@@ -6445,10 +6513,14 @@ class Engine:
         available when the result shape is needed.
         """
         name = item.name.lower().split(".")[-1]
-        schema = TABLE_FUNCTION_SCHEMA.get(name)
-        if schema is None:
-            raise SQLError(f"function does not exist: {item.name}", "42883")
-        columns, oids = list(schema[0]), list(schema[1])
+        if name == "unnest" and len(item.args) > 1:
+            columns = ["unnest"] * len(item.args)
+            oids = [OID_TEXT] * len(item.args)
+        else:
+            schema = TABLE_FUNCTION_SCHEMA.get(name)
+            if schema is None:
+                raise SQLError(f"function does not exist: {item.name}", "42883")
+            columns, oids = list(schema[0]), list(schema[1])
         if item.ordinality:
             columns.append("ordinality")
             oids.append(OID_INT8)
@@ -10121,22 +10193,21 @@ class Engine:
             columns, oids = ["generate_series"], [series_oid]
             rows = [(value,) for value in values]
         elif name == "unnest":
-            if len(args) != 1:
-                raise SQLError("unnest takes one argument", "42883")
-            value = args[0]
-            if value is None:
-                values = []
-            elif isinstance(value, (list, tuple)):
-                values = list(value)
-            elif isinstance(value, str):
-                parsed = _json_value(value)
-                if not isinstance(parsed, list):
-                    raise SQLError("unnest requires an array", "22023")
-                values = parsed
+            if not args:
+                raise SQLError("unnest takes at least one argument", "42883")
+            blocks = [_unnest_values(value) for value in args]
+            columns, oids = ["unnest"] * len(blocks), [OID_TEXT] * len(blocks)
+            if len(blocks) == 1:
+                rows = [(value,) for value in blocks[0]]
             else:
-                raise SQLError("unnest requires an array", "22023")
-            columns, oids = ["unnest"], [OID_TEXT]
-            rows = [(value,) for value in values]
+                longest = max(len(block) for block in blocks)
+                rows = [
+                    tuple(
+                        block[index] if index < len(block) else None
+                        for block in blocks
+                    )
+                    for index in range(longest)
+                ]
         elif name in ("jsonb_array_elements", "json_array_elements"):
             if len(args) != 1:
                 raise SQLError(f"{name} takes one argument", "42883")
@@ -16870,6 +16941,29 @@ class Engine:
                 return op in (">", ">=")
         return op in ("<=", ">=")
 
+    def _any_all3(self, op, kind, left_expr, array_expr, left, values):
+        if values is None:
+            return None
+        if not isinstance(values, (list, tuple)):
+            raise SQLError(
+                "op ANY/ALL (array) requires an array on the right side", "42809"
+            )
+        if left is None:
+            return None
+        unknown = False
+        for value in values:
+            verdict = self._compare3(op, left_expr, array_expr, left, value)
+            if verdict is None:
+                unknown = True
+                continue
+            if kind == "ANY" and verdict:
+                return True
+            if kind == "ALL" and not verdict:
+                return False
+        if unknown:
+            return None
+        return False if kind == "ANY" else True
+
     def _in3(self, left_expr, candidate_exprs, left, candidates):
         if not candidates:
             return False
@@ -17241,6 +17335,19 @@ class Engine:
             finally:
                 self._cte_scope = previous_scope
             return bool(result.rows)
+        if isinstance(expression, ArraySubscript):
+            value = self._eval(expression.value, row, params, aliases, group_rows)
+            lower = (
+                None
+                if expression.lower is None
+                else self._eval(expression.lower, row, params, aliases, group_rows)
+            )
+            upper = (
+                None
+                if expression.upper is None
+                else self._eval(expression.upper, row, params, aliases, group_rows)
+            )
+            return _subscript(expression.value, value, lower, upper, expression.is_slice)
         if isinstance(expression, ColumnRef):
             return self._column_value(expression, row, aliases)
         if isinstance(expression, Star):
@@ -17324,6 +17431,8 @@ class Engine:
                 right = self._eval(expression.right, row, params, aliases, group_rows)
                 if self.dialect.pipe_operator == "or":
                     return self._or3(left, right)
+                if isinstance(left, (list, tuple)) or isinstance(right, (list, tuple)):
+                    return _array_concat(left, right)
                 if left is None or right is None:
                     return None
                 if self.dialect.pipe_requires_text and not all(
@@ -17338,6 +17447,17 @@ class Engine:
                     raise SQLError("requested string is too large", "54000")
                 return left_text + right_text
             left = self._eval(expression.left, row, params, aliases, group_rows)
+            if isinstance(expression.right, AnyAll):
+                return self._any_all3(
+                    expression.op,
+                    expression.right.kind,
+                    expression.left,
+                    expression.right.value,
+                    left,
+                    self._eval(
+                        expression.right.value, row, params, aliases, group_rows
+                    ),
+                )
             right = self._eval(expression.right, row, params, aliases, group_rows)
             if expression.op in ("=", "!=", "<>", "<", "<=", ">", ">="):
                 return self._compare3(

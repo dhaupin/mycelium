@@ -25,6 +25,24 @@ def engine(tmp_path):
         store.close()
 
 
+@pytest.fixture()
+def array_engine(tmp_path):
+    store = MyceliumDB.open(
+        tmp_path / "arrays.npz",
+        dim=3,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    store.put("a", [1, 0, 0], {"tags": ["x"], "scores": [10]})
+    store.put("c", [0, 1, 0], {"tags": ["x", "y"], "scores": [7, 8, 9]})
+    try:
+        yield Engine(store, Catalog.from_store(store), dialect="postgres")
+    finally:
+        store.close()
+
+
 def _one(engine, sql):
     return engine.execute(sql).rows[0][0]
 
@@ -93,3 +111,96 @@ def test_the_mysql_grammar_forms_stay_out_of_postgres(engine):
     with pytest.raises(SQLError) as error:
         engine.execute("SELECT JSON_SET('{\"a\": 1}', '$.a', 2)")
     assert error.value.code == "42883"
+
+
+# --- array element access and ANY/ALL (T434) -------------------------------
+
+
+def test_a_subscript_is_one_based_and_nulls_outside_the_bounds(engine):
+    assert _one(engine, "SELECT (ARRAY[10, 20, 30])[1]") == 10
+    assert _one(engine, "SELECT (ARRAY[10, 20, 30])[3]") == 30
+    assert _one(engine, "SELECT (ARRAY[10, 20, 30])[4]") is None
+    assert _one(engine, "SELECT (ARRAY[10, 20, 30])[0]") is None
+    assert _one(engine, "SELECT (ARRAY[10, 20, 30])[-1]") is None
+    assert _one(engine, "SELECT (NULL::text[])[1]") is None
+
+
+def test_a_subscript_walks_nested_arrays_and_payload_values(array_engine):
+    assert _one(array_engine, "SELECT (ARRAY[ARRAY[1, 2], ARRAY[3, 4]])[2][1]") == 3
+    rows = array_engine.execute(
+        "SELECT id, scores[2] FROM documents ORDER BY id"
+    ).rows
+    assert rows == (("a", None), ("c", 8))
+    sliced = array_engine.execute(
+        "SELECT scores[1:2] FROM documents WHERE id = 'c'"
+    ).rows
+    assert sliced == (([7, 8],),)
+
+
+def test_a_slice_clamps_and_keeps_the_endpoints(engine):
+    assert _one(engine, "SELECT (ARRAY[10, 20, 30])[1:2]") == [10, 20]
+    assert _one(engine, "SELECT (ARRAY[10, 20, 30])[:2]") == [10, 20]
+    assert _one(engine, "SELECT (ARRAY[10, 20, 30])[2:]") == [20, 30]
+    assert _one(engine, "SELECT (ARRAY[10, 20, 30])[:]") == [10, 20, 30]
+    assert _one(engine, "SELECT (ARRAY[10, 20, 30])[2:99]") == [20, 30]
+    assert _one(engine, "SELECT (ARRAY[10, 20, 30])[3:1]") == []
+
+
+def test_a_subscript_needs_an_array_and_an_integer(engine):
+    with pytest.raises(SQLError) as error:
+        _one(engine, "SELECT 'abc'[1]")
+    assert error.value.code == "42804"
+    with pytest.raises(SQLError) as error:
+        _one(engine, "SELECT (ARRAY[1, 2])[1.5]")
+    assert error.value.code == "42804"
+
+
+def test_any_and_all_use_three_valued_logic(engine):
+    assert _one(engine, "SELECT 3 = ANY(ARRAY[1, 2, 3])") is True
+    assert _one(engine, "SELECT 4 = ANY(ARRAY[1, 2, 3])") is False
+    assert _one(engine, "SELECT 3 = ANY(ARRAY[1, NULL])") is None
+    assert _one(engine, "SELECT 3 = ALL(ARRAY[3, 3])") is True
+    assert _one(engine, "SELECT 3 = ALL(ARRAY[3, 4])") is False
+    assert _one(engine, "SELECT 3 = ALL(ARRAY[3, NULL])") is None
+    assert _one(engine, "SELECT 2 < ANY(ARRAY[1, 3])") is True
+    assert _one(engine, "SELECT 3 <> ALL(ARRAY[1, 2])") is True
+    assert _one(engine, "SELECT 3 = SOME(ARRAY[3])") is True
+    assert _one(engine, "SELECT NULL = ANY(ARRAY[1])") is None
+    assert _one(engine, "SELECT 3 = ANY(NULL::int[])") is None
+    assert _one(engine, "SELECT 3 = ANY(ARRAY[]::int[])") is False
+    assert _one(engine, "SELECT 3 = ALL(ARRAY[]::int[])") is True
+
+
+def test_any_reads_a_payload_array_in_a_where_clause(array_engine):
+    rows = array_engine.execute(
+        "SELECT id FROM documents WHERE 'y' = ANY(tags) ORDER BY id"
+    ).rows
+    assert rows == (("c",),)
+    rows = array_engine.execute(
+        "SELECT id FROM documents WHERE NOT 'z' = ANY(tags) ORDER BY id"
+    ).rows
+    assert rows == (("a",), ("c",))
+    rows = array_engine.execute(
+        "SELECT id FROM documents WHERE 8 = ANY(scores) ORDER BY id"
+    ).rows
+    assert rows == (("c",),)
+
+
+def test_any_and_all_need_an_array_on_the_right(engine):
+    for sql in ("SELECT 3 = ANY(5)", "SELECT 3 = ALL('abc')"):
+        with pytest.raises(SQLError) as error:
+            _one(engine, sql)
+        assert error.value.code == "42809"
+
+
+def test_any_over_a_subquery_stays_out(engine):
+    with pytest.raises(Exception) as error:
+        engine.execute("SELECT 3 = ANY(SELECT 1)")
+    assert "ANY/ALL over a subquery is not supported" in str(error.value)
+
+
+def test_array_concat_takes_an_array_on_either_side(engine):
+    assert _one(engine, "SELECT ARRAY[1, 2] || ARRAY[3]") == [1, 2, 3]
+    assert _one(engine, "SELECT ARRAY[1, 2] || 3") == [1, 2, 3]
+    assert _one(engine, "SELECT 3 || ARRAY[1, 2]") == [3, 1, 2]
+    assert _one(engine, "SELECT 'a' || 'b'") == "ab"

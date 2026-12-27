@@ -3605,6 +3605,125 @@
      }
     }
    ]
+  },
+  {
+   "id": "postgres-array-access",
+   "steps": [
+    {
+     "sql": "SELECT (ARRAY[10, 20, 30])[2] AS second, (ARRAY[10, 20, 30])[9] AS past_end",
+     "expect": {
+      "columns": [
+       "second",
+       "past_end"
+      ],
+      "rows": [
+       [
+        20,
+        null
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT (ARRAY[10, 20, 30])[1:2] AS head, (ARRAY[10, 20, 30])[2:] AS tail",
+     "expect": {
+      "columns": [
+       "head",
+       "tail"
+      ],
+      "rows": [
+       [
+        [
+         10,
+         20
+        ],
+        [
+         20,
+         30
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT 3 = ANY(ARRAY[1, 2, 3]) AS hit, 3 = ALL(ARRAY[3, 4]) AS all_rows, 3 = ANY(ARRAY[1, NULL]) AS unknown",
+     "expect": {
+      "columns": [
+       "hit",
+       "all_rows",
+       "unknown"
+      ],
+      "rows": [
+       [
+        true,
+        false,
+        null
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT ARRAY[1, 2] || 3 AS appended, 0 || ARRAY[1] AS prepended",
+     "expect": {
+      "columns": [
+       "appended",
+       "prepended"
+      ],
+      "rows": [
+       [
+        [
+         1,
+         2,
+         3
+        ],
+        [
+         0,
+         1
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT * FROM unnest(ARRAY[1, 2], ARRAY['a', 'b', 'c']) AS t(n, s)",
+     "expect": {
+      "columns": [
+       "n",
+       "s"
+      ],
+      "rows": [
+       [
+        1,
+        "a"
+       ],
+       [
+        2,
+        "b"
+       ],
+       [
+        null,
+        "c"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT 'abc'[1]",
+     "error": {
+      "kind": "SQLError",
+      "code": "42804",
+      "message": "cannot subscript a value that is not an array"
+     }
+    },
+    {
+     "sql": "SELECT 3 = ANY(5)",
+     "error": {
+      "kind": "SQLError",
+      "code": "42809",
+      "message": "op ANY/ALL (array) requires an array on the right side"
+     }
+    }
+   ]
   }
  ],
  "extra_tables": [

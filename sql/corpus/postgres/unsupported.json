@@ -63,11 +63,6 @@
    "reason": "Row-level security is not part of the SQL subset."
   },
   {
-   "id": "arrays",
-   "status": "later",
-   "reason": "Array types and array operators are not in the corpus."
-  },
-  {
    "id": "jsonpath",
    "status": "later",
    "reason": "JSON1 operators are supported; the full SQL/JSON path language is not."
@@ -76,6 +71,16 @@
    "id": "partitioning",
    "status": "later",
    "reason": "Declarative table partitioning is not implemented."
+  },
+  {
+   "id": "array-any-subquery",
+   "status": "later",
+   "reason": "ANY/ALL over a subquery is rejected. Only the array form is evaluated, because the subquery form needs its own plan shape."
+  },
+  {
+   "id": "array-lower-bounds",
+   "status": "never",
+   "reason": "Arrays are plain JSON lists with a lower bound of 1, so `'[0:2]={1,2,3}'::int[]` and array dimension metadata are not modelled."
   }
  ]
 }

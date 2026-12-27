@@ -690,3 +690,34 @@ def test_interval_keeps_one_sign_for_days_and_time(engine):
     ):
         result = engine.execute(f"SELECT interval '{literal}'")
         assert result.rows == ((expected,),), literal
+
+
+def test_unnest_zips_several_arrays_and_pads_with_null(engine):
+    rows = engine.execute(
+        "SELECT * FROM unnest(ARRAY[1, 2], ARRAY['a', 'b', 'c']) AS t(n, s)"
+    ).rows
+    assert rows == ((1, "a"), (2, "b"), (None, "c"))
+    single = engine.execute("SELECT * FROM unnest(ARRAY[1, 2]) AS t(n)").rows
+    assert single == ((1,), (2,))
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT * FROM unnest()")
+    assert error.value.code == "42883"
+
+
+def test_unnest_zips_keep_ordinality_and_work_in_a_derived_table(engine):
+    rows = engine.execute(
+        "SELECT * FROM unnest(ARRAY[1, 2], ARRAY['a']) "
+        "WITH ORDINALITY AS t(n, s, o)"
+    ).rows
+    assert rows == ((1, "a", 1), (2, None, 2))
+    counted = engine.execute(
+        "SELECT count(*) FROM (SELECT * FROM unnest(ARRAY[1, 2], ARRAY[3, 4]) "
+        "AS t(a, b)) AS s"
+    ).rows
+    assert counted == ((2,),)
+
+
+def test_unnest_with_several_arrays_is_rejected_in_rows_from(engine):
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT * FROM ROWS FROM (unnest(ARRAY[1], ARRAY[2])) AS t")
+    assert error.value.code == "42702"

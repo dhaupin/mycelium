@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 106,
-    "total": 106
+    "passed": 107,
+    "total": 107
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "38a9eece20ed7dda6b4d56c30455e5d03b13d25cad884095bd154f62806b8524",
+  "corpus_sha256": "604bbfce2b4c0ab355b04f188b4517cd54bddabeb2660c503b4b33759d937444",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-27T02:08:45+00:00",
+  "generated_at": "2026-12-27T02:26:39+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 101
+    "semantics": 102
   },
   "results": [
     {
@@ -1940,6 +1940,58 @@
           "rows": 1,
           "sql": "SELECT interval '1 day -2 hours'",
           "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "postgres-array-access",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT (ARRAY[10, 20, 30])[2] AS second, (ARRAY[10, 20, 30])[9] AS past_end",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT (ARRAY[10, 20, 30])[1:2] AS head, (ARRAY[10, 20, 30])[2:] AS tail",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT 3 = ANY(ARRAY[1, 2, 3]) AS hit, 3 = ALL(ARRAY[3, 4]) AS all_rows, 3 = ANY(ARRAY[1, NULL]) AS unknown",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT ARRAY[1, 2] || 3 AS appended, 0 || ARRAY[1] AS prepended",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT * FROM unnest(ARRAY[1, 2], ARRAY['a', 'b', 'c']) AS t(n, s)",
+          "tag": "SELECT 3"
+        },
+        {
+          "error": {
+            "code": "42804",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT 'abc'[1]"
+        },
+        {
+          "error": {
+            "code": "42809",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT 3 = ANY(5)"
         }
       ]
     }
