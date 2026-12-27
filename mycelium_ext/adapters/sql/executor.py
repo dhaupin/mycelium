@@ -67,6 +67,7 @@ from .postgres import (
     age as _postgres_age,
     epoch_to_datetime as _postgres_epoch_to_datetime,
     parse_interval as _postgres_parse_interval,
+    parse_temporal_text as _postgres_temporal_text,
     shift_temporal as _postgres_shift_temporal,
     to_date as _postgres_to_date,
     to_char as _postgres_to_char,
@@ -836,6 +837,56 @@ def _srf_names_in(expression) -> set[str]:
                 elif value is not None:
                     stack.append(value)
     return names
+
+
+def _generate_series_temporal(args, max_rows=None):
+    """`generate_series(start, stop, step)` over calendar values.
+
+    PostgreSQL returns timestamptz for date arguments and timestamp for
+    timestamp arguments. This engine has no zone model, so both render as a
+    naive timestamp, which is also what a timestamp argument returns. The
+    column keeps the text OID for the same reason: every temporal value here
+    travels as text.
+    """
+    if len(args) != 3:
+        raise SQLError(
+            "function generate_series(timestamp, timestamp) does not exist; "
+            "a temporal series needs an interval step",
+            "42883",
+        )
+    start, stop, step = args
+    if not isinstance(step, _Interval):
+        raise SQLError(
+            "function generate_series(timestamp, timestamp, unknown) does not exist",
+            "42883",
+        )
+    if start is None or stop is None:
+        return [], OID_TEXT
+    begin = _postgres_temporal_text(start)
+    end = _postgres_temporal_text(stop)
+    if begin is None or end is None:
+        raise SQLError(
+            "function generate_series(timestamp, timestamp, interval) does not exist",
+            "42883",
+        )
+    if step.months == 0 and step.days * 86400 + step.seconds == 0:
+        raise SQLError("step size cannot equal zero", "22023")
+    # The step already carries its direction, so the loop comparison follows it
+    # and the shift adds the interval unchanged.
+    forward = (step.months, step.days, step.seconds) > (0, 0, 0)
+    values = []
+    current = begin
+    while (current <= end) if forward else (current >= end):
+        values.append(_Temporal(current, "timestamp"))
+        if max_rows is not None and len(values) >= max_rows:
+            break
+        if len(values) > MAX_TABLE_FUNCTION_ROWS:
+            raise SQLError("generate_series is too large", "54000")
+        following = _postgres_shift_temporal(current, step)
+        if following == current:
+            break
+        current = following
+    return values, OID_TEXT
 
 
 def _check_rows_from_names(names) -> None:
@@ -10004,6 +10055,13 @@ class Engine:
     def _table_function_values(self, name: str, args, label: str, max_rows=None):
         """Columns, OIDs, and rows of one table function, before FROM aliasing."""
         if name == "generate_series":
+            if any(
+                isinstance(value, _Interval)
+                or _postgres_temporal_text(value) is not None
+                for value in args
+            ):
+                values, oid = _generate_series_temporal(args, max_rows)
+                return [(value,) for value in values], ["generate_series"], [oid]
             series_oid = OID_INT8
             if len(args) not in (2, 3):
                 raise SQLError("generate_series takes two or three arguments", "42883")

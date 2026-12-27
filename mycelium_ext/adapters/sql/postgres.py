@@ -428,11 +428,27 @@ class Interval(str):
     __slots__ = ("months", "days", "seconds")
 
     def __new__(cls, months: int, days: int, seconds: int):
+        days, seconds = _justify_days(days, seconds)
         obj = super().__new__(cls, format_interval(months, days, seconds))
         obj.months = months
         obj.days = days
         obj.seconds = seconds
         return obj
+
+
+def _justify_days(days: int, seconds: int) -> tuple[int, int]:
+    """One sign for days and time, with the time under a day.
+
+    PostgreSQL normalizes at input: `1 day -2 hours` is `22:00:00` and
+    `-25 hours` is `-1 day -01:00:00`. Formatting alone cannot recover that,
+    because two components with opposite signs print as a different value.
+    """
+    total = days * 86400 + seconds
+    if total == 0:
+        return 0, 0
+    sign = 1 if total > 0 else -1
+    whole, rest = divmod(abs(total), 86400)
+    return sign * whole, sign * rest
 
 
 def format_interval(months: int, days: int, seconds: int) -> str:
@@ -485,7 +501,8 @@ def parse_interval(text, qualifier: str | None = None) -> Interval:
             seconds += hours * 3600 + minutes * 60 + secs
             index += 1
             continue
-        if "-" in token and token.replace("-", "").isdigit():
+        # `1-2` is year-month; `-24` is a signed amount for the next unit.
+        if token.count("-") == 1 and all(part.isdigit() for part in token.split("-")):
             years, _, month_text = token.partition("-")
             months += int(years) * 12 + int(month_text)
             index += 1

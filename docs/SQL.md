@@ -289,6 +289,14 @@ send the same JSON text through `$1`.
   where PostgreSQL requires it. That is a deliberate superset, not a parity
   claim: porting Mycelium SQL to PostgreSQL may need `LATERAL` added.
   `unnest` accepts a JSON array text; SQL array literals are not parsed yet.
+  `generate_series` also walks calendar values:
+  `generate_series(timestamp '2024-01-01', timestamp '2024-02-01',
+  interval '1 day')` steps by the interval, clamps month ends the way
+  PostgreSQL does, follows a negative step downwards, returns rows only in the
+  direction of the step, and rejects a zero step with `22023`. `date` arguments
+  step from midnight and render as timestamps, which is also what PostgreSQL
+  returns; there is no zone model, so `timestamptz` renders as a naive
+  timestamp. `now()` and timestamp arithmetic work as arguments.
   Table functions are PostgreSQL-only and return at most 1,000,000 rows. They
   also work in a derived table or CTE, so
   `SELECT (SELECT count(*) FROM generate_series(1, 3))` and
@@ -430,7 +438,7 @@ A dialect changes grammar, not storage. `Engine(dialect=...)`, the
 
 | Dialect | Grammar |
 | --- | --- |
-| `postgres` | The grammar above. `$1` parameters, `"quoted"` identifiers, `--` and `/* */` comments, `LIMIT n OFFSET m`; `TO_CHAR`/`TO_TIMESTAMP`, `PG_TYPEOF`, `CLOCK_TIMESTAMP`, `GEN_RANDOM_UUID`, `JSONB_EXTRACT_PATH`/`JSONB_EXTRACT_PATH_TEXT`, `TO_DATE`, `AGE`, `POSITION(x IN y)`, `ARRAY[...]` values with `ARRAY_LENGTH`/`ARRAY_TO_JSON`/`STRING_TO_ARRAY`, `ARRAY_AGG` (ordered and `DISTINCT`), `INTERVAL` literals (`'1 day'`, `'1' DAY`, `'1-2'`), `date`/`timestamp` `+`/`-` interval arithmetic with month-end clamping, typed literals (`DATE '...'`, `TIMESTAMP '...'`), `::` casts to `date`/`timestamp`/`int`/`boolean`/`json[b]`, array casts (`'{1,2}'::int[]`, `ARRAY[...]::text[]`), and `date`/`timestamp` subtraction to an interval. |
+| `postgres` | The grammar above. `$1` parameters, `"quoted"` identifiers, `--` and `/* */` comments, `LIMIT n OFFSET m`; `TO_CHAR`/`TO_TIMESTAMP`, `PG_TYPEOF`, `CLOCK_TIMESTAMP`, `GEN_RANDOM_UUID`, `JSONB_EXTRACT_PATH`/`JSONB_EXTRACT_PATH_TEXT`, `TO_DATE`, `AGE`, `POSITION(x IN y)`, `ARRAY[...]` values with `ARRAY_LENGTH`/`ARRAY_TO_JSON`/`STRING_TO_ARRAY`, `ARRAY_AGG` (ordered and `DISTINCT`), `INTERVAL` literals (`'1 day'`, `'1' DAY`, `'1-2'`, signed components such as `'1 day -2 hours'`, which normalizes to `22:00:00`), `date`/`timestamp` `+`/`-` interval arithmetic with month-end clamping, typed literals (`DATE '...'`, `TIMESTAMP '...'`), `::` casts to `date`/`timestamp`/`int`/`boolean`/`json[b]`, array casts (`'{1,2}'::int[]`, `ARRAY[...]::text[]`), and `date`/`timestamp` subtraction to an interval. |
 | `mysql` | Backtick or ANSI double-quoted identifiers, `?` parameters, `#` comments, backslash string escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`, `IFNULL`, `NULLIF`, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, `GROUP_CONCAT`, `CAST(... AS SIGNED|UNSIGNED)`, `DATE_FORMAT`, `STR_TO_DATE`, `DATEDIFF`, `TIMESTAMPDIFF`, `UNIX_TIMESTAMP`, `FROM_UNIXTIME`, `YEAR`/`MONTH`/`DAY`/`HOUR`/`MINUTE`/`SECOND` extractors, and the `SUBSTRING_INDEX`, `FIND_IN_SET`, `ISNULL`, `TRUNCATE`, `BIN`, and `CONV` string helpers, plus `DATE_ADD`/`DATE_SUB`/`ADDDATE`/`SUBDATE` with `INTERVAL <expr> <unit>` (month arithmetic clamps to the month end), and the `JSON_SET`/`JSON_REMOVE`/`JSON_KEYS` mutators on one shared path walker. String comparison, grouping, `DISTINCT`, set operations, joins, `IN`, `BETWEEN`, `min`/`max`, and ordering use a case- and accent-insensitive PAD SPACE collation; `LIKE` folds case and accents but keeps trailing spaces significant. Ascending order puts NULL first and descending order puts NULL last; `NULLS FIRST`/`NULLS LAST` is rejected. |
 | `sqlite` | `?`, `?NNN`, `:name`, `@name`, and `$name` parameters; ANSI or backtick identifiers; `--` and `/* */` comments; `LIMIT offset, count`; ASCII case-insensitive `LIKE`; case-sensitive `GLOB` with `*`, `?`, and `[...]` classes; `CASE`; `typeof`; `INSERT OR REPLACE`/`IGNORE`; `ON CONFLICT`; JSON1 operators; `WITHOUT ROWID`; `AUTOINCREMENT`; savepoints; window functions; and the documented `PRAGMA` set. |
 

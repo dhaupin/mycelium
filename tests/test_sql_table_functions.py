@@ -548,3 +548,145 @@ def test_rows_from_is_postgres_only(tmp_path, dialect):
         assert getattr(error.value, "code", "") == "42601"
     finally:
         db.close()
+
+
+# --- generate_series over calendar values (T432) ---------------------------
+
+
+def test_generate_series_walks_timestamps(engine):
+    result = engine.execute(
+        "SELECT generate_series(timestamp '2024-01-01', "
+        "timestamp '2024-01-05', interval '1 day')"
+    )
+    assert [row[0] for row in result.rows] == [
+        "2024-01-01 00:00:00",
+        "2024-01-02 00:00:00",
+        "2024-01-03 00:00:00",
+        "2024-01-04 00:00:00",
+        "2024-01-05 00:00:00",
+    ]
+    hours = engine.execute(
+        "SELECT generate_series(timestamp '2024-01-01 00:00', "
+        "timestamp '2024-01-01 06:00', interval '2 hours')"
+    )
+    assert [row[0] for row in hours.rows] == [
+        "2024-01-01 00:00:00",
+        "2024-01-01 02:00:00",
+        "2024-01-01 04:00:00",
+        "2024-01-01 06:00:00",
+    ]
+
+
+def test_generate_series_months_clamp_like_postgres(engine):
+    dates = engine.execute(
+        "SELECT generate_series(date '2024-01-01', date '2024-03-01', interval '1 month')"
+    )
+    assert [row[0] for row in dates.rows] == [
+        "2024-01-01 00:00:00",
+        "2024-02-01 00:00:00",
+        "2024-03-01 00:00:00",
+    ]
+    clamped = engine.execute(
+        "SELECT generate_series(timestamp '2024-01-31', "
+        "timestamp '2024-05-31', interval '1 month')"
+    )
+    assert [row[0] for row in clamped.rows] == [
+        "2024-01-31 00:00:00",
+        "2024-02-29 00:00:00",
+        "2024-03-29 00:00:00",
+        "2024-04-29 00:00:00",
+        "2024-05-29 00:00:00",
+    ]
+
+
+def test_generate_series_descends_and_rejects_a_zero_step(engine):
+    descending = engine.execute(
+        "SELECT generate_series(timestamp '2024-01-05', "
+        "timestamp '2024-01-01', interval '-1 day')"
+    )
+    assert [row[0] for row in descending.rows] == [
+        "2024-01-05 00:00:00",
+        "2024-01-04 00:00:00",
+        "2024-01-03 00:00:00",
+        "2024-01-02 00:00:00",
+        "2024-01-01 00:00:00",
+    ]
+    assert engine.execute(
+        "SELECT generate_series(timestamp '2024-03-10', "
+        "timestamp '2024-03-07', interval '1 day')"
+    ).rows == ()
+    for literal in ("0 second", "1 day -24 hours"):
+        with pytest.raises(SQLError) as error:
+            engine.execute(
+                "SELECT generate_series(timestamp '2024-01-01', "
+                f"timestamp '2024-01-02', interval '{literal}')"
+            )
+        assert error.value.code == "22023"
+
+
+def test_generate_series_needs_an_interval_step(engine):
+    with pytest.raises(SQLError) as error:
+        engine.execute(
+            "SELECT generate_series(timestamp '2024-01-01', timestamp '2024-01-02')"
+        )
+    assert error.value.code == "42883"
+
+
+def test_generate_series_reads_clock_expressions(engine):
+    assert engine.execute(
+        "SELECT count(*) FROM generate_series(now(), now() + interval '2 hours', "
+        "interval '30 minutes')"
+    ).rows == ((5,),)
+    assert engine.execute(
+        "SELECT generate_series(NULL, timestamp '2024-01-04', interval '1 day')"
+    ).rows == ()
+
+
+def test_generate_series_temporal_works_in_from_and_rows_from(engine):
+    aliased = engine.execute(
+        "SELECT slot FROM generate_series(timestamp '2024-01-01', "
+        "timestamp '2024-01-03', interval '1 day') AS g(slot)"
+    )
+    assert aliased.rows == (
+        ("2024-01-01 00:00:00",),
+        ("2024-01-02 00:00:00",),
+        ("2024-01-03 00:00:00",),
+    )
+    ordinal = engine.execute(
+        "SELECT * FROM generate_series(timestamp '2024-01-01', "
+        "timestamp '2024-01-02', interval '1 day') WITH ORDINALITY AS g(slot, n)"
+    )
+    assert ordinal.rows == (("2024-01-01 00:00:00", 1), ("2024-01-02 00:00:00", 2))
+    assert engine.execute(
+        "SELECT * FROM ROWS FROM (generate_series(timestamp '2024-01-01', "
+        "timestamp '2024-01-02', interval '1 day') AS (d)) AS t"
+    ).rows == (("2024-01-01 00:00:00",), ("2024-01-02 00:00:00",))
+    assert engine.execute(
+        "SELECT (SELECT count(*) FROM generate_series(date '2024-01-01', "
+        "date '2024-01-31', interval '1 week'))"
+    ).rows == ((5,),)
+    assert engine.execute(
+        "SELECT generate_series(timestamp '2024-01-01', "
+        "timestamp '2024-01-04', interval '1 day') LIMIT 2"
+    ).rows == (("2024-01-01 00:00:00",), ("2024-01-02 00:00:00",))
+
+
+def test_generate_series_temporal_keeps_the_generator_cap(engine):
+    with pytest.raises(SQLError) as error:
+        engine.execute(
+            "SELECT count(*) FROM generate_series(timestamp '2024-01-01', "
+            "timestamp '2025-01-01', interval '1 second')"
+        )
+    assert error.value.code == "54000"
+
+
+def test_interval_keeps_one_sign_for_days_and_time(engine):
+    for literal, expected in (
+        ("1 day -2 hours", "22:00:00"),
+        ("1 day -24 hours", "00:00:00"),
+        ("26 hours", "1 day 02:00:00"),
+        ("-2 hours", "-02:00:00"),
+        ("1-2", "1 year 2 mons"),
+    ):
+        result = engine.execute(f"SELECT interval '{literal}'")
+        assert result.rows == ((expected,),), literal
