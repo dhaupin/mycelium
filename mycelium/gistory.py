@@ -30,7 +30,7 @@ DEFAULT_RELAY = "https://gistory.creadev.org"
 # Cloudflare's browser-integrity guard answers Python-urllib's default UA with 1010.
 USER_AGENT = "mycelium-gistory/0.1 (+https://github.com/dhaupin/mycelium)"
 
-_TOKEN = re.compile(r"^GS1-([A-Za-z0-9-]{8,64})\.([A-Za-z0-9_-]{43,128})$")
+_TOKEN = re.compile(r"^GS1-([A-Za-z0-9-]{8,64})\.([A-Za-z0-9_-]{43,128})$", re.IGNORECASE)
 
 
 def default_relay() -> str:
@@ -245,15 +245,22 @@ class GistoryClient:
             },
         )
 
-    def pull(self, since: int = 0) -> dict:
+    def _read_device_id(self) -> str:
+        # The relay excludes the caller's own rows. A stateless CLI still has
+        # to see its own live claim and prior receipts, so read under a stable
+        # observer identity. It never handshakes and is not in the roster.
+        return "read-" + hashlib.sha256(self.device_id.encode("utf-8")).hexdigest()[:32]
+
+    def pull(self, since: int = 0, *, include_self: bool = False) -> dict:
         records = []
         watermark = int(since or 0)
+        read_device = self._read_device_id() if include_self else self.device_id
         for _ in range(20):
             query = urllib.parse.urlencode(
                 {
                     "chain": self.chain_id,
                     "since": watermark,
-                    "deviceId": self.device_id,
+                    "deviceId": read_device,
                     "limit": PULL_LIMIT,
                 }
             )
