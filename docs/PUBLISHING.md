@@ -255,11 +255,16 @@ native wheels is this tree's own fragment,
 `lib/publish/lane/jobs/pypi.native.adopter.yml`, which the renderer prefers
 over the shell's.
 
-The tree pins `coreforge: 1.9.0`, which carries the `tagTrigger` and
+The tree pins `coreforge: 1.11.0`, which carries the `tagTrigger` and
 `environments` knobs (coreforge#240). `coreforge publish declare` therefore
 reproduces this lane byte for byte: `coreforge publish declare --check` reports
 PASS against the committed file, so a re-render cannot silently strip the tag
 trigger or the environment names.
+
+The renderer owns the native job's shape but not its `timeout-minutes`, so that
+key lives in the fragment beside the steps it protects, not in the rendered
+lane. A re-render is a no-op; `coreforge doctor` reports
+`RELEASE LANE: PASS`.
 
 The environment names are the registry ids unless `release.environments` says
 otherwise. It is a map here because the trusted publishers are registered on

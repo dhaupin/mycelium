@@ -1333,6 +1333,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   rows and is a different semantic. `tests/test_sql_function_coverage.py` lists
   `generate_series` under `DOCUMENTED_MISSING` because a plain call answers
   `42883`; that entry is about the scalar call shape, not about `FROM`.
+- 2026-12-27 close-out: PR #287 (`2870331`) merges the forage CLI fixes
+  (`forage publish <foray-root>` reads `receipts/`, own reads use a stable
+  observer identity, token parsing is case-insensitive), and the publish lane is
+  fully rendered again (see the release-lane note). `staging` and `main` are
+  aligned; the full suite is 4324 passed, 82 skipped; the site build renders
+  28/28 routes with the prestruct, head, and shipped gates clean and
+  `coreforge doctor` at 0 fails.
 - T434-SQL-BMWA6 (merged #286) and T433-SQL-CATX1 (merged #284): the
   PostgreSQL array surface is readable now. `arr[1]` is 1-based and `NULL` out
   of range, `arr[2][1]` walks nested arrays, `arr[1:2]`/`arr[:2]`/`arr[2:]`/`arr[:]`
@@ -3159,8 +3166,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   runner-capacity flaky: on the close-out commit two attempts were cancelled
   after ~15 minutes with `runner_name: ""` and zero steps, and a third rerun
   passed. A cancelled macOS job with no runner is capacity, not the tree.
-  The wheel is back on: 1.9.0 carries `tagTrigger`/`environments`, and
-  `coreforge publish declare --check` PASSes against the committed lane, so a
+  The wheel is back on and the last hand is off it: 1.11.0 carries
+  `tagTrigger`/`environments`, and the native job's `timeout-minutes: 90` now
+  lives in `lib/publish/lane/jobs/pypi.native.adopter.yml` where the renderer
+  keeps the fragment, rather than only in the rendered file. `coreforge publish
+  declare --check` PASSes and `doctor` reports `RELEASE LANE: PASS`, so a
   re-render is a no-op instead of a strip. Both open items above still need a
   dispatch, not a render: the lane's own dry-run run and its first real cut.
 
