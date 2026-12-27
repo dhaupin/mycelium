@@ -288,7 +288,7 @@ viewers are still public.
   operations, recursive CTEs, read-only views, table functions and `LATERAL`
   joins, JSON operators and `JSON_TABLE`, dialect string aggregates, row values,
   PostgreSQL arrays and casts, and the 0.5 release; the corpora pass PostgreSQL
-  103/103, MySQL 97/97, and SQLite 60/60. T234-T236 add bounded parallel shard
+  104/104, MySQL 97/97, and SQLite 60/60. T234-T236 add bounded parallel shard
   fanout and read-only index-only graph handles; T240 adds bounded product
   `ShardedSearch`; the 32-shard vector routing probe is a measured negative for
   the next 10M build. The `fixed-128-lg` profile and the `mycelium forage` and

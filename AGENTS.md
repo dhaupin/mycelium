@@ -408,7 +408,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_nav_coverage.py` guards `docs/_data/nav.yml` and the site menu.
 - `web/src/pages/nav.js` adds drawer sections for the 17 routes that were
   missing from the header nav and legal footer, so every site route is linked.
-  Root docs now say coreforge 1.10.4 with 28 routes, corpus counts 103/97/60,
+  Root docs now say coreforge 1.10.4 with 28 routes, corpus counts 104/97/60,
   and 56 default plus 6 opt-in browser lanes.
 - The release ledger and live frames were refreshed: npm, PyPI, Native PyPI,
   and crates.io all report the local version current. `generate_releases.py

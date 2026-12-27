@@ -153,7 +153,7 @@ The frame is generated from committed receipts by `scripts/live_frame.py`.
   T231 tunes the shared executor, T232 adds scalar and MySQL collation parity,
   and T233 closes SQL edge gaps. T237-T239 add compatibility rounds, PostgreSQL
   table functions and LATERAL joins, and MySQL `JSON_TABLE`; T241 adds dialect
-  string aggregates. The corpora now pass PostgreSQL 103/103, MySQL 97/97, and
+  string aggregates. The corpora now pass PostgreSQL 104/104, MySQL 97/97, and
   SQLite 60/60, and shared conformance passes 15/15; see `docs/SQL.md`.
 - Main-thread tasks through T429 are recorded; T228 completed the 24-hour soak
   gate run (run `49800274737`, 86,400.048 s, 0 errors). T10 remains an open research fork; T11 closed
