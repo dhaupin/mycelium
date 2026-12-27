@@ -2839,6 +2839,21 @@
       "code": "22007",
       "message": "invalid input syntax"
      }
+    },
+    {
+     "sql": "SELECT interval '90', interval '1 day 3'",
+     "expect": {
+      "columns": [
+       "interval",
+       "interval"
+      ],
+      "rows": [
+       [
+        "00:01:30",
+        "1 day 00:00:03"
+       ]
+      ]
+     }
     }
    ]
   },

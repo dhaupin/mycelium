@@ -512,7 +512,10 @@ def parse_interval(text, qualifier: str | None = None) -> Interval:
         except ValueError:
             raise SQLError(f"invalid input syntax for type interval: {raw!r}", "22007") from None
         if index + 1 >= len(tokens):
-            raise SQLError(f"missing unit in interval: {raw!r}", "22007")
+            # PostgreSQL reads a bare number as seconds: `interval '90'`.
+            months, days, seconds = _accumulate(months, days, seconds, amount, "seconds")
+            index += 1
+            continue
         unit = tokens[index + 1].casefold()
         if unit not in _INTERVAL_UNITS:
             raise SQLError(f"unknown interval unit {unit!r}", "22007")

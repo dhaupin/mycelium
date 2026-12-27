@@ -43,6 +43,15 @@ def test_a_unit_qualifier_applies_to_a_bare_number(engine):
     assert _one(engine, "SELECT INTERVAL '3' MON") == "3 mons"
 
 
+def test_a_bare_number_is_seconds(engine):
+    assert _one(engine, "SELECT INTERVAL '0'") == "00:00:00"
+    assert _one(engine, "SELECT INTERVAL '3'") == "00:00:03"
+    assert _one(engine, "SELECT INTERVAL '90'") == "00:01:30"
+    assert _one(engine, "SELECT INTERVAL '-3'") == "-00:00:03"
+    assert _one(engine, "SELECT INTERVAL '1 day 3'") == "1 day 00:00:03"
+    assert _one(engine, "SELECT INTERVAL '1 mon 2'") == "1 mon 00:00:02"
+
+
 def test_fractional_units_convert_to_time(engine):
     assert _one(engine, "SELECT INTERVAL '1.5 hours'") == "01:30:00"
     assert _one(engine, "SELECT INTERVAL '1.25 days'") == "1 day 06:00:00"
