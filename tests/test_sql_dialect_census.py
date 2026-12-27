@@ -55,6 +55,7 @@ def test_the_parser_branch_budget_is_recorded():
         ("pipe_operator", {"postgres": "concat", "mysql": "or", "sqlite": "concat"}),
         ("pipe_requires_text", {"postgres": True, "mysql": False, "sqlite": False}),
         ("select_srf", {"postgres": True, "mysql": False, "sqlite": False}),
+        ("rows_from", {"postgres": True, "mysql": False, "sqlite": False}),
     ],
 )
 def test_every_dialect_declares_the_semantic_fields(field, expected):

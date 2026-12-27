@@ -481,3 +481,70 @@ def test_a_derived_table_column_list_keeps_select_distinct(engine):
     assert engine.execute(
         "SELECT DISTINCT a FROM (SELECT 1, 2) s(a, b)"
     ).rows == ((1,),)
+
+
+# --- ROWS FROM (T430) ------------------------------------------------------
+
+
+def test_rows_from_zips_functions_row_by_row(engine):
+    assert engine.execute(
+        "SELECT * FROM ROWS FROM (generate_series(1, 2))"
+    ).rows == ((1,), (2,))
+    assert engine.execute(
+        "SELECT * FROM ROWS FROM (generate_series(1, 2), unnest(ARRAY[9, 8, 7]))"
+    ).rows == ((1, 9), (2, 8), (None, 7))
+    assert engine.execute(
+        "SELECT * FROM ROWS FROM (generate_series(1, 2) AS (a), "
+        "generate_series(1, 3) AS (b))"
+    ).rows == ((1, 1), (2, 2), (None, 3))
+    assert engine.execute(
+        "SELECT count(*) FROM ROWS FROM (generate_series(1, 5))"
+    ).rows == ((5,),)
+    assert engine.execute(
+        "SELECT (SELECT count(*) FROM ROWS FROM (generate_series(1, 4)))"
+    ).rows == ((4,),)
+
+
+def test_rows_from_labels_ordinality_and_multi_column(engine):
+    result = engine.execute(
+        "SELECT * FROM ROWS FROM (generate_series(1, 2)) WITH ORDINALITY AS t(n, i)"
+    )
+    assert [column.name for column in result.columns] == ["n", "i"]
+    assert result.rows == ((1, 1), (2, 2))
+    both = engine.execute(
+        "SELECT * FROM ROWS FROM (json_each('{\"a\": 1}') AS (k1, v1), "
+        "json_each('{\"b\": 2}') AS (k2, v2))"
+    )
+    assert [column.name for column in both.columns] == ["k1", "v1", "k2", "v2"]
+    assert both.rows == (("a", 1, "b", 2),)
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT * FROM ROWS FROM (generate_series(1, 3)) AS t(a, b, c)")
+    assert error.value.code == "42P10"
+
+
+def test_rows_from_rejects_a_duplicate_function_name(engine):
+    with pytest.raises(SQLError) as error:
+        engine.execute(
+            "SELECT * FROM ROWS FROM (generate_series(1, 2), generate_series(1, 3))"
+        )
+    assert error.value.code == "42702"
+    assert "AS (generate_series)" in str(error.value)
+
+
+@pytest.mark.parametrize("dialect", ["mysql", "sqlite"])
+def test_rows_from_is_postgres_only(tmp_path, dialect):
+    db = MyceliumDB.open(
+        tmp_path / f"rows-from-{dialect}.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    engine = Engine(db, Catalog.from_store(db), dialect=dialect)
+    try:
+        with pytest.raises((SQLError, SQLSyntaxError)) as error:
+            engine.execute("SELECT * FROM ROWS FROM (generate_series(1, 2))")
+        assert getattr(error.value, "code", "") == "42601"
+    finally:
+        db.close()

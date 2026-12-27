@@ -142,6 +142,7 @@ from .parser import (
     Param,
     PragmaStatement,
     SavepointStatement,
+    RowsFromRef,
     SelectStatement,
     ShowStatement,
     SQLSyntaxError,
@@ -835,6 +836,24 @@ def _srf_names_in(expression) -> set[str]:
                 elif value is not None:
                     stack.append(value)
     return names
+
+
+def _check_rows_from_names(names) -> None:
+    """A row is keyed by name, so two functions of one name cannot both land.
+
+    PostgreSQL allows the duplicate and disambiguates by position; MyceliumDB
+    reads a row by name, so the honest answer is an ambiguity error that names
+    the fix. `ROWS FROM (f(...) AS (a), f(...) AS (b))` keeps both.
+    """
+    seen = set()
+    for name in names:
+        if name in seen:
+            raise SQLError(
+                f'column reference "{name}" is ambiguous; '
+                f"label the functions with AS ({name}) to keep both",
+                "42702",
+            )
+        seen.add(name)
 
 
 def _check_alias_columns(alias: str, columns, names) -> None:
@@ -6333,6 +6352,8 @@ class Engine:
                 ]
             table = self._table(item.name)
             return self._table_sources(table, alias)
+        if isinstance(item, RowsFromRef):
+            return self._rows_from_source_columns(item)
         if isinstance(item, SubqueryRef):
             columns = self._select_columns(item.select, ctes)
             if item.columns:
@@ -9814,6 +9835,8 @@ class Engine:
             finally:
                 self._cte_scope = previous_scope
             return self._rows_from_result(result, item.alias, item.columns)
+        if isinstance(item, RowsFromRef):
+            return self._rows_from_function_rows(item, params, outer_row)
         if isinstance(item, TableFunctionRef):
             return self._table_function_rows(item, params, outer_row)
         if isinstance(item, JsonTableRef):
@@ -10297,6 +10320,64 @@ class Engine:
             else:
                 result[column.name] = None
         return result
+
+    def _rows_from_source_columns(self, item: RowsFromRef):
+        names, oids = [], []
+        for entry in item.entries:
+            for column in self._table_function_source_columns(entry):
+                names.append(column.name)
+                oids.append(column.oid)
+        _check_rows_from_names(names)
+        if item.ordinality:
+            names.append("ordinality")
+            oids.append(OID_INT8)
+        alias = item.alias or item.entries[0].alias
+        if item.columns:
+            _check_alias_columns(alias, names, item.columns)
+            names = list(item.columns)
+        return [
+            SourceColumn(alias, name, oid) for name, oid in zip(names, oids)
+        ]
+
+    def _rows_from_function_rows(self, item: RowsFromRef, params, outer_row=None):
+        """Zip the functions row by row, padding a short one with NULL."""
+        blocks = [
+            self._table_function_rows(entry, params, outer_row)
+            for entry in item.entries
+        ]
+        width = max((len(rows) for rows, _ in blocks), default=0)
+        slots = [
+            (index, column)
+            for index, (_, columns) in enumerate(blocks)
+            for column in columns
+        ]
+        names = [column.name for _, column in slots]
+        oids = [column.oid for _, column in slots]
+        _check_rows_from_names(names)
+        if item.ordinality:
+            names.append("ordinality")
+            oids.append(OID_INT8)
+        alias = item.alias or item.entries[0].alias
+        if item.columns:
+            _check_alias_columns(alias, names, item.columns)
+            names = list(item.columns)
+        rows = []
+        for position in range(width):
+            values = []
+            for index, column in slots:
+                block = blocks[index][0]
+                source = block[position] if position < len(block) else {}
+                values.append(source.get(_qualify(column.alias, column.name)))
+            if item.ordinality:
+                values.append(position + 1)
+            row = {}
+            for name, value in zip(names, values):
+                row[name] = AMBIGUOUS if name in row else value
+                row[_qualify(alias, name)] = value
+            rows.append(row)
+        return rows, [
+            SourceColumn(alias, name, oid) for name, oid in zip(names, oids)
+        ]
 
     def _rows_from_result(
         self, result: Result, alias: str, columns=()
