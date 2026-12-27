@@ -1333,6 +1333,17 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   rows and is a different semantic. `tests/test_sql_function_coverage.py` lists
   `generate_series` under `DOCUMENTED_MISSING` because a plain call answers
   `42883`; that entry is about the scalar call shape, not about `FROM`.
+- T432-SQL-JD7Q2 (merged #283): `generate_series(start, stop, interval)` walks
+  `date`/`timestamp` with `shift_temporal`, so month ends clamp, a negative step
+  descends, a step pointing away from the range returns nothing, a zero step is
+  `22023`, and a temporal series without a step is `42883`. Works in `FROM`,
+  `WITH ORDINALITY`, `ROWS FROM`, derived tables, and CTEs. Two latent bugs came
+  out of it: a negative step was negated twice on the way to `shift_temporal`
+  and ran into the row cap, and `interval '1 day -2 hours'` matched the `1-2`
+  year-month branch while `Interval` rendered `-1 day 02:00:00` for the value
+  `22:00:00`. `Interval` now normalizes days and time to one sign at
+  construction, matching PostgreSQL at input. Report:
+  `labs/reports/T432_SQL_CALENDAR_SERIES.md`.
 - T430-SQL-1M32T (merged #282): `ROWS FROM (f(...), g(...))` zips table
   functions row by row, padding a shorter one with `NULL`, with `AS (a, b)`
   labels, `WITH ORDINALITY`, and an outer alias column list. The shape for the
