@@ -3488,6 +3488,108 @@
      }
     }
    ]
+  },
+  {
+   "id": "postgres-generate-series-calendar",
+   "steps": [
+    {
+     "sql": "SELECT generate_series(timestamp '2024-01-01', timestamp '2024-01-03', interval '1 day')",
+     "expect": {
+      "columns": [
+       "generate_series"
+      ],
+      "rows": [
+       [
+        "2024-01-01 00:00:00"
+       ],
+       [
+        "2024-01-02 00:00:00"
+       ],
+       [
+        "2024-01-03 00:00:00"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT generate_series(timestamp '2024-01-31', timestamp '2024-04-30', interval '1 month')",
+     "expect": {
+      "columns": [
+       "generate_series"
+      ],
+      "rows": [
+       [
+        "2024-01-31 00:00:00"
+       ],
+       [
+        "2024-02-29 00:00:00"
+       ],
+       [
+        "2024-03-29 00:00:00"
+       ],
+       [
+        "2024-04-29 00:00:00"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT generate_series(date '2024-01-01', date '2024-01-08', interval '1 week')",
+     "expect": {
+      "columns": [
+       "generate_series"
+      ],
+      "rows": [
+       [
+        "2024-01-01 00:00:00"
+       ],
+       [
+        "2024-01-08 00:00:00"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT generate_series(timestamp '2024-01-03', timestamp '2024-01-01', interval '-1 day')",
+     "expect": {
+      "columns": [
+       "generate_series"
+      ],
+      "rows": [
+       [
+        "2024-01-03 00:00:00"
+       ],
+       [
+        "2024-01-02 00:00:00"
+       ],
+       [
+        "2024-01-01 00:00:00"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT generate_series(timestamp '2024-01-01', timestamp '2024-01-02', interval '0 second')",
+     "error": {
+      "kind": "SQLError",
+      "code": "22023",
+      "message": "step size cannot equal zero"
+     }
+    },
+    {
+     "sql": "SELECT interval '1 day -2 hours'",
+     "expect": {
+      "columns": [
+       "interval"
+      ],
+      "rows": [
+       [
+        "22:00:00"
+       ]
+      ]
+     }
+    }
+   ]
   }
  ],
  "extra_tables": [
