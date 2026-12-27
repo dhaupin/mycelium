@@ -81,6 +81,8 @@ remain the authority.
 
 - [Find and submit a codec or lane](/mycelium/codec-proposals) for the two
   contributor tracks, exact checks, and what happens after you submit.
+- [Pinned forays and colonies](/mycelium/forage) for data-only lane grids,
+  signed receipts, and colony sync over a Gistory chain.
 - [Lanes](/mycelium/lanes) for `LaneSpec`, codec lanes, and the fit lifecycle.
 - [High-recall lanes](/mycelium/high-recall) for the opt-in `e8-hp` and `e8-e8`
   codecs at 6+10, 6+14, and 6+16, and how to select them.

@@ -397,46 +397,46 @@
         {
           "cells": [
             "crates.io",
-            "0.3.1",
-            "behind"
+            "0.5.0",
+            "current"
           ],
-          "scope": "local version 0.5.0; cached registry snapshot 2026-12-20",
+          "scope": "local version 0.5.0; live registry snapshot 2026-12-26",
           "source": "web/src/data/releases.json"
         },
         {
           "cells": [
             "Native PyPI",
-            "0.3.1",
-            "behind"
+            "0.5.0",
+            "current"
           ],
-          "scope": "local version 0.5.0; cached registry snapshot 2026-12-20",
+          "scope": "local version 0.5.0; live registry snapshot 2026-12-26",
           "source": "web/src/data/releases.json"
         },
         {
           "cells": [
             "npm",
-            "0.3.1",
-            "behind"
+            "0.5.0",
+            "current"
           ],
-          "scope": "local version 0.5.0; cached registry snapshot 2026-12-20",
+          "scope": "local version 0.5.0; live registry snapshot 2026-12-26",
           "source": "web/src/data/releases.json"
         },
         {
           "cells": [
             "PyPI",
-            "0.3.1",
-            "behind"
+            "0.5.0",
+            "current"
           ],
-          "scope": "local version 0.5.0; cached registry snapshot 2026-12-20",
+          "scope": "local version 0.5.0; live registry snapshot 2026-12-26",
           "source": "web/src/data/releases.json"
         }
       ],
-      "scope": "local version 0.5.0; cached registry snapshot 2026-12-20",
+      "scope": "local version 0.5.0; live registry snapshot 2026-12-26",
       "sources": [
         {
           "label": "ledger",
           "path": "web/src/data/releases.json",
-          "sha256": "79d559243a79237900396a9c4c1f4b0e2ab7ebdbe84232dcd9cbd12831acfdf8"
+          "sha256": "42845991c32b255bbbd167297b83c6b19a0d84114e98ca43e9f0fb664254cd18"
         }
       ],
       "title": "Release registry status"

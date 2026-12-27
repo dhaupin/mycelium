@@ -1,0 +1,102 @@
+---
+permalink: forage
+layout: default
+title: "Pinned forays and colonies"
+description: "Run a pinned lane grid, verify and sign receipts, and sync a colony over a Gistory chain with the data-only forage commands."
+---
+
+# Pinned forays and colonies
+
+`mycelium forage` runs one pinned lane grid, writes data-only receipts, and can
+sign them. A colony is a shared Gistory chain that carries those receipts
+between devices. The commands never run submitted code or write a credential to
+disk.
+
+Install the optional crypto extra before signing, verifying a signed receipt,
+or using a colony:
+
+```bash
+pip install "mycelium-db[forage]"
+```
+
+`forage run` and `forage verify` on unsigned receipts work with the base
+install.
+
+## Run and verify a foray
+
+A foray is a JSON manifest with schema `mycelium-foray@1`. It names a corpus
+profile and hash, pins the code version and harness, and gives the grid of lane
+specs to evaluate.
+
+```bash
+mycelium forage run foray.json --out receipts/
+mycelium forage verify receipts/
+```
+
+`forage run` expands the grid and writes one content-addressed receipt per unit
+to `<out>/receipts/<shard>.json`. It refuses a corpus whose hash does not match
+the manifest. Use `--max-units N` to stop early, `--device LABEL` to label the
+receipts, or `--shard ID` (repeatable) to run only named shards.
+
+`forage verify` recomputes every receipt and fails on a moved metric or hash.
+It also reports how many receipts are unsigned. `--require-signature` fails when
+any receipt is unsigned.
+
+## Sign receipts
+
+`mycelium forage keygen` prints a base64url Ed25519 seed and its public key.
+Keep the seed in a secret manager, never in a file. Set it in the environment
+named by `--signing-key-env` (default `MYCELIUM_FORAGE_KEY`):
+
+```bash
+export MYCELIUM_FORAGE_KEY='...'
+mycelium forage run foray.json --out receipts/ --sign
+mycelium forage verify receipts/ --require-signature
+```
+
+A signed receipt carries an `ed25519:<public>:<signature>` value over its
+`receipt_hash`. Verification checks the signature when present. Signing needs
+`mycelium-db[forage]`.
+
+## Join a colony
+
+A colony is a Gistory chain. Keep the pairing token and passphrase in
+environment variables:
+
+```bash
+export MYCELIUM_FORAGE_TOKEN='GS1-...'
+export MYCELIUM_FORAGE_PASSPHRASE='...'
+mycelium forage join --device-name hypha-1
+mycelium forage status
+mycelium forage publish receipts/receipts/
+```
+
+`join` registers this device and pushes the merged colony state. `status` pulls
+the chain and reports counts and the roster size. `publish` merges receipts
+from a forage receipt directory into the chain and pushes.
+
+A claim gives a device a short lease on free shards:
+
+```bash
+mycelium forage claim foray.json --count 2 --expires-minutes 15
+mycelium forage run foray.json --out receipts/ --shard <shard> --sign
+```
+
+Claims are last-write-wins by expiry, and live claims are skipped. Receipts
+merge as a set; a receipt whose hash does not match is refused.
+
+The default relay is `https://gistory.creadev.org`. Set `MYCELIUM_FORAGE_RELAY`
+or pass `--relay` to use another relay, including the self-hosted
+`https://mycelium-sync.creadev.org`. `--token-env` and `--passphrase-env` name
+other environment variables for the credentials, and `--device` selects a
+stable device id instead of one derived from `--device-name`.
+
+The token must be a `GS1-<chainId>.<writeSecret>` pairing token. The commands
+never write the token, passphrase, or signing key to disk. Colony commands need
+`mycelium-db[forage]` for AES-GCM decryption.
+
+## Command reference
+
+See [CLI.md](/mycelium/cli) for every option and the JSON output fields. For the
+lane profiles that a foray can pin, see [LANES.md](/mycelium/lanes) and
+[CODEC_PROPOSALS.md](/mycelium/codec-proposals).

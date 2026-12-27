@@ -245,6 +245,9 @@ decision path and a release.
 - Local key-hash and vector-aware shards, optional parallel fanout
   (`search_workers`), read-only graph handles (`load_vectors=False`), bounded
   remote `MYCS4` readers, and a bounded browser lab.
+- Pinned forays and signed receipts: `mycelium forage run|verify|keygen` writes
+  data-only receipts per lane unit, and colony commands sync them over a
+  Gistory chain with credentials held only in environment variables.
 - Lane-level public/private scope with `--lane-visibility` and a per-export
   `--release-lane` gate.
 - A version-gated release lane for PyPI, native PyPI, npm, and crates.io OIDC.
@@ -277,25 +280,25 @@ viewers are still public.
 
 ## Current state
 
-- **Done:** main-thread work through T241, plus C1 and B1. The package, portable
+- **Done:** main-thread work through T429, plus C1 and B1. The package, portable
   formats, lane leaderboard, community worker, community store, local shards,
   browser lab, browser benchmark arena, community audit ladder, PostgreSQL,
   MySQL, and SQLite/D1 dialects, release lane, and marketing site are wired end
-  to end. T230 adds `INSERT ... SELECT`, set operations, recursive CTEs, and
-  read-only views across all three SQL dialects. T231 tunes the shared SQL
-  executor, T232 adds scalar and MySQL collation parity, and T233 closes SQL
-  edge and scan-cost gaps. T237-T239 add SQL compatibility rounds, PostgreSQL
-  table functions and LATERAL joins, and MySQL `JSON_TABLE`; T241 adds dialect
-  string aggregates. The corpora pass PostgreSQL 90/90, MySQL 90/90, and SQLite
-  59/59. T234-T236 add bounded parallel shard fanout and read-only index-only
-  graph handles; T240 adds bounded product `ShardedSearch`; the 32-shard vector
-  routing probe is a measured negative for the next 10M build. Research fork
-  T10 remains open; T11 closed as a negative result. T228 completed the 24-hour
-  soak gate run (`49800274737`, 86,400.048 s, 4,182,770 cycles, 403,635,305
-  operations, 0 errors).
+  to end. SQL compatibility work through T426 adds `INSERT ... SELECT`, set
+  operations, recursive CTEs, read-only views, table functions and `LATERAL`
+  joins, JSON operators and `JSON_TABLE`, dialect string aggregates, row values,
+  PostgreSQL arrays and casts, and the 0.5 release; the corpora pass PostgreSQL
+  104/104, MySQL 97/97, and SQLite 60/60. T234-T236 add bounded parallel shard
+  fanout and read-only index-only graph handles; T240 adds bounded product
+  `ShardedSearch`; the 32-shard vector routing probe is a measured negative for
+  the next 10M build. The `fixed-128-lg` profile and the `mycelium forage` and
+  colony CLI are in place. T428-T429 add CLI and navigation coverage tests, the
+  forage page, and menu links for every site route. Research fork T10 remains
+  open; T11 closed as a negative result. T228 completed the 24-hour soak gate run (`49800274737`,
+  86,400.048 s, 4,182,770 cycles, 403,635,305 operations, 0 errors).
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. The
-  coreforge 1.10.4 source builds 27 routes; the live site is
+  coreforge 1.10.4 source builds 28 routes; the live site is
   [mycelium.creadev.org](https://mycelium.creadev.org) and docs are at
   [docs.creadev.org/mycelium](https://docs.creadev.org/mycelium). See
   [docs/HOSTS.md](docs/HOSTS.md) and [DEPLOY.md](DEPLOY.md).
@@ -359,6 +362,7 @@ viewers are still public.
 | Tailing local writes | [docs/CHANGEFEED.md](docs/CHANGEFEED.md): opt-in JSONL change feed and cursors |
 | Running the Vant sidecar | [integrations/vant/README.md](integrations/vant/README.md) |
 | Running the database from a shell | [docs/CLI.md](docs/CLI.md): commands, JSON, exit codes |
+| Running a pinned foray or joining a colony | [docs/FORAGE.md](docs/FORAGE.md): forage run/verify, signed receipts, colony sync |
 | Looking for lane promotion | [docs/PROMOTION.md](docs/PROMOTION.md) |
 | Looking for the lane vote packet | [docs/VOTES.md](docs/VOTES.md): roles, COI, ballot, quorum |
 | Looking for lane migration | [docs/MIGRATION.md](docs/MIGRATION.md) |

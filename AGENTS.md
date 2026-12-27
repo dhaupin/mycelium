@@ -19,6 +19,7 @@ Read first:
 - [labs/TASKS.md](./labs/TASKS.md) - live task log and handoff
 - [CHANGELOG.md](./CHANGELOG.md) - release history
 - [docs/CODEC_PROPOSALS.md](./docs/CODEC_PROPOSALS.md) - find and submit a codec or lane (start here)
+- [docs/FORAGE.md](./docs/FORAGE.md) - pinned forays, signed receipts, and colony sync
 - [labs/CODEC_SEARCH.md](./labs/CODEC_SEARCH.md) - lane/search framing and idea list
 - [docs/CODECS.md](./docs/CODECS.md) - codec registry contract, submission checklist, promotion bar
 - [docs/ALGORITHMS.md](./docs/ALGORITHMS.md) - data-only algorithm arena and proposal check
@@ -397,6 +398,21 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     the full `T###-LANE-<nonce>` key to every subagent. Do not reuse a base
     key from staging without checking open PRs. `python scripts/task_ids.py
     check` must pass.
+
+## Current notes (2026-12-26) - docs, CLI, menu, and release data (T428-DOCS-6YJ0Y, T429-DOCS-NRVWR)
+
+- `docs/CLI.md` covers every Python command, option, and lane profile plus the
+  full Node CLI from `integrations/vant/bin/mycelium-db.js`. New page
+  `docs/FORAGE.md` documents forays, signed receipts, and colony sync.
+  `tests/test_cli_docs_coverage.py` guards the CLI docs, and
+  `tests/test_nav_coverage.py` guards `docs/_data/nav.yml` and the site menu.
+- `web/src/pages/nav.js` adds drawer sections for the 17 routes that were
+  missing from the header nav and legal footer, so every site route is linked.
+  Root docs now say coreforge 1.10.4 with 28 routes, corpus counts 104/97/60,
+  and 56 default plus 6 opt-in browser lanes.
+- The release ledger and live frames were refreshed: npm, PyPI, Native PyPI,
+  and crates.io all report the local version current. `generate_releases.py
+  --check` and `live_frame.py --check` pass.
 
 ## Current notes (2026-12-25) - a point UPDATE reuses the point read rule
 

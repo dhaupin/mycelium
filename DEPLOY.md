@@ -49,7 +49,7 @@ the installer or service manager runs the sidecar command.
 
 ## 1. Site build and deploy
 
-The landing is a coreforge 1.9.0 React app. The source is `site.config.js`,
+The landing is a coreforge 1.10.4 React app. The source is `site.config.js`,
 `web/src`, `web/public`, and `web/index.html`; `web/dist` is generated and is
 not committed.
 
@@ -66,7 +66,7 @@ python -m http.server -d web/dist 8000
 ```
 
 `npm run build` is the coreforge wrapper around `prestruct build`; it renders
-all 27 routes plus the 404 page into `web/dist`. `npm run doctor` runs the site
+all 28 routes plus the 404 page into `web/dist`. `npm run doctor` runs the site
 doctor gates, including
 the head, route-table, theme, token, contrast, a11y, form, performance, docs,
 and language checks. `npm run content` adds the packstruct lint over

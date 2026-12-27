@@ -44,14 +44,17 @@ the product.
   bearer auth.
 - **Lanes:** versioned data-only `LaneSpec` with `SearchSpec` and a
   public/private publication scope, fixed-corpus sweep, real-corpus holdout
-  sweep, Pareto leaderboard, validator, community worker.
+  sweep, Pareto leaderboard, validator, community worker. `mycelium forage`
+  runs a pinned grid into data-only receipts, signs them, and syncs a colony
+  through env-held credentials; see [docs/FORAGE.md](docs/FORAGE.md).
 - **Edge:** a bounded Pages Function validator with cooldown and denylist.
 - **Shards:** deterministic SHA-256 key routing, vector routing with separate
   per-shard `index_nprobe`, per-shard snapshots, checksummed manifest, exact
   global top-k fanout with optional `search_workers`, index-only graph handles
   via `load_vectors=False`, portable `MYCS3` export, and a Node fanout reader.
-- **Browser lab:** local opt-in D4/E8 sweep in a Web Worker; 56 lanes, 1-1000
-  runs, no upload path. Synthetic 100% is not a real-corpus result.
+- **Browser lab:** local opt-in D4/E8 sweep in a Web Worker; 56 default lanes
+  plus 6 opt-in high-recall lanes (62 total), 1-1000 runs, no upload path.
+  Synthetic 100% is not a real-corpus result.
 - **Package:** `MyceliumDB`, `MyceliumKV`, `LaneSpec`, and `SearchSpec` import
   without research code. On the T45 512x64D slice: 0.35 ms open, 12.0 ms batch
   put, 0.092 ms search, 265.9 ms first compact flush, and 37.3 ms export. The

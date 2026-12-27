@@ -5726,3 +5726,15 @@ timing-free workflows remain unverified on GitHub.
 | T380-CORE-67ZBV | Full LaneSpec browser-path conformance grid (224 lanes) | done | `experiments/lane_browser_conformance.mjs`, `tests/test_lane_browser_conformance.py`, `tests/lane_browser_grid.test.mjs`, `labs/reports/T380_BROWSER_GRID_CONFORMANCE.md` |
 | T381-DOCS-CVP4T | Changelog fragments and parallel-doc bookkeeping conventions | done | `changelog.d/`, `CHANGELOG.md`, `CONTRIBUTING.md`, `.github/PULL_REQUEST_TEMPLATE.md`, `tests/test_changelog_fragments.py`, `labs/reports/T381_CHANGELOG_FRAGMENTS.md` |
 | T382-SQL-945Z0 | SQL insert-plan cache, owned transaction batches, and ordered tombstone point delete | done | `mycelium_ext/adapters/sql/executor.py`, `mycelium/store/kv.py`, `mycelium/db.py`, `docs/SQL.md`, `labs/data/sql_read_write_floor_t382.json`, `labs/data/sql_1v1_t382.json`, `labs/reports/T382_SQL_FLOORS.md` |
+
+## 2026-12-26 - docs, CLI help, and root-doc accuracy (T428-DOCS-6YJ0Y)
+
+| Task | Work | Status | Evidence |
+| --- | --- | --- | --- |
+| T428-DOCS-6YJ0Y | Document every CLI command, option, and lane profile; add the forage contract page and fix stale root-doc facts (28 routes, current corpus counts, current work state, forage links). | done | `docs/CLI.md`, `docs/FORAGE.md`, `docs/LANES.md`, `docs/index.md`, `docs/_data/nav.yml`, `README.md`, `HUMANS.md`, `AGENTS.md`, `tests/test_cli_docs_coverage.py` |
+
+## 2026-12-26 - site menu and docs coverage pass (T429-DOCS-NRVWR)
+
+| Task | Work | Status | Evidence |
+| --- | --- | --- | --- |
+| T429-DOCS-NRVWR | Link every site route in the menu, document every Node CLI command and option, guard docs and site navigation coverage, fix stale root-doc facts, refresh the release registry snapshot, and resume the local 24-hour soak. | done | `web/src/pages/nav.js`, `docs/CLI.md`, `tests/test_cli_docs_coverage.py`, `tests/test_nav_coverage.py`, `README.md`, `HUMANS.md`, `DEPLOY.md`, `labs/README.md`, `labs/COREFORGE_MIGRATION.md`, `web/src/data/releases.json`, `web/src/data/releases_ui.json`, `web/public/data/live-frame.json`, `docs/_data/live_frame.json`, `AGENTS.md` |
