@@ -1666,7 +1666,7 @@ def _forage_client(args) -> GistoryClient:
 
 
 def _pull_colony(client: GistoryClient) -> tuple[dict, int]:
-    pulled = client.pull()
+    pulled = client.pull(include_self=True)
     state = empty_colony()
     for record in pulled["records"]:
         state = merge_colony(state, record["data"])

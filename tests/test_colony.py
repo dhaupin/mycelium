@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
-from mycelium.colony import ColonyError, add_device, add_receipts, empty_colony, merge
-from mycelium.forage import RECEIPT_SCHEMA, digest
+from mycelium.colony import (
+    ColonyError,
+    add_device,
+    add_receipts,
+    empty_colony,
+    load_receipts,
+    merge,
+)
+from mycelium.forage import RECEIPT_SCHEMA, digest, run_foray
 
 
 def _claim(device: str, expires: str) -> dict:
@@ -47,3 +56,28 @@ def test_receipts_are_a_union_and_bad_hashes_are_refused():
 def test_wrong_schema_is_refused():
     with pytest.raises(ColonyError):
         merge({"schema": "other"}, empty_colony())
+
+
+def test_load_receipts_reads_the_receipts_subdirectory(tmp_path):
+    foray = {
+        "schema": "mycelium-foray@1",
+        "foray": "load-test",
+        "project": "mycelium-db",
+        "corpus": {
+            "profile": "fixed-64",
+            "hash": "b21f3db7fd2472320221d8d6a4c3f23ad04452ea5767e421c598cdd526b582b1",
+        },
+        "pins": {"code": "test", "harness": "1"},
+        "grid": {
+            "kernel": ["e8"],
+            "dim": [64],
+            "base_bits": [6],
+            "residual_bits": [5],
+        },
+    }
+    path = tmp_path / "foray.json"
+    path.write_text(json.dumps(foray))
+    out = tmp_path / "out"
+    run_foray(path, out, max_units=1)
+    assert len(load_receipts(out)) == 1
+    assert len(load_receipts(out / "receipts")) == 1

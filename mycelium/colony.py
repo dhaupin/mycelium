@@ -142,9 +142,14 @@ def add_claims(state: dict, claims) -> dict:
 
 
 def load_receipts(folder) -> list[dict]:
+    root = Path(folder)
+    if (root / "receipts").is_dir():
+        root = root / "receipts"
     receipts = []
-    for path in sorted(Path(folder).glob("*.json")):
+    for path in sorted(root.glob("*.json")):
         receipt = json.loads(path.read_text(encoding="utf-8"))
+        if receipt.get("schema") != RECEIPT_SCHEMA:
+            raise ColonyError(f"{path.name}: not a forage receipt")
         if receipt.get("receipt_hash") != digest(receipt_body(receipt)):
             raise ColonyError(f"{path.name}: receipt hash does not match its body")
         receipts.append(receipt)
