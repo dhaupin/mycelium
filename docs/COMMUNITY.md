@@ -134,6 +134,7 @@ writes both results into the receipt.
 C1 removes the storage objection to opening real community collection. T42/T52
 keeps the single-maintainer decision of 2026-12-16: the default stays 6+5 and
 `binding` is true for that decision, not for a community vote. Roster
-collection reopened on 2026-12-22 with 0 of 4 seats confirmed at issue #119
+collection reopened on 2026-12-22 with 0 of 4 seats confirmed through the
+[nomination template](https://github.com/dhaupin/mycelium/issues/new?template=lane_vote_nomination.md)
 and `/community`; ballots stay closed until four distinct real people fill the
 four seats. A future vote keeps the rules in `labs/data/lane_vote_packet.json`.

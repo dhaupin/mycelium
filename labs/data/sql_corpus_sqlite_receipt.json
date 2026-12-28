@@ -9,7 +9,7 @@
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T09:13:01+00:00",
+  "generated_at": "2026-12-28T09:58:05+00:00",
   "lanes": {
     "execution": 1,
     "semantics": 68
@@ -1098,7 +1098,7 @@
         {
           "ok": true,
           "rows": 0,
-          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-o741i7dv/attach-database.tenants.npz' AS tenants",
+          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-7h4h41he/attach-database.tenants.npz' AS tenants",
           "tag": "ATTACH"
         },
         {

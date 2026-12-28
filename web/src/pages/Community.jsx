@@ -186,7 +186,7 @@ export default function Community() {
             No voters, aliases, or votes are invented here.
           </p>
           <div className="chips">
-            <span className="chip"><a href={`${site.repo}/issues/119`}>{rosterOpen ? 'seat nominations' : 'future seat nominations'}</a></span>
+            <span className="chip"><a href={`${site.repo}/issues/new?template=lane_vote_nomination.md`}>{rosterOpen ? 'seat nominations' : 'future seat nominations'}</a></span>
             <span className="chip"><a href={NOMINATION_TEMPLATE}>nomination template</a></span>
             <span className="chip"><a href={POINTER}>community.mycs pointer</a></span>
             <span className="chip"><a href="/data/community/community_receipt.json">receipt</a></span>
@@ -371,8 +371,8 @@ export default function Community() {
                         Open nomination issue on GitHub
                       </button>
                     )}
-                    <a className="btn btn-ghost" href={`${site.repo}/issues/119`} target="_blank" rel="noreferrer">
-                      Comment on issue #119
+                    <a className="btn btn-ghost" href={`${site.repo}/issues/new?template=lane_vote_nomination.md`} target="_blank" rel="noreferrer">
+                      Open a nomination
                     </a>
                   </div>
                   {nominationResult.ok && (

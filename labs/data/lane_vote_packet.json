@@ -146,7 +146,7 @@
     "seats_per_role": 1,
     "one_person_one_seat": true,
     "one_ballot_per_voter": true,
-    "how_to_join": "Nominate one real person per seat at /community or issue #119. A maintainer confirms the public handle, role, and conflict-of-interest declaration, then adds the entry with `python -m experiments.lane_vote_collect roster-add`. The roster is fixed when ballots open.",
+    "how_to_join": "Nominate one real person per seat at /community or through the lane_vote_nomination issue template. A maintainer confirms the public handle, role, and conflict-of-interest declaration, then adds the entry with `python -m experiments.lane_vote_collect roster-add`. The roster is fixed when ballots open.",
     "roster_fixed_at": "open",
     "synthetic_voters": false,
     "note": "Roster collection is open. The roster is empty until real people join; no names, aliases, or same-owner accounts are used. The maintainer decision of 2026-12-16 remains recorded and keeps 6+5 for new collections."
@@ -268,7 +268,7 @@
   ],
   "next_actions": [
     "Keep 6+5 for new collections; do not rewrite existing collections.",
-    "Nominate one real person per seat via /community or issue #119; a maintainer confirms each entry with `lane_vote_collect roster-add`.",
+    "Nominate one real person per seat via /community or the lane_vote_nomination issue template; a maintainer confirms each entry with `lane_vote_collect roster-add`.",
     "Run `lane_vote_collect open` when all four seats are filled, collect ballots, then run `lane_vote_collect tally`.",
     "Publish the tally, then record maintainer and release-maintainer sign-off; only a release may change the default."
   ],
@@ -277,7 +277,7 @@
     "ballots_open": false,
     "opened": "2026-12-16",
     "roster_reopened": "2026-12-22",
-    "nomination_url": "https://github.com/dhaupin/mycelium/issues/119",
+    "nomination_url": "https://github.com/dhaupin/mycelium/issues/new?template=lane_vote_nomination.md",
     "note": "Roster collection is open. Nominations are public, and a maintainer confirms each seat before adding it. Ballots stay closed until four real people fill the four seats. No voters or votes are invented."
   },
   "decision": {

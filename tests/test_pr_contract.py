@@ -133,6 +133,48 @@ def test_missing_or_malformed_task_key_fails(tmp_path):
     assert any("malformed" in error for error in result["errors"])
 
 
+def test_a_title_key_range_is_not_a_malformed_key(tmp_path):
+    # Issue #246: "T375-T382" names a span of keys, so the gate must ask for a
+    # declaration instead of calling the span malformed.
+    ranged = _event(
+        tmp_path,
+        title="feat(lanes): post-PR #243 follow-ups (T375-T382)",
+        body="Follow-ups from the previous round.",
+        base="a" * 40,
+        head="b" * 40,
+    )
+    completed = _run(["--event-file", str(ranged), "--json"])
+    assert completed.returncode == 1
+    result = json.loads(completed.stdout)
+    assert result["ok"] is False
+    assert not any("malformed" in error for error in result["errors"])
+    assert any("canonical task key" in error for error in result["errors"])
+
+    legacy = _event(
+        tmp_path,
+        title="Legacy keys T1-T254 stay valid",
+        body="",
+        base="c" * 40,
+        head="d" * 40,
+    )
+    completed = _run(["--event-file", str(legacy), "--json"])
+    assert completed.returncode == 1
+    result = json.loads(completed.stdout)
+    assert not any("malformed" in error for error in result["errors"])
+
+    declared = _event(
+        tmp_path,
+        title="feat(lanes): post-PR #243 follow-ups (T375-T382)",
+        body="Task ID: T377-WEB-5X3FD\n",
+        base="e" * 40,
+        head="f" * 40,
+    )
+    completed = _run(["--event-file", str(declared), "--json"])
+    assert completed.returncode == 0, completed.stdout
+    result = json.loads(completed.stdout)
+    assert result["task_keys"] == ["T377-WEB-5X3FD"]
+
+
 def test_body_key_is_accepted_and_invalid_json_fails_closed(tmp_path):
     event = _event(
         tmp_path,

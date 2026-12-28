@@ -41,7 +41,7 @@ schema already allows `frontrunner` and `deprecated`, but nothing declares
 those states.
 
 Promotion evidence currently mixes several things: the T41 simulation, the T52
-vote packet, the maintainer decision of 2026-12-16, and GitHub issue #119 for
+vote packet, the maintainer decision of 2026-12-16, and the `lane_vote_nomination` issue template for
 future roster collection. That is enough for one default lane, but not for a
 wider codec program. A faster codec and a deeper or more accurate codec can
 both be useful at the same time. They need separate declared states, not one

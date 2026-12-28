@@ -70,7 +70,7 @@ T217-T219 closed the release lane; T220-T223 closed the SQL compatibility lane,
 and T230 completes the shared dialect surface (`INSERT ... SELECT`,
 `UNION`/`INTERSECT`/`EXCEPT`, `WITH RECURSIVE`, and read-only views in
 PostgreSQL, MySQL, and SQLite).
-T224 opened T42/T52 roster collection at issue #119, and T225 recorded a
+T224 opened T42/T52 roster collection, and T225 recorded a
 single-maintainer decision to keep 6+5. T226 adds the optional graph lane,
 batch search, and larger IVF lists. T229 measures graph efficiency profiles on
 true SIFT 10M (M8, M12, and M16). T227 adds the chained GitHub-hosted 24-hour
@@ -105,7 +105,8 @@ collection is open at `/community` with 0 of 4 seats confirmed; no community
 ballot is open, and `binding` is true for that maintainer decision, not for a
 vote. The C1 store runs the record set on MyceliumDB and exports a read-only
 `MYCS3` snapshot; the page collects nominations and ballots through prefilled
-GitHub issues. Issue #119 stays open for a future four-seat vote.
+GitHub issues. The `lane_vote_nomination` template stays open for a future
+four-seat vote.
 
 T220-T223 are done: shared schema migration, MySQL corpus expansion, the
 PostgREST-style read slice, and unsupported manifests with cross-dialect

@@ -80,16 +80,17 @@ are not ballots.
 The packet cannot create voters. A real roster needs four distinct people who
 each agree to take one seat. The path is public and auditable:
 
-1. **Recruit in public.** Share [issue #119](https://github.com/dhaupin/mycelium/issues/119)
+1. **Recruit in public.** Share the
+   [nomination template](https://github.com/dhaupin/mycelium/issues/new?template=lane_vote_nomination.md)
    and `/community` with the role's users: local-first database users
    (`hobbyist`), edge/serverless maintainers (`edge-maintainer`), release and
    support maintainers (`release-maintainer`), and retrieval/benchmark reviewers
    (`accuracy-reviewer`). A nomination is not a ballot.
 2. **Nominate.** The nominee submits the `/community` form (confirmations are
-   first-person statements). To suggest someone, comment on #119 instead of
-   checking their boxes; use `.github/ISSUE_TEMPLATE/lane_vote_nomination.md`
-   or comment on #119 with public handle, one role, experience, and any
-   conflict of interest. No aliases, shared accounts, or second accounts.
+   first-person statements). To suggest someone, open a nomination issue from
+   `.github/ISSUE_TEMPLATE/lane_vote_nomination.md` instead of checking their
+   boxes; state the public handle, one role, experience, and any conflict of
+   interest. No aliases, shared accounts, or second accounts.
 3. **Confirm.** A maintainer checks that the handle is a real person, the role
    is declared, the seat is free, and the nominee did not author the candidate
    lane or the evidence being voted on.
@@ -136,8 +137,9 @@ seats, or generate voters to make the packet look complete.
 ### Roster and eligibility
 
 Roster collection is open with 0 of 4 seats confirmed; nominate through
-`/community` or [issue #119](https://github.com/dhaupin/mycelium/issues/119) and
-add a confirmed entry with `roster-add` or a PR adding `{voter_id, role, coi}`
+`/community` or the
+[nomination template](https://github.com/dhaupin/mycelium/issues/new?template=lane_vote_nomination.md)
+and add a confirmed entry with `roster-add` or a PR adding `{voter_id, role, coi}`
 to `eligibility.roster` before `status` becomes `open`.
 
 - One real person per role by default, at most one seat per person; aliases,

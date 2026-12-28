@@ -52,14 +52,14 @@
       "summary": "",
       "url": "https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md#051---2026-12-28",
       "notes": [
+        "Short count-source note in `docs/SQL.md`: corpus totals come from the `cases` list in each `sql/corpus/<dialect>/corpus.json` and the matching `labs/data/sql_corpus_*_receipt.json`.",
+        "PostgreSQL ordered-set aggregates: `percentile_cont(fraction)`, `percentile_disc(fraction)`, and `mode()` with `WITHIN GROUP (ORDER BY expr [ASC|DESC] [NULLS FIRST|NULLS LAST])`, so the p50/p95 and most-frequent-value queries monitoring dashboards emit now run. `percentile_cont` interpolates between neighbouring values, `percentile_disc` returns an input value, and `mode` returns the most frequent value. Null inputs are ignored, an empty group or null fraction answers null, and an array fraction such as `percentile_cont(ARRAY[0.5, 0.9])` answers one value per element. Aggregate `FILTER`, `GROUP BY`, and `HAVING` apply.",
         "PostgreSQL standard paging: `LIMIT ALL`, `OFFSET n [ROW|ROWS]`, `FETCH FIRST|NEXT [n|ALL] ROW|ROWS ONLY`, and `OFFSET` before `LIMIT`, so the statements JDBC and ORM dialects emit now parse. `OFFSET` keeps working without the `ROW`/`ROWS` unit, `FETCH` without a count means one row, and the paging clauses apply to plain selects, `VALUES` lists, set operations, grouped queries, subqueries, and vector ordering alike. MySQL's `LIMIT offset, count` is unchanged.",
         "`scripts/vendor_qos.mjs` (`npm run vendor:qos`, `npm run vendor:qos:check`) copies and verifies the vendored qos files against the pinned devDependency; tests pin their SHA-256 hashes, retry, timeout, and circuit breaker behavior.",
         "A browser sync client and colony view at `/colony` (`web/public/js/gistory-codec.mjs`, `web/public/js/colony-client.mjs`): the same PBKDF2-SHA256 + AES-256-GCM + raw-DEFLATE Gistory chain as the CLI, with handshake, push, pull, and status. A read uses `status` and `pull` only; a join pushes one encrypted device snapshot. Credentials stay in memory, and the relay is contacted only when the user presses a button.",
-        "Local haul progress on the pools page (`web/public/js/forage-progress.mjs`): pick a haul folder or receipt files in the tab to see units done, left, signed, and unsigned per official pool, the same view as `forage pools --dir`. No token is needed and files never leave the browser.",
-        "`Colony` is linked from the site menu, and `docs/FORAGE.md` links the pools and colony views with what is local and what needs a token.",
-        "A multi-column subquery is a row value in the PostgreSQL dialect: `(a, b) = (SELECT x, y ...)`, `SELECT (SELECT 1, 2)`, `IS [NOT] DISTINCT FROM`, and `x op ANY|ALL (SELECT ...)` all compare whole rows, with the scalar-subquery rules kept (one row at most, `21000`; an empty result compares as unknown; a mismatched column count is `42601`). MySQL and SQLite stay scalar-only."
+        "Local haul progress on the pools page (`web/public/js/forage-progress.mjs`): pick a haul folder or receipt files in the tab to see units done, left, signed, and unsigned per official pool, the same view as `forage pools --dir`. No token is needed and files never leave the browser."
       ],
-      "note_count": 144
+      "note_count": 157
     },
     {
       "version": "0.5.0",

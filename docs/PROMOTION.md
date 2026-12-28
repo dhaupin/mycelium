@@ -88,7 +88,8 @@ accounts were used.
 The community layer stores the proposal, roles, evidence, decision, and
 receipts in MyceliumDB and exports a read-only `MYCS3` snapshot for `/community`.
 Roster collection reopened on 2026-12-22 at `/community` and
-[issue #119](https://github.com/dhaupin/mycelium/issues/119). Ballots open only
+[the nomination
+template](https://github.com/dhaupin/mycelium/issues/new?template=lane_vote_nomination.md). Ballots open only
 after four distinct real people fill the four seats. The current decision does
 not claim community consent.
 
