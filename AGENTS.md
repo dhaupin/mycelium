@@ -462,7 +462,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - `docs/CLI.md` covers every Python command and option plus the full Node CLI;
   `tests/test_cli_docs_coverage.py` and `tests/test_nav_coverage.py` guard the
   CLI docs, `docs/_data/nav.yml`, and the site menu.
-- SQL corpora pass PostgreSQL 116/116, MySQL 102/102, and SQLite 64/64;
+- SQL corpora pass PostgreSQL 117/117, MySQL 103/103, and SQLite 65/65;
   conformance passes 15/15. `gistory-sync` is a base dependency; keygen,
   signing, signed-receipt verification, and colony commands need the `[forage]`
   extra. The release ledger and live frames

@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 64,
-    "total": 64
+    "passed": 65,
+    "total": 65
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "aaeaf8bcecf61448084c87bdd0a76e50b27b75684422233c4d6e3a9f923b4710",
+  "corpus_sha256": "eed69092bc1a2d07442610e8be01f82559d579a20fb9a9b9dfc180500b4cbdc8",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T03:26:19+00:00",
+  "generated_at": "2026-12-28T06:12:30+00:00",
   "lanes": {
     "execution": 1,
-    "semantics": 63
+    "semantics": 64
   },
   "results": [
     {
@@ -1098,7 +1098,7 @@
         {
           "ok": true,
           "rows": 0,
-          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-bj6ove49/attach-database.tenants.npz' AS tenants",
+          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-31g2o_el/attach-database.tenants.npz' AS tenants",
           "tag": "ATTACH"
         },
         {
@@ -1546,6 +1546,32 @@
           "rows": 2,
           "sql": "SELECT id FROM documents WHERE id IN (VALUES ('a'), ('c')) ORDER BY id",
           "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "sqlite-values-ordinal-order",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "VALUES (1, 2), (3, 4) ORDER BY 2 DESC",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "VALUES (3), (1), (2) ORDER BY 1 LIMIT 2",
+          "tag": "SELECT 2"
+        },
+        {
+          "error": {
+            "code": "42P10",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "VALUES (1) ORDER BY 2"
         }
       ]
     }

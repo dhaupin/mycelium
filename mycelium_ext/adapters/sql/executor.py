@@ -9506,7 +9506,11 @@ class Engine:
     def _values_columns(self, width: int) -> tuple[ResultColumn, ...]:
         return tuple(
             ResultColumn(
-                self.dialect.values_columns.format(index + 1), OID_TEXT, -1
+                self.dialect.values_columns.format(
+                    index + self.dialect.values_column_base
+                ),
+                OID_TEXT,
+                -1,
             )
             for index in range(width)
         )
@@ -9546,6 +9550,7 @@ class Engine:
                 statement,
                 sources,
                 limit=offset + limit if limit is not None else None,
+                outputs=[ColumnRef(name) for name in names],
             )
         if offset:
             rows = rows[offset:]
@@ -10197,7 +10202,12 @@ class Engine:
         dictionaries = [dict(zip(row_keys, row)) for row in rows]
         if statement.order:
             dictionaries = self._ordered(
-                dictionaries, statement.order, params, statement, []
+                dictionaries,
+                statement.order,
+                params,
+                statement,
+                [],
+                outputs=[ColumnRef(key) for key in row_keys],
             )
         offset = (
             self._limit_value(statement.offset, params, "OFFSET")
@@ -12796,29 +12806,31 @@ class Engine:
         return list(groups.items())
 
     @staticmethod
-    def _output_expressions(statement, sources=None) -> list:
-        outputs = []
+    def _output_expressions(statement, sources=None, outputs=None) -> list:
+        if outputs is not None:
+            return list(outputs)
+        expressions = []
         for item in statement.items:
             if isinstance(item.expression, Star) and sources:
-                outputs.extend(
+                expressions.extend(
                     ColumnRef(f"{source.alias}.{source.name}")
                     for source in sources
                     if source.visible
                 )
             else:
-                outputs.append(item.expression)
-        return outputs
+                expressions.append(item.expression)
+        return expressions
 
     @classmethod
     def _positional_expression(
-        cls, expression, statement, sources=None, clause="ORDER BY"
+        cls, expression, statement, sources=None, clause="ORDER BY", outputs=None
     ):
         if (
             isinstance(expression, Literal)
             and isinstance(expression.value, int)
             and not isinstance(expression.value, bool)
         ):
-            outputs = cls._output_expressions(statement, sources)
+            outputs = cls._output_expressions(statement, sources, outputs)
             if 1 <= expression.value <= len(outputs):
                 return outputs[expression.value - 1]
             raise SQLError(
@@ -17520,7 +17532,7 @@ class Engine:
         return [results[id(row)] for row in rows]
 
     def _ordered(
-        self, rows, order, params, statement, sources=None, limit=None
+        self, rows, order, params, statement, sources=None, limit=None, outputs=None
     ) -> list[dict]:
         alias_items = [
             (item.alias, item.expression)
@@ -17539,7 +17551,7 @@ class Engine:
         sort_key = self._sort_key
         for item in reversed(order):
             target = self._positional_expression(
-                item.expression, statement, sources, "ORDER BY"
+                item.expression, statement, sources, "ORDER BY", outputs=outputs
             )
             for reference in _column_refs(target):
                 if reference.name.lower().split(".")[-1] in expanded_aliases:
