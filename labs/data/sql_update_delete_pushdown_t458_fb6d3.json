@@ -1,0 +1,672 @@
+{
+  "schema": "mycelium-sql-update-delete-pushdown-paired@1",
+  "task": "T458-PERF-FB6D3",
+  "command": "/workspace/chats/082a3af6c60337dfb75df414/w-t458/experiments/sql_update_delete_pushdown_speed.py --baseline ../base-t458 --candidate . --rounds 5 --rows 30000 --out labs/data/sql_update_delete_pushdown_t458_fb6d3.json",
+  "rows": 30000,
+  "rounds": 5,
+  "baseline_root": "/workspace/chats/082a3af6c60337dfb75df414/base-t458",
+  "candidate_root": "/workspace/chats/082a3af6c60337dfb75df414/w-t458",
+  "baseline_module": "/workspace/chats/082a3af6c60337dfb75df414/base-t458/mycelium/__init__.py",
+  "candidate_module": "/workspace/chats/082a3af6c60337dfb75df414/w-t458/mycelium/__init__.py",
+  "digest_match": true,
+  "shapes": {
+    "update_eq_and": {
+      "sql": "UPDATE docs SET price = price + 1.0 WHERE tenant = ? AND n = ?",
+      "warm_params": [
+        "__warm__",
+        -1
+      ],
+      "timed_params": [
+        [
+          "t3",
+          123
+        ],
+        [
+          "t3",
+          123
+        ],
+        [
+          "t3",
+          123
+        ]
+      ],
+      "baseline_samples_ms": [
+        92.8867,
+        104.5831,
+        100.6186,
+        148.1771,
+        112.1839
+      ],
+      "candidate_samples_ms": [
+        1.9718,
+        1.7499,
+        1.8635,
+        2.7075,
+        2.8998
+      ],
+      "baseline_median_ms": 104.5831,
+      "candidate_median_ms": 1.9718,
+      "baseline_range_ms": [
+        92.8867,
+        148.1771
+      ],
+      "candidate_range_ms": [
+        1.7499,
+        2.8998
+      ],
+      "speedup": 53.039,
+      "baseline_worker_samples_ms": [
+        [
+          97.6415,
+          85.9913,
+          92.8867
+        ],
+        [
+          85.9927,
+          104.5831,
+          109.039
+        ],
+        [
+          131.0579,
+          99.5034,
+          100.6186
+        ],
+        [
+          148.1771,
+          103.252,
+          185.9048
+        ],
+        [
+          106.0115,
+          120.4597,
+          112.1839
+        ]
+      ],
+      "candidate_worker_samples_ms": [
+        [
+          1.4919,
+          2.1446,
+          1.9718
+        ],
+        [
+          1.4915,
+          1.9033,
+          1.7499
+        ],
+        [
+          1.4492,
+          2.8124,
+          1.8635
+        ],
+        [
+          4.31,
+          2.158,
+          2.7075
+        ],
+        [
+          1.6767,
+          2.8998,
+          7.0224
+        ]
+      ],
+      "tags": [
+        "UPDATE 30",
+        "UPDATE 30",
+        "UPDATE 30"
+      ],
+      "tags_match": true,
+      "digest": "58041616a548c681d4ed9d5829f2c531e333f0dfc99a5c08415b2399ae13760a",
+      "digest_match": true,
+      "baseline_helper": false,
+      "candidate_helper": true,
+      "ranges_overlap": false
+    },
+    "update_or": {
+      "sql": "UPDATE docs SET price = price + 1.0 WHERE n = ? OR n = ?",
+      "warm_params": [
+        -999,
+        -998
+      ],
+      "timed_params": [
+        [
+          100,
+          200
+        ],
+        [
+          100,
+          200
+        ],
+        [
+          100,
+          200
+        ]
+      ],
+      "baseline_samples_ms": [
+        150.5671,
+        115.8261,
+        107.3862,
+        140.2667,
+        149.8651
+      ],
+      "candidate_samples_ms": [
+        2.3578,
+        4.8911,
+        5.328,
+        4.6638,
+        5.9799
+      ],
+      "baseline_median_ms": 140.2667,
+      "candidate_median_ms": 4.8911,
+      "baseline_range_ms": [
+        107.3862,
+        150.5671
+      ],
+      "candidate_range_ms": [
+        2.3578,
+        5.9799
+      ],
+      "speedup": 28.678,
+      "baseline_worker_samples_ms": [
+        [
+          173.9956,
+          150.5671,
+          140.7452
+        ],
+        [
+          115.8261,
+          117.4188,
+          106.1374
+        ],
+        [
+          107.3862,
+          106.0507,
+          107.8591
+        ],
+        [
+          140.2667,
+          148.4423,
+          111.7972
+        ],
+        [
+          149.8651,
+          139.7335,
+          153.9978
+        ]
+      ],
+      "candidate_worker_samples_ms": [
+        [
+          1.8891,
+          2.3578,
+          3.1209
+        ],
+        [
+          4.9728,
+          2.5345,
+          4.8911
+        ],
+        [
+          5.328,
+          5.5366,
+          2.1574
+        ],
+        [
+          4.6638,
+          3.0511,
+          6.3463
+        ],
+        [
+          3.9807,
+          5.9799,
+          6.3155
+        ]
+      ],
+      "tags": [
+        "UPDATE 60",
+        "UPDATE 60",
+        "UPDATE 60"
+      ],
+      "tags_match": true,
+      "digest": "4b195ef65c33a7adeeb88b9b4de2238fb7641fa4d132bf9512c3d8a5928dff23",
+      "digest_match": true,
+      "baseline_helper": false,
+      "candidate_helper": true,
+      "ranges_overlap": false
+    },
+    "update_range": {
+      "sql": "UPDATE docs SET price = price + 1.0 WHERE price >= ? AND price < ?",
+      "warm_params": [
+        -2.0,
+        -1.0
+      ],
+      "timed_params": [
+        [
+          2500.0,
+          2500.25
+        ],
+        [
+          3000.0,
+          3000.25
+        ],
+        [
+          3500.0,
+          3500.25
+        ]
+      ],
+      "baseline_samples_ms": [
+        44.3104,
+        41.2135,
+        32.1851,
+        40.5277,
+        57.3516
+      ],
+      "candidate_samples_ms": [
+        4.1451,
+        2.7149,
+        3.979,
+        7.8591,
+        7.0521
+      ],
+      "baseline_median_ms": 41.2135,
+      "candidate_median_ms": 4.1451,
+      "baseline_range_ms": [
+        32.1851,
+        57.3516
+      ],
+      "candidate_range_ms": [
+        2.7149,
+        7.8591
+      ],
+      "speedup": 9.943,
+      "baseline_worker_samples_ms": [
+        [
+          44.3104,
+          40.1653,
+          55.8129
+        ],
+        [
+          41.2135,
+          39.9852,
+          63.4966
+        ],
+        [
+          31.4477,
+          32.9777,
+          32.1851
+        ],
+        [
+          37.4194,
+          49.3103,
+          40.5277
+        ],
+        [
+          60.8015,
+          57.3516,
+          50.9873
+        ]
+      ],
+      "candidate_worker_samples_ms": [
+        [
+          0.974,
+          4.1608,
+          4.1451
+        ],
+        [
+          0.6556,
+          3.1718,
+          2.7149
+        ],
+        [
+          1.1793,
+          3.979,
+          6.654
+        ],
+        [
+          0.9432,
+          8.194,
+          7.8591
+        ],
+        [
+          0.9414,
+          7.0521,
+          11.8324
+        ]
+      ],
+      "tags": [
+        "UPDATE 1",
+        "UPDATE 1",
+        "UPDATE 1"
+      ],
+      "tags_match": true,
+      "digest": "90be858113985d336774baa122a2ab6b794703e688806825e1ccc1ccf93030cf",
+      "digest_match": true,
+      "baseline_helper": false,
+      "candidate_helper": true,
+      "ranges_overlap": false
+    },
+    "update_residual_control": {
+      "sql": "UPDATE docs SET price = price + 1.0 WHERE n + 0 = ?",
+      "warm_params": [
+        -1
+      ],
+      "timed_params": [
+        [
+          123
+        ],
+        [
+          123
+        ],
+        [
+          123
+        ]
+      ],
+      "baseline_samples_ms": [
+        109.3188,
+        115.6223,
+        111.0528,
+        138.3279,
+        140.0639
+      ],
+      "candidate_samples_ms": [
+        146.2059,
+        122.9104,
+        102.2619,
+        112.8377,
+        151.8594
+      ],
+      "baseline_median_ms": 115.6223,
+      "candidate_median_ms": 122.9104,
+      "baseline_range_ms": [
+        109.3188,
+        140.0639
+      ],
+      "candidate_range_ms": [
+        102.2619,
+        151.8594
+      ],
+      "speedup": 0.941,
+      "baseline_worker_samples_ms": [
+        [
+          152.0903,
+          106.7062,
+          109.3188
+        ],
+        [
+          119.8343,
+          98.4811,
+          115.6223
+        ],
+        [
+          111.0528,
+          107.2036,
+          111.5655
+        ],
+        [
+          138.3279,
+          184.9199,
+          132.6404
+        ],
+        [
+          140.0639,
+          113.4995,
+          155.3448
+        ]
+      ],
+      "candidate_worker_samples_ms": [
+        [
+          169.6712,
+          146.2059,
+          130.2034
+        ],
+        [
+          114.3737,
+          122.9104,
+          135.0432
+        ],
+        [
+          107.2846,
+          102.2619,
+          101.5115
+        ],
+        [
+          106.1049,
+          112.8377,
+          117.0538
+        ],
+        [
+          148.1893,
+          171.816,
+          151.8594
+        ]
+      ],
+      "tags": [
+        "UPDATE 30",
+        "UPDATE 30",
+        "UPDATE 30"
+      ],
+      "tags_match": true,
+      "digest": "58041616a548c681d4ed9d5829f2c531e333f0dfc99a5c08415b2399ae13760a",
+      "digest_match": true,
+      "baseline_helper": false,
+      "candidate_helper": true,
+      "ranges_overlap": true
+    },
+    "delete_eq": {
+      "sql": "DELETE FROM docs WHERE price = ?",
+      "warm_params": [
+        -1.0
+      ],
+      "timed_params": [
+        [
+          31.0
+        ],
+        [
+          31.25
+        ],
+        [
+          31.5
+        ]
+      ],
+      "baseline_samples_ms": [
+        131.2081,
+        142.8759,
+        153.5911,
+        193.8696,
+        166.5228
+      ],
+      "candidate_samples_ms": [
+        14.3826,
+        12.4992,
+        10.2297,
+        8.2135,
+        17.3918
+      ],
+      "baseline_median_ms": 153.5911,
+      "candidate_median_ms": 12.4992,
+      "baseline_range_ms": [
+        131.2081,
+        193.8696
+      ],
+      "candidate_range_ms": [
+        8.2135,
+        17.3918
+      ],
+      "speedup": 12.288,
+      "baseline_worker_samples_ms": [
+        [
+          124.9222,
+          131.2081,
+          162.9334
+        ],
+        [
+          129.9671,
+          142.8759,
+          157.0516
+        ],
+        [
+          135.3322,
+          153.5911,
+          157.8529
+        ],
+        [
+          193.8696,
+          207.5464,
+          150.2596
+        ],
+        [
+          263.2954,
+          149.6602,
+          166.5228
+        ]
+      ],
+      "candidate_worker_samples_ms": [
+        [
+          0.6934,
+          14.3826,
+          14.9601
+        ],
+        [
+          0.7534,
+          18.3526,
+          12.4992
+        ],
+        [
+          0.6354,
+          10.2297,
+          10.6175
+        ],
+        [
+          0.5168,
+          8.2951,
+          8.2135
+        ],
+        [
+          0.9613,
+          19.9675,
+          17.3918
+        ]
+      ],
+      "tags": [
+        "DELETE 1",
+        "DELETE 1",
+        "DELETE 1"
+      ],
+      "tags_match": true,
+      "digest": "1ada2b7dc1c2e3cf856e97c05ddf9ee98a5271e30919a63271ca23ea284bbae6",
+      "digest_match": true,
+      "baseline_helper": false,
+      "candidate_helper": true,
+      "ranges_overlap": false
+    },
+    "delete_range": {
+      "sql": "DELETE FROM docs WHERE price >= ? AND price < ?",
+      "warm_params": [
+        -2.0,
+        -1.0
+      ],
+      "timed_params": [
+        [
+          2500.0,
+          2500.25
+        ],
+        [
+          3000.0,
+          3000.25
+        ],
+        [
+          3500.0,
+          3500.25
+        ]
+      ],
+      "baseline_samples_ms": [
+        46.2003,
+        67.4823,
+        46.615,
+        57.6437,
+        59.2279
+      ],
+      "candidate_samples_ms": [
+        18.1058,
+        18.2964,
+        13.1857,
+        11.7678,
+        21.9777
+      ],
+      "baseline_median_ms": 57.6437,
+      "candidate_median_ms": 18.1058,
+      "baseline_range_ms": [
+        46.2003,
+        67.4823
+      ],
+      "candidate_range_ms": [
+        11.7678,
+        21.9777
+      ],
+      "speedup": 3.184,
+      "baseline_worker_samples_ms": [
+        [
+          39.8709,
+          46.2003,
+          49.3062
+        ],
+        [
+          56.1338,
+          67.4823,
+          78.1433
+        ],
+        [
+          31.8306,
+          47.1977,
+          46.615
+        ],
+        [
+          53.0001,
+          65.2908,
+          57.6437
+        ],
+        [
+          47.1905,
+          69.6389,
+          59.2279
+        ]
+      ],
+      "candidate_worker_samples_ms": [
+        [
+          0.6468,
+          18.1058,
+          19.5368
+        ],
+        [
+          1.1514,
+          18.4199,
+          18.2964
+        ],
+        [
+          0.5545,
+          13.1857,
+          13.778
+        ],
+        [
+          0.6155,
+          11.7678,
+          12.1271
+        ],
+        [
+          0.8235,
+          31.6391,
+          21.9777
+        ]
+      ],
+      "tags": [
+        "DELETE 1",
+        "DELETE 1",
+        "DELETE 1"
+      ],
+      "tags_match": true,
+      "digest": "ed24642f830641a0ca1bb94f5c880764036a1810fbf92dad4efcc4baceb65e52",
+      "digest_match": true,
+      "baseline_helper": false,
+      "candidate_helper": true,
+      "ranges_overlap": false
+    }
+  }
+}
