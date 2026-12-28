@@ -1,0 +1,39 @@
+{
+  "digests_agree": true,
+  "fast": {
+    "blocks": 5,
+    "digest": "2a1095d926f0308fb8e2724c02856e6ecc4dba67249fb20bb66ab2a5ebcb1485",
+    "fast_path": true,
+    "ops_per_block": 1000,
+    "samples_us": [
+      169.10964899989267,
+      43.50989700014907,
+      47.092109999994136,
+      38.480655000057595,
+      45.98827900008473
+    ],
+    "us_per_op_max": 169.10964899989267,
+    "us_per_op_median": 45.98827900008473,
+    "us_per_op_min": 38.480655000057595
+  },
+  "general": {
+    "blocks": 5,
+    "digest": "2a1095d926f0308fb8e2724c02856e6ecc4dba67249fb20bb66ab2a5ebcb1485",
+    "fast_path": false,
+    "ops_per_block": 1000,
+    "samples_us": [
+      45.23411800028043,
+      36.24830499984455,
+      37.509515000238025,
+      39.88675599975977,
+      35.33003499978804
+    ],
+    "us_per_op_max": 45.23411800028043,
+    "us_per_op_median": 37.509515000238025,
+    "us_per_op_min": 35.33003499978804
+  },
+  "rows": 100000,
+  "schema": "mycelium-sql-point-update@1",
+  "speedup": 0.8156320657306814,
+  "sql": "UPDATE items SET price = price + 1.0 WHERE id = $1"
+}

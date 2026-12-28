@@ -98,17 +98,28 @@ STATEMENTS = [
     "UPDATE items SET price = 11.0 WHERE id = 99",
     "UPDATE items SET price = 11.0 WHERE name = 'two'",
     "UPDATE items SET name = 'x' WHERE id = 1 RETURNING id, name",
+    "UPDATE items SET price = price + 1.0 WHERE id = 2",
+    "UPDATE items SET price = 2.0 * price WHERE id = 2",
+    "UPDATE items SET price = -price WHERE id = 2",
+    "UPDATE items SET price = price + 1.0, name = 'x' WHERE id = 2",
+    "UPDATE items SET price = round(price + 1.0, 2) WHERE id = 2",
+    "UPDATE items SET price = CASE WHEN id = 2 THEN 7.0 ELSE 0.0 END WHERE id = 2",
 ]
 
 
-def _run_statement(path, sql, fast):
+def _run_statement(path, sql, fast, params=None):
     session = connect(path)
     try:
         schema(session)
         if not fast:
+            session.engine._point_update_plan = lambda *args, **options: None
             session.engine._point_key_row = lambda *args, **options: None
         try:
-            result = session.execute(sql)
+            result = (
+                session.execute(sql, params=params)
+                if params is not None
+                else session.execute(sql)
+            )
             outcome = (result.tag, result.rows)
         except SQLError as error:
             outcome = ("error", error.code)
@@ -126,6 +137,187 @@ def test_key_path_agrees_with_the_general_path(tmp_path, sql):
     fast = _run_statement(tmp_path / "fast.npz", sql, True)
     general = _run_statement(tmp_path / "general.npz", sql, False)
     assert fast == general
+
+
+PARAMETERIZED = [
+    ("UPDATE items SET price = price + ? WHERE id = ?", [1.5, 2]),
+    ("UPDATE items SET price = ? WHERE id = ?", [12.0, 2]),
+    ("UPDATE items SET name = ? WHERE id = ?", ["two", 2]),
+    ("UPDATE items SET price = 2.0 * price WHERE id = ?", [3]),
+    ("UPDATE items SET price = -price WHERE id = ?", [2]),
+    ("UPDATE items SET price = price + ? WHERE id = ?", [None, 2]),
+    ("UPDATE items SET price = price + ? WHERE id = ?", [1.5, "2"]),
+    ("UPDATE items SET price = ? WHERE id = ?", ["bad", 2]),
+    ("UPDATE items SET price = price + ? WHERE 2 = id", [1.5, 2]),
+    ("UPDATE items SET price = price + ? WHERE id = 99", [1.5, 99]),
+]
+
+
+@pytest.mark.parametrize("sql,params", PARAMETERIZED)
+def test_compiled_update_agrees_with_the_general_path(tmp_path, sql, params):
+    fast = _run_statement(tmp_path / "fast.npz", sql, True, params)
+    general = _run_statement(tmp_path / "general.npz", sql, False, params)
+    assert fast == general
+
+
+def _settings_schema(session):
+    session.execute(
+        "CREATE TABLE settings ("
+        "id INTEGER PRIMARY KEY, label TEXT NOT NULL DEFAULT 'new', "
+        "note TEXT, count INTEGER NOT NULL DEFAULT 0)"
+    )
+    session.execute(
+        "INSERT INTO settings (id, label, note, count) VALUES "
+        "(1, 'old', NULL, 3), (2, 'keep', 'x', 4), (3, 'dry', NULL, 0)"
+    )
+
+
+def _settings_rows(session):
+    return list(
+        session.query("SELECT id, label, note, count FROM settings ORDER BY id").rows
+    )
+
+
+SETTINGS_STATEMENTS = [
+    "UPDATE settings SET label = DEFAULT WHERE id = 1",
+    "UPDATE settings SET note = 'set', count = count + 2 WHERE id = 1",
+    "UPDATE settings SET label = NULL WHERE id = 2",
+    "UPDATE settings SET note = NULL, count = DEFAULT WHERE id = 2",
+    "UPDATE settings SET label = label + '!' WHERE id = 3",
+]
+
+
+@pytest.mark.parametrize("sql", SETTINGS_STATEMENTS)
+def test_compiled_update_agrees_for_defaults_and_not_null(tmp_path, sql):
+    def run(path, fast):
+        session = connect(path)
+        try:
+            _settings_schema(session)
+            if not fast:
+                session.engine._point_update_plan = lambda *args, **options: None
+                session.engine._point_key_row = lambda *args, **options: None
+            try:
+                result = session.execute(sql)
+                outcome = (result.tag, result.rows)
+            except SQLError as error:
+                outcome = ("error", error.code, str(error))
+            return outcome, _settings_rows(session)
+        finally:
+            session.close()
+
+    assert run(tmp_path / "fast.npz", True) == run(tmp_path / "general.npz", False)
+
+
+def test_compiled_update_reads_staged_transaction_rows(tmp_path):
+    session = connect(tmp_path / "point.npz")
+    try:
+        schema(session)
+        session.execute("BEGIN")
+        assert session.execute(
+            "UPDATE items SET price = price + ? WHERE id = ?", params=[1.5, 2]
+        ).tag == "UPDATE 1"
+        assert session.execute(
+            "UPDATE items SET price = price + ? WHERE id = ?", params=[1.5, 2]
+        ).tag == "UPDATE 1"
+        assert list(
+            session.query("SELECT price FROM items WHERE id = 2").rows
+        ) == [(23.0,)]
+        session.execute("ROLLBACK")
+        assert prices(session) == [(1, 10.0), (2, 20.0), (3, 30.0)]
+        session.execute("BEGIN")
+        assert session.execute(
+            "UPDATE items SET price = price + ? WHERE id = ?", params=[1.5, 2]
+        ).tag == "UPDATE 1"
+        session.execute("COMMIT")
+        assert prices(session) == [(1, 10.0), (2, 21.5), (3, 30.0)]
+    finally:
+        session.close()
+
+
+def test_compiled_update_skips_the_generic_row_builder(tmp_path, monkeypatch):
+    session = connect(tmp_path / "point.npz")
+    try:
+        schema(session)
+        monkeypatch.setattr(
+            session.engine,
+            "_point_key_row",
+            lambda *args, **options: (_ for _ in ()).throw(
+                AssertionError("generic point row must not run")
+            ),
+        )
+        assert session.execute(
+            "UPDATE items SET price = price + ? WHERE id = ?", params=[1.5, 2]
+        ).tag == "UPDATE 1"
+        assert len(session.engine._point_update_memo) == 1
+        assert session.execute(
+            "UPDATE items SET price = price + ? WHERE id = ?", params=[1.5, 3]
+        ).tag == "UPDATE 1"
+        assert len(session.engine._point_update_memo) == 1
+        assert prices(session) == [(1, 10.0), (2, 21.5), (3, 31.5)]
+    finally:
+        session.close()
+
+
+def test_compiled_update_bigint_key_and_prefixed_table(tmp_path):
+    session = connect(tmp_path / "point.npz")
+    try:
+        session.execute(
+            "CREATE TABLE first (id BIGINT PRIMARY KEY, label TEXT NOT NULL)"
+        )
+        session.execute(
+            "CREATE TABLE second (id BIGINT PRIMARY KEY, label TEXT NOT NULL)"
+        )
+        session.execute("INSERT INTO first (id, label) VALUES (7, 'a')")
+        session.execute("INSERT INTO second (id, label) VALUES (7, 'a'), (8, 'b')")
+        assert session.execute(
+            "UPDATE second SET label = ? WHERE id = ?", params=["B", 8]
+        ).tag == "UPDATE 1"
+        assert list(session.query("SELECT id, label FROM first ORDER BY id").rows) == [
+            (7, "a"),
+        ]
+        assert list(session.query("SELECT id, label FROM second ORDER BY id").rows) == [
+            (7, "a"),
+            (8, "B"),
+        ]
+    finally:
+        session.close()
+
+
+def test_compiled_update_does_not_materialize_omitted_columns(tmp_path):
+    session = connect(tmp_path / "point.npz")
+    try:
+        session.execute(
+            "CREATE TABLE sparse (id INTEGER PRIMARY KEY, n INTEGER, s TEXT)"
+        )
+        session.execute("INSERT INTO sparse (id, n) VALUES (1, 5)")
+        assert session.execute(
+            "UPDATE sparse SET n = n + ? WHERE id = ?", params=[1, 1]
+        ).tag == "UPDATE 1"
+        table = session.engine._table("sparse")
+        payload = session.engine.db.store.payload_for_key(table.prefix + "1")
+        assert payload == {"n": 6}
+    finally:
+        session.close()
+
+
+def test_compiled_update_plan_invalidates_on_schema_change(tmp_path):
+    session = connect(tmp_path / "point.npz")
+    try:
+        schema(session)
+        assert session.execute(
+            "UPDATE items SET price = price + ? WHERE id = ?", params=[1.0, 2]
+        ).tag == "UPDATE 1"
+        assert len(session.engine._point_update_memo) == 1
+        session.execute("ALTER TABLE items ADD COLUMN extra INTEGER")
+        assert session.execute(
+            "UPDATE items SET price = price + ? WHERE id = ?", params=[1.0, 2]
+        ).tag == "UPDATE 1"
+        assert len(session.engine._point_update_memo) == 1
+        assert list(
+            session.query("SELECT price, extra FROM items WHERE id = 2").rows
+        ) == [(22.0, None)]
+    finally:
+        session.close()
 
 
 def test_wider_predicates_keep_the_general_path(tmp_path):

@@ -1,0 +1,150 @@
+{
+  "baseline": {
+    "cases": {
+      "delta_merge_5k": {
+        "best_ms": 18.8819,
+        "digest": "824d3d0602b3dcdf",
+        "median_ms": 23.2965,
+        "samples_ms": [
+          19.181,
+          18.8819,
+          22.2315,
+          25.3437,
+          40.5347,
+          71.632,
+          27.3611,
+          23.2965,
+          22.893
+        ]
+      },
+      "patch_100k": {
+        "best_ms": 6.7141,
+        "digest": "369111dc1ca35029",
+        "median_ms": 9.4679,
+        "samples_ms": [
+          6.7141,
+          8.3652,
+          14.4778,
+          8.5528,
+          9.4778,
+          9.1241,
+          21.0675,
+          11.5286,
+          9.4679
+        ]
+      },
+      "patch_full_100k": {
+        "best_ms": 9.0512,
+        "digest": "369111dc1ca35029",
+        "median_ms": 11.828,
+        "samples_ms": [
+          16.2892,
+          12.6507,
+          11.828,
+          11.2664,
+          12.918,
+          10.4161,
+          11.1869,
+          19.3256,
+          9.0512
+        ]
+      },
+      "schema": "mycelium-payload-index-replace-speed@1",
+      "trials": 9
+    },
+    "source": "origin/staging 056a52f"
+  },
+  "candidate": {
+    "cases": {
+      "delta_merge_5k": {
+        "best_ms": 18.4374,
+        "digest": "824d3d0602b3dcdf",
+        "median_ms": 23.6305,
+        "samples_ms": [
+          18.4374,
+          20.9428,
+          21.4215,
+          31.3965,
+          47.519,
+          45.0228,
+          29.1292,
+          23.6305,
+          22.1945
+        ]
+      },
+      "patch_100k": {
+        "best_ms": 3.9321,
+        "digest": "369111dc1ca35029",
+        "median_ms": 4.9097,
+        "samples_ms": [
+          6.3414,
+          6.6599,
+          5.8185,
+          5.4417,
+          3.9321,
+          4.9097,
+          4.7175,
+          4.4316,
+          4.325
+        ]
+      },
+      "patch_full_100k": {
+        "best_ms": 4.0909,
+        "digest": "369111dc1ca35029",
+        "median_ms": 4.314,
+        "samples_ms": [
+          4.201,
+          4.7998,
+          4.8574,
+          4.0909,
+          4.314,
+          4.7031,
+          4.2752,
+          4.4854,
+          4.1871
+        ]
+      },
+      "schema": "mycelium-payload-index-replace-speed@1",
+      "trials": 9
+    },
+    "source": "hypha/engine-wins-5"
+  },
+  "comparison": {
+    "delta_merge_5k": {
+      "baseline_best_ms": 18.8819,
+      "baseline_digest": "824d3d0602b3dcdf",
+      "baseline_median_ms": 23.2965,
+      "best_speedup": 1.024,
+      "candidate_best_ms": 18.4374,
+      "candidate_digest": "824d3d0602b3dcdf",
+      "candidate_median_ms": 23.6305,
+      "digests_match": true,
+      "median_speedup": 0.986
+    },
+    "patch_100k": {
+      "baseline_best_ms": 6.7141,
+      "baseline_digest": "369111dc1ca35029",
+      "baseline_median_ms": 9.4679,
+      "best_speedup": 1.708,
+      "candidate_best_ms": 3.9321,
+      "candidate_digest": "369111dc1ca35029",
+      "candidate_median_ms": 4.9097,
+      "digests_match": true,
+      "median_speedup": 1.928
+    },
+    "patch_full_100k": {
+      "baseline_best_ms": 9.0512,
+      "baseline_digest": "369111dc1ca35029",
+      "baseline_median_ms": 11.828,
+      "best_speedup": 2.213,
+      "candidate_best_ms": 4.0909,
+      "candidate_digest": "369111dc1ca35029",
+      "candidate_median_ms": 4.314,
+      "digests_match": true,
+      "median_speedup": 2.742
+    }
+  },
+  "schema": "mycelium-payload-index-replace-t448@1",
+  "task": "T448-PERF-9HTKV",
+  "trials": 9
+}

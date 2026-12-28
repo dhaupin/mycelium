@@ -41,8 +41,8 @@ Read first:
 - [labs/TASKS.md](./labs/TASKS.md) - live task log and handoff
 - [CHANGELOG.md](./CHANGELOG.md) - release history
 - [docs/CODEC_PROPOSALS.md](./docs/CODEC_PROPOSALS.md) - find and submit a codec or lane (start here)
-- [docs/FORAGE.md](./docs/FORAGE.md) - pinned forays, signed receipts, and colony sync
-- [docs/SYMBIONT.md](./docs/SYMBIONT.md) - opt-in idle-cycle foraging on a separate compute chain
+- [docs/FORAGE.md](./docs/FORAGE.md) - pinned forays, signed receipts, official pools, local views, and colony sync
+- [docs/SYMBIONT.md](./docs/SYMBIONT.md) - opt-in idle-cycle foraging, consent caps, and the separate compute chain
 - [labs/CODEC_SEARCH.md](./labs/CODEC_SEARCH.md) - lane/search framing and idea list
 - [docs/CODECS.md](./docs/CODECS.md) - codec registry contract, submission checklist, promotion bar
 - [docs/ALGORITHMS.md](./docs/ALGORITHMS.md) - data-only algorithm arena and proposal check
@@ -228,6 +228,10 @@ Run at most three subagents at once, one per branch prefix. They get separate
 sandboxes; never let two agents share a worktree or branch. Poll at a human
 cadence rather than tight-looping.
 
+- Start all planned subagents in one call so they run in parallel. Do not wait
+  for one subagent's result before you start the next. Use a new call only when
+  a task needs the result of an earlier one.
+
 ### Parallel lane protocol (2026-12-12)
 
 The active split is one integration lane and one hypha lane:
@@ -408,7 +412,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
    pushes `main` ahead of `staging` and inverts the flow.
    No PR unless the user asks. Subagents are the explicit exception: they open
    PRs to `staging` under the flow above; the main thread reviews and merges.
-9. **Coreforge is the site rig.** It is pinned at 1.10.4 and is a real
+9. **Coreforge is the site rig.** It is pinned at 1.11.0 and is a real
    dependency now. See `DEPLOY.md` and ADR-56 before changing the shell,
    docs lane, or deployment settings. Do not fork it casually.
 10. **Stop cleanly.** Leave a handoff in `labs/TASKS.md`; do not invent scope.
@@ -422,20 +426,20 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     key from staging without checking open PRs. `python scripts/task_ids.py
     check` must pass.
 
-## Current notes (2026-12-26) - docs, CLI, menu, and release data (T428-DOCS-6YJ0Y, T429-DOCS-NRVWR)
+## Current notes (2026-12-28) - pools, symbiont, and doc accuracy (T451-DOCS-MHDS6)
 
-- `docs/CLI.md` covers every Python command, option, and lane profile plus the
-  full Node CLI from `integrations/vant/bin/mycelium-db.js`. New page
-  `docs/FORAGE.md` documents forays, signed receipts, and colony sync.
-  `tests/test_cli_docs_coverage.py` guards the CLI docs, and
-  `tests/test_nav_coverage.py` guards `docs/_data/nav.yml` and the site menu.
-- `web/src/pages/nav.js` adds drawer sections for the 17 routes that were
-  missing from the header nav and legal footer, so every site route is linked.
-  Root docs now say coreforge 1.10.4 with 28 routes, corpus counts 104/97/60,
+- The site builds 29 routes on coreforge 1.11.0; `/pools` shows the official
+  `mycelium-pools@1` catalog. Root docs say 29 routes, corpus counts 116/102/64,
   and 56 default plus 6 opt-in browser lanes.
-- The release ledger and live frames were refreshed: npm, PyPI, Native PyPI,
-  and crates.io all report the local version current. `generate_releases.py
-  --check` and `live_frame.py --check` pass.
+- `docs/CLI.md` covers every Python command and option plus the full Node CLI;
+  `tests/test_cli_docs_coverage.py` and `tests/test_nav_coverage.py` guard the
+  CLI docs, `docs/_data/nav.yml`, and the site menu.
+- SQL corpora pass PostgreSQL 116/116, MySQL 102/102, and SQLite 64/64;
+  conformance passes 15/15. `gistory-sync` is a base dependency; signing and
+  colony commands need the `[forage]` extra. The release ledger and live frames
+  match the committed data; the registry snapshot shows the published version
+  live and the local cut behind until publish completes.
+  `generate_releases.py --check` and `live_frame.py --check` pass.
 
 ## Current notes (2026-12-25) - a point UPDATE reuses the point read rule
 

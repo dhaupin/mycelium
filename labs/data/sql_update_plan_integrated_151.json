@@ -1,0 +1,74 @@
+{
+  "blocks": 5,
+  "digests": {
+    "fast": "3e60436ee0db270278747595be49f7c403b5ed67df7300f21e55064376419459",
+    "general": "3e60436ee0db270278747595be49f7c403b5ed67df7300f21e55064376419459"
+  },
+  "digests_agree": true,
+  "execute_speedup_median": 2.54,
+  "ops_per_block": 1000,
+  "results": {
+    "fast": {
+      "commit_us_per_op_median": 20.84,
+      "execute_us_per_op_median": 12.14,
+      "samples": {
+        "commit_ms": [
+          18.803,
+          20.839,
+          22.132,
+          21.54,
+          18.987
+        ],
+        "execute_ms": [
+          11.66,
+          11.652,
+          12.523,
+          12.652,
+          12.14
+        ],
+        "total_ms": [
+          30.49,
+          32.514,
+          34.685,
+          34.224,
+          31.153
+        ]
+      },
+      "us_per_op_median": 32.51,
+      "us_per_op_min": 30.49
+    },
+    "general": {
+      "commit_us_per_op_median": 21.3,
+      "execute_us_per_op_median": 30.89,
+      "samples": {
+        "commit_ms": [
+          21.297,
+          23.415,
+          20.066,
+          23.927,
+          19.821
+        ],
+        "execute_ms": [
+          46.815,
+          29.977,
+          30.325,
+          30.891,
+          240.34
+        ],
+        "total_ms": [
+          68.134,
+          53.418,
+          50.415,
+          54.845,
+          260.185
+        ]
+      },
+      "us_per_op_median": 54.85,
+      "us_per_op_min": 50.42
+    }
+  },
+  "rows": 100000,
+  "schema": "mycelium-sql-update-plan@1",
+  "sql": "UPDATE items SET price = price + 1.0 WHERE id = ?",
+  "total_speedup_median": 1.69
+}

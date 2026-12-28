@@ -131,36 +131,67 @@ class Transaction:
         cloned = {}
         for key, operation in operations.items():
             if operation[0] == "put":
-                cloned[key] = (
+                item = (
                     "put",
                     operation[1].copy(),
                     clone_payload(operation[2], f"payload for {key!r}"),
                 )
+                if len(operation) > 3:
+                    item = item + (operation[3],)
+                cloned[key] = item
             else:
                 cloned[key] = ("delete",)
         return cloned
 
-    def _stage_owned_many(self, rows) -> None:
-        """Stage ``(key, vector, payload)`` triples the caller owns."""
+    @staticmethod
+    def _changed_hint(changed):
+        return None if changed is None else tuple(changed)
+
+    def _stage_owned_many(self, rows, changed=None) -> None:
+        """Stage ``(key, vector, payload[, changed])`` rows the caller owns.
+
+        ``changed`` names the payload fields the caller assigned for every row
+        that does not carry its own hint as the fourth tuple item. The payload
+        index uses it to skip diffing untouched fields at commit.
+        """
         operations = self._operations
-        for key, vector, payload in rows:
-            operations[key] = ("put", vector, payload)
-        if rows:
+        uniform = self._changed_hint(changed)
+        staged = False
+        for row in rows:
+            if len(row) == 4:
+                key, vector, payload, row_changed = row
+                hint = self._changed_hint(row_changed)
+            else:
+                key, vector, payload = row
+                hint = uniform
+            operations[key] = (
+                ("put", vector, payload)
+                if hint is None
+                else ("put", vector, payload, hint)
+            )
+            staged = True
+        if staged:
             self._revision += 1
 
-    def _record_put(self, key: str, vector, payload) -> None:
-        self._operations[key] = ("put", vector, payload)
+    def _record_put(self, key: str, vector, payload, changed=None) -> None:
+        hint = self._changed_hint(changed)
+        self._operations[key] = (
+            ("put", vector, payload)
+            if hint is None
+            else ("put", vector, payload, hint)
+        )
         self._revision += 1
 
-    def _stage_owned(self, key: str, vector, payload=None) -> None:
+    def _stage_owned(self, key: str, vector, payload=None, changed=None) -> None:
         """Stage a row the caller owns and will not touch again.
 
         The SQL executor builds the key, the vector, and the payload for a row
         and drops its references immediately, so cloning them here would copy
         data nobody else can reach. Everything else goes through ``put``, which
-        keeps the ownership guarantee.
+        keeps the ownership guarantee. ``changed`` is an optional hint naming
+        the payload fields the caller assigned.
         """
-        self._record_put(key, vector, payload)
+        self._record_put(key, vector, payload, changed=changed)
 
     def put(self, key: str, vector, payload=None) -> "Transaction":
         self._check_open()
@@ -168,7 +199,7 @@ class Transaction:
         self._record_put(key, array, owned_payload)
         return self
 
-    def put_many(self, keys, vectors, payloads=None) -> "Transaction":
+    def put_many(self, keys, vectors, payloads=None, changed=None) -> "Transaction":
         self._check_open()
         key_list = list(keys)
         vector_list = list(vectors)
@@ -180,13 +211,18 @@ class Transaction:
             payload_list = list(payloads)
             if len(payload_list) != len(key_list):
                 raise ValueError("payloads must match the number of vectors")
+        hint = self._changed_hint(changed)
         prepared = []
         # Validate the whole batch before changing staged state.
         for key, vector, payload in zip(key_list, vector_list, payload_list):
             array, owned_payload = self._prepare_put(key, vector, payload)
             prepared.append((key, array, owned_payload))
         for key, array, owned_payload in prepared:
-            self._operations[key] = ("put", array, owned_payload)
+            self._operations[key] = (
+                ("put", array, owned_payload)
+                if hint is None
+                else ("put", array, owned_payload, hint)
+            )
         if prepared:
             self._revision += 1
         return self
@@ -918,7 +954,11 @@ class Transaction:
             operation[0] == "put" for operation in staged.values()
         ):
             operations = [
-                (key, operation[1], operation[2])
+                (
+                    (key, operation[1], operation[2])
+                    if len(operation) == 3
+                    else (key, operation[1], operation[2], operation[3])
+                )
                 for key, operation in staged.items()
             ]
             result = writer(operations)

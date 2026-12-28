@@ -746,7 +746,11 @@ class MyceliumDB:
         return self._apply_batch(self.store._write_batch_owned, operations)
 
     def _commit_puts_owned(self, rows) -> BatchResult:
-        """Commit owned ``(key, vector, payload)`` triples in one WAL frame."""
+        """Commit owned put rows in one WAL frame.
+
+        A row is ``(key, vector, payload)`` or ``(key, vector, payload, changed)``
+        where ``changed`` names the payload fields the caller assigned.
+        """
         self._check_writable()
         rows = list(rows)
         result = self.store._write_put_rows(rows)
@@ -755,11 +759,11 @@ class MyceliumDB:
                 [
                     {
                         "op": "put",
-                        "key": key,
-                        "vector": vector,
-                        "payload": payload,
+                        "key": row[0],
+                        "vector": row[1],
+                        "payload": row[2],
                     }
-                    for key, vector, payload in rows
+                    for row in rows
                 ]
             )
         return BatchResult(

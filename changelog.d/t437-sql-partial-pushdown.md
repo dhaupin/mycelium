@@ -1,4 +1,0 @@
-### Added
-
-- A SQL predicate that does not translate whole now narrows its scan. The planner splits the top-level `AND` tree and keeps the conjuncts that translate as a new `where_partial` plan field, and the executor reads those payload-index candidates while still applying the whole predicate to every row. 50k rows: a filtered page falls from 259 to 14.6 ms (17.7x), a filtered count from 263 to 14.2 ms (18.6x), an ordered filtered page from 100 to 6.6 ms (15.2x), and a filtered `DISTINCT` page from 99 to 7.5 ms (13.2x) with identical results. `EXPLAIN` shows the partial filter next to `where_pushdown: false`.
-- The partial candidates must at least halve the scan. A conjunct set that keeps most rows is not worth its candidate set, so that plan keeps the plain ordered scan and shows no `where_partial`.

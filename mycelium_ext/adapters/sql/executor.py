@@ -240,6 +240,9 @@ _MAX_JSON_DEPTH = 100
 _MAX_JSON_PATH_COMPONENTS = 256
 _MAX_JSON_PATH_CHARS = 4_096
 MAX_TABLE_FUNCTION_ROWS = 1_000_000
+# Insert payloads are almost always these exact types; a single set probe per
+# value skips the per-row row-value scan on the common path.
+_SCALAR_PAYLOAD_TYPES = frozenset({str, int, float, bool, type(None)})
 _TEXT_TYPES = frozenset(
     {"text", "varchar", "char", "character", "character varying", "name"}
 )
@@ -405,6 +408,71 @@ class _PointSelect:
     key_python_type: type | None
     oid_memo: dict = field(default_factory=dict, compare=False, repr=False, hash=False)
     project: object | None = None
+
+
+@dataclass(frozen=True)
+class _PointUpdate:
+    """A compiled single-row primary-key UPDATE.
+
+    The statement shape, table, key type, and assignment plan are resolved
+    once. The key value comes from the literal or bound parameter per call, and
+    any shape outside the narrow subset falls back to the general UPDATE path.
+    """
+
+    table: Table
+    key_name: str
+    key_python_type: type
+    value_expression: object
+    prefix: str
+    assignments: tuple
+    changed_names: tuple
+    excluded_names: frozenset
+    required_columns: tuple
+    dim: int
+
+
+def _update_operand_plan(expression, table: Table, key_names: set[str]):
+    """Compile a simple UPDATE assignment operand, or return None.
+
+    Only literals, bound parameters, lowercase declared columns, arithmetic on
+    those operands, and unary minus qualify. Everything else keeps the general
+    expression evaluator so functions, casts, and edge cases stay exact.
+    """
+    if type(expression) is Literal:
+        return ("literal", expression.value)
+    if type(expression) is Param:
+        return ("param", expression.name)
+    if type(expression) is ColumnRef:
+        name = expression.name
+        lowered = name.lower()
+        if (
+            "." in lowered
+            or name != lowered
+            or lowered == "rowid"
+            or lowered in key_names
+        ):
+            return None
+        try:
+            column = table.column(lowered)
+        except KeyError:
+            return None
+        if column.name != lowered:
+            return None
+        return ("column", column.name)
+    if type(expression) is Binary and expression.op in ("+", "-", "*", "/", "%"):
+        left = _update_operand_plan(expression.left, table, key_names)
+        if left is None:
+            return None
+        right = _update_operand_plan(expression.right, table, key_names)
+        if right is None:
+            return None
+        return ("binary", expression.op, left, right)
+    if type(expression) is Unary and expression.op == "-":
+        operand = _update_operand_plan(expression.operand, table, key_names)
+        if operand is None:
+            return None
+        return ("negate", operand)
+    return None
 
 
 @dataclass(frozen=True)
@@ -3130,6 +3198,7 @@ class Engine:
         self._plan_memo: dict[tuple[int, int], tuple] = {}
         self._autoincrement_cache: dict[tuple[int, int], tuple] = {}
         self._insert_plan_memo: dict[tuple[int, int], tuple] = {}
+        self._point_update_memo: dict[tuple[int, int], tuple] = {}
         self._point_plan_memo: dict[tuple, tuple] = {}
         self._schema_generation = 0
         self._point_plan_quick: dict[object, tuple] = {}
@@ -3141,6 +3210,7 @@ class Engine:
     _PLAN_MEMO_LIMIT = 256
     _AUTOINCREMENT_CACHE_LIMIT = 256
     _INSERT_PLAN_MEMO_LIMIT = 256
+    _POINT_UPDATE_MEMO_LIMIT = 256
 
     def _invalidate_schema_plans(self) -> None:
         """Drop plans whose answer can change with schema, triggers, or FKs."""
@@ -3149,6 +3219,7 @@ class Engine:
         self._point_plan_memo.clear()
         self._point_plan_quick.clear()
         self._insert_plan_memo.clear()
+        self._point_update_memo.clear()
         self._autoincrement_cache.clear()
         self._order_plan_quick.clear()
 
@@ -5235,6 +5306,7 @@ class Engine:
                             (row_count,) + zero_vector.shape, dtype=zero_vector.dtype
                         )
                     vector = zero_rows[index]
+            needs_row_check = False
             if plain is not None:
                 payload = {
                     name: params[base + slot] for name, slot in plain
@@ -5245,6 +5317,10 @@ class Engine:
                             f"NOT NULL constraint failed: {table.name}.{name}",
                             "23502",
                         )
+                for value in payload.values():
+                    if type(value) not in _SCALAR_PAYLOAD_TYPES:
+                        needs_row_check = True
+                        break
             else:
                 # NOT NULL is checked as each value is read; both the plan and
                 # the required list walk the columns in declared order, so the
@@ -5259,10 +5335,12 @@ class Engine:
                                 "23502",
                             )
                         payload[name] = None
-                    elif coercer is None:
-                        payload[name] = value
                     else:
-                        payload[name] = coercer(value)
+                        if coercer is not None:
+                            value = coercer(value)
+                        payload[name] = value
+                        if type(value) not in _SCALAR_PAYLOAD_TYPES:
+                            needs_row_check = True
             if guard_separator and TABLE_SEPARATOR in key:
                 raise SQLError(
                     "key contains the reserved table separator", "22023"
@@ -5280,7 +5358,8 @@ class Engine:
                 )
             if seen is not None:
                 seen.add(storage_key)
-            self._reject_row_values(payload)
+            if needs_row_check:
+                self._reject_row_values(payload)
             rows.append((storage_key, vector, payload))
             last_key = key
         if len(rows) == 1:
@@ -5840,6 +5919,11 @@ class Engine:
         self._write_check("UPDATE")
         table = self._write_table(statement.table)
         target = table.db or self.db
+        point = self._point_update_plan(statement, table)
+        if point is not None:
+            fast = self._run_point_update(point, target, params)
+            if fast is not None:
+                return fast
         assignments = []
         key_assignments = []
         primary_key = table.primary_key()
@@ -6082,7 +6166,14 @@ class Engine:
                     stage_one = getattr(target, "_stage_owned", None)
                     if stage_one is not None:
                         stage_one(
-                            self._storage_key(table, new_key), vector, payload
+                            self._storage_key(table, new_key),
+                            vector,
+                            payload,
+                            changed=tuple(
+                                column.name
+                                for column, _ in assignments
+                                if column.name != table.vector
+                            ),
                         )
                     else:
                         target.put(
@@ -7425,6 +7516,175 @@ class Engine:
                 if item.found and predicate(item.payload)
             )
         return max(0, total - excluded)
+
+    def _point_update_plan(self, statement, table: Table) -> "_PointUpdate | None":
+        """Return the cached point-UPDATE plan, or none for the general path."""
+        key = (id(statement), id(table))
+        cached = self._point_update_memo.get(key)
+        if (
+            cached is not None
+            and cached[0] is statement
+            and cached[1] is table
+            and cached[3] == self._schema_generation
+        ):
+            return cached[2]
+        if (
+            statement.from_item is not None
+            or statement.returning is not None
+            or self._trigger_rows
+            or self._outer_rows
+            or table.vector is not None
+            or table.foreign_keys
+        ):
+            return None
+        if self.catalog.triggers_for(table.name):
+            return None
+        primary_key = table.primary_key()
+        if len(primary_key) != 1:
+            return None
+        key_name = primary_key[0]
+        key_lower = key_name.lower()
+        key_type = _declared_python_type(table, key_name)
+        if key_type is None:
+            return None
+        where = statement.where
+        if type(where) is not Binary or where.op != "=":
+            return None
+        column_side = self._key_column(where.left, (key_lower,), ())
+        value_side = where.right
+        if column_side is None:
+            column_side = self._key_column(where.right, (key_lower,), ())
+            value_side = where.left
+        if column_side is None or not isinstance(value_side, (Literal, Param)):
+            return None
+        key_names = {name.lower() for name in primary_key}
+        assignments = []
+        seen = set()
+        for name, expression in statement.assignments:
+            try:
+                column = table.column(name)
+            except KeyError:
+                return None
+            if column.name.lower() in key_names or column.name in seen:
+                return None
+            seen.add(column.name)
+            if column.name != column.name.lower():
+                return None
+            value_plan = (
+                ("default", None)
+                if type(expression) is DefaultValue
+                else _update_operand_plan(expression, table, key_names)
+            )
+            if value_plan is None:
+                return None
+            assignments.append((column, value_plan))
+        if not assignments:
+            return None
+        excluded = set(primary_key)
+        if table.vector is not None:
+            excluded.add(table.vector)
+        if self.adapter.has_rowid():
+            excluded.add("rowid")
+        required = ()
+        if table.declared:
+            required = tuple(
+                column.name
+                for column in table.columns
+                if column.name not in primary_key and not column.nullable
+            )
+        plan = _PointUpdate(
+            table=table,
+            key_name=key_name,
+            key_python_type=key_type,
+            value_expression=value_side,
+            prefix=table.prefix,
+            assignments=tuple(assignments),
+            changed_names=tuple(column.name for column, _ in assignments),
+            excluded_names=frozenset(excluded),
+            required_columns=required,
+            dim=table.dim,
+        )
+        if len(self._point_update_memo) >= self._POINT_UPDATE_MEMO_LIMIT:
+            self._point_update_memo.clear()
+        self._point_update_memo[key] = (
+            statement,
+            table,
+            plan,
+            self._schema_generation,
+        )
+        return plan
+
+    def _eval_update_value(self, plan, payload: dict, params):
+        kind = plan[0]
+        if kind == "literal":
+            return plan[1]
+        if kind == "param":
+            return self._param(params, plan[1])
+        if kind == "column":
+            return payload.get(plan[1])
+        if kind == "negate":
+            value = self._eval_update_value(plan[1], payload, params)
+            return None if value is None else -value
+        left = self._eval_update_value(plan[2], payload, params)
+        right = self._eval_update_value(plan[3], payload, params)
+        return self._arithmetic3(plan[1], left, right)
+
+    def _run_point_update(
+        self, plan: "_PointUpdate", target, params
+    ) -> Result | None:
+        """Apply one compiled point UPDATE, or None to use the general path."""
+        available, value = self._lookup_key_value(plan.value_expression, params)
+        if not available or value is None or isinstance(value, (bool, float)):
+            return None
+        if type(value) is not plan.key_python_type:
+            return None
+        try:
+            storage_key = f"{plan.prefix}{value}"
+        except (TypeError, ValueError):
+            return None
+        table = plan.table
+        if not self._table_key_visible(table, storage_key):
+            self._last_changes = 0
+            return Result((), (), "UPDATE 0")
+        try:
+            _vector, payload = _get_ref(target, storage_key)
+        except KeyError:
+            self._last_changes = 0
+            return Result((), (), "UPDATE 0")
+        stored = payload if isinstance(payload, dict) else {}
+        excluded = plan.excluded_names
+        updated = {
+            name: value
+            for name, value in stored.items()
+            if name not in excluded and not name.startswith(_QUALIFIED_PREFIX)
+        }
+        for column, value_plan in plan.assignments:
+            assigned = (
+                self._column_default(column)
+                if value_plan[0] == "default"
+                else self._eval_update_value(value_plan, stored, params)
+            )
+            updated[column.name] = self.adapter.coerce_value(
+                assigned, column.data_type, column.declared_type
+            )
+        if table.declared:
+            for name in plan.required_columns:
+                if updated.get(name) is None:
+                    raise SQLError(
+                        f"NOT NULL constraint failed: {table.name}.{name}",
+                        "23502",
+                    )
+        self._reject_row_values(updated)
+        vector = np.zeros(plan.dim, dtype=float)
+        stage_one = getattr(target, "_stage_owned", None)
+        if stage_one is not None:
+            stage_one(
+                storage_key, vector, updated, changed=plan.changed_names
+            )
+        else:
+            target.put(storage_key, vector, updated)
+        self._last_changes = 1
+        return Result((), (), "UPDATE 1")
 
     def _point_key_row(
         self, where, table: Table, db, params, *, include_vectors: bool
