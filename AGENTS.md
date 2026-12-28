@@ -1176,8 +1176,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   gaps T440 recorded. Corpora: PostgreSQL 116/116, MySQL 102/102, SQLite 64/64;
   conformance 15/15; full Python suite 4450 passed, 82 skipped; Node 343 tests,
   342 passed. Every dialect difference is an adapter hook, so the parser
-  dialect-site budget stays at 48. Report:
-  `labs/reports/T441_SQL_GRAMMAR_COMPLETION.md`.
+  dialect-site budget stays at 48. PR #292 merged into `staging` at `a1d5e3b`.
+  Report: `labs/reports/T441_SQL_GRAMMAR_COMPLETION.md`.
 - Node cross-language tests spawn `python`; run them with the venv on `PATH`
   (`PATH=/workspace/venv/bin:$PATH node --test tests/*.test.mjs`), otherwise the
   codec-parity cases fail on a bare interpreter.
