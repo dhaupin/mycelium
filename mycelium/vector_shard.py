@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,7 +25,8 @@ from typing import NamedTuple
 import numpy as np
 
 from .filters import compile_where
-from .fsutil import sha256_file as _sha256_file
+from .fsutil import fsync_directory, sha256_file as _sha256_file
+from .jsonutil import validate_payload
 from .store.sharding import (
     _FANOUT_MIN_WORK,
     _check_bounds,
@@ -91,17 +93,46 @@ class VectorShardSpec:
 
     @classmethod
     def from_dict(cls, data: dict) -> "VectorShardSpec":
+        if not isinstance(data, dict):
+            raise ValueError("vector shard spec must be an object")
         if data.get("schema", SCHEMA) != SCHEMA:
             raise ValueError("unsupported vector shard schema")
+        try:
+            dim = data["dim"]
+            shards = data["shards"]
+            centroids = data["centroids"]
+        except KeyError as error:
+            raise ValueError(f"vector shard spec is missing {error.args[0]}") from None
+        for name, value in (
+            ("dim", dim),
+            ("shards", shards),
+            ("seed", data.get("seed", 0)),
+            ("spec", data.get("spec", 1)),
+        ):
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError(f"vector shard spec {name} must be an integer")
+        if not isinstance(centroids, (list, tuple)):
+            raise ValueError("vector shard centroids must be a list")
+        rows = []
+        for row in centroids:
+            if not isinstance(row, (list, tuple)):
+                raise ValueError("vector shard centroid must be a list")
+            values = []
+            for value in row:
+                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                    raise ValueError("vector shard centroid has a non-numeric value")
+                values.append(float(value))
+            rows.append(tuple(values))
+        metric = data.get("metric", "l2")
+        if not isinstance(metric, str):
+            raise ValueError("vector shard metric must be a string")
         return cls(
-            dim=int(data["dim"]),
-            shards=int(data["shards"]),
-            centroids=tuple(
-                tuple(float(value) for value in row) for row in data["centroids"]
-            ),
-            metric=data.get("metric", "l2"),
-            seed=int(data.get("seed", 0)),
-            spec=int(data.get("spec", 1)),
+            dim=dim,
+            shards=shards,
+            centroids=tuple(rows),
+            metric=metric,
+            seed=data.get("seed", 0),
+            spec=data.get("spec", 1),
         )
 
     def spec_hash(self) -> str:
@@ -603,7 +634,8 @@ class VectorShardedDB:
         index: str = "flat",
         **options,
     ) -> "VectorShardedDB":
-        if (Path(root) / "manifest.json").exists():
+        root_path = Path(root)
+        if (root_path / "manifest.json").exists():
             raise FileExistsError(f"vector-sharded database already exists: {root}")
         records = list(records)
         if not records:
@@ -617,8 +649,10 @@ class VectorShardedDB:
             seed=seed,
             iterations=iterations,
         )
-        database = cls(root, spec, index=index, **options)
+        existed = root_path.exists()
+        database = None
         try:
+            database = cls(root_path, spec, index=index, **options)
             keys: list[str] = []
             vectors: list = []
             payloads: list = []
@@ -629,7 +663,13 @@ class VectorShardedDB:
             database.put_many(keys, vectors, payloads)
             database.flush()
         except Exception:
-            database.close()
+            if database is not None:
+                try:
+                    database.close()
+                except Exception:
+                    pass
+            if not existed:
+                shutil.rmtree(root_path, ignore_errors=True)
             raise
         return database
 
@@ -681,9 +721,12 @@ class VectorShardedDB:
         vector = _vector(vector, self.dim)
         number = self.spec.shard_for(vector)
         previous = self._keys.get(key)
-        if previous is not None and previous != number:
-            self.shards[previous].delete(key)
+        # Write the new copy before removing the old one: a rejected payload
+        # must leave the existing record untouched.
         self.shards[number].put(key, vector, payload)
+        if previous is not None and previous != number:
+            if key in self.shards[previous]:
+                self.shards[previous].delete(key)
         self._keys[key] = number
         return self
 
@@ -700,6 +743,7 @@ class VectorShardedDB:
         for key, vector, payload in zip(key_list, vectors, payloads):
             if not isinstance(key, str):
                 raise TypeError("keys must be strings")
+            validate_payload(payload, f"payload for {key!r}")
             latest[key] = (_vector(vector, self.dim), payload)
         groups = [([], [], []) for _ in range(self.spec.shards)]
         entries = list(latest.items())
@@ -708,15 +752,20 @@ class VectorShardedDB:
             numbers = self.spec.shard_for_batch(matrix)
         else:
             numbers = []
+        moved = []
+        placements = []
         for (key, (vector, payload)), number in zip(entries, numbers):
             number = int(number)
             previous = self._keys.get(key)
             if previous is not None and previous != number:
-                self.shards[previous].delete(key)
+                moved.append((previous, key))
             group_keys, group_vectors, group_payloads = groups[number]
             group_keys.append(key)
             group_vectors.append(vector)
             group_payloads.append(payload)
+            placements.append((key, number))
+        # Every payload and vector is validated above, and every old copy is
+        # removed only after all new shard writes succeed.
         for number, (group_keys, group_vectors, group_payloads) in enumerate(groups):
             if not group_keys:
                 continue
@@ -725,8 +774,11 @@ class VectorShardedDB:
                 group_vectors,
                 group_payloads,
             )
-            for key in group_keys:
-                self._keys[key] = number
+        for previous, key in moved:
+            if key in self.shards[previous]:
+                self.shards[previous].delete(key)
+        for key, number in placements:
+            self._keys[key] = number
         return self
 
     def get(self, key: str):
@@ -1008,7 +1060,7 @@ class VectorShardedDB:
                     "file": target.name,
                     "count": len(shard),
                     "sha256": _sha256_file(target),
-                    "codec": self._storage.get("compact_codec", "packed-residual-e8"),
+                    "codec": shard.compact_codec,
                     "code_nbytes": detail["code_nbytes"],
                     "lane_id": (detail["lane"] or {}).get("lane_id"),
                     "spec_hash": (detail["lane"] or {}).get("spec_hash"),
@@ -1030,8 +1082,17 @@ class VectorShardedDB:
             "shards": entries,
         }
         temporary = output / "manifest.tmp"
-        temporary.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-        os.replace(temporary, output / "manifest.json")
+        try:
+            with open(temporary, "w", encoding="utf-8") as handle:
+                handle.write(json.dumps(manifest, indent=2) + "\n")
+                handle.flush()
+                if fsync:
+                    os.fsync(handle.fileno())
+            os.replace(temporary, output / "manifest.json")
+        finally:
+            temporary.unlink(missing_ok=True)
+        if fsync:
+            fsync_directory(output)
         return manifest
 
     def flush(self) -> Path:
@@ -1107,29 +1168,40 @@ class VectorShardedRemote:
         from .remote import RemoteSnapshot
 
         root = Path(directory)
+        manifest_path = root / "manifest.json"
+        if manifest_path.is_symlink():
+            raise ValueError(f"symlinked vector shard manifest: {manifest_path}")
         try:
             manifest = json.loads(
-                (root / "manifest.json").read_text(encoding="utf-8"),
+                manifest_path.read_text(encoding="utf-8"),
                 parse_constant=_reject_constant,
             )
         except FileNotFoundError as error:
             raise FileNotFoundError(f"vector shard manifest is missing: {root}") from error
-        except json.JSONDecodeError as error:
+        except (ValueError, RecursionError) as error:
             raise ValueError("corrupt vector shard manifest") from error
         if not isinstance(manifest, dict):
             raise ValueError("vector shard manifest must be an object")
         if manifest.get("schema") != VECTOR_PORTABLE_SCHEMA:
             raise ValueError("unsupported vector shard portable schema")
-        if int(manifest.get("version", 0)) != 1:
+        version = manifest.get("version", 0)
+        if isinstance(version, bool) or not isinstance(version, int) or version != 1:
             raise ValueError("unsupported vector shard portable version")
         if manifest.get("format") != "mycs4":
             raise ValueError("vector shard portable export must be MYCS4")
         try:
             spec = VectorShardSpec.from_dict(manifest["spec"])
-            dim = int(manifest["dim"])
-            shard_count = int(manifest["shard_count"])
+            dim = manifest["dim"]
+            shard_count = manifest["shard_count"]
         except (KeyError, TypeError, ValueError) as error:
             raise ValueError("corrupt vector shard manifest") from error
+        if (
+            isinstance(dim, bool)
+            or not isinstance(dim, int)
+            or isinstance(shard_count, bool)
+            or not isinstance(shard_count, int)
+        ):
+            raise ValueError("corrupt vector shard manifest")
         if manifest.get("spec_hash") != spec.spec_hash():
             raise ValueError("vector shard spec hash mismatch")
         if dim != spec.dim:
@@ -1142,7 +1214,12 @@ class VectorShardedRemote:
         for number, entry in enumerate(shards):
             if not isinstance(entry, dict) or "file" not in entry:
                 raise ValueError("corrupt vector shard entry")
-            if int(entry.get("id", number)) != number:
+            entry_id = entry.get("id", number)
+            if (
+                isinstance(entry_id, bool)
+                or not isinstance(entry_id, int)
+                or entry_id != number
+            ):
                 raise ValueError("vector shard ids must be contiguous")
             name = entry["file"]
             if not _safe_file_name(name):
@@ -1150,18 +1227,27 @@ class VectorShardedRemote:
             if name in seen:
                 raise ValueError(f"duplicate vector shard file: {name}")
             seen.add(name)
+            entry_count = entry.get("count")
+            if entry_count is not None and (
+                isinstance(entry_count, bool)
+                or not isinstance(entry_count, int)
+                or entry_count < 0
+            ):
+                raise ValueError("corrupt vector shard entry")
             if base_url:
                 snapshot = RemoteSnapshot.open(
                     f"{base_url.rstrip('/')}/{name}"
                 )
             else:
                 path = root / name
+                if path.is_symlink():
+                    raise ValueError(f"symlinked vector shard file: {path}")
                 if not path.is_file():
                     raise ValueError(f"missing vector shard file: {path}")
                 snapshot = RemoteSnapshot(FileRangeSource(path))
             if snapshot.dim != dim:
                 raise ValueError(f"vector shard dimension mismatch: {name}")
-            if "count" in entry and int(entry["count"]) != snapshot.count:
+            if entry_count is not None and entry_count != snapshot.count:
                 raise ValueError(f"vector shard count mismatch: {name}")
             snapshots.append(snapshot)
         return cls(root, manifest, spec, snapshots)

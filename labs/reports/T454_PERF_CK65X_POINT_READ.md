@@ -57,14 +57,14 @@ task's paired driver; all integrated runs produced matching lane digests.
 
 | workload | integrated baseline -> candidate | ratio | noise note |
 | --- | ---: | ---: | --- |
-| `bulk_insert` single-row (`T451` driver) | 48,432 -> 79,610 rows/s | 1.64x | ranges overlap: baseline 40,002-58,712, candidate 34,352-95,691 (one candidate low outlier; medians positive) |
-| `bulk_insert_batch` (`T451` driver) | 81,442 -> 99,907 rows/s | 1.23x | slight overlap 87,849-88,931; mostly separated |
+| `bulk_insert` single-row (`T451` driver) | 48,432 -> 79,610 rows/s | not claimed | ranges overlap: baseline 40,002-58,712, candidate 34,352-95,691 |
+| `bulk_insert_batch` (`T451` driver) | 81,442 -> 99,907 rows/s | not claimed | ranges overlap: 69,365-88,931 vs 87,849-113,667 |
 | `bulk_insert` total / commit (`T452` driver) | 1,893.2 -> 1,269.6 ms / 967.9 -> 598.3 ms | 1.49x / 1.62x | ranges do not overlap |
 | `bulk_insert_batch` total / commit (`T452` driver) | 1,220.1 -> 952.3 ms / 867.4 -> 533.7 ms | 1.28x / 1.63x | ranges do not overlap; stage 382.7 -> 374.8 ms overlaps (noise) |
 | `txn_100` median txn / commit (`T452` driver) | 8.832 -> 4.187 ms / 7.559 -> 2.982 ms | 2.11x / 2.54x | ranges do not overlap |
 | ordered index direct write+read (`T453` driver) | 18.496 -> 6.167 ms | 3.00x | ranges do not overlap; materialize 0.002 -> 4.622 ms (deferred) |
 | SQL `txn_100` median / 20-txn total (`T453` driver) | 12.999 -> 4.512 ms / 272.4 -> 161.2 ms | 2.88x / 1.69x | ranges do not overlap |
-| SQL first ordered read / total+read (`T453` driver) | 8.639 -> 23.500 ms / 281.1 -> 177.4 ms | 0.37x / 1.58x | historical T453 result; T455-PERF-77FYF removes the first-read regression with a lazy ordered page view (paired 9.629 -> 4.582 ms vs the T453 tree)
+| SQL first ordered read / total+read (`T453` driver) | 8.639 -> 23.500 ms / 281.1 -> 177.4 ms | 0.37x / 1.58x | non-overlapping T453 receipt; T455-PERF-77FYF removes the first-read regression with a lazy ordered page view, but its paired timing ranges overlap so no T455 speedup ratio is claimed |
 
 Receipts: `labs/data/sql_insert_fast_t451_s5fcq_integrated.json`,
 `labs/data/txn_commit_t452_gcfv8_integrated.json`,
@@ -94,10 +94,9 @@ existing schema-change cases.
   keep the existing path and quick cache.
 - Payload-only projection requires a DB wrapper with `_payload_ref`; wrappers
   without it fall back to `_get_ref` and its vector copy.
-- T453's pending ordered deltas still keep first-read materialization work and
-  the documented edge where a pending empty view can defer a `KeyError`; the
-  integrated write wins are non-overlapping, but the first ordered read is a
-  clear regression.
-- Shared-host noise remains: T451's integrated single-row range has a low
-  outlier; T452's staging differences are weak/noisy; T454 and the integrated
-  T452/T453 write lanes above have non-overlapping ranges.
+- T453's pending ordered deltas are read through T455-PERF-77FYF's lazy page
+  view; its paired timing ranges overlap against both baselines, so no T455
+  speedup ratio is claimed. The T453 integrated write wins are non-overlapping.
+- Shared-host noise remains: T451's integrated rows overlap and have no
+  speedup claim; T452's staging differences are weak/noisy; T454 and the
+  integrated T452/T453 write lanes above have non-overlapping ranges.

@@ -32,9 +32,14 @@ Use `git config --global` instead when the same checkout is reused across
 repositories. The driver writes the union to `%A`, which is the current branch's
 file, and leaves `%B` untouched.
 
-The driver is `scripts/merge-myc-delta.sh`. It checks both inputs start with
-`MYCD3\n`, copies the first file, then appends the second file after its six-byte
-header. An empty side is treated as an empty journal.
+The driver is `scripts/merge-myc-delta.sh`. It checks non-empty inputs start
+with `MYCD3\n`. When the shared base is a prefix of both sides, it keeps the
+current branch's file and appends only the records the other side added after
+the base, so shared base records are not replayed twice. If a side rewrote that
+history, the driver leaves the current branch's file untouched and exits 1, and
+git reports a conflict. With no base (or an empty side), it copies the non-empty
+file or appends the second file after its six-byte header. An empty side is
+treated as an empty journal.
 
 Without the driver, git reports `Cannot merge binary files` and stops. A plain
 `cat A B` is not a merge: the second magic becomes an unknown operation and the

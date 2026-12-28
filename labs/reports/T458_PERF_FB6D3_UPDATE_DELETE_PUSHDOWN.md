@@ -55,13 +55,13 @@ shape matched command tags and the final table digest across both trees
 | `update_eq_and` (`WHERE tenant=? AND n=?`, `UPDATE 30`) | 104.583 (92.887-148.177) | 1.972 (1.750-2.900) | **53.04x** | ranges do not overlap |
 | `update_or` (`WHERE n=? OR n=?`, `UPDATE 60`) | 140.267 (107.386-150.567) | 4.891 (2.358-5.980) | **28.68x** | ranges do not overlap |
 | `update_range` (`WHERE price>=? AND price<?`, `UPDATE 1`) | 41.214 (32.185-57.352) | 4.145 (2.715-7.859) | **9.94x** | ranges do not overlap |
-| `update_residual_control` (`WHERE n+0=?`, fallback) | 115.622 (109.319-140.064) | 122.910 (102.262-151.859) | 0.94x | **ranges overlap: noise; control is the unchanged full-scan path** |
+| `update_residual_control` (`WHERE n+0=?`, fallback) | 115.622 (109.319-140.064) | 122.910 (102.262-151.859) | not claimed | **ranges overlap: noise; control is the unchanged full-scan path** |
 | `delete_eq` (`DELETE ... WHERE price=?`, `DELETE 1`) | 153.591 (131.208-193.870) | 12.499 (8.214-17.392) | **12.29x** | ranges do not overlap |
 | `delete_range` (`DELETE ... WHERE price>=? AND price<?`, `DELETE 1`) | 57.644 (46.200-67.482) | 18.106 (11.768-21.978) | **3.18x** | ranges do not overlap |
 
-The residual control intentionally falls back to the full scan and shows an
-overlapping range (0.94x is noise). The pushdown shapes all separate cleanly.
-Raw per-round and per-repeat samples are in the receipt.
+The residual control intentionally falls back to the full scan and its ranges
+overlap; no speedup ratio is claimed for it. The pushdown shapes all separate
+cleanly. Raw per-round and per-repeat samples are in the receipt.
 
 ## Tests
 
@@ -111,8 +111,8 @@ so T458's exact filter now reaches a fast scan inside `BEGIN`. Paired on the
 merged tree (`labs/data/sql_engine_integrated_t458_t460.json`): transaction
 equality update 150.354 -> 0.175 ms (860.6x), equality delete 166.834 ->
 0.0741 ms (2251x), range update 176.394 -> 120.908 ms (1.46x non-overlap),
-and range delete 187.253 -> 159.943 ms (1.17x, ranges overlap = noise). See
-`T458_T460_ENGINE_INTEGRATED_PERF.md`.
+and range delete medians 187.253 -> 159.943 ms with overlapping ranges (no
+speedup claim). See `T458_T460_ENGINE_INTEGRATED_PERF.md`.
 
 ## Limits
 
@@ -121,8 +121,8 @@ and range delete 187.253 -> 159.943 ms (1.17x, ranges overlap = noise). See
   source-join path.
 - The `MyceliumDB` exact-key fast path requires an index plan; a table with no
   payload index falls back to a full scan when the plan is unknown.
-- Transaction sources still apply the exact JSON filter in `Transaction._scan`
-  rather than a base-index key set; correctness is tested, but the separate
-  T459 transaction-scan optimization owns that read path.
+- Transaction sources apply the exact JSON filter through T459's transaction
+  fast scan, which uses exact base payload-index candidates and the staged
+  overlay; SQLite staged range writes still keep the full range scan.
 - Broad filters intentionally skip candidate materialization; no format, API,
   or default-path change is made.

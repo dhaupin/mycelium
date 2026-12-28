@@ -157,7 +157,17 @@ send the same JSON text through `$1`.
   execution. A text operand takes its column's affinity: a declared column
   outranks an untyped implicit `documents` column, so `WHERE id = '2'` on an
   INTEGER key compares numbers, not text.
-- `LIMIT` and `OFFSET`.
+- `LIMIT` and `OFFSET`, plus the PostgreSQL spellings `LIMIT ALL`,
+  `OFFSET n [ROW|ROWS]`, and `FETCH FIRST|NEXT [n|ALL] ROW|ROWS ONLY`. The
+  `OFFSET` unit is optional, so `OFFSET 1` and `OFFSET 1 ROWS` agree, and
+  `OFFSET` may come before `LIMIT` as PostgreSQL allows. MySQL's
+  `LIMIT offset, count` stays MySQL-only. `FETCH ... WITH TIES` is `0A000`:
+  the tie extension needs the last returned row's sort key in every plan, which
+  the set-operation and vector paths do not carry. `Dialect.limit_all` and
+  `Dialect.fetch_clause` gate the two new shapes, so MySQL and SQLite answer
+  `42601`; the words `FETCH`, `FIRST`, `NEXT`, `ONLY`, and `TIES` are not
+  reserved, so they stay usable as identifiers and never close a table
+  reference as an implicit alias.
 - `SELECT` without `FROM` for constants and `version()`.
 - `SHOW` for a small set of PostgreSQL settings, and MySQL `SHOW VARIABLES
   [LIKE ...]`, `SHOW COLUMNS|FIELDS FROM table [LIKE ...]`, and `SHOW
@@ -492,7 +502,7 @@ A dialect changes grammar, not storage. `Engine(dialect=...)`, the
 
 | Dialect | Grammar |
 | --- | --- |
-| `postgres` | The grammar above. `$1` parameters, `"quoted"` identifiers, `--` and `/* */` comments, `LIMIT n OFFSET m`; `TO_CHAR`/`TO_TIMESTAMP`, `PG_TYPEOF`, `CLOCK_TIMESTAMP`, `GEN_RANDOM_UUID`, `JSONB_EXTRACT_PATH`/`JSONB_EXTRACT_PATH_TEXT`, `TO_DATE`, `AGE`, `POSITION(x IN y)`, `ARRAY[...]` values with `ARRAY_LENGTH`/`ARRAY_TO_JSON`/`STRING_TO_ARRAY`, `ARRAY_AGG` (ordered and `DISTINCT`), `INTERVAL` literals (`'1 day'`, `'1' DAY`, `'1-2'`, signed components such as `'1 day -2 hours'`, which normalizes to `22:00:00`; a bare number is seconds, so `'90'` is `00:01:30` and `'1 day 3'` is `1 day 00:00:03`), `date`/`timestamp` `+`/`-` interval arithmetic with month-end clamping, typed literals (`DATE '...'`, `TIMESTAMP '...'`), `::` casts to `date`/`timestamp`/`int`/`boolean`/`json[b]`, array casts (`'{1,2}'::int[]`, `ARRAY[...]::text[]`), and `date`/`timestamp` subtraction to an interval. |
+| `postgres` | The grammar above. `$1` parameters, `"quoted"` identifiers, `--` and `/* */` comments, `LIMIT n OFFSET m`, `LIMIT ALL`, `OFFSET n [ROW|ROWS]`, and `FETCH FIRST|NEXT [n|ALL] ROW|ROWS ONLY`; `TO_CHAR`/`TO_TIMESTAMP`, `PG_TYPEOF`, `CLOCK_TIMESTAMP`, `GEN_RANDOM_UUID`, `JSONB_EXTRACT_PATH`/`JSONB_EXTRACT_PATH_TEXT`, `TO_DATE`, `AGE`, `POSITION(x IN y)`, `ARRAY[...]` values with `ARRAY_LENGTH`/`ARRAY_TO_JSON`/`STRING_TO_ARRAY`, `ARRAY_AGG` (ordered and `DISTINCT`), `INTERVAL` literals (`'1 day'`, `'1' DAY`, `'1-2'`, signed components such as `'1 day -2 hours'`, which normalizes to `22:00:00`; a bare number is seconds, so `'90'` is `00:01:30` and `'1 day 3'` is `1 day 00:00:03`), `date`/`timestamp` `+`/`-` interval arithmetic with month-end clamping, typed literals (`DATE '...'`, `TIMESTAMP '...'`), `::` casts to `date`/`timestamp`/`int`/`boolean`/`json[b]`, array casts (`'{1,2}'::int[]`, `ARRAY[...]::text[]`), and `date`/`timestamp` subtraction to an interval. |
 | `mysql` | Backtick or ANSI double-quoted identifiers, `?` parameters, `#` comments, backslash string escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`, `IFNULL`, `NULLIF`, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, `GROUP_CONCAT`, `CAST(... AS SIGNED|UNSIGNED)`, `DATE_FORMAT`, `STR_TO_DATE`, `DATEDIFF`, `TIMESTAMPDIFF`, `UNIX_TIMESTAMP`, `FROM_UNIXTIME`, `YEAR`/`MONTH`/`DAY`/`HOUR`/`MINUTE`/`SECOND` extractors, and the `SUBSTRING_INDEX`, `FIND_IN_SET`, `ISNULL`, `TRUNCATE`, `BIN`, and `CONV` string helpers, plus `DATE_ADD`/`DATE_SUB`/`ADDDATE`/`SUBDATE` with `INTERVAL <expr> <unit>` (month arithmetic clamps to the month end), and the `JSON_SET`/`JSON_REMOVE`/`JSON_KEYS` mutators on one shared path walker. String comparison, grouping, `DISTINCT`, set operations, joins, `IN`, `BETWEEN`, `min`/`max`, and ordering use a case- and accent-insensitive PAD SPACE collation; `LIKE` folds case and accents but keeps trailing spaces significant. Ascending order puts NULL first and descending order puts NULL last; `NULLS FIRST`/`NULLS LAST` is rejected. |
 | `sqlite` | `?`, `?NNN`, `:name`, `@name`, and `$name` parameters; ANSI or backtick identifiers; `--` and `/* */` comments; `LIMIT offset, count`; ASCII case-insensitive `LIKE`; case-sensitive `GLOB` with `*`, `?`, and `[...]` classes; `CASE`; `typeof`; `INSERT OR REPLACE`/`IGNORE`; `ON CONFLICT`; JSON1 operators; `WITHOUT ROWID`; `AUTOINCREMENT`; savepoints; window functions; and the documented `PRAGMA` set. |
 
@@ -599,10 +609,10 @@ rejects any other value, and the receipt reports both counts, so a future
 engine-lane matrix can require semantic parity and tolerate plan differences.
 
 The committed PostgreSQL corpus is
-`sql/corpus/postgres/corpus.json`. It has 119 cases over one deterministic
+`sql/corpus/postgres/corpus.json`. It has 120 cases over one deterministic
 fixture plus a second `tenants` table: projection, constants, `SHOW`, filters,
 `IN`, `LIKE`, `BETWEEN`, `IS NULL`, boolean logic, ordering, `LIMIT`/`OFFSET`,
-`DISTINCT`, vector L2 and cosine order, aggregates, `GROUP BY`/`HAVING`,
+standard paging, `DISTINCT`, vector L2 and cosine order, aggregates, `GROUP BY`/`HAVING`,
 grouping sets, `ROLLUP`, `CUBE`, inner/left/right/full/cross/self/`USING` joins,
 derived tables, `LATERAL`, table functions, `ROWS FROM`, scalar and correlated
 subqueries, `IN`/`EXISTS` subqueries, `ANY`/`ALL` subqueries, CTEs,
@@ -614,7 +624,7 @@ CTEs, DDL, index and column metadata, window functions and named windows,
 aggregate `FILTER`, JSON operators, PostgreSQL arrays and casts, interval
 arithmetic, and expected SQLSTATE failures.
 
-`sql/corpus/mysql/corpus.json` holds 105 cases over the same fixture: backtick
+`sql/corpus/mysql/corpus.json` holds 106 cases over the same fixture: backtick
 identifiers, `LIMIT offset, count`, `?` parameters in reads and writes, `#`
 comments, backslash strings, `CONCAT`/`IFNULL`, `SHOW
 TABLES`/`COLUMNS`/`VARIABLES`, `@@version_comment`, joins, subqueries, CTEs,
@@ -623,21 +633,21 @@ named windows, `VALUES ROW(...)`, temporary tables, locking clauses, DDL, `ON
 DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, `AUTO_INCREMENT`,
 `INSERT ... SELECT`, `DEFAULT` in inserts, views, set operations, recursive
 CTEs, `ANY`/`ALL` over subqueries, and explicit rejections for `RETURNING`,
-`ILIKE`, `ON CONFLICT`, and grouping sets.
+`ILIKE`, `ON CONFLICT`, grouping sets, and standard paging.
 
-`sql/corpus/sqlite/corpus.json` holds 67 cases over the same fixture: SQLite
+`sql/corpus/sqlite/corpus.json` holds 68 cases over the same fixture: SQLite
 affinity, `AUTOINCREMENT`, `WITHOUT ROWID`, `PRAGMA`, JSON1 operators, `GLOB`,
 `ON CONFLICT`, window functions, `VALUES` rows and expressions, temporary
 tables, `DEFAULT` in inserts, DDL, transactions and savepoints, and explicit
-rejections for unsupported PostgreSQL and MySQL forms.
+rejections for unsupported PostgreSQL and MySQL forms, including standard paging.
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 119/119 passed, 0 failed
+# postgres corpus: 120/120 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 105/105 passed, 0 failed
+# mysql corpus: 106/106 passed, 0 failed
 python -m experiments.sql_corpus --dialect sqlite
-# sqlite corpus: 67/67 passed, 0 failed
+# sqlite corpus: 68/68 passed, 0 failed
 ```
 
 The count comes from the `cases` list in each `sql/corpus/<dialect>/corpus.json`.
@@ -1196,10 +1206,10 @@ part of the MySQL adapter. `sql.embedded` is the in-process SQLite surface;
 `sql.d1_http` is the remote D1 surface. The SQLite dialect implements the
 committed corpus:
 
-- `sql/corpus/sqlite/corpus.json` - 67 executable cases;
+- `sql/corpus/sqlite/corpus.json` - 68 executable cases;
 - `sql/corpus/sqlite/planned.json` - no planned features;
-- `sql/corpus/sqlite/unsupported.json` - 8 explicit non-goals;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 67/67 corpus pass;
+- `sql/corpus/sqlite/unsupported.json` - 9 unsupported entries;
+- `labs/data/sql_corpus_sqlite_receipt.json` - 68/68 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: done`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs it. A step may use

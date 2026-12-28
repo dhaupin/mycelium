@@ -178,7 +178,7 @@ def select_claims(
     for unit in expand_units(foray):
         sid = shard_id(unit, foray)
         existing = (state.get("claims") or {}).get(sid)
-        if existing and str(existing.get("expires", "")) > issued:
+        if isinstance(existing, dict) and str(existing.get("expires", "")) > issued:
             continue
         priority = hashlib.sha256(f"{device_id}:{sid}".encode()).hexdigest()
         candidates.append(
@@ -286,6 +286,38 @@ def check_code_pin(foray: dict) -> None:
         )
 
 
+def _unit_in_grid(unit: dict, foray: dict) -> bool:
+    """True when ``unit`` is exactly one unit expanded from the foray grid."""
+    grid = foray.get("grid")
+    if not isinstance(grid, dict):
+        return False
+    merged = dict(grid)
+    for key, default in GRID_DEFAULTS.items():
+        merged.setdefault(key, default)
+    expected = [key for key in GRID_KEYS if key in merged]
+    if set(unit) != set(expected):
+        return False
+    for key in expected:
+        choices = merged[key]
+        if not isinstance(choices, list):
+            return False
+        try:
+            wanted = canonical(unit[key])
+        except (TypeError, ValueError):
+            return False
+        matched = False
+        for choice in choices:
+            try:
+                if canonical(choice) == wanted:
+                    matched = True
+                    break
+            except (TypeError, ValueError):
+                continue
+        if not matched:
+            return False
+    return True
+
+
 def validate_receipt(
     receipt: dict,
     foray: dict | None = None,
@@ -300,7 +332,11 @@ def validate_receipt(
     for field in ("shard", "foray", "unit", "spec", "corpus", "pins", "metrics"):
         if field not in receipt:
             raise ForageError(f"receipt is missing {field}")
-    if receipt.get("receipt_hash") != digest(receipt_body(receipt)):
+    try:
+        expected_hash = digest(receipt_body(receipt))
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise ForageError(f"receipt is not strict JSON: {exc}") from None
+    if receipt.get("receipt_hash") != expected_hash:
         raise ForageError("receipt hash does not match its body")
     if receipt.get("signature"):
         verify_receipt_signature(receipt)
@@ -324,6 +360,8 @@ def validate_receipt(
             raise ForageError("receipt corpus does not match the manifest")
         if receipt["pins"] != foray["pins"]:
             raise ForageError("receipt pins do not match the manifest")
+        if not _unit_in_grid(unit, foray):
+            raise ForageError("receipt unit is not part of the foray grid")
         expected_shard = shard_id(unit, foray)
     else:
         expected_shard = shard_id(
@@ -436,16 +474,19 @@ def _verify_one(root: Path, *, require_signature: bool) -> dict:
     checked = 0
     unsigned = 0
     for path in sorted((root / "receipts").glob("*.json")):
-        receipt = json.loads(path.read_text(encoding="utf-8"))
         checked += 1
-        if not receipt.get("signature"):
-            unsigned += 1
         try:
+            receipt = json.loads(
+                path.read_text(encoding="utf-8"),
+                parse_constant=_reject_constant,
+            )
+            if isinstance(receipt, dict) and not receipt.get("signature"):
+                unsigned += 1
             validate_receipt(receipt, foray, require_signature=require_signature)
-        except ForageError as exc:
+            measured = _metrics(evaluate_lane(_spec(receipt["unit"]), profile))
+        except (ValueError, TypeError, KeyError, RecursionError) as exc:
             errors.append(f"{path.name}: {exc}")
             continue
-        measured = _metrics(evaluate_lane(_spec(receipt["unit"]), profile))
         for key in DETERMINISTIC_METRICS:
             expected = receipt["metrics"][key]
             actual = measured.get(key)

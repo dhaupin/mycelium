@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 119,
-    "total": 119
+    "passed": 120,
+    "total": 120
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "91a71fb890c720b91ff72a450a6ff5b8c746570ec9a53c065d069e9eb34bd5b1",
+  "corpus_sha256": "df924ea96a7f8525ec57d438743111c943f72cc80bf1ace04b7efec9296000e7",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T07:48:16+00:00",
+  "generated_at": "2026-12-28T08:23:31+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 114
+    "semantics": 115
   },
   "results": [
     {
@@ -2516,6 +2516,68 @@
           "rows": 3,
           "sql": "SELECT id, price, tag FROM documents ORDER BY id",
           "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "postgres-paging",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id FROM documents ORDER BY price LIMIT ALL",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents ORDER BY price OFFSET 1 ROWS",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents ORDER BY price OFFSET 1",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents ORDER BY price FETCH FIRST 2 ROWS ONLY",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents ORDER BY price FETCH FIRST ROW ONLY",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents ORDER BY price OFFSET 1 ROWS FETCH NEXT 1 ROWS ONLY",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents ORDER BY price DESC LIMIT ALL OFFSET 1",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "SELECT id FROM documents ORDER BY price OFFSET 5 ROWS",
+          "tag": "SELECT 0"
+        },
+        {
+          "error": {
+            "code": "0A000",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT id FROM documents ORDER BY price FETCH FIRST 2 ROWS WITH TIES"
         }
       ]
     }

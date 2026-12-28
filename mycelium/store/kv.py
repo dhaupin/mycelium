@@ -48,8 +48,12 @@ from .columns import PayloadColumns
 from ..payload_index import (
     EXTREME_UNKNOWN,
     PayloadIndex,
+    _compound_constraints,
+    _posting,
+    _range_slice,
     candidate_count,
     candidate_keys,
+    canonical,
     ordered_extreme,
     exact_candidate_count,
     exact_candidate_count_in_range,
@@ -58,6 +62,186 @@ from ..payload_index import (
     exact_candidate_keys,
     is_plannable,
 )
+
+
+def _compound_payload_count(store, where, index, low, high):
+    """Count a compound exact filter from postings and stored payloads.
+
+    Equality fields use their existing posting sets. The single range field is
+    read from the stored payload for each key of the smallest equality posting,
+    or from the narrow ordered slice when that slice is smaller than the
+    posting. No new key string set is built. ``None`` keeps the existing
+    exact-count fallback for shapes outside this fast path.
+    """
+    constraints = _compound_constraints(where)
+    if constraints is None:
+        return None
+    equalities, ranges = constraints
+    if not equalities or len(ranges) > 1:
+        return None
+    equality_fields = {field for field, _operand in equalities}
+    if equality_fields & set(ranges) or len(equality_fields | set(ranges)) < 2:
+        return None
+    if low is not None and not isinstance(low, str):
+        return None
+    if high is not None and not isinstance(high, str):
+        return None
+    postings = []
+    seen = {}
+    for field, operand in equalities:
+        encoded = canonical(operand)
+        previous = seen.get(field)
+        if previous is not None:
+            if previous != encoded:
+                return 0
+            continue
+        seen[field] = encoded
+        posting = _posting(index, field, operand)
+        if not posting:
+            return 0
+        postings.append(posting)
+    if not postings:
+        return None
+    postings.sort(key=len)
+    smallest = postings[0]
+    others = postings[1:]
+    if not ranges:
+        if len(postings) == 1 and low is None and high is None:
+            return len(smallest)
+        total = 0
+        for key in smallest:
+            if low is not None and key < low:
+                continue
+            if high is not None and key >= high:
+                continue
+            if others and not all(key in posting for posting in others):
+                continue
+            total += 1
+        return total
+    field, bounds = next(iter(ranges.items()))
+    slice_info = _range_slice(index, field, bounds)
+    if slice_info is None:
+        return None
+    entries, start, end = slice_info
+    if end <= start:
+        return 0
+    slice_len = end - start
+    single = len(postings) == 1
+    range_exists = index._exists.get(field)
+    all_keys_ordered = (
+        range_exists is not None
+        and len(entries) == len(index._keys)
+        and len(range_exists) == len(index._keys)
+    )
+    complement_len = len(entries) - slice_len
+    use_payload = False
+    if low is None and high is None:
+        if (
+            all_keys_ordered
+            and complement_len
+            and complement_len + len(smallest) < slice_len
+        ):
+            # Every key is present and ordered on the range field, so counting
+            # the narrow outside slices and subtracting is exact and cheap.
+            if single:
+                total = len(smallest)
+                for _value, key in entries[:start]:
+                    if key in smallest:
+                        total -= 1
+                for _value, key in entries[end:]:
+                    if key in smallest:
+                        total -= 1
+                return total
+            total = 0
+            for key in smallest:
+                if all(key in posting for posting in others):
+                    total += 1
+            for _value, key in entries[:start]:
+                if key in smallest and all(
+                    key in posting for posting in others
+                ):
+                    total -= 1
+            for _value, key in entries[end:]:
+                if key in smallest and all(
+                    key in posting for posting in others
+                ):
+                    total -= 1
+            return total
+        if slice_len > len(smallest) * 25:
+            use_payload = True
+    elif slice_len > len(smallest):
+        # With key bounds, testing the posting keys first skips most payload
+        # reads and is cheaper than walking the whole ordered value slice.
+        use_payload = True
+    if not use_payload:
+        total = 0
+        if single:
+            target = smallest
+            if low is None and high is None:
+                for _value, key in entries[start:end]:
+                    if key in target:
+                        total += 1
+            elif high is None:
+                for _value, key in entries[start:end]:
+                    if key >= low and key in target:
+                        total += 1
+            elif low is None:
+                for _value, key in entries[start:end]:
+                    if key < high and key in target:
+                        total += 1
+            else:
+                for _value, key in entries[start:end]:
+                    if low <= key < high and key in target:
+                        total += 1
+            return total
+        for _value, key in entries[start:end]:
+            if low is not None and key < low:
+                continue
+            if high is not None and key >= high:
+                continue
+            if key in smallest and all(key in posting for posting in others):
+                total += 1
+        return total
+    number_kind = not isinstance(bounds[0][1], str)
+    bound_list = tuple(bounds)
+    key_to_id = store._key_to_id
+    payloads = store._payloads
+    total = 0
+    for key in smallest:
+        if low is not None and key < low:
+            continue
+        if high is not None and key >= high:
+            continue
+        if others and not all(key in posting for posting in others):
+            continue
+        value = payloads[key_to_id[key]].get(field)
+        if number_kind:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                continue
+            if isinstance(value, float) and math.isnan(value):
+                continue
+        elif not isinstance(value, str):
+            continue
+        matched = True
+        for operator, operand in bound_list:
+            if operator == "$gte":
+                if value < operand:
+                    matched = False
+                    break
+            elif operator == "$gt":
+                if value <= operand:
+                    matched = False
+                    break
+            elif operator == "$lte":
+                if value > operand:
+                    matched = False
+                    break
+            elif value >= operand:
+                matched = False
+                break
+        if matched:
+            total += 1
+    return total
 
 # New stores stay exact while the collection is small. Above this count the
 # automatic profile selects a compressed index that can still answer at 1M.
@@ -500,6 +684,7 @@ class MyceliumKV:
         self._payload_columns: PayloadColumns | None = None
         self.wal_repair: dict | None = None
         self._revision = 0
+        self._exact_count_cache = None
         self._ordered_keys_cache: list[str] | None = None
         self._bounds_cache: tuple[str | None, str | None] | None = None
         self._separator_cache: dict[str, bool] = {}
@@ -1402,6 +1587,7 @@ class MyceliumKV:
 
     def _bump_revision(self) -> None:
         self._revision += 1
+        self._exact_count_cache = None
         self._ordered_keys_cache = None
         self._bounds_cache = None
         self._separator_cache.clear()
@@ -1795,6 +1981,7 @@ class MyceliumKV:
                     self._append_vector_cache_row(array)
         self._dirty = dirty
         self._revision += len(items)
+        self._exact_count_cache = None
         self._ordered_keys_cache = None
         self._bounds_cache = None
         self._separator_cache.clear()
@@ -1997,6 +2184,7 @@ class MyceliumKV:
             key_to_id.pop(keys[index], None)
             self._tombstones.add(index)
         self._revision += len(indices)
+        self._exact_count_cache = None
         self._ordered_keys_cache = None
         self._bounds_cache = None
         self._separator_cache.clear()
@@ -2170,7 +2358,28 @@ class MyceliumKV:
         if self._payload_index is None:
             self._payload_index = PayloadIndex(self._keys, self._payloads)
             self.mark_dirty()
-        return exact_candidate_count(where, self._payload_index)
+        index = self._payload_index
+        cache_key = canonical(where)
+        cache = getattr(self, "_exact_count_cache", None)
+        if cache is not None:
+            cached_key, cached_revision, cached_index, cached_result = cache
+            if (
+                cached_revision == self._revision
+                and cached_index is index
+                and cached_key == cache_key
+            ):
+                return cached_result
+        counted = _compound_payload_count(self, where, index, None, None)
+        if counted is None:
+            counted = exact_candidate_count(where, index)
+        if counted is not None:
+            self._exact_count_cache = (
+                cache_key,
+                self._revision,
+                index,
+                counted,
+            )
+        return counted
 
     def payload_exact_count_in_range(self, where, low, high):
         """Count exact filter matches in ``low <= key < high`` without keys."""
@@ -2180,6 +2389,11 @@ class MyceliumKV:
         if self._payload_index is None:
             self._payload_index = PayloadIndex(self._keys, self._payloads)
             self.mark_dirty()
+        counted = _compound_payload_count(
+            self, where, self._payload_index, low, high
+        )
+        if counted is not None:
+            return counted
         return exact_candidate_count_in_range(
             where, self._payload_index, low, high
         )

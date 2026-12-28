@@ -5,7 +5,9 @@ The intake workflow is a security boundary: it runs on untrusted issue text.
 This gate checks that actions are pinned to full commit SHAs, permissions are
 least-privilege, the workflow never checks out pull-request code, untrusted
 issue fields are not interpolated into shell blocks, and only the fixed triage
-labels can be applied. It performs local static checks only.
+labels can be applied. It also covers verify-lane-result.yml, the other
+issue-triggered workflow (it holds issues: write, id-token: write, and
+attestations: write). It performs local static checks only.
 """
 
 from __future__ import annotations
@@ -84,10 +86,15 @@ def _permission_errors(label: str, permissions: Any, *, allow_issues_write: bool
 
 
 def check_workflow_text(name: str, text: str) -> dict[str, Any]:
-    """Return check results for one validate-issue workflow document."""
+    """Return check results for one issue-triggered workflow document."""
     errors: list[str] = []
     uses_seen: list[str] = []
-    kind = "selftest" if "selftest" in name else "validate"
+    if "selftest" in name:
+        kind = "selftest"
+    elif name.startswith("verify-lane-result"):
+        kind = "verify"
+    else:
+        kind = "validate"
     if "pull_request_target" in text:
         errors.append("workflow must not use pull_request_target")
     try:
@@ -114,6 +121,21 @@ def check_workflow_text(name: str, text: str) -> dict[str, Any]:
             errors.append("issues trigger must include opened and edited types")
         if "secrets." in text:
             errors.append("validate-issue workflow must not reference repository secrets")
+    elif kind == "verify":
+        if trigger_names != {"issues", "workflow_dispatch"}:
+            errors.append(
+                "verify-lane-result workflow must be triggered only by issues events and workflow_dispatch"
+            )
+        issue_trigger = triggers.get("issues") if isinstance(triggers, dict) else None
+        types = issue_trigger.get("types") if isinstance(issue_trigger, dict) else None
+        if not isinstance(types, list) or not {"labeled", "edited"} <= {
+            str(item) for item in types
+        }:
+            errors.append("issues trigger must include labeled and edited types")
+        if "secrets." in text:
+            errors.append(
+                "verify-lane-result workflow must not reference repository secrets"
+            )
     else:
         if "pull_request_target" in trigger_names:
             errors.append("selftest workflow must not use pull_request_target")
@@ -129,6 +151,11 @@ def check_workflow_text(name: str, text: str) -> dict[str, Any]:
         if top_permissions != {}:
             errors.append(
                 "validate-issue top-level permissions must be empty {} so the job is least-privilege"
+            )
+    elif kind == "verify":
+        if top_permissions != {}:
+            errors.append(
+                "verify-lane-result top-level permissions must be empty {} so each job is least-privilege"
             )
     else:
         if not isinstance(top_permissions, dict):
@@ -157,6 +184,36 @@ def check_workflow_text(name: str, text: str) -> dict[str, Any]:
                 errors.append(
                     "triage job permissions must be exactly contents: read and issues: write"
                 )
+    elif kind == "verify":
+        if set(jobs) != {"verify", "selftest"}:
+            errors.append(
+                "verify-lane-result workflow must define exactly the verify and selftest jobs"
+            )
+        verify_job = jobs.get("verify")
+        if not isinstance(verify_job, dict):
+            errors.append("verify-lane-result workflow must define a verify job")
+        elif verify_job.get("permissions") != {
+            "contents": "read",
+            "issues": "write",
+            "id-token": "write",
+            "attestations": "write",
+        }:
+            errors.append(
+                "verify job permissions must be exactly contents: read, issues: write, "
+                "id-token: write, and attestations: write"
+            )
+        selftest_job = jobs.get("selftest")
+        if not isinstance(selftest_job, dict):
+            errors.append("verify-lane-result workflow must define a selftest job")
+        elif selftest_job.get("permissions") != {
+            "contents": "read",
+            "id-token": "write",
+            "attestations": "write",
+        }:
+            errors.append(
+                "selftest job permissions must be exactly contents: read, id-token: write, "
+                "and attestations: write"
+            )
 
     for job_name, job in jobs.items():
         if not isinstance(job, dict):
@@ -204,6 +261,10 @@ def check_workflow_text(name: str, text: str) -> dict[str, Any]:
                 )
             if kind == "validate" and "${{" in run_block:
                 errors.append(f"{where}: validate-issue run blocks must not interpolate expressions")
+            if kind == "verify" and "${{" in run_block:
+                errors.append(
+                    f"{where}: verify-lane-result run blocks must not interpolate expressions"
+                )
             if kind == "validate" and "github.event.issue.body" in run_block:
                 errors.append(f"{where}: issue body is interpolated into a run block")
             if kind == "validate" and "github.event.issue.title" in run_block:
@@ -259,7 +320,10 @@ def check_workflow_text(name: str, text: str) -> dict[str, Any]:
 def default_paths() -> list[Path]:
     workflows = ROOT / ".github" / "workflows"
     paths = sorted(workflows.glob("validate-issue*.yml"))
-    return paths
+    verify = workflows / "verify-lane-result.yml"
+    if verify.is_file():
+        paths.append(verify)
+    return sorted(paths)
 
 
 def main(argv: list[str] | None = None) -> int:

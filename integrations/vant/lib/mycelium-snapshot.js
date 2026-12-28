@@ -1072,9 +1072,11 @@ class MyceliumSnapshot {
         this._delta_duplicates = 0;
         this._delta_duplicate_records = 0;
         const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        // Resolve and validate the codec before allocating the vector matrix so
+        // a malformed manifest cannot trigger a huge allocation first.
+        const decoder = this.count > 0 ? this._decoder() : null;
         this.matrix = new Float32Array(this.count * this.dim);
         if (this.count > 0) {
-            const decoder = this._decoder();
             const stride = this.codeNbytes;
             const dim = this.dim;
             for (let index = 0; index < this.count; index += 1) {

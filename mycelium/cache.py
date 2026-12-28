@@ -89,7 +89,9 @@ class MyceliumCache:
                 ):
                     return amount
                 continue
-            old = record[1] if isinstance(record[1], dict) else {}
+            if not isinstance(record[1], dict) or _VALUE not in record[1]:
+                raise ValueError(f"key {key!r} is not a cache entry")
+            old = record[1]
             if self._expired(old):
                 expires = self._now() + ttl_sec if ttl_sec else 0
                 if self.db.compare_and_set(

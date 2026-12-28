@@ -132,11 +132,15 @@ trail. There is no hidden local worker.
 
 ### Main thread vs subagents
 
-- The **main thread** owns direction, reviews, merges, `staging`, and `main`;
-  it follows the direct branch flow unless the user asks for a PR.
-- A **subagent** owns one bounded investigation on its own branch in its own
-  sandbox. Definitions live in `.agents/agents/*.md` (see `docs/SUBAGENTS.md`) and
-  load at conversation start, not hot-reloaded.
+- The **main thread** owns direction, reviews, `staging`, and `main`.
+  It follows the direct branch flow unless the user asks for a PR. **Merge your
+  own PR once CI is green.** Do not wait for the owner to merge it.
+- A **subagent** owns one bounded investigation, runs in its own sandbox, and
+  works on its own branch. It never writes `main`. When it opens a PR, it waits
+  for all CI checks to be green and merges that PR itself; it does not merge
+  another agent's PR.
+- Subagent definitions live in `.agents/agents/*.md`; see
+  `docs/SUBAGENTS.md`. They are discovered at conversation start, not hot-reloaded.
 
 ### The three agents
 
@@ -153,8 +157,10 @@ Every subagent prompt is self-contained and includes:
 1. `Repository: dhaupin/mycelium. Base branch: staging.`
 2. `Read .agents/agents/<name>.md and follow it exactly.`
 3. Its unique branch name and the branch prefix.
-4. `Do not touch main. Do not force-push. Do not merge.`
-5. `Commit, push, and open a PR whose base is staging. If auth is unavailable, commit and report the exact push/PR command.`
+4. `Do not touch main. Do not force-push. Merge your own PR once CI is green;
+   do not wait for the owner to merge it.`
+5. `Commit, push, and open a PR whose base is staging. If auth is unavailable,
+   commit and report the exact push/PR command.`
 6. One bounded hypothesis and one reproducible result.
 7. Local temp data only; no network beyond git/GitHub; no secrets.
 8. `Task ID: T###-LANE-<nonce>` assigned by the main thread (never your own); the PR title starts with the full key.
@@ -203,10 +209,13 @@ renumbers; merged IDs are frozen with an alias note. Portable protocol:
 
 ### Review and merge
 
-- Read the agent's report and PR before merging, and run the relevant Python,
-  Node, and sidecar tests on the branch.
-- Only the main thread merges; a subagent report is evidence, not authority.
-  Prefer a squash/merge into `staging` after review, then fast-forward `main`.
+- Read the agent's report and its PR before merging.
+- Run the relevant Python, Node, and sidecar tests on the branch.
+- **Owner rule (2026-12-28): merge your own PR once CI is green. Do not wait for
+  the owner to merge it.** If CI fails, fix the branch and wait for green again.
+  A subagent report is evidence, not authority.
+- Prefer a squash/merge into `staging` after checks are green, then fast-forward
+  `main`.
 - Do not let a subagent modify `site.config.js`, `web/src`, `web/public`,
   `web/functions/`, `pyproject.toml`, or the default lane without an explicit task.
 
@@ -224,7 +233,7 @@ The active split is one integration lane and one hypha lane:
 | Lane | Branch | Owns | Merge |
 | --- | --- | --- | --- |
 | Integration | `staging` | direction, shared docs, review, tests, merges, release sync | direct; fast-forward `main` only at a gate |
-| Hypha | `hypha/<topic>` | one bounded task from its launch prompt and its feature files | PR base `staging`; squash merge; never merges itself |
+| Hypha | `hypha/<topic>` | one bounded task from its launch prompt and its feature files | PR base `staging`; squash merge your own PR once CI is green; never write `main` |
 
 The earlier hypha branch is `hypha-linux-aarch64-wheel` (S3E). Check for a stale
 remote `hypha` ref before creating `hypha/<topic>`; use `hypha-<topic>` in the
@@ -242,13 +251,14 @@ Rules:
    `docs/`, and `web/functions/`. Hypha writes feature reports under
    `labs/reports/` and puts shared-doc edits in the PR body for main to apply
    after review.
-5. After each merge, main runs the full Python and Node suites on `staging`; a
-   green PR is evidence, not authority.
-6. After a merge, hypha starts a fresh branch from the new `origin/staging`; do
-   not keep working on the merged branch.
-7. Current integration scope: post-#63 staging verification, S3/S5 evidence, and
-   release sync. Current hypha scope: the bounded task in its launch prompt; do
-   not expand it without a new task.
+5. Main runs the full Python and Node suites on `staging` after each merge.
+   Merge your own PR once CI is green; do not wait for the owner. A green PR is
+   evidence, not authority.
+6. After a merge, hypha starts a fresh branch from the new `origin/staging`;
+   do not keep working on the merged branch.
+7. Current integration scope: post-#63 staging verification, S3/S5 evidence,
+   and release sync. Current hypha scope: the bounded task named in its launch
+   prompt. Do not expand it without a new task.
 
 ## Layout
 
@@ -404,10 +414,12 @@ The Jekyll docs live in `docs/` and deploy to `https://docs.creadev.org/mycelium
    `scripts/check_docs.py` allows them only in `CHANGELOG.md`, `labs/TASKS.md`,
    `labs/DECISIONS.md`, and `labs/reports/`. Never write one in `AGENTS.md`.
 8. **Direct branch flow.** Commit to `staging`, fast-forward `main`, push both.
-   The fast-forward leaves the tree on `main`, so `git switch staging` before the
-   next edit; a commit on `main` first pushes `main` ahead of `staging` and inverts
-   the flow. No PR unless the user asks; subagents open PRs to `staging` as the
-   explicit exception, and the main thread reviews and merges.
+   The fast-forward leaves the working tree on `main`, so run
+   `git switch staging` before the next edit; a commit made on `main` first
+   pushes `main` ahead of `staging` and inverts the flow.
+   No PR unless the user asks. Subagents are the explicit exception: they open
+   PRs to `staging` under the flow above; once CI is green, the agent that
+   opened the PR merges it itself.
 9. **Coreforge is the site rig.** It is pinned at 1.11.0 and is a real
    dependency now. See `DEPLOY.md` and ADR-56 before changing the shell,
    docs lane, or deployment settings. Do not fork it casually.
@@ -421,22 +433,32 @@ The Jekyll docs live in `docs/` and deploy to `https://docs.creadev.org/mycelium
     staging without checking open PRs; `python scripts/task_ids.py check` must pass.
 13. **PRs, commits, and changelog.** External PRs target `staging` and stay
     rebased on `origin/staging`. Fill `.github/PULL_REQUEST_TEMPLATE.md`, start
-    the title with the full task key (or `Task ID: none (external proposal)` for
-    an outside proposal), sign commits with `git commit -s`, run
-    `python3 scripts/preflight.py --changed`, and add a `changelog.d/<slug>.md`
-    fragment for user-facing changes or write `no user-facing change`. Full
-    rules: `CONTRIBUTING.md`.
+    the title with the full task key (or write `Task ID: none (external
+    proposal)` for an outside proposal), sign commits with `git commit -s`, run
+    `python3 scripts/preflight.py --changed`, and add a
+    `changelog.d/<slug>.md` fragment for user-facing changes or write
+    `no user-facing change`. Full rules: `CONTRIBUTING.md`.
+14. **Merge your own PR once CI is green.** Do not wait for the owner to merge
+    it. If CI fails, fix the branch and wait for all checks to pass again.
 
 ## Current notes (2026-12-28) - pools, symbiont, and doc accuracy (T451-DOCS-MHDS6)
 
 - The site builds 29 routes on coreforge 1.11.0; `/pools` shows the official
-  `mycelium-pools@1` catalog. Root docs say 29 routes, corpus counts 119/105/67,
+  `mycelium-pools@1` catalog. Root docs say 29 routes, corpus counts 120/106/68,
   and 56 default plus 6 opt-in browser lanes.
 - `docs/CLI.md` covers every Python command and option plus the full Node CLI;
   `tests/test_cli_docs_coverage.py` and `tests/test_nav_coverage.py` guard the
   CLI docs, `docs/_data/nav.yml`, and the site menu.
-- SQL corpora pass PostgreSQL 119/119, MySQL 105/105, and SQLite 67/67;
+- SQL corpora pass PostgreSQL 120/120, MySQL 106/106, and SQLite 68/68;
   conformance passes 15/15.
+- T464-SQL-YEAPR: PostgreSQL standard paging is in. `Dialect.limit_all` and
+  `Dialect.fetch_clause` gate `LIMIT ALL`, `OFFSET n [ROW|ROWS]`, and
+  `FETCH FIRST|NEXT [n|ALL] ROW|ROWS ONLY`; `_parse_limit_offset()` is the one
+  helper and both select paths use it. Paging words are matched by word, not
+  added to `KEYWORDS`, so `AS only` still parses, but they must stay in
+  `CLAUSE_KEYWORDS` or `FROM t FETCH ...` reads `FETCH` as a table alias.
+  `FETCH ... WITH TIES` is `0A000` (manifest `fetch-with-ties`, later). Report:
+  `labs/reports/T464_SQL_STANDARD_PAGING.md`.
 - T462-SQL-KGDAX: `UPDATE t SET (a, b) = <row>` is PostgreSQL-only
   (`Dialect.row_assignment`). The parser desugars the source into one
   `RowField(source, index, width, column)` per column, so key renames, vectors,

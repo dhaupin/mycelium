@@ -308,11 +308,11 @@ viewers are still public.
 
 ## Current state
 
-- **Done:** main-thread work through T462, plus C1 and B1. The package, portable
+- **Done:** main-thread work through T464, plus C1 and B1. The package, portable
   formats, lanes, community store, local shards, browser lab and arena, audit
   ladder, PostgreSQL/MySQL/SQLite dialects, release lane, and site are wired end
-  to end. SQL compatibility through T462 and corpus counts are in
-  [docs/SQL.md](docs/SQL.md): PostgreSQL 119/119, MySQL 105/105, SQLite 67/67.
+  to end. SQL compatibility through T464 and corpus counts are in
+  [docs/SQL.md](docs/SQL.md): PostgreSQL 120/120, MySQL 106/106, SQLite 68/68.
   T234-T240 add bounded shard fanout, index-only graph handles, and
   `ShardedSearch`; the 32-shard vector routing probe is a measured negative for
   the next 10M build. The `fixed-128-lg` profile and the `mycelium forage` and

@@ -49,24 +49,19 @@ Shared-host ranges are wide, so use the medians and ranges together:
 | --- | --- | ---: | ---: | ---: |
 | `bulk_insert` (100k single-row, one txn) | total | 1,941.6 ms (1,835–2,270) | 1,434.5 ms (1,134–1,767) | **1.35x** |
 | | commit | 901.7 ms (797–1,072) | 505.9 ms (418–667) | **1.78x** |
-| | stage | 1,038.1 ms (1,019–1,198) | 879.0 ms (716–1,194) | 1.18x (ranges overlap) |
+| | stage | 1,038.1 ms (1,019–1,198) | 879.0 ms (716–1,194) | not claimed (overlap) |
 | | rows/s | 51,503 (44,046–54,482) | 69,708 (56,597–88,200) | **1.35x** |
-| `bulk_insert_batch` (100 batches) | total | 1,240.3 ms (1,026–1,552) | 915.2 ms (798–1,108) | **1.36x** |
+| `bulk_insert_batch` (100 batches) | total | 1,240.3 ms (1,026–1,552) | 915.2 ms (798–1,108) | not claimed (overlap) |
 | | commit | 885.0 ms (680–1,070) | 537.9 ms (480–630) | **1.65x** |
-| | stage | 355.3 ms (298–482) | 377.3 ms (318–509) | 0.94x (noise) |
-| | rows/s | 80,628 (64,423–97,436) | 109,263 (90,243–125,289) | **1.36x** |
-| `txn_100` (20 txns of 100 point UPDATEs) | median txn | 10.884 ms (7.56–19.69) | 9.529 ms (7.84–15.74) | 1.14x (overlap) |
-| | median commit | 9.397 ms (6.05–17.41) | 7.532 ms (6.29–13.15) | 1.25x (overlap) |
+| | stage | 355.3 ms (298–482) | 377.3 ms (318–509) | not claimed (overlap) |
+| | rows/s | 80,628 (64,423–97,436) | 109,263 (90,243–125,289) | not claimed (overlap) |
+| `txn_100` (20 txns of 100 point UPDATEs) | median txn | 10.884 ms (7.56–19.69) | 9.529 ms (7.84–15.74) | not claimed (overlap) |
+| | median commit | 9.397 ms (6.05–17.41) | 7.532 ms (6.29–13.15) | not claimed (overlap) |
 
-The bulk insert commit results are the clear win: commit ranges do not
-overlap for `bulk_insert_batch` and almost do not for `bulk_insert`; the
-row-at-a-time stage result overlaps and is partly noise. `txn_100` moves in
-the right direction but its ranges overlap heavily; treat it as weak/noisy
-evidence on this shared host. Single-row `bulk_insert` staging improved from
-the cached key checker and inline stage path, though the ranges overlap.
-The 99,392-row gap in `bulk_insert_batch` commit is consistent with removing
-the per-row tuple lists and per-row `_put_array` overhead; WAL encoding itself
-was not changed.
+The clean wins are `bulk_insert` total and commit gates and rows/s, plus
+`bulk_insert_batch` commit; their ranges do not overlap. The stage rows,
+`bulk_insert_batch` total and rows/s, and both `txn_100` rows have overlapping
+ranges, so they carry no speedup claim. WAL encoding itself was not changed.
 
 ## Tests
 
@@ -109,4 +104,5 @@ still overlaps and is noise. All digests matched.
 - The staged mapping path is used only when every staged operation is a put
   and the store is not compact; all other cases keep the existing path.
 - Shared-host timings are noisy; repeat the paired receipt if a smaller
-  difference matters. The `txn_100` and single-row staging ranges overlap.
+  difference matters. The stage, batch-total/rows-s, and `txn_100` rows overlap;
+  only the non-overlapping rows above are claimed.

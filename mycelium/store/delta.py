@@ -103,14 +103,18 @@ def _read_delta(path) -> DeltaJournal:
         if not key:
             raise ValueError("delta record has an empty key")
         offset += key_length
-        payload = (
-            json.loads(
-                raw[offset : offset + payload_length].decode("utf-8"),
-                parse_constant=_reject_constant,
-            )
-            if payload_length
-            else None
-        )
+        if payload_length:
+            try:
+                payload = json.loads(
+                    raw[offset : offset + payload_length].decode("utf-8"),
+                    parse_constant=_reject_constant,
+                )
+            except RecursionError:
+                raise ValueError(
+                    "delta payload JSON is nested too deeply"
+                ) from None
+        else:
+            payload = None
         offset += payload_length
         vector = None
         if dim:

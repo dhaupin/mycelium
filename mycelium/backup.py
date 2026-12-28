@@ -167,7 +167,7 @@ class BackupStore:
                 manifest_path.read_text(encoding="utf-8"),
                 parse_constant=_reject_constant,
             )
-        except (OSError, json.JSONDecodeError) as error:
+        except (OSError, ValueError, RecursionError) as error:
             raise ValueError(f"cannot read backup {directory.name}: {error}") from error
         if not isinstance(manifest, dict):
             raise ValueError(f"backup {directory.name} manifest is not an object")

@@ -207,6 +207,14 @@ CLAUSE_KEYWORDS = {
     "OUTER",
     "ON",
     "USING",
+    # The paging words close a table reference even though they are not
+    # reserved, so `FROM t FETCH FIRST 1 ROWS ONLY` does not read `FETCH` as an
+    # alias.
+    "FETCH",
+    "FIRST",
+    "NEXT",
+    "ONLY",
+    "TIES",
 }
 
 
@@ -1075,6 +1083,7 @@ class TruncateStatement:
 class DropTableStatement:
     table: str
     if_exists: bool = False
+    temporary: bool = False
 
 
 @dataclass(frozen=True)
@@ -1994,7 +2003,7 @@ class Parser:
         if self.match_keyword("IF"):
             self.expect_keyword("EXISTS")
             if_exists = True
-        return DropTableStatement(self.parse_identifier(), if_exists)
+        return DropTableStatement(self.parse_identifier(), if_exists, temporary)
 
     def parse_type_name(self) -> str:
         token = self.advance()
@@ -2384,12 +2393,7 @@ class Parser:
                 statement, set_ops=statement.set_ops + (SetOp(operator, right),)
             )
         order = self.parse_order_items()
-        limit = None
-        offset = None
-        if self.match_keyword("LIMIT"):
-            limit = self.parse_expression()
-        if self.match_keyword("OFFSET"):
-            offset = self.parse_expression()
+        limit, offset = self._parse_limit_offset()
         locking = self.parse_locking_clause()
         self.match("PUNCT", ";")
         return self.resolve_window_names(
@@ -2402,6 +2406,59 @@ class Parser:
                 locking_of=self._locking_tables,
             )
         )
+
+    def _parse_limit_offset(self):
+        """Parse the paging clauses: `LIMIT`, `OFFSET`, and `FETCH`."""
+        limit = None
+        offset = None
+        if self.match_keyword("LIMIT"):
+            if self.match_keyword("ALL"):
+                if not self.dialect.limit_all:
+                    raise SQLSyntaxError(
+                        f"LIMIT ALL is not supported by the {self.dialect.name} dialect"
+                    )
+            else:
+                first = self.parse_expression()
+                if self.dialect.limit_offset_comma and self.match("PUNCT", ","):
+                    offset = first
+                    limit = self.parse_expression()
+                else:
+                    limit = first
+        if self.match_keyword("OFFSET"):
+            offset = self.parse_expression()
+            if self.dialect.fetch_clause:
+                self._parse_rows_keyword("OFFSET", required=False)
+                if self.match_keyword("LIMIT"):
+                    limit = self.parse_expression()
+        if self.match_word("FETCH"):
+            if not self.dialect.fetch_clause:
+                raise SQLSyntaxError(
+                    f"FETCH is not supported by the {self.dialect.name} dialect"
+                )
+            if not (self.match_word("FIRST") or self.match_word("NEXT")):
+                raise SQLSyntaxError("expected FIRST or NEXT after FETCH")
+            if self.match_keyword("ALL"):
+                limit = None
+            else:
+                token = self.peek()
+                rows_word = token.kind in ("KEYWORD", "IDENT") and (
+                    token.value == "ROW" or token.value == "ROWS"
+                )
+                if token.kind == "EOF":
+                    raise SQLSyntaxError("expected a row count after FETCH")
+                limit = Literal(1) if rows_word else self.parse_expression()
+            self._parse_rows_keyword("FETCH")
+            if self.match_word("WITH"):
+                self.expect_word("TIES")
+                raise SQLError("FETCH ... WITH TIES is not supported", "0A000")
+            self.expect_word("ONLY")
+        return limit, offset
+
+    def _parse_rows_keyword(self, clause: str, required: bool = True) -> None:
+        if self.match_word("ROW") or self.match_word("ROWS"):
+            return
+        if required:
+            raise SQLSyntaxError(f"expected ROW or ROWS in the {clause} clause")
 
     def parse_select(self) -> SelectStatement:
         statement = self._parse_intersect_chain(self.parse_select_core())
@@ -2419,17 +2476,7 @@ class Parser:
                 statement, set_ops=statement.set_ops + (SetOp(operator, right),)
             )
         order = self.parse_order_items()
-        limit = None
-        offset = None
-        if self.match_keyword("LIMIT"):
-            first = self.parse_expression()
-            if self.dialect.limit_offset_comma and self.match("PUNCT", ","):
-                offset = first
-                limit = self.parse_expression()
-            else:
-                limit = first
-        if self.match_keyword("OFFSET"):
-            offset = self.parse_expression()
+        limit, offset = self._parse_limit_offset()
         locking = self.parse_locking_clause()
         self.match("PUNCT", ";")
         return self.resolve_window_names(
@@ -3195,40 +3242,43 @@ class Parser:
         precedence = {
             "OR": 1,
             "AND": 2,
-            "=": 3,
-            "!=": 3,
-            "<>": 3,
-            "<": 3,
-            "<=": 3,
-            ">": 3,
-            ">=": 3,
-            "LIKE": 3,
-            "ILIKE": 3,
-            "GLOB": 3,
-            "IN": 3,
-            "BETWEEN": 3,
-            "<->": 3,
-            "<=>": 3,
-            "->": 6,
-            "->>": 6,
-            "#>": 6,
-            "#>>": 6,
-            "@>": 3,
-            "<@": 3,
-            "?": 3,
-            "?|": 3,
-            "?&": 3,
-            "||": 1 if self.dialect.name == "mysql" else 4,
-            "+": 4,
-            "-": 4,
-            "*": 5,
-            "/": 5,
-            "%": 5,
+            "=": 4,
+            "!=": 4,
+            "<>": 4,
+            "<": 4,
+            "<=": 4,
+            ">": 4,
+            ">=": 4,
+            "LIKE": 4,
+            "ILIKE": 4,
+            "GLOB": 4,
+            "IN": 4,
+            "BETWEEN": 4,
+            "<->": 4,
+            "<=>": 4,
+            "->": 7,
+            "->>": 7,
+            "#>": 7,
+            "#>>": 7,
+            "@>": 4,
+            "<@": 4,
+            "?": 4,
+            "?|": 4,
+            "?&": 4,
+            "||": 1 if self.dialect.name == "mysql" else 5,
+            "+": 5,
+            "-": 5,
+            "*": 6,
+            "/": 6,
+            "%": 6,
         }
         while True:
             token = self.peek()
             if token.kind == "KEYWORD" and token.value == "IS":
-                level = 7
+                # IS binds looser than every comparison and arithmetic
+                # operator, so `a + 1 IS NULL` means `(a + 1) IS NULL` and
+                # `j ->> 'k' IS NULL` means `(j ->> 'k') IS NULL`.
+                level = 3
                 if level < min_precedence:
                     break
                 self.advance()
@@ -3239,7 +3289,7 @@ class Parser:
                             "IS DISTINCT FROM is not supported by the mysql dialect"
                         )
                     self.expect_keyword("FROM")
-                    right = self.parse_expression(4)
+                    right = self.parse_expression(5)
                     left = Binary(
                         "IS NOT DISTINCT FROM" if negate else "IS DISTINCT FROM",
                         left,

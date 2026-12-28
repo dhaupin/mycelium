@@ -230,7 +230,17 @@ def _binary_value(value, column: ResultColumn) -> bytes:
     if type_code == MYSQL_TYPE_TINY:
         return struct.pack("<b", 1 if value else 0)
     if type_code == MYSQL_TYPE_LONGLONG:
-        return struct.pack("<q", int(value))
+        try:
+            number = int(value)
+        except (TypeError, ValueError, OverflowError) as error:
+            raise SQLError(
+                "integer value is out of range for the binary protocol", "22003"
+            ) from error
+        if not -(1 << 63) <= number <= (1 << 63) - 1:
+            raise SQLError(
+                "integer value is out of range for the binary protocol", "22003"
+            )
+        return struct.pack("<q", number)
     if type_code == MYSQL_TYPE_DOUBLE:
         return struct.pack("<d", float(value))
     encoded = _encode_value(value)
@@ -636,7 +646,19 @@ class MySqlConnection:
         except _QUERY_ERRORS as error:
             await self._error(error)
             return
-        self._write_result(result, binary=True)
+        try:
+            self._write_result(result, binary=True)
+        except SQLError as error:
+            await self._error(error)
+            return
+        except struct.error:
+            await self._error(
+                SQLError(
+                    "value cannot be encoded in the MySQL binary protocol",
+                    "22003",
+                )
+            )
+            return
         await self.writer.drain()
 
     async def _close_prepared(self, payload: bytes) -> None:
@@ -767,11 +789,15 @@ class MySqlConnection:
     def _binary_row(
         self, row: tuple, columns: tuple[ResultColumn, ...]
     ) -> bytes:
-        null_bitmap = bytearray((len(columns) + 7) // 8)
+        # The binary result row null bitmap reserves its first two bits, so a
+        # column at index n uses bit n + 2 and the packet carries
+        # (columns + 7 + 2) // 8 bitmap bytes.
+        null_bitmap = bytearray((len(columns) + 7 + 2) // 8)
         values = []
         for index, (value, column) in enumerate(zip(row, columns)):
             if value is None:
-                null_bitmap[index // 8] |= 1 << (index % 8)
+                bit = index + 2
+                null_bitmap[bit // 8] |= 1 << (bit % 8)
             else:
                 values.append(_binary_value(value, column))
         return b"\x00" + bytes(null_bitmap) + b"".join(values)

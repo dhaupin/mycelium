@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import MutableMapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -242,6 +243,73 @@ class AttachedDatabase:
             self.db.close()
 
 
+def _is_temporary(item) -> bool:
+    return bool(getattr(item, "temporary", False))
+
+
+class _LayeredObjects(MutableMapping):
+    """Session view of catalog objects: temporary ones stay local.
+
+    Permanent tables, views, and triggers live in one shared dictionary so
+    DDL on one connection is visible to the others. Temporary objects belong
+    to one session only; a session never sees another session's temporary
+    objects, and a temporary entry shadows a shared entry under the same key
+    without changing the shared dictionary.
+    """
+
+    __slots__ = ("_shared", "_local")
+
+    def __init__(self, shared):
+        self._shared = shared
+        self._local = {}
+
+    def __getitem__(self, key):
+        if key in self._local:
+            return self._local[key]
+        value = self._shared[key]
+        if _is_temporary(value):
+            raise KeyError(key)
+        return value
+
+    def __setitem__(self, key, value):
+        if _is_temporary(value):
+            self._local[key] = value
+        else:
+            self._local.pop(key, None)
+            self._shared[key] = value
+
+    def __delitem__(self, key):
+        if key in self._local:
+            del self._local[key]
+            return
+        value = self._shared[key]
+        if _is_temporary(value):
+            raise KeyError(key)
+        del self._shared[key]
+
+    def __contains__(self, key):
+        if key in self._local:
+            return True
+        value = self._shared.get(key)
+        return value is not None and not _is_temporary(value)
+
+    def __iter__(self):
+        seen = set()
+        for key in self._local:
+            seen.add(key)
+            yield key
+        for key, value in self._shared.items():
+            if key not in seen and not _is_temporary(value):
+                yield key
+
+    def __len__(self):
+        count = len(self._local)
+        for key, value in self._shared.items():
+            if key not in self._local and not _is_temporary(value):
+                count += 1
+        return count
+
+
 @dataclass
 class Catalog:
     tables: dict[str, Table] = field(default_factory=dict)
@@ -255,6 +323,43 @@ class Catalog:
         }
     )
     attached: dict[str, AttachedDatabase] = field(default_factory=dict)
+    _session_root: "Catalog | None" = field(
+        default=None, repr=False, compare=False
+    )
+    # Shared counter bumped by every DDL change, so a plan cache in another
+    # session notices that the schema moved under it.
+    _schema_box: list[int] = field(
+        default_factory=lambda: [0], repr=False, compare=False
+    )
+
+    def schema_stamp(self) -> int:
+        return self._schema_box[0]
+
+    def bump_schema_stamp(self) -> int:
+        self._schema_box[0] += 1
+        return self._schema_box[0]
+
+    def session(self) -> "Catalog":
+        """Return a connection-local catalog sharing permanent objects.
+
+        A temporary table, view, trigger, or attached database belongs to the
+        session that created it. ``Engine`` takes a session view at creation,
+        so ``fork()`` and a second engine over the same index get isolated
+        temporary state while permanent DDL stays shared.
+        """
+        root = self._session_root if self._session_root is not None else self
+        view = Catalog(
+            tables=_LayeredObjects(root.tables),
+            views=_LayeredObjects(root.views),
+            triggers=_LayeredObjects(root.triggers),
+            schema_path=root.schema_path,
+            pragma_path=root.pragma_path,
+            pragmas=root.pragmas,
+            attached={},
+            _session_root=root,
+            _schema_box=root._schema_box,
+        )
+        return view
 
     @classmethod
     def from_store(
