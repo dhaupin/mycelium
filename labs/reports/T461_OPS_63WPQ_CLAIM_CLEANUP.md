@@ -79,4 +79,31 @@ checked by the guard test.
 
 ## Full test suites (0.5.1 prepared, no tag or publish)
 
-Results are recorded after the final-tree runs below.
+The final tree merged `origin/staging` at `d7d9fed7` and ran the suites once.
+
+- Python (`PYTHONPATH="$PWD" ../.venv/bin/python -m pytest -q`): **4684 passed,
+  84 skipped, 4 failed in 632.40 s**. The four failures were environment-only:
+  `tests/test_forage.py::test_forage_signs_and_verifies` and two
+  `tests/test_gistory_web.py` tests need the crypto extra (`cryptography` was
+  absent from the venv), and
+  `tests/test_web_contract.py::test_colony_view_and_local_haul_progress_ship_in_the_built_site`
+  read a stale pre-merge `web/dist`. After `npm run build` (30/30 pages) and
+  installing `cryptography` in the venv, the failing files reran clean:
+  **16 passed**
+  (`test_forage.py::test_forage_signs_and_verifies tests/test_gistory_web.py
+  tests/test_web_contract.py`). No code tests failed.
+- Node (`PYTHONPATH="$PWD:../.pydeps" node --test tests/*.test.mjs`): **377
+  passed, 1 skipped** (WASM golden fixtures skipped because
+  `MYCELIUM_WASM_DIR` is unset; the Rust/WASM job owns it).
+- Sidecar (`integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py`):
+  **36 tests OK**.
+- Rust: `cargo` is not installed in this environment, so the Rust suite was
+  not run.
+- Release checks: `scripts/task_ids.py check` (353 rows, max T463),
+  `scripts/check_release.py --tag v0.5.1`, `scripts/generate_releases.py
+  --check`, `scripts/live_frame.py --check` (5 frames), `scripts/check_docs.py`
+  (513 markdown files, 0 missing links, 0 drift), `npm run doctor` (52 gates,
+  2 skipped, 0 fail), `npm run check` (42 gates, 12 skipped, PASS), and
+  `npm run build` (30/30 pages, prestruct/SEO/HEAD/SHIPPED PASS) all passed.
+  The changelog gate inside doctor read `[0.5.1]` with 24 open fragments.
+- No tag or publish was performed; 0.5.1 stays prepared only.
