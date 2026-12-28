@@ -7,3 +7,4 @@
 
 - Trimmed the next five long docs pages: `docs/DB.md` 276 -> 255, `docs/FORMAT_PLAN.md` 248 -> 225, `docs/SHARDING.md` 222 -> 206, `docs/AUDIT.md` 217 -> 201, `docs/SOAK.md` 215 -> 199.
 - Parallel accuracy sweep of the 47 `docs/` pages last passes did not open, plus a re-check of `docs/SOAK.md`: fixed stale claims in 24 pages covering SQL adapters, algorithms, branches, budget, changefeed, filters, cost, high-recall, package timings, lane receipts, site/security/remote behavior, transactions, updates, upgrading, vector shards, connector contracts, and `/srv` runtimes.
+- Adopted the four refreshed `/community` CI visual baselines after regenerating the community snapshot for the `docs/PROMOTION.md` hash change.
