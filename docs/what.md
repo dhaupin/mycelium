@@ -12,9 +12,9 @@ Everything in a mycelium tree is one of three things: generated from the identit
 
 ## The identity
 
-`site.config.js` is the only file that knows who the site is. It holds the name, the public URL, the docs mount and base path, the theme pack and its localStorage keys, the nav vocabulary, the route table (which drives the sitemap and the prerender list), the app roster, and the maker line.
+`site.config.js` is the only file that knows who the site is. It holds the name, the public URL, the docs mount and base path, the theme pack and its localStorage keys, the nav vocabulary, the route table (which drives the sitemap and the prerender list), the app roster, the maker line, and the `web` switch - the shell's landing, or an external app at its own `root`.
 
-The bundle imports it directly. The three surfaces that cannot import JavaScript - Jekyll's `_config.yml`, the after-build layer's YAML, and the web manifest - are generated from it, and each generated file says so in its own header. A literal of the product name outside that file is a refusal, not a warning: that is the brand census.
+The bundle imports the generated ESM view (`web/src/site.config.js`, or an external app's `identityView`). The surfaces that cannot import JavaScript - Jekyll's `_config.yml`, the after-build layer's YAML, the web manifest, the paper map and boot, and the docs stylesheets - are generated from it, and each generated file says so in its own header. A literal of the product name outside that file is a refusal, not a warning: that is the brand census.
 
 ## The generated set
 
@@ -31,9 +31,10 @@ The bundle imports it directly. The three surfaces that cannot import JavaScript
 | `web/public/site.webmanifest` | the install name, colours, and icons |
 | `docs/assets/content.css` | the prose surface the docs and the landing share |
 | `docs/assets/docs-theme.css` | the docs palette, generated from the pack |
-| `docs/assets/site.css` | the docs chrome: header, sidebar, search modal |
 | `docs/assets/apps-menu.css` | the app roster's menu, in the pack's tokens |
 | `docs/_data/nav_packages.yml` | a package's section, written only when `docs.packages` is declared |
+
+An external app names `web.root` - or several roots with `web.apps` - so the web-generated files land under each root instead of `web/`; `theme-paper.js`, `theme-boot.js` and `site.webmanifest` are skipped because the app owns them, while `identityView` and `tokens` move the two files it imports (either may be `false`). The installed shell's `DEPLOY.md` carries the full contract.
 
 A tree that shares its docs between packages gets one more generated surface per package; the docs lane's *A monorepo's docs* page is the reference for that axis. (It is a docs page, so it is not linked from here: this page renders on both halves, and the landing has no `/packages/` route to land on.)
 
@@ -51,7 +52,7 @@ A scheme is a block in the pack, not a fork of the stylesheet. Adding one is a b
 
 ## The gates
 
-Each gate names the file and the line, and the flow stops at the first refusal, so a red is one fix rather than a list. These are the ones a new site meets first; `coreforge check` runs the whole set, and `MANIFEST.md` at the repo root carries the full table.
+Each gate names the file and the line, and `check` reports every gate that failed, so a red is a fix rather than a mystery. These are the ones a new site meets first; `coreforge check` runs the whole set, the tier table lives in the installed shell's `bin/coreforge.mjs`, and the installed shell's `MANIFEST.md` carries provenance receipts.
 
 | Gate | What it refuses |
 | --- | --- |
@@ -68,7 +69,7 @@ Each gate names the file and the line, and the flow stops at the first refusal, 
 
 ## What you own
 
-Six hooks belong to the site, and `update` never overwrites them: `web/src/pages/routes.jsx` (extra routes), `web/src/pages/nav.js` (nav extras and drawer sections), `web/src/pages/shell.jsx` (layout before and after), `web/src/pages/seo.js` (prerender overrides), `web/src/pages.css` (page styles), and `web/head.html` (head extras).
+Six hooks belong to the site, and `update` never overwrites them: `web/src/pages/routes.jsx` (the route registry), `web/src/pages/nav.js` (nav extras and drawer sections), `web/src/pages/shell.jsx` (layout before and after), `web/src/pages/seo.js` (prerender overrides), `web/src/pages.css` (page styles), and `web/head.html` (head extras).
 
-Your pages, your pack, and your prose are yours as well. When a new shell version imports a hook the tree does not have yet, `update` prints a `needs:` list instead of guessing, and `--write-needs` seeds the missing files. [How a site joins the shell]({{ '/how/' | relative_url }}) is the path through those steps.
+Your pages, your pack, your prose and `docs/assets/site.css` are yours as well: `sync` writes that stylesheet's stub once and never touches it again, and an edit there is not drift. The docs chrome itself lives in `docs/_layouts/default.html`, with the palette in the generated `docs-theme.css`. When a new shell version imports a hook the tree does not have yet, `update` prints a `needs:` list instead of guessing, and `--write-needs` seeds the missing files. [How a site joins the shell]({{ '/how/' | relative_url }}) is the path through those steps.
 
