@@ -168,6 +168,7 @@ def plan(paths: list[str], root: Path = ROOT) -> dict[str, Any]:
                 ".github/workflows/scale-gate.yml",
                 "experiments/search_perf.py",
                 "experiments/search_gate.py",
+                "experiments/reference_hardware.py",
                 "labs/data/search_perf_baseline_20k.json",
             ),
         ):
@@ -180,6 +181,7 @@ def plan(paths: list[str], root: Path = ROOT) -> dict[str, Any]:
                     "tests/test_search_perf.py",
                     "tests/test_search_gate.py",
                     "tests/test_scale_gate.py",
+                    "tests/test_reference_hardware.py",
                 ),
             )
         if path == "experiments/lane_control.py":

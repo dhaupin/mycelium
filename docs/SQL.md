@@ -309,6 +309,37 @@ send the same JSON text through `$1`.
   inserting, updating, using one as a key, or placing one in an `ARRAY[...]`
   fails with `42804`. MySQL and SQLite reject the syntax. Contract:
   `labs/PRD_SQL_ROW_VALUES.md`.
+- A multi-column subquery is a row value. `(a, b) = (SELECT x, y ...)` compares
+  whole rows and keeps every scalar-subquery rule: at most one row (`21000`), an
+  empty result compares as unknown, and the column count must match the left
+  operand (`42601`). It works in `WHERE`, in a `JOIN ... ON`, in `IS [NOT]
+  DISTINCT FROM`, and inside `ROW_TO_JSON`; `x op ANY|ALL (SELECT ...)` takes
+  the same row shape, so `(a, b) = ANY (SELECT x, y ...)` compares row by row.
+  `SELECT (SELECT 1, 2)` answers the record text `(1,2)`. MySQL and SQLite stay
+  scalar-only (`Dialect.row_subquery`), so they keep `42601`. Two divergences:
+  `(a, b) = (SELECT x)` raises `42804` where PostgreSQL says `42601 subquery has
+  too few columns`, since the subquery cannot see the expected width; and
+  `((SELECT 1, 2)).f2` stops at parse time with `42601`, like the other
+  parenthesised-expression cases. `pg_typeof(ROW(...))` reports `record`.
+- `ROW(...) IS NULL` is true when every field is null and `IS NOT NULL` is true
+  when every field is non-null, so `ROW(1, NULL)` answers false to both, as
+  PostgreSQL does. `row_to_json` keeps duplicate field names: an anonymous
+  subquery row renders `{"?column?":1,"?column?":2}`.
+- Multiple-column assignment. `UPDATE t SET (a, b) = <row>` fills several
+  columns from one row-valued source: a multi-column subquery, `ROW(...)`, or a
+  bare `(1, 2)` list. The parser rewrites the source into one field per column,
+  so the ordinary assignment path still handles primary-key changes, vector
+  columns, `NOT NULL` (`23502`), duplicate targets (`42701`), and `RETURNING`;
+  `INSERT ... ON CONFLICT ... DO UPDATE SET (a, b) = ...` takes the same shape.
+  A source that is not a row is `42601` (`source for a multiple-column UPDATE
+  item must be a sub-SELECT or ROW() expression`), and a column-count mismatch
+  is `42601 (number of columns does not match number of values)`. The source
+  expression is evaluated once per assigned column, which costs a second scalar
+  lookup for a two-column subquery but cannot change the answer. `DEFAULT`
+  inside a row source is `42601`. MySQL and SQLite reject the shape with
+  `42601` (`Dialect.row_assignment`); `SET (a) = ROW(...)` is accepted the same
+  way, so a one-column list is not special. Contract:
+  `labs/PRD_SQL_ROW_VALUES.md`.
 - Field access. `(expr).name` reads a field of a row: `(ROW(1, 'a')).f2` is
   `a`, and a table row works the same way, so `(d).id` reads the primary key and
   the result column is named `id`. A scalar operand raises `42809`
@@ -627,7 +658,7 @@ differences.
 
 
 The committed PostgreSQL corpus is
-`sql/corpus/postgres/corpus.json`. It has 116 cases over one deterministic
+`sql/corpus/postgres/corpus.json`. It has 118 cases over one deterministic
 fixture plus a second `tenants` table: projection, constants, `SHOW`, filters,
 `IN`, `LIKE`, `BETWEEN`, `IS NULL`, boolean logic, ordering, `LIMIT`/`OFFSET`,
 `DISTINCT`, vector L2 and cosine order, aggregates, `GROUP BY`/`HAVING`,
@@ -642,7 +673,7 @@ recursive CTEs, DDL, index and column metadata, window functions and named
 windows, aggregate `FILTER`, JSON operators, PostgreSQL arrays and casts,
 interval arithmetic, and expected SQLSTATE failures.
 
-The MySQL corpus is `sql/corpus/mysql/corpus.json`. It has 102 cases over the
+The MySQL corpus is `sql/corpus/mysql/corpus.json`. It has 104 cases over the
 same fixture: backtick identifiers, `LIMIT offset, count`, `?`
 parameters in reads and writes, `#` comments, backslash strings,
 `CONCAT`/`IFNULL`, `SHOW TABLES`/`COLUMNS`/`VARIABLES`, `@@version_comment`,
@@ -654,7 +685,7 @@ views, set operations, recursive CTEs, `ANY`/`ALL` over subqueries, and
 explicit rejections for `RETURNING`, `ILIKE`, `ON CONFLICT`, and grouping
 sets.
 
-The SQLite corpus is `sql/corpus/sqlite/corpus.json`. It has 64 cases over the
+The SQLite corpus is `sql/corpus/sqlite/corpus.json`. It has 66 cases over the
 same fixture: SQLite affinity, `AUTOINCREMENT`, `WITHOUT ROWID`, `PRAGMA`,
 JSON1 operators, `GLOB`, `ON CONFLICT`, window functions, `VALUES` rows and
 expressions, temporary tables, `DEFAULT` in inserts, DDL, transactions and
@@ -663,11 +694,11 @@ forms.
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 117/117 passed, 0 failed
+# postgres corpus: 119/119 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 103/103 passed, 0 failed
+# mysql corpus: 105/105 passed, 0 failed
 python -m experiments.sql_corpus --dialect sqlite
-# sqlite corpus: 65/65 passed, 0 failed
+# sqlite corpus: 67/67 passed, 0 failed
 ```
 
 The runner writes `labs/data/sql_corpus_receipt.json`,
@@ -1247,10 +1278,10 @@ part of the MySQL adapter. `sql.embedded` is the in-process SQLite surface;
 `sql.d1_http` is the remote D1 surface. The SQLite dialect is implemented for
 the committed corpus:
 
-- `sql/corpus/sqlite/corpus.json` - 64 executable cases;
+- `sql/corpus/sqlite/corpus.json` - 66 executable cases;
 - `sql/corpus/sqlite/planned.json` - no planned features;
 - `sql/corpus/sqlite/unsupported.json` - 8 explicit non-goals;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 65/65 corpus pass;
+- `labs/data/sql_corpus_sqlite_receipt.json` - 67/67 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: done`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs the corpus. A step may

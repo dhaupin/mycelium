@@ -71,6 +71,7 @@ def test_wasm_golden_inputs_pin_both_high_recall_codecs():
     assert corpus["lanes"]["e8_e8_6_10"]["lane_id"] == "e8-e8.v1.d64.b8.q6.r10"
 
 
+# Set MYCELIUM_WASM_DIR to the wasm-bindgen output from the rust CI job to run this.
 @pytest.mark.skipif(
     not os.environ.get("MYCELIUM_WASM_DIR"),
     reason="MYCELIUM_WASM_DIR is set by the rust CI job after wasm-bindgen",

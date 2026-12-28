@@ -27,7 +27,9 @@ PARSER = ROOT / "mycelium_ext" / "adapters" / "sql" / "parser.py"
 EXECUTOR_DIALECT_SITES = 33
 # T417 added one: the PostgreSQL INTERVAL literal is grammar only in that
 # dialect, and MySQL must keep rejecting it.
-PARSER_DIALECT_SITES = 48
+# T462 added one: the multiple-column assignment message names the dialect; the
+# decision itself is the `row_assignment` field.
+PARSER_DIALECT_SITES = 49
 
 
 def _count(path: Path) -> int:

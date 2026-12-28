@@ -4,6 +4,7 @@ import pytest
 from mycelium import MyceliumDB
 from mycelium.store import MyceliumKV
 
+# Optional graph-index tests need faiss-cpu; skip this module when faiss is absent.
 pytest.importorskip("faiss")
 
 

@@ -2868,6 +2868,75 @@
           }
         }
       ]
+    },
+    {
+      "id": "sqlite-row-subquery-scalar-only",
+      "steps": [
+        {
+          "sql": "SELECT (SELECT price, tenant FROM documents WHERE id = 'a')",
+          "error": {
+            "kind": "SQLError",
+            "code": "42601",
+            "message": "subquery must return only one column"
+          }
+        },
+        {
+          "sql": "SELECT (price, tenant) = ANY (SELECT price, tenant FROM documents)",
+          "error": {
+            "kind": "SQLSyntaxError",
+            "code": "42601",
+            "message": "row values are not supported by the sqlite dialect"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sqlite-row-assignment",
+      "steps": [
+        {
+          "sql": "UPDATE documents SET (price, tag) = (SELECT 11, 'z') WHERE id = 'a'",
+          "error": {
+            "kind": "SQLSyntaxError",
+            "code": "42601",
+            "message": "multiple-column assignment is not supported by the sqlite dialect"
+          }
+        },
+        {
+          "sql": "UPDATE documents SET price = 12, tag = 'q' WHERE id = 'a' RETURNING id, price, tag",
+          "expect": {
+            "tag": "UPDATE 1",
+            "columns": [
+              "id",
+              "price",
+              "tag"
+            ],
+            "rows": [
+              [
+                "a",
+                12,
+                "q"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id, price, tag FROM documents WHERE id = 'a'",
+          "expect": {
+            "columns": [
+              "id",
+              "price",
+              "tag"
+            ],
+            "rows": [
+              [
+                "a",
+                12,
+                "q"
+              ]
+            ]
+          }
+        }
+      ]
     }
   ],
   "notes": {

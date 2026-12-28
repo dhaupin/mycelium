@@ -39,7 +39,8 @@ jobs:
             --max-qps-regression 0.6 \
             --max-rss-regression 2.0 \
             --max-bytes-regression 0.02 \
-            --max-build-regression 2.0
+            --max-build-regression 2.0 \
+            --require-same-hardware
       - name: Build the search-perf candidate
         env:
           MYCELIUM_NATIVE: "off"
@@ -62,4 +63,5 @@ jobs:
             --max-p99-regression 1.0 \
             --max-qps-regression 0.4 \
             --max-bytes-regression 0.02 \
-            --require-same-plan
+            --require-same-plan \
+            --require-same-hardware

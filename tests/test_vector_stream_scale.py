@@ -45,6 +45,7 @@ def test_vector_stream_receipt_is_valid(tmp_path):
 
 
 def test_hdf5_vector_stream_uses_a_real_corpus(tmp_path):
+    # Optional HDF5 corpus test needs h5py; skip this test when h5py is absent.
     h5py = __import__("pytest").importorskip("h5py")
     import numpy as np
 
