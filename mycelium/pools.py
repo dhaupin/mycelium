@@ -37,7 +37,7 @@ def load_pools(path=None) -> dict:
         if not isinstance(pool, dict):
             raise ForageError("pool must be an object")
         pool_id = pool.get("id")
-        if not isinstance(pool_id, str) or not _ID.match(pool_id):
+        if not isinstance(pool_id, str) or not _ID.fullmatch(pool_id):
             raise ForageError(f"invalid pool id: {pool_id!r}")
         if pool_id in seen:
             raise ForageError(f"duplicate pool id: {pool_id}")

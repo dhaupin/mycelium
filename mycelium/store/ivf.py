@@ -552,12 +552,21 @@ class D4IVFPQIndex:
             self._decoded_chunks = [self._decoded_matrix]
         return self._decoded_matrix
 
+    @staticmethod
+    def _check_search_args(k, probes, limit) -> None:
+        if isinstance(k, bool) or not isinstance(k, int) or k < 0:
+            raise ValueError("k must be a non-negative integer")
+        for name, value in (("nprobe", probes), ("candidates", limit)):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f"{name} must be a positive integer")
+
     def search(self, query, k: int = 1, nprobe: int | None = None, candidates: int | None = None):
         if self.centroids is None:
             raise RuntimeError("fit or add vectors before searching")
-        started = time.perf_counter()
         probes = self.nprobe if nprobe is None else nprobe
         limit = self.candidates if candidates is None else candidates
+        self._check_search_args(k, probes, limit)
+        started = time.perf_counter()
         query_array = np.asarray(query, dtype=float)
 
         centroid_distances = np.sum(
@@ -617,6 +626,7 @@ class D4IVFPQIndex:
             raise RuntimeError("fit or add vectors before searching")
         probes = self.nprobe if nprobe is None else nprobe
         limit = self.candidates if candidates is None else candidates
+        self._check_search_args(k, probes, limit)
         query_arrays = [np.asarray(query, dtype=float) for query in query_list]
         self._ensure_decoded_order()
         self._ensure_q8()

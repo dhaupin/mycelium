@@ -397,7 +397,9 @@ def age(start, end) -> str:
         seconds += 86400
         days -= 1
     if days < 0:
-        days += 28
+        # Borrow from the earlier date's month, not from a fixed 28 days:
+        # a Jan 31 to Mar 1 span is 1 mon 1 day, not 1 mon 2 days.
+        days += calendar.monthrange(start.year, start.month)[1]
         months -= 1
     if months < 0:
         months += 12

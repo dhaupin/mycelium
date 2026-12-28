@@ -80,7 +80,13 @@ class IvfIndex:
 
     def search(self, query, k=10, nprobe=None):
         """Return ``[(row_index, squared_l2), ...]`` best-first."""
-        probe = self.nprobe if nprobe is None else max(1, min(int(nprobe), self.nlist))
+        if isinstance(k, bool) or not isinstance(k, int) or k < 0:
+            raise ValueError("k must be a non-negative integer")
+        if nprobe is not None and (
+            isinstance(nprobe, bool) or not isinstance(nprobe, int)
+        ):
+            raise ValueError("nprobe must be an integer or None")
+        probe = self.nprobe if nprobe is None else max(1, min(nprobe, self.nlist))
         query = np.asarray(query, dtype=np.float64)
         coarse = ((self.centroids - query) ** 2).sum(1)
         closest = np.argsort(coarse)[:probe]

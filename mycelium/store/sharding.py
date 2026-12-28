@@ -318,13 +318,21 @@ def _check_loaded_shard(
             "compact_codec", store.compact_codec
         ):
             raise ValueError(f"shard codec does not match manifest: {path}")
-        if store.compact_bits != int(
-            storage.get("compact_bits", store.compact_bits)
-        ):
+        try:
+            base_bits = int(storage.get("compact_bits", store.compact_bits))
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"shard base bits do not match manifest: {path}"
+            ) from None
+        if store.compact_bits != base_bits:
             raise ValueError(f"shard base bits do not match manifest: {path}")
-        if store.residual_bits != int(
-            storage.get("residual_bits", store.residual_bits)
-        ):
+        try:
+            residual_bits = int(storage.get("residual_bits", store.residual_bits))
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"shard residual bits do not match manifest: {path}"
+            ) from None
+        if store.residual_bits != residual_bits:
             raise ValueError(f"shard residual bits do not match manifest: {path}")
 
 
@@ -760,6 +768,8 @@ class ShardedDB:
         """
         root = Path(directory)
         manifest_path = root / "manifest.json"
+        if manifest_path.is_symlink():
+            raise ValueError(f"symlinked portable shard manifest: {manifest_path}")
         try:
             manifest = json.loads(
                 manifest_path.read_text(encoding="utf-8"),
@@ -767,7 +777,7 @@ class ShardedDB:
             )
         except FileNotFoundError as error:
             raise FileNotFoundError(f"portable shard manifest is missing: {root}") from error
-        except json.JSONDecodeError as error:
+        except (json.JSONDecodeError, RecursionError) as error:
             raise ValueError("corrupt portable shard manifest") from error
         if not isinstance(manifest, dict) or not isinstance(manifest.get("shards"), list):
             raise ValueError("corrupt portable shard manifest")
@@ -775,7 +785,8 @@ class ShardedDB:
             raise ValueError(
                 f"unsupported portable shard manifest schema: {manifest.get('schema')}"
             )
-        if int(manifest.get("version", 0)) != 1:
+        version = manifest.get("version")
+        if isinstance(version, bool) or not isinstance(version, int) or version != 1:
             raise ValueError("unsupported portable shard manifest version")
         if manifest.get("format") == "mycs4":
             raise ValueError(
@@ -783,8 +794,12 @@ class ShardedDB:
             )
         try:
             spec = ShardSpec.from_dict(manifest["spec"])
-            dim = int(manifest["dim"])
-            shard_count = int(manifest["shard_count"])
+            raw_dim = manifest["dim"]
+            raw_count = manifest["shard_count"]
+            if isinstance(raw_dim, bool) or isinstance(raw_count, bool):
+                raise ValueError("boolean manifest counts are invalid")
+            dim = int(raw_dim)
+            shard_count = int(raw_count)
         except (KeyError, TypeError, ValueError) as error:
             raise ValueError("corrupt portable shard manifest") from error
         if manifest.get("spec_hash") != spec.spec_hash():
@@ -820,8 +835,29 @@ class ShardedDB:
         for number, entry in enumerate(manifest["shards"]):
             if not isinstance(entry, dict) or not {"id", "file", "count", "sha256"} <= set(entry):
                 raise ValueError("corrupt portable shard entry")
-            if int(entry["id"]) != number:
+            entry_id = entry["id"]
+            if (
+                isinstance(entry_id, bool)
+                or not isinstance(entry_id, int)
+                or entry_id != number
+            ):
                 raise ValueError("portable shard ids must be contiguous and ordered")
+            count = entry["count"]
+            if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+                raise ValueError("corrupt portable shard entry")
+            if not isinstance(entry["sha256"], str):
+                raise ValueError("corrupt portable shard entry")
+            if entry.get("codec") is not None and not isinstance(
+                entry["codec"], str
+            ):
+                raise ValueError("corrupt portable shard entry")
+            declared_bytes = entry.get("code_nbytes")
+            if declared_bytes is not None and (
+                isinstance(declared_bytes, bool)
+                or not isinstance(declared_bytes, int)
+                or declared_bytes <= 0
+            ):
+                raise ValueError("corrupt portable shard entry")
             name = entry["file"]
             if not _safe_file_name(name):
                 raise ValueError(f"unsafe portable shard file: {name!r}")
@@ -850,13 +886,13 @@ class ShardedDB:
                 raise ValueError(f"portable shard dimension mismatch: {path}")
             if not store.compact:
                 raise ValueError(f"portable shard is not compact: {path}")
-            if int(entry["count"]) != len(store):
+            if count != len(store):
                 raise ValueError(f"portable shard count mismatch: {path}")
             if entry.get("codec") is not None and store.compact_codec != entry["codec"]:
                 raise ValueError(f"portable shard codec mismatch: {path}")
             codec_nbytes = getattr(store._codec, "nbytes", None)
-            if entry.get("code_nbytes") is not None and codec_nbytes is not None:
-                if int(entry["code_nbytes"]) != int(codec_nbytes):
+            if declared_bytes is not None and codec_nbytes is not None:
+                if declared_bytes != int(codec_nbytes):
                     raise ValueError(f"portable shard code width mismatch: {path}")
             self._check_storage(store, path)
             if declared_lane is not ...:
@@ -1293,7 +1329,7 @@ class ShardedDB:
                     "file": target.name,
                     "count": len(shard),
                     "sha256": sha256_file(target),
-                    "codec": self._storage.get("compact_codec", "packed-residual-e8"),
+                    "codec": shard.compact_codec,
                     "code_nbytes": detail["code_nbytes"],
                     "lane_id": (detail["lane"] or {}).get("lane_id"),
                     "spec_hash": (detail["lane"] or {}).get("spec_hash"),
@@ -1314,8 +1350,17 @@ class ShardedDB:
             "shards": entries,
         }
         temporary = output / "manifest.tmp"
-        temporary.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-        os.replace(temporary, output / "manifest.json")
+        try:
+            with open(temporary, "w", encoding="utf-8") as handle:
+                handle.write(json.dumps(manifest, indent=2) + "\n")
+                handle.flush()
+                if fsync:
+                    os.fsync(handle.fileno())
+            os.replace(temporary, output / "manifest.json")
+        finally:
+            temporary.unlink(missing_ok=True)
+        if fsync:
+            fsync_directory(output)
         return manifest
 
     def __enter__(self) -> "ShardedDB":
