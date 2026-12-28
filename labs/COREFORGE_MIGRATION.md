@@ -1,7 +1,7 @@
 # Coreforge migration plan
 
 **Status:** complete 2026-12-13; production Pages cutover is live. The tree is on
-coreforge 1.11.0 and builds 29 routes (see [DEPLOY.md](../DEPLOY.md)).
+coreforge 1.11.0 and builds 30 routes (see [DEPLOY.md](../DEPLOY.md)).
 **Owner:** main thread. **Branch:** `staging` / `main`.
 **Upstream at migration:** coreforge `v1.9.0`.
 
