@@ -80,6 +80,14 @@ metrics, hashes, or Ed25519 signatures. Use `forage verify` for that. The
 roster is a view, not an authority: write access is chain-wide and a device
 leaves by losing the chain credentials.
 
+Relay calls in the browser use the vendored `@creadev.org/qos` `0.7.2` helpers
+in `web/public/js/vendor/creadev-qos/`. Each attempt gets a fresh 15-second
+timeout signal. Idempotent reads retry twice with exponential backoff and honor
+`Retry-After`; handshake and push are single-attempt. A small circuit breaker
+opens after five failed relay calls for 30 seconds and fails fast with a
+`circuit_open` error. Update the vendored copies with
+`node scripts/vendor_qos.mjs` after a version bump.
+
 ## Run and verify a foray
 
 A foray is a JSON manifest with schema `mycelium-foray@1`. It names a corpus

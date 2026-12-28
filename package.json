@@ -69,6 +69,8 @@
     "update": "coreforge update",
     "update:check": "coreforge update --check",
     "doctor": "coreforge doctor",
+    "vendor:qos": "node scripts/vendor_qos.mjs",
+    "vendor:qos:check": "node scripts/vendor_qos.mjs --check",
     "eyes": "node scripts/eyes.mjs",
     "eyes:check": "node scripts/eyes.mjs check",
     "eyes:update": "node scripts/eyes.mjs update",
@@ -81,6 +83,7 @@
     "test": "npm run check"
   },
   "devDependencies": {
+    "@creadev.org/qos": "0.7.2",
     "coreforge": "1.11.0",
     "eyestruct": "1.5.0",
     "packstruct": "1.1.5",

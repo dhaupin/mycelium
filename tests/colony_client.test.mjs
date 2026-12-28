@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
@@ -216,12 +217,12 @@ test('a missing passphrase or bad token or bad relay is refused before any reque
   assert.equal(relay.calls.length, 0);
 });
 
-test('429 and 503 retry with a bounded pause, then fail with the relay status', async () => {
+test('GET retries 429 and 503 through qos withRetry and surfaces the last status', async () => {
   let calls = 0;
   const flaky = async () => {
     calls += 1;
     return calls === 1
-      ? { status: 429, ok: false, headers: { get: () => '0' }, text: async () => JSON.stringify({ error: 'slow down' }) }
+      ? { status: 429, ok: false, headers: { get: (name) => (name === 'retry-after' ? '0' : null) }, text: async () => JSON.stringify({ error: 'slow down' }) }
       : { status: 200, ok: true, headers: { get: () => null }, text: async () => JSON.stringify({ chainId: CHAIN, serverSeq: 3, version: 1, devices: [] }) };
   };
   const client = createColonyClient({
@@ -229,11 +230,13 @@ test('429 and 503 retry with a bounded pause, then fail with the relay status', 
     token: TOKEN,
     passphrase: PASS,
     fetchImpl: flaky,
-    retry: { sleep: async () => {}, minDelayMs: 1, maxDelayMs: 2 },
+    retry: { retries: 2, baseDelayMs: 5000, jitter: false },
   });
+  const started = Date.now();
   const body = await client.status();
   assert.equal(calls, 2);
   assert.equal(body.serverSeq, 3);
+  assert.ok(Date.now() - started < 2000, 'a Retry-After of 0 is honored instead of the computed backoff');
 
   let attempts = 0;
   const down = async () => {
@@ -245,13 +248,171 @@ test('429 and 503 retry with a bounded pause, then fail with the relay status', 
     token: TOKEN,
     passphrase: PASS,
     fetchImpl: down,
-    retry: { sleep: async () => {}, minDelayMs: 1, maxDelayMs: 2 },
+    retry: { retries: 2, baseDelayMs: 0, jitter: false },
+  });
+  await assert.rejects(
+    failing.status(),
+    (error) => error instanceof ColonyError && error.code === 'relay_error' && error.status === 503 && /maintenance/.test(error.message),
+  );
+  assert.equal(attempts, 3);
+});
+
+test('POST handshake and push are single-attempt like qosFetch unsafe methods', async () => {
+  let attempts = 0;
+  const down = async () => {
+    attempts += 1;
+    return { status: 503, ok: false, headers: { get: () => null }, text: async () => JSON.stringify({ error: 'maintenance' }) };
+  };
+  const failing = createColonyClient({
+    relay: RELAY,
+    token: TOKEN,
+    passphrase: PASS,
+    fetchImpl: down,
+    retry: { retries: 3, baseDelayMs: 0, jitter: false },
   });
   await assert.rejects(
     failing.handshake(),
     (error) => error instanceof ColonyError && error.code === 'relay_error' && error.status === 503 && /maintenance/.test(error.message),
   );
-  assert.equal(attempts, 3);
+  assert.equal(attempts, 1);
+});
+
+test('a slow attempt aborts on its qos timeout signal and fails as unreachable', async (t) => {
+  // The abort is the only thing this test awaits, and neither AbortSignal.timeout
+  // nor the qos fallback pins the event loop, so Node 20 drains it and node:test
+  // reports cancelledByParent instead of the rejection.
+  const pin = setTimeout(() => {}, 10_000);
+  t.after(() => clearTimeout(pin));
+  const signals = [];
+  const hanging = (url, opts) => {
+    signals.push(opts.signal);
+    return new Promise((resolve, reject) => {
+      opts.signal.addEventListener('abort', () => reject(new Error('The operation was aborted')), { once: true });
+    });
+  };
+  const client = createColonyClient({
+    relay: RELAY,
+    token: TOKEN,
+    passphrase: PASS,
+    fetchImpl: hanging,
+    timeoutMs: 20,
+    retry: { retries: 1, baseDelayMs: 0, jitter: false },
+  });
+  await assert.rejects(
+    client.status(),
+    (error) => error instanceof ColonyError && error.code === 'relay_unreachable' && /aborted/i.test(error.message),
+  );
+  assert.equal(signals.length, 2);
+  assert.ok(signals.every((signal) => signal instanceof AbortSignal));
+  assert.notEqual(signals[0], signals[1], 'each attempt gets a fresh timeout signal');
+
+  let posts = 0;
+  const slowPost = (url, opts) => {
+    posts += 1;
+    return new Promise((resolve, reject) => {
+      opts.signal.addEventListener('abort', () => reject(new Error('The operation was aborted')), { once: true });
+    });
+  };
+  const posting = createColonyClient({
+    relay: RELAY,
+    token: TOKEN,
+    passphrase: PASS,
+    fetchImpl: slowPost,
+    timeoutMs: 20,
+    retry: { retries: 2, baseDelayMs: 0, jitter: false },
+  });
+  await assert.rejects(posting.handshake(), (error) => error instanceof ColonyError && error.code === 'relay_unreachable');
+  assert.equal(posts, 1, 'a handshake timeout is never retried');
+});
+
+test('the qos circuit breaker opens, fails fast, and closes after half-open probes succeed', async () => {
+  let now = 1000;
+  let calls = 0;
+  let healthy = false;
+  const fetchImpl = async (url) => {
+    calls += 1;
+    if (!healthy) throw new Error('connect ECONNREFUSED');
+    const parsed = new URL(url);
+    if (parsed.pathname === '/sync/status') {
+      return { status: 200, ok: true, headers: { get: () => null }, text: async () => JSON.stringify({ chainId: CHAIN, serverSeq: 1, version: 1, devices: [] }) };
+    }
+    return { status: 404, ok: false, headers: { get: () => null }, text: async () => JSON.stringify({ error: 'not found' }) };
+  };
+  const client = createColonyClient({
+    relay: RELAY,
+    token: TOKEN,
+    passphrase: PASS,
+    fetchImpl,
+    retry: { retries: 0, jitter: false },
+    circuit: { failureThreshold: 2, successThreshold: 2, resetTimeoutMs: 1000, now: () => now },
+  });
+  for (let i = 0; i < 2; i += 1) {
+    await assert.rejects(client.status(), (error) => error instanceof ColonyError && error.code === 'relay_unreachable');
+  }
+  assert.equal(calls, 2);
+  await assert.rejects(
+    client.status(),
+    (error) => error instanceof ColonyError && error.code === 'circuit_open' && /Circuit open/.test(error.message),
+  );
+  assert.equal(calls, 2, 'an open breaker fails fast without calling the relay');
+
+  healthy = true;
+  now += 1001;
+  const first = await client.status();
+  assert.equal(first.serverSeq, 1);
+  assert.equal(calls, 3, 'the cooldown allows one half-open probe');
+  await client.status();
+  assert.equal(calls, 4);
+  await client.status();
+  assert.equal(calls, 5, 'after two probe successes the breaker is closed and calls continue');
+});
+
+test('a failed half-open probe reopens the breaker', async () => {
+  let now = 0;
+  let calls = 0;
+  const down = async () => {
+    calls += 1;
+    throw new Error('connect ECONNREFUSED');
+  };
+  const client = createColonyClient({
+    relay: RELAY,
+    token: TOKEN,
+    passphrase: PASS,
+    fetchImpl: down,
+    retry: { retries: 0, jitter: false },
+    circuit: { failureThreshold: 1, resetTimeoutMs: 500, now: () => now },
+  });
+  await assert.rejects(client.status(), (error) => error instanceof ColonyError && error.code === 'relay_unreachable');
+  await assert.rejects(client.status(), (error) => error instanceof ColonyError && error.code === 'circuit_open');
+  assert.equal(calls, 1);
+  now += 501;
+  await assert.rejects(client.status(), (error) => error instanceof ColonyError && error.code === 'relay_unreachable');
+  assert.equal(calls, 2, 'the cooled-down probe reached the relay once');
+  await assert.rejects(client.status(), (error) => error instanceof ColonyError && error.code === 'circuit_open');
+  assert.equal(calls, 2, 'the failed probe reopened the breaker');
+});
+
+test('a definite 404 answer is one attempt and never counts as a circuit failure', async () => {
+  let calls = 0;
+  const missing = async () => {
+    calls += 1;
+    return { status: 404, ok: false, headers: { get: () => null }, text: async () => JSON.stringify({ error: 'Unknown sync chain' }) };
+  };
+  const client = createColonyClient({
+    relay: RELAY,
+    token: TOKEN,
+    passphrase: PASS,
+    fetchImpl: missing,
+    retry: { retries: 2, baseDelayMs: 0, jitter: false },
+    circuit: { failureThreshold: 1 },
+  });
+  for (let i = 0; i < 3; i += 1) {
+    await assert.rejects(
+      client.status(),
+      (error) => error instanceof ColonyError && error.code === 'relay_error' && error.status === 404 && /Unknown sync chain/.test(error.message),
+    );
+  }
+  assert.equal(calls, 3);
 });
 
 test('an unknown chain surfaces the relay 404 message', async () => {
@@ -344,6 +505,41 @@ test('nextWatermark stops before a failed seq and jumps to the head on a short p
     nextWatermark({ since: 0, serverSeq: 5, seqs: [1, 2], limit: 2 }),
     { since: 2, done: false, failed: false },
   );
+});
+
+test('browser qos vendor files match the pinned package', async () => {
+  const root = new URL('../', import.meta.url);
+  const pkg = JSON.parse(await readFile(new URL('package.json', root), 'utf8'));
+  assert.equal(pkg.devDependencies['@creadev.org/qos'], '0.7.2');
+  const vendorDir = new URL('web/public/js/vendor/creadev-qos/', root);
+  const pinned = {
+    LICENSE: '564c2b711d4b0b625a9caf4ace0c3dbdfd23a84bab39516d08715087413e16bd',
+    'clock-guard.js': '4f0773040a5b4b3b7945a975427dd1343f8f268c7f7e95a336ae10f1f63605bb',
+    'clock.js': '37d15315f719b4e9f21481c3380f41a39313af3374c4eee9c2da7b261fd65bd5',
+    'retry.js': 'c1695c4152a67ce72755c4cf38e6a0c780004271a7cea5c719307e368e75bd8e',
+    'timeout.js': 'b501f8d9ee900b1d1721d5e4bfad780484ee03d2c00028281014c12498b3cb82',
+  };
+  for (const [name, hash] of Object.entries(pinned)) {
+    const bytes = await readFile(new URL(name, vendorDir));
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), hash, `${name} is pinned to @creadev.org/qos 0.7.2`);
+  }
+  const installed = new URL('node_modules/@creadev.org/qos/', root);
+  let hasInstalled = true;
+  try {
+    await readFile(new URL('package.json', installed));
+  } catch {
+    hasInstalled = false;
+  }
+  if (hasInstalled) {
+    for (const name of Object.keys(pinned)) {
+      const source = name === 'LICENSE' ? 'LICENSE' : `dist/${name}`;
+      assert.deepEqual(
+        await readFile(new URL(name, vendorDir)),
+        await readFile(new URL(source, installed)),
+        `${name} matches the installed package byte for byte`,
+      );
+    }
+  }
 });
 
 test('browser sync sources keep credentials out of storage and make no implicit request', async () => {
