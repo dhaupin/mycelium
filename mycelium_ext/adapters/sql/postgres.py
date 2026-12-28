@@ -278,6 +278,8 @@ _TYPE_NAMES = (
 def type_name(value) -> str:
     if value is None:
         return "unknown"
+    if isinstance(value, RowValue):
+        return "record"
     for python_type, name in _TYPE_NAMES:
         if isinstance(value, python_type):
             return name

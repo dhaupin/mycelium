@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 65,
-    "total": 65
+    "passed": 66,
+    "total": 66
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "eed69092bc1a2d07442610e8be01f82559d579a20fb9a9b9dfc180500b4cbdc8",
+  "corpus_sha256": "6f5aaa72f084307904783ed9c29a89ce15a67f427d68675436d3aaa34c6ab8aa",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T06:12:30+00:00",
+  "generated_at": "2026-12-28T07:25:55+00:00",
   "lanes": {
     "execution": 1,
-    "semantics": 64
+    "semantics": 65
   },
   "results": [
     {
@@ -1098,7 +1098,7 @@
         {
           "ok": true,
           "rows": 0,
-          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-31g2o_el/attach-database.tenants.npz' AS tenants",
+          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-ybgepzge/attach-database.tenants.npz' AS tenants",
           "tag": "ATTACH"
         },
         {
@@ -1572,6 +1572,28 @@
           },
           "ok": true,
           "sql": "VALUES (1) ORDER BY 2"
+        }
+      ]
+    },
+    {
+      "id": "sqlite-row-subquery-scalar-only",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT (SELECT price, tenant FROM documents WHERE id = 'a')"
+        },
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLSyntaxError"
+          },
+          "ok": true,
+          "sql": "SELECT (price, tenant) = ANY (SELECT price, tenant FROM documents)"
         }
       ]
     }

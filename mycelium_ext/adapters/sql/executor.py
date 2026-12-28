@@ -1855,19 +1855,31 @@ def _json_dump(value) -> str:
             _json_dump(str(key)) + ":" + _json_dump(item)
             for key, item in value.items()
         ) + "}"
+    if isinstance(value, _JsonObject):
+        return "{" + ",".join(
+            _json_dump(str(key)) + ":" + _json_dump(item) for key, item in value
+        ) + "}"
     if isinstance(value, (list, tuple)):
         return "[" + ",".join(_json_dump(item) for item in value) + "]"
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+class _JsonObject(list):
+    """Ordered JSON object pairs.
+
+    A dict would collapse two columns that share a name, and PostgreSQL keeps
+    both: `row_to_json((SELECT 1, 2))` answers `{"?column?":1,"?column?":2}`.
+    """
 
 
 def _json_encode(value):
     """Turn an engine value into something ``json.dumps`` accepts."""
     value = _unwrap_value(value)
     if isinstance(value, _RowValue):
-        return {
-            name: _json_encode(item)
+        return _JsonObject(
+            (name, _json_encode(item))
             for name, item in zip(value.names, value.values)
-        }
+        )
     if isinstance(value, (list, tuple)):
         return [_json_encode(item) for item in value]
     if isinstance(value, dict):
@@ -8916,6 +8928,10 @@ class Engine:
         if isinstance(left, (list, tuple)) or isinstance(right, (list, tuple)):
             raise SQLError(
                 f"operator does not exist: array {op} value", "42883"
+            )
+        if isinstance(left, _RowValue) or isinstance(right, _RowValue):
+            raise SQLError(
+                f"operator does not exist: record {op} value", "42883"
             )
         if isinstance(left, _Temporal) and isinstance(right, _Temporal):
             if op != "-":
@@ -17819,8 +17835,15 @@ class Engine:
             raise SQLError(f"subquery has no columns for {purpose}", "42601")
         return [tuple(values) for values in result.rows]
 
-    def _subquery_column(self, subquery: SubqueryExpr, row, params, purpose: str):
-        """Run a one-column subquery for the current row and return its values."""
+    def _subquery_terms(
+        self, subquery: SubqueryExpr, row, params, purpose: str, width: int = 1
+    ):
+        """Run a subquery for the current row and return one comparison term per row.
+
+        A multi-column result is a row value per row under `Dialect.row_subquery`,
+        which is how `(a, b) = ANY (SELECT x, y ...)` compares whole rows. A
+        column count that does not match the left operand stays `42601`.
+        """
         previous_scope = self._cte_scope
         try:
             result = self._select(
@@ -17832,9 +17855,20 @@ class Engine:
             )
         finally:
             self._cte_scope = previous_scope
-        if len(result.columns) != 1:
+        if not result.columns:
+            raise SQLError(f"subquery has no columns for {purpose}", "42601")
+        if len(result.columns) == 1 and width == 1:
+            return [values[0] for values in result.rows]
+        if not self.dialect.row_subquery or len(result.columns) > width:
             raise SQLError(f"subquery has too many columns for {purpose}", "42601")
-        return [values[0] for values in result.rows]
+        if len(result.columns) != width:
+            raise SQLError(
+                f"unequal number of entries in row expressions "
+                f"({width} and {len(result.columns)})",
+                "42601",
+            )
+        names = tuple(column.name for column in result.columns)
+        return [_RowValue(values, names) for values in result.rows]
 
     def _any_all3(self, op, kind, left_expr, array_expr, left, values):
         if values is None:
@@ -18182,7 +18216,18 @@ class Engine:
                 )
             finally:
                 self._cte_scope = previous_scope
-            if len(result.columns) != 1:
+            width = len(result.columns)
+            if width > 1 and self.dialect.row_subquery:
+                if len(result.rows) > 1:
+                    raise SQLError(
+                        "more than one row returned by a subquery used as an expression",
+                        "21000",
+                    )
+                if not result.rows:
+                    return None
+                names = tuple(column.name for column in result.columns)
+                return _RowValue(result.rows[0], names)
+            if width != 1:
                 raise SQLError("subquery must return only one column", "42601")
             if len(result.rows) > 1:
                 raise SQLError(
@@ -18258,8 +18303,12 @@ class Engine:
             if expression.op == "-":
                 return None if value is None else -value
             if expression.op == "IS NULL":
+                if isinstance(value, _RowValue):
+                    return all(field is None for field in value.values)
                 return value is None
             if expression.op == "IS NOT NULL":
+                if isinstance(value, _RowValue):
+                    return all(field is not None for field in value.values)
                 return value is not None
             raise SQLError(f"unsupported unary operator: {expression.op}", "42883")
         if isinstance(expression, Binary):
@@ -18350,7 +18399,13 @@ class Engine:
             if isinstance(expression.right, AnyAll):
                 target = expression.right.value
                 values = (
-                    self._subquery_column(target, row, params, "ANY/ALL")
+                    self._subquery_terms(
+                        target,
+                        row,
+                        params,
+                        "ANY/ALL",
+                        len(left.values) if isinstance(left, _RowValue) else 1,
+                    )
                     if isinstance(target, SubqueryExpr)
                     else self._eval(target, row, params, aliases, group_rows)
                 )

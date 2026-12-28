@@ -2868,6 +2868,27 @@
           }
         }
       ]
+    },
+    {
+      "id": "sqlite-row-subquery-scalar-only",
+      "steps": [
+        {
+          "sql": "SELECT (SELECT price, tenant FROM documents WHERE id = 'a')",
+          "error": {
+            "kind": "SQLError",
+            "code": "42601",
+            "message": "subquery must return only one column"
+          }
+        },
+        {
+          "sql": "SELECT (price, tenant) = ANY (SELECT price, tenant FROM documents)",
+          "error": {
+            "kind": "SQLSyntaxError",
+            "code": "42601",
+            "message": "row values are not supported by the sqlite dialect"
+          }
+        }
+      ]
     }
   ],
   "notes": {
