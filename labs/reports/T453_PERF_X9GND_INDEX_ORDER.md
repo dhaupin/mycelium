@@ -108,6 +108,15 @@ integrated ranges above are non-overlapping and digests matched, so the
 tradeoff is clean: write lanes win strongly, the first ordered read pays the
 queued materialization, and the combined write+read total still wins.
 
+## Follow-up (T455-PERF-77FYF)
+
+The first ordered read regression above is fixed by T455-PERF-77FYF. Ordered
+no-`WHERE` page reads now merge the base sorted list with pending deltas
+without copying the full list. Paired against the pre-fix tree, the SQL first
+ordered read drops from 9.629 ms median to 4.582 ms (2.10x; edge range overlap,
+six of seven candidate trials faster), and direct ordered-page reads are about
+4.5 ms total after updates; see `T455_PERF_77FYF_ORDERED_FIRST_READ.md`.
+
 ## Limits
 
 - Pending deltas live in memory until an ordered read; snapshot/binary export

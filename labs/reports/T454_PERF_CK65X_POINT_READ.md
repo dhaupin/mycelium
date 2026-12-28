@@ -64,7 +64,7 @@ task's paired driver; all integrated runs produced matching lane digests.
 | `txn_100` median txn / commit (`T452` driver) | 8.832 -> 4.187 ms / 7.559 -> 2.982 ms | 2.11x / 2.54x | ranges do not overlap |
 | ordered index direct write+read (`T453` driver) | 18.496 -> 6.167 ms | 3.00x | ranges do not overlap; materialize 0.002 -> 4.622 ms (deferred) |
 | SQL `txn_100` median / 20-txn total (`T453` driver) | 12.999 -> 4.512 ms / 272.4 -> 161.2 ms | 2.88x / 1.69x | ranges do not overlap |
-| SQL first ordered read / total+read (`T453` driver) | 8.639 -> 23.500 ms / 281.1 -> 177.4 ms | 0.37x / 1.58x | ranges do not overlap; first-read regression is the clear tradeoff of deferred materialization |
+| SQL first ordered read / total+read (`T453` driver) | 8.639 -> 23.500 ms / 281.1 -> 177.4 ms | 0.37x / 1.58x | historical T453 result; T455-PERF-77FYF removes the first-read regression with a lazy ordered page view (paired 9.629 -> 4.582 ms vs the T453 tree)
 
 Receipts: `labs/data/sql_insert_fast_t451_s5fcq_integrated.json`,
 `labs/data/txn_commit_t452_gcfv8_integrated.json`,
