@@ -314,9 +314,10 @@ viewers are still public.
   of the packed npm tarball and built Python wheel. Push runs are grouped by
   commit so a `staging`/`main` promotion does not queue duplicate builds; PR
   runs cancel superseded commits on the same branch.
-- **Release:** the published release is live on npm, PyPI, and crates.io while
-  the latest cut reaches the registries; `mycelium-db-native` carries Linux
-  x86_64, Linux aarch64, macOS arm64, and Windows x86_64 wheels. npm and both
+- **Release:** the published release is live on npm, PyPI, and crates.io; the
+  latest cut waits in the ledger until it is tagged and published;
+  `mycelium-db-native` carries Linux x86_64, Linux aarch64, macOS arm64, and
+  Windows x86_64 wheels. npm and both
   PyPI projects carry provenance attestations. The tag lane in
   `.github/workflows/publish.yml` is the release path; the public
   [release ledger](https://mycelium.creadev.org/releases) is generated from

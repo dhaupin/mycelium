@@ -57,6 +57,9 @@ handoff are in [TASKS.md](TASKS.md); completed narrative is in
 Generated from [labs/data/lane_default.json](data/lane_default.json) and [labs/data/lane_real_report.json](data/lane_real_report.json). Raw frame: [live-frame.json](../web/public/data/live-frame.json).
 <!-- live-frame:lanes -->
 
+The frame is generated from committed receipts by `scripts/live_frame.py`.
+[`LAWS.md`](LAWS.md) stays the pinned historical record.
+
 ## Current state (2026-12-28)
 
 - **Default lane:** `packed-residual-e8` 6+5. T42/T52 record the maintainer decision to keep 6+5; no confirmed community roster or ballot exists (0 of 4 seats, issue #119).

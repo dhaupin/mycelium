@@ -39,9 +39,9 @@ mycelium serve-http ./corpus.npz --read-only --workers 4 --warm-index --port 808
 ```
 
 `--read-only` opens the database read-only and rejects writes with `42501`.
-`--portable PATH` serves a portable `MYCS3`/`MYCS4` snapshot in place; the door
-is read-only by construction, `/health` reports `portable: true`, and writes
-answer `42501` (T318-SQL-45K78). `--workers` and `--warm-index` are refused with
+`--portable` serves the positional `PATH` snapshot in place; the door is
+read-only by construction, `/health` reports `portable: true`, and writes answer
+`42501` (T318-SQL-45K78). `--workers` and `--warm-index` are refused with
 `--portable`, because the replica cluster needs a writable snapshot and a
 portable index is rebuilt on open.
 `--sql-dialect postgres|mysql|sqlite` selects the `/v1/query` grammar; the
@@ -174,12 +174,13 @@ D1 batch: each entry accepts `sql`, `params`, and `max_rows`, and `result`
 contains one page per entry. SQ7 executes the whole batch in one transaction:
 every statement commits together or rolls back on the first failure, and later
 statements see earlier writes. DDL is accepted only as a single statement; a
-batch containing DDL fails with `0A000`. `CREATE VIEW` and `DROP VIEW` are DDL:
-they work as a single statement and are rejected in a batch. `CREATE TRIGGER`
-and `DROP TRIGGER` follow the same rule. A transaction statement (`BEGIN`,
-`COMMIT`, `SAVEPOINT`), `SHOW`, `SET`, `DISCARD`, or `EXPLAIN` is rejected with
-the D1 error shape. Writes need `write` or `admin` scope and a writable
-database; a read-only server answers `403` with `success: false`.
+batch containing DDL fails with HTTP `400` and code `22023`. `CREATE VIEW` and
+`DROP VIEW` are DDL: they work as a single statement and are rejected in a
+batch. `CREATE TRIGGER` and `DROP TRIGGER` follow the same rule. A transaction
+statement (`BEGIN`, `COMMIT`, `SAVEPOINT`), `SHOW`, `SET`, `DISCARD`, or
+`EXPLAIN` is rejected with the D1 error shape. Writes need `write` or `admin`
+scope and a writable database; a read-only server answers `403` with
+`success: false`.
 
 ### Search
 
@@ -202,7 +203,7 @@ a fixed plan from that corpus:
 
 ```bash
 python -m mycelium serve-http ./vectors.npz \
-  --calibration labs/data/search_perf_sift1m.json
+  --calibration labs/data/search_perf_1m.json
 ```
 
 The server validates the receipt against the open index and dimension at

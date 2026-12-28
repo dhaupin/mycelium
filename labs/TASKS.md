@@ -9,8 +9,8 @@ Next key: run the allocator; do not write a future key into this file.
 
 ## Live state
 
-- **Active task:** none; T452-DOCS-16P1J is done.
-- **Latest finished:** T452-DOCS-16P1J (docs cleanup and simplification pass), T451-DOCS-MHDS6 (docs accuracy pass after the 0.5.1 cut), T448-T450 (payload-index replace, compiled point UPDATE, 0.5.1 release readiness), T441-T446 (six SQL grammar gaps), T438-T439 (official pools, symbiont mode, local work, pool progress, and colony roster views), T430-T437 (`ROWS FROM`, calendar `generate_series`, intervals, arrays, `ANY`/`ALL`, partial pushdown), T428-T429 (CLI/nav coverage and the forage page).
+- **Active task:** none; T453-DOCS-S6JTR is done.
+- **Latest finished:** T453-DOCS-S6JTR (archive audit and coverage/accuracy pass), T452-DOCS-16P1J (docs cleanup and simplification pass), T451-DOCS-MHDS6 (docs accuracy pass after the 0.5.1 cut), T448-T450 (payload-index replace, compiled point UPDATE, 0.5.1 release readiness), T441-T446 (six SQL grammar gaps), T438-T439 (official pools, symbiont mode, local work, pool progress, and colony roster views), T430-T437 (`ROWS FROM`, calendar `generate_series`, intervals, arrays, `ANY`/`ALL`, partial pushdown), T428-T429 (CLI/nav coverage and the forage page).
 - **Corpora:** PostgreSQL 116/116, MySQL 102/102, SQLite 64/64; shared conformance 15/15.
 - **Release:** the local tree carries the 0.5.1 cut; the published release is live on npm, PyPI, native PyPI (four wheels), and crates.io; `web/src/data/releases.json` is the source for registry status. T161-T163 exercised the release lane. Next open: the S7 site/operations pilot.
 - **Site and docs:** coreforge 1.11.0 builds 29 routes from `site.config.js` + `web/src` + `web/public`; `web/dist` is generated and ignored; docs deploy to `https://docs.creadev.org/mycelium`.
@@ -19,6 +19,29 @@ Next key: run the allocator; do not write a future key into this file.
 - **Long soak:** the 24-hour gate passed in T228 (run `49800274737`, 86,400.048 s, 0 errors); resumable runs and hosts are in `docs/SOAK.md`.
 - **Open:** S7 site/operations pilot, codec proposals (`docs/CODEC_PROPOSALS.md`), research fork T10 (T11 closed negative), and community roster seats.
 - **History:** full session notes, per-task detail, the 2026-12-17 labs metric snapshot, and the coreforge migration checklist are in [TASKS_ARCHIVE.txt](TASKS_ARCHIVE.txt); the prior full AGENTS.md notes are in [AGENTS_ARCHIVE.txt](AGENTS_ARCHIVE.txt). Pinned measurements stay in [LAWS.md](LAWS.md).
+
+## Session note (2026-12-28, T453-DOCS-S6JTR)
+
+Branch `integration/audit-coverage-2026-12-28`: audited the shortened guides
+against the archives and ran four coverage/accuracy lanes. Restored working
+rules in `AGENTS.md` (498 -> 539 lines: preflight/release checks, full Node
+command, site prose and visual gates, version-literal allowlist, PR/changelog
+rule, baseline and test lessons, release-cut steps, canonical hash and Rust
+notes) and spot-checked `labs/README.md` (70 -> 73) and
+`labs/COREFORGE_MIGRATION.md` (119 -> 129).
+
+Docs vs code fixed stale facts in six pages (`apps`, `API`, `CLI`, `HTTP_API`,
+`SQL`); install extras notes were updated across nine pages (`INSTALL`, `FORAGE`,
+`SYMBIONT`, `EXTENSIONS`, `NATIVE`, `GRAPH`, `PACKAGE`, `CODEC_PROPOSALS`,
+`CLI`) so `forage` covers keygen/signing/signed verification/colony, `graph`
+covers faiss-cpu, and all six extras match `pyproject.toml`. Web menu/links
+needed no edits: 73 docs pages map one-to-one to 73 menu targets, 29 site
+routes are reachable, and 25 redirects resolve. Changelog/release notes fixed
+four stale 0.5.1 claims, added missing T448/T449 notes, corrected published vs
+current-cut wording in `CHANGELOG.md`, `DEPLOY.md`, `README.md`, `HUMANS.md`,
+`docs/PUBLISHING.md`, `releases.json`, and `releases_ui.json`, and refreshed the
+live frames. Coreforge shell-only docs pages could not be rechecked without
+`node_modules`; long historical measurements were receipt-checked, not rerun.
 
 ## Session note (2026-12-28, T452-DOCS-16P1J)
 
@@ -38,6 +61,7 @@ ledger below is the canonical one-line index for every task, newest first.
 
 | Task | Work | Status | Evidence |
 | --- | --- | --- | --- |
+| T453-DOCS-S6JTR | Audit the large docs cuts against archives, verify docs pages against code, install extras against `pyproject.toml`, web menus and links, and changelog/release notes; keep full coverage accurate. | done | `AGENTS.md`, `docs/`, `README.md`, `HUMANS.md`, `DEPLOY.md`, `CHANGELOG.md`, `changelog.d/`, `web/src/pages/nav.js`, `docs/_data/nav.yml`, `site.config.js`, `labs/README.md`, `labs/COREFORGE_MIGRATION.md`, `labs/TASKS.md`, `changelog.d/docs-audit-coverage.md`, `web/public/data/live-frame.json`, `docs/_data/live_frame.json` |
 | T452-DOCS-16P1J | Cleanup and simplification pass: tighten docs, root docs, CLI docs, and labs notes while keeping every route, count, option, and command accurate; archive long historical task narrative and the prior AGENTS.md text. | done | `AGENTS.md`, `README.md`, `HUMANS.md`, `docs/` (22 files), `labs/TASKS.md`, `labs/TASKS_ARCHIVE.txt`, `labs/AGENTS_ARCHIVE.txt`, `labs/README.md`, `labs/COREFORGE_MIGRATION.md`, `changelog.d/docs-cleanup-pass.md` |
 | T451-DOCS-MHDS6 | Fix stale route, coreforge, corpus, and dependency facts across root docs, `DEPLOY.md`, `docs/INSTALL.md`, `docs/SQL.md`, `docs/index.md`, `labs/README.md`, `labs/COREFORGE_MIGRATION.md`, and `labs/PRD_COMPATIBILITY.md`; link official pools and the forage/symbiont commands; add a changelog fragment. | done | `README.md`, `HUMANS.md`, `AGENTS.md`, `DEPLOY.md`, `docs/INSTALL.md`, `docs/SQL.md`, `docs/index.md`, `labs/README.md`, `labs/COREFORGE_MIGRATION.md`, `labs/PRD_COMPATIBILITY.md`, `labs/TASKS.md`, `changelog.d/docs-staging-accuracy.md` |
 | T450-OPS-DGBNV | Release readiness for 0.5.1: fold 48 fragments into a dated section, fix the invalid fragment heading, bump all version surfaces and docs frontmatter, regenerate releases, live frame, timing-free sweep and search-perf baseline, and pass doctor and build. | done | `CHANGELOG.md`, version surfaces, `web/src/data/releases*.json`, `labs/reports/T450_OPS_DGBNV_RELEASE_READINESS.md`, `labs/data/lane_sweep_report_timing_free.json`, `labs/data/search_perf_baseline_20k.json` |

@@ -45,7 +45,7 @@ name. Keep the library crate name `mycelium_core`; the extension module inside
 the wheel is still `mycelium_core`.
 
 The Cargo package is **`mycelium-db`**, matching the npm and PyPI product names.
-It is live on crates.io at the current release, so the name stays consistent
+It is live on crates.io at the published release, so the name stays consistent
 across all three registries.
 
 ## npm: checkout bootstrap
@@ -148,7 +148,7 @@ The configured Trusted Publisher for `mycelium-db` is:
 
 `mycelium-db-native` is the optional PyO3 extension. It is a separate PyPI
 project with its own wheels. Do not upload the pure-Python `mycelium-db` wheel
-to this project. The current release publishes Linux x86_64, Linux aarch64,
+to this project. The published release ships Linux x86_64, Linux aarch64,
 macOS arm64, and Windows x86_64 wheels. The release matrix includes
 `ubuntu-24.04-arm`; older releases required a source build on Arm. See
 `docs/NATIVE.md`.
@@ -180,7 +180,7 @@ repository `dhaupin/mycelium`, workflow `publish.yml`, environment `pypi`.
 
 ## crates.io: `mycelium-db`
 
-The Cargo package is `mycelium-db`; it is live at the current release and matches
+The Cargo package is `mycelium-db`; it is live at the published release and matches
 the npm and PyPI product names. The library crate name remains `mycelium_core`.
 
 ```bash
@@ -224,13 +224,15 @@ surface is bumped and a `mode: dry-run` dispatch is green.
 
 ### Current release status
 
-The published release is live; run 50582793223 is green. npm, PyPI, native PyPI,
-crates.io, the GitHub Release, and the post-publish verify all pass. Native PyPI
+The published release is live; publish run 51585980578 is green. npm, PyPI,
+native PyPI, crates.io, the GitHub Release, and the post-publish verify all
+pass. Native PyPI
 serves the Linux x86_64 and aarch64, macOS arm64, and Windows x86_64 wheels. The
 native lane uses `pypa/gh-action-pypi-publish` on Linux x86_64 and
 `scripts/pypi_oidc_publish.py` on the other runners because the action is a
 Linux-only Docker action; the script performs the same OIDC exchange and then
-calls twine. The release ledger shows the latest cut ahead of registry publish.
+calls twine. The release ledger shows the latest cut ahead of its tag and
+registry publish.
 
 The tag lane is idempotent for an already-uploaded version: `publish-pypi`
 skips a version already on PyPI, the native PyPI job uses `skip-existing`, the
@@ -366,8 +368,9 @@ python -m venv /tmp/native-clean
   Keep that entry in the `files` allowlist in `package.json`;
   `coreforge verify-release` compares the served and packed sets and fails if a
   file drops or appears as extra.
-- The latest cut is tagged and in the ledger ahead of registry publish. T228
-  completed the durable-host 24-hour soak (run `49800274737`, 0 errors). Do not
+- The latest cut is in the ledger ahead of its tag and registry publish; the
+  registries stay behind until then. T228 completed the durable-host 24-hour
+  soak (run `49800274737`, 0 errors). Do not
   tag the next version until `python scripts/check_published.py` is green.
 - A `mode: dry-run` dispatch builds and checks all four lanes without
   publishing: npm package gate and pack, PyPI build and `twine check`, four-OS

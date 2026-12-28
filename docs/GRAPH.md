@@ -12,8 +12,8 @@ IVF lanes for larger ones. A graph lane is available as an optional accelerator
 for read-heavy collections where query latency matters more than snapshot
 bytes.
 
-The graph lane wraps an HNSW graph from `faiss-cpu`. The base install does not
-import or require faiss:
+The graph lane wraps an HNSW graph from `faiss-cpu` (`faiss-cpu>=1.8` in the
+`graph` extra). The base install does not import or require faiss:
 
 ```bash
 pip install "mycelium-db[graph]"
