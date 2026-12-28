@@ -426,7 +426,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     key from staging without checking open PRs. `python scripts/task_ids.py
     check` must pass.
 
-## Current notes (2026-12-28) - pools, symbiont, and doc accuracy (T447-DOCS-633XG)
+## Current notes (2026-12-28) - pools, symbiont, and doc accuracy (T451-DOCS-MHDS6)
 
 - The site builds 29 routes on coreforge 1.11.0; `/pools` shows the official
   `mycelium-pools@1` catalog. Root docs say 29 routes, corpus counts 116/102/64,
@@ -436,8 +436,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   CLI docs, `docs/_data/nav.yml`, and the site menu.
 - SQL corpora pass PostgreSQL 116/116, MySQL 102/102, and SQLite 64/64;
   conformance passes 15/15. `gistory-sync` is a base dependency; signing and
-  colony commands need the `[forage]` extra. `generate_releases.py --check` and
-  `live_frame.py --check` pass.
+  colony commands need the `[forage]` extra. The release ledger and live frames
+  match the committed data; the registry snapshot shows the published version
+  live and the local cut behind until publish completes.
+  `generate_releases.py --check` and `live_frame.py --check` pass.
 
 ## Current notes (2026-12-25) - a point UPDATE reuses the point read rule
 

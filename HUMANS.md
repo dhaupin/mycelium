@@ -62,10 +62,11 @@ the product.
   without research code. On the T45 512x64D slice: 0.35 ms open, 12.0 ms batch
   put, 0.092 ms search, 265.9 ms first compact flush, and 37.3 ms export. The
   flush includes fitting and encoding every vector.
-- **Registries:** the current release is live on npm, PyPI, and crates.io;
-  native PyPI carries Linux x86_64, Linux aarch64, macOS arm64, and Windows
-  x86_64 wheels. npm and both PyPI projects carry provenance attestations. The
-  bootstrap upload remains untagged. The site's
+- **Registries:** the published release is live on npm, PyPI, and crates.io;
+  the release ledger tracks the latest cut and marks each registry behind
+  until it publishes. Native PyPI carries Linux x86_64, Linux aarch64, macOS
+  arm64, and Windows x86_64 wheels. npm and both PyPI projects carry provenance
+  attestations. The bootstrap upload remains untagged. The site's
   [`/releases`](https://mycelium.creadev.org/releases) page reads the current
   versions from the registries instead of repeating them by hand.
 - **DB contract:** one local writer per path, context-managed close, iteration,
@@ -281,10 +282,11 @@ Vector-aware shards and bounded remote `MYCS4` readers are separate contracts.
 
 ## Current status
 
-- **Release:** the current release is live on npm, PyPI, native PyPI (four
-  wheels), and crates.io. The generated
-  [release ledger](https://mycelium.creadev.org/releases) and
-  `python scripts/check_published.py` are the source for versions.
+- **Release:** the published release is live on npm, PyPI, native PyPI (four
+  wheels), and crates.io; the generated
+  [release ledger](https://mycelium.creadev.org/releases) shows when the latest
+  cut reaches each registry. `python scripts/check_published.py` is the source
+  for published versions.
 - **Default lane:** `packed-residual-e8` 6+5 remains the default. Roster
   collection is open at `/community` with 0 of 4 seats confirmed; ballots stay
   closed until four real people fill the seats.

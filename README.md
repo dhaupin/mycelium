@@ -297,7 +297,7 @@ viewers are still public.
   and `ROWS FROM`, JSON operators and `JSON_TABLE`, dialect string aggregates,
   row values and `VALUES` queries, PostgreSQL arrays, casts, grouping sets,
   named windows, locking clauses, temporary tables, calendar `generate_series`,
-  and the 0.5 release; the corpora pass PostgreSQL 116/116, MySQL 102/102, and
+  and the current release; the corpora pass PostgreSQL 116/116, MySQL 102/102, and
   SQLite 64/64. T234-T236 add bounded parallel shard fanout and read-only
   index-only graph handles; T240 adds bounded product `ShardedSearch`; the
   32-shard vector routing probe is a measured negative for the next 10M build.
@@ -320,11 +320,11 @@ viewers are still public.
   of the packed npm tarball and built Python wheel. Push runs are grouped by
   commit so a `staging`/`main` promotion does not queue duplicate builds; PR
   runs cancel superseded commits on the same branch.
-- **Release:** the current release is live on npm, PyPI, and crates.io;
-  `mycelium-db-native` carries Linux x86_64, Linux aarch64, macOS arm64, and
-  Windows x86_64 wheels. npm and both PyPI projects carry provenance
-  attestations. The tag lane in `.github/workflows/publish.yml` is the release
-  path; the public
+- **Release:** the published release is live on npm, PyPI, and crates.io while
+  the latest cut reaches the registries; `mycelium-db-native` carries Linux
+  x86_64, Linux aarch64, macOS arm64, and Windows x86_64 wheels. npm and both
+  PyPI projects carry provenance attestations. The tag lane in
+  `.github/workflows/publish.yml` is the release path; the public
   [release ledger](https://mycelium.creadev.org/releases) is generated from
   `CHANGELOG.md` and the registry APIs, so it does not repeat versions by hand;
   its `registry_checked_at` stamp moves only when registry facts change. Next:

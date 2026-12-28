@@ -7,7 +7,7 @@ allocated by the main thread with `python scripts/task_ids.py next --lane <LANE>
 and checked with `python scripts/task_ids.py check`. Do not choose your own ID.
 Next key: run the allocator; do not write a future key into this file.
 
-Session 2026-12-28 (T447-DOCS-633XG, branch
+Session 2026-12-28 (T451-DOCS-MHDS6, branch
 `integration/docs-polish-2026-12-28`): fresh docs accuracy pass after T441-T446.
 Root docs, `docs/INSTALL.md`, `docs/SQL.md`, `docs/index.md`, `DEPLOY.md`, and
 `labs/README.md` now say 29 routes on coreforge 1.11.0, corpus counts
@@ -5779,8 +5779,8 @@ timing-free workflows remain unverified on GitHub.
 | --- | --- | --- | --- |
 | T429-DOCS-NRVWR | Link every site route in the menu, document every Node CLI command and option, guard docs and site navigation coverage, fix stale root-doc facts, refresh the release registry snapshot, and resume the local 24-hour soak. | done | `web/src/pages/nav.js`, `docs/CLI.md`, `tests/test_cli_docs_coverage.py`, `tests/test_nav_coverage.py`, `README.md`, `HUMANS.md`, `DEPLOY.md`, `labs/README.md`, `labs/COREFORGE_MIGRATION.md`, `web/src/data/releases.json`, `web/src/data/releases_ui.json`, `web/public/data/live-frame.json`, `docs/_data/live_frame.json`, `AGENTS.md` |
 
-## 2026-12-28 - docs accuracy and pools/symbiont coverage (T447-DOCS-633XG)
+## 2026-12-28 - docs accuracy and pools/symbiont coverage (T451-DOCS-MHDS6)
 
 | Task | Work | Status | Evidence |
 | --- | --- | --- | --- |
-| T447-DOCS-633XG | Fix stale route, coreforge, corpus, and dependency facts across root docs, `DEPLOY.md`, `docs/INSTALL.md`, `docs/SQL.md`, `docs/index.md`, `labs/README.md`, `labs/COREFORGE_MIGRATION.md`, and `labs/PRD_COMPATIBILITY.md`; link official pools and the forage/symbiont commands; add a changelog fragment. | done | `README.md`, `HUMANS.md`, `AGENTS.md`, `DEPLOY.md`, `docs/INSTALL.md`, `docs/SQL.md`, `docs/index.md`, `labs/README.md`, `labs/COREFORGE_MIGRATION.md`, `labs/PRD_COMPATIBILITY.md`, `labs/TASKS.md`, `changelog.d/docs-staging-accuracy.md` |
+| T451-DOCS-MHDS6 | Fix stale route, coreforge, corpus, and dependency facts across root docs, `DEPLOY.md`, `docs/INSTALL.md`, `docs/SQL.md`, `docs/index.md`, `labs/README.md`, `labs/COREFORGE_MIGRATION.md`, and `labs/PRD_COMPATIBILITY.md`; link official pools and the forage/symbiont commands; add a changelog fragment. | done | `README.md`, `HUMANS.md`, `AGENTS.md`, `DEPLOY.md`, `docs/INSTALL.md`, `docs/SQL.md`, `docs/index.md`, `labs/README.md`, `labs/COREFORGE_MIGRATION.md`, `labs/PRD_COMPATIBILITY.md`, `labs/TASKS.md`, `changelog.d/docs-staging-accuracy.md` |
