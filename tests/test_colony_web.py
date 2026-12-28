@@ -129,6 +129,39 @@ def test_browser_sync_modules_keep_credentials_in_memory():
     assert "fetch(" not in progress and "fetchImpl" not in progress, "the progress module never contacts the network"
 
 
+def test_browser_colony_client_uses_the_vendored_qos_files():
+    import json
+
+    client = (PUBLIC_JS / "colony-client.mjs").read_text(encoding="utf-8")
+    for needle in (
+        "./vendor/creadev-qos/retry.js",
+        "./vendor/creadev-qos/timeout.js",
+        "CircuitBreaker",
+        "withRetry",
+        "timeoutSignal",
+        "circuit_open",
+        "timeoutMs",
+        "DEFAULT_TIMEOUT_MS = 15000",
+        "retryStatuses",
+    ):
+        assert needle in client, needle
+    vendor = PUBLIC_JS / "vendor" / "creadev-qos"
+    for name in ("retry.js", "clock.js", "clock-guard.js", "timeout.js", "LICENSE", "README.md"):
+        assert (vendor / name).is_file(), name
+    assert (vendor / "LICENSE").read_text(encoding="utf-8").startswith("MIT License")
+    readme = (vendor / "README.md").read_text(encoding="utf-8")
+    assert "@creadev.org/qos" in readme and "0.7.2" in readme
+    script = (ROOT / "scripts" / "vendor_qos.mjs").read_text(encoding="utf-8")
+    for needle in ("dist/retry.js", "dist/clock.js", "dist/clock-guard.js", "dist/timeout.js", "--check"):
+        assert needle in script, needle
+    pkg = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+    assert pkg["devDependencies"]["@creadev.org/qos"] == "0.7.2"
+    assert pkg["scripts"]["vendor:qos"] == "node scripts/vendor_qos.mjs"
+    assert pkg["scripts"]["vendor:qos:check"] == "node scripts/vendor_qos.mjs --check"
+    docs = (ROOT / "docs" / "FORAGE.md").read_text(encoding="utf-8")
+    assert "@creadev.org/qos" in docs and "circuit" in docs.lower()
+
+
 def test_forage_docs_link_the_browser_views():
     docs = (ROOT / "docs" / "FORAGE.md").read_text(encoding="utf-8")
     assert "## In the browser" in docs
