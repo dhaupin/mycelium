@@ -60,9 +60,9 @@ Cleanup: `AGENTS.md` 540 -> 510 lines, `docs/INSTALL.md` 141 -> 134,
 
 Checks: full pytest 4,620 passed, 12 skipped, 33 warnings in 611.80 s (previous
 run: 4,529 passed, 94 skipped; collection 4,623 -> 4,632 as optional modules
-unskipped), and 4,665 passed, 12 skipped, 33 warnings in 527.92 s on the merged
-tree after rebuilding `web/dist` for `/colony`; `check_docs.py` 486 files before
-merge and 498 after, 0 missing, 0 drift; `coreforge sync --check`, `publish
+unskipped); full pytest on the merged tree 4,665 passed, 12 skipped, 33
+warnings in 527.92 s after rebuilding `web/dist` for `/colony`; `check_docs.py`
+486 files before merge and 498 after, 0 missing, 0 drift; `coreforge sync --check`, `publish
 declare --check`, release/live-frame checks, focused task/changelog tests, and
 `git diff --check` pass. The local 24-hour soak completed during this pass:
 86,400.045 s, 3,470,356 cycles, 334,887,355 operations, 0 errors, 0 WAL

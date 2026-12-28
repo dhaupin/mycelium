@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
+import experiments.reference_hardware as reference_hardware
 from experiments.scale_contract import ContractError, validate_result
 
 SCHEMA = "mycelium-scale-gate@1"
@@ -85,6 +87,7 @@ def compare(
     max_rss_regression: float = 0.25,
     max_bytes_regression: float = 0.10,
     max_build_regression: float = 0.25,
+    require_same_hardware: bool = False,
 ) -> dict:
     validate_result(baseline)
     validate_result(candidate)
@@ -93,6 +96,18 @@ def compare(
             raise ContractError(f"corpus.{field} mismatch")
     if baseline["index"] != candidate["index"]:
         raise ContractError("index mismatch")
+
+    hardware = reference_hardware.summary(
+        baseline.get("hardware"), candidate.get("hardware")
+    )
+    if require_same_hardware and hardware["mismatch"]:
+        raise ContractError(
+            "baseline and candidate were measured on different hardware classes "
+            f"({hardware['mismatch']}; baseline {hardware['baseline']}; "
+            f"candidate {hardware['candidate']}); latency, QPS, and RSS are not "
+            "comparable across classes - regenerate the baseline on the runner "
+            "that produces the candidate"
+        )
 
     base = baseline["metrics"]
     cand = candidate["metrics"]
@@ -158,7 +173,9 @@ def compare(
             "max_rss_regression": max_rss_regression,
             "max_bytes_regression": max_bytes_regression,
             "max_build_regression": max_build_regression,
+            "require_same_hardware": require_same_hardware,
         },
+        "hardware": hardware,
         "checks": checks,
         "failures": failures,
     }
@@ -174,6 +191,14 @@ def main(argv=None) -> int:
     parser.add_argument("--max-rss-regression", type=float, default=0.25)
     parser.add_argument("--max-bytes-regression", type=float, default=0.10)
     parser.add_argument("--max-build-regression", type=float, default=0.25)
+    parser.add_argument(
+        "--require-same-hardware",
+        action="store_true",
+        help=(
+            "fail closed when the baseline and candidate were measured on "
+            "different machine classes (same cores, ram within 25%)"
+        ),
+    )
     parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
     try:
@@ -188,6 +213,7 @@ def main(argv=None) -> int:
             max_rss_regression=args.max_rss_regression,
             max_bytes_regression=args.max_bytes_regression,
             max_build_regression=args.max_build_regression,
+            require_same_hardware=args.require_same_hardware,
         )
     except (OSError, json.JSONDecodeError, ContractError) as error:
         print(f"scale gate: {error}")
@@ -195,6 +221,14 @@ def main(argv=None) -> int:
 
     result["baseline"] = str(args.baseline)
     result["candidate"] = str(args.candidate)
+    if result["hardware"]["mismatch"]:
+        print(
+            "scale gate: hardware class differs "
+            f"({result['hardware']['mismatch']}); latency, QPS, and RSS were "
+            "measured across classes and the thresholds are not trustworthy for "
+            "this pair",
+            file=sys.stderr,
+        )
     text = json.dumps(result, indent=2) + "\n"
     print(text, end="")
     if args.out:
