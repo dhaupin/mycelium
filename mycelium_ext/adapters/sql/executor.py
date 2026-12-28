@@ -9866,21 +9866,47 @@ class Engine:
                             plan = replace(
                                 plan, where=pushdown, where_partial=None
                             )
-                    rows = self._scan_rows(
-                        table,
-                        plan,
-                        not row_per_row
-                        or (statement.order and order not in ("asc", "desc"))
-                        or (statement.where is not None and plan.where is None),
-                        alias,
-                        db,
-                        qualify=qualify,
-                        include_vectors=include_vectors,
-                        needed=needed_columns,
-                        reverse=key_reverse
-                        or (distinct_stop is not None and order == "desc"),
-                        stop=distinct_stop,
-                    )
+                    if (
+                        limit is not None
+                        and offset + limit > 0
+                        and row_per_row
+                        and order == "any"
+                        and statement.where is not None
+                        and plan.where is None
+                    ):
+                        predicate = self._compile_predicate(
+                            statement.where, params
+                        )
+                        if predicate is None:
+                            predicate = lambda row, _where=statement.where: (
+                                self._truth(self._eval(_where, row, params))
+                            )
+                        rows = self._scan_filtered_rows_limited(
+                            table,
+                            db,
+                            alias=alias,
+                            qualify=qualify,
+                            include_vectors=include_vectors,
+                            needed=needed_columns,
+                            predicate=predicate,
+                            wanted=offset + limit,
+                        )
+                    else:
+                        rows = self._scan_rows(
+                            table,
+                            plan,
+                            not row_per_row
+                            or (statement.order and order not in ("asc", "desc"))
+                            or (statement.where is not None and plan.where is None),
+                            alias,
+                            db,
+                            qualify=qualify,
+                            include_vectors=include_vectors,
+                            needed=needed_columns,
+                            reverse=key_reverse
+                            or (distinct_stop is not None and order == "desc"),
+                            stop=distinct_stop,
+                        )
         elif from_item is not None:
             self._last_plan = None
             vector_join = self._vector_join_rows(
@@ -16364,6 +16390,90 @@ class Engine:
             else:
                 after, before = page.next_after, None
         return rows[:wanted] if wanted is not None else rows
+
+    def _scan_filtered_rows_limited(
+        self,
+        table: Table,
+        db,
+        *,
+        alias: str | None,
+        qualify: bool,
+        include_vectors: bool,
+        needed: set[str] | None,
+        predicate,
+        wanted: int,
+    ) -> list[dict]:
+        """Scan key order until ``wanted`` rows match the SQL predicate.
+
+        A simple single-table query without ORDER BY can stop after the offset
+        and limit have enough matches even when the planner could not push its
+        filter into the store. The caller still applies the same predicate to
+        the returned rows. Only one scanned row per output row reaches here.
+        """
+        if wanted <= 0:
+            return []
+        scan_prefix = table.prefix or None
+        build = self._row_builder(
+            table,
+            alias if qualify else None,
+            fill_columns=True,
+            needed=needed,
+        )
+        if type(db) is MyceliumDB:
+            db._check_open()
+            store = db.store
+            keys = store.ordered_keys()
+            if scan_prefix:
+                keys = [
+                    key for key in keys if key.startswith(scan_prefix)
+                ]
+            reader = _payload_reader(store)
+            rows = []
+            for key in keys:
+                if not self._table_key_visible(table, key):
+                    continue
+                row = build(
+                    reader(key),
+                    self._display_storage_key(table, key),
+                    store.vector_for_key(key) if include_vectors else None,
+                )
+                if predicate(row):
+                    rows.append(row)
+                    if len(rows) >= wanted:
+                        break
+            return rows
+        rows = []
+        after = None
+        before = None
+        page_limit = min(max(1, len(db)), STOP_SCAN_CHUNK_ROWS)
+        while True:
+            page = _scan_ref_page(
+                db,
+                prefix=scan_prefix,
+                where=None,
+                limit=page_limit,
+                after=after,
+                before=before,
+                reverse=False,
+                include_vectors=include_vectors,
+            )
+            for item in page.items:
+                if not self._table_key_visible(table, item.key):
+                    continue
+                row = build(
+                    item.payload,
+                    self._display_storage_key(table, item.key),
+                    item.vector,
+                )
+                if predicate(row):
+                    rows.append(row)
+                    if len(rows) >= wanted:
+                        return rows
+            if not page.has_more or page.next_after is None:
+                break
+            after = page.next_after
+            page_limit = min(max(1, len(db)), page_limit * 2)
+        return rows
 
     def _match_row(
         self,
