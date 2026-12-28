@@ -98,7 +98,8 @@ class D1Mixin:
             self._writable()
         lock = api.write_lock() if writes else api.read_lock()
         with lock:
-            page = self._d1_execute(api.d1_engine, prepared)
+            with api.engine_lock:
+                page = self._d1_execute(api.d1_engine, prepared)
         self._send(
             200,
             {

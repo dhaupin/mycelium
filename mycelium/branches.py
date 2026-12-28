@@ -136,6 +136,8 @@ class BranchStore:
             name = path.read_text(encoding="utf-8").strip()
         except FileNotFoundError:
             return None
+        except UnicodeDecodeError as error:
+            raise ValueError(f"branch HEAD is not valid UTF-8: {error}") from error
         return name or None
 
     def set_head(self, name: str):
@@ -399,7 +401,7 @@ class BranchStore:
                 manifest_path.read_text(encoding="utf-8"),
                 parse_constant=_reject_constant,
             )
-        except (OSError, json.JSONDecodeError) as error:
+        except (OSError, ValueError, RecursionError) as error:
             raise ValueError(f"cannot read branch {directory.name}: {error}") from error
         if not isinstance(manifest, dict):
             raise ValueError(f"branch {directory.name} manifest is not an object")

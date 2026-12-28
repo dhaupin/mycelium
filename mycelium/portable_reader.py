@@ -679,9 +679,12 @@ class MappedPortableSnapshot(PortableSnapshot):
             raise ValueError("truncated MYCS4 record payload")
         if not raw:
             return None
-        return json.loads(
-            raw.decode("utf-8"), parse_constant=_reject_json_constant
-        )
+        try:
+            return json.loads(
+                raw.decode("utf-8"), parse_constant=_reject_json_constant
+            )
+        except RecursionError:
+            raise ValueError("MYCS4 payload JSON is nested too deeply") from None
 
     def _read_codes(self, start: int, stop: int) -> list[bytes]:
         count = stop - start

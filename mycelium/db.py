@@ -247,7 +247,7 @@ def _recover_interrupted_install(target: Path) -> bool:
         if saved_target is not None and saved_target == saved_wal:
             raise ValueError("restore marker reuses one saved path")
         pid = meta.get("pid")
-    except (OSError, ValueError, TypeError) as error:
+    except (OSError, ValueError, TypeError, RecursionError) as error:
         raise RuntimeError(
             f"cannot recover interrupted restore for {target}: {error}"
         ) from error
@@ -694,8 +694,23 @@ class MyceliumDB:
         if self.change_feed is not None:
             self.change_feed.append(operations)
 
+    def _check_change_keys(self, keys) -> None:
+        """Reject empty keys before a write when a change feed is attached.
+
+        The feed requires non-empty keys, so validate first: a feed error after
+        the store mutation would leave the database changed by a failed call.
+        """
+        if self.change_feed is None:
+            return
+        for position, key in enumerate(keys):
+            if isinstance(key, str) and not key:
+                raise ValueError(
+                    f"operation {position} needs a non-empty string key"
+                )
+
     def put(self, key: str, vector=None, payload=None) -> "MyceliumDB":
         self._check_writable()
+        self._check_change_keys((key,))
         if vector is None:
             vector = np.zeros(self.dim, dtype=float)
         self.store.put(key, vector, payload)
@@ -710,6 +725,7 @@ class MyceliumDB:
         """
         self._check_writable()
         keys = list(keys)
+        self._check_change_keys(keys)
         if vectors is None:
             vectors = [np.zeros(self.dim, dtype=float) for _ in keys]
         elif not isinstance(vectors, np.ndarray):
@@ -753,6 +769,11 @@ class MyceliumDB:
         """
         self._check_writable()
         rows = list(rows)
+        self._check_change_keys(
+            row[0]
+            for row in rows
+            if isinstance(row, tuple) and row and isinstance(row[0], str)
+        )
         result = self.store._write_put_rows(rows)
         if self.change_feed is not None:
             self._record_change(
@@ -779,6 +800,7 @@ class MyceliumDB:
         second list of row tuples before the store validates and applies it.
         """
         self._check_writable()
+        self._check_change_keys(staged.keys())
         writer = getattr(self.store, "_write_staged_puts", None)
         if writer is None:
             rows = [
@@ -813,8 +835,32 @@ class MyceliumDB:
     def _apply_batch(self, writer, operations) -> BatchResult:
         self._check_writable()
         operations = list(operations)
+        if self.change_feed is None:
+            record_operations = operations
+        else:
+            record_operations = []
+            for position, operation in enumerate(operations):
+                if not isinstance(operation, Mapping):
+                    record_operations.append(operation)
+                    continue
+                name = operation.get("op")
+                if name in ("put", "delete"):
+                    key = operation.get("key")
+                    if isinstance(key, str) and not key:
+                        raise ValueError(
+                            f"operation {position} needs a non-empty string key"
+                        )
+                if name == "put":
+                    item = dict(operation)
+                    if item.get("vector") is None:
+                        # The store writes zeros for an omitted vector; record
+                        # the effective value so the feed can encode it.
+                        item["vector"] = np.zeros(self.dim, dtype=float)
+                    record_operations.append(item)
+                else:
+                    record_operations.append(operation)
         result = writer(operations)
-        self._record_change(operations)
+        self._record_change(record_operations)
         return BatchResult(
             written=result["written"], deleted=result["deleted"], count=result["count"]
         )
@@ -1037,6 +1083,7 @@ class MyceliumDB:
 
     def delete(self, key: str) -> "MyceliumDB":
         self._check_writable()
+        self._check_change_keys((key,))
         self.store.delete(key)
         self._record_change([{"op": "delete", "key": key}])
         return self
@@ -1046,6 +1093,7 @@ class MyceliumDB:
         if isinstance(keys, (str, bytes)):
             raise TypeError("keys must be an iterable of strings")
         keys = list(keys)
+        self._check_change_keys(keys)
         deleted = self.store.delete_many(keys)
         if self.change_feed is not None:
             self._record_change(

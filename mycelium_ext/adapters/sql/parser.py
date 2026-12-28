@@ -1083,6 +1083,7 @@ class TruncateStatement:
 class DropTableStatement:
     table: str
     if_exists: bool = False
+    temporary: bool = False
 
 
 @dataclass(frozen=True)
@@ -2002,7 +2003,7 @@ class Parser:
         if self.match_keyword("IF"):
             self.expect_keyword("EXISTS")
             if_exists = True
-        return DropTableStatement(self.parse_identifier(), if_exists)
+        return DropTableStatement(self.parse_identifier(), if_exists, temporary)
 
     def parse_type_name(self) -> str:
         token = self.advance()
@@ -3241,40 +3242,43 @@ class Parser:
         precedence = {
             "OR": 1,
             "AND": 2,
-            "=": 3,
-            "!=": 3,
-            "<>": 3,
-            "<": 3,
-            "<=": 3,
-            ">": 3,
-            ">=": 3,
-            "LIKE": 3,
-            "ILIKE": 3,
-            "GLOB": 3,
-            "IN": 3,
-            "BETWEEN": 3,
-            "<->": 3,
-            "<=>": 3,
-            "->": 6,
-            "->>": 6,
-            "#>": 6,
-            "#>>": 6,
-            "@>": 3,
-            "<@": 3,
-            "?": 3,
-            "?|": 3,
-            "?&": 3,
-            "||": 1 if self.dialect.name == "mysql" else 4,
-            "+": 4,
-            "-": 4,
-            "*": 5,
-            "/": 5,
-            "%": 5,
+            "=": 4,
+            "!=": 4,
+            "<>": 4,
+            "<": 4,
+            "<=": 4,
+            ">": 4,
+            ">=": 4,
+            "LIKE": 4,
+            "ILIKE": 4,
+            "GLOB": 4,
+            "IN": 4,
+            "BETWEEN": 4,
+            "<->": 4,
+            "<=>": 4,
+            "->": 7,
+            "->>": 7,
+            "#>": 7,
+            "#>>": 7,
+            "@>": 4,
+            "<@": 4,
+            "?": 4,
+            "?|": 4,
+            "?&": 4,
+            "||": 1 if self.dialect.name == "mysql" else 5,
+            "+": 5,
+            "-": 5,
+            "*": 6,
+            "/": 6,
+            "%": 6,
         }
         while True:
             token = self.peek()
             if token.kind == "KEYWORD" and token.value == "IS":
-                level = 7
+                # IS binds looser than every comparison and arithmetic
+                # operator, so `a + 1 IS NULL` means `(a + 1) IS NULL` and
+                # `j ->> 'k' IS NULL` means `(j ->> 'k') IS NULL`.
+                level = 3
                 if level < min_precedence:
                     break
                 self.advance()
@@ -3285,7 +3289,7 @@ class Parser:
                             "IS DISTINCT FROM is not supported by the mysql dialect"
                         )
                     self.expect_keyword("FROM")
-                    right = self.parse_expression(4)
+                    right = self.parse_expression(5)
                     left = Binary(
                         "IS NOT DISTINCT FROM" if negate else "IS DISTINCT FROM",
                         left,

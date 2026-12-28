@@ -108,10 +108,13 @@ class _Reader:
     def payload(self):
         length = self.u32()
         end = self._need(length)
-        value = json.loads(
-            self.body[self.offset : end].decode("utf-8"),
-            parse_constant=_reject_constant,
-        )
+        try:
+            value = json.loads(
+                self.body[self.offset : end].decode("utf-8"),
+                parse_constant=_reject_constant,
+            )
+        except RecursionError:
+            raise ValueError("WAL payload JSON is nested too deeply") from None
         self.offset = end
         return value
 
@@ -486,18 +489,25 @@ def decode_record(body: bytes, *, raw_codes: bool = False) -> dict:
     """
     reader = _Reader(body)
 
+    def done(record: dict) -> dict:
+        if reader.offset != len(body):
+            raise ValueError("WAL record has trailing bytes")
+        return record
+
     def decode_code() -> bytes | str:
         raw = reader.code()
         return raw if raw_codes else base64.b64encode(raw).decode("ascii")
 
     operation = reader.u8()
     if operation == OP_DELETE:
-        return {"op": "delete", "key": reader.key()}
+        return done({"op": "delete", "key": reader.key()})
     if operation == OP_DELETE_MANY:
-        return {
-            "op": "delete_many",
-            "keys": [reader.key() for _ in range(reader.u32())],
-        }
+        return done(
+            {
+                "op": "delete_many",
+                "keys": [reader.key() for _ in range(reader.u32())],
+            }
+        )
     if operation == OP_BATCH:
         items = []
         for _ in range(reader.u32()):
@@ -527,7 +537,7 @@ def decode_record(body: bytes, *, raw_codes: bool = False) -> dict:
                     )
             else:
                 raise ValueError(f"unknown batch operation: {item_operation}")
-        return {"op": "batch", "items": items}
+        return done({"op": "batch", "items": items})
     if operation in (OP_PUT_MANY, OP_PUT_MANY_CODE):
         items = []
         for _ in range(reader.u32()):
@@ -550,23 +560,27 @@ def decode_record(body: bytes, *, raw_codes: bool = False) -> dict:
                     }
                 )
         name = "put_many" if operation == OP_PUT_MANY else "put_many_code"
-        return {"op": name, "items": items}
+        return done({"op": name, "items": items})
     key = reader.key()
     payload = reader.payload()
     if operation == OP_PUT:
-        return {
-            "op": "put",
-            "key": key,
-            "vector": reader.vector(),
-            "payload": payload,
-        }
+        return done(
+            {
+                "op": "put",
+                "key": key,
+                "vector": reader.vector(),
+                "payload": payload,
+            }
+        )
     if operation == OP_PUT_CODE:
-        return {
-            "op": "put_code",
-            "key": key,
-            "code": decode_code(),
-            "payload": payload,
-        }
+        return done(
+            {
+                "op": "put_code",
+                "key": key,
+                "code": decode_code(),
+                "payload": payload,
+            }
+        )
     raise ValueError(f"unknown WAL operation: {operation}")
 
 
@@ -701,7 +715,14 @@ def _legacy_records(
                 record = json.loads(
                     line.decode("utf-8"), parse_constant=_reject_constant
                 )
-            except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+            except (
+                json.JSONDecodeError,
+                UnicodeDecodeError,
+                ValueError,
+                RecursionError,
+            ):
+                record = None
+            if not isinstance(record, dict):
                 dropped = _legacy_tail(handle) if report is not None else []
                 if repair:
                     truncated = _truncate(path, offset)
@@ -722,7 +743,12 @@ def _legacy_tail(handle) -> list[dict]:
             record = json.loads(
                 candidate.decode("utf-8"), parse_constant=_reject_constant
             )
-        except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+        except (
+            json.JSONDecodeError,
+            UnicodeDecodeError,
+            ValueError,
+            RecursionError,
+        ):
             continue
         if isinstance(record, dict):
             records.append(record)

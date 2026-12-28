@@ -23,6 +23,10 @@ class ColonyError(ValueError):
     """A colony snapshot or receipt cannot be merged."""
 
 
+def _reject_constant(value: str):
+    raise ValueError(f"colony JSON contains non-JSON constant {value}")
+
+
 def empty_colony() -> dict:
     return {
         "schema": COLONY_SCHEMA,
@@ -41,8 +45,22 @@ def _check(state: dict) -> None:
     if state.get("schema") != COLONY_SCHEMA:
         raise ColonyError(f"colony schema must be {COLONY_SCHEMA}")
     for key in SECTIONS:
-        if not isinstance(state.get(key), dict):
+        section = state.get(key)
+        if not isinstance(section, dict):
             raise ColonyError(f"colony snapshot is missing {key}")
+        for entry_key, record in section.items():
+            if not isinstance(entry_key, str) or not isinstance(record, dict):
+                raise ColonyError(
+                    f"colony snapshot {key} records must be objects"
+                )
+            if key == "claims":
+                shard = record.get("shard")
+                if not isinstance(shard, str) or not shard:
+                    raise ColonyError("colony claim record is missing shard")
+            elif key == "forays":
+                version = record.get("version", 0)
+                if isinstance(version, bool) or not isinstance(version, int):
+                    raise ColonyError("colony foray version must be an integer")
 
 
 def _canonical(value) -> str:
@@ -78,6 +96,17 @@ def _keyed(records: dict, key) -> dict:
     return {key(record): record for record in records.values()}
 
 
+def _receipt_key(record: dict) -> str:
+    value = record.get("receipt_hash")
+    if not isinstance(value, str) or not value:
+        raise ColonyError("colony receipt is missing receipt_hash")
+    return value
+
+
+def _claim_key(record: dict) -> str:
+    return record["shard"]
+
+
 def merge(left: dict, right: dict) -> dict:
     _check(left)
     _check(right)
@@ -93,11 +122,18 @@ def merge(left: dict, right: dict) -> dict:
     out["forays"] = _merge_lww(
         left["forays"], right["forays"], lambda r: int(r.get("version", 0))
     )
-    out["claims"] = _merge_lww(left["claims"], right["claims"], _claim_clock)
-    for receipt in right["receipts"].values():
+    out["claims"] = _merge_lww(
+        _keyed(left["claims"], _claim_key),
+        _keyed(right["claims"], _claim_key),
+        _claim_clock,
+    )
+    right_receipts = _keyed(right["receipts"], _receipt_key)
+    for receipt in right_receipts.values():
         validate_receipt(receipt)
     out["receipts"] = _merge_lww(
-        left["receipts"], right["receipts"], lambda r: str(r.get("receipt_hash", ""))
+        _keyed(left["receipts"], _receipt_key),
+        right_receipts,
+        _receipt_key,
     )
     out["summaries"] = _merge_lww(
         left["summaries"], right["summaries"], lambda r: str(r.get("generatedAt", ""))
@@ -137,7 +173,13 @@ def add_receipts(state: dict, receipts) -> dict:
 def add_claims(state: dict, claims) -> dict:
     batch = {}
     for claim in claims:
-        if not claim.get("shard") or not claim.get("device"):
+        if (
+            not isinstance(claim, dict)
+            or not isinstance(claim.get("shard"), str)
+            or not claim["shard"]
+            or not isinstance(claim.get("device"), str)
+            or not claim["device"]
+        ):
             raise ColonyError("claim needs a shard and a device")
         batch[claim["shard"]] = claim
     return merge(state, {**empty_colony(), "claims": batch})
@@ -154,10 +196,13 @@ def load_receipts(folder) -> list[dict]:
         paths = sorted(root.glob("*.json"))
     receipts = []
     for path in paths:
-        receipt = json.loads(path.read_text(encoding="utf-8"))
         try:
+            receipt = json.loads(
+                path.read_text(encoding="utf-8"),
+                parse_constant=_reject_constant,
+            )
             validate_receipt(receipt)
-        except ValueError as exc:
+        except (ValueError, TypeError, RecursionError) as exc:
             raise ColonyError(f"{path.name}: {exc}") from None
         receipts.append(receipt)
     return receipts

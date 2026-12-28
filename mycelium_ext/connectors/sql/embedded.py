@@ -186,7 +186,7 @@ class EmbeddedSqlConnector(Connector):
             raise
         return EmbeddedSqlSession(
             db,
-            catalog,
+            engine.catalog,
             engine,
             table=table,
             key=key,

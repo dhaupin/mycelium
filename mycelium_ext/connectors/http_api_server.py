@@ -255,6 +255,10 @@ class HttpApiServer:
             else None
         )
         self.lock = threading.Lock()
+        # A read-only server serves pure database reads concurrently, but its
+        # Engine keeps per-statement state (correlated outer rows, CTE scope),
+        # so two SQL requests still run one at a time.
+        self.engine_lock = threading.RLock()
         server_class = (
             _ReusableThreadingHTTPServer if reuse_port else _ThreadingHTTPServer
         )
@@ -423,7 +427,12 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
         raw = lengths[0].strip()
         if not (raw.isascii() and raw.isdigit()):
             return
-        declared = int(raw)
+        try:
+            declared = int(raw)
+        except ValueError:
+            # A digit string over Python's conversion limit is not a length
+            # this server can drain; closing the connection is enough.
+            return
         api = self.server.api
         if declared <= 0 or declared > api.max_body:
             return
@@ -573,7 +582,8 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
         if offset:
             sql += f" OFFSET {offset}"
         with api.read_lock():
-            result = engine.execute(sql, params)
+            with api.engine_lock:
+                result = engine.execute(sql, params)
         names = [column.name for column in result.columns]
         rows = [dict(zip(names, row)) for row in result.rows]
         self._send(200, rows)
@@ -734,7 +744,8 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             else self.server.api.read_lock()
         )
         with lock:
-            result = self.server.api.engine.execute(sql, params, max_rows)
+            with self.server.api.engine_lock:
+                result = self.server.api.engine.execute(sql, params, max_rows)
         self._send(
             200,
             {
@@ -1301,11 +1312,13 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
                 for part in header.split(",")
                 if part.strip()
             ]
-            if tokens != ["identity"]:
-                self.close_connection = True
-                if "chunked" in tokens:
-                    raise ValueError("chunked request bodies are not supported")
-                raise ValueError("unsupported Transfer-Encoding")
+            # Refuse every Transfer-Encoding and close the connection. A
+            # non-chunked coding such as "identity" would otherwise leave bytes
+            # after the headers to be parsed as a second request.
+            self.close_connection = True
+            if "chunked" in tokens:
+                raise ValueError("chunked request bodies are not supported")
+            raise ValueError("unsupported Transfer-Encoding")
         lengths = self._content_lengths()
         if len(lengths) > 1:
             self.close_connection = True
@@ -1317,7 +1330,11 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
         if not (raw_length.isascii() and raw_length.isdigit()):
             self.close_connection = True
             raise ValueError("Content-Length must be an integer")
-        length = int(raw_length)
+        try:
+            length = int(raw_length)
+        except ValueError:
+            self.close_connection = True
+            raise ValueError("Content-Length is too large") from None
         if length > self.server.api.max_body:
             self.close_connection = True
             raise ValueError("request body is too large")
