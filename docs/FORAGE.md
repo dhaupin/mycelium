@@ -38,8 +38,9 @@ mycelium forage pools
 mycelium forage symbiont --pool '*' --out ./haul --max-units 1 --once --always
 ```
 
-The symbiont runs locally unless `--publish` is passed or the
-`MYCELIUM_SYMBIONT_*` variables are configured. Contribute to an official pool
+The symbiont runs locally unless `--publish` is passed or both credential
+variables (`MYCELIUM_SYMBIONT_TOKEN` and `MYCELIUM_SYMBIONT_PASSPHRASE` by
+default) are set. Contribute to an official pool
 without joining anything; publish to your own colony, or any colony whose
 token you hold, when you choose. See [Symbiont mode](/mycelium/symbiont).
 

@@ -27,9 +27,11 @@ sharded handles. `open_collection(path, **options)` selects a built-in handle
 from the path:
 
 - a local snapshot path opens `MyceliumDB` (writable unless `readonly=True`);
-- a portable `.mycs` file opens a read-only portable handle;
-- a key-sharded directory opens `ShardedDB` or `ShardedSearch`;
-- a vector-sharded directory opens `VectorShardedDB` or `VectorShardedRemote`.
+- a portable `MYCS1`-`MYCS4` file opens `MyceliumDB` read-only;
+- a key-sharded directory opens `ShardedDB` (a portable export opens it
+  read-only);
+- a vector-sharded directory opens `VectorShardedDB`, or
+  `VectorShardedRemote` for a portable export.
 
 `collection_capabilities(handle)` returns JSON-safe facts: `kind`, `dim`,
 `count`, `shards`, `writable`, `readonly`, and a `supports` map for search,
@@ -51,10 +53,11 @@ Common operations:
 | `handle.stats()` | JSON-safe store facts |
 | `handle.close()` | release the handle and flush when writable |
 
-Local and sharded handles return matches as `(key, distance, payload)` tuples
-with copied payloads. `distance` is squared L2 on local collection handles.
-The Node `MyceliumSnapshot.search()` returns `distance` as squared L2 and
-`score` as cosine. The Vant JSON sidecar
+Local handles return `Match(key, distance, payload)` tuples. Sharded and
+vector-sharded handles return `(key, distance, payload, shard)` tuples, with
+`shard` added. Payloads are copied. `distance` is squared L2 on local collection
+handles. The Node `MyceliumSnapshot.search()` returns `distance` as squared L2
+and `score` as cosine. The Vant JSON sidecar
 (`integrations/vant/srv/mycelium-sidecar`) returns `distance = 1 - cosine`; read
 the metric field or connector docs when mixing surfaces.
 
@@ -85,12 +88,14 @@ before vector ranking, including on sharded and vector-sharded handles.
 `MyceliumKV` accepts `index` values `auto`, `flat`, `d4`, `d4pq`, `e8pq`,
 `ivf`, `e8ivf`, and optional `graph`. `auto` stays exact below 50,000 records,
 then selects `e8ivf` for 8-aligned dimensions, `ivf` for 4-aligned dimensions,
-and `flat` otherwise. Compact stores use `packed-residual-e8` by default and
-accept `packed-d4`, `packed-e8`, `scalar-int8`, `packed-residual-e8-hp`, and
-`packed-residual-e8-e8` through `compact_codec`. `select_lane()` picks a
-measured lane; `include_high_recall=True`, `near_exact=True`,
-`min_recall >= 0.999`, or `kernel="e8-hp"`/`"e8-e8"` opens the opt-in
-high-recall rows. See [HIGH_RECALL.md](/mycelium/high-recall).
+and `flat` otherwise. Compact stores default to `packed-d4` for 4-aligned
+dimensions that are not 8-aligned, and `packed-residual-e8` otherwise (which
+needs an 8-aligned dimension unless `compact_codec` changes it); set
+`compact_codec` to `packed-d4`, `packed-e8`, `scalar-int8`,
+`packed-residual-e8`, `packed-residual-e8-hp`, or `packed-residual-e8-e8`.
+`select_lane()` picks a measured lane; `include_high_recall=True`,
+`near_exact=True`, `min_recall >= 0.999`, or `kernel="e8-hp"`/`"e8-e8"` opens
+the opt-in high-recall rows. See [HIGH_RECALL.md](/mycelium/high-recall).
 
 `search()` accepts `where`, `source="vectors"|"codes"`, and index options such
 as `nprobe`, `candidates`, and `probes`. `search_with_budget()` returns matches
@@ -98,10 +103,11 @@ plus a `SearchExplain`; `plan_filter()` reports the chosen candidate plan.
 
 ## Operations
 
-- `backup`, `restore`, `verify`, `branch`, `branch_store`, `changes`,
-  `replicate`, and `export_portable` / `import_portable` cover local operations.
+- `backup`, `restore`, `verify`, `branch`, `branch_store`, and
+  `export_portable` / `import_portable` cover local operations.
 - `BackupStore`, `BranchStore`, and `ChangeFeed` provide named objects with
-  verify/prune/checkpoint helpers.
+  verify/prune/checkpoint helpers; `compare` and `replicate` copy changes
+  between stores.
 - `ShardedDB` routes keys by SHA-256; `VectorShardedDB` routes by vector
   centroids. Both expose filtered search, count, and scan.
 - Optional `mycelium_ext` owns SQL adapters/connectors, the JSON HTTP API, and
@@ -112,7 +118,8 @@ plus a `SearchExplain`; `plan_filter()` reports the chosen candidate plan.
 
 `mycelium-db` exports the writable snapshot and search library, a CLI, and
 Vant connectors. The snapshot library reads and writes all six registered
-codecs, accepts `where` filters, and exposes `searchBatch()`. Async connectors expose
-`searchAsync`, `searchBatchAsync`, `getAsync`, `getManyAsync`, `scanAsync`,
-`countAsync`, and maintenance methods. See
-[the Vant guide](https://github.com/dhaupin/mycelium/blob/main/integrations/vant/README.md).
+codecs, accepts `where` filters, and exposes `searchBatch()`. The HTTP Vant
+connector exposes `searchAsync`, `searchBatchAsync`, `getAsync`, `getManyAsync`,
+`scanAsync`, `countAsync`, and maintenance methods; the local snapshot connector
+exposes `searchAsync`, `searchBatchAsync`, add/delete, `compact`, and `close`.
+See [the Vant guide](https://github.com/dhaupin/mycelium/blob/main/integrations/vant/README.md).

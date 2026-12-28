@@ -64,6 +64,7 @@ def _demo(url, world, receipt_path, playtests=2, chain=8):
     )
 
 
+# Needs Godot 4.7.x; skipped unless MYCELIUM_GODOT_BIN is set or godot is on PATH.
 @pytest.mark.skipif(not GODOT, reason="godot is not available (set MYCELIUM_GODOT_BIN)")
 def test_godot_demo_reads_the_pack_over_ranges(tmp_path):
     pack, _manifest = _load("make_pack").build(
@@ -87,6 +88,7 @@ def test_godot_demo_reads_the_pack_over_ranges(tmp_path):
     assert 0 < receipt["head_record_bytes"] < receipt["file_size"]
 
 
+# Needs Godot 4.7.x; skipped unless MYCELIUM_GODOT_BIN is set or godot is on PATH.
 @pytest.mark.skipif(not GODOT, reason="godot is not available (set MYCELIUM_GODOT_BIN)")
 def test_godot_demo_refuses_a_tampered_payload(tmp_path):
     pack, _manifest = _load("make_pack").build(

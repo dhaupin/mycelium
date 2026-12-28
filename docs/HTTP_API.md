@@ -13,9 +13,9 @@ the PostgreSQL wire server. It is a small JSON API, not a second SQL parser.
 The server is part of the optional `mycelium_ext` package; the core `mycelium`
 package never imports it.
 
-The server serves one Mycelium database over standard-library HTTP, JSON only,
-and optional bearer-token auth with read, write, and admin scopes. Bind it to
-localhost or put it behind a trusted proxy.
+The server serves one Mycelium database over standard-library HTTP with JSON
+endpoints, Prometheus text metrics, and optional bearer-token auth with read,
+write, and admin scopes. Bind it to localhost or put it behind a trusted proxy.
 
 ## Run it
 
@@ -38,10 +38,11 @@ For a read-only replica set over one flushed snapshot:
 mycelium serve-http ./corpus.npz --read-only --workers 4 --warm-index --port 8080
 ```
 
-`--read-only` opens the database read-only and rejects writes with `42501`.
-`--portable` serves the positional `PATH` snapshot in place; the door is
-read-only by construction, `/health` reports `portable: true`, and writes answer
-`42501` (T318-SQL-45K78). `--workers` and `--warm-index` are refused with
+`--read-only` opens the database read-only and rejects writes with HTTP `403`
+and code `42501`. `--portable` serves the positional `PATH` snapshot in place;
+the door is read-only by construction, `/health` reports `portable: true`, and
+writes answer HTTP `403` with code `42501` (T318-SQL-45K78). `--workers` and
+`--warm-index` are refused with
 `--portable`, because the replica cluster needs a writable snapshot and a
 portable index is rebuilt on open.
 `--sql-dialect postgres|mysql|sqlite` selects the `/v1/query` grammar; the
@@ -70,21 +71,21 @@ This is POSIX-only.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/health` | Version, count, dimension, read-only flag, `concurrent_reads`, `max_concurrent`, `request_timeout`, `worker_id`, the caller `scope`, `d1` health, and the loaded index (`name`, `nlist`, `nprobe`, `candidates`). |
-| `GET` | `/v1/metrics` | Per-process Prometheus counters and gauges for connections, requests, admission, errors, durations, and response statuses. |
-| `GET` | `/v1/tables` | Collection and column metadata; SQLite declared columns include `declared_type`. |
-| `GET` | `/rest/v1/{table}` | Read-only PostgREST-style table slice: `select`, filters, `order`, `limit`, and `offset`. See [POSTGREST.md](/mycelium/postgrest). |
-| `POST` | `/v1/query` | Execute one SQL statement with parameters. `max_rows` defaults to 1000 and cannot exceed it. |
+| `GET` | `/health` | Version, count, dimension, `readonly` and `portable` flags, `concurrent_reads`, `max_concurrent`, `request_timeout`, `worker_id`, the caller `scope`, `d1` health, `calibration`, and the loaded index (`name`, `nlist`, `nprobe`, `candidates`) or null. `GET /` is an alias. |
+| `GET` | `/v1/metrics` | Per-process Prometheus text counters and gauges for connections, requests, admission, errors, durations, response statuses, and database gauges. |
+| `GET` | `/v1/tables` | Collection and column metadata; each column includes `name`, `type`, `declared_type`, and `nullable`. |
+| `GET` | `/rest/v1/{table}` | Read-only PostgREST-style table slice with `select`, column filters (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `ilike`, `is`, `in`, and `not.`), `order`, `limit`, and `offset`. See [POSTGREST.md](/mycelium/postgrest). |
+| `POST` | `/v1/query` | Execute one SQL statement with `sql`, optional `params`, and `max_rows` (default 1000, maximum 1000). |
 | `POST` | `/query` | D1-style SQLite query: one statement or a batch, D1 result objects, and metadata. |
 | `POST` | `/execute` | D1-style SQLite write or query endpoint with the same response shape. |
-| `POST` | `/v1/collections/{name}/search` | Vector search with `where`, `budget`, and `source`. |
-| `POST` | `/v1/collections/{name}/search-batch` | Up to 64 vectors in one request; returns one result list per vector. |
-| `GET` | `/v1/collections/{name}/stats` | Database stats for the served database (`db.stats()`). |
-| `GET` | `/v1/collections/{name}/records` | Key-ordered page with `limit`, `after`, `before`, `prefix`, `vectors`. |
-| `GET` | `/v1/collections/{name}/records/{key}` | One record. |
-| `PUT` / `POST` | `/v1/collections/{name}/records/{key}` | Upsert one record. |
-| `POST` | `/v1/collections/{name}/records` | Upsert `{"records": [...]}`. |
-| `POST` | `/v1/collections/{name}/transaction` | Apply puts and deletes as one `write_batch` frame. |
+| `POST` | `/v1/collections/{name}/search` | Vector search with `vector`, `k`, `where`, `budget`, and `source`; returns `matches` and `explain`. |
+| `POST` | `/v1/collections/{name}/search-batch` | Up to 64 vectors in `vectors`, with optional `k` and `where`; returns `results`, one list per vector. |
+| `GET` | `/v1/collections/{name}/stats` | Database stats (`db.stats()`) with `count` scoped to the collection. |
+| `GET` | `/v1/collections/{name}/records` | Key-ordered page with `limit`, `after`, `before`, `prefix`, and `vectors`; returns `records`, `next_after`, and `has_more`. |
+| `GET` | `/v1/collections/{name}/records/{key}` | One record as `key`, `vector`, and `payload`. |
+| `PUT` / `POST` | `/v1/collections/{name}/records/{key}` | Upsert one record from `vector` and optional `payload`. |
+| `POST` | `/v1/collections/{name}/records` | Upsert up to 1000 `records` (`key`, `vector`, optional `payload`). |
+| `POST` | `/v1/collections/{name}/transaction` | Apply up to 1000 put/delete `operations` as one `write_batch` frame. |
 | `DELETE` | `/v1/collections/{name}/records/{key}` | Delete one record. |
 
 ### Query
@@ -162,7 +163,8 @@ curl -s http://127.0.0.1:8080/query \
 ```
 
 `/execute` uses the same body and response. A write returns its affected-row
-count in `changes`, `rows_written`, and `changed_db`; an insert returns the
+count in `changes` and `rows_written`, and sets `changed_db` to true when a
+write changes rows or runs DDL or a pragma write; an insert returns the
 last written primary key in `last_row_id`. Mycelium keys are text, so
 `last_row_id` is a string for an insert and `0` when no row was inserted. The
 `rows_read` value is the number of returned rows, not an index-read counter.
@@ -177,10 +179,10 @@ statements see earlier writes. DDL is accepted only as a single statement; a
 batch containing DDL fails with HTTP `400` and code `22023`. `CREATE VIEW` and
 `DROP VIEW` are DDL: they work as a single statement and are rejected in a
 batch. `CREATE TRIGGER` and `DROP TRIGGER` follow the same rule. A transaction
-statement (`BEGIN`, `COMMIT`, `SAVEPOINT`), `SHOW`, `SET`, `DISCARD`, or
-`EXPLAIN` is rejected with the D1 error shape. Writes need `write` or `admin`
-scope and a writable database; a read-only server answers `403` with
-`success: false`.
+statement (`BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`), `ATTACH`, `DETACH`,
+`SHOW`, `SET`, `DISCARD`, or `EXPLAIN` is rejected with the D1 error shape.
+Writes need `write` or `admin` scope and a writable database; a read-only
+server answers `403` with `success: false`.
 
 ### Search
 
@@ -235,10 +237,11 @@ curl -s -X POST http://127.0.0.1:8080/v1/collections/documents/transaction \
 
 The response is `{"written": 1, "deleted": 1, "count": 3}`. All operations are
 validated before `write_batch` is called, and the whole list is one WAL frame.
-A read-only database returns `42501`.
+A read-only database answers HTTP `403` with code `42501`.
 
-`next_after` is an exclusive keyset cursor. It is stable for one page sequence;
-it is not a snapshot transaction across writes.
+Record pages return `next_after` and `has_more`. `next_after` is an exclusive
+keyset cursor. It is stable for one page sequence; it is not a snapshot
+transaction across writes.
 
 ## Errors
 
@@ -249,11 +252,13 @@ Most endpoints use one envelope:
 ```
 
 `/rest/v1/{table}` uses the PostgREST-style shape
-`{"code": ..., "details": ..., "hint": ..., "message": ...}` instead.
-`SQLError` keeps its SQLSTATE code. Input errors use `22023`; auth uses `401`;
-read-only writes use `42501`; missing records use `02000`; a timed-out request
-body uses `408`/`57014`; unexpected errors use `XX000` and never include a
-traceback.
+`{"code": ..., "details": ..., "hint": ..., "message": ...}` instead. D1
+`/query` and `/execute` use the D1 error shape (`success: false`, `errors`
+entries with `code` and `message`, `messages: []`, `result: null`). `SQLError`
+keeps its SQLSTATE code. Validation errors use `22023`; numeric overflow uses
+`22003`; auth failures use `401`; read-only writes answer `403` with code
+`42501`; missing records answer `404` with code `02000`; a timed-out request
+uses `408`/`57014`; unexpected errors use `XX000` and never include a traceback.
 
 ## Security and limits
 
@@ -323,8 +328,9 @@ surface. The receipt is `labs/data/sqlite_http_receipt.json`.
 The optional bearer token is configured with `--token` (admin scope). For
 scoped keys, pass `--api-key TOKEN:read|write|admin` one or more times. `read`
 allows GET/query/search; `write` and `admin` also allow puts, deletes,
-transactions, and D1 writes. Without any token or keys, the server is open and
-acts as admin.
+transactions, and D1 writes. When any token or API key is configured, every
+route, including `/health`, requires a matching `Authorization: Bearer ...`
+header. Without any token or keys, the server is open and acts as admin.
 
 Portable `MYCS4` snapshots are served by a separate read-only server,
 `python -m mycelium serve-snapshots`, with the same token scopes plus an
