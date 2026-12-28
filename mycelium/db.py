@@ -772,6 +772,44 @@ class MyceliumDB:
             count=result["count"],
         )
 
+    def _commit_staged_puts(self, staged) -> BatchResult:
+        """Commit a transaction's all-put staged mapping in one WAL frame.
+
+        Passes the mapping through directly so a bulk load does not build a
+        second list of row tuples before the store validates and applies it.
+        """
+        self._check_writable()
+        writer = getattr(self.store, "_write_staged_puts", None)
+        if writer is None:
+            rows = [
+                (
+                    (key, operation[1], operation[2])
+                    if len(operation) == 3
+                    else (key, operation[1], operation[2], operation[3])
+                )
+                for key, operation in staged.items()
+            ]
+            result = self.store._write_put_rows(rows)
+        else:
+            result = writer(staged)
+        if self.change_feed is not None:
+            self._record_change(
+                [
+                    {
+                        "op": "put",
+                        "key": key,
+                        "vector": operation[1],
+                        "payload": operation[2],
+                    }
+                    for key, operation in staged.items()
+                ]
+            )
+        return BatchResult(
+            written=result["written"],
+            deleted=result["deleted"],
+            count=result["count"],
+        )
+
     def _apply_batch(self, writer, operations) -> BatchResult:
         self._check_writable()
         operations = list(operations)
@@ -796,6 +834,15 @@ class MyceliumDB:
         if reader is not None:
             return reader(key)
         return self.store.get(key)
+
+    def _payload_ref(self, key: str):
+        """Internal read-only payload; no vector copy. Callers must not mutate."""
+        self._check_open()
+        reader = getattr(self.store, "_payload_ref", None)
+        if reader is not None:
+            return reader(key)
+        _vector, payload = self.store.get(key)
+        return payload
 
     def try_get(self, key: str):
         """Return ``(vector, payload)``, or ``None`` when the key is absent.

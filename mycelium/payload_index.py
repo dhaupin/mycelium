@@ -279,6 +279,97 @@ class PayloadIndex:
     _kinds_dirty = True
     _window_cache: dict | None = None
 
+    @property
+    def _ordered(self):
+        if self._ordered_pending:
+            self._materialize_ordered()
+        return self._ordered_base
+
+    @_ordered.setter
+    def _ordered(self, value):
+        self._ordered_base = value
+        self._ordered_pending = {}
+
+    def _queue_ordered_delta(self, field, kind, removed, added) -> None:
+        """Queue a sorted-view delta to apply when an ordered read needs it.
+
+        Posting containers are always current. A bulk update does not need the
+        sorted view until a query reads it, so accumulating per-key removals
+        and additions postpones the O(field) list copy and coalesces several
+        batches into one replacement. The pending map keeps the first removal
+        of a base entry and the latest addition for each key; a key added and
+        then removed by later batches cancels out.
+        """
+        if not removed and not added:
+            return
+        key = (field, kind)
+        pending = self._ordered_pending.get(key)
+        if removed:
+            base_kinds = self._ordered_base.get(field)
+            if base_kinds is None or kind not in base_kinds:
+                if pending is None or not pending[1]:
+                    raise KeyError(kind)
+        if pending is None:
+            pending = [[], {}]
+            self._ordered_pending[key] = pending
+        removed_list, added_map = pending
+        if removed:
+            for entry in removed:
+                entry_key = entry[1]
+                if added_map.get(entry_key) == entry:
+                    del added_map[entry_key]
+                else:
+                    removed_list.append(entry)
+        if added:
+            for entry in added:
+                added_map[entry[1]] = entry
+        if not removed_list and not added_map:
+            self._ordered_pending.pop(key, None)
+
+    def _materialize_ordered(self) -> None:
+        """Apply queued ordered deltas in one pass per affected view."""
+        pending = self._ordered_pending
+        if not pending:
+            return
+        base = self._ordered_base
+        try:
+            for (field, kind), (removed_list, added_map) in pending.items():
+                field_ordered = base.get(field)
+                current = (
+                    None if field_ordered is None else field_ordered.get(kind)
+                )
+                removed = removed_list
+                added = list(added_map.values())
+                if removed:
+                    removed.sort()
+                if added:
+                    added.sort()
+                if current is None:
+                    if removed and not added:
+                        raise KeyError(kind)
+                    if not added:
+                        continue
+                    current = _add_sorted_entries([], added)
+                    if field_ordered is None:
+                        field_ordered = {}
+                        base[field] = field_ordered
+                    field_ordered[kind] = current
+                    continue
+                if removed and added:
+                    kept = _replace_sorted_entries(current, removed, added)
+                elif removed:
+                    kept = _remove_sorted_entries(current, removed)
+                else:
+                    kept = _add_sorted_entries(current, added)
+                if kept:
+                    field_ordered[kind] = kept
+                else:
+                    del field_ordered[kind]
+                    if not field_ordered:
+                        del base[field]
+        finally:
+            pending.clear()
+
     def __init__(self, keys, payloads):
         self._window_cache = {}
         key_set = set(keys)
@@ -855,35 +946,12 @@ class PayloadIndex:
         ]
         for field_kind in ordered_keys:
             field, kind = field_kind
-            removed = ordered_removals.get(field_kind)
-            added = ordered_additions.get(field_kind)
-            field_ordered = self._ordered.get(field)
-            current = None if field_ordered is None else field_ordered.get(kind)
-            if current is None:
-                if removed:
-                    raise KeyError(kind)
-                if field_ordered is None:
-                    field_ordered = {}
-                    self._ordered[field] = field_ordered
-                added.sort()
-                field_ordered[kind] = added
-                continue
-            if not removed:
-                added.sort()
-                field_ordered[kind] = _add_sorted_entries(current, added)
-                continue
-            removed.sort()
-            if added:
-                added.sort()
-                kept = _replace_sorted_entries(current, removed, added)
-            else:
-                kept = _remove_sorted_entries(current, removed)
-            if kept:
-                field_ordered[kind] = kept
-            else:
-                del field_ordered[kind]
-                if not field_ordered:
-                    del self._ordered[field]
+            self._queue_ordered_delta(
+                field,
+                kind,
+                ordered_removals.get(field_kind),
+                ordered_additions.get(field_kind),
+            )
 
     def _apply_fields(self, items, *, add: bool) -> None:
         """Apply per-field postings, merging each ordered view once."""
@@ -955,28 +1023,10 @@ class PayloadIndex:
                     (value, key)
                 )
         for (field, kind), changed in ordered_changes.items():
-            field_ordered = self._ordered.get(field)
-            if field_ordered is None:
-                field_ordered = {}
-                self._ordered[field] = field_ordered
-            current = field_ordered.get(kind)
             if add:
-                changed.sort()
-                if current:
-                    field_ordered[kind] = _add_sorted_entries(current, changed)
-                else:
-                    field_ordered[kind] = changed
+                self._queue_ordered_delta(field, kind, None, changed)
             else:
-                if current is None:
-                    raise KeyError(kind)
-                changed.sort()
-                kept = _remove_sorted_entries(current, changed)
-                if kept:
-                    field_ordered[kind] = kept
-                else:
-                    del field_ordered[kind]
-                    if not field_ordered:
-                        del self._ordered[field]
+                self._queue_ordered_delta(field, kind, changed, None)
 
     def remove(self, key: str, payload) -> None:
         self._invalidate_kinds()

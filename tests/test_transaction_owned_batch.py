@@ -22,18 +22,18 @@ def test_transaction_commit_uses_the_owned_batch_path(tmp_path):
     db = _db(tmp_path)
     try:
         calls = []
-        original = db.store._write_put_rows
+        original = db.store._write_staged_puts
 
-        def spy(rows):
-            calls.append(list(rows))
-            return original(rows)
+        def spy(staged):
+            calls.append(dict(staged))
+            return original(staged)
 
-        db.store._write_put_rows = spy
+        db.store._write_staged_puts = spy
         with db.transaction() as tx:
             tx.put("a", [1, 0, 0, 0], {"v": 1})
             tx.put("b", [0, 1, 0, 0], {"v": 2})
         assert len(calls) == 1
-        assert {row[0] for row in calls[0]} == {"a", "b"}
+        assert set(calls[0]) == {"a", "b"}
         assert sorted(db.keys()) == ["a", "b"]
     finally:
         db.close()

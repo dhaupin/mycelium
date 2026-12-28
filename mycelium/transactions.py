@@ -85,6 +85,8 @@ class Transaction:
         self._savepoints: list[tuple[str, dict]] = []
         self._closed = False
         self._revision = 0
+        self._all_puts = True
+        self._key_checker_cache = None
         self._store_view = _TransactionStore(db.store)
 
     @property
@@ -157,29 +159,42 @@ class Transaction:
         operations = self._operations
         uniform = self._changed_hint(changed)
         staged = False
-        for row in rows:
-            if len(row) == 4:
-                key, vector, payload, row_changed = row
-                hint = self._changed_hint(row_changed)
-            else:
-                key, vector, payload = row
-                hint = uniform
-            operations[key] = (
-                ("put", vector, payload)
-                if hint is None
-                else ("put", vector, payload, hint)
-            )
-            staged = True
+        if uniform is None:
+            for row in rows:
+                if len(row) == 4:
+                    key, vector, payload, row_changed = row
+                    hint = self._changed_hint(row_changed)
+                    operations[key] = (
+                        ("put", vector, payload)
+                        if hint is None
+                        else ("put", vector, payload, hint)
+                    )
+                else:
+                    key, vector, payload = row
+                    operations[key] = ("put", vector, payload)
+                staged = True
+        else:
+            for row in rows:
+                if len(row) == 4:
+                    key, vector, payload, row_changed = row
+                    hint = self._changed_hint(row_changed)
+                else:
+                    key, vector, payload = row
+                    hint = uniform
+                operations[key] = (
+                    ("put", vector, payload)
+                    if hint is None
+                    else ("put", vector, payload, hint)
+                )
+                staged = True
         if staged:
             self._revision += 1
 
     def _record_put(self, key: str, vector, payload, changed=None) -> None:
-        hint = self._changed_hint(changed)
-        self._operations[key] = (
-            ("put", vector, payload)
-            if hint is None
-            else ("put", vector, payload, hint)
-        )
+        if changed is None:
+            self._operations[key] = ("put", vector, payload)
+        else:
+            self._operations[key] = ("put", vector, payload, tuple(changed))
         self._revision += 1
 
     def _stage_owned(self, key: str, vector, payload=None, changed=None) -> None:
@@ -191,7 +206,12 @@ class Transaction:
         keeps the ownership guarantee. ``changed`` is an optional hint naming
         the payload fields the caller assigned.
         """
-        self._record_put(key, vector, payload, changed=changed)
+        operations = self._operations
+        if changed is None:
+            operations[key] = ("put", vector, payload)
+        else:
+            operations[key] = ("put", vector, payload, tuple(changed))
+        self._revision += 1
 
     def put(self, key: str, vector, payload=None) -> "Transaction":
         self._check_open()
@@ -232,6 +252,7 @@ class Transaction:
         if not isinstance(key, str):
             raise TypeError("keys must be strings")
         self._operations[key] = ("delete",)
+        self._all_puts = False
         self._revision += 1
         return self
 
@@ -255,6 +276,7 @@ class Transaction:
                 deleted += 1
             self._operations[key] = ("delete",)
         if seen:
+            self._all_puts = False
             self._revision += 1
         return deleted
 
@@ -274,6 +296,9 @@ class Transaction:
         self._check_open()
         operations = self._operations
         committed = self.db.store.key_membership()
+        cached = self._key_checker_cache
+        if cached is not None and cached[0] is operations and cached[1] is committed:
+            return cached[2]
 
         def check(key: str) -> bool:
             operation = operations.get(key)
@@ -281,6 +306,7 @@ class Transaction:
                 return operation[0] == "put"
             return key in committed
 
+        self._key_checker_cache = (operations, committed, check)
         return check
 
     def __len__(self) -> int:
@@ -317,6 +343,19 @@ class Transaction:
         if reader is not None:
             return reader(key)
         return self.db.get(key)
+
+    def _payload_ref(self, key: str):
+        """Internal point payload; staged or stored payload is a reference."""
+        self._check_open()
+        operation = self._operations.get(key)
+        if operation is not None:
+            if operation[0] == "delete":
+                raise KeyError(key)
+            return operation[2]
+        reader = getattr(self.db, "_payload_ref", None)
+        if reader is not None:
+            return reader(key)
+        return self.db.get(key)[1]
 
     def _get_many_refs(self, keys):
         """Internal batch read; staged or stored payloads are references."""
@@ -941,6 +980,10 @@ class Transaction:
                 self._operations = self._clone_operations(
                     self._savepoints[index][1]
                 )
+                # The restored map may contain deletes; keep the general
+                # commit path unless the transaction is known all-put.
+                self._all_puts = False
+                self._key_checker_cache = None
                 self._revision += 1
                 del self._savepoints[index + 1 :]
                 return
@@ -949,19 +992,33 @@ class Transaction:
     def commit(self):
         self._check_open()
         staged = self._operations
-        writer = getattr(self.db, "_commit_puts_owned", None)
-        if writer is not None and all(
-            operation[0] == "put" for operation in staged.values()
-        ):
-            operations = [
-                (
-                    (key, operation[1], operation[2])
-                    if len(operation) == 3
-                    else (key, operation[1], operation[2], operation[3])
-                )
-                for key, operation in staged.items()
-            ]
-            result = writer(operations)
+        if self._all_puts:
+            writer = getattr(self.db, "_commit_staged_puts", None)
+            if writer is not None:
+                result = writer(staged)
+            else:
+                writer = getattr(self.db, "_commit_puts_owned", None)
+                if writer is not None:
+                    operations = [
+                        (
+                            (key, operation[1], operation[2])
+                            if len(operation) == 3
+                            else (key, operation[1], operation[2], operation[3])
+                        )
+                        for key, operation in staged.items()
+                    ]
+                    result = writer(operations)
+                else:
+                    operations = [
+                        {
+                            "op": "put",
+                            "key": key,
+                            "vector": operation[1],
+                            "payload": operation[2],
+                        }
+                        for key, operation in staged.items()
+                    ]
+                    result = self.db._write_batch_owned(operations)
         else:
             operations = []
             for key, operation in staged.items():
@@ -980,6 +1037,7 @@ class Transaction:
         self._closed = True
         self._operations.clear()
         self._savepoints.clear()
+        self._key_checker_cache = None
         self._revision += 1
         return result
 
@@ -987,6 +1045,7 @@ class Transaction:
         self._closed = True
         self._operations.clear()
         self._savepoints.clear()
+        self._key_checker_cache = None
         self._revision += 1
 
     def close(self):
