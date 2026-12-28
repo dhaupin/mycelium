@@ -473,6 +473,117 @@ class Transaction:
             owned=False,
         )
 
+    def _fast_scan_page(
+        self,
+        *,
+        prefix: str | None,
+        where,
+        predicate,
+        limit: int,
+        after: str | None,
+        before: str | None,
+        reverse: bool,
+        include_vectors: bool,
+        start: str | None,
+        end: str | None,
+        owned: bool,
+    ):
+        """Serve a transaction scan from exact base candidates and overlay.
+
+        Returns ``None`` when the base store has no exact internal arrays or
+        the loaded payload index cannot answer ``where`` exactly; the caller
+        then keeps the exact full-row fallback. Base candidates and staged puts
+        are merged by key before cursors, the compiled predicate, and the page
+        limit are applied, so staged deletes, replacements, and new keys keep
+        their overlay order without loading vectors for rows that are not in
+        the page.
+        """
+        store = self._exact_store()
+        if store is None:
+            return None
+        operations = self._operations
+        if predicate is None:
+            ordered = getattr(store, "ordered_keys", None)
+            keys = (
+                list(ordered())
+                if callable(ordered)
+                else sorted(store._key_to_id)
+            )
+            if operations:
+                keys = [key for key in keys if key not in operations]
+            staged = self._staged_candidates(None) if operations else []
+        else:
+            base_ids = self._indexed_candidate_indices(store, where)
+            if base_ids is None:
+                return None
+            keys = [store._keys[index] for index in base_ids]
+            staged = self._staged_candidates(predicate) if operations else []
+
+        staged_by_key = None
+        if staged:
+            staged_by_key = {
+                key: (vector, payload)
+                for key, vector, payload in staged
+            }
+            keys.extend(staged_by_key)
+
+        def keep(key: str) -> bool:
+            if prefix is not None and not key.startswith(prefix):
+                return False
+            if start is not None and key < start:
+                return False
+            if end is not None and key >= end:
+                return False
+            if after is not None and (key >= after if reverse else key <= after):
+                return False
+            if before is not None and key >= before:
+                return False
+            return True
+
+        kept = [key for key in keys if keep(key)]
+        kept.sort(reverse=reverse)
+        page_keys = kept[:limit]
+        has_more = len(kept) > limit
+        next_after = page_keys[-1] if has_more and page_keys else None
+        from .db import ScanItem, ScanPage
+
+        items = []
+        for key in page_keys:
+            staged_item = (
+                staged_by_key.get(key)
+                if staged_by_key is not None
+                else None
+            )
+            if staged_item is None:
+                payload = store._payloads[store._key_to_id[key]]
+                vector = (
+                    store.vector_for_key(key)
+                    if include_vectors
+                    else None
+                )
+            else:
+                vector, payload = staged_item
+            items.append(
+                ScanItem(
+                    key=key,
+                    payload=(
+                        clone_payload(payload, f"payload for {key!r}")
+                        if owned
+                        else payload
+                    ),
+                    vector=(
+                        np.asarray(vector, dtype=float).copy()
+                        if include_vectors
+                        else None
+                    ),
+                )
+            )
+        return ScanPage(
+            items=items,
+            next_after=next_after,
+            has_more=has_more,
+        )
+
     def _scan(
         self,
         *,
@@ -500,6 +611,21 @@ class Transaction:
             if value is not None and not isinstance(value, str):
                 raise ValueError(f"{name} must be a string or None")
         predicate = compile_where(where)
+        fast = self._fast_scan_page(
+            prefix=prefix,
+            where=where,
+            predicate=predicate,
+            limit=limit,
+            after=after,
+            before=before,
+            reverse=reverse,
+            include_vectors=include_vectors,
+            start=start,
+            end=end,
+            owned=owned,
+        )
+        if fast is not None:
+            return fast
         records = {
             key: (vector, payload)
             for key, vector, payload in self._records_refs()

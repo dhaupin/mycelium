@@ -1,0 +1,635 @@
+{
+  "direct": {
+    "digest_match": true,
+    "digests": {
+      "filtered_equality_limit10": {
+        "baseline": [
+          "1a61c6f4923ce734b6e2826ed556ad431478c7c2364b22bd3270078e0953984a"
+        ],
+        "candidate": [
+          "1a61c6f4923ce734b6e2826ed556ad431478c7c2364b22bd3270078e0953984a"
+        ],
+        "match": true
+      },
+      "filtered_n_lt500_limit1000": {
+        "baseline": [
+          "c7c0a066b6f5c892a2cc2121d462c58330ce1f24e4b538402b8eed2b7f75dcf6"
+        ],
+        "candidate": [
+          "c7c0a066b6f5c892a2cc2121d462c58330ce1f24e4b538402b8eed2b7f75dcf6"
+        ],
+        "match": true
+      },
+      "filtered_range_limit100_vectors": {
+        "baseline": [
+          "bfeeb0fb1125938093bcf9d0378ca1c6b08c314e7148cb461f65697de763b790"
+        ],
+        "candidate": [
+          "bfeeb0fb1125938093bcf9d0378ca1c6b08c314e7148cb461f65697de763b790"
+        ],
+        "match": true
+      },
+      "filtered_range_limit5": {
+        "baseline": [
+          "0cf547b52de57b748acde8502776db32d7f331a5fdc0202488d83f9b4abf826b"
+        ],
+        "candidate": [
+          "0cf547b52de57b748acde8502776db32d7f331a5fdc0202488d83f9b4abf826b"
+        ],
+        "match": true
+      },
+      "unfiltered_page_limit5": {
+        "baseline": [
+          "b012172df53625b41dfbf632fecc14c2c0920f39d06c090c73610247b16ad5fe"
+        ],
+        "candidate": [
+          "b012172df53625b41dfbf632fecc14c2c0920f39d06c090c73610247b16ad5fe"
+        ],
+        "match": true
+      }
+    },
+    "mode": "direct",
+    "records": [
+      {
+        "baseline": {
+          "digests": {
+            "filtered_equality_limit10": "1a61c6f4923ce734b6e2826ed556ad431478c7c2364b22bd3270078e0953984a",
+            "filtered_n_lt500_limit1000": "c7c0a066b6f5c892a2cc2121d462c58330ce1f24e4b538402b8eed2b7f75dcf6",
+            "filtered_range_limit100_vectors": "bfeeb0fb1125938093bcf9d0378ca1c6b08c314e7148cb461f65697de763b790",
+            "filtered_range_limit5": "0cf547b52de57b748acde8502776db32d7f331a5fdc0202488d83f9b4abf826b",
+            "unfiltered_page_limit5": "b012172df53625b41dfbf632fecc14c2c0920f39d06c090c73610247b16ad5fe"
+          },
+          "timings": {
+            "filtered_equality_limit10": 174.1734,
+            "filtered_n_lt500_limit1000": 183.3373,
+            "filtered_range_limit100_vectors": 179.0228,
+            "filtered_range_limit5": 157.1214,
+            "unfiltered_page_limit5": 154.8166
+          }
+        },
+        "candidate": {
+          "digests": {
+            "filtered_equality_limit10": "1a61c6f4923ce734b6e2826ed556ad431478c7c2364b22bd3270078e0953984a",
+            "filtered_n_lt500_limit1000": "c7c0a066b6f5c892a2cc2121d462c58330ce1f24e4b538402b8eed2b7f75dcf6",
+            "filtered_range_limit100_vectors": "bfeeb0fb1125938093bcf9d0378ca1c6b08c314e7148cb461f65697de763b790",
+            "filtered_range_limit5": "0cf547b52de57b748acde8502776db32d7f331a5fdc0202488d83f9b4abf826b",
+            "unfiltered_page_limit5": "b012172df53625b41dfbf632fecc14c2c0920f39d06c090c73610247b16ad5fe"
+          },
+          "timings": {
+            "filtered_equality_limit10": 0.7454,
+            "filtered_n_lt500_limit1000": 15.7921,
+            "filtered_range_limit100_vectors": 13.2441,
+            "filtered_range_limit5": 9.3232,
+            "unfiltered_page_limit5": 4.4603
+          }
+        },
+        "round": 0
+      },
+      {
+        "baseline": {
+          "digests": {
+            "filtered_equality_limit10": "1a61c6f4923ce734b6e2826ed556ad431478c7c2364b22bd3270078e0953984a",
+            "filtered_n_lt500_limit1000": "c7c0a066b6f5c892a2cc2121d462c58330ce1f24e4b538402b8eed2b7f75dcf6",
+            "filtered_range_limit100_vectors": "bfeeb0fb1125938093bcf9d0378ca1c6b08c314e7148cb461f65697de763b790",
+            "filtered_range_limit5": "0cf547b52de57b748acde8502776db32d7f331a5fdc0202488d83f9b4abf826b",
+            "unfiltered_page_limit5": "b012172df53625b41dfbf632fecc14c2c0920f39d06c090c73610247b16ad5fe"
+          },
+          "timings": {
+            "filtered_equality_limit10": 176.0354,
+            "filtered_n_lt500_limit1000": 159.8228,
+            "filtered_range_limit100_vectors": 190.2261,
+            "filtered_range_limit5": 249.5474,
+            "unfiltered_page_limit5": 161.9985
+          }
+        },
+        "candidate": {
+          "digests": {
+            "filtered_equality_limit10": "1a61c6f4923ce734b6e2826ed556ad431478c7c2364b22bd3270078e0953984a",
+            "filtered_n_lt500_limit1000": "c7c0a066b6f5c892a2cc2121d462c58330ce1f24e4b538402b8eed2b7f75dcf6",
+            "filtered_range_limit100_vectors": "bfeeb0fb1125938093bcf9d0378ca1c6b08c314e7148cb461f65697de763b790",
+            "filtered_range_limit5": "0cf547b52de57b748acde8502776db32d7f331a5fdc0202488d83f9b4abf826b",
+            "unfiltered_page_limit5": "b012172df53625b41dfbf632fecc14c2c0920f39d06c090c73610247b16ad5fe"
+          },
+          "timings": {
+            "filtered_equality_limit10": 0.7297,
+            "filtered_n_lt500_limit1000": 13.2299,
+            "filtered_range_limit100_vectors": 8.9367,
+            "filtered_range_limit5": 8.7878,
+            "unfiltered_page_limit5": 4.3651
+          }
+        },
+        "round": 1
+      },
+      {
+        "baseline": {
+          "digests": {
+            "filtered_equality_limit10": "1a61c6f4923ce734b6e2826ed556ad431478c7c2364b22bd3270078e0953984a",
+            "filtered_n_lt500_limit1000": "c7c0a066b6f5c892a2cc2121d462c58330ce1f24e4b538402b8eed2b7f75dcf6",
+            "filtered_range_limit100_vectors": "bfeeb0fb1125938093bcf9d0378ca1c6b08c314e7148cb461f65697de763b790",
+            "filtered_range_limit5": "0cf547b52de57b748acde8502776db32d7f331a5fdc0202488d83f9b4abf826b",
+            "unfiltered_page_limit5": "b012172df53625b41dfbf632fecc14c2c0920f39d06c090c73610247b16ad5fe"
+          },
+          "timings": {
+            "filtered_equality_limit10": 167.2906,
+            "filtered_n_lt500_limit1000": 168.6273,
+            "filtered_range_limit100_vectors": 155.6177,
+            "filtered_range_limit5": 196.9668,
+            "unfiltered_page_limit5": 123.5219
+          }
+        },
+        "candidate": {
+          "digests": {
+            "filtered_equality_limit10": "1a61c6f4923ce734b6e2826ed556ad431478c7c2364b22bd3270078e0953984a",
+            "filtered_n_lt500_limit1000": "c7c0a066b6f5c892a2cc2121d462c58330ce1f24e4b538402b8eed2b7f75dcf6",
+            "filtered_range_limit100_vectors": "bfeeb0fb1125938093bcf9d0378ca1c6b08c314e7148cb461f65697de763b790",
+            "filtered_range_limit5": "0cf547b52de57b748acde8502776db32d7f331a5fdc0202488d83f9b4abf826b",
+            "unfiltered_page_limit5": "b012172df53625b41dfbf632fecc14c2c0920f39d06c090c73610247b16ad5fe"
+          },
+          "timings": {
+            "filtered_equality_limit10": 0.7867,
+            "filtered_n_lt500_limit1000": 10.7053,
+            "filtered_range_limit100_vectors": 9.8181,
+            "filtered_range_limit5": 8.1119,
+            "unfiltered_page_limit5": 4.176
+          }
+        },
+        "round": 2
+      },
+      {
+        "baseline": {
+          "digests": {
+            "filtered_equality_limit10": "1a61c6f4923ce734b6e2826ed556ad431478c7c2364b22bd3270078e0953984a",
+            "filtered_n_lt500_limit1000": "c7c0a066b6f5c892a2cc2121d462c58330ce1f24e4b538402b8eed2b7f75dcf6",
+            "filtered_range_limit100_vectors": "bfeeb0fb1125938093bcf9d0378ca1c6b08c314e7148cb461f65697de763b790",
+            "filtered_range_limit5": "0cf547b52de57b748acde8502776db32d7f331a5fdc0202488d83f9b4abf826b",
+            "unfiltered_page_limit5": "b012172df53625b41dfbf632fecc14c2c0920f39d06c090c73610247b16ad5fe"
+          },
+          "timings": {
+            "filtered_equality_limit10": 182.7062,
+            "filtered_n_lt500_limit1000": 170.3047,
+            "filtered_range_limit100_vectors": 181.8933,
+            "filtered_range_limit5": 162.0184,
+            "unfiltered_page_limit5": 123.1532
+          }
+        },
+        "candidate": {
+          "digests": {
+            "filtered_equality_limit10": "1a61c6f4923ce734b6e2826ed556ad431478c7c2364b22bd3270078e0953984a",
+            "filtered_n_lt500_limit1000": "c7c0a066b6f5c892a2cc2121d462c58330ce1f24e4b538402b8eed2b7f75dcf6",
+            "filtered_range_limit100_vectors": "bfeeb0fb1125938093bcf9d0378ca1c6b08c314e7148cb461f65697de763b790",
+            "filtered_range_limit5": "0cf547b52de57b748acde8502776db32d7f331a5fdc0202488d83f9b4abf826b",
+            "unfiltered_page_limit5": "b012172df53625b41dfbf632fecc14c2c0920f39d06c090c73610247b16ad5fe"
+          },
+          "timings": {
+            "filtered_equality_limit10": 0.7312,
+            "filtered_n_lt500_limit1000": 11.7682,
+            "filtered_range_limit100_vectors": 8.1927,
+            "filtered_range_limit5": 9.0419,
+            "unfiltered_page_limit5": 4.4212
+          }
+        },
+        "round": 3
+      },
+      {
+        "baseline": {
+          "digests": {
+            "filtered_equality_limit10": "1a61c6f4923ce734b6e2826ed556ad431478c7c2364b22bd3270078e0953984a",
+            "filtered_n_lt500_limit1000": "c7c0a066b6f5c892a2cc2121d462c58330ce1f24e4b538402b8eed2b7f75dcf6",
+            "filtered_range_limit100_vectors": "bfeeb0fb1125938093bcf9d0378ca1c6b08c314e7148cb461f65697de763b790",
+            "filtered_range_limit5": "0cf547b52de57b748acde8502776db32d7f331a5fdc0202488d83f9b4abf826b",
+            "unfiltered_page_limit5": "b012172df53625b41dfbf632fecc14c2c0920f39d06c090c73610247b16ad5fe"
+          },
+          "timings": {
+            "filtered_equality_limit10": 185.1299,
+            "filtered_n_lt500_limit1000": 178.7896,
+            "filtered_range_limit100_vectors": 169.0348,
+            "filtered_range_limit5": 201.1103,
+            "unfiltered_page_limit5": 146.3648
+          }
+        },
+        "candidate": {
+          "digests": {
+            "filtered_equality_limit10": "1a61c6f4923ce734b6e2826ed556ad431478c7c2364b22bd3270078e0953984a",
+            "filtered_n_lt500_limit1000": "c7c0a066b6f5c892a2cc2121d462c58330ce1f24e4b538402b8eed2b7f75dcf6",
+            "filtered_range_limit100_vectors": "bfeeb0fb1125938093bcf9d0378ca1c6b08c314e7148cb461f65697de763b790",
+            "filtered_range_limit5": "0cf547b52de57b748acde8502776db32d7f331a5fdc0202488d83f9b4abf826b",
+            "unfiltered_page_limit5": "b012172df53625b41dfbf632fecc14c2c0920f39d06c090c73610247b16ad5fe"
+          },
+          "timings": {
+            "filtered_equality_limit10": 0.7827,
+            "filtered_n_lt500_limit1000": 13.6002,
+            "filtered_range_limit100_vectors": 11.7564,
+            "filtered_range_limit5": 10.261,
+            "unfiltered_page_limit5": 6.526
+          }
+        },
+        "round": 4
+      }
+    ],
+    "rounds": 5,
+    "rows": 50000,
+    "summary": {
+      "filtered_equality_limit10": {
+        "baseline_median": 176.0354,
+        "baseline_range": [
+          167.2906,
+          185.1299
+        ],
+        "baseline_samples": [
+          174.1734,
+          176.0354,
+          167.2906,
+          182.7062,
+          185.1299
+        ],
+        "candidate_median": 0.7454,
+        "candidate_range": [
+          0.7297,
+          0.7867
+        ],
+        "candidate_samples": [
+          0.7454,
+          0.7297,
+          0.7867,
+          0.7312,
+          0.7827
+        ],
+        "ranges_overlap": false,
+        "speedup": 236.162
+      },
+      "filtered_n_lt500_limit1000": {
+        "baseline_median": 170.3047,
+        "baseline_range": [
+          159.8228,
+          183.3373
+        ],
+        "baseline_samples": [
+          183.3373,
+          159.8228,
+          168.6273,
+          170.3047,
+          178.7896
+        ],
+        "candidate_median": 13.2299,
+        "candidate_range": [
+          10.7053,
+          15.7921
+        ],
+        "candidate_samples": [
+          15.7921,
+          13.2299,
+          10.7053,
+          11.7682,
+          13.6002
+        ],
+        "ranges_overlap": false,
+        "speedup": 12.873
+      },
+      "filtered_range_limit100_vectors": {
+        "baseline_median": 179.0228,
+        "baseline_range": [
+          155.6177,
+          190.2261
+        ],
+        "baseline_samples": [
+          179.0228,
+          190.2261,
+          155.6177,
+          181.8933,
+          169.0348
+        ],
+        "candidate_median": 9.8181,
+        "candidate_range": [
+          8.1927,
+          13.2441
+        ],
+        "candidate_samples": [
+          13.2441,
+          8.9367,
+          9.8181,
+          8.1927,
+          11.7564
+        ],
+        "ranges_overlap": false,
+        "speedup": 18.234
+      },
+      "filtered_range_limit5": {
+        "baseline_median": 196.9668,
+        "baseline_range": [
+          157.1214,
+          249.5474
+        ],
+        "baseline_samples": [
+          157.1214,
+          249.5474,
+          196.9668,
+          162.0184,
+          201.1103
+        ],
+        "candidate_median": 9.0419,
+        "candidate_range": [
+          8.1119,
+          10.261
+        ],
+        "candidate_samples": [
+          9.3232,
+          8.7878,
+          8.1119,
+          9.0419,
+          10.261
+        ],
+        "ranges_overlap": false,
+        "speedup": 21.784
+      },
+      "unfiltered_page_limit5": {
+        "baseline_median": 146.3648,
+        "baseline_range": [
+          123.1532,
+          161.9985
+        ],
+        "baseline_samples": [
+          154.8166,
+          161.9985,
+          123.5219,
+          123.1532,
+          146.3648
+        ],
+        "candidate_median": 4.4212,
+        "candidate_range": [
+          4.176,
+          6.526
+        ],
+        "candidate_samples": [
+          4.4603,
+          4.3651,
+          4.176,
+          4.4212,
+          6.526
+        ],
+        "ranges_overlap": false,
+        "speedup": 33.105
+      }
+    }
+  },
+  "rounds": 5,
+  "rows": 50000,
+  "schema": "mycelium-transaction-scan-speed@1",
+  "sql": {
+    "digest_match": true,
+    "digests": {
+      "sql_equality": {
+        "baseline": [
+          "444280f96af39b359f2870819d2f43dcc67fec84e85a7996fb7a8b1b4366a89a"
+        ],
+        "candidate": [
+          "444280f96af39b359f2870819d2f43dcc67fec84e85a7996fb7a8b1b4366a89a"
+        ],
+        "match": true
+      },
+      "sql_lt500": {
+        "baseline": [
+          "b4e7144fc952364e086b7c127845d4167287172b46530ad371d67d64c77b5d25"
+        ],
+        "candidate": [
+          "b4e7144fc952364e086b7c127845d4167287172b46530ad371d67d64c77b5d25"
+        ],
+        "match": true
+      },
+      "sql_range": {
+        "baseline": [
+          "1e79bb11ac7ce323640e51304848cf1891e4eb696eb8f00ad075fde83e6d0570"
+        ],
+        "candidate": [
+          "1e79bb11ac7ce323640e51304848cf1891e4eb696eb8f00ad075fde83e6d0570"
+        ],
+        "match": true
+      }
+    },
+    "mode": "sql",
+    "records": [
+      {
+        "baseline": {
+          "digests": {
+            "sql_equality": "444280f96af39b359f2870819d2f43dcc67fec84e85a7996fb7a8b1b4366a89a",
+            "sql_lt500": "b4e7144fc952364e086b7c127845d4167287172b46530ad371d67d64c77b5d25",
+            "sql_range": "1e79bb11ac7ce323640e51304848cf1891e4eb696eb8f00ad075fde83e6d0570"
+          },
+          "timings": {
+            "sql_equality": 211.3141,
+            "sql_lt500": 316.2765,
+            "sql_range": 238.8664
+          }
+        },
+        "candidate": {
+          "digests": {
+            "sql_equality": "444280f96af39b359f2870819d2f43dcc67fec84e85a7996fb7a8b1b4366a89a",
+            "sql_lt500": "b4e7144fc952364e086b7c127845d4167287172b46530ad371d67d64c77b5d25",
+            "sql_range": "1e79bb11ac7ce323640e51304848cf1891e4eb696eb8f00ad075fde83e6d0570"
+          },
+          "timings": {
+            "sql_equality": 1.5231,
+            "sql_lt500": 150.8145,
+            "sql_range": 11.909
+          }
+        },
+        "round": 0
+      },
+      {
+        "baseline": {
+          "digests": {
+            "sql_equality": "444280f96af39b359f2870819d2f43dcc67fec84e85a7996fb7a8b1b4366a89a",
+            "sql_lt500": "b4e7144fc952364e086b7c127845d4167287172b46530ad371d67d64c77b5d25",
+            "sql_range": "1e79bb11ac7ce323640e51304848cf1891e4eb696eb8f00ad075fde83e6d0570"
+          },
+          "timings": {
+            "sql_equality": 200.4998,
+            "sql_lt500": 375.4783,
+            "sql_range": 203.3244
+          }
+        },
+        "candidate": {
+          "digests": {
+            "sql_equality": "444280f96af39b359f2870819d2f43dcc67fec84e85a7996fb7a8b1b4366a89a",
+            "sql_lt500": "b4e7144fc952364e086b7c127845d4167287172b46530ad371d67d64c77b5d25",
+            "sql_range": "1e79bb11ac7ce323640e51304848cf1891e4eb696eb8f00ad075fde83e6d0570"
+          },
+          "timings": {
+            "sql_equality": 1.6109,
+            "sql_lt500": 164.3575,
+            "sql_range": 15.2545
+          }
+        },
+        "round": 1
+      },
+      {
+        "baseline": {
+          "digests": {
+            "sql_equality": "444280f96af39b359f2870819d2f43dcc67fec84e85a7996fb7a8b1b4366a89a",
+            "sql_lt500": "b4e7144fc952364e086b7c127845d4167287172b46530ad371d67d64c77b5d25",
+            "sql_range": "1e79bb11ac7ce323640e51304848cf1891e4eb696eb8f00ad075fde83e6d0570"
+          },
+          "timings": {
+            "sql_equality": 246.3495,
+            "sql_lt500": 585.288,
+            "sql_range": 232.4448
+          }
+        },
+        "candidate": {
+          "digests": {
+            "sql_equality": "444280f96af39b359f2870819d2f43dcc67fec84e85a7996fb7a8b1b4366a89a",
+            "sql_lt500": "b4e7144fc952364e086b7c127845d4167287172b46530ad371d67d64c77b5d25",
+            "sql_range": "1e79bb11ac7ce323640e51304848cf1891e4eb696eb8f00ad075fde83e6d0570"
+          },
+          "timings": {
+            "sql_equality": 3.725,
+            "sql_lt500": 214.1608,
+            "sql_range": 21.842
+          }
+        },
+        "round": 2
+      },
+      {
+        "baseline": {
+          "digests": {
+            "sql_equality": "444280f96af39b359f2870819d2f43dcc67fec84e85a7996fb7a8b1b4366a89a",
+            "sql_lt500": "b4e7144fc952364e086b7c127845d4167287172b46530ad371d67d64c77b5d25",
+            "sql_range": "1e79bb11ac7ce323640e51304848cf1891e4eb696eb8f00ad075fde83e6d0570"
+          },
+          "timings": {
+            "sql_equality": 179.5282,
+            "sql_lt500": 347.1162,
+            "sql_range": 183.2315
+          }
+        },
+        "candidate": {
+          "digests": {
+            "sql_equality": "444280f96af39b359f2870819d2f43dcc67fec84e85a7996fb7a8b1b4366a89a",
+            "sql_lt500": "b4e7144fc952364e086b7c127845d4167287172b46530ad371d67d64c77b5d25",
+            "sql_range": "1e79bb11ac7ce323640e51304848cf1891e4eb696eb8f00ad075fde83e6d0570"
+          },
+          "timings": {
+            "sql_equality": 1.7241,
+            "sql_lt500": 152.7718,
+            "sql_range": 14.3531
+          }
+        },
+        "round": 3
+      },
+      {
+        "baseline": {
+          "digests": {
+            "sql_equality": "444280f96af39b359f2870819d2f43dcc67fec84e85a7996fb7a8b1b4366a89a",
+            "sql_lt500": "b4e7144fc952364e086b7c127845d4167287172b46530ad371d67d64c77b5d25",
+            "sql_range": "1e79bb11ac7ce323640e51304848cf1891e4eb696eb8f00ad075fde83e6d0570"
+          },
+          "timings": {
+            "sql_equality": 214.6444,
+            "sql_lt500": 323.6621,
+            "sql_range": 240.2854
+          }
+        },
+        "candidate": {
+          "digests": {
+            "sql_equality": "444280f96af39b359f2870819d2f43dcc67fec84e85a7996fb7a8b1b4366a89a",
+            "sql_lt500": "b4e7144fc952364e086b7c127845d4167287172b46530ad371d67d64c77b5d25",
+            "sql_range": "1e79bb11ac7ce323640e51304848cf1891e4eb696eb8f00ad075fde83e6d0570"
+          },
+          "timings": {
+            "sql_equality": 5.3562,
+            "sql_lt500": 359.1118,
+            "sql_range": 30.8357
+          }
+        },
+        "round": 4
+      }
+    ],
+    "rounds": 5,
+    "rows": 50000,
+    "summary": {
+      "sql_equality": {
+        "baseline_median": 211.3141,
+        "baseline_range": [
+          179.5282,
+          246.3495
+        ],
+        "baseline_samples": [
+          211.3141,
+          200.4998,
+          246.3495,
+          179.5282,
+          214.6444
+        ],
+        "candidate_median": 1.7241,
+        "candidate_range": [
+          1.5231,
+          5.3562
+        ],
+        "candidate_samples": [
+          1.5231,
+          1.6109,
+          3.725,
+          1.7241,
+          5.3562
+        ],
+        "ranges_overlap": false,
+        "speedup": 122.565
+      },
+      "sql_lt500": {
+        "baseline_median": 347.1162,
+        "baseline_range": [
+          316.2765,
+          585.288
+        ],
+        "baseline_samples": [
+          316.2765,
+          375.4783,
+          585.288,
+          347.1162,
+          323.6621
+        ],
+        "candidate_median": 164.3575,
+        "candidate_range": [
+          150.8145,
+          359.1118
+        ],
+        "candidate_samples": [
+          150.8145,
+          164.3575,
+          214.1608,
+          152.7718,
+          359.1118
+        ],
+        "ranges_overlap": true,
+        "speedup": 2.112
+      },
+      "sql_range": {
+        "baseline_median": 232.4448,
+        "baseline_range": [
+          183.2315,
+          240.2854
+        ],
+        "baseline_samples": [
+          238.8664,
+          203.3244,
+          232.4448,
+          183.2315,
+          240.2854
+        ],
+        "candidate_median": 15.2545,
+        "candidate_range": [
+          11.909,
+          30.8357
+        ],
+        "candidate_samples": [
+          11.909,
+          15.2545,
+          21.842,
+          14.3531,
+          30.8357
+        ],
+        "ranges_overlap": false,
+        "speedup": 15.238
+      }
+    }
+  }
+}
