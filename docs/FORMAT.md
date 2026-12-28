@@ -793,7 +793,7 @@ The harness should reuse these existing artifacts before adding new fixtures:
 
 | Artifact | What it proves |
 | --- | --- |
-| `experiments/conformance/golden/` | D4/E8 `MYCS3` and `MYCD3` corpus; 123 parity checks across Python, Node, and the browser |
+| `experiments/conformance/golden/` | D4/E8 `MYCS3` and `MYCD3` corpus; 185 parity checks across Python, Node, and the browser |
 | `labs/reports/conformance_phase0.json` | committed conformance receipt; the test fails if a live run differs |
 | `labs/data/codec_golden/packed_e8.json` | non-64D E8 residual code bytes and decoded float32 bytes |
 | `labs/data/codec_golden/packed_e8_base.json` | non-64D base-E8 code bytes and decoded float32 bytes |

@@ -39,9 +39,11 @@ core `mycelium` package never imports them.
 | `default_port` | `null` or 1..65535 |
 | `default_adapter` | `null` or a namespaced adapter id |
 | `description` | non-empty string |
+| `supported_adapters` | optional `null` or list of unique namespaced adapter ids; `default_adapter` must be listed when both are set |
+| `capabilities` | optional string-to-boolean map; omitted means empty |
 
 The schema is [`schemas/connector.schema.json`](https://github.com/dhaupin/mycelium/blob/main/schemas/connector.schema.json).
-The manifest has no extra fields. Connector-specific options belong in the
+No other manifest fields are allowed. Connector-specific options belong in the
 session or binding, not in ad hoc manifest keys.
 
 ## Registration
@@ -104,9 +106,10 @@ when a protocol needs more state.
 ## The matrix
 
 `mycelium_ext.connectors.connector_matrix()` lists every connector x adapter pair.
-A pair is `supported` only when `default_adapter` matches or the connector
-declares that it is adapter-agnostic. `experiments/connector_matrix.py` writes
-the receipt and `--check` gates it.
+A pair is `supported` when the connector lists the adapter in
+`supported_adapters`, or, when that list is absent, when `default_adapter`
+matches or is `null` (adapter-agnostic). `experiments/connector_matrix.py`
+writes the receipt and `--check` gates it.
 
 A connector may serve more than one adapter. An adapter may run over more than
 one connector. Do not encode a 1:1 assumption in the registry.
@@ -121,6 +124,9 @@ one connector. Do not encode a 1:1 assumption in the registry.
 - a transport that is not a lower-case name;
 - a default port outside 1..65535, including a boolean;
 - a default adapter that is not `null` or a namespaced id;
+- a `supported_adapters` list with a non-namespaced id, a duplicate, or a
+  `default_adapter` not in the list;
+- capability keys that are not strings or values that are not booleans;
 - an empty description.
 
 `register_connector()` additionally rejects a connector that does not define a

@@ -138,4 +138,4 @@ The shell's entry points import site-owned modules, and the update may not write
 
 ## What the tool owns, and what you own
 
-The tool half lives in `lib/` and travels by `npm install coreforge`. The site half travels by `create` and is yours to edit. When a gate or a lane improves, the tool half improves through the package version; your site keeps your brand data. That split is why a stamped repo's `package.json` carries the installed `coreforge` plus the exact `packstruct`/`poststruct` the battery runs, and nothing else at the root.
+The tool half lives in the installed package's `lib/` and travels by `npm install coreforge`. The site half travels by `create` and is yours to edit. When a gate or a lane improves, the tool half improves through the package version; your site keeps your brand data. That split is why a stamped repo's `package.json` carries the installed `coreforge` plus the exact `packstruct`/`poststruct` the battery runs, and nothing else at the root.
