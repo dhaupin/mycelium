@@ -134,28 +134,63 @@ jobs:
           if [ -f package-lock.json ]; then npm ci --no-fund --no-audit
           else npm install --no-fund --no-audit; fi
 
+      # Idempotent: if the registry already has this exact version -- e.g. the
+      # release was re-fired after fixing a later workflow -- skip the publish.
+      # A version the registry only remembers is a different thing: it is a
+      # tombstone, no cut can ever fill it, and the step says so by name rather
+      # than letting npm's identical refusal read as a re-cut. Version drift
+      # between package.json and the registry still publishes normally.
       - name: what will ship (a files mistake is cheaper to catch here)
         run: npm pack --dry-run
 
-      - name: npm publish (OIDC - no token secret; skip if the registry already has this version)
+      - name: npm publish (OIDC - no token secret; refuse a tombstone, skip a version the registry already has)
         if: inputs.mode != 'dry-run'
         run: |
+          set -euo pipefail
           LOCAL=$(node -p "require('./package.json').version")
           NAME=$(node -p "require('./package.json').name")
-          # npm view exits 1 both for "no such version" (a new cut) and for
-          # "the index did not answer" (auth, network, a registry 5xx), so the
-          # reason is read rather than the status: swallowing it published on
-          # top of a version that may already be there, and a registry hiccup
-          # became a red cut with a misleading E403.
-          if OUT=$(npm view "$NAME@$LOCAL" version 2>&1); then
-            REMOTE="$OUT"
-          else
-            case "$OUT" in
-              *E404*) REMOTE='' ;;
-              *) echo "npm: the registry did not answer for $NAME@$LOCAL - refusing rather than publishing blind:"
-                 echo "$OUT" | head -3
-                 exit 1 ;;
-            esac
+          # The registry answers two questions and only one of them is about this
+          # cut. `versions` lists what can be installed; `time` keeps a record of
+          # every version that ever existed - versions that were unpublished, and
+          # versions whoever held the name before published and removed. A version
+          # in `time` but not in `versions` is a tombstone, and npm refuses it
+          # forever with the same sentence a re-cut produces ("cannot publish over
+          # previously published version"). Reading state instead of wording is
+          # the difference between skipping a cut that already landed and
+          # reporting green for one that never can.
+          probe() {
+            node -e '
+              const { execSync } = require("node:child_process")
+              const [name, version] = process.argv.slice(1)
+              const read = (spec) => {
+                try {
+                  return JSON.parse(execSync(`npm view ${spec} --json`, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }))
+                } catch (error) {
+                  const said = `${error.stdout ?? ""}${error.stderr ?? ""}`
+                  if (/E404/.test(said)) return undefined
+                  console.error(`the registry did not answer for ${spec}: ${said.trim().split("\n")[0]}`)
+                  process.exit(1)
+                }
+              }
+              const live = [].concat(read(`${name} versions`) ?? [])
+              const times = read(`${name} time`) ?? {}
+              const gone = Object.keys(times)
+                .filter((key) => key !== "created" && key !== "modified" && !live.includes(key))
+                .sort()
+              if (live.includes(version)) console.log("published")
+              else if (gone.includes(version)) console.log(`tombstoned ${gone.join(" ")}`)
+              else console.log("free")
+            ' "$1" "$2"
+          }
+
+          STATE=$(probe "$NAME" "$LOCAL")
+          if [ "$STATE" = published ]; then
+            echo "$NAME@$LOCAL already on the registry -- skipping publish"
+            exit 0
+          fi
+          if [ "${STATE%% *}" = tombstoned ]; then
+            echo "npm: refusing - $NAME@$LOCAL existed once and does not now, so the registry will refuse this cut forever. Versions under this name that are recorded but not installable: ${STATE#tombstoned }. Re-cut on a number that is not in that list (a major or minor bump takes the whole band with it)." >&2
+            exit 1
           fi
           # A prerelease (1.2.0-alpha.1) published without --tag lands on
           # `latest`, so every plain `npm install` would serve an alpha. The
@@ -170,19 +205,18 @@ jobs:
           # remember `publishConfig.access`.
           ACCESS=''
           case "$NAME" in @*) ACCESS='--access public' ;; esac
-          # The pre-check reads an index, and an index can lag the version store:
-          # a re-cut then publishes over a version the registry already has and
-          # reds a run whose artifact is fine. The registry is the authority, so
-          # its own refusal is read as the answer - and any other refusal still
-          # fails the step.
-          if [ "$REMOTE" = "$LOCAL" ]; then
-            echo "$NAME@$LOCAL already on the registry -- skipping publish"
-          elif ! PUB=$(npm publish --provenance $ACCESS --tag "$DIST_TAG" 2>&1); then
-            case "$PUB" in
-              *"cannot publish over the previously published versions"*|*EPUBLISHCONFLICT*)
-                echo "$NAME@$LOCAL already on the registry -- skipping publish" ;;
-              *) echo "$PUB" | tail -5; exit 1 ;;
-            esac
+          if ! PUB=$(npm publish --provenance $ACCESS --tag "$DIST_TAG" 2>&1); then
+            # The probe read an index, and an index can lag the version store; a
+            # concurrent re-cut can also win the upload. So a refusal is not read
+            # by its wording - that wording cannot tell a tombstone from a lost
+            # race - the registry is asked whether the version is installable now.
+            if [ "$(probe "$NAME" "$LOCAL")" = published ]; then
+              echo "$NAME@$LOCAL is on the registry -- skipping publish (the upload lost a race the registry settled)"
+            else
+              echo "$PUB" | tail -5
+              echo "npm: the upload was refused and the registry still does not serve $NAME@$LOCAL - nothing shipped. Check the trend above: a tombstoned version, a stale index and a real refusal each look like this." >&2
+              exit 1
+            fi
           fi
           echo "npm: $NAME@$LOCAL -> dist-tag $DIST_TAG"
 

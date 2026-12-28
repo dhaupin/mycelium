@@ -435,7 +435,7 @@ frontmatter plus an entry in `docs/_data/nav.yml`; stage it before
    No PR unless the user asks. Subagents are the explicit exception: they open
    PRs to `staging` under the flow above; once CI is green, the agent that
    opened the PR merges it itself.
-9. **Coreforge is the site rig.** It is pinned at 1.11.0 and is a real
+9. **Coreforge is the site rig.** It is pinned at 1.11.3 and is a real
    dependency now. See `DEPLOY.md` and ADR-56 before changing the shell,
    docs lane, or deployment settings. Do not fork it casually.
 10. **Stop cleanly.** Leave a handoff in `labs/TASKS.md`; do not invent scope.
@@ -458,7 +458,7 @@ frontmatter plus an entry in `docs/_data/nav.yml`; stage it before
 
 ## Current notes (2026-12-28) - pools, symbiont, and doc accuracy (T451-DOCS-MHDS6)
 
-- The site builds 30 routes on coreforge 1.11.0; `/pools` shows the official
+- The site builds 30 routes on coreforge 1.11.3; `/pools` shows the official
   `mycelium-pools@1` catalog and `/colony` is the browser colony view. Root docs
   say 30 routes, corpus counts 121/107/69, and 56 default plus 6 opt-in browser
   lanes.
