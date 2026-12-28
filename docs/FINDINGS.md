@@ -23,70 +23,38 @@ polytope (vertices, facets, 4-volume, and whether all vertices share a radius).
 
 ## Result 1: self-alignments are the product symmetry group
 
-The copy coincides with the original (`shared = 60`) exactly when the p-gon
-plane is rotated by a multiple of `2*pi/p` and the q-gon plane by a multiple of
-`2*pi/q`. That is `C_p x C_q`, order `p*q = 60` for `{5}x{12}`. No other
-rotations produce shared vertices.
+The copy coincides (`shared = 60`) exactly when the p-gon plane rotates by a multiple of `2*pi/p` and the q-gon plane by a multiple of `2*pi/q`: `C_p x C_q`, order `p*q = 60` for `{5}x{12}`. No other rotations share vertices.
 
 ## Result 2: the half-step doubling theorem (verified on 120 cases)
 
-Rotating one polygon plane by **half a step** (`pi/p`) makes the intersection a
-duoprism with that polygon doubled:
+Rotating one polygon plane by **half a step** (`pi/p`) makes the intersection a duoprism with that polygon doubled:
 
 | rotation | intersection | vertices | facets |
 |---|---|---|---|
 | `pi/p` in the p-plane | `{2p} x {q}` | `2pq` | `2p + q` |
 | `pi/p` and `pi/q` | `{2p} x {2q}` | `4pq` | `2p + 2q` |
 
-Reason: a regular p-gon intersected with its `pi/p` rotation is a regular 2p-gon, and the other plane is untouched. Consequences, all confirmed numerically:
-
-- **Volume** = `area(2p-gon, R) * area(q-gon)` with `R = cos(pi/p)/cos(pi/(2p))`.
-- **All vertices lie on a common 3-sphere**: duoprism vertices are `(2p-gon vertex, q-gon vertex)` and each factor is regular. This explains the "isogonal" rotation-scan family: it is a duoprism, and duoprisms are vertex-transitive.
-- `experiments/duoprism_family_scan.py` checks vertex count, facet count, volume, and spherical vertices across `p in 3..8`, `q in 3..12`, both modes: **120/120 for all four properties.**
+A regular p-gon intersected with its `pi/p` rotation is a regular 2p-gon; the other plane is untouched. **Volume** is `area(2p-gon, R) * area(q-gon)` with `R = cos(pi/p)/cos(pi/(2p))`. **All vertices lie on a common 3-sphere**: duoprism vertices pair a 2p-gon vertex with a q-gon vertex, and each factor is regular; this explains the vertex-transitive "isogonal" family. `experiments/duoprism_family_scan.py` checks vertex count, facet count, volume, and spherical vertices for `p in 3..8`, `q in 3..12`, both modes: **120/120 for all four properties.**
 
 ## Result 3: generic rotations produce genuinely new polytopes
 
-A generic rotation (not a half step) gives a 240-vertex, 34-facet polytope that
-is **not** a duoprism. For `{5}x{12}` rotated by an isoclinic 6 degrees:
+A generic rotation (not a half step) gives a 240-vertex, 34-facet polytope that is **not** a duoprism. For `{5}x{12}` rotated by an isoclinic 6 degrees: 240 vertices, 34 facets, volume 6.8134 (95.5% of the original); radius CV 0.0397, so vertices are *not* on a common sphere; coordinate projections do not factor into two polygons.
 
-- 240 vertices, 34 facets, volume 6.8134 (95.5% of the original)
-- radius CV 0.0397, so the vertices are *not* on a common sphere
-- coordinate projections do not factor into two polygons
-
-The combinatorics are strongly quantized. In a 60x60 grid over independent
-`(a, b)` plane rotations, intersection vertex counts were only `{60, 120, 240}`
-and facet counts only `{17, 22, 29, 34}`.
+Combinatorics are strongly quantized: in a 60x60 grid over independent `(a, b)` plane rotations, vertex counts were only `{60, 120, 240}` and facet counts only `{17, 22, 29, 34}`.
 
 ## Result 4 (negative): not the 600-cell, not a quaternion group
 
-The half-step intersection has 120 vertices on `S^3`, the same count as the 600-cell / binary icosahedral group, but they are not identical:
-
-- Quaternion multiplication is **not** closed on the normalized vertex set:
-  all 14,400 products (over every choice of real axis, and up to sign) fall
-  outside the set.
-- The minimal angular separation is 22.7 degrees, versus 36 degrees for the
-  600-cell, so it is not a comparable spherical code either.
-
-The 120-count is a coincidence of `2pq` with 120, not an exceptional-group
-identity.
+The half-step intersection has 120 vertices on `S^3`, matching the 600-cell / binary icosahedral count but not the set. Quaternion multiplication is **not** closed: all 14,400 products (every real-axis choice, up to sign) fall outside. Its minimal angular separation is 22.7 degrees versus 36 for the 600-cell, so it is not a comparable spherical code either. The 120-count is a coincidence of `2pq`, not an exceptional-group identity.
 
 ## Result 5: Penrose tilings (exact, 2D)
 
-The Penrose rhombus tiling is generated exactly as the dual of de Bruijn's
-pentagrid: five families of equally spaced parallel lines. A pentagonal cell
-with line indices `k` becomes a vertex at `P(k) = sum_j k_j xi_j`, where `xi_j`
-are the five 5th roots of unity. Every edge has length 1, every rhombus has
-acute angle 72 degrees (thick) or 36 degrees (thin), and the thick/thin ratio
-converges to `phi`.
+The Penrose rhombus tiling is the exact dual of de Bruijn's pentagrid: five families of equally spaced parallel lines. A pentagonal cell with line indices `k` becomes a vertex at `P(k) = sum_j k_j xi_j`, where `xi_j` are the five 5th roots of unity. Every edge has length 1; every rhombus has acute angle 72 degrees (thick) or 36 degrees (thin); the thick/thin ratio converges to `phi`.
 
-At radius 34: 4,465 vertices, 4,293 rhombi, thick/thin 1.6289 (phi 1.6180).
-This is the "everything fits" property: the golden ratio is irrational, so the
-pattern never repeats, yet the matching rules force a gap-free tiling.
+At radius 34: 4,465 vertices, 4,293 rhombi, thick/thin 1.6289 (phi 1.6180). The golden ratio is irrational, so the pattern never repeats, yet matching rules force a gap-free tiling (the "everything fits" property).
 
 ## Result 6: what happens in 3D and 4D
 
-A Penrose tiling is a 2D slice of a 5D cubic lattice. The dimension rule is
-`n = d + (number of internal dimensions)`:
+A Penrose tiling is a 2D slice of a 5D cubic lattice; the dimension rule is `n = d + (number of internal dimensions)`:
 
 | physical | lattice | internal | object |
 |---|---|---|---|
@@ -94,44 +62,31 @@ A Penrose tiling is a 2D slice of a 5D cubic lattice. The dimension rule is
 | 3D | 6D | 3D | icosahedral quasicrystal |
 | 4D | 8D | 4D | H4 / 600-cell analogue |
 
-The cut-and-project engine (`mycelium.geometry.quasicrystal`) implements this recipe. The 2D case is exact via the pentagrid; 3D and 4D projections run but are **not yet validated** (3D coordination statistics look sparse, so the window or scaling still needs work).
+`mycelium.geometry.quasicrystal` implements this recipe. 2D is exact via the pentagrid; 3D and 4D projections run but are **not yet validated** (3D coordination statistics look sparse, so window or scaling still needs work).
 
-The confirmed 4D objects are the regular polytopes:
+Confirmed 4D regular polytopes:
 
-- **600-cell**: 120 vertices, 720 edges; its vertices are exactly the unit quaternions of the binary icosahedral group, **closed under quaternion multiplication** (0 bad products out of 14,400), with edge length `1/phi`. This is the strongest concrete "successor to vectors" result so far: in 4D, rotations are numbers you can multiply.
-- **24-cell**: 24 vertices (the D4 roots), 96 edges. D4 is the densest lattice
-  packing in 4D and the 24-cell is its Voronoi cell.
+- **600-cell**: 120 vertices, 720 edges; exactly the unit quaternions of the binary icosahedral group, **closed under quaternion multiplication** (0 bad products of 14,400), edge length `1/phi`. This is the strongest concrete "successor to vectors" result so far: in 4D, rotations are numbers you can multiply.
+- **24-cell**: 24 vertices (the D4 roots), 96 edges; D4 is the densest 4D packing and the 24-cell is its Voronoi cell.
 
-Contrast with Result 4: the 120-vertex duoprism intersection is *not* the 600-cell, though both have 120 vertices on a sphere. Both are viewable side by side.
-
-Geometry checks are covered by `tests/test_geometry.py`,
-`tests/test_penrose.py`, `tests/test_polytopes.py`, and
-`tests/test_public_geometry.py`; commands are E1-E4 in `labs/EXPERIMENTS.md`.
+Contrast with Result 4: the 120-vertex duoprism intersection is *not* the 600-cell, though both have 120 vertices on a sphere; both are viewable side by side. Geometry checks: `tests/test_geometry.py`, `tests/test_penrose.py`, `tests/test_polytopes.py`, `tests/test_public_geometry.py`; commands E1-E4 in `labs/EXPERIMENTS.md`.
 
 ## Result 7: D4 vector quantization (the store thread)
 
-`D4 = {x in Z^4 : sum(x) even}` is the densest lattice packing in 4D (kissing
-number 24, Voronoi cell the 24-cell). `mycelium.lattice.d4` provides an exact
-nearest-point decoder, the 24 minimal vectors, the Voronoi cell, and a bijective
-integer encoding.
+`D4 = {x in Z^4 : sum(x) even}` is the densest 4D lattice packing (kissing number 24, Voronoi cell the 24-cell). `mycelium.lattice.d4` provides an exact nearest-point decoder, the 24 minimal vectors, the Voronoi cell, and a bijective integer encoding.
 
 - **Exact decoder:** 0 mismatches against brute force on 300 random queries; quantizing is O(1) per vector.
 - **Scale-free error:** second moment `G` is 0.0767 for D4 versus 0.0839 for Z^4, an 8.6% reduction at equal point density (raw MSE is not comparable because D4 has covolume 2).
 - **Integer keys:** 20,000 quantized vectors produced 19,967 unique keys (max bucket 2), with exact encode/decode round-trips.
 - **ANN index:** quantize the query to a cell and search that cell plus its 24 neighbours: 99% recall@1 while examining 36 candidates out of 20,000 (0.18%); brute force is 0.52 ms/query.
 
-This is the first concrete store primitive: integer keys, exact decoding, and a
-bounded 25-cell search.
-
-Command: `python -m experiments.d4_quantization`; tests: `tests/test_d4.py`.
-The report is written to gitignored `experiments/out/d4_report.json`.
+This first concrete store primitive combines integer keys, exact decoding, and bounded 25-cell search. Command: `python -m experiments.d4_quantization`; tests: `tests/test_d4.py`; report: gitignored `experiments/out/d4_report.json`.
 
 ## Result 8: D4 index and product quantization
 
 `mycelium.store` turns the quantizer into two indexes.
 
-**D4Index (4D).** Quantize to a cell, probe the query cell plus nearby cells
-(`cell_offsets`), then rerank candidates exactly. On 20k clustered 4D vectors:
+**D4Index (4D).** Quantize to a cell, probe nearby cells (`cell_offsets`), then rerank exactly. On 20k clustered 4D vectors:
 
 | probes | recall@10 | candidates | fraction | ms/query |
 | --- | --- | --- | --- | --- |
@@ -139,16 +94,9 @@ The report is written to gitignored `experiments/out/d4_report.json`.
 | 1.5 | 86.8% | 364 | 1.8% | 0.10 |
 | 2.5 | 99.7% | 1,758 | 8.8% | 0.40 |
 
-Brute force is 1.38 ms/query, so radius 2.5 is ~3.5x faster. Candidate fraction stays near 10% as N grows from 20k to 400k: 11.2% at 20k, 10.1% at 400k. Receipt reports 2.9x at 20k, 3.8x at 100k, 3.3x at 400k (`labs/data/d4_store_bench.json`).
+Brute force is 1.38 ms/query, so radius 2.5 is ~3.5x faster. Candidate fraction stays near 10% as N grows: 11.2% at 20k and 10.1% at 400k; receipt reports 2.9x at 20k, 3.8x at 100k, 3.3x at 400k (`labs/data/d4_store_bench.json`).
 
-**D4PQIndex (D = 4m).** Split a vector into 4D blocks, encode each block as one
-D4 integer, and use ADC over decoded blocks plus exact rerank. On 64D data
-(10k vectors, 16 blocks):
-
-- 13.5x compression (151 bits versus 2048 bits for float32).
-- 96.0% recall@10 at 300 candidates (3% of the data).
-- Reconstruction MSE 9.7.
-- Negative result: naive block voting shortlists 83.2% of the data and reaches only 30.9% recall; ADC is the right mode. Pure-Python ADC is not faster than numpy brute force; the win is memory.
+**D4PQIndex (D = 4m).** Split a vector into 4D blocks, encode each as one D4 integer, and use ADC over decoded blocks plus exact rerank. On 64D data (10k vectors, 16 blocks): 13.5x compression (151 bits versus 2048 bits for float32); 96.0% recall@10 at 300 candidates (3% of the data); reconstruction MSE 9.7. Negative result: naive block voting shortlists 83.2% of the data and reaches only 30.9% recall; ADC is the right mode, but pure-Python ADC is not faster than numpy brute force (the win is memory).
 
 ## Result 9: Real embeddings and packed codes
 
@@ -163,8 +111,7 @@ D4 integer, and use ADC over decoded blocks plus exact rerank. On 64D data
 
 ## Result 10: IVF makes high-dimensional search sublinear
 
-A k-means coarse quantizer (`nlist` cells) plus residual D4-PQ. Search probes
-the `nprobe` nearest cells, runs ADC on their codes, then reranks exactly.
+A k-means coarse quantizer (`nlist` cells) plus residual D4-PQ probes the `nprobe` nearest cells, runs ADC on codes, then reranks exactly.
 
 Synthetic 64D (10k, nlist=128), brute force 1.11 ms:
 
@@ -175,11 +122,7 @@ Synthetic 64D (10k, nlist=128), brute force 1.11 ms:
 | 4 | 97.3% | 3.0% | 0.19 |
 | 8 | 99.9% | 5.9% | 0.24 |
 
-Scaling: 10k/128 -> 99.9% at 7.1% scanned (4.0x); 40k/256 -> 98.8% at 3.3%
-scanned (8.8x). Receipts: `labs/data/d4_store_bench.json` (synthetic) and
-`labs/data/d4_real_report.json` (real).
-
-Real LSA (8k, nlist=64), brute 0.92 ms:
+Scaling: 10k/128 -> 99.9% at 7.1% scanned (4.0x); 40k/256 -> 98.8% at 3.3% scanned (8.8x). Receipts: `labs/data/d4_store_bench.json` (synthetic), `labs/data/d4_real_report.json` (real). Real LSA (8k, nlist=64), brute 0.92 ms:
 
 | nprobe | recall@10 | scanned | ms |
 | --- | --- | --- | --- |
@@ -188,10 +131,7 @@ Real LSA (8k, nlist=64), brute 0.92 ms:
 | 8 | 94.1% | 14.9% | 0.34 |
 | 16 | 96.9% | 28.0% | 0.55 |
 
-Flat ADC at 300 candidates gets 97.1% at 1.13 ms; IVF matches it at nprobe=16
-in 0.55 ms (2.1x), and nprobe=4 is 4.6x faster at 90.6% recall.
-
-**Design lesson (historical first IVF run).** Residual encoding is required: the first IVF attempt used a global PQ on raw vectors, so points inside a coarse cell shared a code and recall was ~20% even with all cells probed. Encoding `x - centroid` fixed it; the quantizer must see local variation, as with the affine fit.
+Flat ADC at 300 candidates gets 97.1% at 1.13 ms; IVF matches it at nprobe=16 in 0.55 ms (2.1x), and nprobe=4 is 4.6x faster at 90.6% recall. **Design lesson (historical first IVF run):** residual encoding is required; the first IVF attempt used global PQ on raw vectors, so points in one coarse cell shared a code and recall was ~20% even with all cells probed. Encoding `x - centroid` fixed it; the quantizer must see local variation, as with the affine fit.
 
 ## Result 11: E8 beats D4 per dimension, but real recall is saturated
 

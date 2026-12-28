@@ -7,9 +7,9 @@ description: "Mycelium is not locked to E8 as a system; a LaneSpec carries the c
 
 # Geometry lanes and model changes
 
-Mycelium is not locked to E8. The Node snapshot writer is E8-specific, but the
-Python store and wire manifest separate embedding, index, codec, and snapshot
-layers.
+Mycelium is not locked to E8. The Node snapshot library reads and writes all
+six registered codecs, while the Python store and wire manifest separate
+embedding, index, codec, and snapshot layers.
 
 ## What is actually selected
 
@@ -356,9 +356,9 @@ the sweep, filters rows, and builds one lane on a fixed profile with a
 matching data-only export. `mycelium lane verify` rebuilds the profile and
 compares deterministic metrics without executing the submitted `command`.
 
-The `flat` and `exact` search profiles run in the bench: `flat` searches
-decoded candidates and `exact` searches raw transformed candidates. Other
-`SearchSpec` policies remain identity metadata for store operations and fail
-closed in the bench. The `experiments.lane_worker` and
-`experiments.lane_submit` scripts remain available, and the experiment worker
-accepts `--profile` and `--verify`.
+The default compute bench runs the `flat` and `exact` search profiles: `flat`
+searches decoded candidates and `exact` searches raw transformed candidates;
+other policies fail closed there. `--backend store` also supports `ivf` and
+`graph` with exact rerank (see [CODEC_PROPOSALS.md](/mycelium/codec-proposals)).
+The `experiments.lane_worker` and `experiments.lane_submit` scripts remain
+available, and the experiment worker accepts `--profile` and `--verify`.

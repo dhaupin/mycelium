@@ -53,6 +53,9 @@ Common operations:
 | `handle.stats()` | JSON-safe store facts |
 | `handle.close()` | release the handle and flush when writable |
 
+Not every handle supports every row: `VectorShardedRemote` omits `get`,
+`search_batch`, `count`, and `scan`, while the resident `ShardedSearch` reader
+omits `count` and `scan`; `collection_capabilities(handle)` reports the exact set.
 Local handles return `Match(key, distance, payload)` tuples. Sharded and
 vector-sharded handles return `(key, distance, payload, shard)` tuples, with
 `shard` added. Payloads are copied. `distance` is squared L2 on local collection
@@ -121,5 +124,6 @@ Vant connectors. The snapshot library reads and writes all six registered
 codecs, accepts `where` filters, and exposes `searchBatch()`. The HTTP Vant
 connector exposes `searchAsync`, `searchBatchAsync`, `getAsync`, `getManyAsync`,
 `scanAsync`, `countAsync`, and maintenance methods; the local snapshot connector
-exposes `searchAsync`, `searchBatchAsync`, add/delete, `compact`, and `close`.
+exposes `searchAsync`, `searchBatchAsync`, `addAsync`/`addBulk`,
+`deleteAsync`/`deleteBulk`, `compact`, and `close`; writes need `write: true`.
 See [the Vant guide](https://github.com/dhaupin/mycelium/blob/main/integrations/vant/README.md).

@@ -59,13 +59,13 @@
         "`Colony` is linked from the site menu, and `docs/FORAGE.md` links the pools and colony views with what is local and what needs a token.",
         "A multi-column subquery is a row value in the PostgreSQL dialect: `(a, b) = (SELECT x, y ...)`, `SELECT (SELECT 1, 2)`, `IS [NOT] DISTINCT FROM`, and `x op ANY|ALL (SELECT ...)` all compare whole rows, with the scalar-subquery rules kept (one row at most, `21000`; an empty result compares as unknown; a mismatched column count is `42601`). MySQL and SQLite stay scalar-only."
       ],
-      "note_count": 144
+      "note_count": 143
     },
     {
       "version": "0.5.0",
-      "date": "2026-12-25",
+      "date": "2026-12-24",
       "summary": "",
-      "url": "https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md#050---2026-12-25",
+      "url": "https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md#050---2026-12-24",
       "notes": [
         "Lane attestation records the issue body hash and edit time, re-verifies edited issues, removes the valid label on invalid edits, deduplicates outcome comments, uploads verification artifacts, and has a manual self-test job.",
         "`scripts/preflight.py` maps changed paths to focused checks, `scripts/pr_contract.py` enforces a task key or external-proposal marker and a fresh base, and named CI gate failures point at the failing check.",
@@ -89,7 +89,7 @@
         "WASM execution and high-recall conformance coverage (T284-CORE-0G15F). The Rust CI job now executes the WASM exports instead of only compiling them: the pinned wasm-bindgen 0.2.130 CLI runs `experiments/rust_wasm_check.mjs` and `tests/wasm_high_recall.test.mjs` over free functions, `Wasm*` structs, both high-recall golden fixtures, round-trips, format helpers, and error paths. The cross-runtime conformance corpus adds `e8-hp` and `e8-e8` 6+10 golden snapshots with Python, Node, and browser parity (185/185 checks), and `tests/test_format_freeze.py` pins both high-recall lane ids and spec hashes. Existing lanes, defaults, golden bytes, and snapshot formats are unchanged.",
         "Hard-query and high-recall performance regression checks (T286-CORE-75GS4). Added a deterministic near-tie query set (top-10 boundary gaps around 4e-9-6.2e-9 squared L2) and Python/native/Node parity checks. At 6+14 both high-recall codecs have exact-order failures (64D: 21 for `e8-hp`, 27 for `e8-e8`; 128D: 16 and 40), while at 6+16 both keep exact order with zero missed top-10 queries. Added Python and native speed, memory, and snapshot-size regression checks for both codecs across 6+10/14/16 at 64D/128D; code widths and raw code sections stay unchanged. `experiments/high_recall_perf.py`; receipt `labs/data/hard_query_speed_t286_75gs4.json`."
       ],
-      "note_count": 76
+      "note_count": 54
     },
     {
       "version": "0.3.1",
@@ -102,7 +102,7 @@
         "The shipped Vant README's contract table was missing four routes the server serves and the sidecar README documents: `/get`, `/get-many`, `/scan`, and `/count`.",
         "The npm tarball ships `integrations/vant/README.md` again. `files` is an allowlist and it named `integrations/vant/lib/`, the bin, and the nested `package.json` but not the README, so the next cut would have dropped a file the published 0.3.0 carries. Found by `coreforge verify-release --npm --version 0.3.0`, whose set comparison reads `extra: [\"integrations/vant/README.md\"]`; with the entry back the served set and the packed set agree again (16 files).",
         "SQL dialect edge and hardening pass (T233). MySQL comparisons now use a case- and accent-insensitive PAD SPACE collation across equality, `IN`, `BETWEEN`, joins, grouping, `DISTINCT`, set operations, `min`/`max`, and ordering; `LIKE` folds case and accents while keeping trailing spaces significant. `CAST(... AS SIGNED|UNSIGNED)` is accepted, MySQL string-to-integer casts truncate like the server, and PostgreSQL string-to-integer casts reject non-integer text. `substr` matches each engine's zero/negative offset and negative-length rules; `round` handles large values and SQLite negative precision; `power` overflow and non-finite `ceil`/`floor` no longer leak Python exceptions. PostgreSQL now rejects numeric truth values and boolean/number comparisons. `LIKE` patterns without `_` or escapes take a string-search fast path, and scans stop reading vector payloads when no expression references the vector column. On the 50k-row d8 probe, `LIKE 'name1%'` fell from about 324 ms to 255 ms and ordered top-10 from about 233 ms to 181 ms. Receipt: `labs/data/sql_bench_t233.json`; report: `labs/reports/T233_SQL_EDGE_PERF.md`. Tests: `tests/test_sql_scalar_functions.py`, `tests/test_sql_dialects.py`.",
-        "Site CSS ownership. `web/src/styles.css` is shell-owned, and the tree had grown two site blocks inside it - the geometry viewers and the field row - plus a hand-applied copy of coreforge 1.8.4's `.btn` font fix. The cost was structural, not cosmetic: every `coreforge update` reported `conflicts: web/src/styles.css`, and no shell CSS fix could ever land, because the tree's copy differed from the shell's. The site blocks moved to `web/src/pages.css` (site-owned, imported after the shell), where they belong; `web/src/styles.css` is the pinned coreforge's copy again, so updates flow. The `.btn` override stays in `pages.css` with a note to drop it at the 1.8.4 bump, which is where that fix ships. `coreforge update --check` now reports `updated: web/src/styles.css` (the shell file moving, as designed) and no conflicts."
+        "Site CSS ownership. `web/src/styles.css` is shell-owned, and the tree had grown two site blocks inside it - the geometry viewers and the field row - plus a hand-applied copy of coreforge 1.9.0's `.btn` font fix. The cost was structural, not cosmetic: every `coreforge update` reported `conflicts: web/src/styles.css`, and no shell CSS fix could ever land, because the tree's copy differed from the shell's. The site blocks moved to `web/src/pages.css` (site-owned, imported after the shell), where they belong; `web/src/styles.css` is the pinned coreforge's copy again, so updates flow. The `.btn` override stays in `pages.css` with a note to drop it at the 1.9.0 bump, which is where that fix ships. `coreforge update --check` now reports `updated: web/src/styles.css` (the shell file moving, as designed) and no conflicts."
       ],
       "note_count": 104
     },

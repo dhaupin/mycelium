@@ -1,6 +1,6 @@
 ---
 title: What the shell is
-description: One identity file, one theme pack, the surfaces sync generates from them, the gates that refuse drift, and the six hooks a site owns.
+description: One identity file, one theme pack, the surfaces sync generates from them, the gates that refuse drift, and the eight hooks a site owns.
 ---
 
 Everything in a mycelium tree is one of three things: generated from the identity, consumed by name from the theme pack, or owned by you. This page draws that line, because a part that is none of the three is a part nobody can keep current.
@@ -64,6 +64,6 @@ Each gate names the file and the line, and `check` reports every gate that faile
 
 ## What you own
 
-Six hooks belong to the site, and `update` never overwrites them: `web/src/pages/routes.jsx` (the route registry), `web/src/pages/nav.js` (nav extras and drawer sections), `web/src/pages/shell.jsx` (layout before and after), `web/src/pages/seo.js` (prerender overrides), `web/src/pages.css` (page styles), and `web/head.html` (head extras).
+Eight hooks belong to the site, and `update` never overwrites them: `web/src/pages/routes.jsx` (the route registry), `web/src/pages/nav.js` (nav extras and drawer sections), `web/src/pages/layout.jsx` (optional layout slots), `web/src/pages/shell.jsx` (layout extras before and after), `web/src/pages/seo.js` (prerender overrides), `web/src/AppIslands.jsx` (island registry), `web/src/pages.css` (page styles), and `web/head.html` (head extras).
 
 Your pages, your pack, your prose and `docs/assets/site.css` are yours as well: `sync` writes that stylesheet's stub once and never touches it again, and an edit there is not drift. The docs chrome itself lives in `docs/_layouts/default.html`, with the palette in the generated `docs-theme.css`. When a new shell version imports a hook the tree does not have yet, `update` prints a `needs:` list instead of guessing, and `--write-needs` seeds the missing files. [How a site joins the shell](/how/) is the path through those steps.

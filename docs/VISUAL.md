@@ -65,9 +65,11 @@ Sans (`~/.local/share/fonts` + `fc-cache -f`) and confirm `fc-match Arial`
 answers `Liberation Sans`.
 
 `eyes:check` starts a short-lived local server, walks the manifest, and compares
-each fresh PNG to `labs/.eyes/<route>/<view>/current.png`. A failure prints the
-slot and leaves the candidate in `labs/.eyes-candidates/`. Open the PNG, decide
-whether the change is intended, then refresh the committed baselines:
+each fresh PNG to `labs/.eyes/<slot>/<view>/current.png`, where the slot folds
+the path and query theme together (`theme-light`, `lanes-theme-light`,
+`community-theme-dark`, and so on). A failure prints the slot and leaves the
+candidate in `labs/.eyes-candidates/`. Open the PNG, decide whether the change
+is intended, then refresh the committed baselines:
 
 ```bash
 EYESTRUCT_BROWSER=/path/to/chrome npm run eyes:update

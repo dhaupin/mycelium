@@ -23,7 +23,7 @@ The failures are ordinary, which is why they keep happening.
 
 **One identity file.** `site.config.js` holds the name, the URL, the docs mount, the theme pack and its keys, the nav vocabulary, the route table, and the app roster. The bundle imports the generated ESM view (`web/src/site.config.js`, or an external app's `identityView`). The surfaces that cannot import JavaScript are generated from it. The brand census gate refuses the product name anywhere else, so a copy cannot quietly come back.
 
-**One generated set.** `coreforge sync` writes the Jekyll config, the after-build config, the bundle's copy of the identity, the token sheet, the paper map, the pre-paint boot, and the web manifest. Every one of them opens with a header naming its source, so a hand edit is drift and drift fails `sync --check`.
+**One generated set.** `coreforge sync` writes the Jekyll config, the after-build config, the bundle's copy of the identity, the token sheet, the paper map, the pre-paint boot, and the web manifest. `sync --check` compares each one with the identity, so a hand edit is drift and drift fails the check.
 
 **Gates that fail at cause.** A gate names the file and the line. Contrast is measured against the pairs the pack ships; a hardcoded scale value is refused by name with the token it wanted. The head is read back out of the built HTML, and the shipped tree is audited after the build rather than before.
 
