@@ -138,10 +138,13 @@ trail. There is no hidden local worker.
 
 ### Main thread vs subagents
 
-- The **main thread** owns direction, reviews, merges, `staging`, and `main`.
-  It follows the direct branch flow unless the user asks for a PR.
+- The **main thread** owns direction, reviews, `staging`, and `main`.
+  It follows the direct branch flow unless the user asks for a PR. **Merge your
+  own PR once CI is green.** Do not wait for the owner to merge it.
 - A **subagent** owns one bounded investigation, runs in its own sandbox, and
-  works on its own branch. It never merges and never writes `main`.
+  works on its own branch. It never writes `main`. When it opens a PR, it waits
+  for all CI checks to be green and merges that PR itself; it does not merge
+  another agent's PR.
 - Subagent definitions live in `.agents/agents/*.md`; see
   `docs/SUBAGENTS.md`. They are discovered at conversation start, not hot-reloaded.
 
@@ -160,7 +163,8 @@ Every subagent prompt must be self-contained and include:
 1. `Repository: dhaupin/mycelium. Base branch: staging.`
 2. `Read .agents/agents/<name>.md and follow it exactly.`
 3. Its unique branch name and the branch prefix.
-4. `Do not touch main. Do not force-push. Do not merge.`
+4. `Do not touch main. Do not force-push. Merge your own PR once CI is green;
+   do not wait for the owner to merge it.`
 5. `Commit, push, and open a PR whose base is staging. If auth is unavailable,
    commit and report the exact push/PR command.`
 6. One bounded hypothesis and one reproducible result.
@@ -216,8 +220,11 @@ portable protocol is in `docs/TASK_IDS.md`.
 
 - Read the agent's report and its PR before merging.
 - Run the relevant Python, Node, and sidecar tests on the branch.
-- Only the main thread merges. A subagent report is evidence, not authority.
-- Prefer a squash/merge into `staging` after review, then fast-forward `main`.
+- **Owner rule (2026-12-28): merge your own PR once CI is green. Do not wait for
+  the owner to merge it.** If CI fails, fix the branch and wait for green again.
+  A subagent report is evidence, not authority.
+- Prefer a squash/merge into `staging` after checks are green, then fast-forward
+  `main`.
 - Do not let a subagent modify `site.config.js`, `web/src`, `web/public`,
   `web/functions/`, `pyproject.toml`, or the default lane without an explicit
   task.
@@ -239,7 +246,7 @@ The active split is one integration lane and one hypha lane:
 | Lane | Branch | Owns | Merge |
 | --- | --- | --- | --- |
 | Integration | `staging` | direction, shared docs, review, tests, merges, release sync | direct; fast-forward `main` only at a gate |
-| Hypha | `hypha/<topic>` | one bounded task from its launch prompt and its feature files | PR base `staging`; squash merge; never merges itself |
+| Hypha | `hypha/<topic>` | one bounded task from its launch prompt and its feature files | PR base `staging`; squash merge your own PR once CI is green; never write `main` |
 
 The earlier hypha branch name is `hypha-linux-aarch64-wheel` (S3E). Check for
 a stale remote `hypha` ref before creating `hypha/<topic>`; use
@@ -260,7 +267,8 @@ Rules:
    `labs/reports/` and puts any shared-doc edit in the PR body; main applies it
    after review.
 5. Main runs the full Python and Node suites on `staging` after each merge.
-   Only main merges. A green PR is evidence, not authority.
+   Merge your own PR once CI is green; do not wait for the owner. A green PR is
+   evidence, not authority.
 6. After a merge, hypha starts a fresh branch from the new `origin/staging`;
    do not keep working on the merged branch.
 7. Current integration scope: post-#63 staging verification, S3/S5 evidence,
@@ -432,7 +440,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
    `git switch staging` before the next edit; a commit made on `main` first
    pushes `main` ahead of `staging` and inverts the flow.
    No PR unless the user asks. Subagents are the explicit exception: they open
-   PRs to `staging` under the flow above; the main thread reviews and merges.
+   PRs to `staging` under the flow above; once CI is green, the agent that
+   opened the PR merges it itself.
 9. **Coreforge is the site rig.** It is pinned at 1.11.0 and is a real
    dependency now. See `DEPLOY.md` and ADR-56 before changing the shell,
    docs lane, or deployment settings. Do not fork it casually.
@@ -453,6 +462,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     `python3 scripts/preflight.py --changed`, and add a
     `changelog.d/<slug>.md` fragment for user-facing changes or write
     `no user-facing change`. Full rules: `CONTRIBUTING.md`.
+14. **Merge your own PR once CI is green.** Do not wait for the owner to merge
+    it. If CI fails, fix the branch and wait for all checks to pass again.
 
 ## Current notes (2026-12-28) - pools, symbiont, and doc accuracy (T451-DOCS-MHDS6)
 
