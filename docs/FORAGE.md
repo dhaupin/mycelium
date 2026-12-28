@@ -12,20 +12,21 @@ sign them. A colony is a shared Gistory chain that carries those receipts
 between devices. The commands never run submitted code or write a credential to
 disk.
 
-Install the optional crypto extra before signing, verifying a signed receipt,
-or using a colony:
+Install the optional `forage` crypto extra before `forage keygen`, signing,
+verifying a signed receipt, or using a colony:
 
 ```bash
 pip install "mycelium-db[forage]"
 ```
 
-Until the latest release is published to the registries, install the current
+Until the current cut is published to the registries, install the current
 checkout: `pip install -e '.[forage]'`. The published wheel predates the
 forage commands and does not carry the extra.
 
 `forage run` and `forage verify` on unsigned receipts work with the base
-install. The base install depends on `gistory-sync>=1.3.0` for transport;
-`forage` adds `cryptography` for AES-GCM and Ed25519.
+install. The base install depends on `gistory-sync>=1.3.0` for transport; the
+`forage` extra adds `cryptography>=42` for Ed25519 signatures and Gistory's
+AES-GCM framing.
 
 ## Official pools
 
@@ -146,7 +147,7 @@ stable device id instead of one derived from `--device-name`.
 
 The token must be a `GS1-<chainId>.<writeSecret>` pairing token. The commands
 never write the token, passphrase, or signing key to disk. Colony commands need
-`mycelium-db[forage]` for AES-GCM decryption.
+`mycelium-db[forage]` for AES-GCM encryption and decryption.
 
 ## Command reference
 

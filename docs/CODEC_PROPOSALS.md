@@ -56,6 +56,9 @@ registry table is in [codecs](/mycelium/codecs).
    pip install -e ".[dev,experiments]"
    ```
 
+   Add `graph` to the extra list (`.[dev,experiments,graph]`) for the optional
+   store-backed graph search.
+
    The browser lab at `/lab` runs the local sweep, filters the rows, builds
    a single lane on `fixed-64`, `fixed-128`, `fixed-128-lg`, `fixed-384`, or `fixed-768`, and
    can evaluate a local file without uploading it. The `/lanes` page also shows
@@ -96,8 +99,9 @@ metrics and hash.
    closed there. Add `--backend store` to run the lane through the real compact
    store path: `flat` reads decoded store codes, `exact` uses flat exact search,
    `ivf` uses the store IVF index with exact rerank, and `graph` uses the graph
-   index with exact rerank when the optional faiss extra is installed. The store
-   backend records `bench_backend: "store"` and is verified the same way.
+   index with exact rerank when the optional `graph` extra
+   (`mycelium-db[graph]`) is installed. The store backend records
+   `bench_backend: "store"` and is verified the same way.
    The experiment command still works for the legacy corpus:
 
    ```bash
@@ -162,7 +166,9 @@ result stays in the archive after review.
 
 Use this when no registered codec can produce the bytes you want. Transform and
 fit proposals can run in the arena now when they select a registered in-process
-setting.
+setting. From a checkout, use the Track A install
+(`pip install -e ".[dev,experiments]"`); the pilot gate runs pytest and the
+parity gate runs Node.
 
 1. **Write a data-only proposal.** Copy `labs/data/algo_submission_example.json`
    (also served at `/data/algo_submission_example.json`) to

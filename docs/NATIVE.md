@@ -26,8 +26,9 @@ An unknown value raises `ValueError` instead of silently falling back. The
 switch covers `PackedD4Codec`, `PackedE8Codec`, `PackedResidualE8Codec`,
 `PackedResidualE8HPCodec`, and `PackedResidualE8LatticeCodec`.
 The native squared-L2 scan backs the non-graph store indexes: flat, D4, E8, and
-IVF. The optional graph lane uses faiss HNSW over float32 vectors. Fit, state
-loading, manifests, locks, and shard routing remain Python-owned.
+IVF. The optional graph lane (`mycelium-db[graph]`) uses faiss HNSW over
+float32 vectors. Fit, state loading, manifests, locks, and shard routing remain
+Python-owned.
 
 The write-ahead log splits the same way. `encode_wal_put` and
 `encode_wal_put_many_json` assemble the frame rows -- key prefixes, the float32
@@ -168,9 +169,10 @@ the `mycelium_core` extension. `pip install mycelium-db` still needs no Rust
 toolchain. The `native-python` matrix builds and tests the Linux x86_64 and
 Linux aarch64 wheels; the `windows` job runs the full pure-Python suite and
 quickstart on Windows x86_64; the `native-wheel-matrix` job builds Linux x86_64,
-Linux aarch64, macOS arm64, and Windows x86_64 before running the native bridge
-tests. `.github/workflows/publish.yml` builds the same matrix for PyPI OIDC
-publishing. The bootstrap native wheel was uploaded manually; Trusted
+Linux aarch64, and Windows x86_64 wheels and runs the native bridge tests.
+`.github/workflows/macos.yml` builds and tests the macOS arm64 wheel nightly and
+on demand, and `.github/workflows/publish.yml` builds all four platforms for
+PyPI OIDC publishing. The bootstrap native wheel was uploaded manually; Trusted
 Publishing is configured for later versions.
 
 ### Published platforms

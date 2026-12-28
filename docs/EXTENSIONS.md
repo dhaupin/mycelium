@@ -80,7 +80,10 @@ schemas/
 ```
 
 `import mycelium` never imports `mycelium_ext`; a test enforces that boundary.
-`mycelium_ext` imports the core as a normal consumer. A third-party package
+`mycelium_ext` imports the core as a normal consumer. The built-in adapters,
+connectors, and `/srv` surfaces need only the base install; the SQL client
+drivers (`pg8000`, `pymysql`, `mysql-connector-python`) live in the `dev` extra
+for tests and experiments, not in runtime dependencies. A third-party package
 registers its own adapter or connector at import time and keeps its optional
 dependencies out of the base install.
 

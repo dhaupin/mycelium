@@ -9,8 +9,8 @@ Next key: run the allocator; do not write a future key into this file.
 
 ## Live state
 
-- **Active task:** none; T454-PERF-CK65X is done.
-- **Latest finished:** T454-PERF-CK65X, T453-PERF-X9GND, T452-PERF-GCFV8, T451-PERF-S5FCQ (engine wins round), T452-DOCS-16P1J (docs cleanup and simplification pass), T451-DOCS-MHDS6 (docs accuracy pass after the 0.5.1 cut), T448-T450 (payload-index replace, compiled point UPDATE, 0.5.1 release readiness), T441-T446 (six SQL grammar gaps), T438-T439 (official pools, symbiont mode, local work, pool progress, and colony roster views), T430-T437 (`ROWS FROM`, calendar `generate_series`, intervals, arrays, `ANY`/`ALL`, partial pushdown), T428-T429 (CLI/nav coverage and the forage page).
+- **Active task:** none; T455-DOCS-H66P9 is done.
+- **Latest finished:** T455-DOCS-H66P9 (archive audit and coverage/accuracy pass), T454-PERF-CK65X, T453-PERF-X9GND, T452-PERF-GCFV8, T451-PERF-S5FCQ (engine wins round), T452-DOCS-16P1J (docs cleanup and simplification pass), T451-DOCS-MHDS6 (docs accuracy pass after the 0.5.1 cut), T448-T450 (payload-index replace, compiled point UPDATE, 0.5.1 release readiness), T441-T446 (six SQL grammar gaps), T438-T439 (official pools, symbiont mode, local work, pool progress, and colony roster views), T430-T437 (`ROWS FROM`, calendar `generate_series`, intervals, arrays, `ANY`/`ALL`, partial pushdown), T428-T429 (CLI/nav coverage and the forage page).
 - **Corpora:** PostgreSQL 116/116, MySQL 102/102, SQLite 64/64; shared conformance 15/15.
 - **Release:** the local tree carries the 0.5.1 cut; the published release is live on npm, PyPI, native PyPI (four wheels), and crates.io; `web/src/data/releases.json` is the source for registry status. T161-T163 exercised the release lane. Next open: the S7 site/operations pilot.
 - **Site and docs:** coreforge 1.11.0 builds 29 routes from `site.config.js` + `web/src` + `web/public`; `web/dist` is generated and ignored; docs deploy to `https://docs.creadev.org/mycelium`.
@@ -19,6 +19,29 @@ Next key: run the allocator; do not write a future key into this file.
 - **Long soak:** the 24-hour gate passed in T228 (run `49800274737`, 86,400.048 s, 0 errors); resumable runs and hosts are in `docs/SOAK.md`.
 - **Open:** S7 site/operations pilot, codec proposals (`docs/CODEC_PROPOSALS.md`), research fork T10 (T11 closed negative), and community roster seats.
 - **History:** full session notes, per-task detail, the 2026-12-17 labs metric snapshot, and the coreforge migration checklist are in [TASKS_ARCHIVE.txt](TASKS_ARCHIVE.txt); the prior full AGENTS.md notes are in [AGENTS_ARCHIVE.txt](AGENTS_ARCHIVE.txt). Pinned measurements stay in [LAWS.md](LAWS.md).
+
+## Session note (2026-12-28, T455-DOCS-H66P9)
+
+Branch `integration/audit-coverage-2026-12-28`: audited the shortened guides
+against the archives and ran four coverage/accuracy lanes. Restored working
+rules in `AGENTS.md` (498 -> 539 lines: preflight/release checks, full Node
+command, site prose and visual gates, version-literal allowlist, PR/changelog
+rule, baseline and test lessons, release-cut steps, canonical hash and Rust
+notes) and spot-checked `labs/README.md` (70 -> 73) and
+`labs/COREFORGE_MIGRATION.md` (119 -> 129).
+
+Docs vs code fixed stale facts in six pages (`apps`, `API`, `CLI`, `HTTP_API`,
+`SQL`); install extras notes were updated across nine pages (`INSTALL`, `FORAGE`,
+`SYMBIONT`, `EXTENSIONS`, `NATIVE`, `GRAPH`, `PACKAGE`, `CODEC_PROPOSALS`,
+`CLI`) so `forage` covers keygen/signing/signed verification/colony, `graph`
+covers faiss-cpu, and all six extras match `pyproject.toml`. Web menu/links
+needed no edits: 73 docs pages map one-to-one to 73 menu targets, 29 site
+routes are reachable, and 25 redirects resolve. Changelog/release notes fixed
+four stale 0.5.1 claims, added missing T448/T449 notes, corrected published vs
+current-cut wording in `CHANGELOG.md`, `DEPLOY.md`, `README.md`, `HUMANS.md`,
+`docs/PUBLISHING.md`, `releases.json`, and `releases_ui.json`, and refreshed the
+live frames. Coreforge shell-only docs pages could not be rechecked without
+`node_modules`; long historical measurements were receipt-checked, not rerun.
 
 ## Session note (2026-12-28, T452-DOCS-16P1J)
 
@@ -38,6 +61,7 @@ ledger below is the canonical one-line index for every task, newest first.
 
 | Task | Work | Status | Evidence |
 | --- | --- | --- | --- |
+| T455-DOCS-H66P9 | Audit the large docs cuts against archives, verify docs pages against code, install extras against `pyproject.toml`, web menus and links, and changelog/release notes; keep full coverage accurate. | done | `AGENTS.md`, `docs/`, `README.md`, `HUMANS.md`, `DEPLOY.md`, `CHANGELOG.md`, `changelog.d/`, `web/src/pages/nav.js`, `docs/_data/nav.yml`, `site.config.js`, `labs/README.md`, `labs/COREFORGE_MIGRATION.md`, `labs/TASKS.md`, `changelog.d/docs-audit-coverage.md`, `web/public/data/live-frame.json`, `docs/_data/live_frame.json` |
 | T454-PERF-CK65X | Point read fast path: cached statement-level point plan, payload-only projections via `_payload_ref`, list params, `map(type)` row-column shapes, and schema invalidation for view/attach changes. Paired 100k rows: point_get 10.51 -> 4.25 us/query (2.47x), ops/s 95,148 -> 235,294, ranges non-overlap; digests equal. | done | `mycelium_ext/adapters/sql/executor.py`, `mycelium/db.py`, `mycelium/transactions.py`, `tests/test_sql_point_read.py`, `experiments/sql_point_read_speed.py`, `labs/reports/T454_PERF_CK65X_POINT_READ.md`, `labs/data/sql_point_read_t454_ck65x.json` |
 | T453-PERF-X9GND | Deferred/coalesced ordered-view deltas in PayloadIndex: postings stay current, one merged sorted replacement on materialization. Paired direct write+read 17.05 -> 5.67 ms (3.01x) and write-only 10.31x; integrated direct total 18.50 -> 6.17 ms (3.00x) non-overlap; SQL txn_100 median 13.00 -> 4.51 ms (2.88x) and total+read 281 -> 177 ms (1.58x) non-overlap, but first ordered read 8.64 -> 23.50 ms (0.37x, clear regression at materialization). Digests/rebuild match. | done | `mycelium/payload_index.py`, `tests/test_payload_index_ordered_t453.py`, `experiments/payload_index_ordered_speed.py`, `labs/reports/T453_PERF_X9GND_INDEX_ORDER.md`, `labs/data/payload_index_ordered_t453_x9gnd.json`, `labs/data/payload_index_ordered_t453_x9gnd_integrated.json` |
 | T452-PERF-GCFV8 | Staged all-put transaction commit: mapping passed straight to the store, one apply loop with one cache invalidation and index batch, cached key checker, compact/mixed fallback. Paired individual: bulk_insert 1.35x, batch 1.36x, commit 1.65-1.78x; integrated: bulk_insert total 1,893 -> 1,270 ms (1.49x) and commit 968 -> 598 ms (1.62x), batch total 1,220 -> 952 ms (1.28x), commit 867 -> 534 ms (1.63x), txn_100 median 8.83 -> 4.19 ms (2.11x), commit 7.56 -> 2.98 ms (2.54x); stage lanes overlap/noisy. Digests equal. | done | `mycelium/transactions.py`, `mycelium/store/kv.py`, `mycelium/db.py`, `tests/test_transaction_staged_puts_t452.py`, `experiments/txn_commit_speed.py`, `labs/reports/T452_PERF_GCFV8_TXN_COMMIT.md`, `labs/data/txn_commit_t452_gcfv8.json`, `labs/data/txn_commit_t452_gcfv8_integrated.json` |

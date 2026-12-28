@@ -38,16 +38,29 @@ npx mycelium-db --help
 `npx` finds the CLI in a project install. Use `npm install -g mycelium-db`
 when you want `mycelium-db` on your PATH.
 
-Signed receipts and colony commands need the optional extra:
+`forage keygen`, signing, verifying signed receipts, and colony commands need
+the optional `forage` extra:
 `pip install "mycelium-db[forage]"`. See
 [Pinned forays and colonies](/mycelium/forage).
 
-From a checkout, install the research extras and run the example:
+Other optional extras declared in `pyproject.toml`:
+
+| Extra | Installs | Used for |
+| --- | --- | --- |
+| `forage` | `cryptography>=42` | Ed25519 key generation and signing, signed-receipt verification, and AES-GCM colony and symbiont publish commands |
+| `graph` | `faiss-cpu>=1.8` | optional `graph` HNSW index and store-backed graph lane |
+| `experiments` | `scikit-learn>=1.4` | the `digits-64` profile and experiments that load scikit-learn datasets |
+| `exact` | `sympy>=1.12` | declared research extra; no in-repo module imports it |
+| `plot` | `matplotlib>=3.8` | declared research extra; no in-repo module imports it |
+| `dev` | `pytest>=8`, `pg8000>=1.31`, `pymysql>=1.1`, `mysql-connector-python>=9.0`, `pyyaml>=6`, `cryptography>=42` | tests, SQL client checks, and issue-workflow checks |
+
+From a checkout, install the development and experiment extras and run the
+example:
 
 ```bash
 git clone https://github.com/dhaupin/mycelium.git
 cd mycelium
-pip install -e ".[dev,plot,experiments]"
+pip install -e ".[dev,experiments]"
 python -m examples.quickstart
 ```
 

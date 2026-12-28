@@ -57,26 +57,36 @@ experiments/              generators, benchmarks, legacy builder only
   `web/functions` `/api/lanes/*`, and `_routes.json` keep Functions on `/api/*`.
 - **Shell and routes:** theme pack with light half and four schemes, icon and
   favicon ladder, web manifest, and OG image; base content styles stay in
-  `web/src/content.css`, site rules in `web/src/pages.css`, and shell rules in
-  `web/src/styles.css` (PR #134 moved geometry viewer and field-row rules to
-  `pages.css`); one h1 per page; performance budget 200 KB JS gzip / 30 KB CSS
-  gzip. At cutover the site built 27 routes (`0f12f8d`); the current site builds
-  29, including `/pools`.
-- **Technical pages:** `d4-store` report data generated as JSON; `lanes`,
-  `succession`, `scale`, `findings`, `research`, `community`, `lab`, and
-  `bench` ported; browser jobs stay opt-in and local-only with workers tied to
-  unmount and tab hide; the community reader fails closed.
+  `web/src/content.css`, site rules in `web/src/pages.css` (loaded after the
+  shell; PR #134 moved geometry viewer and field-row rules there), and shell
+  rules in `web/src/styles.css`; use shell form classes, icons, and tooltip
+  rules, not native `title=` on interactive elements; one h1 per page. Stay
+  under the performance budget (200 KB JS gzip / 30 KB CSS gzip), and lazy-load
+  large data and geometry. At cutover the site built 27 routes (`0f12f8d`); the
+  current site builds 29, including `/pools`.
+- **Technical pages:** `d4-store` report data generated as JSON (keep tables in
+  data, not copied into JSX); `lanes`, `succession`, `scale`, `findings`,
+  `research`, `community`, `lab`, and `bench` ported; browser jobs stay opt-in
+  and local-only with no upload path and workers tied to unmount and tab hide;
+  the community reader fails closed. Geometry payloads are authored by
+  `experiments/build_web.py` and guarded by `tests/test_public_geometry.py`;
+  fetch large payloads on demand and keep Penrose out of the initial bundle.
 - **Docs:** all 42 pages at migration gained `permalink`, `layout`, `title`, and
-  `description`; links converted to `/mycelium/<permalink>` or GitHub URLs;
-  `docs/_data/nav.yml` and `docs/index.md` added; DOCS STYLE clean; Pagefind and
-  HTTPS verified at `docs.creadev.org/mycelium`.
+  `description` (keep frontmatter on new pages); links stay
+  `/mycelium/<permalink>` or GitHub URLs; `docs/_data/nav.yml` uses seven groups
+  and `docs/index.md` is the landing index; DOCS STYLE clean; Pagefind and HTTPS
+  verified at `docs.creadev.org/mycelium`.
 - **Compatibility and security:** legacy `.html` 301s plus `/index.html` and
   `/og.png` redirects; canonical and trailing-slash checks; CSP/HSTS/nosniff/
-  referrer/permissions kept plus `Cross-Origin-Resource-Policy: cross-origin`
-  for `/data/*` and `/api/*`; edge preview smoke covers KV and kill-switch.
+  referrer/permissions kept with `worker-src 'self'` and the Cloudflare
+  Insights/data `connect-src` origins, plus `Cross-Origin-Resource-Policy:
+  cross-origin` for `/data/*` and `/api/*`; edge preview smoke covers KV and
+  kill-switch; keep the previous release tag and Cloudflare deployment for
+  rollback.
 - **Tests and docs:** built `tests/test_web_contract.py`; bench, community, and
-  page tests read source or the built tree; `npm pack` stayed at 16 files; root
-  docs and `docs/HOSTS.md`, `BROWSER_COMPUTE.md`, `COMMUNITY.md`,
+  page tests read source or the built tree; `npm pack` stayed at 16 files (site
+  files must not enter the npm package); root docs and `docs/HOSTS.md`,
+  `BROWSER_COMPUTE.md`, `COMMUNITY.md`,
   `PROMOTION.md`, `SUBAGENTS.md` updated; ADR-56 added; `CHANGELOG.md` and
   `labs/TASKS.md` entries added.
 - **Cutover:** PR #70 merged as `0f12f8d` on `staging` and fast-forwarded to
