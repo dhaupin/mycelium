@@ -19,23 +19,23 @@ code from the relay.
 
 ## Official pools: contribute without a pool
 
-The official pools are public foray selections. They are **not** a shared
-chain, a membership list, or a write capability. `mycelium forage pools` lists
-them; `*` is the catch-all that combines every official pool:
+The official pools are public foray selections, not a shared chain, membership
+list, or write capability. `mycelium forage pools` lists them; `*` combines all
+of them, and `--pool e8-64,d4-128` selects named pools. A run needs no token and
+no chain, verifies the receipt, and stops:
 
 ```bash
-mycelium forage pools
 mycelium forage symbiont --pool '*' --out ./haul --max-units 1 --once --always
 ```
 
-That second command needs no token and no chain. It runs locally, verifies the
-receipt, and stops. The default is local: a compute chain is used only when
-`--publish` is passed, or when the `MYCELIUM_SYMBIONT_*` variables are already
-configured. This is the low-anxiety path: the database helps a public pool
-without joining anything.
+The default is local: a compute chain is used only with `--publish` or when
+`MYCELIUM_SYMBIONT_*` is configured. `--pool '*'` writes each foray's receipts
+under `forays/<foray>/receipts/`; `forage verify` walks that tree. There is no
+pool credential to leak and no pool join to forget. `forage work ./haul` and
+`forage pools --dir ./haul` show local receipts by foray and pool progress;
+both are read-only and never contact a relay.
 
-To put the same work in **your** colony, or any colony whose token you hold,
-pass `--publish` and its relay:
+To put the same work in your colony, pass `--publish` and its relay:
 
 ```bash
 mycelium forage symbiont --pool '*' --out ./haul \
@@ -45,20 +45,6 @@ mycelium forage symbiont --pool '*' --out ./haul \
 A colony is a Gistory chain. The relay carries the chain; it does not own a
 pool, allocate work, or verify a receipt. `mycelium-sync` is the colony, not
 the pool. A pool can select work for a colony; it cannot write to one.
-
-`--pool e8-64,d4-128` selects named pools. `*` combines all of them and writes
-each foray's receipts under `forays/<foray>/receipts/`; `forage verify` walks
-that tree. There is no pool credential to leak and no pool join to forget.
-
-After a run, the local views are the same for every chain:
-
-```bash
-mycelium forage work ./haul
-mycelium forage pools --dir ./haul
-```
-
-`work` groups receipts by foray and pool; `pools --dir` shows how many distinct
-shards each pool has. Both are read-only and do not contact a relay.
 
 ## Consent contract
 

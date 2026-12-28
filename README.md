@@ -289,22 +289,16 @@ viewers are still public.
 ## Current state
 
 - **Done:** main-thread work through T446, plus C1 and B1. The package, portable
-  formats, lane leaderboard, community worker, community store, local shards,
-  browser lab, browser benchmark arena, community audit ladder, PostgreSQL,
-  MySQL, and SQLite/D1 dialects, release lane, and marketing site are wired end
-  to end. SQL compatibility work through T446 adds `INSERT ... SELECT`, set
-  operations, recursive CTEs, read-only views, table functions, `LATERAL` joins
-  and `ROWS FROM`, JSON operators and `JSON_TABLE`, dialect string aggregates,
-  row values and `VALUES` queries, PostgreSQL arrays, casts, grouping sets,
-  named windows, locking clauses, temporary tables, calendar `generate_series`,
-  and the current release; the corpora pass PostgreSQL 116/116, MySQL 102/102, and
-  SQLite 64/64. T234-T236 add bounded parallel shard fanout and read-only
-  index-only graph handles; T240 adds bounded product `ShardedSearch`; the
-  32-shard vector routing probe is a measured negative for the next 10M build.
-  The `fixed-128-lg` profile and the `mycelium forage` and colony CLI are in
-  place. T428-T429 add CLI and navigation coverage tests, the forage page, and
-  menu links for every site route. T438-T439 add official pools, symbiont mode,
-  the `/pools` page, local work and pool progress, and the colony device roster.
+  formats, lanes, community store, local shards, browser lab and arena, audit
+  ladder, PostgreSQL/MySQL/SQLite dialects, release lane, and site are wired end
+  to end. SQL compatibility through T446 and corpus counts are in
+  [docs/SQL.md](docs/SQL.md): PostgreSQL 116/116, MySQL 102/102, SQLite 64/64.
+  T234-T240 add bounded shard fanout, index-only graph handles, and
+  `ShardedSearch`; the 32-shard vector routing probe is a measured negative for
+  the next 10M build. The `fixed-128-lg` profile and the `mycelium forage` and
+  colony CLI are in place. T428-T429 add CLI and navigation coverage tests, the
+  forage page, and menu links for every site route. T438-T439 add official
+  pools, symbiont mode, the `/pools` page, local views, and the colony roster.
   Research fork T10 remains open; T11 closed as a negative result. T228
   completed the 24-hour soak gate run (`49800274737`, 86,400.048 s, 4,182,770
   cycles, 403,635,305 operations, 0 errors).
@@ -328,11 +322,8 @@ viewers are still public.
   [release ledger](https://mycelium.creadev.org/releases) is generated from
   `CHANGELOG.md` and the registry APIs, so it does not repeat versions by hand;
   its `registry_checked_at` stamp moves only when registry facts change. Next:
-  the S7 site/operations pilot. T228 completed the S5 24-hour soak gate run
-  (`49800274737`). T42/T52 is decided
-  by the maintainer to keep 6+5; roster collection is open at `/community` and
-  issue #119 for a future four-seat vote. Research fork T10 continues in
-  parallel.
+  the S7 site/operations pilot. T42/T52 keeps 6+5; roster collection is open at
+  `/community` and issue #119 covers a future four-seat vote.
 
 ## Docs
 
