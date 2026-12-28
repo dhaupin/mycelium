@@ -1,4 +1,4 @@
-"""`VALUES` as a query and as a table source (T438).
+"""`VALUES` as a query and as a table source (T440).
 
 `VALUES (1, 'a'), (2, 'b')` is a query with no target list. It answers rows
 directly, names its columns by dialect (`column1` in PostgreSQL and SQLite,

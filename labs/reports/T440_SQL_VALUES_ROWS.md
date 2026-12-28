@@ -1,4 +1,4 @@
-# T438-SQL-XS2BY: `VALUES` rows as a query and as a table source
+# T440-SQL-2K4H5: `VALUES` rows as a query and as a table source
 
 ## Why
 
