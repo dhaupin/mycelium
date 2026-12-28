@@ -112,6 +112,7 @@ class EmbeddedSqlSession:
         try:
             if self.engine.in_transaction:
                 self.engine.close_transaction()
+            self.engine.close()
             self.catalog.close_attached()
         finally:
             self.db.close()

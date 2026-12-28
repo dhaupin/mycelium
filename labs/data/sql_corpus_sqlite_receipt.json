@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 61,
-    "total": 61
+    "passed": 64,
+    "total": 64
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "4602d8f5afed482f43a5c1da412a1b39e1d8eaf26f6c13670eab9d66999565aa",
+  "corpus_sha256": "aaeaf8bcecf61448084c87bdd0a76e50b27b75684422233c4d6e3a9f923b4710",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T00:36:44+00:00",
+  "generated_at": "2026-12-28T03:26:19+00:00",
   "lanes": {
     "execution": 1,
-    "semantics": 60
+    "semantics": 63
   },
   "results": [
     {
@@ -1098,7 +1098,7 @@
         {
           "ok": true,
           "rows": 0,
-          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-k9wylysc/attach-database.tenants.npz' AS tenants",
+          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-bj6ove49/attach-database.tenants.npz' AS tenants",
           "tag": "ATTACH"
         },
         {
@@ -1474,6 +1474,78 @@
           "rows": 1,
           "sql": "SELECT t.name FROM (VALUES (1, 'a'), (2, 'b')) AS t(id, name) ORDER BY t.id DESC LIMIT 1",
           "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "sqlite-temp-table",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TEMP TABLE scratch (id TEXT PRIMARY KEY, v VECTOR(4), n INTEGER)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO scratch (id, v, n) VALUES ('s1', '[1,0,0,0]', 5), ('s2', '[0,1,0,0]', 6)",
+          "tag": "INSERT 0 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT count(*) AS n FROM scratch",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DROP TABLE scratch",
+          "tag": "DROP TABLE"
+        }
+      ]
+    },
+    {
+      "id": "sqlite-insert-default",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE defaults (id TEXT PRIMARY KEY, v VECTOR(4), n INTEGER DEFAULT 7, label TEXT DEFAULT 'none')",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO defaults (id, v, n, label) VALUES ('d1', '[1,0,0,0]', DEFAULT, DEFAULT)",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT n, label FROM defaults",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "sqlite-values-subquery",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT (VALUES (1)) AS one",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents WHERE id IN (VALUES ('a'), ('c')) ORDER BY id",
+          "tag": "SELECT 2"
         }
       ]
     }

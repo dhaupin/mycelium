@@ -1165,6 +1165,23 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `_primary_key_rows` is ~17% of a single-row UPDATE, and UPDATE evaluates its
   statements without a memoized plan.
 
+## Current notes (2026-12-20)
+
+- T441-SQL-HB1TX .. T446-SQL-VM51H close six grammar gaps: named `WINDOW`
+  clauses, `GROUPING SETS`/`ROLLUP`/`CUBE` with `GROUPING()` (PostgreSQL only),
+  `SELECT` locking clauses (accepted, locking nothing, because there are no row
+  locks), `CREATE TEMPORARY TABLE` with session-close purge, `DEFAULT` inside
+  `INSERT ... VALUES` (already worked; now pinned), and `VALUES` as an
+  expression (`SELECT (VALUES (1))`, row `IN (VALUES ...)`), which closes the two
+  gaps T440 recorded. Corpora: PostgreSQL 116/116, MySQL 102/102, SQLite 64/64;
+  conformance 15/15; full Python suite 4450 passed, 82 skipped; Node 343 tests,
+  342 passed. Every dialect difference is an adapter hook, so the parser
+  dialect-site budget stays at 48. Report:
+  `labs/reports/T441_SQL_GRAMMAR_COMPLETION.md`.
+- Node cross-language tests spawn `python`; run them with the venv on `PATH`
+  (`PATH=/workspace/venv/bin:$PATH node --test tests/*.test.mjs`), otherwise the
+  codec-parity cases fail on a bare interpreter.
+
 ## Current notes (2026-12-18)
 
 - T248/T247 merged through PR #147 (`c4b1453`); `main` and `staging` are aligned

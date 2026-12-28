@@ -1,36 +1,46 @@
 {
- "version": 1,
- "dialect": "sqlite",
- "features": [
-  {
-   "id": "sqlite-file-format",
-   "status": "never",
-   "reason": "No .sqlite/.sqlite3 file is read or written. Mycelium snapshots are the storage format."
-  },
-  {
-   "id": "fts3-fts4-fts5",
-   "status": "never",
-   "reason": "No full-text extension engine."
-  },
-  {
-   "id": "r-tree",
-   "status": "never",
-   "reason": "No R-Tree virtual table module."
-  },
-  {
-   "id": "load-extension",
-   "status": "never",
-   "reason": "No loadable extensions or arbitrary code."
-  },
-  {
-   "id": "virtual-tables",
-   "status": "never",
-   "reason": "No virtual table modules in v1."
-  },
-  {
-   "id": "row-values",
-   "status": "later",
-   "reason": "SQLite row values only participate in comparisons. Row values, ROW_TO_JSON, and target-list set-returning functions are PostgreSQL-only here; see labs/PRD_SQL_ROW_VALUES.md D8."
-  }
- ]
+  "version": 1,
+  "dialect": "sqlite",
+  "features": [
+    {
+      "id": "sqlite-file-format",
+      "status": "never",
+      "reason": "No .sqlite/.sqlite3 file is read or written. Mycelium snapshots are the storage format."
+    },
+    {
+      "id": "fts3-fts4-fts5",
+      "status": "never",
+      "reason": "No full-text extension engine."
+    },
+    {
+      "id": "r-tree",
+      "status": "never",
+      "reason": "No R-Tree virtual table module."
+    },
+    {
+      "id": "load-extension",
+      "status": "never",
+      "reason": "No loadable extensions or arbitrary code."
+    },
+    {
+      "id": "virtual-tables",
+      "status": "never",
+      "reason": "No virtual table modules in v1."
+    },
+    {
+      "id": "row-values",
+      "status": "later",
+      "reason": "SQLite row values only participate in comparisons. Row values, ROW_TO_JSON, and target-list set-returning functions are PostgreSQL-only here; see labs/PRD_SQL_ROW_VALUES.md D8."
+    },
+    {
+      "id": "grouping-sets",
+      "status": "never",
+      "reason": "SQLite has no GROUPING SETS, ROLLUP, CUBE, or GROUPING(); PostgreSQL only here."
+    },
+    {
+      "id": "locking-clause",
+      "status": "never",
+      "reason": "SQLite has no row locking in SELECT. FOR UPDATE and the other locking clauses raise 42601."
+    }
+  ]
 }

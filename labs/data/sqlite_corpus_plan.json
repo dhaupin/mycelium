@@ -60,17 +60,20 @@
     "null-comparison-semantics",
     "distinct-limit",
     "greatest-is-not-a-sqlite-function",
-    "sqlite-values-rows"
+    "sqlite-values-rows",
+    "sqlite-temp-table",
+    "sqlite-insert-default",
+    "sqlite-values-subquery"
   ],
   "cases": {
-    "steps": 180,
-    "total": 61
+    "steps": 189,
+    "total": 64
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "4602d8f5afed482f43a5c1da412a1b39e1d8eaf26f6c13670eab9d66999565aa",
+  "corpus_sha256": "aaeaf8bcecf61448084c87bdd0a76e50b27b75684422233c4d6e3a9f923b4710",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-28T00:37:06+00:00",
+  "generated_at": "2026-12-28T03:36:14+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [
@@ -232,7 +235,7 @@
   "unsupported": {
     "by_status": {
       "later": 1,
-      "never": 5
+      "never": 7
     },
     "features": [
       {
@@ -264,10 +267,20 @@
         "id": "row-values",
         "reason": "SQLite row values only participate in comparisons. Row values, ROW_TO_JSON, and target-list set-returning functions are PostgreSQL-only here; see labs/PRD_SQL_ROW_VALUES.md D8.",
         "status": "later"
+      },
+      {
+        "id": "grouping-sets",
+        "reason": "SQLite has no GROUPING SETS, ROLLUP, CUBE, or GROUPING(); PostgreSQL only here.",
+        "status": "never"
+      },
+      {
+        "id": "locking-clause",
+        "reason": "SQLite has no row locking in SELECT. FOR UPDATE and the other locking clauses raise 42601.",
+        "status": "never"
       }
     ],
     "path": "sql/corpus/sqlite/unsupported.json",
-    "sha256": "dc0248934d80f0905f06ada70da26de88af2ae738cd694c5592300d49ce749a7",
-    "total": 6
+    "sha256": "23bdc9a4a98581a11e011c43acbc98ed2eff00f71ab7fe1dad679ae74f683073",
+    "total": 8
   }
 }

@@ -18,7 +18,7 @@ from dataclasses import dataclass, field, fields, replace
 
 from .base import SqlAdapter, resolve_sql_adapter
 from .dialect import INTERVAL_UNITS, Dialect
-from .errors import SQLSyntaxError
+from .errors import SQLError, SQLSyntaxError
 
 
 @dataclass(frozen=True)
@@ -118,6 +118,7 @@ KEYWORDS = {
     "TRUNCATE",
     "DUPLICATE",
     "OVER",
+    "WINDOW",
     "PARTITION",
     "ROWS",
     "RANGE",
@@ -678,12 +679,62 @@ class WindowSpec:
     partition_by: tuple = ()
     order: tuple[OrderItem, ...] = ()
     frame: str | None = None
+    # `OVER w` names a window declared in the query's `WINDOW` clause; the
+    # parser resolves the reference so the executor never sees a name.
+    name: str | None = None
 
 
 @dataclass(frozen=True)
 class Window:
     function: Function
     spec: WindowSpec
+
+
+def _merge_window_spec(base: WindowSpec, ref: WindowSpec) -> WindowSpec:
+    if ref.partition_by:
+        raise SQLError(
+            f'cannot override PARTITION BY clause of window "{ref.name}"',
+            code="42P20",
+        )
+    if ref.order:
+        raise SQLError(
+            f'cannot override ORDER BY clause of window "{ref.name}"',
+            code="42P20",
+        )
+    return WindowSpec(base.partition_by, base.order, ref.frame or base.frame)
+
+
+def _contains_window(node) -> bool:
+    stack = [node]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, Window):
+            return True
+        if isinstance(current, (tuple, list)):
+            stack.extend(current)
+        elif hasattr(current, "__dataclass_fields__"):
+            stack.extend(
+                getattr(current, name) for name in current.__dataclass_fields__
+            )
+    return False
+
+
+def map_expression(node, transform):
+    """Rebuild a parsed expression bottom-up, applying ``transform`` to each node."""
+    if isinstance(node, tuple):
+        return tuple(map_expression(item, transform) for item in node)
+    if isinstance(node, list):
+        return [map_expression(item, transform) for item in node]
+    if hasattr(node, "__dataclass_fields__"):
+        changes = {
+            name: map_expression(getattr(node, name), transform)
+            for name in node.__dataclass_fields__
+            if isinstance(getattr(node, name), (tuple, list))
+            or hasattr(getattr(node, name), "__dataclass_fields__")
+        }
+        if changes:
+            node = replace(node, **changes)
+    return transform(node)
 
 
 @dataclass(frozen=True)
@@ -848,6 +899,15 @@ class SetOp:
 
 
 @dataclass(frozen=True)
+class GroupingConstruct:
+    """One GROUP BY element: ROLLUP(...), CUBE(...), or GROUPING SETS (...)."""
+
+    kind: str
+    elements: tuple[tuple[object, ...], ...] = ()
+    sets: tuple[tuple[object, ...], ...] = ()
+
+
+@dataclass(frozen=True)
 class SelectStatement:
     table: str | None
     items: tuple[SelectItem, ...]
@@ -865,6 +925,11 @@ class SelectStatement:
     # `VALUES (1, 'a'), (2, 'b')` is a query with no target list; each inner
     # tuple is one output row and the columns are named by the dialect.
     values: tuple[tuple[object, ...], ...] | None = None
+    windows: tuple[tuple[str, WindowSpec], ...] = ()
+    # `FOR UPDATE` and friends are row-locking hints; the store has one writer,
+    # so the parser records the clause and the executor treats it as a no-op.
+    locking: str | None = None
+    locking_of: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -929,6 +994,7 @@ class CreateTableStatement:
     if_not_exists: bool = False
     without_rowid: bool = False
     foreign_keys: tuple[ForeignKeyDef, ...] = ()
+    temporary: bool = False
 
 
 @dataclass(frozen=True)
@@ -1262,12 +1328,14 @@ class Parser:
             return self.parse_create_view(temporary)
         if self.match_keyword("TRIGGER"):
             return self.parse_create_trigger(temporary)
-        if temporary:
-            raise SQLSyntaxError("CREATE TEMPORARY requires VIEW or TRIGGER")
         if not self.match_keyword("TABLE"):
+            if temporary:
+                raise SQLSyntaxError("CREATE TEMPORARY requires VIEW or TRIGGER")
             raise SQLSyntaxError(
                 "only CREATE TABLE, CREATE INDEX, CREATE VIEW, and CREATE TRIGGER are supported"
             )
+        if temporary and not self.adapter.supports_temporary_table():
+            raise self.adapter.unsupported("CREATE TEMPORARY TABLE")
         if not self.adapter.supports_create_table():
             raise SQLSyntaxError(
                 f"CREATE TABLE is not supported by the {self.dialect.name} dialect"
@@ -1366,6 +1434,7 @@ class Parser:
             if_not_exists,
             without_rowid,
             tuple(foreign_keys),
+            temporary,
         )
 
     def parse_references(
@@ -1890,8 +1959,19 @@ class Parser:
                 self.expect_keyword("EXISTS")
                 if_exists = True
             return DropViewStatement(self.parse_identifier(), if_exists)
+        temporary = False
+        if (
+            self.peek().kind == "KEYWORD"
+            and self.peek().value in ("TEMP", "TEMPORARY")
+        ):
+            temporary = True
+            self.advance()
         if not self.match_keyword("TABLE"):
+            if temporary:
+                raise SQLSyntaxError("DROP TEMPORARY requires VIEW or TRIGGER")
             raise SQLSyntaxError("only DROP TABLE and DROP VIEW are supported")
+        if temporary and not self.adapter.supports_drop_temporary_table():
+            raise self.adapter.unsupported("DROP TEMPORARY TABLE")
         if not self.adapter.supports_drop_table():
             raise SQLSyntaxError(
                 "DROP TABLE is only supported by the sqlite dialect"
@@ -2267,8 +2347,18 @@ class Parser:
             limit = self.parse_expression()
         if self.match_keyword("OFFSET"):
             offset = self.parse_expression()
+        locking = self.parse_locking_clause()
         self.match("PUNCT", ";")
-        return replace(statement, order=order, limit=limit, offset=offset)
+        return self.resolve_window_names(
+            replace(
+                statement,
+                order=order,
+                limit=limit,
+                offset=offset,
+                locking=locking,
+                locking_of=self._locking_tables,
+            )
+        )
 
     def parse_select(self) -> SelectStatement:
         statement = self._parse_intersect_chain(self.parse_select_core())
@@ -2297,8 +2387,18 @@ class Parser:
                 limit = first
         if self.match_keyword("OFFSET"):
             offset = self.parse_expression()
+        locking = self.parse_locking_clause()
         self.match("PUNCT", ";")
-        return replace(statement, order=order, limit=limit, offset=offset)
+        return self.resolve_window_names(
+            replace(
+                statement,
+                order=order,
+                limit=limit,
+                offset=offset,
+                locking=locking,
+                locking_of=self._locking_tables,
+            )
+        )
 
     def _parse_intersect_chain(self, statement: SelectStatement) -> SelectStatement:
         while self.match_keyword("INTERSECT"):
@@ -2324,6 +2424,116 @@ class Parser:
         ):
             return self.parse_values(core_only=True)
         return self.parse_select_core()
+
+    def parse_locking_clause(self) -> str | None:
+        self._locking_tables: tuple[str, ...] = ()
+        if self.peek().value.upper() != "FOR":
+            return None
+        if not self.adapter.supports_locking_clause():
+            raise self.adapter.unsupported("FOR UPDATE")
+        self.advance()
+        if self.match_word("NO"):
+            self.expect_word("KEY")
+            strength = "no key update"
+            self.expect_word("UPDATE")
+        elif self.match_word("KEY"):
+            self.expect_word("SHARE")
+            strength = "key share"
+        elif self.match_word("SHARE"):
+            strength = "share"
+        elif self.match_word("UPDATE"):
+            strength = "update"
+        else:
+            raise SQLSyntaxError("FOR needs UPDATE, SHARE, NO KEY UPDATE, or KEY SHARE")
+        tables: list[str] = []
+        if self.match_word("OF"):
+            if not self.adapter.supports_locking_of():
+                raise self.adapter.unsupported("FOR ... OF")
+            while True:
+                tables.append(self.parse_identifier())
+                if not self.match("PUNCT", ","):
+                    break
+            strength += " of"
+        if self.match_word("NOWAIT"):
+            strength += " nowait"
+        elif self.match_word("SKIP"):
+            self.expect_word("LOCKED")
+            strength += " skip locked"
+        self._locking_tables = tuple(tables)
+        return strength
+
+    def parse_group_by(self) -> tuple[object, ...]:
+        if not self.match_keyword("GROUP"):
+            return ()
+        self.expect_keyword("BY")
+        items: list[object] = []
+        while True:
+            items.append(self.parse_group_item())
+            if not self.match("PUNCT", ","):
+                break
+        if self.match_word("WITH"):
+            if not self.adapter.supports_with_rollup():
+                raise self.adapter.unsupported("GROUP BY ... WITH ROLLUP")
+            self.expect_word("ROLLUP")
+            if any(isinstance(item, GroupingConstruct) for item in items):
+                raise SQLSyntaxError(
+                    "WITH ROLLUP cannot be combined with a grouping construct"
+                )
+            return (GroupingConstruct("rollup", tuple((item,) for item in items)),)
+        return tuple(items)
+
+    def parse_group_item(self) -> object:
+        word = self.peek().value.upper()
+        if (
+            word == "GROUPING"
+            and self.peek(1).value.upper() == "SETS"
+            and self.peek(2).kind == "PUNCT"
+            and self.peek(2).value == "("
+        ):
+            self._require_grouping_sets("GROUPING SETS")
+            self.advance()
+            self.advance()
+            self.expect("PUNCT", "(")
+            sets = []
+            if not self.match("PUNCT", ")"):
+                while True:
+                    sets.append(self.parse_group_element(required=True))
+                    if not self.match("PUNCT", ","):
+                        break
+                self.expect("PUNCT", ")")
+            return GroupingConstruct("sets", (), tuple(sets))
+        if self.peek(1).kind == "PUNCT" and self.peek(1).value == "(":
+            if word in ("ROLLUP", "CUBE"):
+                self._require_grouping_sets(word)
+                self.advance()
+                self.expect("PUNCT", "(")
+                elements = []
+                while True:
+                    elements.append(self.parse_group_element())
+                    if not self.match("PUNCT", ","):
+                        break
+                self.expect("PUNCT", ")")
+                return GroupingConstruct(word.lower(), tuple(elements))
+        return self.parse_expression()
+
+    def _require_grouping_sets(self, word: str) -> None:
+        if not self.adapter.supports_grouping_sets():
+            raise self.adapter.unsupported(f"GROUP BY {word}")
+
+    def parse_group_element(self, required: bool = False) -> tuple:
+        if self.peek().kind == "PUNCT" and self.peek().value == "(":
+            self.advance()
+            members = []
+            if not self.match("PUNCT", ")"):
+                while True:
+                    members.append(self.parse_expression())
+                    if not self.match("PUNCT", ","):
+                        break
+                self.expect("PUNCT", ")")
+            return tuple(members)
+        if required:
+            raise SQLSyntaxError("grouping set members must be parenthesised")
+        return (self.parse_expression(),)
 
     def parse_select_core(self) -> SelectStatement:
         self.expect_keyword("SELECT")
@@ -2360,16 +2570,11 @@ class Parser:
         where = None
         if self.match_keyword("WHERE"):
             where = self.parse_expression()
-        group_by: list[object] = []
-        if self.match_keyword("GROUP"):
-            self.expect_keyword("BY")
-            while True:
-                group_by.append(self.parse_expression())
-                if not self.match("PUNCT", ","):
-                    break
+        group_by = self.parse_group_by()
         having = None
         if self.match_keyword("HAVING"):
             having = self.parse_expression()
+        windows = self.parse_window_clause()
         return SelectStatement(
             table,
             tuple(items),
@@ -2378,11 +2583,14 @@ class Parser:
             (),
             None,
             None,
-            tuple(group_by),
+            group_by,
             having,
             from_item,
             (),
             distinct_on,
+            (),
+            None,
+            windows,
         )
 
     def parse_order_items(self) -> tuple[OrderItem, ...]:
@@ -3049,7 +3257,11 @@ class Parser:
                 )
             if op == "IN":
                 self.expect("PUNCT", "(")
-                if self.peek().kind == "KEYWORD" and self.peek().value in ("SELECT", "WITH"):
+                if self.peek().kind == "KEYWORD" and self.peek().value in (
+                    "SELECT",
+                    "WITH",
+                    "VALUES",
+                ):
                     select = self._parse_statement()
                     if not isinstance(select, SelectStatement):
                         raise SQLSyntaxError("IN subquery must be a SELECT")
@@ -3150,8 +3362,81 @@ class Parser:
             break
         return value
 
+    def parse_window_clause(self) -> tuple[tuple[str, WindowSpec], ...]:
+        if not self.match_keyword("WINDOW"):
+            return ()
+        windows: list[tuple[str, WindowSpec]] = []
+        seen: set[str] = set()
+        while True:
+            name = self.parse_identifier()
+            if name.lower() in seen:
+                raise SQLError(
+                    f'window "{name}" is already defined', code="42710"
+                )
+            seen.add(name.lower())
+            self.expect_keyword("AS")
+            if not self.peek().kind == "PUNCT":
+                raise SQLSyntaxError("WINDOW name AS needs a parenthesised spec")
+            spec = self.parse_window_spec()
+            if spec.name is not None:
+                raise SQLSyntaxError(
+                    "a WINDOW clause cannot reference another window"
+                )
+            windows.append((name, spec))
+            if not self.match("PUNCT", ","):
+                break
+        return tuple(windows)
+
+    def resolve_window_names(self, statement: SelectStatement) -> SelectStatement:
+        """Replace `OVER w` references with the named spec from the clause."""
+        windows = {name.lower(): spec for name, spec in statement.windows}
+        if not windows and not _contains_window(statement):
+            return statement
+
+        def resolve(node):
+            if isinstance(node, Window) and node.spec.name is not None:
+                base = windows.get(node.spec.name.lower())
+                if base is None:
+                    raise SQLError(
+                        f'window "{node.spec.name}" does not exist', code="42P20"
+                    )
+                return Window(node.function, _merge_window_spec(base, node.spec))
+            return node
+
+        items = tuple(
+            replace(item, expression=map_expression(item.expression, resolve))
+            for item in statement.items
+        )
+        order = tuple(
+            replace(item, expression=map_expression(item.expression, resolve))
+            for item in statement.order
+        )
+        having = (
+            None
+            if statement.having is None
+            else map_expression(statement.having, resolve)
+        )
+        set_ops = tuple(
+            replace(
+                operation,
+                statement=self.resolve_window_names(operation.statement),
+            )
+            if isinstance(operation.statement, SelectStatement)
+            else operation
+            for operation in statement.set_ops
+        )
+        return replace(
+            statement, items=items, order=order, having=having, set_ops=set_ops
+        )
+
     def parse_window_spec(self) -> WindowSpec:
-        self.expect("PUNCT", "(")
+        if not self.match("PUNCT", "("):
+            if self.peek().kind not in ("IDENT", "KEYWORD"):
+                raise SQLSyntaxError("expected a window name or (")
+            return WindowSpec(name=self.parse_identifier())
+        name = None
+        if self.peek().kind == "IDENT":
+            name = self.parse_identifier()
         partition_by = []
         if self.match_keyword("PARTITION"):
             self.expect_keyword("BY")
@@ -3177,7 +3462,7 @@ class Parser:
                 words.append(self.advance().value.upper())
             frame = " ".join(words)
         self.expect("PUNCT", ")")
-        return WindowSpec(tuple(partition_by), order, frame)
+        return WindowSpec(tuple(partition_by), order, frame, name)
 
     def parse_case(self) -> CaseExpr:
         self.expect_keyword("CASE")
@@ -3429,7 +3714,11 @@ class Parser:
                 return function
             return ColumnRef(name)
         if self.match("PUNCT", "("):
-            if self.peek().kind == "KEYWORD" and self.peek().value in ("SELECT", "WITH"):
+            if self.peek().kind == "KEYWORD" and self.peek().value in (
+                "SELECT",
+                "WITH",
+                "VALUES",
+            ):
                 select = self._parse_statement()
                 if not isinstance(select, SelectStatement):
                     raise SQLSyntaxError("subquery must be a SELECT")

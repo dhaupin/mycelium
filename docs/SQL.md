@@ -220,7 +220,16 @@ send the same JSON text through `$1`.
   (SQLite has no native `TRUNCATE`). Views are read-only and cannot be write
   targets; SQLite also accepts `CREATE TEMP VIEW`. DDL declares a table schema
   and persists it in
-  `<database>.schema.json`; DDL inside a transaction fails with `0A000`. A
+  `<database>.schema.json`; DDL inside a transaction fails with `0A000`.
+- `CREATE TEMPORARY TABLE` (`CREATE TEMP TABLE`). A temporary table is a normal
+  table for the life of the session that created it: it is listed in the
+  catalog, accepts reads and writes, and `DROP [TEMPORARY] TABLE` removes it
+  early. It is never written to `<database>.schema.json`, and closing the
+  session deletes its rows and its catalog entry, so a reopen does not see it.
+  `DROP TEMPORARY TABLE` is the MySQL spelling; PostgreSQL and SQLite reject it
+  the way they reject the statement today. A temporary table cannot be created
+  inside a transaction, because DDL there is `0A000`; that is recorded in
+  `sql/corpus/postgres/unsupported.json` as `temp-table-in-transaction`. A
   table needs one or more text or integer primary-key columns; composite
   primary keys are supported. A vector column is optional. SQLite schema
   version 3 can hold multiple tables in one snapshot, each with an isolated
@@ -238,6 +247,28 @@ send the same JSON text through `$1`.
 - Window functions (`row_number`, `rank`, `dense_rank`, `first_value`,
   `last_value`, `nth_value`, `lag`, `lead`, and aggregate windows) and
   aggregate `FILTER (WHERE ...)` for all three dialects.
+- Named windows. `WINDOW name AS (spec) [, ...]` defines a window that
+  `OVER name` reuses, and a definition may build on another name with
+  `name AS (base PARTITION BY ... ORDER BY ... frame)`. An unknown name is
+  `42P20`, a duplicate name is `42710`, and an unused definition is accepted,
+  as PostgreSQL accepts it. Named windows work in every dialect that has window
+  functions.
+- Grouping sets. `GROUP BY GROUPING SETS ((a, b), (a), ())`, `ROLLUP (a, b)`,
+  and `CUBE (a, b)` expand to one grouped pass per set; a column that is not in
+  the current set reads as `NULL`, and `GROUPING(column)` returns 1 for such a
+  row and 0 otherwise. MySQL keeps `GROUP BY ... WITH ROLLUP` and rejects
+  `GROUPING SETS`/`CUBE`; SQLite rejects all three. Both record the rejection in
+  their `unsupported.json`. `HAVING`, `ORDER BY`, and aggregates see the
+  expanded rows exactly as they see a plain `GROUP BY`.
+- Locking clauses. `SELECT ... FOR UPDATE`, `FOR NO KEY UPDATE`, `FOR SHARE`,
+  and `FOR KEY SHARE` parse and are accepted after `ORDER BY`/`LIMIT`, with
+  `NOWAIT`, `SKIP LOCKED`, and PostgreSQL `OF table`. The engine has one writer
+  per path and no row locks, so the clause is accepted and does not lock
+  anything; that is the documented reason it is parsed rather than rejected.
+  PostgreSQL and MySQL accept the four forms their grammar has (`FOR NO KEY
+  UPDATE`/`FOR KEY SHARE`/`OF` are PostgreSQL-only), SQLite and set operations
+  reject them with `42601`, and a locking clause on a set operation is refused
+  in every dialect.
 - PostgreSQL `EXTRACT(field FROM value)` and `DATE_PART('field', value)`.
 - PostgreSQL and MySQL JSON operators `->`, `->>`, `@>`, `<@`, `#>`, `#>>`,
   `?`, `?&`, and `?|` over JSON text values. `@>` and `<@` test containment;
@@ -256,10 +287,17 @@ send the same JSON text through `$1`.
   `JOIN`, a CTE body, and an `INSERT ... SELECT` source; without the alias
   column list the derived columns keep the generated names. Rows of different
   widths raise `42601`, an empty row is `42601`, and more alias columns than
-  values is `42P10`. `EXPLAIN` reports `strategy: "values"`. Two gaps remain:
-  a scalar subquery `SELECT (VALUES (1))` and a row `IN (VALUES ...)` are not
-  supported, and SQLite accepts a `VALUES` set operation here where a real
-  SQLite rejects one.
+  values is `42P10`. `EXPLAIN` reports `strategy: "values"`.
+- `VALUES` as an expression. `SELECT (VALUES (1))` is a scalar subquery over a
+  `VALUES` list, so it answers its single value and runs once per outer row
+  when it is correlated; more than one row raises `21000`. `(a, b) IN (VALUES
+  (1, 2))` compares whole rows and keeps SQL null semantics: a `NULL` member
+  leaves the answer unknown, an empty list answers false, and a width mismatch
+  is `42601`. A one-column list keeps scalar membership. MySQL spells both
+  forms with `ROW(...)`, so `(VALUES ROW(1))` is the MySQL text, and SQLite
+  accepts the scalar form while rejecting row membership (`row-values` in its
+  `unsupported.json`). One divergence remains: SQLite accepts a `VALUES` set
+  operation here where a real SQLite rejects one.
 - PostgreSQL row values. `ROW(a, b)` and `(a, b)` build a transient row value;
   `(expr).f1` reads a field, and anonymous fields are named `f1`, `f2`, and so
   on. Comparison is lexicographic with SQL null semantics, `IN` accepts rows,
@@ -610,11 +648,11 @@ recursive CTEs, and explicit rejections for `RETURNING`, `ILIKE`, and
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 110/110 passed, 0 failed
+# postgres corpus: 116/116 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 98/98 passed, 0 failed
+# mysql corpus: 102/102 passed, 0 failed
 python -m experiments.sql_corpus --dialect sqlite
-# sqlite corpus: 61/61 passed, 0 failed
+# sqlite corpus: 64/64 passed, 0 failed
 ```
 
 The runner writes `labs/data/sql_corpus_receipt.json`,
@@ -1343,10 +1381,10 @@ part of the MySQL adapter. `sql.embedded` is the in-process SQLite surface;
 `sql.d1_http` is the remote D1 surface. The SQLite dialect is implemented for
 the committed corpus:
 
-- `sql/corpus/sqlite/corpus.json` - 61 executable cases;
+- `sql/corpus/sqlite/corpus.json` - 64 executable cases;
 - `sql/corpus/sqlite/planned.json` - no planned features;
-- `sql/corpus/sqlite/unsupported.json` - 5 explicit non-goals;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 61/61 corpus pass;
+- `sql/corpus/sqlite/unsupported.json` - 8 explicit non-goals;
+- `labs/data/sql_corpus_sqlite_receipt.json` - 64/64 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: done`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs the corpus. A step may

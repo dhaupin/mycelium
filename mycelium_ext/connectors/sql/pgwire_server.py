@@ -181,6 +181,7 @@ class PgConnection:
             return
         finally:
             self.engine.close_transaction()
+            self.engine.close()
             try:
                 self.writer.close()
                 await self.writer.wait_closed()

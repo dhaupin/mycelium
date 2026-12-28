@@ -1,86 +1,96 @@
 {
- "version": 1,
- "dialect": "mysql",
- "features": [
-  {
-   "id": "mysql-full-server",
-   "status": "never",
-   "reason": "The MySQL wire door executes the documented SQL subset, not a full MySQL server."
-  },
-  {
-   "id": "wire-tls",
-   "status": "never",
-   "reason": "The door does not advertise or terminate TLS. A trusted proxy terminates TLS."
-  },
-  {
-   "id": "compression",
-   "status": "never",
-   "reason": "No compressed protocol."
-  },
-  {
-   "id": "cursors",
-   "status": "never",
-   "reason": "No COM_STMT_FETCH cursors."
-  },
-  {
-   "id": "long-data",
-   "status": "never",
-   "reason": "No COM_STMT_SEND_LONG_DATA."
-  },
-  {
-   "id": "stored-procedures",
-   "status": "never",
-   "reason": "No stored procedures or functions."
-  },
-  {
-   "id": "triggers",
-   "status": "never",
-   "reason": "Shared DDL currently exposes triggers only for the SQLite dialect."
-  },
-  {
-   "id": "events",
-   "status": "never",
-   "reason": "No event scheduler."
-  },
-  {
-   "id": "replication",
-   "status": "never",
-   "reason": "No binlog or replication protocol."
-  },
-  {
-   "id": "x-protocol",
-   "status": "never",
-   "reason": "The classic protocol only; no X Protocol."
-  },
-  {
-   "id": "load-data",
-   "status": "never",
-   "reason": "No LOAD DATA or file import."
-  },
-  {
-   "id": "full-information-schema",
-   "status": "never",
-   "reason": "Only tables, columns, and schemata are exposed."
-  },
-  {
-   "id": "full-text-index",
-   "status": "never",
-   "reason": "No FULLTEXT indexes or MATCH ... AGAINST."
-  },
-  {
-   "id": "spatial-index",
-   "status": "never",
-   "reason": "No spatial types or SPATIAL indexes."
-  },
-  {
-   "id": "mysql-cli-startup",
-   "status": "later",
-   "reason": "The mysql CLI startup probe is not required for the documented subset."
-  },
-  {
-   "id": "row-values",
-   "status": "later",
-   "reason": "MySQL ROW(a, b) only participates in comparisons. Row values, ROW_TO_JSON, and target-list set-returning functions are PostgreSQL-only here; see labs/PRD_SQL_ROW_VALUES.md D8."
-  }
- ]
+  "version": 1,
+  "dialect": "mysql",
+  "features": [
+    {
+      "id": "mysql-full-server",
+      "status": "never",
+      "reason": "The MySQL wire door executes the documented SQL subset, not a full MySQL server."
+    },
+    {
+      "id": "wire-tls",
+      "status": "never",
+      "reason": "The door does not advertise or terminate TLS. A trusted proxy terminates TLS."
+    },
+    {
+      "id": "compression",
+      "status": "never",
+      "reason": "No compressed protocol."
+    },
+    {
+      "id": "cursors",
+      "status": "never",
+      "reason": "No COM_STMT_FETCH cursors."
+    },
+    {
+      "id": "long-data",
+      "status": "never",
+      "reason": "No COM_STMT_SEND_LONG_DATA."
+    },
+    {
+      "id": "stored-procedures",
+      "status": "never",
+      "reason": "No stored procedures or functions."
+    },
+    {
+      "id": "triggers",
+      "status": "never",
+      "reason": "Shared DDL currently exposes triggers only for the SQLite dialect."
+    },
+    {
+      "id": "events",
+      "status": "never",
+      "reason": "No event scheduler."
+    },
+    {
+      "id": "replication",
+      "status": "never",
+      "reason": "No binlog or replication protocol."
+    },
+    {
+      "id": "x-protocol",
+      "status": "never",
+      "reason": "The classic protocol only; no X Protocol."
+    },
+    {
+      "id": "load-data",
+      "status": "never",
+      "reason": "No LOAD DATA or file import."
+    },
+    {
+      "id": "full-information-schema",
+      "status": "never",
+      "reason": "Only tables, columns, and schemata are exposed."
+    },
+    {
+      "id": "full-text-index",
+      "status": "never",
+      "reason": "No FULLTEXT indexes or MATCH ... AGAINST."
+    },
+    {
+      "id": "spatial-index",
+      "status": "never",
+      "reason": "No spatial types or SPATIAL indexes."
+    },
+    {
+      "id": "mysql-cli-startup",
+      "status": "later",
+      "reason": "The mysql CLI startup probe is not required for the documented subset."
+    },
+    {
+      "id": "row-values",
+      "status": "later",
+      "reason": "MySQL ROW(a, b) only participates in comparisons. Row values, ROW_TO_JSON, and target-list set-returning functions are PostgreSQL-only here; see labs/PRD_SQL_ROW_VALUES.md D8."
+    },
+    {
+      "id": "grouping-sets",
+      "status": "never",
+      "reason": "MySQL has GROUP BY ... WITH ROLLUP only. GROUPING SETS, CUBE, and GROUPING() are PostgreSQL-only here; see docs/SQL.md."
+    },
+    {
+      "id": "locking-clause-variants",
+      "status": "never",
+      "reason": "MySQL locks rows with FOR UPDATE and FOR SHARE. FOR NO KEY UPDATE, FOR KEY SHARE, and OF table are PostgreSQL-only here."
+    }
+  ]
 }
