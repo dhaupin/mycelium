@@ -7,6 +7,7 @@ receipt directory or a colony snapshot the caller already decrypted.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .colony import load_receipts
@@ -78,11 +79,30 @@ def work_summary(folder) -> dict:
     }
 
 
-def device_view(state: dict, this_device: str | None = None) -> dict:
+def _latest_live_shard(claims: dict, device_id: str, now: str) -> str | None:
+    """The device's newest unexpired claim shard, or None."""
+    best = None
+    for claim in claims.values():
+        if claim.get("device") != device_id:
+            continue
+        shard = claim.get("shard")
+        expires = str(claim.get("expires") or "")
+        if not shard or (expires and expires <= now):
+            continue
+        key = (expires, str(claim.get("issued") or ""), str(shard))
+        if best is None or key > best[0]:
+            best = (key, shard)
+    return best[1] if best else None
+
+
+def device_view(
+    state: dict, this_device: str | None = None, *, now: str | None = None
+) -> dict:
     receipts = Counter(
         receipt.get("device") for receipt in state["receipts"].values()
     )
     claims = Counter(claim.get("device") for claim in state["claims"].values())
+    stamp = now or datetime.now(timezone.utc).isoformat(timespec="seconds")
     rows = []
     for device_id, record in state["devices"].items():
         rows.append(
@@ -90,7 +110,8 @@ def device_view(state: dict, this_device: str | None = None) -> dict:
                 "id": device_id,
                 "name": record.get("name", device_id),
                 "lastSeen": record.get("lastSeen"),
-                "currentShard": record.get("currentShard"),
+                "currentShard": record.get("currentShard")
+                or _latest_live_shard(state["claims"], device_id, stamp),
                 "claims": claims.get(device_id, 0),
                 "receipts": receipts.get(device_id, 0),
                 "this": device_id == this_device,
