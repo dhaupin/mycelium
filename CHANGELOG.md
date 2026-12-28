@@ -104,7 +104,6 @@ pull requests from editing the same lines; `[Unreleased]` stays empty.
 - Specialize compiled payload-filter predicates for scalar equality, membership, and multi-operator ranges while keeping missing-value, bool/number, and nested-value semantics exact (T460-PERF-0PBFP).
 - Drop overlapping paired timing claims from the T451-T461 engine reports, TASKS, and integration notes; keep the raw receipts and add a range/claim guard test (T461-OPS-63WPQ).
 - Record the owner rule that agents merge their own PR once CI is green instead of waiting for the owner (T461-OPS-63WPQ).
-- Add the T461-T463 paired engine wins: small transaction scan pages, compound exact payload counts, and early-stop SQL LIMIT scans (T461-PERF-4CAAA, T462-PERF-56D3A, T463-PERF-Y5D3C).
 - Serve small-limit transaction scan pages from the cached ordered key list or bounded selection over exact candidates instead of copying and sorting every key, while preserving cursors, prefixes, reverse order, staged overlay, and exact fallback semantics (T461-PERF-4CAAA).
 - Recorded the completed local 24-hour soak in `labs/reports/T461_SOAK_24H.md` and linked it from `docs/SOAK.md`; added clear skip comments and dialect notes for the last 12 skipped tests; checked colony/shell routes, commands, and menu; trimmed five long docs pages.
 - Count compound payload filters directly from payload-index postings and ordered slices without materializing candidate key sets, preserving exact fallback behavior for unsupported shapes (T462-PERF-56D3A).
@@ -123,7 +122,7 @@ pull requests from editing the same lines; `[Unreleased]` stays empty.
 - The `INTERVAL` unit vocabulary lives in `dialect.INTERVAL_UNITS`, so the parser only consumes a real unit word and a following `AS` or `FROM` is never mistaken for a qualifier.
 - `Adapter.cast_type()` is a new hook defaulting to `column_type()`. PostgreSQL overrides it so a cast keeps `date`/`timestamp`/`[]` instead of folding them to `text`, while DDL storage mapping is unchanged.
 - `Dialect` carries `values_rows` and `values_columns`, so the row spelling and the generated column names are table data rather than executor branches; the parser dialect-site census stays at 48.
-- `SELECT ... FOR UPDATE`, `FOR NO KEY UPDATE`, `FOR SHARE`, and `FOR KEY SHARE` parse and are accepted after `ORDER BY`/`LIMIT`, with `NOWAIT`, `SKIP LOCKED`, and PostgreSQL `OF table`. The engine keeps one writer per path and has no row locks, so the clause is accepted and locks nothing. SQLite and set operations reject it with `42601`.
+- `SELECT ... FOR UPDATE`, `FOR NO KEY UPDATE`, `FOR SHARE`, and `FOR KEY SHARE` parse and are accepted after `ORDER BY`/`LIMIT`, with `NOWAIT`, `SKIP LOCKED`, and PostgreSQL `OF table`. PostgreSQL accepts all four forms; MySQL accepts `FOR UPDATE` and `FOR SHARE` and rejects `FOR NO KEY UPDATE`, `FOR KEY SHARE`, and `OF` with `42601`; SQLite and set operations reject locking clauses with `42601`. The engine keeps one writer per path and has no row locks, so an accepted clause locks nothing.
 - `DEFAULT` inside `INSERT ... VALUES` and `UPDATE ... SET` is covered by tests and by all three corpora. It already resolved through the column default; the coverage pins it.
 - Payload-index batch replacement now updates each affected ordered list in one pass and passes changed-field hints through the owned transaction commit. On 100,000 rows, a sparse 100-row patch falls from 9.47 to 4.91 ms (1.93x) and a full-diff patch from 11.83 to 4.31 ms (2.74x), with matching index digests. Report: `labs/reports/T448_PERF_9HTKV_INDEX_REPLACE.md`.
 - Point `UPDATE ... WHERE primary_key = <typed value>` compiles to a cached plan keyed by schema generation and falls back to the general path for other shapes. The paired 100k-row result is 30.89 to 12.14 us per execute-and-stage operation (2.54x) and 54.85 to 32.51 us including commit (1.69x), with matching digests. Report: `labs/reports/T449_PERF_H3P8P_UPDATE_PLAN.md`.
@@ -166,7 +165,7 @@ pull requests from editing the same lines; `[Unreleased]` stays empty.
 - A quantified comparison over an empty set now decides on the set alone: `NULL = ANY (ARRAY[]::int[])` is `FALSE` and `NULL = ALL (ARRAY[]::int[])` is `TRUE`, matching PostgreSQL and `IN`, instead of returning `NULL` because the scalar was `NULL`.
 
 
-## [0.5.0] - 2026-12-25
+## [0.5.0] - 2026-12-24
 
 ### Added
 - Lane attestation records the issue body hash and edit time, re-verifies edited issues, removes the valid label on invalid edits, deduplicates outcome comments, uploads verification artifacts, and has a manual self-test job.
@@ -322,182 +321,6 @@ pull requests from editing the same lines; `[Unreleased]` stays empty.
 - **API and upgrade guides.** `docs/API.md` documents the public Python and
   Node surfaces and collection handles; `docs/UPGRADING.md` records the
   compatibility rules for moving from earlier releases.
-
-
-- **Task key allocation and collision checks (T254-OPS).** Task keys are now
-  `T###-LANE`; the lane suffix is part of the key. The main thread allocates a
-  key with `python scripts/task_ids.py next --lane LANE`, which scans TASKS,
-  reports, receipts, and open PR titles, bodies, and changed files. CI runs
-  `python scripts/task_ids.py check`, rejecting duplicate keys, missing lanes
-  from T249 onward, and artifacts without a TASKS mention. The draft collisions
-  are cleaned up as `T251-PERF` (from T249), `T250-PERF`, `T252-PERF` (from
-  T251), and `T253-PERF`. Report:
-  `labs/reports/T254_OPS_TASK_ID_PROTOCOL.md`; receipt:
-  `labs/data/task_ids_t254.json`.
-
-- **Five-character task key nonces (T255-OPS).** New task keys are
-  `T###-LANE-<nonce>`, with a five-character Crockford Base32 nonce generated
-  by `scripts/task_ids.py next`. Legacy T1-T254 keys without a nonce remain
-  valid. `check` rejects duplicate full keys, duplicate base keys, and new keys
-  without a nonce, and the checker now accepts `--root`, `--tasks`,
-  `--artifact-dir`, `--lane-required-from`, and `--nonce-required-from` for
-  other repositories.
-  The portable protocol is `docs/TASK_IDS.md`. Report:
-  `labs/reports/T255_OPS_TASK_ID_NONCE.md`; receipt:
-  `labs/data/task_ids_t255.json`.
-
-- **Composite equi-join keys (T256-SQL).** `_equi_join_keys()` collects every
-  equality pair from an `AND` tree and supports multi-column `USING`;
-  `_hash_join()` and the join-side `$in` filter use the tuple. `OR` subtrees and
-  extra `ON` predicates stay exact through the full condition check. On 5k x d8
-  the composite `ON` join drops from 156.63 ms to 0.41 ms (382x), `USING` from
-  30.82 ms to 0.42 ms (73x), and the composite count from 171.91 ms to
-  17.86 ms (9.6x). Tests: `tests/test_sql_c4.py`; report:
-  `labs/reports/T256_SQL_EVASZ_COMPOSITE_JOIN.md`; receipt:
-  `labs/data/join_probe_t256_evasz.json`.
-
-- **Composite fast join count (T257-SQL).** `_fast_join_count_direct()` accepts
-  key-column lists and hashes tuple keys; `_fast_join_count_single()` keeps the
-  scalar path. Composite `COUNT(*)` at 5k x d8 drops from 171.91 ms to 0.19 ms
-  against the nested-loop baseline, and from 205.77 ms to 0.75 ms at 50k.
-  Single-key controls stay flat. Tests: `tests/test_sql_c4.py`; report:
-  `labs/reports/T257_SQL_TVGD4_COMPOSITE_FAST_COUNT.md`; receipt:
-  `labs/data/join_count_probe_t257_tvgd4.json`.
-
-- **Subagent task-key contract (T258-OPS).** The lane scout, break hunter, and
-  Vant bridge contracts now require the full `T###-LANE-<nonce>` key from the
-  launch prompt in the PR title and commit, and fail closed when the prompt has
-  no key. `docs/SUBAGENTS.md` states the same rule.
-
-
-- **Exact payload candidates for filtered search (T253-PERF).**
-  `PayloadIndex.exact_candidate_keys()` returns the exact matching key set for
-  scalar equality, `$eq`, `$ne`, `$in`, `$nin`, `$exists`, ordered scalar
-  comparisons, and exact `$and`/`$or` trees. `MyceliumDB._matching_keys()` and
-  `count()` use it directly; conservative plans still apply the full predicate.
-  On 50k x 64D, single and batch filtered search improve 1.6-3.0x with identical
-  digests. Receipt: `labs/data/filtered_search_t253.json`; report:
-  `labs/reports/T253_FILTERED_SEARCH_EXACT_CANDIDATES.md`.
-
-
-- **Bulk delete with a loaded payload index (T252-PERF).** `PayloadIndex.remove_many()`
-  updates postings and existence entries per key and filters each affected
-  ordered list once. `MyceliumKV._delete_keys()` uses it when a batch covers at
-  least 1/32 of the store and compacts keys, vectors, basis, payloads, and codes
-  in one pass. On 50k x 16D with the payload index loaded, scattered-half
-  `delete_many` is 3.8-4.8x faster, a 10% delete is 2.7-3.4x faster, and
-  `delete_where({"g": 1})` is 2.3-3.1x faster. Receipt:
-  `labs/data/bulk_delete_t252.json`; report:
-  `labs/reports/T252_BULK_DELETE_PAYLOAD_INDEX.md`.
-
-
-- **Filtered search prefilter (T250-PERF).** `MyceliumDB.search()` and
-  `search_batch()` now apply the compiled payload predicate to the conservative
-  candidate set before vector ranking, then rank only matching keys with the
-  requested `k`. On 50k x 64D, filtered batch search is 9-21x faster for
-  equality, range, and `$or` filters with identical result digests. Receipt:
-  `labs/data/filtered_search_t250.json`; report:
-  `labs/reports/T250_FILTERED_SEARCH_PREFILTER.md`.
-
-- **Batched vector-shard search and faster routing (T251-PERF).** `VectorShardedDB`
-  now has `search_batch(..., batch_queries=True)`, which routes all queries in
-  one pass and sends each routed shard one `nearest_batch()` call. Routing,
-  k-means training, and partitioning also drop per-row Python loops. On a 50k
-  x 64D clustered corpus, batched search is 1.2-3.0x faster than the per-query
-  path at the same exact recall; training is 2.1-2.6x faster, `route_batch()` is
-  7.5-10x faster, and `partition_records()` is 4.8-5.3x faster. Seeded spec
-  hashes are unchanged. Receipt: `labs/data/vector_shard_batch_t251.json`;
-  report: `labs/reports/T251_VECTOR_SHARD_BATCH.md`.
-
-- **Filtered-right-side join-key pruning (T249-SQL).** The join-key filter is
-  symmetric now. An inner join with only the right side filtered materializes
-  that side first, then prunes the left side through its payload index; a left
-  join prunes only its right side and a right join only its left side, so
-  unmatched preserved rows stay. The fast join count does the same. On 50k rows
-  at d8, a right-filtered join falls from 46.26 ms to 6.94 ms and its count
-  from 28.47 ms to 5.50 ms; left-filtered controls stay flat. Primary-key and
-  vector keys, CTEs, views, full joins, broad value sets, and MySQL text
-  collations fall back. Report:
-  `labs/reports/T249_SQL_REVERSE_JOIN_INDEX.md`.
-
-
-- **Join-key payload-index pruning (T247-SQL).** A filtered inner or left join
-  side now feeds its distinct join values to the other side as an `$in`
-  candidate filter before materializing it, while the exact join still runs. On
-  50k rows at d8, a left-filtered join falls from 67.92 ms to 7.96 ms and its
-  count from 29.01 ms to 5.70 ms; right-filtered controls stay unchanged.
-  Primary-key and vector keys, CTEs, views, right/full joins, broad value sets,
-  and MySQL text collations fall back. Report:
-  `labs/reports/T247_SQL_JOIN_KEY_INDEX.md`.
-
-
-- **Join-side payload-index pushdown (T246).** SQL joins now translate the
-  predicates they can push down through the payload index and read candidates
-  with `db.scan(where=...)`, while the exact SQL predicate still guards every
-  row. The fast join count no longer disables itself for simple equality
-  filters. On 50k rows at d8, a filtered join falls from 83.71 ms to 44.76 ms
-  and its count from 141.72 ms to 26.78 ms; a range matching half the table is
-  unchanged. PostgreSQL, MySQL, and SQLite corpora stay green. Report:
-  `labs/reports/T246_SQL_JOIN_INDEX.md`.
-
-
-- **Durability failure matrix (T248).** The bounded reliability slice now
-  covers snapshot and backup `fsync` `ENOSPC`, read-only media, a failed shard
-  manifest commit, reader-blocks-writer lock order, and restore after a failed
-  backup. A failed manifest replace keeps the previous generation and replays
-  acknowledged WAL writes; the manifest remains the commit point. 23 scenarios,
-  0 failures, 0 fuzz non-`ValueError` crashes. Receipt:
-  `labs/data/t248_reliability.json`; report:
-  `labs/reports/T248_DURABILITY.md`.
-
-
-- **Local site/operations pre-pilot (T247).** `python -m
-  experiments.site_pilot` builds a site database, runs searches, kills and
-  restarts the writer, blocks WAN sockets for an interval, starts a read-only
-  HTTP replica, and verifies backup/restore into a `mycelium-site-pilot@1`
-  receipt. The 100k x 128D run reaches 255 QPS at p99 6.73 ms and survives
-  8 acknowledged writes through `SIGKILL`. Report:
-  `labs/reports/T247_SITE_PREPILOT.md`; the durable-host S7 gate is still open.
-
-
-- **Site security boundary (T247).** `docs/SITE_SECURITY.md` records the
-  threat model, authorization matrix, resource limits, artifact path rules,
-  test map, and residual risks. `tests/test_site_security.py` proves `/health`
-  and `/v1/metrics` never echo the bearer token.
-
-
-- **Batched all-resident shard search (T245).** `ShardedDB.search_batch()`
-  returns one top-k list per query. `batch_queries=True` sends the whole list to
-  each shard's `nearest_batch()` once, then merges each query by
-  `(distance, key)`; the default keeps the per-query path. On true SIFT 1M,
-  8 compact graph shards, the batch path reaches 928 QPS vs 594 QPS per-query
-  at four workers and 1.000 recall@10. `experiments/product_fanout.py
-  --batch-queries` measures it. Report:
-  `labs/reports/T245_SHARDEDDB_BATCH.md`.
-
-
-- **MySQL multi-expression `GROUP_CONCAT` (T244).** MySQL now accepts
-  `GROUP_CONCAT(expr [, expr ...])`. Each row's non-null argument values are
-  concatenated with no separator, and rows are joined by `SEPARATOR` or the
-  default comma. `DISTINCT` keys the whole argument tuple, and aggregate-local
-  `ORDER BY`, `FILTER`, and window frames still apply. SQLite keeps its
-  two-argument form where the second argument is the row separator. MySQL
-  corpus and wire coverage include the multi-argument form.
-
-
-- **Ordered string aggregates (T243).** PostgreSQL `string_agg`,
-  MySQL `GROUP_CONCAT`, and SQLite `group_concat` accept an aggregate-local
-  `ORDER BY` with `ASC`/`DESC` and multiple keys. `DISTINCT`, `FILTER`, and
-  window aggregates keep working, and `NULLS FIRST`/`NULLS LAST` is accepted
-  where the dialect allows it. The parser rejects nested aggregates in the
-  order key. Corpora: PostgreSQL 88/88, MySQL 88/88, SQLite 56/56. Tests:
-  `tests/test_sql_string_aggregates.py`.
-
-
-- **A per-route role matrix in the sidecar tests.** The old test spot-checked
-  `/index` and `/reset`; the matrix walks every write route with a read token,
-  every admin route with a write token, and every read route with a read token,
-  so a route added later cannot ship with the wrong floor.
 
 
 ### Changed
@@ -797,7 +620,6 @@ pull requests from editing the same lines; `[Unreleased]` stays empty.
   `srv/rust/tests/filter.rs` pins the same nine predicates the SQL oracle pins
   on `corpus.mycs3`.
 
-
 ### Fixed
 
 - **A codec encodes at the fit precision its snapshot declares
@@ -930,25 +752,6 @@ pull requests from editing the same lines; `[Unreleased]` stays empty.
   contains the sidecar directory, and wire-contract tests pin routes, role sets,
   and both README tables.
 
-- **The Vant sidecar's test suite never ran.** `[tool.pytest.ini_options]`
-  pinned `testpaths = ["tests"]`, so `python -m pytest -q` collected nothing
-  under `integrations/vant/srv/mycelium-sidecar/` and 29 tests over the wire
-  contract, token roles, WAL replay, lock loss, and backup - the whole server
-  the connector talks to - sat idle. The sidecar directory is a testpath now, so
-  every job that runs pytest runs them (8 seconds).
-
-- **The wire contract could drift from the server in three directions and
-  nothing noticed.** Four tests pin it: every declared route has a dispatch
-  branch, every dispatched route is in a role set, the sidecar README's table is
-  exactly the route sets, and the shipped `integrations/vant/README.md` table is
-  that same contract. A route declared with no branch, dispatched with no role,
-  or documented with no route fails by name.
-
-- **The shipped Vant README's contract table was missing four routes** the
-  server serves and the sidecar README documents: `/get`, `/get-many`, `/scan`,
-  and `/count`.
-
-
 ## [0.3.1] - 2026-12-20
 
 ### Fixed
@@ -995,13 +798,13 @@ pull requests from editing the same lines; `[Unreleased]` stays empty.
   `tests/test_sql_scalar_functions.py`, `tests/test_sql_dialects.py`.
 - **Site CSS ownership.** `web/src/styles.css` is shell-owned, and the tree had
   grown two site blocks inside it - the geometry viewers and the field row -
-  plus a hand-applied copy of coreforge 1.8.4's `.btn` font fix. The cost was
+  plus a hand-applied copy of coreforge 1.9.0's `.btn` font fix. The cost was
   structural, not cosmetic: every `coreforge update` reported `conflicts:
   web/src/styles.css`, and no shell CSS fix could ever land, because the tree's
   copy differed from the shell's. The site blocks moved to `web/src/pages.css`
   (site-owned, imported after the shell), where they belong; `web/src/styles.css`
   is the pinned coreforge's copy again, so updates flow. The `.btn` override
-  stays in `pages.css` with a note to drop it at the 1.8.4 bump, which is where
+  stays in `pages.css` with a note to drop it at the 1.9.0 bump, which is where
   that fix ships. `coreforge update --check` now reports `updated:
   web/src/styles.css` (the shell file moving, as designed) and no conflicts.
 

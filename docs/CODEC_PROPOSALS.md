@@ -34,9 +34,11 @@ corpus and downloads a data-only submission JSON. Its local-data mode reads a
 file in the browser, splits it deterministically, hashes, and evaluates it
 without upload, exporting schema `mycelium-local-lane-result@1` with
 `evidence: "local"` as local-only evidence, not a fixed-profile submission.
-Neither page uploads data or runs a server job. `/lanes` and `/ideas` show the
-verified lane-results ledger, empty until the trusted workflow records a live
-Sigstore attestation; documented negative results are labeled separately.
+Neither page uploads data or runs a server job. `/lanes` shows the verified
+candidate ledger of locally reproduced rows marked `not-promoted` plus the
+attested lane-results ledger, empty until the trusted workflow records a live
+Sigstore attestation; `/ideas` shows starter hypotheses, separately labeled
+negative results, and the same attested results ledger.
 
 ## Track A: test a lane on a registered codec
 

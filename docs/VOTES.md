@@ -2,7 +2,7 @@
 permalink: votes
 layout: default
 title: "Lane decision packet"
-description: "The T52 lane-default decision: a maintainer decision for 6+5, with the four-seat community vote reserved for a future packet."
+description: "The T52 lane-default decision: a maintainer decision for 6+5, with the four-seat community vote reserved for a future community vote."
 ---
 
 # Lane decision packet

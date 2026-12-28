@@ -91,9 +91,9 @@ A manifest must fail closed on:
 - a code of the wrong width;
 - non-finite input for codecs that claim finite-only input.
 
-New codecs must reject non-finite input before encoding. The store already
-rejects non-finite vectors before calling lattice codecs; a follow-up should
-make that check explicit in every codec.
+New codecs must reject non-finite input before encoding. All current codecs
+reject it explicitly, and the store also rejects non-finite vectors before
+calling them.
 
 ## Manifest example
 

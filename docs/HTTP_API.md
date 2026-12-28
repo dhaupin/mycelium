@@ -41,8 +41,8 @@ mycelium serve-http ./corpus.npz --read-only --workers 4 --warm-index --port 808
 `--read-only` rejects writes with HTTP `403` and code `42501`. `--portable`
 serves the positional `PATH` snapshot in place; it is read-only by
 construction, `/health` reports `portable: true`, and writes answer `403` /
-`42501` (T318-SQL-45K78). `--workers` and `--warm-index` are refused with
-`--portable` because the replica cluster needs a writable snapshot and a
+`42501` (T318-SQL-45K78). `--workers` above 1 and `--warm-index` are refused
+with `--portable` because the replica cluster reads a saved snapshot and a
 portable index is rebuilt on open. `--sql-dialect postgres|mysql|sqlite`
 selects the `/v1/query` grammar; the default is `postgres` (see
 [SQL.md](/mycelium/sql)).
