@@ -52,7 +52,11 @@ def build_engine(
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        prog="python -m mycelium_ext.connectors.sql",
+        description="Run the PostgreSQL or MySQL wire server.",
+        epilog="Docs: https://docs.creadev.org/mycelium/sql",
+    )
     parser.add_argument("--db", required=True, help="path to a Mycelium database")
     parser.add_argument("--table", default="documents", help="SQL table name")
     parser.add_argument("--key", default="id", help="payload key column")

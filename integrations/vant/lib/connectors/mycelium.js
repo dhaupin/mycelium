@@ -152,7 +152,8 @@ class MyceliumConnector {
                 code: error.code || 'MYCELIUM_CONNECT_ERROR',
                 hint:
                     'Start the Python sidecar: python3 ' +
-                    'integrations/vant/srv/mycelium-sidecar/main.py --path data/index.npz --dim <dim>'
+                    'integrations/vant/srv/mycelium-sidecar/main.py --path data/index.npz --dim <dim> ' +
+                    '(https://docs.creadev.org/mycelium/srv)'
             };
         }
     }
