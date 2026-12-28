@@ -57,24 +57,30 @@ in; each has its own metrics and `worker_id`.
 
 ## Endpoints
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/health` | Version, count, dimension, `readonly` and `portable` flags, `concurrent_reads`, `max_concurrent`, `request_timeout`, `worker_id`, the caller `scope`, `d1` health, `calibration`, and the loaded index (`name`, `nlist`, `nprobe`, `candidates`) or null. `GET /` is an alias. |
-| `GET` | `/v1/metrics` | Per-process Prometheus text counters and gauges for connections, requests, admission, errors, durations, response statuses, and database gauges. |
-| `GET` | `/v1/tables` | Collection and column metadata; each column includes `name`, `type`, `declared_type`, and `nullable`. |
-| `GET` | `/rest/v1/{table}` | Read-only PostgREST-style table slice with `select`, column filters (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `ilike`, `is`, `in`, and `not.`), `order`, `limit`, and `offset`. See [POSTGREST.md](/mycelium/postgrest). |
-| `POST` | `/v1/query` | Execute one SQL statement with `sql`, optional `params`, and `max_rows` (default 1000, maximum 1000). |
-| `POST` | `/query` | D1-style SQLite query: one statement or a batch, D1 result objects, and metadata. |
-| `POST` | `/execute` | D1-style SQLite write or query endpoint with the same response shape. |
-| `POST` | `/v1/collections/{name}/search` | Vector search with `vector`, `k`, `where`, `budget`, and `source`; returns `matches` and `explain`. |
-| `POST` | `/v1/collections/{name}/search-batch` | Up to 64 vectors in `vectors`, with optional `k` and `where`; returns `results`, one list per vector. |
-| `GET` | `/v1/collections/{name}/stats` | Database stats (`db.stats()`) with `count` scoped to the collection. |
-| `GET` | `/v1/collections/{name}/records` | Key-ordered page with `limit`, `after`, `before`, `prefix`, and `vectors`; returns `records`, `next_after`, and `has_more`. |
-| `GET` | `/v1/collections/{name}/records/{key}` | One record as `key`, `vector`, and `payload`. |
-| `PUT` / `POST` | `/v1/collections/{name}/records/{key}` | Upsert one record from `vector` and optional `payload`. |
-| `POST` | `/v1/collections/{name}/records` | Upsert up to 1000 `records` (`key`, `vector`, optional `payload`). |
-| `POST` | `/v1/collections/{name}/transaction` | Apply up to 1000 put/delete `operations` as one `write_batch` frame. |
-| `DELETE` | `/v1/collections/{name}/records/{key}` | Delete one record. |
+| Method | Path | Body fields | Query fields | Purpose |
+| --- | --- | --- | --- | --- |
+| `GET` | `/health` | - | - | Version, count, dimension, `readonly` and `portable` flags, `concurrent_reads`, `max_concurrent`, `request_timeout`, `worker_id`, the caller `scope`, `d1` health, `calibration`, and the loaded index (`name`, `nlist`, `nprobe`, `candidates`) or null. |
+| `GET` | `/` | - | - | Alias of `/health`. |
+| `GET` | `/v1/metrics` | - | - | Per-process Prometheus text counters and gauges for connections, requests, admission, errors, durations, response statuses, and database gauges. |
+| `GET` | `/v1/tables` | - | - | Collection and column metadata; each column includes `name`, `type`, `declared_type`, and `nullable`. |
+| `GET` | `/rest/v1/{table}` | - | `select`, `order`, `limit`, `offset`, `apikey` | Read-only PostgREST-style table slice with column filters (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `ilike`, `is`, `in`, and `not.`); `apikey` is accepted and ignored. See [POSTGREST.md](/mycelium/postgrest). |
+| `POST` | `/v1/query` | `sql`, `params`, `max_rows` | - | Execute one SQL statement; `params` is optional and `max_rows` defaults to 1000 (maximum 1000). |
+| `POST` | `/query` | `sql`, `params`, `max_rows` | - | D1-style SQLite query: one object or a batch of up to 100 objects, with D1 result objects and metadata. |
+| `POST` | `/execute` | `sql`, `params`, `max_rows` | - | D1-style SQLite write or query endpoint with the same body and response shape. |
+| `POST` | `/d1/query` | `sql`, `params`, `max_rows` | - | Alias of `/query`. |
+| `POST` | `/d1/execute` | `sql`, `params`, `max_rows` | - | Alias of `/execute`. |
+| `POST` | `/v1/d1/query` | `sql`, `params`, `max_rows` | - | Alias of `/query`. |
+| `POST` | `/v1/d1/execute` | `sql`, `params`, `max_rows` | - | Alias of `/execute`. |
+| `POST` | `/v1/collections/{name}/search` | `vector`, `k`, `where`, `budget`, `source` | - | Vector search; returns `matches` and `explain`. |
+| `POST` | `/v1/collections/{name}/search-batch` | `vectors`, `k`, `where` | - | Up to 64 vectors in `vectors`, with optional `k` and `where`; returns `results`, one list per vector. |
+| `GET` | `/v1/collections/{name}/stats` | - | - | Database stats (`db.stats()`) with `count` scoped to the collection. |
+| `GET` | `/v1/collections/{name}/records` | - | `limit`, `after`, `before`, `prefix`, `vectors` | Key-ordered page; returns `records`, `next_after`, and `has_more`. |
+| `GET` | `/v1/collections/{name}/records/{key}` | - | - | One record as `key`, `vector`, and `payload`. |
+| `PUT` | `/v1/collections/{name}/records/{key}` | `vector`, `payload` | - | Upsert one record; `payload` is optional. |
+| `POST` | `/v1/collections/{name}/records/{key}` | `vector`, `payload` | - | Upsert one record; `payload` is optional. |
+| `POST` | `/v1/collections/{name}/records` | `records` (`key`, `vector`, `payload`) | - | Upsert up to 1000 records; `payload` is optional. |
+| `POST` | `/v1/collections/{name}/transaction` | `operations` (`op`, `key`, `vector`, `payload`) | - | Apply up to 1000 put/delete operations as one `write_batch` frame; `put` uses `vector` and optional `payload`, `delete` uses `key`. |
+| `DELETE` | `/v1/collections/{name}/records/{key}` | - | - | Delete one record. |
 
 ### Query
 
