@@ -108,6 +108,13 @@ edge matrix (32 payloads crossing missing, bool/int/float/NaN, strings,
 nested containers, custom mappings/non-JSON values, and 70+ filter shapes),
 all invalid-filter error messages, and 250 randomized differential filters.
 
+## Integration note
+
+Merged with T458 and T459 on `rnd-151`; the direct predicate wins above remain
+the clean signal. The integrated transaction/equality SQL receipt is in
+`labs/reports/T458_T460_ENGINE_INTEGRATED_PERF.md`; SQL scan/count ranges
+remain overlapping noise with matching digests.
+
 ## Limits
 
 - This is a pure Python predicate evaluator win. It does not change the filter

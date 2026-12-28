@@ -104,6 +104,16 @@ PYTHONPATH="$PWD:../.pydeps" python3 -m pytest -q \
 
 `py_compile` and `git diff --check` passed on the changed files.
 
+## Integrated follow-up (T459 + T460)
+
+T459 wires filtered transaction scans to exact base payload-index candidates,
+so T458's exact filter now reaches a fast scan inside `BEGIN`. Paired on the
+merged tree (`labs/data/sql_engine_integrated_t458_t460.json`): transaction
+equality update 150.354 -> 0.175 ms (860.6x), equality delete 166.834 ->
+0.0741 ms (2251x), range update 176.394 -> 120.908 ms (1.46x non-overlap),
+and range delete 187.253 -> 159.943 ms (1.17x, ranges overlap = noise). See
+`T458_T460_ENGINE_INTEGRATED_PERF.md`.
+
 ## Limits
 
 - Only single-table UPDATE/DELETE without `UPDATE ... FROM` / `DELETE ... USING`

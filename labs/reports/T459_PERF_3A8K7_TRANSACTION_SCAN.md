@@ -93,6 +93,17 @@ PYTHONPATH="$PWD:/workspace/chats/082a3af6c60337dfb75df414/.pydeps" \
 `py_compile` and `git diff --check` passed. Smoke checks matched the forced
 fallback on compact and `e8ivf` stores with vectors.
 
+## Integrated follow-up (T458 + T460)
+
+With T458 passing exact SQL UPDATE/DELETE filters into transaction scans and
+T460 compiling the payload predicates, the merged paired receipt
+(`labs/data/sql_engine_integrated_t458_t460.json`) adds transaction equality
+update 150.354 -> 0.175 ms (860.6x), equality delete 166.834 -> 0.0741 ms
+(2251x), equality select 77.218 -> 0.235 ms (328.7x), and range select 80.105
+-> 1.309 ms (61.2x), all non-overlapping; range update 1.46x non-overlap and
+range delete 1.17x with overlapping ranges = noise. See
+`T458_T460_ENGINE_INTEGRATED_PERF.md`.
+
 ## Limits
 
 - The filtered shortcut requires an already-loaded exact payload index; an
