@@ -458,6 +458,19 @@ frontmatter plus an entry in `docs/_data/nav.yml`; stage it before
 
 ## Current notes (2026-12-28) - pools, symbiont, and doc accuracy (T451-DOCS-MHDS6)
 
+- T475-OPS-KPV70 / T476-OPS-14HC2: coreforge is **1.11.3**. `publish declare`
+  renders the npm job as a registry-state probe: it reads `versions` and `time`
+  together, refuses a tombstoned version by name instead of printing a green
+  skip, and settles a refused upload by asking the registry whether the version
+  is installable now. Do not hand-edit that step; re-render it. The dependency
+  sweep moved packstruct 1.2.0, poststruct 1.7.0, wrangler 4.177.0, vite 8.4.6,
+  and plugin-react 6.4.0, and the docs lane to freestruct v1.7.0 - the pin the
+  1.11.3 template carries, applied by hand because `docs-deploy.yml` is
+  site-owned here. Two traps: installing a dependency from a `package.json` that
+  still pins an older shell reconciles `node_modules` back to that shell (run
+  `npm ci` after merging a bump, or `update --check` refuses with "an older
+  shell cannot update a newer tree"), and `check-changelog` rejects any paragraph
+  outside a `### <type>` section, so a fragment is bullets only.
 - The site builds 30 routes on coreforge 1.11.3; `/pools` shows the official
   `mycelium-pools@1` catalog and `/colony` is the browser colony view. Root docs
   say 30 routes, corpus counts 121/107/69, and 56 default plus 6 opt-in browser

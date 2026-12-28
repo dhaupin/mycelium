@@ -353,6 +353,21 @@ max T465; `npm run content` 42 gates, 12 skipped, PASS; `npm run doctor`
 52 gates, 2 skipped, 0 fail; web build 30/30 pages; `preflight --changed`
 PASS (web contract 13 passed); `git diff --check` PASS.
 
+## Session note (2026-12-28, T476-OPS-14HC2)
+
+Two PRs landed and `main` is fast-forwarded to `c141286f`: #328 (`T475`) takes
+coreforge 1.11.3 and re-renders `publish.yml` from the 1.11.3 renderer, and #329
+(`T476`) takes the dependency sweep plus the freestruct 1.7.0 docs lane.
+Dependabot #325, #326, and #327 were closed as superseded: none of them could
+pass `contract` without a task key, and #326 left
+`tests/test_content_gates.py` pinning 1.1.5.
+
+Two lessons worth keeping. A branch that installs a dependency from a
+`package.json` pinned to an older shell reconciles `node_modules` back to that
+shell, so verify with `npm ci` after merging a bump, or `update --check` reads
+`an older shell cannot update a newer tree`. And `check-changelog` rejects a
+paragraph outside a `### <type>` section, so a fragment is bullets only.
+
 ## Session note (2026-12-28, T475-OPS-KPV70)
 
 Coreforge moves 1.11.0 -> 1.11.3. The interesting half is the publish lane:
