@@ -51,17 +51,17 @@ the nine rounds.
 | --- | ---: | ---: | ---: | --- |
 | unfiltered page, limit 5 | 7.1837 (5.7809-12.0566) | 0.0132 (0.0127-0.0264) | **544.22x** | non-overlap |
 | unfiltered page, limit 10, reverse, vectors | 8.2974 (7.0923-14.0290) | 0.0280 (0.0267-0.0378) | **296.34x** | non-overlap |
-| filtered range, limit 5 | 5.2181 (2.4112-10.5882) | 2.3928 (1.4083-6.6005) | 2.18x | **overlap = not claimed** |
-| filtered range, limit 100, reverse | 5.1278 (2.7594-10.5205) | 2.8978 (1.8098-10.1125) | 1.77x | **overlap = not claimed** |
-| filtered range, limit 1000 | 5.5732 (3.9009-14.1577) | 4.7973 (3.3764-8.8804) | 1.16x | **overlap = not claimed** |
-| filtered equality, limit 10 | 1.6817 (0.8703-4.1373) | 0.7245 (0.4947-3.3587) | 2.32x | **overlap = not claimed** |
+| filtered range, limit 5 | 5.2181 (2.4112-10.5882) | 2.3928 (1.4083-6.6005) | not claimed | **overlap = noise** |
+| filtered range, limit 100, reverse | 5.1278 (2.7594-10.5205) | 2.8978 (1.8098-10.1125) | not claimed | **overlap = noise** |
+| filtered range, limit 1000 | 5.5732 (3.9009-14.1577) | 4.7973 (3.3764-8.8804) | not claimed | **overlap = noise** |
+| filtered equality, limit 10 | 1.6817 (0.8703-4.1373) | 0.7245 (0.4947-3.3587) | not claimed | **overlap = noise** |
 
 The two unfiltered page shapes separate cleanly and are the supported wins.
 The filtered shapes have positive medians because the candidate path removes
 the full row-id sort and uses bounded selection, but their ranges overlap on
-the shared host; their ratios are **not** claimed as speedups. The filtered
-path still pays for exact payload-index candidate extraction, so the clean
-claim is limited to the cached-order unfiltered page path.
+the shared host; no speedup ratio is claimed for them. The filtered path still
+pays for exact payload-index candidate extraction, so the clean claim is
+limited to the cached-order unfiltered page path.
 
 ## Tests
 

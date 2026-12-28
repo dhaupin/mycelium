@@ -59,18 +59,15 @@ every baseline and candidate run (ordered page + count/sum after all updates).
 
 | metric | baseline median | candidate median | ratio | per-run ranges (ms) |
 | --- | ---: | ---: | ---: | --- |
-| `txn_100` median | 13.873 ms | 6.399 ms | 2.17x | baseline 9.417-16.050; candidate 3.904-9.673 |
-| 20-transaction total | 261.338 ms | 187.153 ms | 1.40x | baseline 216.991-327.445; candidate 132.036-270.743 |
-| first ordered read | 7.380 ms | 21.133 ms | 0.35x | baseline 4.485-12.166; candidate 18.635-27.900 |
-| transaction total + ordered read | 265.823 ms | 208.286 ms | 1.28x | baseline 229.158-334.825; candidate 150.671-298.643 |
+| `txn_100` median | 13.873 ms | 6.399 ms | not claimed | baseline 9.417-16.050; candidate 3.904-9.673 (overlap) |
+| 20-transaction total | 261.338 ms | 187.153 ms | not claimed | baseline 216.991-327.445; candidate 132.036-270.743 (overlap) |
+| first ordered read | 7.380 ms | 21.133 ms | regression, ranges separate | baseline 4.485-12.166; candidate 18.635-27.900 |
+| transaction total + ordered read | 265.823 ms | 208.286 ms | not claimed | baseline 229.158-334.825; candidate 150.671-298.643 (overlap) |
 
-Noise notes: the single-transaction medians and the 20-transaction total have
-overlapping ranges across the three trials, so the transaction speedup is
-directionally positive but not a clean separation. The first-ordered-read
-regression is clear (ranges do not overlap): candidate must materialize the
-coalesced 2,000-entry delta once, while baseline already paid that work in its
-commits. The combined total still tilts to the candidate (1.28x) but its ranges
-overlap; treat that combined figure as noisy, not a hard guarantee.
+Noise notes: the single-transaction medians, the 20-transaction total, and the
+combined total have overlapping ranges; no speedup ratio is claimed for those
+rows. The first-ordered-read regression ranges separate, but T455-PERF-77FYF
+removes that first-read materialization path (see its report).
 
 The materialization cost is the tradeoff of the design: write-only workloads
 skip ordered-list copies entirely; write-then-read workloads pay one coalesced
@@ -113,9 +110,9 @@ queued materialization, and the combined write+read total still wins.
 The first ordered read regression above is fixed by T455-PERF-77FYF. Ordered
 no-`WHERE` page reads now merge the base sorted list with pending deltas
 without copying the full list. Paired against the pre-fix tree, the SQL first
-ordered read drops from 9.629 ms median to 4.582 ms (2.10x; edge range overlap,
-six of seven candidate trials faster), and direct ordered-page reads are about
-4.5 ms total after updates; see `T455_PERF_77FYF_ORDERED_FIRST_READ.md`.
+ordered read medians move from 9.629 ms to 4.582 ms, but the ranges overlap at
+the tail, so no speedup ratio is claimed; the structural test proves pending
+deltas stay unmaterialized. See `T455_PERF_77FYF_ORDERED_FIRST_READ.md`.
 
 ## Limits
 
@@ -127,5 +124,5 @@ six of seven candidate trials faster), and direct ordered-page reads are about
 - A removal queued after an earlier pending batch emptied the view can raise
   `KeyError` at materialization instead of at the second write call; this edge
   is not part of the normal update path.
-- The host was noisy; ranges and medians above separate the solid signal (direct
-  total) from the directional SQL result.
+- The host was noisy; the direct total ranges separate cleanly, while the SQL
+transaction/first-read rows overlap and carry no speedup claim.
