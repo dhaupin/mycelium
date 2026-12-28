@@ -42,8 +42,8 @@ shipped as stage 2; Supabase platform parity remains deferred.
   T247-SQL adds bounded left-value join-key pruning, and T249-SQL adds
   filtered-right-side join-key pruning.
   The committed corpora are `sql/corpus/postgres/corpus.json`
-  (90 cases), `sql/corpus/mysql/corpus.json` (90 cases), and
-  `sql/corpus/sqlite/corpus.json` (61 cases); the MySQL wire receipts are
+  (116 cases), `sql/corpus/mysql/corpus.json` (102 cases), and
+  `sql/corpus/sqlite/corpus.json` (64 cases); the MySQL wire receipts are
   `labs/data/mysql_wire_receipt.json` and
   `labs/data/mysql_prepared_receipt.json`. C4 joins, subqueries, CTEs, and the
   `pg_catalog` compatibility views are gated by the PostgreSQL corpus.

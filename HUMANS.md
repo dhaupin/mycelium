@@ -45,8 +45,11 @@ the product.
 - **Lanes:** versioned data-only `LaneSpec` with `SearchSpec` and a
   public/private publication scope, fixed-corpus sweep, real-corpus holdout
   sweep, Pareto leaderboard, validator, community worker. `mycelium forage`
-  runs a pinned grid into data-only receipts, signs them, and syncs a colony
-  through env-held credentials; see [docs/FORAGE.md](docs/FORAGE.md).
+  runs a pinned grid into data-only receipts, signs them, lists official pools,
+  and shows local work and the colony device roster; colony commands sync over
+  a Gistory chain through env-held credentials. `mycelium forage symbiont`
+  lends idle cycles locally by default. See [docs/FORAGE.md](docs/FORAGE.md) and
+  [docs/SYMBIONT.md](docs/SYMBIONT.md).
 - **Edge:** a bounded Pages Function validator with cooldown and denylist.
 - **Shards:** deterministic SHA-256 key routing, vector routing with separate
   per-shard `index_nprobe`, per-shard snapshots, checksummed manifest, exact
@@ -59,10 +62,11 @@ the product.
   without research code. On the T45 512x64D slice: 0.35 ms open, 12.0 ms batch
   put, 0.092 ms search, 265.9 ms first compact flush, and 37.3 ms export. The
   flush includes fitting and encoding every vector.
-- **Registries:** the current release is live on npm, PyPI, and crates.io;
-  native PyPI carries Linux x86_64, Linux aarch64, macOS arm64, and Windows
-  x86_64 wheels. npm and both PyPI projects carry provenance attestations. The
-  bootstrap upload remains untagged. The site's
+- **Registries:** the published release is live on npm, PyPI, and crates.io;
+  the release ledger tracks the latest cut and marks each registry behind
+  until it publishes. Native PyPI carries Linux x86_64, Linux aarch64, macOS
+  arm64, and Windows x86_64 wheels. npm and both PyPI projects carry provenance
+  attestations. The bootstrap upload remains untagged. The site's
   [`/releases`](https://mycelium.creadev.org/releases) page reads the current
   versions from the registries instead of repeating them by hand.
 - **DB contract:** one local writer per path, context-managed close, iteration,
@@ -203,7 +207,7 @@ python -m http.server -d web/dist 8000
 
 ## Deploy the site
 
-The public site source is a coreforge 1.10.4 React build. Cloudflare Pages uses `web`
+The public site source is a coreforge 1.11.0 React build. Cloudflare Pages uses `web`
 as the project root, `npm run build` as the build command, and `dist` as the
 output directory. The docs deploy separately through
 `.github/workflows/docs-deploy.yml` to
@@ -278,10 +282,11 @@ Vector-aware shards and bounded remote `MYCS4` readers are separate contracts.
 
 ## Current status
 
-- **Release:** the current release is live on npm, PyPI, native PyPI (four
-  wheels), and crates.io. The generated
-  [release ledger](https://mycelium.creadev.org/releases) and
-  `python scripts/check_published.py` are the source for versions.
+- **Release:** the published release is live on npm, PyPI, native PyPI (four
+  wheels), and crates.io; the generated
+  [release ledger](https://mycelium.creadev.org/releases) shows when the latest
+  cut reaches each registry. `python scripts/check_published.py` is the source
+  for published versions.
 - **Default lane:** `packed-residual-e8` 6+5 remains the default. Roster
   collection is open at `/community` with 0 of 4 seats confirmed; ballots stay
   closed until four real people fill the seats.

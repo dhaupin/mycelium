@@ -624,27 +624,39 @@ differences.
 
 
 The committed PostgreSQL corpus is
-`sql/corpus/postgres/corpus.json`. It has 90 cases over one deterministic
+`sql/corpus/postgres/corpus.json`. It has 116 cases over one deterministic
 fixture plus a second `tenants` table: projection, constants, `SHOW`, filters,
 `IN`, `LIKE`, `BETWEEN`, `IS NULL`, boolean logic, ordering, `LIMIT`/`OFFSET`,
 `DISTINCT`, vector L2 and cosine order, aggregates, `GROUP BY`/`HAVING`,
-inner/left/right/full/cross/self/`USING` joins, derived tables, scalar and
-correlated subqueries, `IN`/`EXISTS` subqueries, CTEs, `RETURNING`,
-`pg_catalog` views and helpers, writes, transactions, savepoints, abort state,
-`EXPLAIN`,
-`EXPLAIN ANALYZE`, `ILIKE`, `DISTINCT ON`, `ON CONFLICT`, `INSERT ... SELECT`,
-views, set operations, recursive CTEs, DDL, index and column metadata, window
-functions, aggregate `FILTER`, and expected SQLSTATE failures.
+grouping sets, `ROLLUP`, `CUBE`, inner/left/right/full/cross/self/`USING`
+joins, derived tables, `LATERAL`, table functions, `ROWS FROM`, scalar and
+correlated subqueries, `IN`/`EXISTS` subqueries, `ANY`/`ALL` subqueries,
+CTEs, `RETURNING`, `pg_catalog` views and helpers, writes, transactions,
+savepoints, abort state, `EXPLAIN`, `EXPLAIN ANALYZE`, `ILIKE`, `DISTINCT ON`,
+`ON CONFLICT`, `INSERT ... SELECT`, `VALUES` rows and expressions, `DEFAULT`
+in inserts, temporary tables, locking clauses, views, set operations,
+recursive CTEs, DDL, index and column metadata, window functions and named
+windows, aggregate `FILTER`, JSON operators, PostgreSQL arrays and casts,
+interval arithmetic, and expected SQLSTATE failures.
 
-The MySQL corpus is `sql/corpus/mysql/corpus.json`. It has 90 cases over the
+The MySQL corpus is `sql/corpus/mysql/corpus.json`. It has 102 cases over the
 same fixture: backtick identifiers, `LIMIT offset, count`, `?`
 parameters in reads and writes, `#` comments, backslash strings,
 `CONCAT`/`IFNULL`, `SHOW TABLES`/`COLUMNS`/`VARIABLES`, `@@version_comment`,
 joins, subqueries, CTEs, grouping, transactions and savepoints, `EXPLAIN`,
-JSON `->`/`->>`, windows, DDL, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`,
-`INSERT IGNORE`, `AUTO_INCREMENT`, `INSERT ... SELECT`, views, set operations,
-recursive CTEs, and explicit rejections for `RETURNING`, `ILIKE`, and
-`ON CONFLICT`.
+JSON `->`/`->>`, windows and named windows, `VALUES ROW(...)`, temporary
+tables, locking clauses, DDL, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`,
+`INSERT IGNORE`, `AUTO_INCREMENT`, `INSERT ... SELECT`, `DEFAULT` in inserts,
+views, set operations, recursive CTEs, `ANY`/`ALL` over subqueries, and
+explicit rejections for `RETURNING`, `ILIKE`, `ON CONFLICT`, and grouping
+sets.
+
+The SQLite corpus is `sql/corpus/sqlite/corpus.json`. It has 64 cases over the
+same fixture: SQLite affinity, `AUTOINCREMENT`, `WITHOUT ROWID`, `PRAGMA`,
+JSON1 operators, `GLOB`, `ON CONFLICT`, window functions, `VALUES` rows and
+expressions, temporary tables, `DEFAULT` in inserts, DDL, transactions and
+savepoints, and explicit rejections for unsupported PostgreSQL and MySQL
+forms.
 
 ```bash
 python -m experiments.sql_corpus
