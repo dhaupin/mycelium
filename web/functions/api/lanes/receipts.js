@@ -1,5 +1,5 @@
 import { readBoundedBody } from "./_body.js";
-import { canonicalJson, parseLaneId, sha256Hex } from "./_lane.js";
+import { canonicalJson, isJsonContentType, parseLaneId, sha256Hex } from "./_lane.js";
 
 export { canonicalJson, parseLaneId };
 
@@ -397,8 +397,7 @@ export async function onRequestGet({ request, env } = {}) {
 
 export async function onRequestPost({ request, env } = {}) {
   if (!gridEnabled(env)) return json({ error: "grid disabled" }, 503);
-  const contentType = (request.headers.get("content-type") || "").toLowerCase();
-  if (!contentType.includes("application/json")) {
+  if (!isJsonContentType(request.headers.get("content-type"))) {
     return json({ error: "content-type must be application/json" }, 415);
   }
   const declared = Number(request.headers.get("content-length") || 0);

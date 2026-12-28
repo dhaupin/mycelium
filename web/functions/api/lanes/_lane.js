@@ -122,22 +122,30 @@ export function validateKernelFields(
   return { ok: true, kernel, block: kernel.block };
 }
 
+function numberField(value, fallback) {
+  if (value === undefined) return fallback;
+  if (value === null) return Number.NaN;
+  return Number(value);
+}
+
 function normalizeSearch(raw) {
   if (raw === undefined || raw === null) return null;
-  if (typeof raw !== "object") throw new Error("search must be an object");
-  const spec = Number(raw.spec ?? 1);
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("search must be an object");
+  }
+  const spec = numberField(raw.spec, 1);
   if (spec !== 1) throw new Error("unsupported search spec version");
-  const policy = String(raw.policy ?? "flat").trim().toLowerCase();
+  const policy = raw.policy === undefined ? "flat" : String(raw.policy).trim().toLowerCase();
   if (!SEARCH_POLICIES.has(policy)) throw new Error("unsupported search policy");
-  const candidateBudget = Number(raw.candidate_budget ?? 0);
-  const nprobe = Number(raw.nprobe ?? 0);
+  const candidateBudget = numberField(raw.candidate_budget, 0);
+  const nprobe = numberField(raw.nprobe, 0);
   if (!Number.isSafeInteger(candidateBudget) || candidateBudget < 0) {
     throw new Error("candidate_budget must be a non-negative integer");
   }
   if (!Number.isSafeInteger(nprobe) || nprobe < 0) {
     throw new Error("nprobe must be a non-negative integer");
   }
-  const rerank = String(raw.rerank ?? "none").trim().toLowerCase();
+  const rerank = raw.rerank === undefined ? "none" : String(raw.rerank).trim().toLowerCase();
   if (!RERANK_MODES.has(rerank)) throw new Error("unsupported rerank mode");
   if (policy === "flat" && candidateBudget === 0 && nprobe === 0 && rerank === "none") {
     return null;
@@ -152,13 +160,15 @@ function normalizeSearch(raw) {
 }
 
 export function normalizeSpec(raw) {
-  if (!raw || typeof raw !== "object") throw new Error("spec must be an object");
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("spec must be an object");
+  }
   const kernel = String(raw.kernel || "").toLowerCase();
-  const spec = Number(raw.spec ?? 1);
-  const dim = Number(raw.dim);
-  const block = Number(raw.block ?? 0);
-  const baseBits = Number(raw.base_bits);
-  const residualBits = Number(raw.residual_bits ?? 0);
+  const spec = numberField(raw.spec, 1);
+  const dim = numberField(raw.dim, Number.NaN);
+  const block = numberField(raw.block, 0);
+  const baseBits = numberField(raw.base_bits, Number.NaN);
+  const residualBits = numberField(raw.residual_bits, 0);
   const checked = validateKernelFields(kernel, {
     spec,
     dim,
@@ -167,8 +177,8 @@ export function normalizeSpec(raw) {
     residualBits,
   });
   if (!checked.ok) throw new Error(checked.error);
-  const fit = raw.fit ?? "per-block-center-scale";
-  const packing = raw.packing ?? "little-endian-contiguous";
+  const fit = raw.fit === undefined ? "per-block-center-scale" : raw.fit;
+  const packing = raw.packing === undefined ? "little-endian-contiguous" : raw.packing;
   if (!SUPPORTED_FITS.has(fit)) throw new Error("unsupported fit");
   if (!SUPPORTED_PACKING.has(packing)) throw new Error("unsupported packing");
   const normalized = {
@@ -181,9 +191,9 @@ export function normalizeSpec(raw) {
     fit,
     packing,
   };
-  const transform = String(raw.transform ?? "identity").toLowerCase();
-  const transformSeed = Number(raw.transform_seed ?? 0);
-  const transformSpec = Number(raw.transform_spec ?? 1);
+  const transform = String(raw.transform || "identity").toLowerCase();
+  const transformSeed = numberField(raw.transform_seed, 0);
+  const transformSpec = numberField(raw.transform_spec, 1);
   if (transform === "identity") {
     if (transformSeed !== 0 || transformSpec !== 1) {
       throw new Error("identity transform does not take a seed or a transform spec");
@@ -336,13 +346,62 @@ export function parseLaneId(value) {
   return result;
 }
 
+export function isJsonContentType(value) {
+  if (typeof value !== "string") return false;
+  return value.split(";", 1)[0].trim().toLowerCase() === "application/json";
+}
+
+function compareCodePoints(left, right) {
+  let i = 0;
+  let j = 0;
+  while (i < left.length && j < right.length) {
+    const x = left.codePointAt(i);
+    const y = right.codePointAt(j);
+    if (x !== y) return x < y ? -1 : 1;
+    i += x > 0xffff ? 2 : 1;
+    j += y > 0xffff ? 2 : 1;
+  }
+  if (i < left.length) return 1;
+  if (j < right.length) return -1;
+  return 0;
+}
+
+// Python's json.dumps(..., ensure_ascii=True) escapes every non-ASCII code
+// point, including supplementary ones as a surrogate pair. Match it so receipt
+// ids are the same in Python and on the edge.
+function quoteJsonString(value) {
+  let out = '"';
+  for (const char of value) {
+    const code = char.codePointAt(0);
+    if (char === '"') out += '\\"';
+    else if (char === "\\") out += "\\\\";
+    else if (char === "\b") out += "\\b";
+    else if (char === "\f") out += "\\f";
+    else if (char === "\n") out += "\\n";
+    else if (char === "\r") out += "\\r";
+    else if (char === "\t") out += "\\t";
+    else if (code < 0x20 || code > 0x7e) {
+      if (code > 0xffff) {
+        const offset = code - 0x10000;
+        const high = 0xd800 + (offset >> 10);
+        const low = 0xdc00 + (offset & 0x3ff);
+        out += `\\u${high.toString(16).padStart(4, "0")}\\u${low.toString(16).padStart(4, "0")}`;
+      } else {
+        out += `\\u${code.toString(16).padStart(4, "0")}`;
+      }
+    } else out += char;
+  }
+  return `${out}"`;
+}
+
 export function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   if (value && typeof value === "object") {
-    const keys = Object.keys(value).sort();
-    const entries = keys.map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
+    const keys = Object.keys(value).sort(compareCodePoints);
+    const entries = keys.map((key) => `${quoteJsonString(key)}:${canonicalJson(value[key])}`);
     return `{${entries.join(",")}}`;
   }
+  if (typeof value === "string") return quoteJsonString(value);
   return JSON.stringify(value ?? null);
 }
 

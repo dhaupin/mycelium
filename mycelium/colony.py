@@ -127,11 +127,14 @@ def merge(left: dict, right: dict) -> dict:
         _keyed(right["claims"], _claim_key),
         _claim_clock,
     )
+    left_receipts = _keyed(left["receipts"], _receipt_key)
     right_receipts = _keyed(right["receipts"], _receipt_key)
+    for receipt in left_receipts.values():
+        validate_receipt(receipt)
     for receipt in right_receipts.values():
         validate_receipt(receipt)
     out["receipts"] = _merge_lww(
-        _keyed(left["receipts"], _receipt_key),
+        left_receipts,
         right_receipts,
         _receipt_key,
     )
@@ -202,7 +205,7 @@ def load_receipts(folder) -> list[dict]:
                 parse_constant=_reject_constant,
             )
             validate_receipt(receipt)
-        except (ValueError, TypeError, RecursionError) as exc:
+        except (OSError, ValueError, TypeError, RecursionError) as exc:
             raise ColonyError(f"{path.name}: {exc}") from None
         receipts.append(receipt)
     return receipts

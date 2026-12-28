@@ -412,6 +412,24 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
     def _transfer_encodings(self) -> list[str]:
         return self.headers.get_all("Transfer-Encoding") or []
 
+    def _reject_transfer_encoding(self) -> None:
+        te_headers = self._transfer_encodings()
+        if not te_headers:
+            return
+        tokens = [
+            part.strip().lower()
+            for header in te_headers
+            for part in header.split(",")
+            if part.strip()
+        ]
+        # Refuse every Transfer-Encoding and close the connection. A
+        # non-chunked coding such as "identity" would otherwise leave bytes
+        # after the headers to be parsed as a second request.
+        self.close_connection = True
+        if "chunked" in tokens:
+            raise ValueError("chunked request bodies are not supported")
+        raise ValueError("unsupported Transfer-Encoding")
+
     def _discard_unread_body(self) -> None:
         """Read and drop a rejected request's body before the close.
 
@@ -490,6 +508,7 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
 
     def _dispatch_inner(self, method: str):
         try:
+            self._reject_transfer_encoding()
             parsed = urlparse(self.path)
             parts = [unquote(part) for part in parsed.path.split("/") if part]
             query = parse_qs(parsed.query)
@@ -1304,21 +1323,7 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             raise PermissionError("database is read-only")
 
     def _body(self, *, allow_list: bool = False):
-        te_headers = self._transfer_encodings()
-        if te_headers:
-            tokens = [
-                part.strip().lower()
-                for header in te_headers
-                for part in header.split(",")
-                if part.strip()
-            ]
-            # Refuse every Transfer-Encoding and close the connection. A
-            # non-chunked coding such as "identity" would otherwise leave bytes
-            # after the headers to be parsed as a second request.
-            self.close_connection = True
-            if "chunked" in tokens:
-                raise ValueError("chunked request bodies are not supported")
-            raise ValueError("unsupported Transfer-Encoding")
+        self._reject_transfer_encoding()
         lengths = self._content_lengths()
         if len(lengths) > 1:
             self.close_connection = True

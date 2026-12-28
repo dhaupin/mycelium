@@ -167,15 +167,80 @@ def test_a_reference_cannot_override_partition_or_order(tmp_path, clause):
         db.close()
 
 
-def test_a_window_clause_cannot_reference_another_window(tmp_path):
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_a_window_definition_can_copy_an_earlier_window(tmp_path, dialect):
+    db, engine = _engine(tmp_path, dialect)
+    try:
+        _, rows = _rows(
+            engine,
+            "SELECT id, sum(n) OVER b AS total FROM documents"
+            " WINDOW a AS (PARTITION BY tenant), b AS (a) ORDER BY id",
+        )
+        assert rows == (("a", 3), ("b", 3), ("c", 3))
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_a_derived_window_can_add_an_order_the_base_lacks(tmp_path, dialect):
+    db, engine = _engine(tmp_path, dialect)
+    try:
+        _, rows = _rows(
+            engine,
+            "SELECT id, row_number() OVER b AS rn FROM documents"
+            " WINDOW a AS (PARTITION BY tenant), b AS (a ORDER BY n DESC)"
+            " ORDER BY id",
+        )
+        assert rows == (("a", 2), ("b", 1), ("c", 1))
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_a_window_definition_cannot_override_partition_or_order(tmp_path, dialect):
+    db, engine = _engine(tmp_path, dialect)
+    try:
+        for clause in ("PARTITION BY tenant", "ORDER BY id"):
+            with pytest.raises(SQLError) as excinfo:
+                engine.execute(
+                    "SELECT count(*) OVER b FROM documents"
+                    f" WINDOW a AS ({clause}), b AS (a {clause})"
+                )
+            assert excinfo.value.code == "42P20"
+            assert "cannot override" in str(excinfo.value)
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize(
+    "clause",
+    (
+        "WINDOW b AS (missing)",
+        "WINDOW b AS (c), c AS (ORDER BY id)",
+        "WINDOW b AS (b)",
+    ),
+)
+def test_an_unknown_forward_or_self_window_is_42P20(tmp_path, clause):
     db, engine = _engine(tmp_path)
     try:
         with pytest.raises(SQLError) as excinfo:
-            engine.execute(
-                "SELECT count(*) OVER b FROM documents"
-                " WINDOW a AS (ORDER BY id), b AS (a)"
-            )
-        assert "cannot reference another window" in str(excinfo.value)
+            engine.execute(f"SELECT count(*) OVER b FROM documents {clause}")
+        assert excinfo.value.code == "42P20"
+    finally:
+        db.close()
+
+
+def test_a_derived_window_can_add_a_frame(tmp_path):
+    db, engine = _engine(tmp_path)
+    try:
+        _, rows = _rows(
+            engine,
+            "SELECT id, sum(n) OVER b AS run FROM documents"
+            " WINDOW a AS (PARTITION BY tenant),"
+            " b AS (a ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)"
+            " ORDER BY id",
+        )
+        assert rows == (("a", 1), ("b", 3), ("c", 3))
     finally:
         db.close()
 

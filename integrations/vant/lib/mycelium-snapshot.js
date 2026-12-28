@@ -390,6 +390,9 @@ function parseMycs4(raw) {
     if (directoryLength !== sectionCount * MYCS4_ENTRY_SIZE) {
         throw new Error('MYCS4 directory length does not match section count');
     }
+    if (directoryOffset + directoryLength > fileLength) {
+        throw new Error('MYCS4 directory runs past the end of the file');
+    }
     const sections = new Map();
     let previousId = -1;
     let previousEnd = MYCS4_HEADER_SIZE + directoryLength;
@@ -431,6 +434,9 @@ function parseMycs4(raw) {
         return bytes;
     };
     const manifest = JSON.parse(decodeUtf8(section(1), 'MYCS4 manifest'));
+    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+        throw new Error('MYCS4 manifest must be an object');
+    }
     if (manifest.version !== 4) throw new Error('MYCS4 manifest version is not 4');
     if (manifest.content_hash !== mycs4ContentHash(manifest)) {
         throw new Error('MYCS4 manifest content hash mismatch');
@@ -839,7 +845,19 @@ function validateVector(vector, dim) {
 }
 
 function manifestCodec(manifest) {
-    return normalizeCodecId(manifest.codec || 'packed-residual-e8');
+    if (manifest.codec !== undefined && manifest.codec !== null) {
+        return normalizeCodecId(manifest.codec);
+    }
+    const descriptor = manifest.codec_descriptor;
+    if (
+        descriptor &&
+        typeof descriptor === 'object' &&
+        !Array.isArray(descriptor) &&
+        typeof descriptor.id === 'string'
+    ) {
+        return normalizeCodecId(descriptor.id);
+    }
+    return normalizeCodecId('packed-residual-e8');
 }
 
 function encodeVector(vector, manifest) {
@@ -1047,7 +1065,10 @@ class MyceliumSnapshot {
         this.dim = manifest.dim;
         this.lane_visibility = normalizeLaneVisibility(manifest.lane_visibility);
         manifest.lane_visibility = this.lane_visibility;
-        this.codec = normalizeCodecId(manifest.codec || 'packed-residual-e8');
+        if (manifest.codec_descriptor !== undefined && manifest.codec_descriptor !== null) {
+            validateCodecDescriptor(manifest);
+        }
+        this.codec = manifestCodec(manifest);
         manifest.codec = this.codec;
         this.delta_compact_records = 256;
         this.delta_compact_bytes = 1000000;

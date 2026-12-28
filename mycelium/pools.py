@@ -23,7 +23,12 @@ def _reject_constant(value: str):
 
 def load_pools(path=None) -> dict:
     source = Path(path) if path is not None else POOLS_PATH
-    data = json.loads(source.read_text(encoding="utf-8"), parse_constant=_reject_constant)
+    try:
+        data = json.loads(
+            source.read_text(encoding="utf-8"), parse_constant=_reject_constant
+        )
+    except (OSError, ValueError, RecursionError) as error:
+        raise ForageError(f"cannot read pool catalog {source}: {error}") from None
     if not isinstance(data, dict):
         raise ForageError("pool catalog must be a JSON object")
     if data.get("schema") != POOLS_SCHEMA:

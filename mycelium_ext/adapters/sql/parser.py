@@ -704,12 +704,19 @@ def _merge_window_spec(base: WindowSpec, ref: WindowSpec) -> WindowSpec:
             f'cannot override PARTITION BY clause of window "{ref.name}"',
             code="42P20",
         )
-    if ref.order:
+    if ref.order and base.order:
         raise SQLError(
             f'cannot override ORDER BY clause of window "{ref.name}"',
             code="42P20",
         )
-    return WindowSpec(base.partition_by, base.order, ref.frame or base.frame)
+    if ref.frame and base.frame:
+        raise SQLError(
+            f'cannot override frame clause of window "{ref.name}"',
+            code="42P20",
+        )
+    return WindowSpec(
+        base.partition_by, ref.order or base.order, ref.frame or base.frame
+    )
 
 
 def _contains_window(node) -> bool:
@@ -1204,7 +1211,7 @@ class Parser:
         return token
 
     def expect_keyword(self, value: str) -> Token:
-        token = self.match_keyword(value)
+        token = self.match("KEYWORD", value)
         if token is None:
             found = self.peek()
             raise SQLSyntaxError(f"expected {value}, found {found.value or found.kind}")
@@ -2535,6 +2542,8 @@ class Parser:
             strength = "update"
         else:
             raise SQLSyntaxError("FOR needs UPDATE, SHARE, NO KEY UPDATE, or KEY SHARE")
+        if strength in ("no key update", "key share") and not self.adapter.supports_locking_of():
+            raise self.adapter.unsupported(f"FOR {strength.upper()}")
         tables: list[str] = []
         if self.match_word("OF"):
             if not self.adapter.supports_locking_of():
@@ -3460,6 +3469,7 @@ class Parser:
             return ()
         windows: list[tuple[str, WindowSpec]] = []
         seen: set[str] = set()
+        named: dict[str, WindowSpec] = {}
         while True:
             name = self.parse_identifier()
             if name.lower() in seen:
@@ -3472,9 +3482,13 @@ class Parser:
                 raise SQLSyntaxError("WINDOW name AS needs a parenthesised spec")
             spec = self.parse_window_spec()
             if spec.name is not None:
-                raise SQLSyntaxError(
-                    "a WINDOW clause cannot reference another window"
-                )
+                base = named.get(spec.name.lower())
+                if base is None:
+                    raise SQLError(
+                        f'window "{spec.name}" does not exist', code="42P20"
+                    )
+                spec = _merge_window_spec(base, spec)
+            named[name.lower()] = spec
             windows.append((name, spec))
             if not self.match("PUNCT", ","):
                 break

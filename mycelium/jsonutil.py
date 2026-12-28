@@ -51,7 +51,10 @@ def _check(value: Any, path: str, seen: set[int]) -> None:
 
 def validate_payload(payload: Any, path: str = "payload") -> Any:
     """Raise ``PayloadNotJSONError`` unless ``payload`` is strict JSON data."""
-    _check(payload, path, set())
+    try:
+        _check(payload, path, set())
+    except RecursionError:
+        raise PayloadNotJSONError(f"{path} is nested too deeply") from None
     return payload
 
 
@@ -171,7 +174,10 @@ def clone_payload(payload: Any, path: str = "payload") -> Any:
     cannot change stored state or a payload index. Accepted tuples are
     normalized to lists to match the JSON representation stored on disk.
     """
-    return _clone_json(payload, path, set())
+    try:
+        return _clone_json(payload, path, set())
+    except RecursionError:
+        raise PayloadNotJSONError(f"{path} is nested too deeply") from None
 
 
 def json_equal(left: Any, right: Any) -> bool:
