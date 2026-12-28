@@ -270,3 +270,55 @@ def test_cli_fails_closed_with_exit_2_on_stale_baseline(repo, tmp_path, capsys):
     assert "stale baseline" in output
     assert "mycelium/store/ivf.py" in output
     assert "python -m experiments.search_perf" in output
+
+
+def test_compare_reports_the_hardware_classes(repo):
+    baseline = receipt(repo)
+    baseline["hardware"] = {"cpu": "AMD EPYC 9B14", "cores": 4, "ram_gb": 15.6}
+    candidate = receipt(repo)
+    candidate["hardware"] = {"cpu": "AMD EPYC 7763", "cores": 4, "ram_gb": 16.0}
+    result = compare(baseline, candidate, repo_root=repo)
+    assert result["hardware"]["comparable"] is True
+    assert result["hardware"]["mismatch"] is None
+    assert "AMD EPYC 9B14" in result["hardware"]["baseline"]
+
+
+def test_compare_rejects_a_cross_class_pair_only_when_required(repo):
+    baseline = receipt(repo)
+    baseline["hardware"] = {"cpu": "AMD Ryzen 7 3800X", "cores": 4, "ram_gb": 7.8}
+    candidate = receipt(repo)
+    candidate["hardware"] = {"cpu": "AMD EPYC 9B14", "cores": 4, "ram_gb": 15.6}
+
+    loose = compare(baseline, candidate, repo_root=repo)
+    assert loose["ok"] is True
+    assert "ram_gb differs" in loose["hardware"]["mismatch"]
+
+    with pytest.raises(GateError, match="different hardware classes"):
+        compare(baseline, candidate, require_same_hardware=True, repo_root=repo)
+
+
+def test_cli_warns_about_cross_class_and_fails_when_required(repo, tmp_path, capsys):
+    baseline = receipt(repo)
+    baseline["hardware"] = {"cpu": "AMD Ryzen 7 3800X", "cores": 4, "ram_gb": 7.8}
+    candidate = receipt(repo)
+    candidate["hardware"] = {"cpu": "AMD EPYC 9B14", "cores": 4, "ram_gb": 15.6}
+    baseline_path = tmp_path / "baseline.json"
+    candidate_path = tmp_path / "candidate.json"
+    baseline_path.write_text(json.dumps(baseline), encoding="utf-8")
+    candidate_path.write_text(json.dumps(candidate), encoding="utf-8")
+    argv = [
+        "--baseline",
+        str(baseline_path),
+        "--candidate",
+        str(candidate_path),
+        "--repo-root",
+        str(repo),
+    ]
+
+    assert main(argv) == 0
+    assert "hardware class differs" in capsys.readouterr().err
+
+    assert main([*argv, "--require-same-hardware"]) == 2
+    captured = capsys.readouterr()
+    assert "search gate:" in captured.out
+    assert "different hardware classes" in captured.out

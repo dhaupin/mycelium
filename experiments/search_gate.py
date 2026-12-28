@@ -19,8 +19,10 @@ import argparse
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
+from . import reference_hardware
 from .search_perf import (
     PROVENANCE_SCHEMA,
     PROVENANCE_SOURCES,
@@ -292,6 +294,7 @@ def compare(
     max_qps_regression: float = 0.50,
     max_bytes_regression: float = 0.10,
     require_same_plan: bool = False,
+    require_same_hardware: bool = False,
     repo_root: Path | str | None = None,
 ) -> dict:
     for field in ("name", "dim", "count"):
@@ -308,6 +311,18 @@ def compare(
             "chosen plan changed with --require-same-plan: "
             f"baseline={base['plan']!r} candidate={cand['plan']!r}; "
             + _regen_hint()
+        )
+
+    hardware = reference_hardware.summary(
+        baseline.get("hardware"), candidate.get("hardware")
+    )
+    if require_same_hardware and hardware["mismatch"]:
+        raise GateError(
+            "baseline and candidate were measured on different hardware classes "
+            f"({hardware['mismatch']}; baseline {hardware['baseline']}; "
+            f"candidate {hardware['candidate']}); latency and QPS are not "
+            "comparable across classes - regenerate the baseline on the runner "
+            "that produces the candidate"
         )
 
     base_hash = baseline["corpus"].get("hash")
@@ -389,10 +404,12 @@ def compare(
             "max_qps_regression": max_qps_regression,
             "max_bytes_regression": max_bytes_regression,
             "require_same_plan": require_same_plan,
+            "require_same_hardware": require_same_hardware,
         },
         "baseline_plan": base["plan"],
         "candidate_plan": cand["plan"],
         "plan_changed": plan_changed,
+        "hardware": hardware,
         "provenance": {
             "baseline_commit": base_provenance["git_commit"],
             "candidate_commit": cand_provenance["git_commit"],
@@ -421,6 +438,14 @@ def main(argv=None) -> int:
         help="fail closed when the baseline and candidate chose different plans",
     )
     parser.add_argument(
+        "--require-same-hardware",
+        action="store_true",
+        help=(
+            "fail closed when the baseline and candidate were measured on "
+            "different machine classes (same cores, ram within 25%)"
+        ),
+    )
+    parser.add_argument(
         "--repo-root",
         type=Path,
         default=None,
@@ -439,6 +464,7 @@ def main(argv=None) -> int:
             max_qps_regression=args.max_qps_regression,
             max_bytes_regression=args.max_bytes_regression,
             require_same_plan=args.require_same_plan,
+            require_same_hardware=args.require_same_hardware,
             repo_root=args.repo_root,
         )
     except GateError as error:
@@ -446,6 +472,13 @@ def main(argv=None) -> int:
         return 2
     result["baseline"] = str(args.baseline)
     result["candidate"] = str(args.candidate)
+    if result["hardware"]["mismatch"]:
+        print(
+            "search gate: hardware class differs "
+            f"({result['hardware']['mismatch']}); latency and QPS were measured "
+            "across classes and the thresholds are not trustworthy for this pair",
+            file=sys.stderr,
+        )
     text = json.dumps(result, indent=2) + "\n"
     print(text, end="")
     if args.out:
