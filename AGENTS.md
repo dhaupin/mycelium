@@ -451,6 +451,12 @@ The Jekyll docs live in `docs/` and deploy to `https://docs.creadev.org/mycelium
   CLI docs, `docs/_data/nav.yml`, and the site menu.
 - SQL corpora pass PostgreSQL 119/119, MySQL 105/105, and SQLite 67/67;
   conformance passes 15/15.
+- T465-OPS-XBZ40: `scale-gate` compares a candidate against a committed baseline
+  whose source fingerprint covers `mycelium/store/kv.py`. Any engine change there
+  needs the documented `MYCELIUM_NATIVE=off` 20k/50-query regeneration, or the gate
+  fails closed with `stale baseline`. T463-PERF tripped that on staging; T465
+  refreshed it (recall 0.982, p99 0.405 ms, 2,981 QPS) and the same-plan candidate
+  passes.
 - T462-SQL-KGDAX: `UPDATE t SET (a, b) = <row>` is PostgreSQL-only
   (`Dialect.row_assignment`). The parser desugars the source into one
   `RowField(source, index, width, column)` per column, so key renames, vectors,
