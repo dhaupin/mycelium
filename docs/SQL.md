@@ -246,6 +246,20 @@ send the same JSON text through `$1`.
 - PostgreSQL and MySQL `CROSS|INNER|LEFT JOIN LATERAL (SELECT ...) alias`.
   The derived table is evaluated once per left row and can reference left-row
   columns; SQLite rejects `LATERAL`.
+- `VALUES` rows. `VALUES (1, 'a'), (2, 'b')` is a query with no target list: it
+  answers its rows directly, names the columns by dialect (`column1`, `column2`
+  in PostgreSQL and SQLite; `column_0`, `column_1` in MySQL), and accepts
+  `ORDER BY`, `LIMIT`, `OFFSET`, and set operations (`VALUES (1) UNION ALL
+  VALUES (2)`). MySQL writes each row as `ROW(...)`, so `VALUES ROW(1, 'a')` is
+  the MySQL spelling and a bare `(1, 'a')` is `42601`. A `VALUES` list stands in
+  for a table through `FROM (VALUES ...) AS t(a, b)`, including a `WHERE`, a
+  `JOIN`, a CTE body, and an `INSERT ... SELECT` source; without the alias
+  column list the derived columns keep the generated names. Rows of different
+  widths raise `42601`, an empty row is `42601`, and more alias columns than
+  values is `42P10`. `EXPLAIN` reports `strategy: "values"`. Two gaps remain:
+  a scalar subquery `SELECT (VALUES (1))` and a row `IN (VALUES ...)` are not
+  supported, and SQLite accepts a `VALUES` set operation here where a real
+  SQLite rejects one.
 - PostgreSQL row values. `ROW(a, b)` and `(a, b)` build a transient row value;
   `(expr).f1` reads a field, and anonymous fields are named `f1`, `f2`, and so
   on. Comparison is lexicographic with SQL null semantics, `IN` accepts rows,
@@ -596,11 +610,11 @@ recursive CTEs, and explicit rejections for `RETURNING`, `ILIKE`, and
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 90/90 passed, 0 failed
+# postgres corpus: 110/110 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 90/90 passed, 0 failed
+# mysql corpus: 98/98 passed, 0 failed
 python -m experiments.sql_corpus --dialect sqlite
-# sqlite corpus: 59/59 passed, 0 failed
+# sqlite corpus: 61/61 passed, 0 failed
 ```
 
 The runner writes `labs/data/sql_corpus_receipt.json`,
@@ -1329,10 +1343,10 @@ part of the MySQL adapter. `sql.embedded` is the in-process SQLite surface;
 `sql.d1_http` is the remote D1 surface. The SQLite dialect is implemented for
 the committed corpus:
 
-- `sql/corpus/sqlite/corpus.json` - 56 executable cases, 163 steps;
+- `sql/corpus/sqlite/corpus.json` - 61 executable cases;
 - `sql/corpus/sqlite/planned.json` - no planned features;
 - `sql/corpus/sqlite/unsupported.json` - 5 explicit non-goals;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 59/59 corpus pass;
+- `labs/data/sql_corpus_sqlite_receipt.json` - 61/61 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: done`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs the corpus. A step may

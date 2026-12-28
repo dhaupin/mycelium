@@ -2884,6 +2884,54 @@
      }
     }
    ]
+  },
+  {
+   "id": "mysql-values-rows",
+   "steps": [
+    {
+     "sql": "VALUES ROW(1, 'a'), ROW(2, 'b')",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "column_1",
+       "column_2"
+      ],
+      "rows": [
+       [
+        1,
+        "a"
+       ],
+       [
+        2,
+        "b"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT t.id, t.name FROM (VALUES ROW(1, 'a'), ROW(2, 'b')) AS t(id, name) WHERE t.id > 1",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id",
+       "name"
+      ],
+      "rows": [
+       [
+        2,
+        "b"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "VALUES (1, 'a')",
+     "error": {
+      "kind": "SQLSyntaxError",
+      "message": "ROW(...)"
+     }
+    }
+   ]
   }
  ]
 }

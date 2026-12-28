@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 97,
-    "total": 97
+    "passed": 98,
+    "total": 98
   },
   "corpus": "sql/corpus/mysql/corpus.json",
-  "corpus_sha256": "1255c53a340414a98b302f610917a77981d8d7290fe305ca62f727b8dd405b7c",
+  "corpus_sha256": "3d83b4792f93cb86cdd085d8db551e844a4a7fe3e717ad4cedd8446accaee76d",
   "dialect": "mysql",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-25T23:34:36+00:00",
+  "generated_at": "2026-12-28T00:36:44+00:00",
   "lanes": {
     "execution": 2,
-    "semantics": 95
+    "semantics": 96
   },
   "results": [
     {
@@ -1610,6 +1610,32 @@
           },
           "ok": true,
           "sql": "SELECT JSON_SET('{\"a\": 1}', '$.*', 1) AS v"
+        }
+      ]
+    },
+    {
+      "id": "mysql-values-rows",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "VALUES ROW(1, 'a'), ROW(2, 'b')",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT t.id, t.name FROM (VALUES ROW(1, 'a'), ROW(2, 'b')) AS t(id, name) WHERE t.id > 1",
+          "tag": "SELECT 1"
+        },
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLSyntaxError"
+          },
+          "ok": true,
+          "sql": "VALUES (1, 'a')"
         }
       ]
     }

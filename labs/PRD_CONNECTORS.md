@@ -403,7 +403,7 @@ git diff --check
 
 And these remain true:
 
-- PostgreSQL 88/88, MySQL 88/88, SQLite 56/56.
+- PostgreSQL 110/110, MySQL 98/98, SQLite 61/61.
 - D1 receipt 16/16; MySQL wire 9/9; prepared 6/6.
 - `import mycelium` pulls no new optional runtime and does not import
   `mycelium_ext`.

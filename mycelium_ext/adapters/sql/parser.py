@@ -862,6 +862,9 @@ class SelectStatement:
     ctes: tuple[CTE, ...] = ()
     distinct_on: tuple[object, ...] = ()
     set_ops: tuple[SetOp, ...] = ()
+    # `VALUES (1, 'a'), (2, 'b')` is a query with no target list; each inner
+    # tuple is one output row and the columns are named by the dialect.
+    values: tuple[tuple[object, ...], ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -1131,6 +1134,8 @@ class Parser:
             return self.parse_with()
         if token.kind == "KEYWORD" and token.value == "SELECT":
             return self.parse_select()
+        if token.kind == "KEYWORD" and token.value == "VALUES":
+            return self.parse_values()
         if token.kind == "KEYWORD" and token.value in ("INSERT", "REPLACE"):
             return self.parse_insert()
         if token.kind == "KEYWORD" and token.value == "ALTER":
@@ -2213,6 +2218,58 @@ class Parser:
             return self.parse_expression()
         return None
 
+    def parse_values(self, core_only: bool = False) -> SelectStatement:
+        """Parse `VALUES (...), (...)` as a query with generated column names."""
+        self.expect_keyword("VALUES")
+        rows: list[tuple[object, ...]] = []
+        width = None
+        while True:
+            if self.dialect.values_rows == "row":
+                if not self.match_keyword("ROW"):
+                    raise SQLSyntaxError("VALUES rows must be written ROW(...)")
+            self.expect("PUNCT", "(")
+            if self.match("PUNCT", ")"):
+                raise SQLSyntaxError("VALUES row must have at least one column")
+            row = []
+            while True:
+                row.append(self.parse_expression())
+                if not self.match("PUNCT", ","):
+                    break
+            self.expect("PUNCT", ")")
+            if width is None:
+                width = len(row)
+            elif len(row) != width:
+                raise SQLSyntaxError("VALUES lists must all be the same length")
+            rows.append(tuple(row))
+            if not self.match("PUNCT", ","):
+                break
+        statement = SelectStatement(table=None, items=(), values=tuple(rows))
+        if core_only:
+            return statement
+        statement = self._parse_intersect_chain(statement)
+        while True:
+            if self.match_keyword("UNION"):
+                operator = "union"
+            elif self.match_keyword("EXCEPT"):
+                operator = "except"
+            else:
+                break
+            if self.match_keyword("ALL"):
+                operator += " all"
+            right = self._parse_intersect_chain(self._parse_set_operand())
+            statement = replace(
+                statement, set_ops=statement.set_ops + (SetOp(operator, right),)
+            )
+        order = self.parse_order_items()
+        limit = None
+        offset = None
+        if self.match_keyword("LIMIT"):
+            limit = self.parse_expression()
+        if self.match_keyword("OFFSET"):
+            offset = self.parse_expression()
+        self.match("PUNCT", ";")
+        return replace(statement, order=order, limit=limit, offset=offset)
+
     def parse_select(self) -> SelectStatement:
         statement = self._parse_intersect_chain(self.parse_select_core())
         while True:
@@ -2261,6 +2318,11 @@ class Parser:
                 raise SQLSyntaxError("set operation operand must be a SELECT")
             self.expect("PUNCT", ")")
             return statement
+        if (
+            self.peek().kind == "KEYWORD"
+            and self.peek().value == "VALUES"
+        ):
+            return self.parse_values(core_only=True)
         return self.parse_select_core()
 
     def parse_select_core(self) -> SelectStatement:
