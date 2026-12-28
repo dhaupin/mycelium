@@ -1354,12 +1354,18 @@ class MyceliumKV:
         }
 
     def _apply_payload_index_batch(
-        self, prepared_payloads, old_payloads: dict, changed=None
+        self,
+        prepared_payloads,
+        old_payloads: dict,
+        changed=None,
+        changed_by_key: dict | None = None,
     ) -> None:
         """Update the payload index for a bulk put with one ordered merge.
 
         ``changed`` is the field set the caller assigned; it lets the index
         skip diffing untouched fields. ``None`` diffs every field.
+        ``changed_by_key`` carries one hint per owned transaction row and takes
+        precedence; a row without a hint gets the full diff for that row.
         """
         index = self._payload_index
         if index is None:
@@ -1373,7 +1379,17 @@ class MyceliumKV:
             if key in old_payloads
         ]
         if replaced:
-            if changed is None:
+            if changed_by_key is not None:
+                items = []
+                for key, old, new in replaced:
+                    fields = changed_by_key.get(key)
+                    if fields is None:
+                        old_map = old if isinstance(old, Mapping) else {}
+                        new_map = new if isinstance(new, Mapping) else {}
+                        fields = set(old_map) | set(new_map)
+                    items.append((key, old, new, fields))
+                index.replace_many_delta(items)
+            elif changed is None:
                 index.replace_many(replaced)
             else:
                 index.replace_many_delta(
@@ -1629,19 +1645,28 @@ class MyceliumKV:
         return self._apply_prepared(prepared)
 
     def _write_put_rows(self, rows) -> dict:
-        """Write owned ``(key, vector, payload)`` triples as one WAL frame.
+        """Write owned put rows as one WAL frame.
 
-        A transaction stages exactly that shape, so this path skips building a
-        mapping per row for the batch it is about to serialize anyway.
+        A row is ``(key, vector, payload)`` or ``(key, vector, payload,
+        changed)``. A transaction stages exactly that shape, so this path skips
+        building a mapping per row for the batch it is about to serialize
+        anyway. ``changed`` names the payload fields the caller assigned.
         """
         self._require_vectors("write_batch")
         prepared = []
+        changed_by_key = {}
         for position, row in enumerate(rows):
-            if type(row) is not tuple or len(row) != 3:
+            if type(row) is not tuple or len(row) not in (3, 4):
                 raise TypeError(
-                    f"operation {position} must be a (key, vector, payload) triple"
+                    f"operation {position} must be a (key, vector, payload) "
+                    "triple or a triple plus changed fields"
                 )
-            key, array, payload = row
+            if len(row) == 4:
+                key, array, payload, changed = row
+                if changed is not None:
+                    changed_by_key[key] = tuple(changed)
+            else:
+                key, array, payload = row
             if not isinstance(key, str):
                 raise TypeError(f"operation {position} key must be a string")
             if not isinstance(array, np.ndarray):
@@ -1651,9 +1676,11 @@ class MyceliumKV:
             elif array.dtype != self.vector_dtype:
                 array = array.astype(self.vector_dtype)
             prepared.append((True, key, array, payload))
-        return self._apply_prepared(prepared)
+        return self._apply_prepared(
+            prepared, changed_by_key=changed_by_key or None
+        )
 
-    def _apply_prepared(self, prepared) -> dict:
+    def _apply_prepared(self, prepared, changed_by_key=None) -> dict:
         """Encode and apply ``(is_put, key, vector, payload)`` rows."""
         if not prepared:
             return {"written": 0, "deleted": 0, "count": len(self)}
@@ -1723,7 +1750,9 @@ class MyceliumKV:
             deleted += self._delete_keys(pending_deletes)
         if bulk_index:
             self._apply_payload_index_batch(
-                ((item[1], item[3]) for item in prepared), old_payloads
+                ((item[1], item[3]) for item in prepared),
+                old_payloads,
+                changed_by_key=changed_by_key,
             )
         if refit:
             self.refit()

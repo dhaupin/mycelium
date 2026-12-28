@@ -1,0 +1,279 @@
+{
+  "hardware": {
+    "cpu_count": 4,
+    "kernel": "7.0.0-38-generic",
+    "machine": "x86_64",
+    "python": "3.12.3"
+  },
+  "queries": 200,
+  "rows": 100000,
+  "runs": [
+    {
+      "adapter": "sql.sqlite",
+      "bulk_insert": {
+        "rows": 100000,
+        "rows_per_s": 48626.9,
+        "wall_s": 2.056
+      },
+      "bulk_insert_batch": {
+        "rows": 100000,
+        "rows_per_s": 84604.8,
+        "wall_s": 1.182
+      },
+      "delete": {
+        "count": 100,
+        "ops_per_s": 6101.6,
+        "wall_s": 0.016
+      },
+      "disk_bytes": 3256058,
+      "engine": "mycelium",
+      "filter_agg": {
+        "count": 200,
+        "digest": "552e9d47b612d997",
+        "max_ms": 163.843,
+        "mean_ms": 1.234,
+        "ops_per_s": 810.0,
+        "p50_ms": 0.394,
+        "p95_ms": 0.539,
+        "p99_ms": 0.855,
+        "sample": [
+          [
+            1597,
+            133643,
+            503.853613
+          ]
+        ]
+      },
+      "final_count": 99900,
+      "group_by": {
+        "count": 20,
+        "digest": "58b7f7f725f2d2f7",
+        "max_ms": 2.11,
+        "mean_ms": 1.153,
+        "ops_per_s": 867.1,
+        "p50_ms": 1.213,
+        "p95_ms": 1.677,
+        "p99_ms": 2.024,
+        "sample": [
+          [
+            "cat-00",
+            1526,
+            127766,
+            504.366579
+          ],
+          [
+            "cat-01",
+            1615,
+            134906,
+            502.076941
+          ],
+          [
+            "cat-02",
+            1578,
+            131987,
+            494.679651
+          ]
+        ]
+      },
+      "join": {
+        "count": 20,
+        "digest": "9a0420a539f93493",
+        "max_ms": 76.149,
+        "mean_ms": 4.709,
+        "ops_per_s": 212.4,
+        "p50_ms": 0.89,
+        "p95_ms": 5.223,
+        "p99_ms": 61.964,
+        "sample": [
+          [
+            "cat-11",
+            "label-11",
+            4963,
+            245783,
+            9384311.925
+          ]
+        ]
+      },
+      "order_limit": {
+        "count": 50,
+        "digest": "3d99f47cac1db127",
+        "max_ms": 85.38,
+        "mean_ms": 1.767,
+        "ops_per_s": 565.8,
+        "p50_ms": 0.056,
+        "p95_ms": 0.094,
+        "p99_ms": 43.617
+      },
+      "point_get": {
+        "count": 200,
+        "digest": "b3d7ca339e939221",
+        "max_ms": 2.507,
+        "mean_ms": 0.048,
+        "ops_per_s": 20828.9,
+        "p50_ms": 0.013,
+        "p95_ms": 0.027,
+        "p99_ms": 2.115
+      },
+      "range_count": {
+        "count": 200,
+        "digest": "fe84bbc54e691245",
+        "max_ms": 111.491,
+        "mean_ms": 0.725,
+        "ops_per_s": 1379.3,
+        "p50_ms": 0.092,
+        "p95_ms": 0.232,
+        "p99_ms": 3.443
+      },
+      "rss_mb": null,
+      "txn_100": {
+        "count": 20,
+        "max_ms": 53.128,
+        "mean_ms": 15.757,
+        "ops_per_s": 63.5,
+        "p50_ms": 12.264,
+        "p95_ms": 28.893,
+        "p99_ms": 48.281
+      },
+      "update": {
+        "count": 200,
+        "ops_per_s": 8537.6,
+        "wall_s": 0.023
+      },
+      "version": "0.5.0"
+    },
+    {
+      "bulk_insert": {
+        "rows": 100000,
+        "rows_per_s": 267490.1,
+        "wall_s": 0.374
+      },
+      "bulk_insert_batch": {
+        "rows": 100000,
+        "rows_per_s": 693436.3,
+        "wall_s": 0.144
+      },
+      "delete": {
+        "count": 100,
+        "ops_per_s": 5752.2,
+        "wall_s": 0.017
+      },
+      "disk_bytes": 15115320,
+      "engine": "sqlite",
+      "filter_agg": {
+        "count": 200,
+        "digest": "552e9d47b612d997",
+        "max_ms": 13.467,
+        "mean_ms": 3.293,
+        "ops_per_s": 303.7,
+        "p50_ms": 2.84,
+        "p95_ms": 5.795,
+        "p99_ms": 8.431,
+        "sample": [
+          [
+            1597,
+            133643,
+            503.853613
+          ]
+        ]
+      },
+      "final_count": 99900,
+      "group_by": {
+        "count": 20,
+        "digest": "58b7f7f725f2d2f7",
+        "max_ms": 91.128,
+        "mean_ms": 65.583,
+        "ops_per_s": 15.2,
+        "p50_ms": 62.129,
+        "p95_ms": 88.988,
+        "p99_ms": 90.7,
+        "sample": [
+          [
+            "cat-00",
+            1526,
+            127766,
+            504.366579
+          ],
+          [
+            "cat-01",
+            1615,
+            134906,
+            502.076941
+          ],
+          [
+            "cat-02",
+            1578,
+            131987,
+            494.679651
+          ]
+        ]
+      },
+      "join": {
+        "count": 20,
+        "digest": "9a0420a539f93493",
+        "max_ms": 9.536,
+        "mean_ms": 5.578,
+        "ops_per_s": 179.3,
+        "p50_ms": 5.596,
+        "p95_ms": 8.894,
+        "p99_ms": 9.408,
+        "sample": [
+          [
+            "cat-11",
+            "label-11",
+            4963,
+            245783,
+            9384311.925
+          ]
+        ]
+      },
+      "journal": "wal",
+      "order_limit": {
+        "count": 50,
+        "digest": "3d99f47cac1db127",
+        "max_ms": 0.136,
+        "mean_ms": 0.025,
+        "ops_per_s": 39265.6,
+        "p50_ms": 0.021,
+        "p95_ms": 0.048,
+        "p99_ms": 0.101
+      },
+      "point_get": {
+        "count": 200,
+        "digest": "b3d7ca339e939221",
+        "max_ms": 0.117,
+        "mean_ms": 0.008,
+        "ops_per_s": 123580.3,
+        "p50_ms": 0.007,
+        "p95_ms": 0.01,
+        "p99_ms": 0.026
+      },
+      "range_count": {
+        "count": 200,
+        "digest": "fe84bbc54e691245",
+        "max_ms": 4.404,
+        "mean_ms": 0.48,
+        "ops_per_s": 2084.9,
+        "p50_ms": 0.395,
+        "p95_ms": 0.551,
+        "p99_ms": 2.931
+      },
+      "rss_mb": null,
+      "txn_100": {
+        "count": 20,
+        "max_ms": 7.291,
+        "mean_ms": 2.575,
+        "ops_per_s": 388.3,
+        "p50_ms": 2.032,
+        "p95_ms": 6.426,
+        "p99_ms": 7.118
+      },
+      "update": {
+        "count": 200,
+        "ops_per_s": 26134.2,
+        "wall_s": 0.008
+      },
+      "version": "3.45.1"
+    }
+  ],
+  "schema": "mycelium-sql-1v1@1"
+}
