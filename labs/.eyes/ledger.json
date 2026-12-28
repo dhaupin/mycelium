@@ -394,5 +394,20 @@
     "ratified": false,
     "id": "row-0018",
     "ts": 1798413196689
+  },
+  {
+    "type": "wave",
+    "agent": "local-agent",
+    "commit": "uncommitted",
+    "artifacts": [
+      "community-theme-dark/desktop-1280/current.png",
+      "community-theme-light/desktop-1280/current.png",
+      "community-theme-dark/mobile-390/current.png",
+      "community-theme-light/mobile-390/current.png"
+    ],
+    "note": "community snapshot rebuild: /community shows the new snapshot hash and the 0.5.1 record set",
+    "ratified": false,
+    "id": "row-0019",
+    "ts": 1798436456733
   }
 ]

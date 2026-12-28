@@ -9,7 +9,7 @@ description: Connect an app provider to a mycelium site without copying a layout
 
 mycelium builds the site shell; it does not decide what an app inside that shell looks like. The app-provider seam is how a site says "this tree also runs this app" without handing its layout to the app, and without the app importing mycelium's internals.
 
-The seam is data. A provider is a `mycelium.provider@1` descriptor, usually `mycelium.provider.json` beside the provider's code or a `mycelium.provider` path in its `package.json`. mycelium reads the descriptor and never imports the provider runtime. That is what keeps the dependency direction honest: the site depends on the provider, the provider depends on the site's published contract, and mycelium depends on neither.
+The seam is data. A provider is a `coreforge.provider@1` descriptor, usually `coreforge.provider.json` beside the provider's code or a `coreforge.provider` path in its `package.json`. mycelium reads the descriptor and never imports the provider runtime. That is what keeps the dependency direction honest: the site depends on the provider, the provider depends on the site's published contract, and mycelium depends on neither.
 
 ## The site side
 
@@ -24,18 +24,18 @@ export default {
 }
 ```
 
-`id` is the local name and the provider's namespace, `source` is a package, a path, or a built-in id, and `capabilities` narrows what the site actually uses. `mycelium app add` writes both this entry and `mycelium.providers.lock.json`; `mycelium app remove` reverses the generated half. The lock records the descriptor path and hash, roles, capabilities, files, hooks, islands, and env names, so a later descriptor edit is drift rather than a silent upgrade.
+`id` is the local name and the provider's namespace, `source` is a package, a path, or a built-in id, and `capabilities` narrows what the site actually uses. `coreforge app add` writes both this entry and `coreforge.providers.lock.json`; `coreforge app remove` reverses the generated half. The lock records the descriptor path and hash, roles, capabilities, files, hooks, islands, and env names, so a later descriptor edit is drift rather than a silent upgrade.
 
 ```bash
-mycelium app validate ./providers/booking
-mycelium app plan ./providers/booking --capabilities booking
-mycelium app add ./providers/booking --capabilities booking
-mycelium app remove booking
-mycelium app health .              # env presence; --resolve probes health endpoints
-mycelium app recipe <recipe.json> .
+coreforge app validate ./providers/booking
+coreforge app plan ./providers/booking --capabilities booking
+coreforge app add ./providers/booking --capabilities booking
+coreforge app remove booking
+coreforge app health .              # env presence; --resolve probes health endpoints
+coreforge app recipe <recipe.json> .
 ```
 
-`app list`, `app plan`, `app health`, and `app recipe` accept `--json`; the shape is the railyard contract (`mycelium.providers@1`, `mycelium.plan@1`). A plan is the review artifact: the same object the add command consumes, with the config, lock, island, and hook actions it would take. If the plan has an error, nothing is written.
+`app list`, `app plan`, `app health`, and `app recipe` accept `--json`; the shape is the railyard contract (`coreforge.providers@1`, `coreforge.plan@1`). A plan is the review artifact: the same object the add command consumes, with the config, lock, island, and hook actions it would take. If the plan has an error, nothing is written.
 
 ## Namespaces belong to the layer, not the name
 
@@ -55,7 +55,7 @@ The namespace is the owner, not a decoration. `coreforge:islands` and `prestruct
 
 ```json
 {
-  "contract": "mycelium.provider@1",
+  "contract": "coreforge.provider@1",
   "id": "booking",
   "version": "1.4.0",
   "roles": ["client", "server"],
@@ -72,7 +72,7 @@ The namespace is the owner, not a decoration. `coreforge:islands` and `prestruct
 
 Roles describe what kind of provider this is: a platform provider such as appstruct, a capability provider such as booking, or a thin build provider. Capabilities are the public verbs the site can request; a capability the descriptor does not advertise is refused by name. Hooks are the parts of a layer the provider expects: `coreforge:islands`, `coreforge:functions`, `coreforge:build`, and the rest of the mycelium hook table, or a dependency requirement such as `prestruct:islands`. A dependency requirement is reported, never satisfied by the shell. Env names are declared, never injected; `app health` checks presence and never reads or prints a value.
 
-`mycelium app add` registers a local or package provider's client islands in a shell site's `web/src/AppIslands.jsx` as lazy `{ load: () => import(...) }` entries. The registry key is the namespaced id (`booking:checkout` for provider `booking`), so two providers may each offer a local `checkout` without colliding; a site-owned island stays `checkout` and is classified `site:checkout`. An external app owns its own registry; mycelium writes no shell registry entry for it and says so in the plan. A name the registry already owns refuses before any file is touched. A built-in descriptor such as `appstruct` has no local source to import; it writes only the config and lock, with a warning that the runtime package still has to be installed by the app.
+`coreforge app add` registers a local or package provider's client islands in a shell site's `web/src/AppIslands.jsx` as lazy `{ load: () => import(...) }` entries. The registry key is the namespaced id (`booking:checkout` for provider `booking`), so two providers may each offer a local `checkout` without colliding; a site-owned island stays `checkout` and is classified `site:checkout`. An external app owns its own registry; mycelium writes no shell registry entry for it and says so in the plan. A name the registry already owns refuses before any file is touched. A built-in descriptor such as `appstruct` has no local source to import; it writes only the config and lock, with a warning that the runtime package still has to be installed by the app.
 
 An island receives its props as serializable JSON:
 
@@ -102,15 +102,15 @@ Railyard selects a recipe and opens the PR; mycelium resolves it without writing
 
 ```json
 {
-  "contract": "mycelium.recipe@1",
+  "contract": "coreforge.recipe@1",
   "name": "gistory-root",
-  "answers": { "name": "Gistory", "url": "https://gistory.creadev.org", "repo": "https://github.com/Mycelium contributors/gistory", "description": "..." },
+  "answers": { "name": "Gistory", "url": "https://gistory.creadev.org", "repo": "https://github.com/dhaupin/gistory", "description": "..." },
   "web": { "mode": "external", "root": ".", "dist": "dist", "identityView": "src/site.config.js", "tokens": "src/themes/active.css", "build": "build" },
   "integrations": []
 }
 ```
 
-`answers` is the same answer set `create` consumes, `web` is the same shape `site.config.js` carries, and `integrations` is the same provider list. `mycelium app recipe <file> [dir] --json` validates all three and returns the resolved plan; it writes no config, no lock, and no file. A provider with no build contract is refused by name rather than guessed at.
+`answers` is the same answer set `create` consumes, `web` is the same shape `site.config.js` carries, and `integrations` is the same provider list. `coreforge app recipe <file> [dir] --json` validates all three and returns the resolved plan; it writes no config, no lock, and no file. A provider with no build contract is refused by name rather than guessed at.
 
 `coreforge check` runs both provider gates: `check-integrations` resolves every declared descriptor and compares the committed lock field by field; `check-islands` holds the site-owned registry and the page placeholders together. `coreforge doctor` runs the same battery. Neither gate imports the provider runtime at build time.
 

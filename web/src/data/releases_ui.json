@@ -54,12 +54,12 @@
       "notes": [
         "Every site route is linked from the site menu (`web/src/pages/nav.js`), including the research, geometry, benchmark, and style-guide pages.",
         "`docs/FORAGE.md` documents pinned forays, signed receipts, and colony sync. `docs/CLI.md` documents the Python lane and forage commands plus the full Node CLI.",
-        "`mycelium forage symbiont`: a bounded, opt-in idle-cycle loop for a pinned foray, with a separate compute identity, `--share` duty cycle, active-time cap, signed receipts, and `--no-publish` for local runs.",
+        "`mycelium forage symbiont`: a bounded, opt-in idle-cycle loop for a pinned foray, with a separate compute identity, `--share` duty cycle, active-time cap, and signed receipts; it runs locally by default, `--publish` sends receipts to a compute colony, and `--no-publish` forces local.",
         "`search` is a foray grid axis, so a shard can name a registered search policy rather than always running flat search.",
         "`gistory-sync>=1.3.0` is the transport; Mycelium keeps the relay env, bounded 429/503 retries, and own-read semantics.",
         "`python -m experiments.lane_sweep --profile fixed-128-lg` runs the sweep on a named profile with its held-out queries, records the profile name and pinned hash in the report, and writes to `labs/data/lane_sweep_<profile>.json` unless `--out` names another path."
       ],
-      "note_count": 102
+      "note_count": 104
     },
     {
       "version": "0.5.0",
