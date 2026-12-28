@@ -3908,6 +3908,130 @@
      }
     }
    ]
+  },
+  {
+   "id": "postgres-values-rows",
+   "steps": [
+    {
+     "sql": "VALUES (1, 'a'), (2, 'b')",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "column1",
+       "column2"
+      ],
+      "rows": [
+       [
+        1,
+        "a"
+       ],
+       [
+        2,
+        "b"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT t.id, t.name FROM (VALUES (1, 'a'), (2, 'b')) AS t(id, name) WHERE t.name = 'b'",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "id",
+       "name"
+      ],
+      "rows": [
+       [
+        2,
+        "b"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT v.label, d.id FROM (VALUES ('x', 'a'), ('y', 'b')) AS v(label, id) JOIN documents AS d ON d.id = v.id ORDER BY d.id",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "label",
+       "id"
+      ],
+      "rows": [
+       [
+        "x",
+        "a"
+       ],
+       [
+        "y",
+        "b"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "VALUES (2), (1), (3) ORDER BY column1 DESC LIMIT 2",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "column1"
+      ],
+      "rows": [
+       [
+        3
+       ],
+       [
+        2
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "VALUES (1) UNION ALL VALUES (2)",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "column1"
+      ],
+      "rows": [
+       [
+        1
+       ],
+       [
+        2
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "WITH x AS (VALUES (1), (2)) SELECT sum(column1) AS total FROM x",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "total"
+      ],
+      "rows": [
+       [
+        3
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT * FROM (VALUES (1, 2)) AS t(a, b, c)",
+     "error": {
+      "kind": "SQLError",
+      "code": "42P10",
+      "message": "columns specified"
+     }
+    },
+    {
+     "sql": "VALUES (1, 2), (3)",
+     "error": {
+      "kind": "SQLSyntaxError",
+      "message": "same length"
+     }
+    }
+   ]
   }
  ],
  "extra_tables": [

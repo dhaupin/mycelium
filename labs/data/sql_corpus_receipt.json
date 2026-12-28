@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 109,
-    "total": 109
+    "passed": 110,
+    "total": 110
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "58fd7e0a9d76ea2f92d63c2fcf1b8b59dc52b14c68fa812facbf21832ebf3d2f",
+  "corpus_sha256": "f43018373c6a4d73d743098ce5e374b2fdbcef0bc657ca1cb3485dffaa90d05d",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-27T22:23:12+00:00",
+  "generated_at": "2026-12-28T00:36:26+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 104
+    "semantics": 105
   },
   "results": [
     {
@@ -2078,6 +2078,64 @@
           "rows": 0,
           "sql": "SELECT id FROM documents WHERE tenant = 't9' AND lower(title) = 'alpha' ORDER BY id",
           "tag": "SELECT 0"
+        }
+      ]
+    },
+    {
+      "id": "postgres-values-rows",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "VALUES (1, 'a'), (2, 'b')",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT t.id, t.name FROM (VALUES (1, 'a'), (2, 'b')) AS t(id, name) WHERE t.name = 'b'",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT v.label, d.id FROM (VALUES ('x', 'a'), ('y', 'b')) AS v(label, id) JOIN documents AS d ON d.id = v.id ORDER BY d.id",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "VALUES (2), (1), (3) ORDER BY column1 DESC LIMIT 2",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "VALUES (1) UNION ALL VALUES (2)",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "WITH x AS (VALUES (1), (2)) SELECT sum(column1) AS total FROM x",
+          "tag": "SELECT 1"
+        },
+        {
+          "error": {
+            "code": "42P10",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT * FROM (VALUES (1, 2)) AS t(a, b, c)"
+        },
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLSyntaxError"
+          },
+          "ok": true,
+          "sql": "VALUES (1, 2), (3)"
         }
       ]
     }

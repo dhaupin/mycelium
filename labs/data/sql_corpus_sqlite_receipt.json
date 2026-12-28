@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 60,
-    "total": 60
+    "passed": 61,
+    "total": 61
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "37313d8b417bdea75ba37c4343c4558764bbba569cdf1a3e13972668aa673b0b",
+  "corpus_sha256": "4602d8f5afed482f43a5c1da412a1b39e1d8eaf26f6c13670eab9d66999565aa",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-26T00:02:16+00:00",
+  "generated_at": "2026-12-28T00:36:44+00:00",
   "lanes": {
     "execution": 1,
-    "semantics": 59
+    "semantics": 60
   },
   "results": [
     {
@@ -1098,7 +1098,7 @@
         {
           "ok": true,
           "rows": 0,
-          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-gg_8kadj/attach-database.tenants.npz' AS tenants",
+          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-k9wylysc/attach-database.tenants.npz' AS tenants",
           "tag": "ATTACH"
         },
         {
@@ -1456,6 +1456,24 @@
           },
           "ok": true,
           "sql": "SELECT GREATEST(1, 5)"
+        }
+      ]
+    },
+    {
+      "id": "sqlite-values-rows",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "VALUES (1, 'a'), (2, 'b')",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT t.name FROM (VALUES (1, 'a'), (2, 'b')) AS t(id, name) ORDER BY t.id DESC LIMIT 1",
+          "tag": "SELECT 1"
         }
       ]
     }

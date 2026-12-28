@@ -43,7 +43,7 @@ shipped as stage 2; Supabase platform parity remains deferred.
   filtered-right-side join-key pruning.
   The committed corpora are `sql/corpus/postgres/corpus.json`
   (90 cases), `sql/corpus/mysql/corpus.json` (90 cases), and
-  `sql/corpus/sqlite/corpus.json` (56 cases); the MySQL wire receipts are
+  `sql/corpus/sqlite/corpus.json` (61 cases); the MySQL wire receipts are
   `labs/data/mysql_wire_receipt.json` and
   `labs/data/mysql_prepared_receipt.json`. C4 joins, subqueries, CTEs, and the
   `pg_catalog` compatibility views are gated by the PostgreSQL corpus.
@@ -59,7 +59,7 @@ shipped as stage 2; Supabase platform parity remains deferred.
   writes, use prepared statements and metadata probes, receive MySQL error
   numbers, and pass both wire receipts; the MySQL grammar corpus, the
   PostgreSQL client lane, and the SQLite corpus still pass. C8 evidence:
-  PostgreSQL 90/90, MySQL 90/90, SQLite 59/59; the SQLite plan now carries 0
+  PostgreSQL 110/110, MySQL 98/98, SQLite 61/61; the SQLite plan now carries 0
   planned features, 21 implemented features, and 5 non-goals.
 - **Blocked by:** nothing. SQLite is an active lane: SQ7 (atomic D1 batches),
   SQ8 (views), SQ9 (triggers), SQ10 (`sql.embedded`), SQ11 (`ATTACH
@@ -552,17 +552,17 @@ corpus proves the compatibility claim:
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 90/90 passed, 0 failed
+# postgres corpus: 110/110 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 90/90 passed, 0 failed
+# mysql corpus: 98/98 passed, 0 failed
 python -m experiments.mysql_wire_receipt
 # mysql wire: 9/9 passed, 0 failed
 python -m experiments.mysql_prepared_receipt
 # mysql prepared: 6/6 passed, 0 failed
 python -m experiments.sql_corpus --dialect sqlite
-# sqlite corpus: 59/59 passed, 0 failed
+# sqlite corpus: 61/61 passed, 0 failed
 python -m experiments.sqlite_corpus
-# sqlite plan: 56 cases, 163 steps, 0 planned, 21 implemented, 5 unsupported
+# sqlite plan: 61 cases, 180 steps, 0 planned, 22 implemented, 6 unsupported
 python -m experiments.sqlite_http_receipt
 # sqlite D1 HTTP: 16/16 passed, 0 failed
 ```

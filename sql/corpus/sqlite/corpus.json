@@ -2673,6 +2673,45 @@
      }
     }
    ]
+  },
+  {
+   "id": "sqlite-values-rows",
+   "steps": [
+    {
+     "sql": "VALUES (1, 'a'), (2, 'b')",
+     "expect": {
+      "tag": "SELECT 2",
+      "columns": [
+       "column1",
+       "column2"
+      ],
+      "rows": [
+       [
+        1,
+        "a"
+       ],
+       [
+        2,
+        "b"
+       ]
+      ]
+     }
+    },
+    {
+     "sql": "SELECT t.name FROM (VALUES (1, 'a'), (2, 'b')) AS t(id, name) ORDER BY t.id DESC LIMIT 1",
+     "expect": {
+      "tag": "SELECT 1",
+      "columns": [
+       "name"
+      ],
+      "rows": [
+       [
+        "b"
+       ]
+      ]
+     }
+    }
+   ]
   }
  ],
  "notes": {

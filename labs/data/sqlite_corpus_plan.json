@@ -59,17 +59,18 @@
     "glob-pattern",
     "null-comparison-semantics",
     "distinct-limit",
-    "greatest-is-not-a-sqlite-function"
+    "greatest-is-not-a-sqlite-function",
+    "sqlite-values-rows"
   ],
   "cases": {
-    "steps": 178,
-    "total": 60
+    "steps": 180,
+    "total": 61
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "37313d8b417bdea75ba37c4343c4558764bbba569cdf1a3e13972668aa673b0b",
+  "corpus_sha256": "4602d8f5afed482f43a5c1da412a1b39e1d8eaf26f6c13670eab9d66999565aa",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-26T00:02:23+00:00",
+  "generated_at": "2026-12-28T00:37:06+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [

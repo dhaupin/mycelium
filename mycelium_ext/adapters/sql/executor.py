@@ -6365,6 +6365,8 @@ class Engine:
                         "42601",
                     )
             return columns
+        if statement.values is not None:
+            return self._values_columns(len(statement.values[0]))
         sources = (
             self._source_columns(statement.from_item, local)
             if statement.from_item is not None
@@ -8981,6 +8983,60 @@ class Engine:
             if outer_row is not None:
                 self._outer_rows.pop()
 
+    def _values_columns(self, width: int) -> tuple[ResultColumn, ...]:
+        return tuple(
+            ResultColumn(
+                self.dialect.values_columns.format(index + 1), OID_TEXT, -1
+            )
+            for index in range(width)
+        )
+
+    def _select_values(
+        self,
+        statement: SelectStatement,
+        params,
+        max_rows: int | None,
+        ctes: dict[str, Materialized],
+    ) -> Result:
+        """Evaluate a `VALUES` list; it has no target list and no source."""
+        offset = (
+            self._limit_value(statement.offset, params, "OFFSET")
+            if statement.offset is not None
+            else 0
+        )
+        limit = (
+            self._limit_value(statement.limit, params, "LIMIT")
+            if statement.limit is not None
+            else None
+        )
+        columns = list(self._values_columns(len(statement.values[0])))
+        names = [column.name for column in columns]
+        rows = [
+            dict(zip(names, (self._eval(expression, {}, params) for expression in row)))
+            for row in statement.values
+        ]
+        sources = [
+            SourceColumn(None, column.name, column.oid) for column in columns
+        ]
+        if statement.order:
+            rows = self._ordered(
+                rows,
+                statement.order,
+                params,
+                statement,
+                sources,
+                limit=offset + limit if limit is not None else None,
+            )
+        if offset:
+            rows = rows[offset:]
+        if limit is not None:
+            rows = rows[:limit]
+        if max_rows is not None:
+            rows = rows[:max_rows]
+        projected = [tuple(row[name] for name in names) for row in rows]
+        self._apply_result_oids(columns, projected)
+        return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
+
     def _select_impl(
         self,
         statement: SelectStatement,
@@ -8992,6 +9048,8 @@ class Engine:
         self._cte_scope = local_ctes
         if statement.set_ops:
             return self._select_set_ops(statement, params, max_rows, local_ctes)
+        if statement.values is not None:
+            return self._select_values(statement, params, max_rows, local_ctes)
         offset = (
             self._limit_value(statement.offset, params, "OFFSET")
             if statement.offset is not None
@@ -15670,6 +15728,14 @@ class Engine:
                 self.budget,
                 self.adapter,
             ).to_dict()
+        elif inner.values is not None:
+            plan = {
+                "version": 1,
+                "strategy": "values",
+                "table": None,
+                "rows": len(inner.values),
+                "fallback": None,
+            }
         elif inner.from_item is None:
             plan = {
                 "version": 1,
