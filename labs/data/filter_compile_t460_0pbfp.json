@@ -1,0 +1,589 @@
+{
+  "schema": "mycelium-filter-compile-speed@1",
+  "task": "T460-PERF-0PBFP",
+  "baseline": "/workspace/chats/082a3af6c60337dfb75df414/base-t460",
+  "candidate": "/workspace/chats/082a3af6c60337dfb75df414/w-t460",
+  "direct": {
+    "rounds": 6,
+    "records": [
+      {
+        "trial": 0,
+        "baseline": {
+          "range_n_ms": 15.9665,
+          "range_tenant_n_ms": 18.2697,
+          "eq_n_ms": 15.2888,
+          "in_n_ms": 7.3944,
+          "range_ne_ms": 16.0482,
+          "or_range_ms": 23.0644,
+          "counts_digest": "8ad3fa9284ebe980"
+        },
+        "candidate": {
+          "range_n_ms": 12.1659,
+          "range_tenant_n_ms": 6.2149,
+          "eq_n_ms": 2.5844,
+          "in_n_ms": 4.2958,
+          "range_ne_ms": 7.6207,
+          "or_range_ms": 10.5955,
+          "counts_digest": "8ad3fa9284ebe980"
+        }
+      },
+      {
+        "trial": 1,
+        "candidate": {
+          "range_n_ms": 4.9846,
+          "range_tenant_n_ms": 4.2719,
+          "eq_n_ms": 2.8217,
+          "in_n_ms": 4.3528,
+          "range_ne_ms": 7.4129,
+          "or_range_ms": 10.3209,
+          "counts_digest": "8ad3fa9284ebe980"
+        },
+        "baseline": {
+          "range_n_ms": 12.2123,
+          "range_tenant_n_ms": 13.2725,
+          "eq_n_ms": 10.9461,
+          "in_n_ms": 7.9676,
+          "range_ne_ms": 21.2621,
+          "or_range_ms": 30.6636,
+          "counts_digest": "8ad3fa9284ebe980"
+        }
+      },
+      {
+        "trial": 2,
+        "baseline": {
+          "range_n_ms": 10.5778,
+          "range_tenant_n_ms": 12.9223,
+          "eq_n_ms": 13.3157,
+          "in_n_ms": 7.7777,
+          "range_ne_ms": 17.362,
+          "or_range_ms": 24.1398,
+          "counts_digest": "8ad3fa9284ebe980"
+        },
+        "candidate": {
+          "range_n_ms": 4.8949,
+          "range_tenant_n_ms": 4.2844,
+          "eq_n_ms": 5.1509,
+          "in_n_ms": 4.3578,
+          "range_ne_ms": 7.6947,
+          "or_range_ms": 12.5433,
+          "counts_digest": "8ad3fa9284ebe980"
+        }
+      },
+      {
+        "trial": 3,
+        "candidate": {
+          "range_n_ms": 4.6281,
+          "range_tenant_n_ms": 4.1895,
+          "eq_n_ms": 2.7153,
+          "in_n_ms": 4.2594,
+          "range_ne_ms": 7.5534,
+          "or_range_ms": 10.2984,
+          "counts_digest": "8ad3fa9284ebe980"
+        },
+        "baseline": {
+          "range_n_ms": 29.9911,
+          "range_tenant_n_ms": 13.5247,
+          "eq_n_ms": 11.8138,
+          "in_n_ms": 8.0647,
+          "range_ne_ms": 15.2075,
+          "or_range_ms": 23.5159,
+          "counts_digest": "8ad3fa9284ebe980"
+        }
+      },
+      {
+        "trial": 4,
+        "baseline": {
+          "range_n_ms": 14.6971,
+          "range_tenant_n_ms": 17.2456,
+          "eq_n_ms": 16.5444,
+          "in_n_ms": 10.202,
+          "range_ne_ms": 19.7627,
+          "or_range_ms": 23.8706,
+          "counts_digest": "8ad3fa9284ebe980"
+        },
+        "candidate": {
+          "range_n_ms": 4.6689,
+          "range_tenant_n_ms": 4.1129,
+          "eq_n_ms": 2.6435,
+          "in_n_ms": 4.2822,
+          "range_ne_ms": 7.6096,
+          "or_range_ms": 10.5289,
+          "counts_digest": "8ad3fa9284ebe980"
+        }
+      },
+      {
+        "trial": 5,
+        "candidate": {
+          "range_n_ms": 5.2388,
+          "range_tenant_n_ms": 4.3461,
+          "eq_n_ms": 2.8838,
+          "in_n_ms": 4.5529,
+          "range_ne_ms": 11.1777,
+          "or_range_ms": 15.5245,
+          "counts_digest": "8ad3fa9284ebe980"
+        },
+        "baseline": {
+          "range_n_ms": 10.7437,
+          "range_tenant_n_ms": 13.0089,
+          "eq_n_ms": 10.9267,
+          "in_n_ms": 7.809,
+          "range_ne_ms": 15.8516,
+          "or_range_ms": 34.7276,
+          "counts_digest": "8ad3fa9284ebe980"
+        }
+      }
+    ],
+    "summary": {
+      "range_n_ms": {
+        "baseline_samples": [
+          15.9665,
+          12.2123,
+          10.5778,
+          29.9911,
+          14.6971,
+          10.7437
+        ],
+        "candidate_samples": [
+          12.1659,
+          4.9846,
+          4.8949,
+          4.6281,
+          4.6689,
+          5.2388
+        ],
+        "baseline_median": 13.4547,
+        "candidate_median": 4.9398,
+        "speedup": 2.724,
+        "baseline_range": [
+          10.5778,
+          29.9911
+        ],
+        "candidate_range": [
+          4.6281,
+          12.1659
+        ]
+      },
+      "range_tenant_n_ms": {
+        "baseline_samples": [
+          18.2697,
+          13.2725,
+          12.9223,
+          13.5247,
+          17.2456,
+          13.0089
+        ],
+        "candidate_samples": [
+          6.2149,
+          4.2719,
+          4.2844,
+          4.1895,
+          4.1129,
+          4.3461
+        ],
+        "baseline_median": 13.3986,
+        "candidate_median": 4.2782,
+        "speedup": 3.132,
+        "baseline_range": [
+          12.9223,
+          18.2697
+        ],
+        "candidate_range": [
+          4.1129,
+          6.2149
+        ]
+      },
+      "eq_n_ms": {
+        "baseline_samples": [
+          15.2888,
+          10.9461,
+          13.3157,
+          11.8138,
+          16.5444,
+          10.9267
+        ],
+        "candidate_samples": [
+          2.5844,
+          2.8217,
+          5.1509,
+          2.7153,
+          2.6435,
+          2.8838
+        ],
+        "baseline_median": 12.5648,
+        "candidate_median": 2.7685,
+        "speedup": 4.538,
+        "baseline_range": [
+          10.9267,
+          16.5444
+        ],
+        "candidate_range": [
+          2.5844,
+          5.1509
+        ]
+      },
+      "in_n_ms": {
+        "baseline_samples": [
+          7.3944,
+          7.9676,
+          7.7777,
+          8.0647,
+          10.202,
+          7.809
+        ],
+        "candidate_samples": [
+          4.2958,
+          4.3528,
+          4.3578,
+          4.2594,
+          4.2822,
+          4.5529
+        ],
+        "baseline_median": 7.8883,
+        "candidate_median": 4.3243,
+        "speedup": 1.824,
+        "baseline_range": [
+          7.3944,
+          10.202
+        ],
+        "candidate_range": [
+          4.2594,
+          4.5529
+        ]
+      },
+      "range_ne_ms": {
+        "baseline_samples": [
+          16.0482,
+          21.2621,
+          17.362,
+          15.2075,
+          19.7627,
+          15.8516
+        ],
+        "candidate_samples": [
+          7.6207,
+          7.4129,
+          7.6947,
+          7.5534,
+          7.6096,
+          11.1777
+        ],
+        "baseline_median": 16.7051,
+        "candidate_median": 7.6151,
+        "speedup": 2.194,
+        "baseline_range": [
+          15.2075,
+          21.2621
+        ],
+        "candidate_range": [
+          7.4129,
+          11.1777
+        ]
+      },
+      "or_range_ms": {
+        "baseline_samples": [
+          23.0644,
+          30.6636,
+          24.1398,
+          23.5159,
+          23.8706,
+          34.7276
+        ],
+        "candidate_samples": [
+          10.5955,
+          10.3209,
+          12.5433,
+          10.2984,
+          10.5289,
+          15.5245
+        ],
+        "baseline_median": 24.0052,
+        "candidate_median": 10.5622,
+        "speedup": 2.273,
+        "baseline_range": [
+          23.0644,
+          34.7276
+        ],
+        "candidate_range": [
+          10.2984,
+          15.5245
+        ]
+      }
+    },
+    "checks": {
+      "counts_digest": [
+        "8ad3fa9284ebe980"
+      ]
+    }
+  },
+  "sql": {
+    "rounds": 6,
+    "records": [
+      {
+        "trial": 0,
+        "baseline": {
+          "scan_range_ms": 146.3438,
+          "scan_tenant_range_ms": 13.4307,
+          "scan_like_prefix_ms": 123.8139,
+          "count_range_ms": 0.1165,
+          "count_tenant_range_ms": 9.4706,
+          "query_digest": "96dfc959d2333c85"
+        },
+        "candidate": {
+          "scan_range_ms": 153.5817,
+          "scan_tenant_range_ms": 15.7569,
+          "scan_like_prefix_ms": 127.8112,
+          "count_range_ms": 0.1117,
+          "count_tenant_range_ms": 4.0152,
+          "query_digest": "96dfc959d2333c85"
+        }
+      },
+      {
+        "trial": 1,
+        "candidate": {
+          "scan_range_ms": 154.8854,
+          "scan_tenant_range_ms": 12.5199,
+          "scan_like_prefix_ms": 119.4446,
+          "count_range_ms": 0.1121,
+          "count_tenant_range_ms": 4.671,
+          "query_digest": "96dfc959d2333c85"
+        },
+        "baseline": {
+          "scan_range_ms": 209.6043,
+          "scan_tenant_range_ms": 20.0995,
+          "scan_like_prefix_ms": 197.5194,
+          "count_range_ms": 0.1557,
+          "count_tenant_range_ms": 5.3763,
+          "query_digest": "96dfc959d2333c85"
+        }
+      },
+      {
+        "trial": 2,
+        "baseline": {
+          "scan_range_ms": 210.6817,
+          "scan_tenant_range_ms": 25.411,
+          "scan_like_prefix_ms": 153.5967,
+          "count_range_ms": 0.1134,
+          "count_tenant_range_ms": 2.8635,
+          "query_digest": "96dfc959d2333c85"
+        },
+        "candidate": {
+          "scan_range_ms": 142.5823,
+          "scan_tenant_range_ms": 18.0071,
+          "scan_like_prefix_ms": 154.6409,
+          "count_range_ms": 0.1506,
+          "count_tenant_range_ms": 3.4082,
+          "query_digest": "96dfc959d2333c85"
+        }
+      },
+      {
+        "trial": 3,
+        "candidate": {
+          "scan_range_ms": 162.1727,
+          "scan_tenant_range_ms": 26.2156,
+          "scan_like_prefix_ms": 198.0514,
+          "count_range_ms": 0.1284,
+          "count_tenant_range_ms": 5.2242,
+          "query_digest": "96dfc959d2333c85"
+        },
+        "baseline": {
+          "scan_range_ms": 244.4143,
+          "scan_tenant_range_ms": 19.4089,
+          "scan_like_prefix_ms": 142.8959,
+          "count_range_ms": 0.1705,
+          "count_tenant_range_ms": 7.4178,
+          "query_digest": "96dfc959d2333c85"
+        }
+      },
+      {
+        "trial": 4,
+        "baseline": {
+          "scan_range_ms": 178.9039,
+          "scan_tenant_range_ms": 14.5516,
+          "scan_like_prefix_ms": 146.1787,
+          "count_range_ms": 0.1389,
+          "count_tenant_range_ms": 8.9107,
+          "query_digest": "96dfc959d2333c85"
+        },
+        "candidate": {
+          "scan_range_ms": 186.0455,
+          "scan_tenant_range_ms": 15.8684,
+          "scan_like_prefix_ms": 177.7387,
+          "count_range_ms": 0.1196,
+          "count_tenant_range_ms": 7.8611,
+          "query_digest": "96dfc959d2333c85"
+        }
+      },
+      {
+        "trial": 5,
+        "candidate": {
+          "scan_range_ms": 159.8509,
+          "scan_tenant_range_ms": 15.9867,
+          "scan_like_prefix_ms": 147.9571,
+          "count_range_ms": 0.2185,
+          "count_tenant_range_ms": 2.2454,
+          "query_digest": "96dfc959d2333c85"
+        },
+        "baseline": {
+          "scan_range_ms": 185.4906,
+          "scan_tenant_range_ms": 29.0785,
+          "scan_like_prefix_ms": 118.5586,
+          "count_range_ms": 0.1288,
+          "count_tenant_range_ms": 2.7344,
+          "query_digest": "96dfc959d2333c85"
+        }
+      }
+    ],
+    "summary": {
+      "scan_range_ms": {
+        "baseline_samples": [
+          146.3438,
+          209.6043,
+          210.6817,
+          244.4143,
+          178.9039,
+          185.4906
+        ],
+        "candidate_samples": [
+          153.5817,
+          154.8854,
+          142.5823,
+          162.1727,
+          186.0455,
+          159.8509
+        ],
+        "baseline_median": 197.5474,
+        "candidate_median": 157.3682,
+        "speedup": 1.255,
+        "baseline_range": [
+          146.3438,
+          244.4143
+        ],
+        "candidate_range": [
+          142.5823,
+          186.0455
+        ]
+      },
+      "scan_tenant_range_ms": {
+        "baseline_samples": [
+          13.4307,
+          20.0995,
+          25.411,
+          19.4089,
+          14.5516,
+          29.0785
+        ],
+        "candidate_samples": [
+          15.7569,
+          12.5199,
+          18.0071,
+          26.2156,
+          15.8684,
+          15.9867
+        ],
+        "baseline_median": 19.7542,
+        "candidate_median": 15.9276,
+        "speedup": 1.24,
+        "baseline_range": [
+          13.4307,
+          29.0785
+        ],
+        "candidate_range": [
+          12.5199,
+          26.2156
+        ]
+      },
+      "scan_like_prefix_ms": {
+        "baseline_samples": [
+          123.8139,
+          197.5194,
+          153.5967,
+          142.8959,
+          146.1787,
+          118.5586
+        ],
+        "candidate_samples": [
+          127.8112,
+          119.4446,
+          154.6409,
+          198.0514,
+          177.7387,
+          147.9571
+        ],
+        "baseline_median": 144.5373,
+        "candidate_median": 151.299,
+        "speedup": 0.955,
+        "baseline_range": [
+          118.5586,
+          197.5194
+        ],
+        "candidate_range": [
+          119.4446,
+          198.0514
+        ]
+      },
+      "count_range_ms": {
+        "baseline_samples": [
+          0.1165,
+          0.1557,
+          0.1134,
+          0.1705,
+          0.1389,
+          0.1288
+        ],
+        "candidate_samples": [
+          0.1117,
+          0.1121,
+          0.1506,
+          0.1284,
+          0.1196,
+          0.2185
+        ],
+        "baseline_median": 0.1338,
+        "candidate_median": 0.124,
+        "speedup": 1.079,
+        "baseline_range": [
+          0.1134,
+          0.1705
+        ],
+        "candidate_range": [
+          0.1117,
+          0.2185
+        ]
+      },
+      "count_tenant_range_ms": {
+        "baseline_samples": [
+          9.4706,
+          5.3763,
+          2.8635,
+          7.4178,
+          8.9107,
+          2.7344
+        ],
+        "candidate_samples": [
+          4.0152,
+          4.671,
+          3.4082,
+          5.2242,
+          7.8611,
+          2.2454
+        ],
+        "baseline_median": 6.3971,
+        "candidate_median": 4.3431,
+        "speedup": 1.473,
+        "baseline_range": [
+          2.7344,
+          9.4706
+        ],
+        "candidate_range": [
+          2.2454,
+          7.8611
+        ]
+      }
+    },
+    "checks": {
+      "query_digest": [
+        "96dfc959d2333c85"
+      ]
+    }
+  }
+}
