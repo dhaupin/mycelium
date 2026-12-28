@@ -130,10 +130,11 @@ T279 tested whether the residual scale rule or fit-storage precision caps the
 14-16 bit gain on the same 64D real and 128D SIFT subset data. A per-vector
 scale from the largest residual coordinate beat clipped alternatives (clipping
 raised MSE and misses), so keep the max-error scale. Rounding fitted float64
-E8 centers/scales to float32 changed MSE by at most about 2% and added no
-missed queries or exact-order failures; float16 and bfloat16 flipped near-tie
-order and added failures. Every codec now declares its fit at float32 (T326),
-so codes, `fit_sha256`, and a reloaded codec agree. Details:
+E8 centers/scales to float32 changed MSE by at most about 0.02% (ratio
+0.9999-1.0002) and added no missed queries or exact-order failures; float16 and
+bfloat16 changed MSE by up to about 2% and could flip near-tie order, adding
+missed queries or exact-order failures. Every codec now declares its fit at
+float32 (T326), so codes, `fit_sha256`, and a reloaded codec agree. Details:
 `labs/data/high_recall_scale_fit_t279_gzxbd.json` and
 `labs/reports/T279_CORE_GZXBD_SCALE_FIT_LIMITS.md`.
 

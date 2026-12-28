@@ -46,16 +46,19 @@ The budget fields are all optional:
 
 ## What the planner can and cannot do
 
-- A flat exact scan reports `estimated_recall=1.0` and `bytes_read` as
-  `candidates * dim * 8` for `source="vectors"` or `candidates * code_nbytes`
-  for `source="codes"`. It cannot honor `max_candidates`; the result keeps the
-  full scan, sets `fallback="candidates_not_supported"`, and reports
-  `budget_met=false`.
+- A flat exact vector scan reports `estimated_recall=1.0`. A code-only scan
+  (`source="codes"`) reports `estimated_recall=None` because decoded codes can
+  lose recall. `bytes_read` is `candidates * dim * 8` for `source="vectors"`
+  and `candidates * code_nbytes` for `source="codes"`. Flat scans cannot honor
+  `max_candidates`; they keep the full scan, set
+  `fallback="candidates_not_supported"`, and report `budget_met=false`.
 - An approximate index reports `estimated_recall=None` unless a calibration
   exists. Do not read `None` as zero recall.
-- IVF/PQ indexes accept `nprobe` and candidate caps. When a byte budget is
-  smaller than the requested candidate set, the planner reduces candidates and
-  records `fallback="candidates_reduced"`.
+- IVF indexes accept `nprobe` and candidate caps; PQ indexes accept candidate
+  caps only. A `nprobe` on another index sets `fallback="nprobe_not_supported"`
+  and `budget_met=false`. When an approximate index supports candidate caps and
+  a byte budget is smaller than the requested candidate set, the planner reduces
+  candidates and records `fallback="candidates_reduced"`.
 - A code-only search decodes every code, so `candidates` is the full collection
   even when a payload filter is present. That keeps the byte report honest.
 - A filter that can use the payload index reduces `candidates` to the indexed
@@ -98,8 +101,8 @@ The calibration must match the database index and dimension. The committed
 sklearn digits. Only fixed-plan rows are eligible; adaptive rows stay in the
 receipt for analysis. The planner picks the
 lowest-p99 row that meets the recall target and optional p99 budget. Without a
-recall target it picks the lowest-latency fixed row under the optional p99 and
-byte limits. If no row meets a recall request, it returns
+recall target it picks the lowest-p99 fixed row, with p50 as the tie-breaker,
+under the optional p99 and byte limits. If no row meets a recall request, it returns
 `fallback="calibration_no_plan"` and `budget_met=false` instead of inventing a
 recall estimate.
 
@@ -120,7 +123,7 @@ mycelium search ./vectors.npz \
 Use a 64D `e8ivf` database and query for this receipt. The output has a `budget`
 object with the same fields as `explain`. `--source codes` ranks decoded codes;
 it requires a compact database with fitted codes, so flush first. A calibration
-without a budget selects the lowest-latency measured fixed plan, so
+without a budget selects the lowest-p99 measured fixed plan, so
 `--calibration` alone is a useful smoke test.
 
 ## Tests

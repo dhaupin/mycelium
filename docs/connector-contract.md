@@ -97,9 +97,9 @@ assert session.describe()["in_transaction"] is False
 ## Server and session hooks
 
 `Connector.create_server(engine, host, port, **options)` is the server factory.
-The base class provides a stub that raises `NotImplementedError`; a real
-connector overrides it. Route mixins such as `D1Mixin` add routes to
-`HttpApiServer`, and the `sql.d1_http` connector registers that server.
+A connector that owns a listener overrides it; the base class stub raises
+`NotImplementedError`. `D1Mixin` adds the `/query` and `/execute` routes to
+`HttpApiServer`'s handler, and `sql.d1_http` creates that server.
 `Connector.session(...)` is the default session factory and can be overridden
 when a protocol needs more state.
 
@@ -149,6 +149,6 @@ one connector. Do not encode a 1:1 assumption in the registry.
 
 - Put SQL grammar or value coercion in a connector.
 - Put a raw token or password in `Session.describe()`.
-- Bind to a public interface by default. The built-in wire doors bind to
-  loopback and use trust auth.
+- Bind to a public interface by default. The built-in PostgreSQL and MySQL
+  wire connectors bind to loopback and use trust auth.
 - Add a connector without a receipt or a real-client test.

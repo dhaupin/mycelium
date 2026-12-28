@@ -24,7 +24,8 @@ db.update("doc-1", merge_payload={"state": "ready", "attempts": 2})
 - At least one of `vector`, `payload`, or `merge_payload` is required.
   `payload` and `merge_payload` are mutually exclusive.
 - A missing key returns `False`. With `create=True`, a vector is required; the
-  initial payload is `{}` plus any `merge_payload`, or the given `payload`.
+  initial payload is the given `payload`, `merge_payload` merged into `{}`, or
+  `null` when neither is given.
 - Merging into a non-object payload raises `TypeError`.
 - The check and write run under the database writer lock. The write is a normal
   `put` WAL record, so replay and reopen see the final record.

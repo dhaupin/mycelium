@@ -42,15 +42,15 @@ Rules:
 ## Package slice
 
 Run `PYTHONPATH=. python -m experiments.package_vslice` from a checkout on
-512 x 64D. The current revision reports import 426.6 ms, open 0.22 ms, batch
-put 5.71 ms, average search 0.105 ms, first compact flush 11.71 ms, portable
-export 5.98 ms, and a 0.051 MB portable file. Top-3 self-hit is true and no
-optional/research module is loaded.
+512 x 64D. The checked-in early T45 receipt in
+`labs/data/package_vslice_report.json` reports import
+121.19 ms, open 0.35 ms, batch put 12.03 ms, average search 0.092 ms, first
+compact flush 265.89 ms, portable export 37.34 ms, and a 0.051 MB portable
+file. Top-3 self-hit is true and `optional_loaded` is false. Treat the receipt
+as history and rerun the command on your host for current numbers.
 
 The first flush includes fitting and encoding all vectors; it is reported
-separately so a fast export is not mistaken for a fast first write. The old
-T45 receipt stays in `labs/data/package_vslice_report.json` as history; rerun
-the command on your host for current numbers.
+separately so a fast export is not mistaken for a fast first write.
 
 ## Quickstart
 

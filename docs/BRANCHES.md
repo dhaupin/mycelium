@@ -9,8 +9,9 @@ description: "A branch is a named, immutable copy of one flushed Mycelium snapsh
 
 A branch is a named, immutable copy of one flushed Mycelium snapshot. It carries
 a small manifest with its parent, creation time, SHA-256, record count,
-dimension, and lane. Branching does not change the source database, and a
-branch never shares mutable state with the working database.
+dimension, lane, and optional vector space. Branching does not change the
+source database, and a branch never shares mutable state with the working
+database.
 
 This is local time travel: one writer, local three-way merge, no remote, and no
 concurrent branch writer.
@@ -67,9 +68,10 @@ A merge is three-way over immutable snapshots. For each key:
 - right equals base: take left;
 - otherwise it is a conflict.
 
-`strategy="fail"` raises `MergeConflict` with the conflicting keys and creates
-nothing. `strategy="left"` or `"right"` resolves conflicts to that side and
-records the conflicting keys in the new branch manifest. The merge branch records
+`strategy="fail"` raises `MergeConflict` with conflict entries (each has
+`key`, `base`, `left`, and `right`) and creates nothing. `strategy="left"` or
+`"right"` resolves conflicts to that side and records the conflicting keys in
+the new branch manifest. The merge branch records
 `parent` (left), `parents` (left and right), `merged_from` (base), the strategy,
 and conflict keys. It is not a Git commit graph and has no automatic merge
 commit on a working branch.
@@ -117,6 +119,7 @@ corpus.npz.branches/
   "bytes": 12345,
   "count": 42,
   "dim": 64,
+  "space": null,
   "lane": {"lane_id": "e8.v1.d64.b8.q6.r5", "spec_hash": "..."},
   "message": "experiment"
 }
@@ -130,8 +133,9 @@ missing snapshot fails closed.
 
 - A local read-only handle can branch only when its WAL is empty; a portable
   read-only handle cannot branch.
-- Branch snapshots are local `.myc` files, not portable `MYCS3`/`MYCS4`
-  snapshots. Export the working database when you need a portable artifact.
+- Branch snapshots are local snapshot copies (`snapshot.myc`), not portable
+  `MYCS3`/`MYCS4` snapshots. Export the working database when you need a
+  portable artifact.
 - Merge is three-way over whole records. There is no per-field merge, rename
   detection, or automatic conflict resolution beyond `strategy=left|right`.
 - There is no remote, push, pull, or branch lock. Do not merge while another

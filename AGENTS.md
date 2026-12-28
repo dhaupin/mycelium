@@ -302,7 +302,7 @@ DEPLOY.md                 deploy/release runbook
 
 ```bash
 python -m pytest -q
-python scripts/check_docs.py
+python scripts/check_docs.py  # links, release versions, corpus counts, coreforge version and routes
 python scripts/task_ids.py check
 python scripts/task_ids.py next --lane SQL
 python3 scripts/preflight.py --changed
@@ -413,6 +413,9 @@ The Jekyll docs live in `docs/` and deploy to `https://docs.creadev.org/mycelium
    truthful. Keep release version literals out of docs and site source:
    `scripts/check_docs.py` allows them only in `CHANGELOG.md`, `labs/TASKS.md`,
    `labs/DECISIONS.md`, and `labs/reports/`. Never write one in `AGENTS.md`.
+   The same docs check compares active Markdown corpus counts with
+   `sql/corpus/<dialect>/corpus.json`, and site route counts plus the coreforge
+   version with `site.config.js` and `package.json`.
 8. **Direct branch flow.** Commit to `staging`, fast-forward `main`, push both.
    The fast-forward leaves the working tree on `main`, so run
    `git switch staging` before the next edit; a commit made on `main` first

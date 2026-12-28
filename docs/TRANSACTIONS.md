@@ -29,11 +29,13 @@ with db.transaction() as tx:
 - `savepoint(name)`, `release_savepoint(name)`, and
   `rollback_to_savepoint(name)` snapshot and restore the staged operation set.
   Rolling back to a savepoint keeps that savepoint and discards later ones.
-- Search inside a transaction always scans exact staged vectors. It does not
-  use the payload index or an approximate lane, and its explain record reports
-  `fallback: "transaction_scan"`.
-- `commit()` calls `db.write_batch()`, so the whole transaction is one atomic
-  WAL frame. It returns the usual `BatchResult`.
+- Search inside a transaction stays exact over staged and stored vectors. It
+  never uses an approximate lane. It can use an already-loaded payload index to
+  narrow exact `where` candidates, and otherwise scans the staged view. Its
+  explain record reports `fallback: "transaction_scan"`.
+- `commit()` writes the staged operations through the database's batch WAL
+  path, so the whole transaction is one atomic WAL frame. It returns the usual
+  `BatchResult`.
 - `rollback()` closes the transaction and discards every staged change.
 - A context manager commits on a clean exit and rolls back when an exception
   leaves the block.

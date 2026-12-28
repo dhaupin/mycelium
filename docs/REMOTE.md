@@ -46,7 +46,7 @@ bytes, and every range. A one-record read should be far smaller than the file.
 ## JavaScript and browser
 
 `integrations/vant/lib/mycelium-range.js` provides the same bounded reader for
-Node and browsers:
+Node:
 
 ```js
 const { RemoteMycs4 } = require('./integrations/vant/lib/mycelium-range');
@@ -59,10 +59,13 @@ const record = await snapshot.record(42);
 console.log(record.key, record.payload, snapshot.stats());
 ```
 
-It uses `fetch`, `Uint8Array`, `DataView`, and `TextDecoder`, so it has no Node
-`Buffer` dependency in the parse path. Pass `fetchImpl` to inject a different
-fetch implementation. `record(index, { verify: true })` re-reads and checks
-every section; the default verifies the manifest and the fetched ranges.
+The reader uses `fetch`, `Uint8Array`, `DataView`, and `TextDecoder`; pass
+`fetchImpl` to inject a different fetch implementation.
+The module is CommonJS and imports Node's `crypto` and `path`, and checksum
+verification uses `Buffer`, so a browser needs a bundle with shims for those
+modules. `record(index, { verify: true })` re-reads and checks every required
+section; the default validates the manifest checksum and each HTTP range, but
+does not verify section CRCs.
 
 The server must expose `Content-Range` and `ETag` through CORS:
 
@@ -79,9 +82,7 @@ auth. The bucket must answer `Range` requests and expose `Content-Range` and
 `ETag`; that is normal R2 behavior.
 
 Browser reads need `Range` in the CORS allow-list and `Content-Range`/`ETag` in
-`Access-Control-Expose-Headers`. `integrations/vant/lib/mycelium-range.js` uses
-`fetch` and `Uint8Array`, so the same reader runs in a browser; the server below
-sets those headers.
+`Access-Control-Expose-Headers`; the server below sets those headers.
 
 ## Serving snapshots with scoped tokens
 

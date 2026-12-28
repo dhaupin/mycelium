@@ -136,9 +136,11 @@ ranking candidates that cannot match. Both indexed and scan filters rank
 matching keys with exact vectors, so filtered search is exact even when the
 database's normal search index is approximate. Ordered candidates use
 the same JSON ordering as the predicate: numbers compare with numbers and
-strings with strings. Python updates a loaded index in place on writes; the
-Node CLI builds an equivalent in-memory index for `search`, `scan`, `count`,
-`update-where`, and `delete-where`. Node never persists the index.
+strings with strings. Python updates a loaded index in place on writes. The
+Node CLI uses the snapshot's stored payload index when present and otherwise
+builds an in-memory index from the snapshot payloads for `search`, `scan`,
+`count`, `update-where`, and `delete-where`. Node never writes a payload
+index.
 
 `MyceliumDB.payload_index_stats()` reports the built index size:
 
@@ -179,8 +181,9 @@ node integrations/vant/bin/mycelium-db.js search shards/ \
 ```
 
 A directory target uses the portable shard manifest and scans every shard's
-candidates before the global top-k. The Node module builds a read-only payload
-index from the snapshot payloads and uses its candidate set before the compiled
-predicate; it uses strict equality and only compares numbers with numbers or
-strings with strings. The index is not persisted and is rebuilt for each CLI
-invocation.
+candidates before the global top-k. The Node module uses the snapshot's stored
+payload index when present and otherwise builds a read-only payload index from
+the snapshot payloads. It uses the candidate set before the compiled predicate;
+it uses strict equality and only compares numbers with numbers or strings with
+strings. It does not write a payload index, so a built index is rebuilt for
+each CLI invocation.
