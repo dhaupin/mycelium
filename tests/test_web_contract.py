@@ -147,6 +147,24 @@ def test_community_link_ships_in_the_site_nav():
     assert "No voters, aliases," in community
 
 
+def test_colony_view_and_local_haul_progress_ship_in_the_built_site():
+    home = (WEB / "index.html").read_text(encoding="utf-8")
+    assert 'href="/colony"' in home, "the site menu links the colony view"
+    pools = (WEB / "pools" / "index.html").read_text(encoding="utf-8")
+    assert "Your haul in this browser" in pools
+    assert 'id="haul-folder"' in pools
+    assert "webkitdirectory" in pools
+    assert "forage pools --dir" in pools
+    assert 'href="/colony"' in pools
+    colony = (WEB / "colony" / "index.html").read_text(encoding="utf-8")
+    assert "It is a view, not an authority." in colony
+    assert 'id="colony-token"' in colony
+    assert 'type="password"' in colony
+    assert "mycelium-sync.creadev.org" in colony
+    assert 'data-testid="colony-roster"' not in colony, "the roster renders only after a read or join"
+    assert "forage devices" in colony
+
+
 def test_theme_boot_source_keeps_the_bestiary_fallback():
     boot = (ROOT / "web" / "public" / "theme-boot.js").read_text(encoding="utf-8")
     assert "var fallback = 'bestiary'" in boot

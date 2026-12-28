@@ -2893,8 +2893,8 @@
           "expect": {
             "tag": "SELECT 2",
             "columns": [
-              "column_1",
-              "column_2"
+              "column_0",
+              "column_1"
             ],
             "rows": [
               [
@@ -3113,6 +3113,56 @@
                 "c"
               ]
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "mysql-values-ordinal-order",
+      "steps": [
+        {
+          "sql": "VALUES ROW(2), ROW(1) ORDER BY 1 DESC",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "column_0"
+            ],
+            "rows": [
+              [
+                2
+              ],
+              [
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "VALUES ROW(1, 'b'), ROW(2, 'a') ORDER BY 2",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "column_0",
+              "column_1"
+            ],
+            "rows": [
+              [
+                2,
+                "a"
+              ],
+              [
+                1,
+                "b"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "VALUES ROW(1) ORDER BY 2",
+          "error": {
+            "kind": "SQLError",
+            "code": "42P10",
+            "message": "position 2 is not in select list"
           }
         }
       ]

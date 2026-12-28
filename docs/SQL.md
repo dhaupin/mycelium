@@ -281,13 +281,16 @@ send the same JSON text through `$1`.
   answers its rows directly, names the columns by dialect (`column1`, `column2`
   in PostgreSQL and SQLite; `column_0`, `column_1` in MySQL), and accepts
   `ORDER BY`, `LIMIT`, `OFFSET`, and set operations (`VALUES (1) UNION ALL
-  VALUES (2)`). MySQL writes each row as `ROW(...)`, so `VALUES ROW(1, 'a')` is
-  the MySQL spelling and a bare `(1, 'a')` is `42601`. A `VALUES` list stands in
-  for a table through `FROM (VALUES ...) AS t(a, b)`, including a `WHERE`, a
-  `JOIN`, a CTE body, and an `INSERT ... SELECT` source; without the alias
-  column list the derived columns keep the generated names. Rows of different
-  widths raise `42601`, an empty row is `42601`, and more alias columns than
-  values is `42P10`. `EXPLAIN` reports `strategy: "values"`.
+  VALUES (2)`). A positional `ORDER BY 1` resolves against those generated
+  columns on the list itself and on a set operation whose leftmost operand is a
+  `VALUES` list, so `VALUES (1), (2) ORDER BY 1 DESC` answers `2, 1`; a position
+  past the row width is `42P10`. MySQL writes each row as `ROW(...)`, so
+  `VALUES ROW(1, 'a')` is the MySQL spelling and a bare `(1, 'a')` is `42601`.
+  A `VALUES` list stands in for a table through `FROM (VALUES ...) AS t(a, b)`,
+  including a `WHERE`, a `JOIN`, a CTE body, and an `INSERT ... SELECT` source;
+  without the alias column list the derived columns keep the generated names.
+  Rows of different widths raise `42601`, an empty row is `42601`, and more
+  alias columns than values is `42P10`. `EXPLAIN` reports `strategy: "values"`.
 - `VALUES` as an expression. `SELECT (VALUES (1))` is a scalar subquery over a
   `VALUES` list, so it answers its single value and runs once per outer row
   when it is correlated; more than one row raises `21000`. `(a, b) IN (VALUES
@@ -660,11 +663,11 @@ forms.
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 116/116 passed, 0 failed
+# postgres corpus: 117/117 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 102/102 passed, 0 failed
+# mysql corpus: 103/103 passed, 0 failed
 python -m experiments.sql_corpus --dialect sqlite
-# sqlite corpus: 64/64 passed, 0 failed
+# sqlite corpus: 65/65 passed, 0 failed
 ```
 
 The runner writes `labs/data/sql_corpus_receipt.json`,
@@ -1247,7 +1250,7 @@ the committed corpus:
 - `sql/corpus/sqlite/corpus.json` - 64 executable cases;
 - `sql/corpus/sqlite/planned.json` - no planned features;
 - `sql/corpus/sqlite/unsupported.json` - 8 explicit non-goals;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 64/64 corpus pass;
+- `labs/data/sql_corpus_sqlite_receipt.json` - 65/65 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: done`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs the corpus. A step may

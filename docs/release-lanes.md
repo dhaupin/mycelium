@@ -51,4 +51,4 @@ The lane on disk must be the lane the installed renderer produces. `coreforge pu
 
 The gate reads the lane as it ships: `publish`, `release` and `verify` in one `publish.yml`, chained with `needs:`, and a second file that duplicates any of those roles is refused.
 
-The registry setup runbook is [Publishing](/mycelium/publishing/). The registry this lane publishes to is described in [connectors](/mycelium/publish-connectors/).
+The registry setup runbook is [Publishing](/mycelium/publishing). The registry this lane publishes to is described in [connectors](/mycelium/publish-connectors/).

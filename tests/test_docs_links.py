@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
@@ -20,3 +21,22 @@ def test_local_markdown_links_resolve():
     assert result.returncode == 0, result.stdout + result.stderr
     assert "0 missing" in result.stdout
     assert "release-version drift: 0" in result.stdout
+
+
+def _check_docs():
+    spec = importlib.util.spec_from_file_location(
+        "check_docs", ROOT / "scripts" / "check_docs.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_a_trailing_slash_needs_a_directory_permalink():
+    check_docs = _check_docs()
+    page = ROOT / "docs" / "PUBLISHING.md"
+    assert check_docs.permalink_link_resolves("/mycelium/publishing", (page, False))
+    assert not check_docs.permalink_link_resolves("/mycelium/publishing/", (page, False))
+    assert check_docs.permalink_link_resolves(
+        "/mycelium/publish-connectors/", (page, True)
+    )

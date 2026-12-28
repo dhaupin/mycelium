@@ -6084,18 +6084,25 @@ class Engine:
                 if key_rows is not None:
                     rows = key_rows
                 else:
-                    pushdown = (
-                        self._homogeneous_range_filter(
-                            table, target, statement.where, params
+                    pushdown, exact_keys = self._write_pushdown(
+                        table, target, statement.where, params
+                    )
+                    if exact_keys is not None:
+                        rows = (
+                            self._collection_rows(
+                                table,
+                                extra_keys=exact_keys,
+                                include_vectors=table.vector is not None,
+                            )
+                            if exact_keys
+                            else []
                         )
-                        if statement.where is not None
-                        else None
-                    )
-                    rows = self._collection_rows(
-                        table,
-                        extra_filter=pushdown,
-                        include_vectors=table.vector is not None,
-                    )
+                    else:
+                        rows = self._collection_rows(
+                            table,
+                            extra_filter=pushdown,
+                            include_vectors=table.vector is not None,
+                        )
                 predicate = self._compile_predicate(statement.where, params)
         else:
             rows = self._collection_rows(
@@ -6393,14 +6400,17 @@ class Engine:
             if key_rows is not None:
                 candidates = key_rows
             else:
-                pushdown = (
-                    self._homogeneous_range_filter(
-                        table, target, statement.where, params
-                    )
-                    if statement.where is not None
-                    else None
+                pushdown, exact_keys = self._write_pushdown(
+                    table, target, statement.where, params
                 )
-                candidates = self._collection_rows(table, extra_filter=pushdown)
+                if exact_keys is not None:
+                    candidates = (
+                        self._collection_rows(table, extra_keys=exact_keys)
+                        if exact_keys
+                        else []
+                    )
+                else:
+                    candidates = self._collection_rows(table, extra_filter=pushdown)
             predicate = self._compile_predicate(statement.where, params)
         else:
             candidates = self._collection_rows(
@@ -9506,7 +9516,11 @@ class Engine:
     def _values_columns(self, width: int) -> tuple[ResultColumn, ...]:
         return tuple(
             ResultColumn(
-                self.dialect.values_columns.format(index + 1), OID_TEXT, -1
+                self.dialect.values_columns.format(
+                    index + self.dialect.values_column_base
+                ),
+                OID_TEXT,
+                -1,
             )
             for index in range(width)
         )
@@ -9546,6 +9560,7 @@ class Engine:
                 statement,
                 sources,
                 limit=offset + limit if limit is not None else None,
+                outputs=[ColumnRef(name) for name in names],
             )
         if offset:
             rows = rows[offset:]
@@ -10197,7 +10212,12 @@ class Engine:
         dictionaries = [dict(zip(row_keys, row)) for row in rows]
         if statement.order:
             dictionaries = self._ordered(
-                dictionaries, statement.order, params, statement, []
+                dictionaries,
+                statement.order,
+                params,
+                statement,
+                [],
+                outputs=[ColumnRef(key) for key in row_keys],
             )
         offset = (
             self._limit_value(statement.offset, params, "OFFSET")
@@ -12796,29 +12816,31 @@ class Engine:
         return list(groups.items())
 
     @staticmethod
-    def _output_expressions(statement, sources=None) -> list:
-        outputs = []
+    def _output_expressions(statement, sources=None, outputs=None) -> list:
+        if outputs is not None:
+            return list(outputs)
+        expressions = []
         for item in statement.items:
             if isinstance(item.expression, Star) and sources:
-                outputs.extend(
+                expressions.extend(
                     ColumnRef(f"{source.alias}.{source.name}")
                     for source in sources
                     if source.visible
                 )
             else:
-                outputs.append(item.expression)
-        return outputs
+                expressions.append(item.expression)
+        return expressions
 
     @classmethod
     def _positional_expression(
-        cls, expression, statement, sources=None, clause="ORDER BY"
+        cls, expression, statement, sources=None, clause="ORDER BY", outputs=None
     ):
         if (
             isinstance(expression, Literal)
             and isinstance(expression.value, int)
             and not isinstance(expression.value, bool)
         ):
-            outputs = cls._output_expressions(statement, sources)
+            outputs = cls._output_expressions(statement, sources, outputs)
             if 1 <= expression.value <= len(outputs):
                 return outputs[expression.value - 1]
             raise SQLError(
@@ -16636,6 +16658,76 @@ class Engine:
             filters.append(translated)
         return filters[0] if len(filters) == 1 else {"$and": filters}
 
+    def _write_pushdown_filter(self, table, db, where, params):
+        """Translate an UPDATE/DELETE predicate into an exact payload filter.
+
+        The candidate scan is only a narrowing step: the caller still applies
+        the compiled SQL predicate to every returned row. Return ``None`` for
+        anything that is not provably a complete, exact filter so the existing
+        full scan answers it unchanged. The point-key paths, UPDATE FROM /
+        DELETE USING, triggers, foreign keys, key changes, and mixed-kind
+        SQLite ranges stay on their existing paths.
+        """
+        if where is None:
+            return None
+        source = db or table.db or self.db
+        store = getattr(source, "store", None)
+        if type(source) is not MyceliumDB and store is None:
+            return None
+        # A qualified reference must name this single target table. Anything
+        # else (another table, schema-qualified, or malformed) takes the full
+        # scan so the general evaluator keeps its normal error behaviour.
+        allowed = {table.name.lower(), _bare_name(table.name).lower()}
+        for name in _columns_outside_aggregate(where):
+            if "." in name:
+                parts = name.split(".")
+                if len(parts) != 2 or parts[0].lower() not in allowed:
+                    return None
+        allow_range = self.adapter.supports_payload_range_pushdown()
+        if not allow_range and type(source) is MyceliumDB:
+            # SQLite orders across storage classes. A range is exact only for
+            # a field already holding one matching kind; transactions may have
+            # staged rows outside the base index's kind set, so they wait for
+            # the general scan.
+            allow_range = range_pushdown_allowed(
+                source, table, where, params, self.adapter
+            )
+        return to_json_filter(
+            where, table, params, self.adapter, allow_range=allow_range
+        )
+
+    def _write_pushdown(self, table, db, where, params):
+        """Return ``(filter, exact_keys)`` for an UPDATE/DELETE candidate scan.
+
+        On a plain ``MyceliumDB`` an exact index plan becomes a key set so even
+        multi-operator ranges skip the scan heuristic and read only matches; a
+        broad set stays on the compiled-predicate full scan to avoid building
+        a large candidate list. Other sources keep the exact payload filter and
+        let their own scan apply it. ``None`` for both means a plain full scan.
+        """
+        pushdown = self._write_pushdown_filter(table, db, where, params)
+        if pushdown is None:
+            return None, None
+        source = db or table.db or self.db
+        if type(source) is not MyceliumDB:
+            return pushdown, None
+        plan = getattr(source.store, "payload_plan", None)
+        if not callable(plan):
+            return pushdown, None
+        conservative, exact = plan(pushdown)
+        if exact is None and conservative is None:
+            return None, None
+        visible = source.count(prefix=table.prefix or None)
+        if exact is not None:
+            if not exact:
+                return None, set()
+            if len(exact) * 2 < visible:
+                return None, exact
+            return None, None
+        if conservative and len(conservative) * 2 < visible:
+            return None, conservative
+        return None, None
+
     def _like_prefix_filter(self, table, db, where, params, alias=None):
         """Translate a plain literal-prefix LIKE tree into an exact range filter.
 
@@ -17520,7 +17612,7 @@ class Engine:
         return [results[id(row)] for row in rows]
 
     def _ordered(
-        self, rows, order, params, statement, sources=None, limit=None
+        self, rows, order, params, statement, sources=None, limit=None, outputs=None
     ) -> list[dict]:
         alias_items = [
             (item.alias, item.expression)
@@ -17539,7 +17631,7 @@ class Engine:
         sort_key = self._sort_key
         for item in reversed(order):
             target = self._positional_expression(
-                item.expression, statement, sources, "ORDER BY"
+                item.expression, statement, sources, "ORDER BY", outputs=outputs
             )
             for reference in _column_refs(target):
                 if reference.name.lower().split(".")[-1] in expanded_aliases:

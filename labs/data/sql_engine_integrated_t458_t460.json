@@ -1,0 +1,192 @@
+{
+  "schema": "mycelium-sql-engine-integrated-paired@1",
+  "baseline": "/workspace/chats/082a3af6c60337dfb75df414/base-t458",
+  "candidate": "/workspace/chats/082a3af6c60337dfb75df414/rnd-151",
+  "rows": 20000,
+  "rounds": 5,
+  "modules": {
+    "baseline": "/workspace/chats/082a3af6c60337dfb75df414/base-t458/mycelium/__init__.py",
+    "candidate": "/workspace/chats/082a3af6c60337dfb75df414/rnd-151/mycelium/__init__.py"
+  },
+  "state_digests": {
+    "baseline": [
+      "b03d32933c1e4f7a18dfe485aee84c17e2263db01dc7a9e6a29a4f9642b3e7cb"
+    ],
+    "candidate": [
+      "b03d32933c1e4f7a18dfe485aee84c17e2263db01dc7a9e6a29a4f9642b3e7cb"
+    ]
+  },
+  "state_digest_match": true,
+  "result_digests_match": true,
+  "shapes": {
+    "tx_update_eq_and": {
+      "baseline_median_ms": 150.3535,
+      "candidate_median_ms": 0.1747,
+      "speedup": 860.6382,
+      "baseline_samples_ms": [
+        150.3535,
+        167.8659,
+        141.8361,
+        156.4666,
+        142.59
+      ],
+      "candidate_samples_ms": [
+        0.1747,
+        0.176,
+        1.3304,
+        0.1536,
+        0.1453
+      ],
+      "baseline_range_ms": [
+        141.8361,
+        167.8659
+      ],
+      "candidate_range_ms": [
+        0.1453,
+        1.3304
+      ],
+      "ranges_overlap": false
+    },
+    "tx_update_range": {
+      "baseline_median_ms": 176.3941,
+      "candidate_median_ms": 120.9077,
+      "speedup": 1.4589,
+      "baseline_samples_ms": [
+        198.2048,
+        170.4137,
+        228.6503,
+        176.3941,
+        153.8363
+      ],
+      "candidate_samples_ms": [
+        120.9077,
+        136.9079,
+        119.3673,
+        118.1148,
+        133.4417
+      ],
+      "baseline_range_ms": [
+        153.8363,
+        228.6503
+      ],
+      "candidate_range_ms": [
+        118.1148,
+        136.9079
+      ],
+      "ranges_overlap": false
+    },
+    "tx_delete_eq": {
+      "baseline_median_ms": 166.8337,
+      "candidate_median_ms": 0.0741,
+      "speedup": 2251.4669,
+      "baseline_samples_ms": [
+        165.422,
+        190.4509,
+        166.8337,
+        160.1428,
+        175.3512
+      ],
+      "candidate_samples_ms": [
+        0.0789,
+        0.0794,
+        0.0741,
+        0.0733,
+        0.072
+      ],
+      "baseline_range_ms": [
+        160.1428,
+        190.4509
+      ],
+      "candidate_range_ms": [
+        0.072,
+        0.0794
+      ],
+      "ranges_overlap": false
+    },
+    "tx_delete_range": {
+      "baseline_median_ms": 187.2526,
+      "candidate_median_ms": 159.9434,
+      "speedup": 1.1707,
+      "baseline_samples_ms": [
+        191.4016,
+        247.5596,
+        187.2526,
+        183.8651,
+        178.6349
+      ],
+      "candidate_samples_ms": [
+        159.9434,
+        185.0203,
+        170.8367,
+        144.2022,
+        152.4171
+      ],
+      "baseline_range_ms": [
+        178.6349,
+        247.5596
+      ],
+      "candidate_range_ms": [
+        144.2022,
+        185.0203
+      ],
+      "ranges_overlap": true
+    },
+    "tx_select_eq_and": {
+      "baseline_median_ms": 77.2175,
+      "candidate_median_ms": 0.2349,
+      "speedup": 328.725,
+      "baseline_samples_ms": [
+        79.311,
+        113.0339,
+        72.6853,
+        73.151,
+        77.2175
+      ],
+      "candidate_samples_ms": [
+        0.2349,
+        0.3524,
+        0.2012,
+        0.2643,
+        0.2132
+      ],
+      "baseline_range_ms": [
+        72.6853,
+        113.0339
+      ],
+      "candidate_range_ms": [
+        0.2012,
+        0.3524
+      ],
+      "ranges_overlap": false
+    },
+    "tx_select_range": {
+      "baseline_median_ms": 80.1053,
+      "candidate_median_ms": 1.3087,
+      "speedup": 61.2098,
+      "baseline_samples_ms": [
+        80.1053,
+        79.3689,
+        86.0101,
+        81.0579,
+        72.8865
+      ],
+      "candidate_samples_ms": [
+        1.1124,
+        1.6694,
+        1.342,
+        1.3087,
+        1.131
+      ],
+      "baseline_range_ms": [
+        72.8865,
+        86.0101
+      ],
+      "candidate_range_ms": [
+        1.1124,
+        1.6694
+      ],
+      "ranges_overlap": false
+    }
+  },
+  "digests_match": true
+}

@@ -4527,6 +4527,76 @@
           }
         }
       ]
+    },
+    {
+      "id": "postgres-values-ordinal-order",
+      "steps": [
+        {
+          "sql": "VALUES (2, 'b'), (1, 'a') ORDER BY 1 DESC",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "column1",
+              "column2"
+            ],
+            "rows": [
+              [
+                2,
+                "b"
+              ],
+              [
+                1,
+                "a"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "VALUES (1, 'b'), (2, 'a') ORDER BY 2",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "column1",
+              "column2"
+            ],
+            "rows": [
+              [
+                2,
+                "a"
+              ],
+              [
+                1,
+                "b"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "VALUES (2) UNION ALL VALUES (1) ORDER BY 1",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "column1"
+            ],
+            "rows": [
+              [
+                1
+              ],
+              [
+                2
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "VALUES (1) ORDER BY 2",
+          "error": {
+            "kind": "SQLError",
+            "code": "42P10",
+            "message": "position 2 is not in select list"
+          }
+        }
+      ]
     }
   ],
   "extra_tables": [

@@ -430,16 +430,30 @@ The Jekyll docs live in `docs/` and deploy to `https://docs.creadev.org/mycelium
 ## Current notes (2026-12-28) - pools, symbiont, and doc accuracy (T451-DOCS-MHDS6)
 
 - The site builds 29 routes on coreforge 1.11.0; `/pools` shows the official
-  `mycelium-pools@1` catalog. Root docs say 29 routes, corpus counts 116/102/64, and
-  56 default plus 6 opt-in browser lanes.
+  `mycelium-pools@1` catalog. Root docs say 29 routes, corpus counts 117/103/65,
+  and 56 default plus 6 opt-in browser lanes.
 - `docs/CLI.md` covers every Python command and option plus the full Node CLI;
   `tests/test_cli_docs_coverage.py` and `tests/test_nav_coverage.py` guard the
   CLI docs, `docs/_data/nav.yml`, and the site menu.
-- SQL corpora pass PostgreSQL 116/116, MySQL 102/102, and SQLite 64/64;
-  conformance passes 15/15. `gistory-sync` is a base dependency; keygen,
-  signing, signed-receipt verification, and colony commands need `[forage]`.
-  Release ledger and live frames match committed data; the registry snapshot shows
-  the published version live and the local cut behind until publish completes.
+- SQL corpora pass PostgreSQL 117/117, MySQL 103/103, and SQLite 65/65;
+  conformance passes 15/15.
+- T458-SQL-WRATS: a positional `ORDER BY` over a `VALUES` list resolves against
+  the generated columns; `_output_expressions()`/`_positional_expression()` take
+  an `outputs` override that `_ordered()` threads through, and `_select_values()`
+  and `_select_set_ops()` supply the names they have. MySQL names those columns
+  `column_0`, `column_1` (`Dialect.values_column_base`), matching MySQL
+  8.0.19+. A position past the row width stays `42P10`. Report:
+  `labs/reports/T458_SQL_VALUES_ORDINAL_ORDER.md`.
+- T459-DOCS-4E6FP: the strict docs deploy failed on every staging push with
+  `release-lanes/index.html -> /mycelium/publishing/`. `permalink: publishing`
+  emits `publishing.html`, so a trailing-slash link is dead there.
+  `scripts/check_docs.py` now resolves a trailing-slash link only against a
+  directory permalink (`permalink_link_resolves()`), which is the local gate for
+  that class; `tests/test_docs_links.py` pins it.
+- `gistory-sync` is a base dependency; keygen, signing, signed-receipt
+  verification, and colony commands need the `[forage]` extra. Release ledger
+  and live frames match committed data; the registry snapshot shows the
+  published version live and the local cut behind until publish completes.
   `generate_releases.py --check` and `live_frame.py --check` pass.
 
 ## Historical notes and durable lessons
