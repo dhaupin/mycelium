@@ -37,7 +37,7 @@ commands, and the review path.
 | 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured, including true SIFT 10M, bounded parallel fanout (T233-T236), bounded product search (T240), and the T228 24-hour soak | S0-S6 | S7 site/operations pilot |
 | 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active; lane visibility, MYCS4 range reads, query budgets, branches, community dogfood with an open roster/ballot/vote flow, and browser arena shipped; remaining candidates open | engine Phase 2/3 | next feature review |
 | 5 | [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md) | managed single-writer serverless writes | proposed; decisions needed | runtimes + engine | S0 decisions |
-| 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, active pipeline lane | active; SQ0-SQ22 done; 69/69 corpus passes; D1 HTTP and in-process connectors live; functional PRAGMA/FK semantics and composite keys; 0 planned / 22 implemented / 9 unsupported | shared SQL core | no active SQLite gate; contract in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) |
+| 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, active pipeline lane | active; SQ0-SQ22 done; 69/69 corpus passes; D1 HTTP and in-process connectors live; functional PRAGMA/FK semantics and composite keys; 0 planned / 22 implemented / 10 unsupported | shared SQL core | no active SQLite gate; contract in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) |
 | 7 | [PRD_LIVE_DOCS.md](PRD_LIVE_DOCS.md) | live stats frames and docs freshness hooks across root docs, docs site, labs, and the web | active; F1-F5 and follow-up frames F7-F11 done (lanes, SQL, durability, scale, releases; docs index; SVG badge); F6 moved to PRD_CODEC_STATUS.md | PRD.md; PRD_CODEC_STATUS.md | no unblocked task; F6 moved to PRD_CODEC_STATUS.md |
 | 8 | [PRD_CODEC_STATUS.md](PRD_CODEC_STATUS.md) | declared codec lane status, multiple frontrunners, and public promotion records not tied to GitHub | proposed; status tree and receipt shape need dhaupin/tresridge review | PRD.md; PRD_LIVE_DOCS.md | C1 review with dhaupin and tresridge |
 | 9 | [PRD_ENCRYPTION.md](PRD_ENCRYPTION.md) | opt-in `MYCE1` sealed artifacts: chunked AEAD, key wrapping, airgapped receipts, client-side search | proposed; T322-CRYPTO-HP1PV wrote the contract, no code yet; shares adopt the `dhaupin/vant` horcrux shard record | PRD.md + engine (native wheel) | E1, `crates/mycelium-core/src/crypto.rs` |
@@ -127,7 +127,7 @@ the dev test lane. C4 joins, derived tables, recursive CTEs, set operations,
 `pg_catalog` namespace/class/attribute/type/tables/index/constraint/indexes
 views are live, including primary-key index rows in `pg_class`, and
 `INSERT`/`UPDATE`/`DELETE` support `RETURNING`. The MySQL grammar adapter is
-live with a 106-case corpus
+live with a 107-case corpus
 at `sql/corpus/mysql/corpus.json`; it runs with
 `python -m experiments.sql_corpus --dialect mysql`. The MySQL wire door is live
 in `mycelium_ext/connectors/sql/mysql_wire_server.py`: handshake v10, trust auth, text and binary
@@ -154,7 +154,7 @@ and writes another Mycelium snapshot. SQ12 adds durable documented `PRAGMA`
 setters; SQ13-SQ16 make
 `journal_mode`, `synchronous`, and `foreign_keys` functional and add
 multi-table storage for foreign keys. The plan carries 0 planned features, 22
-implemented features, and 9 unsupported items.
+implemented features, and 10 unsupported items.
 
 The site and docs cutover is complete: coreforge 1.9.0 builds 27 routes from
 `site.config.js` + `web/src` + `web/public`, and docs deploy to
@@ -183,7 +183,7 @@ upload or a substitute for S1/S2.
 | Gate | Status | Pass condition | If it fails |
 | --- | --- | --- | --- |
 | Engine Phase 2 | passed; browser WASM is a no-go | Rust core matches Python bytes and is not slower than the JS codec | keep Python/JS, record no-go |
-| SQL native compatibility | L0/L2, `pgwire`, the 121-case Postgres corpus, the 107-case MySQL grammar corpus, the 68-case SQLite corpus, 15/15 shared cross-dialect cases, the 9-case MySQL text wire receipt, and the 6-case prepared/metadata receipt pass; DDL, upserts, JSON1, window functions, index/constraint catalogs, `RETURNING`, recursive CTEs, set operations, `INSERT ... SELECT`, LATERAL, table functions, JSON_TABLE, string aggregates, and prepared statements pass; TLS is proxy-only | `pgwire`, `pg_catalog`, `information_schema`, joins, subqueries, CTEs, and real MySQL clients pass | call it "Postgres-style and MySQL-wire SQL", not native |
+| SQL native compatibility | L0/L2, `pgwire`, the 121-case Postgres corpus, the 107-case MySQL grammar corpus, the 69-case SQLite corpus, 15/15 shared cross-dialect cases, the 9-case MySQL text wire receipt, and the 6-case prepared/metadata receipt pass; DDL, upserts, JSON1, window functions, index/constraint catalogs, `RETURNING`, recursive CTEs, set operations, `INSERT ... SELECT`, LATERAL, table functions, JSON_TABLE, string aggregates, and prepared statements pass; TLS is proxy-only | `pgwire`, `pg_catalog`, `information_schema`, joins, subqueries, CTEs, and real MySQL clients pass | call it "Postgres-style and MySQL-wire SQL", not native |
 | Serverless writes | proposed; decisions needed | durable commit, idempotency, lease fencing, crash tests | do not ship writable serverless |
 | SQLite lane | active; SQ0-SQ22 done | documented subset passes corpus; D1 HTTP and in-process connectors; atomic batches; views, triggers, ATTACH, functional PRAGMA policy, foreign keys, multi-table storage, table/column rename, and recursive trigger control; no file-format claim | ship dialect only, or defer |
 | Packaging | passed; Rust is optional | install works without a Rust/C compiler | fix packages before release |
