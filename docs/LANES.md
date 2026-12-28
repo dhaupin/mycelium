@@ -7,8 +7,7 @@ description: "Mycelium is not locked to E8 as a system; a LaneSpec carries the c
 
 # Geometry lanes and model changes
 
-Mycelium is not locked to E8. Node reads and writes all six registered codecs; the Python store and
-wire manifest separate embedding, index, codec, and snapshot layers.
+Mycelium is not locked to E8. Node reads and writes all six registered codecs; the Python store and wire manifest separate embedding, index, codec, and snapshot layers.
 
 ## What is actually selected
 
@@ -19,15 +18,9 @@ wire manifest separate embedding, index, codec, and snapshot layers.
 | compact codec | `packed-residual-e8` (`base_bits`, `residual_bits`), base `packed-e8`, and `packed-d4`; opt-in `packed-residual-e8-hp` and `packed-residual-e8-e8`; `scalar-int8` is a registry pilot | `compact` metadata in `.npz`; `codec`/params in `MYCS3`; contract in [CODECS.md](/mycelium/codecs) |
 | snapshot container | `MYCS3` (SHA-256, default), `MYCS4` (opt-in section directory), `MYCS2`, `MYCS1` | magic + manifest |
 
-`MyceliumKV` chooses the index and codec at creation; `MyceliumDB` passes those options through, so
-two databases can use different lanes today. Optional `graph` needs `mycelium-db[graph]`; see
-[GRAPH.md](/mycelium/graph).
+`MyceliumKV` chooses the index and codec at creation; `MyceliumDB` passes those options through, so two databases can use different lanes today. Optional `graph` needs `mycelium-db[graph]`; see [GRAPH.md](/mycelium/graph).
 
-`auto` is the default. Below 50,000 vectors a new store stays exact (`flat`); at or above it uses
-`e8ivf` when dim is divisible by 8, `ivf` when divisible by 4, and `flat` otherwise. It picks about
-one list per 4,096 vectors (cap 256) and probes about 9% (floor 4): at 1M that is `nlist=244`,
-`nprobe=23`; at 100k `nlist=24`, `nprobe=4`. The snapshot stores the resolved index; override with
-`index=`, `nlist=`, and `nprobe=` (or `mycelium init --nlist` / `--nprobe`).
+`auto` is the default. Below 50,000 vectors a new store stays exact (`flat`); at or above it uses `e8ivf` when dim is divisible by 8, `ivf` when divisible by 4, and `flat` otherwise. It picks about one list per 4,096 vectors (cap 256) and probes about 9% (floor 4): at 1M that is `nlist=244`, `nprobe=23`; at 100k `nlist=24`, `nprobe=4`. The snapshot stores the resolved index; override with `index=`, `nlist=`, and `nprobe=` (or `mycelium init --nlist` / `--nprobe`).
 
 ## Adding a geometry
 
@@ -38,13 +31,8 @@ A lane needs a codec object with a small, stable contract:
 - `decode(code) -> vector`: reconstruction
 - `nbytes`, `dim`, and a codec id plus parameters for the manifest
 
-The manifest carries the codec id and every decode parameter. The reader dispatches through a
-registry; unknown ids fail closed, and new lanes use a new codec id and DB/collection, never a
-silent change. See [CODECS.md](/mycelium/codecs) for the registry and promotion bar (`scalar-int8`
-is the first pilot), [Find and submit a codec or lane](/mycelium/codec-proposals), the [PR
-checklist](/mycelium/codecs#submit-a-codec), and [ALGORITHMS.md](/mycelium/algorithms). Node handles
-all six registered codecs; a new lane can be ported to Node or read through the Python sidecar: a
-deployment choice, not a format lock-in.
+The manifest carries the codec id and every decode parameter. The reader dispatches through a registry; unknown ids fail closed, and new lanes use a new codec id and DB/collection, never a silent change. See [CODECS.md](/mycelium/codecs) for the registry and promotion bar (`scalar-int8` is the first pilot), [Find and submit a codec or lane](/mycelium/codec-proposals), the [PR checklist](/mycelium/codecs#submit-a-codec), and [ALGORITHMS.md](/mycelium/algorithms).
+Node handles all six registered codecs; a new lane can be ported to Node or read through the Python sidecar: a deployment choice, not a format lock-in.
 
 ## Public and private lanes
 
@@ -82,14 +70,8 @@ LaneSpec("e8-e8", 64, 6, 10).lane_id()
 # e8-e8.v1.d64.b8.q6.r10
 ```
 
-Both accept 2-16 residual bits and map to the matching high-recall codec. `lane_block()` emits the
-same lane id, canonical spec, and `spec_hash` as `LaneSpec`; snapshots record it in `lane` and
-shards propagate it. Existing `d4`/`e8` ids, hashes, the default, and the 56-lane sweep grid stay
-unchanged; high-recall lanes stay opt-in. `KERNEL_TABLE` (`mycelium/store/lane_spec.py`) owns each
-kernel's block, family, codec, bit ranges, and high-recall flag; `LaneSpec`, `lane_block()`,
-`select_lane()`, and CLI codec/kernel choices derive from it. Edge functions mirror the fields,
-validation, lane-id parsing, and canonical hashing in `web/functions/api/lanes/_lane.js`; a new
-kernel updates one table per runtime.
+Both accept 2-16 residual bits and map to the matching high-recall codec. `lane_block()` emits the same lane id, canonical spec, and `spec_hash` as `LaneSpec`; snapshots record it in `lane` and shards propagate it. Existing `d4`/`e8` ids, hashes, the default, and the 56-lane sweep grid stay unchanged; high-recall lanes stay opt-in. `KERNEL_TABLE` (`mycelium/store/lane_spec.py`) owns each kernel's block, family, codec, bit ranges, and high-recall flag; `LaneSpec`, `lane_block()`, `select_lane()`, and CLI codec/kernel choices derive from it.
+Edge functions mirror the fields, validation, lane-id parsing, and canonical hashing in `web/functions/api/lanes/_lane.js`; a new kernel updates one table per runtime.
 
 Private is publication control, not encryption: a local private snapshot still contains fitted
 centers, scales, and decode parameters. Do not treat it as a secret; encrypt the file or keep it off
@@ -155,12 +137,8 @@ license; a future remote catalog can reuse the record format.
 
 ## Adaptive lane selection
 
-`mycelium/lane_select.py` chooses a measured lane for a dimension and budget from Pareto rows in
-`labs/data/lane_real_report.json` (or an explicit report). High-recall rows from
-`labs/data/high_recall_lane_evidence_t278_631v2.json` stay hidden unless the caller sets
-`include_high_recall=True`, `near_exact=True`, `kernel="e8-hp"`/`"e8-e8"`, or `min_recall >= 0.999`;
-`include_high_recall=True` chooses only high-recall rows, never `d4`/`e8`. Selection never trains,
-benchmarks, or invents metrics.
+`mycelium/lane_select.py` chooses a measured lane for a dimension and budget from Pareto rows in `labs/data/lane_real_report.json` (or an explicit report). High-recall rows from `labs/data/high_recall_lane_evidence_t278_631v2.json` stay hidden unless the caller sets `include_high_recall=True`, `near_exact=True`, `kernel="e8-hp"`/`"e8-e8"`, or `min_recall >= 0.999`;
+`include_high_recall=True` chooses only high-recall rows, never `d4`/`e8`. Selection never trains, benchmarks, or invents metrics.
 
 ```python
 from mycelium import select_lane
@@ -185,28 +163,18 @@ Filters: `max_bytes` (maximum `bytes_per_code`), `min_recall` (minimum measured 
 `self_hit` for the synthetic sweep), `max_mse` (maximum reconstruction error), and `kernel` (`d4`,
 `e8`, `e8-hp`, or `e8-e8`; high-recall rows follow the opt-in rules above).
 
-Preferences: `bytes`, `recall`, `mse`, `balanced`, and `latency`. The index recommendation is
-heuristic: `flat` for small dimensions, `d4pq`/`e8pq` for larger ones, `ivf`/`e8ivf` for `latency`;
-E8 family lanes recommend `e8pq`/`e8ivf`, `d4` recommends `d4pq`/`ivf` (override with `index=`). The
-codec is always measured; the index is advisory until the planner measures index-specific recall on
-the same corpus. Selection fails closed when no measured lane fits, the dimension has no report
-rows, or a preference or index is unknown.
+Preferences: `bytes`, `recall`, `mse`, `balanced`, and `latency`. The index recommendation is heuristic: `flat` for small dimensions, `d4pq`/`e8pq` for larger ones, `ivf`/`e8ivf` for `latency`; E8 family lanes recommend `e8pq`/`e8ivf`, `d4` recommends `d4pq`/`ivf` (override with `index=`).
+The codec is always measured; the index is advisory until the planner measures index-specific recall on the same corpus. Selection fails closed when no measured lane fits, the dimension has no report rows, or a preference or index is unknown.
 
 ## Changing models
 
-An embedding model defines the vector space. To swap models: re-embed the corpus in the new
-dimension/space, create a new DB or collection, keep the old one until the new passes recall tests,
-and never compare vectors or codes across model versions. The lattice codec does not know the model;
-constraints are dimensional (D4 blocks need multiples of 4, E8 blocks multiples of 8, flat/IVF lanes
-are flexible). A 384D MiniLM and a 384D TF-IDF+SVD embedding can share a lane, not a semantic space.
+An embedding model defines the vector space. To swap models: re-embed the corpus in the new dimension/space, create a new DB or collection, keep the old one until the new passes recall tests, and never compare vectors or codes across model versions. The lattice codec does not know the model; constraints are dimensional (D4 blocks need multiples of 4, E8 blocks multiples of 8, flat/IVF lanes are flexible).
+A 384D MiniLM and a 384D TF-IDF+SVD embedding can share a lane, not a semantic space.
 
 ## Vetting a lane
 
-A lane recall claim must be measured on the artifact its readers use: the exported `MYCS3` through
-`open_portable()`, or the Node reader. An open writable DB scans the original vectors, so its recall
-is exact and cannot fail. Check `db.stats()["scanned"]`: `"vectors"` is the live store, `"codes"`
-the decoded artifact. To measure the honest read without exporting, use `db.search(query, k=5,
-source="codes")` after a flush.
+A lane recall claim must be measured on the artifact its readers use: the exported `MYCS3` through `open_portable()`, or the Node reader. An open writable DB scans the original vectors, so its recall is exact and cannot fail.
+Check `db.stats()["scanned"]`: `"vectors"` is the live store, `"codes"` the decoded artifact. To measure the honest read without exporting, use `db.search(query, k=5, source="codes")` after a flush.
 
 ## Fit lifecycle (T95)
 
@@ -226,14 +194,8 @@ unless the caller asks for a refit. The store records a fit receipt with explici
   `"ignore"`. The default threshold is 1% of the incoming batch's coordinates; set
   `fit_saturation_threshold=0` to warn on any clipped coordinate.
 
-`fit_policy="refit"` refits before encoding the new batch, so those vectors are never clipped. After
-reopen the store has only decoded vectors: `db.refit()` records `fit_basis="decoded"` and cannot
-recover clipped vectors; pass `vectors=` with the originals when available. On a two-scale corpus
-(200 vectors at `N(0.05, 0.05)`, 200 at `N(1.0, 0.005)`, dim 8), `packed-residual-e8` reaches about
-0.976 recall@5 after a full fit versus 0.516 after a stale fit. `packed-d4` stays around 0.43 even
-after a full fit with no saturation, the case the reconstruction metric exposes. Use residual E8 for
-mixed-scale corpora; a per-vector base scale would not fix D4's offset from the global center, and a
-true fix is a new D4 residual codec.
+`fit_policy="refit"` refits before encoding the new batch, so those vectors are never clipped. After reopen the store has only decoded vectors: `db.refit()` records `fit_basis="decoded"` and cannot recover clipped vectors; pass `vectors=` with the originals when available.
+On a two-scale corpus (200 vectors at `N(0.05, 0.05)`, 200 at `N(1.0, 0.005)`, dim 8), `packed-residual-e8` reaches about 0.976 recall@5 after a full fit versus 0.516 after a stale fit. `packed-d4` stays around 0.43 even after a full fit with no saturation, the case the reconstruction metric exposes. Use residual E8 for mixed-scale corpora; a per-vector base scale would not fix D4's offset from the global center, and a true fix is a new D4 residual codec.
 
 ## Why E8 is the current default
 
@@ -243,16 +205,8 @@ requirement.
 
 ## Current state
 
-The codec registry is live: `packed-residual-e8` is the default for dimensions divisible by 8,
-`packed-d4` for other dimensions divisible by 4. `MYCS3` carries `codec` plus parameters,
-`lane_visibility`, and the optional lane receipt (`lane`, `space`, `fit_generation`, `fit_sha256`,
-`fit_basis`, `saturation`, `reconstruction`); `MYCS4` is the opt-in section directory for ranged
-reads ([FORMAT.md](/mycelium/format)). Portable shard manifests carry the same `lane` and `space`;
-Python/Node reject a lane hash or space mismatch with the top manifest or neighbours. Node writes
-all six codecs and fails closed on unknown ids; Python writes `MYCD3` puts/tombstones and Node
-reads/compacts them. `LaneSpec` includes `SearchSpec` and visibility; the store selects its index
-separately. At 256 x 64D, E8 is 93 bytes per code (0.026 MB) and D4 is 48 bytes (0.015 MB); both
-return the same top-1 in Python and Node.
+The codec registry is live: `packed-residual-e8` is the default for dimensions divisible by 8, `packed-d4` for other dimensions divisible by 4. `MYCS3` carries `codec` plus parameters, `lane_visibility`, and the optional lane receipt (`lane`, `space`, `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`, `reconstruction`); `MYCS4` is the opt-in section directory for ranged reads ([FORMAT.md](/mycelium/format)). Portable shard manifests carry the same `lane` and `space`; Python/Node reject a lane hash or space mismatch with the top manifest or neighbours.
+Node writes all six codecs and fails closed on unknown ids; Python writes `MYCD3` puts/tombstones and Node reads/compacts them. `LaneSpec` includes `SearchSpec` and visibility; the store selects its index separately. At 256 x 64D, E8 is 93 bytes per code (0.026 MB) and D4 is 48 bytes (0.015 MB); both return the same top-1 in Python and Node.
 
 ## Lane search and leaderboard
 
