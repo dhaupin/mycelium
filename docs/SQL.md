@@ -624,10 +624,10 @@ rejects any other value, and the receipt reports both counts, so a future
 engine-lane matrix can require semantic parity and tolerate plan differences.
 
 The committed PostgreSQL corpus is
-`sql/corpus/postgres/corpus.json`. It has 119 cases over one deterministic
+`sql/corpus/postgres/corpus.json`. It has 121 cases over one deterministic
 fixture plus a second `tenants` table: projection, constants, `SHOW`, filters,
 `IN`, `LIKE`, `BETWEEN`, `IS NULL`, boolean logic, ordering, `LIMIT`/`OFFSET`,
-`DISTINCT`, vector L2 and cosine order, aggregates, `GROUP BY`/`HAVING`,
+standard paging, `DISTINCT`, vector L2 and cosine order, aggregates, `GROUP BY`/`HAVING`,
 grouping sets, `ROLLUP`, `CUBE`, inner/left/right/full/cross/self/`USING` joins,
 derived tables, `LATERAL`, table functions, `ROWS FROM`, scalar and correlated
 subqueries, `IN`/`EXISTS` subqueries, `ANY`/`ALL` subqueries, CTEs,
@@ -639,7 +639,7 @@ CTEs, DDL, index and column metadata, window functions and named windows,
 aggregate `FILTER`, JSON operators, PostgreSQL arrays and casts, interval
 arithmetic, and expected SQLSTATE failures.
 
-`sql/corpus/mysql/corpus.json` holds 105 cases over the same fixture: backtick
+`sql/corpus/mysql/corpus.json` holds 107 cases over the same fixture: backtick
 identifiers, `LIMIT offset, count`, `?` parameters in reads and writes, `#`
 comments, backslash strings, `CONCAT`/`IFNULL`, `SHOW
 TABLES`/`COLUMNS`/`VARIABLES`, `@@version_comment`, joins, subqueries, CTEs,
@@ -648,13 +648,13 @@ named windows, `VALUES ROW(...)`, temporary tables, locking clauses, DDL, `ON
 DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, `AUTO_INCREMENT`,
 `INSERT ... SELECT`, `DEFAULT` in inserts, views, set operations, recursive
 CTEs, `ANY`/`ALL` over subqueries, and explicit rejections for `RETURNING`,
-`ILIKE`, `ON CONFLICT`, and grouping sets.
+`ILIKE`, `ON CONFLICT`, grouping sets, and standard paging.
 
-`sql/corpus/sqlite/corpus.json` holds 67 cases over the same fixture: SQLite
+`sql/corpus/sqlite/corpus.json` holds 69 cases over the same fixture: SQLite
 affinity, `AUTOINCREMENT`, `WITHOUT ROWID`, `PRAGMA`, JSON1 operators, `GLOB`,
 `ON CONFLICT`, window functions, `VALUES` rows and expressions, temporary
 tables, `DEFAULT` in inserts, DDL, transactions and savepoints, and explicit
-rejections for unsupported PostgreSQL and MySQL forms.
+rejections for unsupported PostgreSQL and MySQL forms, including standard paging.
 
 ```bash
 python -m experiments.sql_corpus
@@ -664,6 +664,11 @@ python -m experiments.sql_corpus --dialect mysql
 python -m experiments.sql_corpus --dialect sqlite
 # sqlite corpus: 69/69 passed, 0 failed
 ```
+
+The count comes from the `cases` list in each `sql/corpus/<dialect>/corpus.json`.
+The commands above run the files and write the three
+`labs/data/sql_corpus_*_receipt.json` receipts; copy totals from those receipts
+when the corpus changes.
 
 The runner writes `labs/data/sql_corpus_receipt.json`,
 `labs/data/sql_corpus_mysql_receipt.json`, and

@@ -7,15 +7,15 @@ description: "mycelium_ext/connectors/http_api_server.py is the stage-2 HTTP sur
 
 # JSON HTTP API (stage 2)
 
-`mycelium_ext/connectors/http_api_server.py` is the stage-2 HTTP surface from the SQL decision record.
-It reuses the same `Engine`, `Catalog`, `SearchBudget`, and result objects as
-the PostgreSQL wire server. It is a small JSON API, not a second SQL parser.
-The server is part of the optional `mycelium_ext` package; the core `mycelium`
-package never imports it.
+`mycelium_ext/connectors/http_api_server.py` is the stage-2 HTTP surface from
+the SQL decision record. It reuses the `Engine`, `Catalog`, `SearchBudget`, and
+result objects of the PostgreSQL wire server; it is not a second SQL parser.
+The optional `mycelium_ext` package owns it, and core `mycelium` never imports
+it.
 
-The server serves one Mycelium database over standard-library HTTP with JSON
-endpoints, Prometheus text metrics, and optional bearer-token auth with read,
-write, and admin scopes. Bind it to localhost or put it behind a trusted proxy.
+It serves one Mycelium database over standard-library HTTP with JSON
+endpoints, Prometheus text metrics, and optional bearer-token auth (read,
+write, admin scopes). Bind it to localhost or put it behind a trusted proxy.
 
 ## Run it
 
@@ -38,34 +38,31 @@ For a read-only replica set over one flushed snapshot:
 mycelium serve-http ./corpus.npz --read-only --workers 4 --warm-index --port 8080
 ```
 
-`--read-only` opens the database read-only and rejects writes with HTTP `403`
-and code `42501`. `--portable` serves the positional `PATH` snapshot in place;
-the door is read-only by construction, `/health` reports `portable: true`, and
-writes answer HTTP `403` with code `42501` (T318-SQL-45K78). `--workers` and
-`--warm-index` are refused with
-`--portable`, because the replica cluster needs a writable snapshot and a
-portable index is rebuilt on open.
-`--sql-dialect postgres|mysql|sqlite` selects the `/v1/query` grammar; the
-default is `postgres`. See [SQL.md](/mycelium/sql).
-`--cors` sets `Access-Control-Allow-Origin`; the default is `*`. `--max-body`
-limits request bodies and defaults to 1 MiB. `--max-concurrent` caps in-flight
-request handling; excess requests get `503` with code `53300` and
-`Retry-After: 1`. `--request-timeout` bounds one request's socket reads; a
-timed-out request body gets `408` with code `57014`. See
+`--read-only` rejects writes with HTTP `403` and code `42501`. `--portable`
+serves the positional `PATH` snapshot in place; it is read-only by
+construction, `/health` reports `portable: true`, and writes answer `403` /
+`42501` (T318-SQL-45K78). `--workers` and `--warm-index` are refused with
+`--portable` because the replica cluster needs a writable snapshot and a
+portable index is rebuilt on open. `--sql-dialect postgres|mysql|sqlite`
+selects the `/v1/query` grammar; the default is `postgres` (see
+[SQL.md](/mycelium/sql)).
+`--cors` sets `Access-Control-Allow-Origin` (default `*`); `--max-body` caps
+request bodies (default 1 MiB); `--max-concurrent` caps in-flight requests
+(excess gets `503` / `53300` with `Retry-After: 1`); and `--request-timeout`
+bounds socket reads (a timed-out body gets `408` / `57014`). See
 [SERVICE.md](/mycelium/service).
 
-`--native-threads N` sets the native Rayon scan pool before the first search.
-Use `1` when one HTTP request runs per worker thread so concurrent searches do
-not oversubscribe the host; `MYCELIUM_NATIVE=off` uses the Python path.
-`--nprobe` and `--candidates` override the stored IVF settings at startup.
+`--native-threads N` sets the native Rayon scan pool before the first search
+(use `1` when one request runs per worker thread to avoid oversubscribing;
+`MYCELIUM_NATIVE=off` uses the Python path). `--nprobe` and `--candidates`
+override the stored IVF settings at startup.
 
 `--workers N` starts N read-only processes on one `SO_REUSEPORT` port; it needs
-`--read-only` and a flushed snapshot. On POSIX the parent opens the snapshot
-(and warms the index with `--warm-index`) before forking so workers share arrays
-copy-on-write; `--no-preload` opens a separate database per worker. Forked
-workers disable the native Rayon pool by default; `--native-in-workers` opts
-back in when verified safe. Each worker has its own metrics and `worker_id`.
-This is POSIX-only.
+`--read-only` and a flushed snapshot, and is POSIX-only. The parent opens the
+snapshot (and warms the index with `--warm-index`) before forking so workers
+share arrays copy-on-write; `--no-preload` opens a separate database per
+worker. Forked workers disable the native Rayon pool unless
+`--native-in-workers` opts back in; each has its own metrics and `worker_id`.
 
 ## Endpoints
 
@@ -139,50 +136,33 @@ curl -s http://127.0.0.1:8080/query \
 ```
 
 ```json
-{
-  "success": true,
-  "errors": [],
-  "messages": [],
-  "result": [
-    {
-      "success": true,
-      "results": [{"id": "doc-1", "title": "Example"}],
-      "meta": {
-        "changed_db": false,
-        "changes": 0,
-        "duration": 0.0004,
-        "last_row_id": 0,
-        "rows_read": 1,
-        "rows_written": 0,
-        "size_after": 4096,
-        "timings": {"sql_duration_ms": 0.4}
-      }
-    }
-  ]
-}
+{"success": true, "errors": [], "messages": [], "result": [
+  {"success": true,
+   "results": [{"id": "doc-1", "title": "Example"}],
+   "meta": {"changed_db": false, "changes": 0, "duration": 0.0004,
+            "last_row_id": 0, "rows_read": 1, "rows_written": 0,
+            "size_after": 4096, "timings": {"sql_duration_ms": 0.4}}}
+]}
 ```
 
 `/execute` uses the same body and response. A write returns its affected-row
-count in `changes` and `rows_written`, and sets `changed_db` to true when a
-write changes rows or runs DDL or a pragma write; an insert returns the
-last written primary key in `last_row_id`. Mycelium keys are text, so
-`last_row_id` is a string for an insert and `0` when no row was inserted. The
-`rows_read` value is the number of returned rows, not an index-read counter.
-`size_after` is the snapshot plus WAL bytes currently on disk. `duration` is in
-seconds and `timings.sql_duration_ms` repeats it in milliseconds.
+count in `changes` and `rows_written`, and sets `changed_db` when it changes
+rows or runs DDL or a pragma write; an insert returns the last primary key in
+`last_row_id`. Mycelium keys are text, so `last_row_id` is a string for an
+insert and `0` when none was inserted. `rows_read` counts returned rows, not
+index reads; `size_after` is snapshot plus WAL bytes; `duration` is seconds and
+`timings.sql_duration_ms` repeats it in milliseconds.
 
-The body may be one object or a JSON array of up to 100 objects. An array is a
-D1 batch: each entry accepts `sql`, `params`, and `max_rows`, and `result`
-contains one page per entry. SQ7 executes the whole batch in one transaction:
-every statement commits together or rolls back on the first failure, and later
-statements see earlier writes. DDL is accepted only as a single statement; a
-batch containing DDL fails with HTTP `400` and code `22023`. `CREATE VIEW` and
-`DROP VIEW` are DDL: they work as a single statement and are rejected in a
-batch. `CREATE TRIGGER` and `DROP TRIGGER` follow the same rule. A transaction
-statement (`BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`), `ATTACH`, `DETACH`,
-`SHOW`, `SET`, `DISCARD`, or `EXPLAIN` is rejected with the D1 error shape.
-Writes need `write` or `admin` scope and a writable database; a read-only
-server answers `403` with `success: false`.
+`/query` and `/execute` accept one object or a JSON array of up to 100 objects
+(`sql`, `params`, `max_rows`); `result` has one page per entry. SQ7 runs the
+whole batch in one transaction: all statements commit together or roll back on
+the first failure, and later statements see earlier writes. DDL is accepted
+only as a single statement; a batch with DDL fails HTTP `400` / code `22023`.
+`CREATE VIEW`, `DROP VIEW`, `CREATE TRIGGER`, and `DROP TRIGGER` follow that
+rule. `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `ATTACH`, `DETACH`, `SHOW`,
+`SET`, `DISCARD`, and `EXPLAIN` are rejected with the D1 error shape. Writes
+need `write` or `admin` scope and a writable database; a read-only server
+answers `403` with `success: false`.
 
 ### Search
 
@@ -197,19 +177,16 @@ curl -s http://127.0.0.1:8080/v1/collections/documents/search \
   }'
 ```
 
-The response contains `matches` (`key`, `distance`, `payload`) and the same
-`SearchExplain` record used by `search_with_budget()`.
-
-Start the service with a measured receipt to make `budget.recall_target` choose
-a fixed plan from that corpus:
+The response contains `matches` (`key`, `distance`, `payload`) and the
+`SearchExplain` record from `search_with_budget()`. Start with a measured
+receipt to make `budget.recall_target` choose a fixed plan:
 
 ```bash
-python -m mycelium serve-http ./vectors.npz \
-  --calibration labs/data/search_perf_1m.json
+python -m mycelium serve-http ./vectors.npz --calibration labs/data/search_perf_1m.json
 ```
 
 The server validates the receipt against the open index and dimension at
-startup and fails closed on a mismatch. `/health` reports the loaded receipt as
+startup and fails closed on a mismatch; `/health` reports
 `calibration: {index, dim, lane, rows}` or `null`.
 
 ### Records
@@ -251,14 +228,12 @@ Most endpoints use one envelope:
 {"error": {"message": "collection not found: nope", "code": "42P01"}}
 ```
 
-`/rest/v1/{table}` uses the PostgREST-style shape
-`{"code": ..., "details": ..., "hint": ..., "message": ...}` instead. D1
-`/query` and `/execute` use the D1 error shape (`success: false`, `errors`
-entries with `code` and `message`, `messages: []`, `result: null`). `SQLError`
-keeps its SQLSTATE code. Validation errors use `22023`; numeric overflow uses
-`22003`; auth failures use `401`; read-only writes answer `403` with code
-`42501`; missing records answer `404` with code `02000`; a timed-out request
-uses `408`/`57014`; unexpected errors use `XX000` and never include a traceback.
+`/rest/v1/{table}` uses `{"code": ..., "details": ..., "hint": ...,
+"message": ...}`. D1 `/query` and `/execute` use `success: false`, `errors`
+entries with `code` and `message`, `messages: []`, and `result: null`.
+`SQLError` keeps its SQLSTATE code. Validation is `22023`; numeric overflow
+`22003`; auth `401`; read-only writes `403` / `42501`; missing records `404` /
+`02000`; timeout `408` / `57014`; unexpected errors `XX000`, with no traceback.
 
 ## Security and limits
 
@@ -271,13 +246,12 @@ The site threat model, authorization matrix, and residual risks are in
 - There is no streaming response or compression. `--request-timeout` bounds
   socket reads for one request; an idle keep-alive or header timeout closes the
   connection, while a timed-out body returns `408`/`57014`.
-- One database is served per process. The `/v1/collections/{name}` routes check
-  that `name` exists in the SQL catalog, then operate on the served database;
-  SQLite schemas can hold multiple tables for `/v1/query`, `/v1/tables`, and
-  `/rest/v1/{table}`. `--workers N` runs
-  N read-only processes over one snapshot; each has its own counters. The
-  default preload path shares the warmed arrays copy-on-write; `--no-preload`
-  trades memory for per-worker isolation.
+- One database is served per process: `/v1/collections/{name}` checks `name`
+  in the SQL catalog and operates on the served database, while SQLite schemas
+  can hold multiple tables for `/v1/query`, `/v1/tables`, and
+  `/rest/v1/{table}`. `--workers N` runs N read-only processes over one
+  snapshot; each has its own counters, the default preload shares warmed arrays
+  copy-on-write, and `--no-preload` trades memory for isolation.
 - Writes take the normal Mycelium writer lock. A writable database serializes
   reads and writes inside the process. A read-only database allows concurrent
   searches and record reads; `GET /health` reports `concurrent_reads: true`.
@@ -287,19 +261,17 @@ The site threat model, authorization matrix, and residual risks are in
   error, duration, and response-status counters. `admission_queue_depth` is
   always zero because admission is fail-fast; `admission_rejections_total`
   counts the `503` path.
-- A rejection that arrives before the body is read (`401`, `403` for a missing
-  write scope, `405` for an unknown method, `503` from a full admission
-  queue) still drains the body. The declared length is validated, capped at
-  `--max-body`, and read under `drain_timeout` (1 s by default) before the
-  connection closes. Closing with unread received bytes sends an RST, which
-  destroys the response the caller is reading; Windows reports
-  `WinError 10053` instead of the `403`. The connection is closed either way,
-  so an undrained body can never desynchronize a keep-alive request.
+- A rejection before the body is read (`401`, `403` for a missing write scope,
+  `405` for an unknown method, `503` from a full admission queue) still drains
+  it: length is validated, capped at `--max-body`, and read under
+  `drain_timeout` (1 s default) before the connection closes. Closing with
+  unread bytes sends an RST that destroys the caller's response (Windows
+  reports `WinError 10053` instead of `403`); closing either way prevents
+  keep-alive desynchronization.
 - `--max-body` defaults to 1 MiB. A negative, non-integer, oversized, or
-  truncated `Content-Length` is a `400`. For endpoints other than the D1
-  `/query` and `/execute` routes, a body that is not a JSON object is a `400`;
-  the D1 routes also accept a JSON array batch. `NaN` and `Infinity` are
-  rejected.
+  truncated `Content-Length` is `400`. Non-D1 endpoints require a JSON object
+  (`400` otherwise); D1 `/query` and `/execute` also accept a JSON array batch.
+  `NaN` and `Infinity` are rejected.
 - `k`, page `limit`, `max_rows`, and transaction operation counts cap at
   `1000`, and a search batch accepts up to 64 vectors. Values above a cap are a
   `400`.
@@ -325,13 +297,12 @@ surface. The receipt is `labs/data/sqlite_http_receipt.json`.
 
 ## Authentication
 
-The optional bearer token is configured with `--token` (admin scope). For
-scoped keys, pass `--api-key TOKEN:read|write|admin` one or more times. `read`
-allows GET/query/search; `write` and `admin` also allow puts, deletes,
-transactions, and D1 writes. When any token or API key is configured, every
-route, including `/health`, requires a matching `Authorization: Bearer ...`
-header. Without any token or keys, the server is open and acts as admin.
+Configure the optional bearer token with `--token` (admin scope), or pass
+`--api-key TOKEN:read|write|admin` one or more times. `read` allows
+GET/query/search; `write` and `admin` also allow puts, deletes, transactions,
+and D1 writes. If any token or key is set, every route (including `/health`)
+needs `Authorization: Bearer ...`; with none set, the server is open as admin.
 
-Portable `MYCS4` snapshots are served by a separate read-only server,
-`python -m mycelium serve-snapshots`, with the same token scopes plus an
-optional per-token snapshot allow list. See [REMOTE.md](/mycelium/remote).
+Portable `MYCS4` snapshots use the separate read-only
+`python -m mycelium serve-snapshots`, with the same scopes plus an optional
+per-token snapshot allow list. See [REMOTE.md](/mycelium/remote).

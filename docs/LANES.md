@@ -7,9 +7,9 @@ description: "Mycelium is not locked to E8 as a system; a LaneSpec carries the c
 
 # Geometry lanes and model changes
 
-Mycelium is not locked to E8 as a system. The current Node snapshot writer is
-E8-specific, but the Python store and the wire manifest already separate the
-embedding, index, codec, and snapshot layers.
+Mycelium is not locked to E8. The Node snapshot writer is E8-specific, but the
+Python store and wire manifest separate embedding, index, codec, and snapshot
+layers.
 
 ## What is actually selected
 
@@ -26,14 +26,12 @@ optional `graph` lane needs `mycelium-db[graph]` and is documented in
 [GRAPH.md](/mycelium/graph).
 
 `auto` is the default. A new store stays exact (`flat`) below 50,000 vectors.
-At or above that count it uses `e8ivf` for dimensions divisible by 8, `ivf` for
-dimensions divisible by 4, and stays `flat` for other dimensions. The auto
-profile picks about one list per 4,096 vectors, capped at 256 lists, and probes
-about 9% of them, with a floor of four probes. At 1M that is `nlist=244`,
-`nprobe=23`; at 100k it is `nlist=24`, `nprobe=4`. The resolved index is written to the snapshot; reopening
-an existing database does not silently change its stored index. Pass `index=`,
-`nlist=`, and `nprobe=` to override the profile. `mycelium init` exposes the same
-tuning as `--nlist` and `--nprobe`.
+At or above that count it uses `e8ivf` when dim is divisible by 8, `ivf` when
+divisible by 4, and `flat` otherwise. It picks about one list per 4,096
+vectors (cap 256) and probes about 9% (floor 4): at 1M that is `nlist=244`,
+`nprobe=23`; at 100k `nlist=24`, `nprobe=4`. The resolved index is stored in
+the snapshot, so reopening never silently changes it; override with `index=`,
+`nlist=`, and `nprobe=` (or `mycelium init --nlist` / `--nprobe`).
 
 ## Adding a geometry
 
@@ -44,15 +42,14 @@ A lane needs a codec object with a small, stable contract:
 - `decode(code) -> vector`: reconstruction
 - `nbytes`, `dim`, and a codec id plus parameters for the manifest
 
-The manifest should carry the codec id and every parameter needed to decode.
-The reader dispatches on that id through a registry. Unknown ids fail closed;
-they never guess a decoder. New lanes get a new codec id and a new DB/collection
-rather than silently changing an existing one. The registry and its promotion
-bar are in [CODECS.md](/mycelium/codecs); `scalar-int8` is the first pilot. The
-submission path starts with [Find and submit a codec or
-lane](/mycelium/codec-proposals); the pull request checklist is in
-[CODECS.md](/mycelium/codecs#submit-a-codec) and the arena is in
-[ALGORITHMS.md](/mycelium/algorithms).
+The manifest carries the codec id and every parameter needed to decode. The
+reader dispatches through a registry; unknown ids fail closed and never guess.
+New lanes use a new codec id and a new DB/collection, never a silent change.
+See [CODECS.md](/mycelium/codecs) for the registry and promotion bar
+(`scalar-int8` is the first pilot), [Find and submit a codec or
+lane](/mycelium/codec-proposals) for the submission path, the
+[PR checklist](/mycelium/codecs#submit-a-codec), and
+[ALGORITHMS.md](/mycelium/algorithms) for the arena.
 
 Node reads and writes all six registered codecs: `packed-residual-e8`,
 `packed-e8`, `packed-d4`, the `scalar-int8` pilot, and the two opt-in
@@ -62,18 +59,16 @@ a deployment choice, not a format lock-in.
 
 ## Public and private lanes
 
-A lane is the whole recipe: codec plus search policy. Its publication scope is
-therefore lane-level too:
+A lane is codec plus search policy, and its publication scope is lane-level:
 
 - **public**: the codec recipe may travel in a portable manifest. Built-in
-  lanes are public. `SearchSpec` is not in `MYCS3` yet.
-- **private**: the owner has not released the lane. Local reads, writes, and
-  compaction work normally, but `export` refuses to write a portable snapshot
-  until the owner explicitly releases the lane.
+  lanes are public.
+- **private**: local reads, writes, and compaction work normally, but `export`
+  refuses a portable snapshot until the owner explicitly releases the lane.
 
 Search identity is part of the lane, so a private lane can carry a non-default
 search policy without publishing it. `SearchSpec` is identity and validation
-metadata today, not a runtime query plan, and `MYCS3` does not carry it yet.
+metadata, not a runtime query plan; `MYCS3` does not carry `SearchSpec` yet.
 `LaneSpec` carries both halves:
 
 ```python
@@ -102,26 +97,23 @@ LaneSpec("e8-e8", 64, 6, 10).lane_id()
 ```
 
 Both kernels accept 2-16 residual bits and map to the matching high-recall
-codec. `lane_block()` emits the same lane id, canonical spec, and `spec_hash`
-as `LaneSpec`; snapshots record that block in the `lane` manifest field, and
-sharded portable manifests propagate it to every shard. The lane edge
-validator and receipt parser accept both kernels with the same canonical
-hashing. Existing `d4` and `e8` ids, hashes, and the default lane remain
-unchanged. The built-in 56-lane sweep grid stays `d4`/`e8`; high-recall lanes
-are opt-in, not default candidates.
+codec. `lane_block()` emits the same lane id, canonical spec, and `spec_hash` as
+`LaneSpec`; snapshots record it in the `lane` manifest field and shards
+propagate it. The lane edge validator and receipt parser accept both kernels
+with the same canonical hashing. Existing `d4`/`e8` ids, hashes, and the default
+stay unchanged; the built-in 56-lane sweep grid stays `d4`/`e8`, and
+high-recall lanes stay opt-in.
 
-One kernel table (`KERNEL_TABLE` in `mycelium/store/lane_spec.py`) owns each
-kernel's block, family, codec, base/residual bit ranges, and high-recall flag.
-`LaneSpec`, `lane_block()`, `select_lane()`, and the CLI codec and kernel
-choices derive from that table. The edge functions use one JavaScript table in
-`web/functions/api/lanes/_lane.js` for the same fields, validation, lane-id
-parsing, and canonical hashing, so adding the next kernel updates one table per
+`KERNEL_TABLE` (`mycelium/store/lane_spec.py`) owns each kernel's block, family,
+codec, bit ranges, and high-recall flag; `LaneSpec`, `lane_block()`,
+`select_lane()`, and CLI codec/kernel choices derive from it. Edge functions
+mirror the fields, validation, lane-id parsing, and canonical hashing in
+`web/functions/api/lanes/_lane.js`, so a new kernel updates one table per
 runtime.
 
-Private is publication control, not encryption. A local private snapshot still
-contains the fitted centers, scales, and any lane parameters needed to decode
-it. Do not treat that file as a secret. If the data itself must stay secret,
-encrypt the file or keep it off shared storage.
+Private is publication control, not encryption: a local private snapshot still
+contains fitted centers, scales, and decode parameters. Do not treat it as a
+secret; encrypt the file or keep it off shared storage if the data is secret.
 
 The scope is recorded in three places:
 
@@ -138,10 +130,9 @@ mycelium export private.npz private.mycs --release-lane
 ```
 
 `--release-lane` publishes the codec recipe and `lane_visibility` in that
-exported file. The search half stays local until the portable format grows a
-search section. It does not change the local database, and it does not charge,
-register, or upload anything. Old private databases stay private until their
-owner exports them with the flag.
+export. The search half stays local until the portable format has a search
+section. It never changes the local database, charges, registers, or uploads;
+old private databases stay private until their owner exports with the flag.
 
 A private lane can also be released in Python:
 
@@ -172,11 +163,10 @@ catalog.release("e8.v1.d64.b8.q6.r5.private", {"note": "ship"})
 ```
 
 Release writes the public spec (no `.private` suffix, new hash) under
-`public/`, records `released_from` in metadata, and removes the private
-directory. It never opens a database, exports a snapshot, or mutates a source
-collection. A public entry is already released; releasing it again fails closed.
-Catalog records are data only and are verified against their stored hash on
-read.
+`public/`, records `released_from`, and removes the private directory. It never
+opens a database, exports a snapshot, or mutates a collection. Releasing a
+public entry fails closed. Catalog records are data only and are verified
+against their stored hash on read.
 
 CLI:
 
@@ -187,21 +177,19 @@ mycelium lane-show ./lanes e8.v1.d64.b8.q6.r5.private --json
 mycelium lane-release ./lanes e8.v1.d64.b8.q6.r5.private --json
 ```
 
-The catalog is a local index, not a registry. It does not upload, resolve
-remote lanes, or enforce a license. A future remote catalog can reuse the same
-record format, but it is not part of this slice.
+The catalog is a local index, not a registry: it does not upload, resolve remote
+lanes, or enforce a license. A future remote catalog can reuse the record
+format; it is not part of this slice.
 
 ## Adaptive lane selection
 
-`mycelium/lane_select.py` chooses a measured lane for a dimension and budget.
-It reads the Pareto rows from `labs/data/lane_real_report.json` by default, or a
-report passed explicitly. It also loads opt-in high-recall rows from
-`labs/data/high_recall_lane_evidence_t278_631v2.json` when that file exists.
-Those rows stay hidden unless the caller uses `include_high_recall=True` or
-`near_exact=True`, asks for `kernel="e8-hp"`/`"e8-e8"`, or sets
-`min_recall >= 0.999`. `include_high_recall=True` chooses only high-recall
-rows, so it never returns a `d4` or `e8` row. It does not train, benchmark, or
-invent metrics at selection time.
+`mycelium/lane_select.py` chooses a measured lane for a dimension and budget
+from Pareto rows in `labs/data/lane_real_report.json` (or an explicit report).
+Opt-in high-recall rows from `labs/data/high_recall_lane_evidence_t278_631v2.json`
+stay hidden unless the caller sets `include_high_recall=True`, `near_exact=True`,
+`kernel="e8-hp"`/`"e8-e8"`, or `min_recall >= 0.999`; `include_high_recall=True`
+chooses only high-recall rows, never `d4`/`e8`. Selection never trains,
+benchmarks, or invents metrics.
 
 ```python
 from mycelium import select_lane
@@ -228,18 +216,16 @@ Filters:
 - `min_recall`: minimum measured `recall_at_10` (or `self_hit` for the
   synthetic sweep);
 - `max_mse`: maximum reconstruction error;
-- `kernel`: `d4`, `e8`, `e8-hp`, or `e8-e8`. The default measured report
-  contains `d4` and `e8` rows; opt-in high-recall rows are loaded from the T278
-  evidence report and are returned only when the caller uses `--high-recall`
-  (`include_high_recall=True`), `--near-exact`, `min_recall >= 0.999`, or an
-  explicit high-recall kernel. `--high-recall` alone picks a high-recall row.
+- `kernel`: `d4`, `e8`, `e8-hp`, or `e8-e8`. The default report has `d4`/`e8`
+  rows; high-recall rows load from the T278 evidence report and return with
+  `--high-recall` (`include_high_recall=True`), `--near-exact`,
+  `min_recall >= 0.999`, or an explicit high-recall kernel.
 
 Preferences: `bytes`, `recall`, `mse`, `balanced`, and `latency`. The index
-recommendation is a heuristic: `flat` for small dimensions, `d4pq`/`e8pq` for
-larger ones, and `ivf`/`e8ivf` for `latency`. The E8 family (`e8`, `e8-hp`,
-and `e8-e8`) recommends `e8pq`/`e8ivf`; `d4` recommends `d4pq`/`ivf`. Pass
-`index=` to override it.
-The selected codec is always a measured lane; the index is advisory until the
+recommendation is heuristic: `flat` for small dimensions, `d4pq`/`e8pq` for
+larger ones, `ivf`/`e8ivf` for `latency`; the E8 family (`e8`, `e8-hp`, `e8-e8`)
+recommends `e8pq`/`e8ivf`, `d4` recommends `d4pq`/`ivf` (override with
+`index=`). The codec is always a measured lane; the index is advisory until the
 planner can measure index-specific recall on the same corpus.
 
 Selection fails closed when no measured lane satisfies the constraints, when
@@ -247,18 +233,13 @@ the dimension has no report rows, or when a preference or index is unknown.
 
 ## Changing models
 
-An embedding model defines the vector space. Swapping models means:
-
-1. Re-embed the corpus into the new dimension/space.
-2. Create a new DB or collection for the new model.
-3. Keep the old collection until the new one passes recall tests.
-4. Do not compare vectors or codes across model versions; their distances are
-   not meaningful.
-
-The lattice codec does not know which model produced a vector. Its constraints
-are dimensional: D4 blocks need multiples of 4, E8 blocks need multiples of 8,
-and flat/IVF lanes are more flexible. A 384D MiniLM embedding and a 384D
-TF-IDF+SVD embedding can share a lane but not a semantic space.
+An embedding model defines the vector space. To swap models: re-embed the
+corpus in the new dimension/space, create a new DB or collection, keep the old
+one until the new passes recall tests, and never compare vectors or codes
+across model versions. The lattice codec does not know the model; its
+constraints are dimensional (D4 blocks need multiples of 4, E8 blocks multiples
+of 8, flat/IVF lanes are flexible). A 384D MiniLM and a 384D TF-IDF+SVD
+embedding can share a lane but not a semantic space.
 
 ## Vetting a lane
 
@@ -271,12 +252,10 @@ decoded artifact. To measure the honest read without exporting, use
 
 ## Fit lifecycle (T95)
 
-A lane is fitted once, when the codec is first used. Appends after that encode
-against the existing center/scale. That is deliberate: refitting on every append
-would make writes quadratic. It also means a corpus that moves to a new scale is
-clipped silently unless the caller asks for a refit.
-
-The store now records a fit receipt and gives the caller explicit control:
+A lane is fitted once, on first use; later appends encode against the existing
+center/scale (refitting every append would make writes quadratic). A corpus
+that moves to a new scale is clipped silently unless the caller asks for a
+refit. The store records a fit receipt and gives explicit control:
 
 - `fit_generation` increments on every `refit()`. `fit_sha256` hashes the
   float32 center/scale arrays. Both are separate from `lane_id`/`spec_hash`:
@@ -294,20 +273,18 @@ The store now records a fit receipt and gives the caller explicit control:
   of the incoming batch's coordinates; set `fit_saturation_threshold=0` to
   warn on any clipped coordinate.
 
-Order matters. `fit_policy="refit"` refits before the new batch is encoded, so
-the new vectors are never clipped. A later `db.refit()` can re-encode the
-in-memory corpus, but after a reopen the store has only decoded vectors. In that
-case `refit()` records `fit_basis="decoded"` and cannot recover vectors that the
-old fit already clipped. Pass `vectors=` with the originals when they are still
-available.
+`fit_policy="refit"` refits before encoding the new batch, so those vectors
+are never clipped. A later `db.refit()` re-encodes the in-memory corpus, but
+after reopen the store has only decoded vectors: `refit()` then records
+`fit_basis="decoded"` and cannot recover clipped vectors. Pass `vectors=` with
+the originals when available.
 
-On a two-scale corpus (200 vectors at `N(0.05, 0.05)` and 200 at
-`N(1.0, 0.005)`, dimension 8), `packed-residual-e8` reaches about 0.976
-recall@5 after a full fit, while a stale fit reaches about 0.516. `packed-d4`
-stays around 0.43 even after a full fit and reports no saturation; that is the
-case the reconstruction metric exists to expose. Use residual E8 for mixed-scale
-corpora. A per-vector base scale on D4 would not fix the offset from the global
-center; a true fix is a new D4 residual codec, not a change to `packed-d4`.
+On a two-scale corpus (200 vectors at `N(0.05, 0.05)`, 200 at `N(1.0, 0.005)`,
+dim 8), `packed-residual-e8` reaches about 0.976 recall@5 after a full fit versus
+0.516 after a stale fit. `packed-d4` stays around 0.43 even after a full fit
+with no saturation, the case the reconstruction metric exposes. Use residual E8
+for mixed-scale corpora; a per-vector base scale would not fix D4's offset from
+the global center, and a true fix is a new D4 residual codec.
 
 ## Why E8 is the current default
 
@@ -317,33 +294,31 @@ the packed E8 residual gave lower error than D4 at a similar byte count
 
 ## Current state
 
-The codec registry is live. `packed-residual-e8` remains the default for
-dimensions that are a multiple of 8; `packed-d4` is the second lane and the
-default for other dimensions that are a multiple of 4. `MYCS3` carries `codec`
-plus parameters, `lane_visibility`, and the optional lane receipt (`lane`,
-`space`, `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`,
-`reconstruction`). `MYCS4` is the opt-in section-directory container for ranged
-reads; see [FORMAT.md](/mycelium/format). A portable shard manifest carries the
-same `lane` and `space`, and Python and Node reject a shard whose lane hash or
-space disagrees with the top manifest or its neighbours. Node dispatches and
-writes all six registered codecs and fails closed on an unknown id.
-Python writes `MYCD3` puts/tombstones; Node reads and compacts them. `LaneSpec`
-identity now includes `SearchSpec` and visibility; the store still selects its
-index separately, so `SearchSpec` is not a runtime query plan yet.
+The codec registry is live. `packed-residual-e8` is the default for dimensions
+divisible by 8; `packed-d4` is the default for other dimensions divisible by 4.
+`MYCS3` carries `codec` plus parameters, `lane_visibility`, and the optional
+lane receipt (`lane`, `space`, `fit_generation`, `fit_sha256`, `fit_basis`,
+`saturation`, `reconstruction`). `MYCS4` is the opt-in section-directory
+container for ranged reads (see [FORMAT.md](/mycelium/format)). Portable shard
+manifests carry the same `lane` and `space`, and Python/Node reject a shard
+whose lane hash or space disagrees with the top manifest or neighbours. Node
+writes all six registered codecs and fails closed on unknown ids; Python writes
+`MYCD3` puts/tombstones and Node reads and compacts them. `LaneSpec` includes
+`SearchSpec` and visibility; the store still selects its index separately.
 
-At 256 x 64D, E8 is 93 bytes per code and 0.026 MB; D4 is 48 bytes and 0.015 MB.
-Both return the same top-1 in Python and Node.
+At 256 x 64D, E8 is 93 bytes per code (0.026 MB) and D4 is 48 bytes (0.015 MB);
+both return the same top-1 in Python and Node.
 
 ## Lane search and leaderboard
 
-`LaneSpec` is the canonical data-only identity: codec fields, `SearchSpec`
-(policy, candidate budget, nprobe, rerank), and visibility. `CodecSpec` and
+`LaneSpec` is the canonical data-only identity (codec fields, `SearchSpec`
+policy/candidate budget/nprobe/rerank, visibility); `CodecSpec` and
 `LaneProfile` are design vocabulary in `labs/CODEC_SEARCH.md`, not runtime
 classes. `experiments/lane_sweep.py` runs conformance before metrics, caches by
 spec/corpus hash, and emits a Pareto frontier; the first 56-candidate E8/D4
-sweep has 15 frontier lanes with transform, layout, and permutation axes
-excluded. Promotion to the default requires conformance, fixed-corpus
-benchmarks, review, and a release. See `labs/CODEC_SEARCH.md` and `labs/PRD.md`.
+sweep has 15 frontier lanes with transform/layout/permutation axes excluded.
+Default promotion needs conformance, fixed-corpus benchmarks, review, and a
+release (see `labs/CODEC_SEARCH.md`, `labs/PRD.md`).
 
 ## Lane frontier
 
@@ -370,16 +345,15 @@ mycelium lane profiles --check
 needs an optional dependency is reported as skipped instead of failing the
 audit.
 
-`mycelium lane bench` defaults to the legacy `synthetic-64` profile and keeps
-its historical hash and metrics. Shared fixed profiles `fixed-64`, `fixed-128`, `fixed-128-lg`,
+`mycelium lane bench` defaults to legacy `synthetic-64` and keeps its historical
+hash and metrics. Shared profiles `fixed-64`, `fixed-128`, `fixed-128-lg`,
 `fixed-384`, and `fixed-768` use one generator and hash in Python and the
-browser builder. `digits-64` is an optional real holdout from scikit-learn and
-fails closed with install guidance when it is missing. `uci-iris-8`,
-`uci-wine-16`, and `uci-cancer-32` are public UCI holdouts bundled with the base
-package. To run a pinned grid of lane specs and write signed receipts, see
-[FORAGE.md](/mycelium/forage). The browser lab at `/lab`
-can run the sweep, filter the rows, and build one lane on a fixed profile with
-a matching data-only export. `mycelium lane verify` rebuilds the profile and
+browser builder. `digits-64` is an optional scikit-learn holdout and fails
+closed with install guidance when missing; `uci-iris-8`, `uci-wine-16`, and
+`uci-cancer-32` are public UCI holdouts bundled with the base package. For a
+pinned grid with signed receipts, see [FORAGE.md](/mycelium/forage). `/lab` runs
+the sweep, filters rows, and builds one lane on a fixed profile with a
+matching data-only export. `mycelium lane verify` rebuilds the profile and
 compares deterministic metrics without executing the submitted `command`.
 
 The `flat` and `exact` search profiles run in the bench: `flat` searches

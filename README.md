@@ -26,7 +26,7 @@ sharded, vector-sharded, and portable handles.
 Public package: **`mycelium-db`** on [npm](https://www.npmjs.com/package/mycelium-db),
 [PyPI](https://pypi.org/project/mycelium-db/), and
 [crates.io](https://crates.io/crates/mycelium-db). Python import: **`mycelium`**.
-Node CLI: **`mycelium-db`**. Optional native Python wheel:
+Node CLI: **`npx mycelium-db`** (or `mycelium-db` after a global install). Optional native Python wheel:
 **`mycelium-db-native`**.
 
 **[Start locally](https://mycelium.creadev.org/hobbyist)** ·
@@ -145,10 +145,37 @@ See [scale & baselines](https://mycelium.creadev.org/scale) and
 
 ## Use it
 
+Requires Python 3.11+ or Node 20+.
+
 ```bash
 pip install mycelium-db        # Python
+mycelium --version             # first command: confirms the CLI is on PATH
 npm install mycelium-db        # Node
 cargo add mycelium-db          # Rust; library crate is mycelium_core
+```
+
+First query in Python (writes `notes.npz` and `notes.mycs`):
+
+```python
+import numpy as np
+from mycelium import MyceliumDB
+
+vectors = np.array(
+    [[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8],
+     [0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1]],
+    dtype=np.float32,
+)
+
+with MyceliumDB.open("notes.npz", dim=8, compact=True) as db:
+    db.put_many(
+        ["note-a", "note-b"],
+        vectors,
+        [{"title": "Alpha"}, {"title": "Beta"}],
+    )
+    hits = db.search(vectors[0], k=2)
+    for hit in hits:
+        print(hit.key, hit.distance, hit.payload)
+    db.export_portable("notes.mycs")
 ```
 
 From source instead:
@@ -160,15 +187,6 @@ pip install -e .
 python -m examples.quickstart
 ```
 
-```python
-from mycelium import MyceliumDB
-
-with MyceliumDB.open("notes.npz", dim=64, compact=True) as db:
-    db.put_many(keys, vectors, payloads)
-    hits = db.search(query, k=5)
-    db.export_portable("notes.mycs")
-```
-
 A lane can stay local until its owner releases one export:
 
 ```bash
@@ -176,14 +194,16 @@ mycelium init private.npz --dim 64 --lane-visibility private
 mycelium export private.npz private.mycs --release-lane
 ```
 
-Node reads the same file:
+Node reads `notes.mycs` from the Python query (after `npm install mycelium-db`):
 
 ```bash
-mycelium-db search notes.mycs --vector "[0.1, 0.2, ...]" --k 5 --json
+npx mycelium-db search notes.mycs \
+  --vector "[0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8]" --k 2 --json
 ```
 
-Signed receipts and colony sync need the optional extra:
-`pip install "mycelium-db[forage]"`.
+Signed receipts and colony sync need the optional `forage` extra. The
+published wheel predates those commands, so install them from a checkout (see
+above): `pip install -e ".[forage]"` (see [docs/FORAGE.md](docs/FORAGE.md)).
 
 The core path is `MyceliumDB`, `MyceliumKV`, `Collection`, `LaneSpec`, and
 `SearchSpec`. The frontier and browser lab stay outside it. See
@@ -288,11 +308,11 @@ viewers are still public.
 
 ## Current state
 
-- **Done:** main-thread work through T446, plus C1 and B1. The package, portable
+- **Done:** main-thread work through T464, plus C1 and B1. The package, portable
   formats, lanes, community store, local shards, browser lab and arena, audit
   ladder, PostgreSQL/MySQL/SQLite dialects, release lane, and site are wired end
-  to end. SQL compatibility through T446 and corpus counts are in
-  [docs/SQL.md](docs/SQL.md): PostgreSQL 120/120, MySQL 106/106, SQLite 68/68.
+  to end. SQL compatibility through T465 and corpus counts are in
+  [docs/SQL.md](docs/SQL.md): PostgreSQL 121/121, MySQL 107/107, SQLite 69/69.
   T234-T240 add bounded shard fanout, index-only graph handles, and
   `ShardedSearch`; the 32-shard vector routing probe is a measured negative for
   the next 10M build. The `fixed-128-lg` profile and the `mycelium forage` and

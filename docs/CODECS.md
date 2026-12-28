@@ -8,13 +8,12 @@ description: "The codec registry contract, scalar-int8 and high-recall pilots, a
 # Codec contract and registry
 
 Status: active contract with three pilot codecs (`scalar-int8`,
-`packed-residual-e8-hp`, and `packed-residual-e8-e8`). The D4/E8 codecs remain
-the default; no pilot is a default lane.
+`packed-residual-e8-hp`, and `packed-residual-e8-e8`). D4/E8 codecs remain the
+default; no pilot is a default lane.
 
-Mycelium stores compact vector codes with a fixed byte width. The manifest names
-the codec, and the reader dispatches through a registry instead of guessing
-from the file name. This document defines the small contract a codec must meet
-before it can be registered, and records the current pilots.
+Codes have fixed byte width. The manifest names the codec and the reader
+dispatches through a registry, never the file name. This page defines the
+codec contract and records the current pilots.
 
 ## Registry
 
@@ -67,21 +66,19 @@ A codec is an object with:
 | `encode_batch` / `decode_batch` | batch forms; lattice codecs vectorize in chunks and must match scalar bytes |
 | `compression_ratio` | versus float32 at the same dimension |
 
-A codec that fits from a corpus declares its fit at the precision a snapshot
-stores, `float32`, and encodes with it: the live codec and one restored from the
-manifest must produce the same code bytes. Rounding up a scale keeps the fit
-covering its training vectors, so a declared fit does not clip. See
-`docs/FORMAT.md` and `labs/reports/T326_CODEC_FIT_PRECISION.md`.
+A codec fitted from a corpus declares its fit at the snapshot precision
+(`float32`) and encodes with it, so live and restored codecs produce identical
+bytes. Rounding a scale up keeps the fit covering its training vectors and
+prevents clipping. See `docs/FORMAT.md` and
+`labs/reports/T326_CODEC_FIT_PRECISION.md`.
 
-`validate_codec(codec)` exercises the contract on a deterministic corpus. It
-checks width, determinism, finite decode, fit-array presence, and that
-`describe()` agrees with the object.
+`validate_codec(codec)` checks width, determinism, finite decode, fit-array
+presence, and that `describe()` agrees with the object.
 
-The lattice codecs process batch calls in chunks of 8192 vectors. The batch
-path must produce byte-identical codes and exactly equal decoded arrays; a
-faster batch path that changes either is a bug. Tests pin the chunk path,
-clipped vectors, and the E8 parity tie. Compact WAL replay uses the same batch
-decode, and the D4-PQ/E8-PQ indexes use batch encode/decode when they build or
+Lattice codecs process batch calls in chunks of 8192 vectors; batched codes and
+decoded arrays must be byte-identical to scalar calls. Tests pin the chunk
+path, clipped vectors, and the E8 parity tie. Compact WAL replay uses the same
+batch decode, and D4-PQ/E8-PQ indexes use batch encode/decode on build or
 reload. Receipt: `labs/data/t204_codec_batch.json`; report:
 `labs/reports/T204_CODEC_BATCH.md`.
 
@@ -94,24 +91,17 @@ A manifest must fail closed on:
 - a code of the wrong width;
 - non-finite input for codecs that claim finite-only input.
 
-New codecs must reject non-finite input before encoding. The lattice codecs do
-not check it directly; the store rejects non-finite vectors before calling a
-codec. A follow-up should make the rejection explicit in every codec.
+New codecs must reject non-finite input before encoding. The store already
+rejects non-finite vectors before calling lattice codecs; a follow-up should
+make that check explicit in every codec.
 
 ## Manifest example
 
 ```json
-{
-  "codec": "scalar-int8",
-  "dim": 64,
-  "bits": 8,
-  "n_blocks": 64,
-  "code_nbytes": 64,
-  "fit": "per-dim-center-scale",
-  "packing": "byte-per-dimension",
-  "center": [0.01, -0.02, 0.0],
-  "scale": [0.08, 0.07, 0.09]
-}
+{"codec": "scalar-int8", "dim": 64, "bits": 8, "n_blocks": 64,
+ "code_nbytes": 64, "fit": "per-dim-center-scale",
+ "packing": "byte-per-dimension", "center": [0.01, -0.02, 0.0],
+ "scale": [0.08, 0.07, 0.09]}
 ```
 
 The arrays are shown truncated. The real manifest has `dim` values in each.
@@ -119,15 +109,12 @@ The arrays are shown truncated. The real manifest has `dim` values in each.
 
 ## Pilot: scalar int8
 
-`scalar-int8` is the second codec family. Each dimension gets a center and a
-scale, and each coordinate becomes one signed byte plus 128. A 64D vector is
-64 bytes, so the compression ratio is 4x versus float32.
-
-It is deliberately simple: byte order is irrelevant, decode is one multiply and
-one add per dimension, and the format is easy to compare across languages. It
-is a useful control against the lattice codecs, not a replacement. On a 64D
-clustered corpus the D4/E8 codecs win at the same or smaller width; the pilot's
-job is to prove the registry and parity path, not to win the benchmark.
+`scalar-int8` gives each dimension a center and scale and stores one signed
+byte plus 128, so a 64D vector is 64 bytes (4x compression versus float32).
+Byte order is irrelevant, decode is one multiply and add per dimension, and it
+is easy to compare across languages. It is a control against the lattice
+codecs, not a replacement: on a 64D clustered corpus D4/E8 win at the same or
+smaller width, and the pilot proves the registry and parity path.
 
 Parity evidence:
 
@@ -141,11 +128,10 @@ Python and Node must produce the same bytes before the codec can be promoted.
 
 ## Pilot: high-recall residual E8
 
-The default residual lane stops at 8 residual bits. The precision shelf on real
-corpora (20 Newsgroups LSA, sklearn digits, repository text) shows that the
-next few bits are what move code-only ranking into the near-exact regime
-without changing any existing codec or snapshot byte. Two opt-in codecs cover
-that range:
+The default residual lane stops at 8 residual bits. On real corpora (20
+Newsgroups LSA, sklearn digits, repository text), the next few bits move
+code-only ranking into the near-exact regime without changing existing codecs
+or snapshot bytes. Two opt-in codecs cover that range:
 
 | codec | residual | bytes at 64D | notes |
 | --- | --- | ---: | --- |
@@ -203,40 +189,35 @@ when the store keeps them.
 
 Parity evidence:
 
-- Python fixtures: `labs/data/codec_golden/packed_residual_e8_hp.json` and
-  `labs/data/codec_golden/packed_residual_e8_e8.json`
-- Node/browser implementation: `shared/codec-core.js` and
-  `integrations/vant/lib/mycelium-snapshot.js`
-- Rust implementation: `crates/mycelium-core/src/codec.rs` (`E8HPCodec`,
-  `E8E8Codec`), snapshot dispatch in `format.rs`, manifest validation in
-  `manifest.rs`, and WASM exports in `wasm.rs`. Golden and snapshot tests are in
-  `crates/mycelium-core/tests/parity.rs`.
-- Native PyO3 classes: `NativeE8HP` and `NativeE8E8` in
-  `crates/mycelium-core/src/python.rs`; `mycelium/store/native.py` selects them
-  and `mycelium/store/codec_hp.py` uses them in `auto`/`on`/`shadow` modes.
+- Python fixtures: `labs/data/codec_golden/packed_residual_e8_hp.json`,
+  `labs/data/codec_golden/packed_residual_e8_e8.json`; Node/browser:
+  `shared/codec-core.js`, `integrations/vant/lib/mycelium-snapshot.js`.
+- Rust: `crates/mycelium-core/src/codec.rs` (`E8HPCodec`, `E8E8Codec`),
+  snapshot dispatch in `format.rs`, validation in `manifest.rs`, WASM exports in
+  `wasm.rs`, and golden/snapshot tests in `crates/mycelium-core/tests/parity.rs`.
+- Native PyO3: `NativeE8HP`/`NativeE8E8` in `crates/mycelium-core/src/python.rs`;
+  `mycelium/store/native.py` selects them and `mycelium/store/codec_hp.py` uses
+  them in `auto`/`on`/`shadow` modes.
 - Tests: `tests/test_0_5_codec_hp.py`, `tests/codec_hp.test.mjs`,
-  `tests/test_0_5_codec_hp_node.py`, `tests/test_native_bridge.py`
-- WASM execution: `experiments/rust_wasm_check.mjs` and
-  `tests/wasm_high_recall.test.mjs` call the free functions and
-  `WasmE8HP`/`WasmE8E8` structs against both high-recall golden fixtures;
-  `tests/test_wasm_high_recall.py` guards that coverage and the pinned
-  wasm-bindgen 0.2.130 CI step.
-- Cross-runtime conformance: `experiments/conformance/golden/` includes
-  `e8_hp_6_10` (`e8-hp.v1.d64.b8.q6.r10`) and `e8_e8_6_10`
-  (`e8-e8.v1.d64.b8.q6.r10`); `tests/test_conformance.py` checks Python,
-  Node, and browser parity against those frozen snapshots.
+  `tests/test_0_5_codec_hp_node.py`, `tests/test_native_bridge.py`.
+- WASM: `experiments/rust_wasm_check.mjs` and `tests/wasm_high_recall.test.mjs`
+  call free functions and `WasmE8HP`/`WasmE8E8` against both golden fixtures;
+  `tests/test_wasm_high_recall.py` guards coverage and the pinned wasm-bindgen
+  0.2.130 CI step.
+- Conformance: `experiments/conformance/golden/` includes `e8_hp_6_10`
+  (`e8-hp.v1.d64.b8.q6.r10`) and `e8_e8_6_10` (`e8-e8.v1.d64.b8.q6.r10`);
+  `tests/test_conformance.py` checks Python, Node, and browser parity.
 - Snapshot round-trip: `MyceliumDB(..., compact_codec=..., residual_bits=...)`
-  across Python, Node, Rust, and native in `MYCS3` and `MYCS4` reads, with Node
-  writing `MYCS3`.
+  across Python, Node, Rust, and native in `MYCS3`/`MYCS4` reads (Node writes
+  `MYCS3`).
 
 Python, Node, Rust, and native agree byte-for-byte on golden vectors and
-snapshot round trips. The two codecs have opt-in `LaneSpec` kernels (`e8-hp` and
-`e8-e8`) with lane ids such as `e8-hp.v1.d64.b8.q6.r10` and
-`e8-e8.v1.d64.b8.q6.r10`. `lane_block()` emits matching receipts in `MYCS3` and
-`MYCS4` manifests and sharded portable exports. Both codecs stay pilots: they
-are opt-in only and do not replace the default `packed-residual-e8` 6+5 lane.
-Measured real-embedding and SIFT evidence, the T278 promotion gate result, and
-the 6+10/6+14/6+16 width guide are in [HIGH_RECALL.md](/mycelium/high-recall),
+snapshot round trips. Both codecs have opt-in `LaneSpec` kernels (`e8-hp`,
+`e8-e8`, e.g. `e8-hp.v1.d64.b8.q6.r10`); `lane_block()` emits matching receipts
+in `MYCS3`/`MYCS4` manifests and sharded exports. They stay opt-in pilots and do
+not replace the default `packed-residual-e8` 6+5 lane. Real-embedding and SIFT
+evidence, the T278 promotion gate, and the 6+10/6+14/6+16 width guide are in
+[HIGH_RECALL.md](/mycelium/high-recall),
 `labs/data/high_recall_lane_evidence_t278_631v2.json`, and
 `labs/data/high_recall_gate_t278_631v2.json`.
 
@@ -254,15 +235,14 @@ A pilot becomes a default only when all of these hold:
 6. The promotion is recorded in the brain and the changelog.
 
 `scalar-int8` and both high-recall codecs do not meet the default bar yet.
-They are registry pilots; the default lane stays `packed-residual-e8` 6+5.
-The high-recall codecs now have Rust/native parity and first-class opt-in lane
-identities, but they still need promotion review before they can become a
-default.
+They stay registry pilots and the default stays `packed-residual-e8` 6+5; the
+high-recall codecs have Rust/native parity and opt-in lane identities but still
+need promotion review.
 
 ## Submit a codec
 
-The complete walkthrough, with both tracks, exact commands, profiles, arena
-fields, and issue labels, is [Find and submit a codec or lane](/mycelium/codec-proposals).
+The full walkthrough (both tracks, exact commands, profiles, arena fields, and
+issue labels) is [Find and submit a codec or lane](/mycelium/codec-proposals).
 Two data-only tracks feed the registry:
 
 1. **A parameter lane on a registered codec.** Run
@@ -273,16 +253,16 @@ Two data-only tracks feed the registry:
    checks the canonical `LaneSpec` hash, corpus hash, code version, and metric
    ranges, and never runs the submitted command.
 2. **A new codec, kernel, transform, or fit.** Follow
-   `schemas/algo_submission.schema.json` (example:
-   `labs/data/algo_submission_example.json`) and check it with
+   `schemas/algo_submission.schema.json` (example
+   `labs/data/algo_submission_example.json`), check it with
    `python -m experiments.algo_arena --check-submission <file>`, then open an
    issue with `.github/ISSUE_TEMPLATE/codec_proposal.md`. A new codec id cannot
-   run in the arena until a maintainer implements it in-process and registers
-   it; issue validation labels submissions without executing them.
+   run in the arena until a maintainer implements and registers it in-process;
+   issue validation labels submissions without executing them.
 
 A proposal is not a lane. The registry accepts reviewed in-process code with
-tests, never an executable payload from a submission or manifest. New codec
-authors can generate a starter package with
+tests, never executable payloads from submissions or manifests. Generate a
+starter package with
 `python scripts/codec_scaffold.py --codec-id <id> --dim-multiple 8 --out /tmp/<name>`,
 run `python scripts/check_codec_pilot.py --package /tmp/<name> --json`, and run
 `python scripts/check_codec_parity.py --all --json`. Outside contributors use
@@ -290,31 +270,29 @@ their own report filename; a maintainer assigns a task key when the work lands.
 
 ### Pull request checklist for a new codec
 
-A new codec enters as an opt-in pilot. A pull request that asks for a new codec
-id should include:
+A new codec enters as an opt-in pilot. A pull request for a new codec id should
+include:
 
 - the codec class with `fit`, `encode`, `decode`, `describe`, and `fit_arrays`,
-  which passes `validate_codec()` in the registry;
-- a registry entry in `mycelium/store/codec_registry.py` with the codec id,
+  passing `validate_codec()` in the registry;
+- a registry entry in `mycelium/store/codec_registry.py` with codec id,
   aliases, `pilot` status, and notes;
 - golden fixtures in `labs/data/codec_golden/` for at least two dimensions,
-  with a Python test and the Node fixture test that pass
+  with a Python test and Node fixture test that pass
   `python scripts/check_codec_parity.py --all --json`;
-- the Node and browser implementation in `shared/codec-core.js` and the
-  generated `web/public/js/codec-core.js` copy (refresh it with
-  `python -m experiments.build_web`), matching the Python codes and decoded
-  float32 bytes;
-- fail-closed tests for non-finite input, a wrong code width, a wrong
-  `n_blocks` or `code_nbytes`, and corrupt fit arrays;
-- the manifest fields and width rule in `docs/FORMAT.md`, plus a row in the
-  registry table above;
-- if the codec joins the Rust, native, or WASM readers, the matching
-  `crates/mycelium-core` implementation and parity tests;
-- a short note on the evidence, the byte cost, and the failure mode in the pull
-  request.
+- the Node/browser implementation in `shared/codec-core.js` and generated
+  `web/public/js/codec-core.js` copy (refresh with `python -m experiments.build_web`),
+  matching Python codes and decoded float32 bytes;
+- fail-closed tests for non-finite input, wrong code width, wrong `n_blocks` or
+  `code_nbytes`, and corrupt fit arrays;
+- manifest fields and width rule in `docs/FORMAT.md`, plus a row in the registry
+  table above;
+- if joining Rust, native, or WASM readers, the matching `crates/mycelium-core`
+  implementation and parity tests;
+- a short note in the pull request on evidence, byte cost, and failure mode.
 
-The [promotion bar](#promotion-bar) below still decides whether a pilot can
-become a default. It never rewrites an existing collection.
+The [promotion bar](#promotion-bar) below decides whether a pilot can become a
+default; it never rewrites an existing collection.
 
 ## What is not here
 
@@ -333,14 +311,13 @@ external plugin boundary.
 
 ## Multi-scale corpora
 
-Every codec fits one center and scale per block for the whole corpus. A corpus
-with two very different scales therefore has a choice: encode both scales with
-one fit and lose the tight cluster, or refit when the distribution moves.
-`packed-residual-e8` adds a per-vector residual scale, so a fresh fit covers
-both scales well; `packed-d4` does not. Use residual E8 for mixed-scale data.
-`packed-d4` remains the D4 lane for uniform-scale data and for dimensions that
-are a multiple of 4 but not 8. A future `packed-d4-residual` would be a new
-codec id with its own lane and Node decoder, not a silent change to `packed-d4`.
+Every codec fits one center and scale per block for the whole corpus, so
+mixed-scale data must either use one fit and lose the tight cluster or refit
+when the distribution moves. `packed-residual-e8` adds a per-vector residual
+scale and covers both scales; `packed-d4` does not. Use residual E8 for
+mixed-scale data. `packed-d4` remains for uniform-scale data and dimensions
+that are multiples of 4 but not 8. A future `packed-d4-residual` would be a new
+codec id with its own lane and Node decoder, not a silent change.
 
 The fit receipt (`fit_generation`, `fit_sha256`, `fit_basis`, `saturation`,
 `reconstruction`) is described in [LANES.md](/mycelium/lanes) and

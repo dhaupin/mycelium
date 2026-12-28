@@ -63,17 +63,22 @@
     "sqlite-values-rows",
     "sqlite-temp-table",
     "sqlite-insert-default",
-    "sqlite-values-subquery"
+    "sqlite-values-subquery",
+    "sqlite-values-ordinal-order",
+    "sqlite-row-subquery-scalar-only",
+    "sqlite-row-assignment",
+    "sqlite-paging",
+    "sqlite-within-group"
   ],
   "cases": {
-    "steps": 189,
-    "total": 64
+    "steps": 202,
+    "total": 69
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "aaeaf8bcecf61448084c87bdd0a76e50b27b75684422233c4d6e3a9f923b4710",
+  "corpus_sha256": "a705cb078654241b2b25a4e15870162ff745d5a278f56be80f4f6d24aefcd484",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-28T03:36:14+00:00",
+  "generated_at": "2026-12-28T09:39:11+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [
@@ -235,7 +240,7 @@
   "unsupported": {
     "by_status": {
       "later": 1,
-      "never": 7
+      "never": 9
     },
     "features": [
       {
@@ -277,10 +282,20 @@
         "id": "locking-clause",
         "reason": "SQLite has no row locking in SELECT. FOR UPDATE and the other locking clauses raise 42601.",
         "status": "never"
+      },
+      {
+        "id": "standard-paging",
+        "reason": "LIMIT ALL, OFFSET n ROWS, and FETCH FIRST|NEXT ... ROWS ONLY are PostgreSQL spellings; the sqlite dialect answers 42601 and keeps LIMIT/OFFSET.",
+        "status": "never"
+      },
+      {
+        "id": "within-group",
+        "reason": "WITHIN GROUP is PostgreSQL-only; SQLite answers 42601 for the shape.",
+        "status": "never"
       }
     ],
     "path": "sql/corpus/sqlite/unsupported.json",
-    "sha256": "23bdc9a4a98581a11e011c43acbc98ed2eff00f71ab7fe1dad679ae74f683073",
-    "total": 8
+    "sha256": "aa261c9125d73dec077334808e7c33bb10dcd03691df7d3817870d3e1b4a5a9c",
+    "total": 10
   }
 }

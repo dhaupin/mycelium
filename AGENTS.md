@@ -445,7 +445,7 @@ The Jekyll docs live in `docs/` and deploy to `https://docs.creadev.org/mycelium
 
 - The site builds 30 routes on coreforge 1.11.0; `/pools` shows the official
   `mycelium-pools@1` catalog and `/colony` is the browser colony view. Root docs
-  say 30 routes, corpus counts 120/106/68, and 56 default plus 6 opt-in browser
+  say 30 routes, corpus counts 121/107/69, and 56 default plus 6 opt-in browser
   lanes.
 - `docs/CLI.md` covers every Python command and option plus the full Node CLI;
   `tests/test_cli_docs_coverage.py` and `tests/test_nav_coverage.py` guard the

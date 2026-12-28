@@ -55,8 +55,7 @@ def test_corpus_passes_against_the_engine():
     assert receipt["format"] == "mycelium-sql-corpus@1"
     assert receipt["dialect"] == "postgres"
     assert receipt["cases"]["failed"] == 0
-    assert receipt["cases"]["passed"] == receipt["cases"]["total"]
-    assert receipt["cases"]["total"] >= 30
+    assert receipt["cases"]["passed"] == receipt["cases"]["total"] == 121
     assert len(receipt["corpus_sha256"]) == 64
 
 
