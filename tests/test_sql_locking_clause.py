@@ -2,7 +2,8 @@
 
 Mycelium allows one writer per path and takes no row locks, so `FOR UPDATE`,
 `FOR SHARE`, `FOR NO KEY UPDATE`, and `FOR KEY SHARE` parse, are validated the
-way PostgreSQL validates them, and then act as no-ops.
+way PostgreSQL validates them, and then act as no-ops. MySQL keeps only the two
+strengths its grammar has, `FOR UPDATE` and `FOR SHARE`.
 """
 
 from __future__ import annotations
@@ -33,16 +34,19 @@ def _engine(tmp_path, dialect="postgres"):
     return db, engine
 
 
-@pytest.mark.parametrize("dialect", ("postgres", "mysql"))
 @pytest.mark.parametrize(
-    "clause",
+    "dialect, clause",
     (
-        "FOR UPDATE",
-        "FOR SHARE",
-        "FOR NO KEY UPDATE",
-        "FOR KEY SHARE",
-        "FOR UPDATE NOWAIT",
-        "FOR UPDATE SKIP LOCKED",
+        ("postgres", "FOR UPDATE"),
+        ("postgres", "FOR SHARE"),
+        ("postgres", "FOR NO KEY UPDATE"),
+        ("postgres", "FOR KEY SHARE"),
+        ("postgres", "FOR UPDATE NOWAIT"),
+        ("postgres", "FOR UPDATE SKIP LOCKED"),
+        ("mysql", "FOR UPDATE"),
+        ("mysql", "FOR SHARE"),
+        ("mysql", "FOR UPDATE NOWAIT"),
+        ("mysql", "FOR UPDATE SKIP LOCKED"),
     ),
 )
 def test_every_locking_clause_runs_as_a_no_op(tmp_path, dialect, clause):
@@ -106,6 +110,17 @@ def test_mysql_rejects_of(tmp_path):
     try:
         with pytest.raises(SQLError) as excinfo:
             engine.execute("SELECT id FROM documents FOR UPDATE OF documents")
+        assert "not supported by the mysql dialect" in str(excinfo.value)
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("clause", ("FOR NO KEY UPDATE", "FOR KEY SHARE"))
+def test_mysql_rejects_the_postgres_only_strengths(tmp_path, clause):
+    db, engine = _engine(tmp_path, "mysql")
+    try:
+        with pytest.raises(SQLError) as excinfo:
+            engine.execute(f"SELECT id FROM documents {clause}")
         assert "not supported by the mysql dialect" in str(excinfo.value)
     finally:
         db.close()
