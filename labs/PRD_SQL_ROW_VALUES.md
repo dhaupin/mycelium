@@ -251,6 +251,7 @@ is not usable. `json_agg` of a row is an array of objects, which is how
 | SL9f | `x op ANY/ALL (SELECT ...)` quantified subquery (done, T435) | corpus case `postgres-any-subquery`; correlated, empty-set, and one-column tests |
 | SL9g | partial `AND` pushdown with a `where_partial` plan field (done, T437) | corpus case `postgres-partial-pushdown`; order/limit and fuzz comparisons; `sql_partial_pushdown` receipt
 | SL9h | `VALUES (...), (...)` as a query and as a `FROM` source, MySQL `VALUES ROW(...)` (done, T440) | corpus cases `postgres-values-rows`, `mysql-values-rows`, `sqlite-values-rows`; `tests/test_sql_values.py` |
+| SL9i | `VALUES` as an expression: scalar subquery `SELECT (VALUES (1))` and row membership `(a, b) IN (VALUES (1, 2))` (done, T446-SQL-VM51H) | corpus cases `postgres-values-subquery`, `sqlite-values-subquery`; `tests/test_sql_values_subquery.py`; null-semantics and arity tests |
 
 SL9a was deliberately first, and it paid off: the "comma join with a table
 function" gap turned out to be **no comma join at all** in `SELECT`. `FROM a, b`

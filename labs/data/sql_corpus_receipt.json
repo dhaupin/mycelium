@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 110,
-    "total": 110
+    "passed": 116,
+    "total": 116
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "f43018373c6a4d73d743098ce5e374b2fdbcef0bc657ca1cb3485dffaa90d05d",
+  "corpus_sha256": "b36744c981f5abc97f0c0e9c6adb44983bb3d53f69d1fd68fb489f5a1f26266d",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T00:36:26+00:00",
+  "generated_at": "2026-12-28T03:26:08+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 105
+    "semantics": 111
   },
   "results": [
     {
@@ -2136,6 +2136,210 @@
           },
           "ok": true,
           "sql": "VALUES (1, 2), (3)"
+        }
+      ]
+    },
+    {
+      "id": "postgres-named-window",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, row_number() OVER w AS rn FROM documents WINDOW w AS (ORDER BY id) ORDER BY id",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, rank() OVER w AS r FROM documents WINDOW w AS (ORDER BY tenant) ORDER BY id",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, max(price) OVER w AS m FROM documents WINDOW w AS (PARTITION BY tenant) ORDER BY id",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id FROM documents WINDOW w AS (ORDER BY id) ORDER BY id",
+          "tag": "SELECT 3"
+        },
+        {
+          "error": {
+            "code": "42P20",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT id, row_number() OVER nope FROM documents"
+        }
+      ]
+    },
+    {
+      "id": "postgres-grouping-sets",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT tenant, count(*) AS n FROM documents GROUP BY GROUPING SETS ((tenant), ()) ORDER BY tenant",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT tenant, count(*) AS n FROM documents GROUP BY ROLLUP (tenant) ORDER BY tenant",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 9,
+          "sql": "SELECT tenant, tag, count(*) AS n FROM documents GROUP BY CUBE (tenant, tag) ORDER BY tenant, tag",
+          "tag": "SELECT 9"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT tenant, grouping(tenant) AS g, count(*) AS n FROM documents GROUP BY ROLLUP (tenant) ORDER BY tenant",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "postgres-locking-clause",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id FROM documents ORDER BY id FOR UPDATE",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents ORDER BY id LIMIT 1 FOR NO KEY UPDATE SKIP LOCKED",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id FROM documents ORDER BY id FOR KEY SHARE OF documents",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "postgres-temp-table",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TEMP TABLE scratch (id TEXT PRIMARY KEY, v VECTOR(4), n INTEGER)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO scratch (id, v, n) VALUES ('s1', '[1,0,0,0]', 5), ('s2', '[0,1,0,0]', 6)",
+          "tag": "INSERT 0 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id, n FROM scratch ORDER BY id",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DROP TABLE scratch",
+          "tag": "DROP TABLE"
+        },
+        {
+          "error": {
+            "code": "42P01",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT id FROM scratch"
+        }
+      ]
+    },
+    {
+      "id": "postgres-insert-default",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE defaults (id TEXT PRIMARY KEY, v VECTOR(4), n INTEGER DEFAULT 7, label TEXT DEFAULT 'none')",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO defaults (id, v, n, label) VALUES ('d1', '[1,0,0,0]', DEFAULT, DEFAULT), ('d2', '[0,1,0,0]', 3, 'set')",
+          "tag": "INSERT 0 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id, n, label FROM defaults ORDER BY id",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "UPDATE defaults SET n = DEFAULT WHERE id = 'd2'",
+          "tag": "UPDATE 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT n FROM defaults WHERE id = 'd2'",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "postgres-values-subquery",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT (VALUES (1)) AS one, (VALUES ('x')) AS letter",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, (VALUES (10)) AS k FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE (id, tenant) IN (VALUES ('b', 't1')) ORDER BY id",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE id NOT IN (VALUES ('a'), ('b')) ORDER BY id",
+          "tag": "SELECT 1"
+        },
+        {
+          "error": {
+            "code": "21000",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT (VALUES (1), (2)) AS x"
         }
       ]
     }

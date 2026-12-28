@@ -147,6 +147,7 @@ from .parser import (
     ArraySubscript,
     AnyAll,
     SelectStatement,
+    GroupingConstruct,
     ShowStatement,
     SQLSyntaxError,
     Star,
@@ -466,6 +467,11 @@ class _VectorJoinPlan:
 
 
 _QUALIFIED_PREFIX = "\x00q:"
+# Grouping-set rows carry the set's column names under this key so GROUPING()
+# can report the missing-column bitmask without changing the row shape.
+_GROUPING_MARK = "\x00grouping-set"
+# A plain `GROUP BY a, b` keeps every column, so GROUPING() reports 0 everywhere.
+_ALL_GROUPED = object()
 _MISSING = object()
 
 
@@ -1243,6 +1249,73 @@ def _columns_outside_aggregate(expression) -> list[str]:
             names.extend(_columns_outside_aggregate(expression.otherwise))
         return names
     return []
+
+
+def _relation_names(from_item) -> set[str]:
+    """Every table name and alias reachable from a FROM item."""
+    names: set[str] = set()
+    stack = [from_item]
+    while stack:
+        node = stack.pop()
+        if node is None:
+            continue
+        name = getattr(node, "name", None)
+        if isinstance(name, str):
+            names.add(name.lower())
+        alias = getattr(node, "alias", None)
+        if isinstance(alias, str):
+            names.add(alias.lower())
+        left = getattr(node, "left", None)
+        right = getattr(node, "right", None)
+        stack.extend([left, right])
+    return names
+
+
+def _grouping_arguments(expression) -> list:
+    """Every argument of every GROUPING() call in an expression."""
+    arguments = []
+    stack = [expression]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, Function) and node.name.lower().split(".")[-1] == "grouping":
+            arguments.extend(node.args)
+            continue
+        if isinstance(node, (list, tuple)):
+            stack.extend(node)
+        elif hasattr(node, "__dataclass_fields__"):
+            stack.extend(
+                getattr(node, field.name) for field in fields(node)
+            )
+    return arguments
+
+
+def _construct_grouping_sets(construct: GroupingConstruct) -> tuple[tuple, ...]:
+    """The grouping sets one ROLLUP, CUBE, or GROUPING SETS element expands to."""
+    if construct.kind == "sets":
+        return construct.sets
+    elements = construct.elements
+    if construct.kind == "cube":
+        return tuple(
+            tuple(member for index in indexes for member in elements[index])
+            for size in range(len(elements), -1, -1)
+            for indexes in itertools.combinations(range(len(elements)), size)
+        )
+    return tuple(
+        tuple(member for group in elements[:size] for member in group)
+        for size in range(len(elements), -1, -1)
+    )
+
+
+def _grouping_leaves(group_by) -> list[object]:
+    """Every expression named in GROUP BY, flattened across constructs."""
+    leaves: list[object] = []
+    for item in group_by:
+        if isinstance(item, GroupingConstruct):
+            for group in _construct_grouping_sets(item):
+                leaves.extend(group)
+        else:
+            leaves.append(item)
+    return leaves
 
 
 def _as_vector(value, dim: int) -> np.ndarray:
@@ -3684,6 +3757,7 @@ class Engine:
             autoincrement=autoincrement,
             prefix=prefix,
             key_columns=tuple(key_columns),
+            temporary=statement.temporary,
         )
         for definition in statement.foreign_keys:
             for column_name in definition.columns:
@@ -4446,6 +4520,12 @@ class Engine:
             if statement.if_exists:
                 return Result((), (), "DROP TABLE")
             raise SQLError(f"relation does not exist: {statement.table}", "42P01")
+        self._purge_table(target_catalog, table)
+        target_catalog.save_schema()
+        return Result((), (), "DROP TABLE")
+
+    def _purge_table(self, catalog, table: Table) -> None:
+        """Delete a table's rows, triggers, and catalog entry."""
         target = table.db or self._base_db
         page = _scan_ref_page(
             target,
@@ -4459,10 +4539,26 @@ class Engine:
         ]
         if keys:
             target.delete_many(keys)
-        target_catalog.remove_triggers_for(table.name)
-        target_catalog.remove(table.name)
-        target_catalog.save_schema()
-        return Result((), (), "DROP TABLE")
+        catalog.remove_triggers_for(table.name)
+        catalog.remove(table.name)
+
+    def close(self) -> None:
+        """End the session: temporary tables and their rows go away."""
+        catalogs = [self.catalog]
+        catalogs.extend(
+            attached.catalog for attached in self.catalog.attached.values()
+        )
+        for catalog in catalogs:
+            temporary = [
+                table
+                for table in catalog.tables.values()
+                if table.temporary
+            ]
+            if not temporary:
+                continue
+            for table in temporary:
+                self._purge_table(catalog, table)
+            catalog.save_schema()
 
     def _column(self, table: Table, name: str):
         try:
@@ -9045,6 +9141,8 @@ class Engine:
         ctes: dict[str, Materialized],
     ) -> Result:
         local_ctes = self._materialize_ctes(statement.ctes, params, ctes)
+        if statement.locking is not None:
+            self._validate_locking(statement)
         self._cte_scope = local_ctes
         if statement.set_ops:
             return self._select_set_ops(statement, params, max_rows, local_ctes)
@@ -9240,6 +9338,10 @@ class Engine:
                 elif key_rows is not None:
                     rows = key_rows
                 else:
+                    has_grouping_construct = any(
+                        isinstance(item, GroupingConstruct)
+                        for item in statement.group_by
+                    )
                     fast_count = self._fast_count(statement, table, db, plan)
                     if fast_count is not None:
                         columns = self._projection_columns(
@@ -9260,22 +9362,25 @@ class Engine:
                     )
                     if fast_aggregates is not None:
                         return fast_aggregates
-                    column_groups = self._column_group_aggregate(
-                        statement, table, db, plan, params, sources, local_ctes
-                    )
-                    if column_groups is not None:
-                        return column_groups
-                    fast_counts = self._fast_group_counts(
-                        statement, table, db, plan, params, sources, local_ctes,
-                        max_rows,
-                    )
-                    if fast_counts is not None:
-                        return fast_counts
-                    fast_groups = self._fast_group_aggregate(
-                        statement, table, db, plan, params, sources, local_ctes
-                    )
-                    if fast_groups is not None:
-                        return fast_groups
+                    # The grouped fast paths assume a flat GROUP BY list; a
+                    # grouping construct needs the general grouped path.
+                    if not has_grouping_construct:
+                        column_groups = self._column_group_aggregate(
+                            statement, table, db, plan, params, sources, local_ctes
+                        )
+                        if column_groups is not None:
+                            return column_groups
+                        fast_counts = self._fast_group_counts(
+                            statement, table, db, plan, params, sources, local_ctes,
+                            max_rows,
+                        )
+                        if fast_counts is not None:
+                            return fast_counts
+                        fast_groups = self._fast_group_aggregate(
+                            statement, table, db, plan, params, sources, local_ctes
+                        )
+                        if fast_groups is not None:
+                            return fast_groups
                     fast_distinct = self._fast_distinct_values(
                         statement, table, db, plan, params, sources
                     )
@@ -9466,12 +9571,19 @@ class Engine:
                     "aggregate queries cannot use vector ordering", "0A000"
                 )
             self._validate_grouping(statement, sources)
-            group_by = self._resolved_group_expressions(statement, sources)
-            groups = self._groups(rows, group_by, params)
+            grouping_sets = self._grouping_sets(statement, sources)
+            if grouping_sets is None:
+                group_by = self._resolved_group_expressions(statement, sources)
+                groups = [
+                    (key, group, _ALL_GROUPED)
+                    for key, group in self._groups(rows, group_by, params)
+                ]
+            else:
+                groups = self._grouped_sets(rows, grouping_sets, params)
             if statement.having is not None:
                 filtered = []
-                for key, group in groups:
-                    first = group[0] if group else {}
+                for key, group, present in groups:
+                    first = self._group_first(group, present)
                     aliases = {
                         item.alias: self._eval(
                             item.expression,
@@ -9491,7 +9603,7 @@ class Engine:
                             group_rows=group,
                         )
                     ):
-                        filtered.append((key, group))
+                        filtered.append((key, group, present))
                 groups = filtered
             if statement.order:
                 groups = self._ordered_groups(
@@ -9505,8 +9617,8 @@ class Engine:
                 groups = groups[:max_rows]
             columns = self._projection_columns(statement, sources, local_ctes)
             projected = []
-            for _, group in groups:
-                first = group[0] if group else {}
+            for _, group, present in groups:
+                first = self._group_first(group, present)
                 values = []
                 for item in statement.items:
                     if isinstance(item.expression, Star):
@@ -9609,11 +9721,23 @@ class Engine:
         ctes: dict[str, Materialized],
     ) -> Result:
         base = replace(statement, set_ops=(), order=(), limit=None, offset=None)
+        if base.locking is not None:
+            raise SQLError(
+                f"{base.locking.upper()} is not allowed with a set operation",
+                "0A000",
+            )
         result = self._select(base, params, None, ctes)
         columns = list(result.columns)
         rows = [tuple(row) for row in result.rows]
         for operation in statement.set_ops:
-            right = self._select(operation.select, params, None, ctes)
+            operand = operation.select
+            if operand.locking is not None:
+                raise SQLError(
+                    f"{operand.locking.upper()} is not allowed with a set"
+                    " operation",
+                    "0A000",
+                )
+            right = self._select(operand, params, None, ctes)
             if len(right.columns) != len(columns):
                 raise SQLError(
                     "each set operation query must have the same number of columns",
@@ -11998,7 +12122,55 @@ class Engine:
                     columns[index] = ResultColumn(column.name, oid, TYPE_SIZES[oid])
                     break
 
+    def _validate_locking(self, statement) -> None:
+        """A locking clause parses and is a no-op under the single writer.
+
+        The combinations PostgreSQL rejects are still rejected here, so a
+        client that relies on the clause failing loudly in those shapes sees
+        the same answer.
+        """
+        clause = statement.locking.upper()
+        if statement.set_ops:
+            raise SQLError(f"{clause} is not allowed with a set operation", "0A000")
+        if any(
+            _is_aggregate(item.expression)
+            for item in statement.items + statement.order
+        ) or _is_aggregate(statement.having):
+            raise SQLError(f"{clause} is not allowed with aggregates", "0A000")
+        if any(
+            window
+            for item in statement.items + statement.order
+            for window in _iter_windows(item.expression)
+        ):
+            raise SQLError(
+                f"{clause} is not allowed with window functions", "0A000"
+            )
+        if statement.distinct:
+            raise SQLError(f"{clause} is not allowed with DISTINCT", "0A000")
+        if statement.distinct_on:
+            raise SQLError(f"{clause} is not allowed with DISTINCT ON", "0A000")
+        if statement.locking_of:
+            present = _relation_names(statement.from_item)
+            for name in statement.locking_of:
+                if name.lower() not in present:
+                    raise SQLError(
+                        f'relation "{name}" in FOR UPDATE clause not found in'
+                        " FROM clause",
+                        "42P01",
+                    )
+
     def _resolved_group_expressions(self, statement, sources=None):
+        """Every GROUP BY expression, flattened across grouping constructs."""
+        resolved = []
+        for expression in _grouping_leaves(statement.group_by):
+            expression = self._resolve_group_expression(
+                expression, statement, sources
+            )
+            if expression not in resolved:
+                resolved.append(expression)
+        return tuple(resolved)
+
+    def _resolve_group_expression(self, expression, statement, sources=None):
         aliases = (
             {
                 item.alias.lower(): item.expression
@@ -12008,15 +12180,43 @@ class Engine:
             if self.dialect.name in ("sqlite", "mysql")
             else {}
         )
-        resolved = []
-        for expression in statement.group_by:
-            expression = self._positional_expression(
-                expression, statement, sources, "GROUP BY"
-            )
-            if isinstance(expression, ColumnRef) and "." not in expression.name:
-                expression = aliases.get(expression.name.lower(), expression)
-            resolved.append(expression)
-        return tuple(resolved)
+        expression = self._positional_expression(
+            expression, statement, sources, "GROUP BY"
+        )
+        if isinstance(expression, ColumnRef) and "." not in expression.name:
+            return aliases.get(expression.name.lower(), expression)
+        return expression
+
+    def _grouping_sets(self, statement, sources=None):
+        """The expanded grouping sets, or None when GROUP BY has no construct.
+
+        Each element is one tuple of expressions. A plain `GROUP BY a, b` is a
+        single set; `ROLLUP`, `CUBE`, and `GROUPING SETS` expand into several.
+        """
+        if not any(
+            isinstance(item, GroupingConstruct) for item in statement.group_by
+        ):
+            return None
+        sets: list[list[tuple]] = [[]]
+        for item in statement.group_by:
+            if isinstance(item, GroupingConstruct):
+                options = [
+                    tuple(
+                        self._resolve_group_expression(member, statement, sources)
+                        for member in group
+                    )
+                    for group in _construct_grouping_sets(item)
+                ]
+            else:
+                options = [
+                    (self._resolve_group_expression(item, statement, sources),)
+                ]
+            sets = [prefix + list(option) for prefix in sets for option in options]
+        unique: list[tuple] = []
+        for expressions in sets:
+            if expressions not in unique:
+                unique.append(expressions)
+        return tuple(unique)
 
     def _validate_grouping(self, statement: SelectStatement, sources=None) -> None:
         if not statement.group_by and not any(
@@ -12034,6 +12234,17 @@ class Engine:
             _bare_name(name) for name in grouped_full if "." not in name
         }
         for item in statement.items:
+            for argument in _grouping_arguments(item.expression):
+                if isinstance(argument, ColumnRef):
+                    lowered = argument.name.lower()
+                    if (
+                        lowered in grouped_full
+                        or _bare_name(lowered) in grouped_bare
+                    ):
+                        continue
+                raise SQLError(
+                    "arguments to GROUPING must appear in GROUP BY", "42803"
+                )
             if isinstance(item.expression, Star):
                 raise SQLError("* is not valid in an aggregate select list", "42601")
             if self.dialect.name == "sqlite":
@@ -12091,6 +12302,37 @@ class Engine:
             seen.add(key)
             unique.append(row)
         return unique
+
+    def _group_first(self, group_rows, present=None) -> dict:
+        """The row a group's expressions read.
+
+        For a grouping-set row, columns the set omits read as NULL and the set's
+        column names are recorded so GROUPING() can report them.
+        """
+        first = dict(group_rows[0]) if group_rows else {}
+        if present is None:
+            return first
+        if present is _ALL_GROUPED:
+            first[_GROUPING_MARK] = present
+            return first
+        for key in list(first):
+            name = key[len(_QUALIFIED_PREFIX) :] if key.startswith(_QUALIFIED_PREFIX) else key
+            if name.rsplit(".", 1)[-1].lower() not in present:
+                first[key] = None
+        first[_GROUPING_MARK] = present
+        return first
+
+    def _grouped_sets(self, rows, grouping_sets, params) -> list:
+        groups = []
+        for expressions in grouping_sets:
+            present = frozenset(
+                _bare_name(expression.name).lower()
+                for expression in expressions
+                if isinstance(expression, ColumnRef)
+            )
+            for key, group in self._groups(rows, expressions, params):
+                groups.append((key, group, present))
+        return groups
 
     def _groups(self, rows, expressions, params):
         if not expressions:
@@ -12175,8 +12417,8 @@ class Engine:
             )
             nulls_first = self._order_nulls_first(item)
             def key(group):
-                _, group_rows = group
-                first = group_rows[0] if group_rows else {}
+                _, group_rows, present = group
+                first = self._group_first(group_rows, present)
                 aliases = {
                     select_item.alias: self._eval(
                         select_item.expression,
@@ -17027,6 +17269,23 @@ class Engine:
                 return op in (">", ">=")
         return op in ("<=", ">=")
 
+    def _subquery_members(self, subquery: SubqueryExpr, row, params, purpose="IN"):
+        """Run a subquery for the current row and return its rows as tuples."""
+        previous_scope = self._cte_scope
+        try:
+            result = self._select(
+                subquery.select,
+                params,
+                None,
+                self._cte_scope,
+                outer_row=row,
+            )
+        finally:
+            self._cte_scope = previous_scope
+        if not result.columns:
+            raise SQLError(f"subquery has no columns for {purpose}", "42601")
+        return [tuple(values) for values in result.rows]
+
     def _subquery_column(self, subquery: SubqueryExpr, row, params, purpose: str):
         """Run a one-column subquery for the current row and return its values."""
         previous_scope = self._cte_scope
@@ -17475,9 +17734,23 @@ class Engine:
                 left = self._eval(
                     expression.left, row, params, aliases, group_rows
                 )
-                candidates = self._subquery_column(
-                    expression.right, row, params, "IN"
-                )
+                members = self._subquery_members(expression.right, row, params)
+                if (
+                    members
+                    and len(members[0]) > 1
+                    and not isinstance(left, _RowValue)
+                ):
+                    raise SQLError("subquery has too many columns for IN", "42601")
+                if not members:
+                    return False
+                if len(members[0]) > 1 or isinstance(left, _RowValue):
+                    names = getattr(left, "names", ())
+                    candidates = [
+                        _RowValue(member, names) if names else _RowValue(member)
+                        for member in members
+                    ]
+                else:
+                    candidates = [member[0] for member in members]
                 return self._in3(
                     expression.left,
                     [None] * len(candidates),
@@ -17830,6 +18103,29 @@ class Engine:
                 raise SQLError("string aggregate result is too large", "54000")
         return separator_text.join(values)
 
+    def _grouping_value(self, expression: Function, row: dict) -> int:
+        """The GROUPING() bitmask for one grouping-set row.
+
+        Each argument reports 1 when the current set omits that column and 0
+        when it groups by it, packed left to right like PostgreSQL.
+        """
+        present = row.get(_GROUPING_MARK)
+        if present is None:
+            raise SQLError(
+                "GROUPING is only allowed with GROUPING SETS, ROLLUP, or CUBE",
+                "42803",
+            )
+        mask = 0
+        for argument in expression.args:
+            if not isinstance(argument, ColumnRef):
+                raise SQLError("GROUPING argument must be a column", "42803")
+            missing = (
+                present is not _ALL_GROUPED
+                and _bare_name(argument.name).lower() not in present
+            )
+            mask = (mask << 1) | (1 if missing else 0)
+        return mask
+
     def _aggregate(self, expression: Function, name: str, params, aliases, group_rows):
         if self.dialect.select_srf and any(
             _srf_names_in(argument) for argument in expression.args
@@ -17936,6 +18232,8 @@ class Engine:
 
     def _function(self, expression: Function, row: dict, params, aliases, group_rows=None):
         name = expression.name.lower().split(".")[-1]
+        if name == "grouping":
+            return self._grouping_value(expression, row)
         if name in ("values", "new") and len(expression.args) == 1:
             argument = expression.args[0]
             if isinstance(argument, ColumnRef):

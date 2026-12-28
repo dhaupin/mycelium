@@ -160,6 +160,7 @@ that makes divergence impossible to merge rather than merely discouraged.
 
 | SL9 | Row values and set-returning completion (T419, design): `ROW(...)`, field access, row comparison, `ROW_TO_JSON`, the comma join with a table function, `json_each`, and target-list SRFs. Contract: `labs/PRD_SQL_ROW_VALUES.md` | SL8 | corpus case per phase; format freeze untouched; a row value cannot be stored |
 | SL10 | Lane follow-ups named by SL9's open questions (`json_build_object`/`json_agg`, `LATERAL`, `ROWS FROM`) | SL9 design accepted | decision recorded before code |
+| SL11 | Grammar follow-ups after SL9h (T441-SQL-HB1TX .. T446-SQL-VM51H, done): named `WINDOW` clause, `GROUPING SETS`/`ROLLUP`/`CUBE` with `GROUPING()`, `SELECT` locking clauses, `CREATE TEMPORARY TABLE`, `DEFAULT` inside `INSERT ... VALUES`, and `VALUES` as an expression (`SELECT (VALUES (1))`, row `IN (VALUES ...)`). Contract: [PRD_SQL_ROW_VALUES.md](./PRD_SQL_ROW_VALUES.md) SL9i for the `VALUES` item | SL9h | corpus case per feature in all three dialects; `tests/test_sql_named_windows.py`, `test_sql_grouping_sets.py`, `test_sql_locking_clause.py`, `test_sql_temporary_table.py`, `test_sql_insert_default.py`, `test_sql_values_subquery.py`; report `labs/reports/T441_SQL_GRAMMAR_COMPLETION.md` |
 
 SL1 is done (T407): the sweep found no allowlisted-but-undefined name, so the
 T404 class is closed and held closed by a test. It also named the reverse gap,

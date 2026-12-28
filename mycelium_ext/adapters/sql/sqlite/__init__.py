@@ -20,6 +20,12 @@ from .affinity import (
 
 
 class SQLiteAdapter(SqlAdapter):
+    def supports_grouping_sets(self) -> bool:
+        return False
+
+    def supports_with_rollup(self) -> bool:
+        return False
+
     def supports_glob(self) -> bool:
         return True
 

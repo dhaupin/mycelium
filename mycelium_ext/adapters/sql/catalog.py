@@ -155,6 +155,9 @@ class Table:
     autoincrement: bool = False
     prefix: str = ""
     key_columns: tuple[str, ...] = ()
+    # A temporary table lives for the life of the session that created it and
+    # is never written to the schema file.
+    temporary: bool = False
 
     def primary_key(self) -> tuple[str, ...]:
         return tuple(self.key_columns) if self.key_columns else (self.key,)
@@ -478,7 +481,9 @@ class Catalog:
             for trigger in sorted(self.triggers.values(), key=lambda item: item.name)
             if not trigger.temporary
         ]
-        tables = list(self.tables.values())
+        tables = [
+            table for table in self.tables.values() if not table.temporary
+        ]
         if not tables:
             self._write_schema(
                 {

@@ -66,6 +66,15 @@ MYSQL_VARIABLES = {
 class MySQLAdapter(SqlAdapter):
     plain_compare = False
 
+    def supports_drop_temporary_table(self) -> bool:
+        return True
+
+    def supports_with_rollup(self) -> bool:
+        return True
+
+    def supports_locking_clause(self) -> bool:
+        return True
+
     def column_type(self, declared_type: str) -> str:
         name = declared_type.lower().split("(", 1)[0].strip()
         if name in ("signed", "unsigned"):

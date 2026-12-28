@@ -128,15 +128,18 @@ class D1Mixin:
         engine = api.d1_engine.fork()
         lock = api.write_lock() if writes else api.read_lock()
         with lock:
-            engine.execute("BEGIN")
             try:
-                pages = [
-                    self._d1_execute(engine, item) for item in prepared
-                ]
-                engine.execute("COMMIT")
-            except Exception:
-                engine.close_transaction()
-                raise
+                engine.execute("BEGIN")
+                try:
+                    pages = [
+                        self._d1_execute(engine, item) for item in prepared
+                    ]
+                    engine.execute("COMMIT")
+                except Exception:
+                    engine.close_transaction()
+                    raise
+            finally:
+                engine.close()
         self._send(
             200,
             {

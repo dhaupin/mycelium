@@ -11,7 +11,7 @@ from typing import Any, Callable
 from mycelium import __version__
 
 from .dialect import Dialect
-from .errors import SQLError
+from .errors import SQLError, SQLSyntaxError
 from .values import RowValue
 from ..base import Adapter
 
@@ -80,6 +80,30 @@ class SqlAdapter(Adapter):
 
     def supports_window(self) -> bool:
         return True
+
+    def unsupported(self, feature: str) -> SQLSyntaxError:
+        """The error a dialect raises for a feature it does not implement."""
+        return SQLSyntaxError(
+            f"{feature} is not supported by the {self.dialect.name} dialect"
+        )
+
+    def supports_grouping_sets(self) -> bool:
+        return True
+
+    def supports_with_rollup(self) -> bool:
+        return False
+
+    def supports_temporary_table(self) -> bool:
+        return True
+
+    def supports_drop_temporary_table(self) -> bool:
+        return False
+
+    def supports_locking_clause(self) -> bool:
+        return False
+
+    def supports_locking_of(self) -> bool:
+        return False
 
     def supports_aggregate_filter(self) -> bool:
         return True

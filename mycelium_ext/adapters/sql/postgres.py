@@ -19,6 +19,12 @@ _INTEGER_TEXT = re.compile(r"[+-]?\d+\Z")
 
 
 class PostgresAdapter(SqlAdapter):
+    def supports_locking_clause(self) -> bool:
+        return True
+
+    def supports_locking_of(self) -> bool:
+        return True
+
     def integer_modulo(self) -> bool:
         return False
 

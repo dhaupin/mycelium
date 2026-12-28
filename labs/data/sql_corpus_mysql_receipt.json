@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 98,
-    "total": 98
+    "passed": 102,
+    "total": 102
   },
   "corpus": "sql/corpus/mysql/corpus.json",
-  "corpus_sha256": "3d83b4792f93cb86cdd085d8db551e844a4a7fe3e717ad4cedd8446accaee76d",
+  "corpus_sha256": "3d05aaf5e12aee317a1b4e3461f5b9d28ad945f7cd867e199f10dcfd5bddd3b7",
   "dialect": "mysql",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T00:36:44+00:00",
+  "generated_at": "2026-12-28T03:43:12+00:00",
   "lanes": {
     "execution": 2,
-    "semantics": 96
+    "semantics": 100
   },
   "results": [
     {
@@ -1636,6 +1636,108 @@
           },
           "ok": true,
           "sql": "VALUES (1, 'a')"
+        }
+      ]
+    },
+    {
+      "id": "mysql-window-named-and-grouping",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, row_number() OVER w AS rn FROM documents WINDOW w AS (ORDER BY id) ORDER BY id",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT tenant, count(*) AS n FROM documents GROUP BY tenant WITH ROLLUP ORDER BY tenant",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "mysql-locking-clause",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents ORDER BY id LIMIT 1 FOR UPDATE",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents ORDER BY id LIMIT 1 FOR SHARE NOWAIT",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "mysql-temp-table",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TEMPORARY TABLE scratch (id TEXT PRIMARY KEY, v VECTOR(4), n INTEGER)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO scratch (id, v, n) VALUES ('s1', '[1,0,0,0]', 5)",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, n FROM scratch",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DROP TEMPORARY TABLE scratch",
+          "tag": "DROP TABLE"
+        }
+      ]
+    },
+    {
+      "id": "mysql-insert-default-and-values-subquery",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE defaults (id TEXT PRIMARY KEY, v VECTOR(4), n INTEGER DEFAULT 7)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO defaults (id, v, n) VALUES ('d1', '[1,0,0,0]', DEFAULT)",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT n FROM defaults",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT (VALUES ROW(1)) AS one",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE tenant IN (VALUES ROW('t2'))",
+          "tag": "SELECT 1"
         }
       ]
     }
