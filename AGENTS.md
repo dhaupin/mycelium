@@ -435,8 +435,16 @@ The Jekyll docs live in `docs/` and deploy to `https://docs.creadev.org/mycelium
 - `docs/CLI.md` covers every Python command and option plus the full Node CLI;
   `tests/test_cli_docs_coverage.py` and `tests/test_nav_coverage.py` guard the
   CLI docs, `docs/_data/nav.yml`, and the site menu.
-- SQL corpora pass PostgreSQL 119/119, MySQL 105/105, and SQLite 67/67;
+- SQL corpora pass PostgreSQL 120/120, MySQL 106/106, and SQLite 68/68;
   conformance passes 15/15.
+- T464-SQL-YEAPR: PostgreSQL standard paging is in. `Dialect.limit_all` and
+  `Dialect.fetch_clause` gate `LIMIT ALL`, `OFFSET n [ROW|ROWS]`, and
+  `FETCH FIRST|NEXT [n|ALL] ROW|ROWS ONLY`; `_parse_limit_offset()` is the one
+  helper and both select paths use it. Paging words are matched by word, not
+  added to `KEYWORDS`, so `AS only` still parses, but they must stay in
+  `CLAUSE_KEYWORDS` or `FROM t FETCH ...` reads `FETCH` as a table alias.
+  `FETCH ... WITH TIES` is `0A000` (manifest `fetch-with-ties`, later). Report:
+  `labs/reports/T464_SQL_STANDARD_PAGING.md`.
 - T462-SQL-KGDAX: `UPDATE t SET (a, b) = <row>` is PostgreSQL-only
   (`Dialect.row_assignment`). The parser desugars the source into one
   `RowField(source, index, width, column)` per column, so key renames, vectors,

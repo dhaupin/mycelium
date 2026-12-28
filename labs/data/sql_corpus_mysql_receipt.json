@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 105,
-    "total": 105
+    "passed": 106,
+    "total": 106
   },
   "corpus": "sql/corpus/mysql/corpus.json",
-  "corpus_sha256": "35e96effbfa98ec97eed37099eec1c5cc02c17ba3273e2ae645f7ac6338f3532",
+  "corpus_sha256": "d1b7eb2032cb0925e8b80ee7c79789226e2daa247663ca50b99f0235d64add87",
   "dialect": "mysql",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T07:48:16+00:00",
+  "generated_at": "2026-12-28T08:23:32+00:00",
   "lanes": {
     "execution": 2,
-    "semantics": 103
+    "semantics": 104
   },
   "results": [
     {
@@ -1812,6 +1812,34 @@
           "rows": 1,
           "sql": "SELECT id, price, tag FROM documents WHERE id = 'a'",
           "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "mysql-paging",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLSyntaxError"
+          },
+          "ok": true,
+          "sql": "SELECT id FROM documents ORDER BY price LIMIT ALL"
+        },
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLSyntaxError"
+          },
+          "ok": true,
+          "sql": "SELECT id FROM documents ORDER BY price FETCH FIRST 2 ROWS ONLY"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents ORDER BY price LIMIT 2 OFFSET 1",
+          "tag": "SELECT 2"
         }
       ]
     }

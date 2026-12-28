@@ -91,6 +91,11 @@
       "id": "locking-clause-variants",
       "status": "never",
       "reason": "MySQL locks rows with FOR UPDATE and FOR SHARE. FOR NO KEY UPDATE, FOR KEY SHARE, and OF table are PostgreSQL-only here."
+    },
+    {
+      "id": "standard-paging",
+      "status": "never",
+      "reason": "LIMIT ALL, OFFSET n ROWS, and FETCH FIRST|NEXT ... ROWS ONLY are PostgreSQL spellings; the mysql dialect answers 42601 and keeps LIMIT/OFFSET."
     }
   ]
 }

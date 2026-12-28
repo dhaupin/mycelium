@@ -41,6 +41,11 @@
       "id": "locking-clause",
       "status": "never",
       "reason": "SQLite has no row locking in SELECT. FOR UPDATE and the other locking clauses raise 42601."
+    },
+    {
+      "id": "standard-paging",
+      "status": "never",
+      "reason": "LIMIT ALL, OFFSET n ROWS, and FETCH FIRST|NEXT ... ROWS ONLY are PostgreSQL spellings; the sqlite dialect answers 42601 and keeps LIMIT/OFFSET."
     }
   ]
 }

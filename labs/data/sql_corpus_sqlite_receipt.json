@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 67,
-    "total": 67
+    "passed": 68,
+    "total": 68
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "3d05177d5f5c6efe93f4532bc9d5ee5ba48cd473381c7520dca624d3502fedfe",
+  "corpus_sha256": "441666ecbbfdc75a412e12026dbd8037a2b527e785e44567f01b6aca319c798e",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T07:48:17+00:00",
+  "generated_at": "2026-12-28T08:23:32+00:00",
   "lanes": {
     "execution": 1,
-    "semantics": 66
+    "semantics": 67
   },
   "results": [
     {
@@ -1098,7 +1098,7 @@
         {
           "ok": true,
           "rows": 0,
-          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-dv1jm45b/attach-database.tenants.npz' AS tenants",
+          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-ve0b2zuj/attach-database.tenants.npz' AS tenants",
           "tag": "ATTACH"
         },
         {
@@ -1620,6 +1620,34 @@
           "rows": 1,
           "sql": "SELECT id, price, tag FROM documents WHERE id = 'a'",
           "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "sqlite-paging",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLSyntaxError"
+          },
+          "ok": true,
+          "sql": "SELECT id FROM documents ORDER BY price LIMIT ALL"
+        },
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLSyntaxError"
+          },
+          "ok": true,
+          "sql": "SELECT id FROM documents ORDER BY price FETCH FIRST 2 ROWS ONLY"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents ORDER BY price LIMIT 2 OFFSET 1",
+          "tag": "SELECT 2"
         }
       ]
     }

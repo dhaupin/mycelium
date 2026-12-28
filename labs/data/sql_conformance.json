@@ -142,28 +142,28 @@
     }
   },
   "format": "mycelium-sql-conformance@1",
-  "generated_at": "2026-12-26T06:28:29+00:00",
+  "generated_at": "2026-12-28T08:24:05+00:00",
   "unsupported": {
     "mysql": {
       "by_status": {
         "later": 2,
-        "never": 14
+        "never": 17
       },
-      "total": 16
+      "total": 19
     },
     "postgres": {
       "by_status": {
-        "later": 5,
-        "never": 10
+        "later": 6,
+        "never": 11
       },
-      "total": 15
+      "total": 17
     },
     "sqlite": {
       "by_status": {
         "later": 1,
-        "never": 5
+        "never": 8
       },
-      "total": 6
+      "total": 9
     }
   }
 }
