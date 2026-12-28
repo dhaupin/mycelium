@@ -3215,6 +3215,7 @@ class Engine:
         self._point_plan_memo: dict[tuple, tuple] = {}
         self._schema_generation = 0
         self._point_plan_quick: dict[object, tuple] = {}
+        self._point_plan_fast: dict[int, tuple] = {}
         self._order_plan_quick: dict[object, tuple] = {}
 
     _PARSE_CACHE_LIMIT = 256
@@ -3231,6 +3232,7 @@ class Engine:
         self._plan_memo.clear()
         self._point_plan_memo.clear()
         self._point_plan_quick.clear()
+        self._point_plan_fast.clear()
         self._insert_plan_memo.clear()
         self._insert_fast_memo.clear()
         self._point_update_memo.clear()
@@ -3708,6 +3710,7 @@ class Engine:
             if shared is None:
                 db.close()
             raise
+        self._invalidate_schema_plans()
         return Result((), (), "ATTACH")
 
     def _detach(self, statement: DetachStatement) -> Result:
@@ -3721,6 +3724,7 @@ class Engine:
         except KeyError:
             raise SQLError(f"no such database: {schema}", "1") from None
         attached.close()
+        self._invalidate_schema_plans()
         return Result((), (), "DETACH")
 
     def _primary_table(self) -> Table | None:
@@ -3937,6 +3941,7 @@ class Engine:
         )
         self.catalog.add_view(view)
         self.catalog.save_schema()
+        self._invalidate_schema_plans()
         return Result((), (), "CREATE VIEW")
 
     def _drop_view(self, statement: DropViewStatement) -> Result:
@@ -3950,6 +3955,7 @@ class Engine:
                 return Result((), (), "DROP VIEW")
             raise SQLError(f"view does not exist: {statement.name}", "42P01")
         self.catalog.remove_view(name)
+        self._invalidate_schema_plans()
         return Result((), (), "DROP VIEW")
 
     def _trigger_statement(self, trigger: Trigger) -> CreateTriggerStatement:
@@ -8958,15 +8964,10 @@ class Engine:
         if quick_key is not None:
             quick = self._point_plan_quick.get(quick_key)
             if quick is not None:
-                plan, plan_table, plan_alias = quick
-                try:
-                    current = self._table(from_item.name)
-                except SQLError:
-                    current = None
-                if current is plan_table and plan_alias == (
-                    from_item.alias or _bare_name(from_item.name)
-                ):
-                    return plan
+                # Schema, trigger, and attach changes clear the quick memo, so
+                # a hit already names the same table and alias. Avoid a second
+                # catalog lookup on every point read.
+                return quick[0]
         try:
             table = self._table(from_item.name)
         except SQLError:
@@ -9037,6 +9038,14 @@ class Engine:
             self._point_plan_quick.clear()
         if quick_key is not None:
             self._point_plan_quick[quick_key] = (plan, table, alias)
+        if (
+            statement.offset is None
+            and statement.limit is None
+            and statement.locking is None
+        ):
+            if len(self._point_plan_fast) >= self._POINT_PLAN_MEMO_LIMIT:
+                self._point_plan_fast.clear()
+            self._point_plan_fast[id(statement)] = (statement, plan)
         return plan
 
     def _key_text_value(self, table, value):
@@ -9071,34 +9080,55 @@ class Engine:
         expression = plan.value_expression
         if type(expression) is Literal:
             value = expression.value
-        elif type(expression) is Param and type(params) is tuple:
-            try:
-                value = params[expression.name - 1]
-            except IndexError:
-                return None
+        elif (
+            type(expression) is Param
+            and (type(params) is tuple or type(params) is list)
+        ):
+            name = expression.name
+            if type(name) is int:
+                try:
+                    value = params[name - 1]
+                except IndexError:
+                    return None
+            else:
+                value = self._eval(expression, {}, params)
         else:
             value = self._eval(expression, {}, params)
         if value is None or isinstance(value, (bool, float)):
             return None
         table = plan.table
-        value = self._key_text_value(table, value)
-        if value is None:
-            return None
+        if type(value) is str:
+            value = self._key_text_value(table, value)
+            if value is None:
+                return None
         try:
             storage_key = plan.prefix + str(value)
         except (TypeError, ValueError):
             return None
         if not self._table_key_visible(table, storage_key):
             return None
-        try:
-            vector, payload = _get_ref(table.db or self.db, storage_key)
-        except KeyError:
-            return Result(plan.columns, (), "SELECT 1")
         # The storage key is the predicate for a single-column key read whose
         # bound value carries the declared column type, so the re-check is only
         # needed for the coercing forms the general path has to agree with.
         typed = type(value) is plan.key_python_type
         project = plan.project
+        db = table.db or self.db
+        if project is not None and typed and not plan.include_vectors:
+            reader = getattr(db, "_payload_ref", None)
+            if reader is not None:
+                try:
+                    payload = reader(storage_key)
+                except KeyError:
+                    return Result(plan.columns, (), "SELECT 1")
+                projected = project(payload or {}, storage_key)
+                columns = self._point_result_columns(plan, projected)
+                if max_rows is not None and max_rows <= 0:
+                    return Result(columns, (), "SELECT 1")
+                return Result(columns, (projected,), "SELECT 1")
+        try:
+            vector, payload = _get_ref(db, storage_key)
+        except KeyError:
+            return Result(plan.columns, (), "SELECT 1")
         if project is not None and typed:
             projected = project(payload or {}, storage_key)
         else:
@@ -9123,7 +9153,7 @@ class Engine:
 
     def _point_result_columns(self, plan: "_PointSelect", row: tuple) -> tuple:
         """Reuse the result columns for a row shape the plan already answered."""
-        shape = tuple(type(value) for value in row)
+        shape = tuple(map(type, row))
         cached = plan.oid_memo.get(shape)
         if cached is not None:
             return cached
@@ -9391,7 +9421,7 @@ class Engine:
         self, plan: "_OrderLimitSelect", row: tuple
     ) -> tuple:
         """Reuse the result columns for a row shape the plan already answered."""
-        shape = tuple(type(value) for value in row)
+        shape = tuple(map(type, row))
         cached = plan.oid_memo.get(shape)
         if cached is not None:
             return cached
@@ -9479,6 +9509,23 @@ class Engine:
         max_rows: int | None,
         ctes: dict[str, Materialized],
     ) -> Result:
+        if (
+            not ctes
+            and not self._cte_scope
+            and not statement.ctes
+            and statement.locking is None
+            and statement.offset is None
+            and statement.limit is None
+        ):
+            fast = self._point_plan_fast.get(id(statement))
+            if fast is not None and fast[0] is statement:
+                self._last_plan = None
+                self._last_explain = None
+                result = self._run_point_select(
+                    fast[1], statement, params, 0, None, max_rows
+                )
+                if result is not None:
+                    return result
         local_ctes = self._materialize_ctes(statement.ctes, params, ctes)
         if statement.locking is not None:
             self._validate_locking(statement)

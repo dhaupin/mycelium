@@ -835,6 +835,15 @@ class MyceliumDB:
             return reader(key)
         return self.store.get(key)
 
+    def _payload_ref(self, key: str):
+        """Internal read-only payload; no vector copy. Callers must not mutate."""
+        self._check_open()
+        reader = getattr(self.store, "_payload_ref", None)
+        if reader is not None:
+            return reader(key)
+        _vector, payload = self.store.get(key)
+        return payload
+
     def try_get(self, key: str):
         """Return ``(vector, payload)``, or ``None`` when the key is absent.
 

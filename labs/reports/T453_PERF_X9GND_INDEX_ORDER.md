@@ -95,6 +95,19 @@ kind switches, add-then-remove cancellation, removal from a missing view,
 single and bulk mutations after a pending delta, and ordered read helpers /
 `ordered_extreme` seeing the materialized state.
 
+## Integrated rerun (with T452 and T454)
+
+`experiments/payload_index_ordered_speed.py` rerun with the integrated
+`rnd-151` tree as candidate (`labs/data/payload_index_ordered_t453_x9gnd_integrated.json`)
+sharpened the result: direct write+ordered-read 18.496 -> 6.167 ms (3.00x,
+ranges 11.270-42.385 vs 4.619-8.199 non-overlapping), materialize 0.002 ->
+4.622 ms deferred; SQL `txn_100` median 12.999 -> 4.512 ms (2.88x), 20-
+transaction total 272.4 -> 161.2 ms (1.69x), first ordered read 8.639 -> 23.500
+ms (0.37x), and total plus ordered read 281.1 -> 177.4 ms (1.58x). All
+integrated ranges above are non-overlapping and digests matched, so the
+tradeoff is clean: write lanes win strongly, the first ordered read pays the
+queued materialization, and the combined write+read total still wins.
+
 ## Limits
 
 - Pending deltas live in memory until an ordered read; snapshot/binary export

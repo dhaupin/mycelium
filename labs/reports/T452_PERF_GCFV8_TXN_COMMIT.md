@@ -91,6 +91,17 @@ key-checker cache invalidation after delete/savepoint restore, compact-store
 fallback, and a store without the fast writer falling back to
 `_write_put_rows`.
 
+## Integrated rerun (with T453 and T454)
+
+`experiments/txn_commit_speed.py --rounds 5` rerun with the integrated
+`rnd-151` tree as candidate (`labs/data/txn_commit_t452_gcfv8_integrated.json`)
+gave non-overlapping ranges on the main lanes: `bulk_insert` total 1,893.2 ->
+1,269.6 ms (1.49x), commit 967.9 -> 598.3 ms (1.62x), rows/s 52,820 -> 78,768;
+`bulk_insert_batch` total 1,220.1 -> 952.3 ms (1.28x), commit 867.4 -> 533.7 ms
+(1.63x), rows/s 81,963 -> 105,007; `txn_100` median 8.832 -> 4.187 ms (2.11x),
+commit 7.559 -> 2.982 ms (2.54x). The batch staging difference (382.7 -> 374.8 ms)
+still overlaps and is noise. All digests matched.
+
 ## Limits
 
 - WAL encoding (`mycelium/store/wal.py`) and payload-index code

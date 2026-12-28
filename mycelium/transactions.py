@@ -344,6 +344,19 @@ class Transaction:
             return reader(key)
         return self.db.get(key)
 
+    def _payload_ref(self, key: str):
+        """Internal point payload; staged or stored payload is a reference."""
+        self._check_open()
+        operation = self._operations.get(key)
+        if operation is not None:
+            if operation[0] == "delete":
+                raise KeyError(key)
+            return operation[2]
+        reader = getattr(self.db, "_payload_ref", None)
+        if reader is not None:
+            return reader(key)
+        return self.db.get(key)[1]
+
     def _get_many_refs(self, keys):
         """Internal batch read; staged or stored payloads are references."""
         self._check_open()

@@ -74,6 +74,16 @@ Inf values; the quick path skipping catalog/plan lookup after the first row;
 schema-change cache clearing; transaction target switching and rollback; and
 duplicate/read-only rejection.
 
+## Integrated rerun (with T452 and T453)
+
+`experiments/sql_insert_fast_speed.py --rounds 7` rerun with the integrated
+`rnd-151` tree as candidate (`labs/data/sql_insert_fast_t451_s5fcq_integrated.json`)
+gave single-row `bulk_insert` 48,432 -> 79,610 rows/s (1.64x; ranges overlap
+40,002-58,712 vs 34,352-95,691 because one candidate run was low) and batch
+`bulk_insert_batch` 81,442 -> 99,907 rows/s (1.23x; slight overlap 87,849-88,931).
+Both lane digests matched; the medians are positive, but the range overlap is
+noisy and is not a clean separation.
+
 ## Limits
 
 - The fast coercer check is SQLite-specific; other dialects get `fast_type =

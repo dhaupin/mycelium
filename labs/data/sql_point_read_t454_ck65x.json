@@ -1,0 +1,181 @@
+{
+  "schema": "mycelium-sql-point-read@1",
+  "sql": "SELECT id, name, price FROM items WHERE id = $1",
+  "rows": 100000,
+  "queries": 400,
+  "blocks": 5,
+  "rounds": 5,
+  "baseline_tree": "/workspace/chats/082a3af6c60337dfb75df414/engine-base-152",
+  "candidate_tree": "/workspace/chats/082a3af6c60337dfb75df414/rnd-151",
+  "baseline": {
+    "median_us_per_query": 10.51,
+    "min_us_per_query": 9.695,
+    "max_us_per_query": 11.15,
+    "median_ops_per_s": 95147.5
+  },
+  "candidate": {
+    "median_us_per_query": 4.25,
+    "min_us_per_query": 4.11,
+    "max_us_per_query": 5.38,
+    "median_ops_per_s": 235294.1
+  },
+  "speedup": 2.473,
+  "digests_equal": true,
+  "runs": [
+    {
+      "round": 1,
+      "baseline": {
+        "samples_us": [
+          10.26,
+          9.8,
+          10.72,
+          10.65,
+          10.585
+        ],
+        "median_us_per_query": 10.51,
+        "min_us_per_query": 8.63,
+        "max_us_per_query": 17512.597,
+        "ops_per_s": 95147.5,
+        "digest": "c282fdddb673cbec0fa93762c78e58b60b0ce92a4fd1d313e31419bd60a8f264"
+      },
+      "candidate": {
+        "samples_us": [
+          4.9,
+          4.125,
+          4.47,
+          3.905,
+          3.9
+        ],
+        "median_us_per_query": 4.11,
+        "min_us_per_query": 3.65,
+        "max_us_per_query": 16245.607,
+        "ops_per_s": 243309.0,
+        "digest": "c282fdddb673cbec0fa93762c78e58b60b0ce92a4fd1d313e31419bd60a8f264"
+      }
+    },
+    {
+      "round": 2,
+      "candidate": {
+        "samples_us": [
+          5.405,
+          4.73,
+          4.465,
+          3.86,
+          3.83
+        ],
+        "median_us_per_query": 4.25,
+        "min_us_per_query": 3.69,
+        "max_us_per_query": 18955.818,
+        "ops_per_s": 235294.1,
+        "digest": "c282fdddb673cbec0fa93762c78e58b60b0ce92a4fd1d313e31419bd60a8f264"
+      },
+      "baseline": {
+        "samples_us": [
+          10.185,
+          9.645,
+          9.48,
+          8.91,
+          12.34
+        ],
+        "median_us_per_query": 9.695,
+        "min_us_per_query": 8.3,
+        "max_us_per_query": 17141.217,
+        "ops_per_s": 103146.0,
+        "digest": "c282fdddb673cbec0fa93762c78e58b60b0ce92a4fd1d313e31419bd60a8f264"
+      }
+    },
+    {
+      "round": 3,
+      "baseline": {
+        "samples_us": [
+          10.74,
+          10.16,
+          10.025,
+          9.61,
+          9.59
+        ],
+        "median_us_per_query": 9.98,
+        "min_us_per_query": 8.69,
+        "max_us_per_query": 20247.768,
+        "ops_per_s": 100200.4,
+        "digest": "c282fdddb673cbec0fa93762c78e58b60b0ce92a4fd1d313e31419bd60a8f264"
+      },
+      "candidate": {
+        "samples_us": [
+          5.24,
+          4.56,
+          4.78,
+          4.18,
+          4.12
+        ],
+        "median_us_per_query": 4.31,
+        "min_us_per_query": 3.97,
+        "max_us_per_query": 17358.127,
+        "ops_per_s": 232018.6,
+        "digest": "c282fdddb673cbec0fa93762c78e58b60b0ce92a4fd1d313e31419bd60a8f264"
+      }
+    },
+    {
+      "round": 4,
+      "candidate": {
+        "samples_us": [
+          4.99,
+          4.2855,
+          4.73,
+          3.87,
+          3.79
+        ],
+        "median_us_per_query": 4.25,
+        "min_us_per_query": 3.6,
+        "max_us_per_query": 24371.35,
+        "ops_per_s": 235294.1,
+        "digest": "c282fdddb673cbec0fa93762c78e58b60b0ce92a4fd1d313e31419bd60a8f264"
+      },
+      "baseline": {
+        "samples_us": [
+          11.125,
+          10.635,
+          10.38,
+          10.185,
+          10.5005
+        ],
+        "median_us_per_query": 10.56,
+        "min_us_per_query": 9.12,
+        "max_us_per_query": 32702.923,
+        "ops_per_s": 94697.0,
+        "digest": "c282fdddb673cbec0fa93762c78e58b60b0ce92a4fd1d313e31419bd60a8f264"
+      }
+    },
+    {
+      "round": 5,
+      "baseline": {
+        "samples_us": [
+          11.64,
+          11.14,
+          10.51,
+          11.06,
+          11.185
+        ],
+        "median_us_per_query": 11.15,
+        "min_us_per_query": 9.23,
+        "max_us_per_query": 24673.96,
+        "ops_per_s": 89686.1,
+        "digest": "c282fdddb673cbec0fa93762c78e58b60b0ce92a4fd1d313e31419bd60a8f264"
+      },
+      "candidate": {
+        "samples_us": [
+          6.39,
+          5.83,
+          5.46,
+          4.77,
+          4.76
+        ],
+        "median_us_per_query": 5.38,
+        "min_us_per_query": 4.62,
+        "max_us_per_query": 18903.208,
+        "ops_per_s": 185873.6,
+        "digest": "c282fdddb673cbec0fa93762c78e58b60b0ce92a4fd1d313e31419bd60a8f264"
+      }
+    }
+  ]
+}
