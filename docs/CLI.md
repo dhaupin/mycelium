@@ -111,6 +111,7 @@ forage   verify DIR [--require-signature]
 forage   work [DIR]
 forage   pools [--dir DIR]
 forage   devices [--relay URL] [--token-env VAR] [--passphrase-env VAR]
+         [--device ID] [--device-name NAME]
 forage   join [--relay URL] [--token-env VAR] [--passphrase-env VAR]
          [--device ID] [--device-name NAME]
 forage   status [--relay URL] [--token-env VAR] [--passphrase-env VAR]
@@ -156,7 +157,7 @@ branch-gc PATH [--keep N] [--root DIR]
 | `delete-many` | Delete keys from a JSON array; missing keys are ignored and `deleted` is reported. |
 | `compare-and-set` | Write only on a matching payload/vector; `--create` creates a missing key. Mismatch returns `updated: false`. |
 | `delete-if` | Delete only on a matching payload/vector; needs one expected value. |
-| `search` | Squared-L2 search. `--where` prefilters; `--explain` reports the filter plan; `--source` picks vectors or decoded codes; `--budget`/`--calibration` add budgets and measured plans. See [FILTERS.md](/mycelium/filters) and [BUDGET.md](/mycelium/budget). |
+| `search` | Squared-L2 search; `--k` defaults to 10. `--where` prefilters; `--explain` reports the filter plan; `--source` picks vectors or decoded codes; `--budget`/`--calibration` add budgets and measured plans. See [FILTERS.md](/mycelium/filters) and [BUDGET.md](/mycelium/budget). |
 | `scan` | Key-order scan. `--after`/`--before` exclusive, `--start` inclusive, `--end` exclusive; `--prefix`/`--where` filter, `--reverse`, `--vectors`. See [SCAN.md](/mycelium/scan). |
 | `count` | Count all or filtered records with the same bounds as `scan`. Node accepts a portable shard directory and returns `kind: "sharded"`. |
 | `compact` | Flush WAL frames into the snapshot; report reclaimed bytes. |
@@ -206,8 +207,8 @@ branch-gc PATH [--keep N] [--root DIR]
 ### Forage commands
 
 `devices`, `join`, `status`, `publish`, and `claim` accept the relay, token, passphrase, and
-device options shown above. The pairing token and passphrase come from environment variables and
-are never written to disk.
+device flags in the synopsis. The pairing token and passphrase come from environment variables
+and are never written to disk.
 
 | Command | Meaning |
 | --- | --- |
@@ -249,9 +250,9 @@ exclusive; an empty list is a no-op.
 divisible by 8 needs `--compact` and defaults to `packed-d4`; other dimensions need `--compact`
 and an explicit `--codec` such as `scalar-int8`. `--no-compact` disables compact storage for a
 multiple-of-8 dimension. `--codec` also accepts `packed-e8` (multiple of 8) and the opt-in
-`packed-residual-e8-hp` / `packed-residual-e8-e8` (multiple of 8; 10 residual bits by default).
-`--residual-bits` accepts 2-8 for `packed-residual-e8` and 2-16 for the high-recall codecs. No
-pilot is a default lane. `--lane-visibility private` keeps the lane (index + codec) local until
+`packed-residual-e8-hp` / `packed-residual-e8-e8` (multiple of 8; `--residual-bits` defaults
+to 10). `--residual-bits` accepts 2-8 for `packed-residual-e8` and 2-16 for the high-recall
+codecs. No pilot is a default lane. `--lane-visibility private` keeps the lane (index + codec) local until
 an export releases it. `--select-lane` opts in to verified-candidate lane selection at creation
 and needs compact storage; `--candidates` names a ledger JSON (default: committed ledger) and
 `--min-recall` sets the recall@10 floor (default 0.8).
@@ -310,13 +311,13 @@ python -m mycelium forage symbiont --pool '*' --out haul --max-units 1 --once --
 
 ## Exit codes
 
-| Code | Name | Meaning |
+| Code | Error names | Meaning |
 | ---: | --- | --- |
 | `0` | ok | Command completed. |
-| `2` | validation | Bad arguments, bad JSON, wrong vector dimension, unsupported operation. |
-| `3` | not found | Database, key, batch file, or portable snapshot is missing. |
-| `4` | locked / conflict | Another writer holds the lock, a target already exists, or a read-only handle rejected a write. |
-| `5` | integrity | A snapshot failed verification, is corrupt, or is truncated. |
+| `2` | validation | Bad arguments, bad JSON, wrong vector dimension, or unsupported operation. |
+| `3` | not_found | Database, key, batch file, or portable snapshot is missing. |
+| `4` | locked, conflict | Another writer holds the lock, a target already exists, or a read-only handle rejected a write. |
+| `5` | integrity, internal | A snapshot failed verification, is corrupt, or is truncated; `internal` marks an unexpected failure. |
 
 Argument-parsing errors also exit `2`; with `--json` they produce the same error object as any
 other validation failure.
@@ -326,8 +327,7 @@ other validation failure.
 Every JSON response uses `schema: "mycelium-cli@1"`:
 `{"schema":"mycelium-cli@1","ok":true,"command":"get",...}`. Errors add
 `"error":{"code":"not_found","message":"..."}`. `command` is `null` when argument parsing fails
-before a command is selected. Error codes match the exit-code names: `validation`, `not_found`,
-`conflict`, `locked`, `integrity`, plus `internal` for an unexpected failure (also exits `5`).
+before a command is selected. Error names match the table above.
 
 Core command fields:
 

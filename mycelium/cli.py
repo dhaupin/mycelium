@@ -423,7 +423,7 @@ def _verify_portable(path: Path) -> dict:
 def _verify_backup(path: Path) -> None:
     if _looks_portable(path):
         raise ValidationError(
-            f"restore expects a local backup, but {path} is a portable snapshot; "
+            f"restore needs a local backup; {path} is a portable snapshot: "
             "use 'mycelium import'"
         )
     try:
@@ -2191,11 +2191,10 @@ def _command(subparsers, name: str, help_text: str):
 def build_parser() -> argparse.ArgumentParser:
     parser = _ArgumentParser(
         prog="mycelium",
-        description="Local Mycelium vector database commands",
+        description="Local Mycelium vector database CLI",
         epilog=(
-            "Exit codes: 0 success, 2 usage or validation error, 3 missing path "
-            "or key, 4 locked or conflict, 5 integrity failure. "
-            "Pass --json before or after the command for one JSON object."
+            "Exit codes: 0 ok, 2 usage, 3 not found, 4 locked or conflict, 5 integrity. "
+            "Docs: https://docs.creadev.org/mycelium/cli"
         ),
     )
     parser.add_argument(

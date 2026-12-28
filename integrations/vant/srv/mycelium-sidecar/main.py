@@ -17,7 +17,11 @@ from server import make_server
 
 def main() -> int:
     here = Path(__file__).resolve().parent
-    parser = argparse.ArgumentParser(description="Mycelium vector sidecar")
+    parser = argparse.ArgumentParser(
+        prog="mycelium-sidecar",
+        description="Mycelium vector sidecar",
+        epilog="Docs: https://docs.creadev.org/mycelium/srv",
+    )
     parser.add_argument(
         "--host", default=os.environ.get("MYCELIUM_SIDECAR_HOST", "127.0.0.1")
     )
