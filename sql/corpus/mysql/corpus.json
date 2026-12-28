@@ -3225,6 +3225,43 @@
           }
         }
       ]
+    },
+    {
+      "id": "mysql-paging",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents ORDER BY price LIMIT ALL",
+          "error": {
+            "kind": "SQLSyntaxError",
+            "code": "42601",
+            "message": "LIMIT ALL is not supported by the mysql dialect"
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY price FETCH FIRST 2 ROWS ONLY",
+          "error": {
+            "kind": "SQLSyntaxError",
+            "code": "42601",
+            "message": "FETCH is not supported by the mysql dialect"
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY price LIMIT 2 OFFSET 1",
+          "expect": {
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "b"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
+        }
+      ]
     }
   ]
 }

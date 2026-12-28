@@ -28,8 +28,9 @@ EXECUTOR_DIALECT_SITES = 33
 # T417 added one: the PostgreSQL INTERVAL literal is grammar only in that
 # dialect, and MySQL must keep rejecting it.
 # T462 added one: the multiple-column assignment message names the dialect; the
-# decision itself is the `row_assignment` field.
-PARSER_DIALECT_SITES = 49
+# decision itself is the `row_assignment` field. T464 added two the same way
+# (`LIMIT ALL` and `FETCH`), both gated by `limit_all`/`fetch_clause`.
+PARSER_DIALECT_SITES = 51
 
 
 def _count(path: Path) -> int:

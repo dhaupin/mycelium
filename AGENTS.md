@@ -443,14 +443,23 @@ The Jekyll docs live in `docs/` and deploy to `https://docs.creadev.org/mycelium
 
 ## Current notes (2026-12-28) - pools, symbiont, and doc accuracy (T451-DOCS-MHDS6)
 
-- The site builds 29 routes on coreforge 1.11.0; `/pools` shows the official
-  `mycelium-pools@1` catalog. Root docs say 29 routes, corpus counts 117/103/65,
-  and 56 default plus 6 opt-in browser lanes.
+- The site builds 30 routes on coreforge 1.11.0; `/pools` shows the official
+  `mycelium-pools@1` catalog and `/colony` is the browser colony view. Root docs
+  say 30 routes, corpus counts 120/106/68, and 56 default plus 6 opt-in browser
+  lanes.
 - `docs/CLI.md` covers every Python command and option plus the full Node CLI;
   `tests/test_cli_docs_coverage.py` and `tests/test_nav_coverage.py` guard the
   CLI docs, `docs/_data/nav.yml`, and the site menu.
-- SQL corpora pass PostgreSQL 119/119, MySQL 105/105, and SQLite 67/67;
+- SQL corpora pass PostgreSQL 120/120, MySQL 106/106, and SQLite 68/68;
   conformance passes 15/15.
+- T464-SQL-YEAPR: PostgreSQL standard paging is in. `Dialect.limit_all` and
+  `Dialect.fetch_clause` gate `LIMIT ALL`, `OFFSET n [ROW|ROWS]`, and
+  `FETCH FIRST|NEXT [n|ALL] ROW|ROWS ONLY`; `_parse_limit_offset()` is the one
+  helper and both select paths use it. Paging words are matched by word, not
+  added to `KEYWORDS`, so `AS only` still parses, but they must stay in
+  `CLAUSE_KEYWORDS` or `FROM t FETCH ...` reads `FETCH` as a table alias.
+  `FETCH ... WITH TIES` is `0A000` (manifest `fetch-with-ties`, later). Report:
+  `labs/reports/T464_SQL_STANDARD_PAGING.md`.
 - T462-SQL-KGDAX: `UPDATE t SET (a, b) = <row>` is PostgreSQL-only
   (`Dialect.row_assignment`). The parser desugars the source into one
   `RowField(source, index, width, column)` per column, so key renames, vectors,

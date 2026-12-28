@@ -66,7 +66,7 @@ python -m http.server -d web/dist 8000
 ```
 
 `npm run build` is the coreforge wrapper around `prestruct build`; it renders
-all 29 routes plus the 404 page into `web/dist`. `npm run doctor` runs the site
+all 30 routes plus the 404 page into `web/dist`. `npm run doctor` runs the site
 doctor gates, including
 the head, route-table, theme, token, contrast, a11y, form, performance, docs,
 and language checks. `npm run content` adds the packstruct lint over
