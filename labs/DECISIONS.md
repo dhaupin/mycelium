@@ -709,7 +709,8 @@ and fix the engine rather than adding a side store.
 
 Status: C1 shipped on 2026-12-12, so the pause is cleared. T225 recorded a
 single-maintainer decision on 2026-12-16; see ADR-63. No four-person roster was
-filled, no ballot was opened, and issue #119 remains the future recruitment
+filled, no ballot was opened, and the `lane_vote_nomination` issue template remains the future
+recruitment
 path.
 
 ## ADR-54 - Lane visibility is lane-level and release is per export

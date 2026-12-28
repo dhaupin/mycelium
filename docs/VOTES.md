@@ -61,8 +61,8 @@ data-only packet edit. Each role holds one seat and one ballot, answering that r
 
 The packet cannot create voters. A real roster needs four distinct people who each agree to take one seat. The path is public and auditable:
 
-1. **Recruit in public.** Share [issue #119](https://github.com/dhaupin/mycelium/issues/119) and `/community` with the role's users: local-first database users (`hobbyist`), edge/serverless maintainers (`edge-maintainer`), release and support maintainers (`release-maintainer`), and retrieval/benchmark reviewers (`accuracy-reviewer`). A nomination is not a ballot.
-2. **Nominate.** The nominee submits the `/community` form (confirmations are first-person statements). To suggest someone, comment on #119 instead of checking their boxes; use `.github/ISSUE_TEMPLATE/lane_vote_nomination.md` or comment on #119 with public handle, one role, experience, and any conflict of interest. No aliases, shared accounts, or second accounts.
+1. **Recruit in public.** Share the [nomination template](https://github.com/dhaupin/mycelium/issues/new?template=lane_vote_nomination.md) and `/community` with the role's users: local-first database users (`hobbyist`), edge/serverless maintainers (`edge-maintainer`), release and support maintainers (`release-maintainer`), and retrieval/benchmark reviewers (`accuracy-reviewer`). A nomination is not a ballot.
+2. **Nominate.** The nominee submits the `/community` form (confirmations are first-person statements). To suggest someone, open an issue from `.github/ISSUE_TEMPLATE/lane_vote_nomination.md` instead of checking their boxes; state the public handle, one role, experience, and any conflict of interest. No aliases, shared accounts, or second accounts.
 3. **Confirm.** A maintainer checks that the handle is a real person, the role is declared, the seat is free, and the nominee did not author the candidate lane or the evidence being voted on.
 4. **Add the roster entry.** Record it with `python -m experiments.lane_vote_collect roster-add --voter-id HANDLE --role ROLE --coi-detail "none or the specific relationship"` (add `--relationship TEXT` per relationship and `--recusal` for a recused seat). Or open a PR
 to `staging` adding `{voter_id, role, coi}` to `eligibility.roster` and keeping `eligibility.roster_status` correct (`filled` once all four seats fill). Hand edits must pass `python -m experiments.lane_vote_packet --validate`. Entries land **before** `status` becomes `open`.
@@ -80,8 +80,8 @@ the packet look complete.
 
 ### Roster and eligibility
 
-Roster collection is open with 0 of 4 seats confirmed; nominate through `/community` or
-[issue #119](https://github.com/dhaupin/mycelium/issues/119) and add a confirmed entry with
+Roster collection is open with 0 of 4 seats confirmed; nominate through `/community` or the
+[nomination template](https://github.com/dhaupin/mycelium/issues/new?template=lane_vote_nomination.md) and add a confirmed entry with
 `roster-add` or a PR adding `{voter_id, role, coi}` to `eligibility.roster` before `status`
 becomes `open`.
 

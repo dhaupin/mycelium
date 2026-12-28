@@ -344,7 +344,8 @@ viewers are still public.
   `CHANGELOG.md` and the registry APIs, so it does not repeat versions by hand;
   its `registry_checked_at` stamp moves only when registry facts change. Next:
   the S7 site/operations pilot. T42/T52 keeps 6+5; roster collection is open at
-  `/community` and issue #119 covers a future four-seat vote.
+  `/community` and the lane_vote_nomination issue template cover a future
+  four-seat vote.
 
 ## Docs
 

@@ -32,6 +32,13 @@ TASK_KEY_LOOSE = re.compile(
     r"\bT(\d{3})-([A-Za-z][A-Za-z0-9]*)(?:-([A-Za-z0-9]{1,12}))?\b",
     re.IGNORECASE,
 )
+# A title such as "post-PR #243 follow-ups (T375-T382)" names a span of keys,
+# not a key. Strip spans before the loose match so the diagnostic points at the
+# missing declaration instead of calling the span malformed.
+TASK_KEY_RANGE = re.compile(
+    r"\bT\d{1,4}\s*[-\u2013]\s*T\d{1,4}\b",
+    re.IGNORECASE,
+)
 EXTERNAL_MARKER = re.compile(
     r"Task\s+ID\s*:\s*none\s*\(\s*external\s+proposal\s*\)",
     re.IGNORECASE,
@@ -85,7 +92,7 @@ def check_task_declaration(title: str, body: str) -> dict[str, Any]:
             keys.append(key)
     errors: list[str] = []
     if not keys and not external:
-        loose = TASK_KEY_LOOSE.findall(text)
+        loose = TASK_KEY_LOOSE.findall(TASK_KEY_RANGE.sub(" ", text))
         if loose:
             errors.append(
                 "task key is malformed: a new key needs T###-LANE-<5-char Crockford nonce> "

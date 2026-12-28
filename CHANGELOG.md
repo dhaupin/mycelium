@@ -16,6 +16,10 @@ pull requests from editing the same lines; `[Unreleased]` stays empty.
 ## [0.5.1] - 2026-12-28
 
 ### Added
+
+- Short count-source note in `docs/SQL.md`: corpus totals come from the `cases` list in each `sql/corpus/<dialect>/corpus.json` and the matching `labs/data/sql_corpus_*_receipt.json`.
+- PostgreSQL ordered-set aggregates: `percentile_cont(fraction)`, `percentile_disc(fraction)`, and `mode()` with `WITHIN GROUP (ORDER BY expr [ASC|DESC] [NULLS FIRST|NULLS LAST])`, so the p50/p95 and most-frequent-value queries monitoring dashboards emit now run. `percentile_cont` interpolates between neighbouring values, `percentile_disc` returns an input value, and `mode` returns the most frequent value. Null inputs are ignored, an empty group or null fraction answers null, and an array fraction such as `percentile_cont(ARRAY[0.5, 0.9])` answers one value per element. Aggregate `FILTER`, `GROUP BY`, and `HAVING` apply.
+
 - PostgreSQL standard paging: `LIMIT ALL`, `OFFSET n [ROW|ROWS]`, `FETCH FIRST|NEXT [n|ALL] ROW|ROWS ONLY`, and `OFFSET` before `LIMIT`, so the statements JDBC and ORM dialects emit now parse. `OFFSET` keeps working without the `ROW`/`ROWS` unit, `FETCH` without a count means one row, and the paging clauses apply to plain selects, `VALUES` lists, set operations, grouped queries, subqueries, and vector ordering alike. MySQL's `LIMIT offset, count` is unchanged.
 - `scripts/vendor_qos.mjs` (`npm run vendor:qos`, `npm run vendor:qos:check`) copies and verifies the vendored qos files against the pinned devDependency; tests pin their SHA-256 hashes, retry, timeout, and circuit breaker behavior.
 - A browser sync client and colony view at `/colony` (`web/public/js/gistory-codec.mjs`, `web/public/js/colony-client.mjs`): the same PBKDF2-SHA256 + AES-256-GCM + raw-DEFLATE Gistory chain as the CLI, with handshake, push, pull, and status. A read uses `status` and `pull` only; a join pushes one encrypted device snapshot. Credentials stay in memory, and the relay is contacted only when the user presses a button.
@@ -90,6 +94,13 @@ pull requests from editing the same lines; `[Unreleased]` stays empty.
 - `VALUES` as an expression: `SELECT (VALUES (1))` is a scalar subquery over a `VALUES` list, and `(a, b) IN (VALUES (1, 2))` compares whole rows. More than one row in the scalar form is `21000`, a width mismatch is `42601`, a `NULL` member keeps SQL null semantics, and an empty list answers false. MySQL spells both with `ROW(...)`.
 
 ### Changed
+
+- Swept corpus counts to PostgreSQL 121/121, MySQL 107/107, and SQLite 69/69 across `README.md`, lab docs, `docs/SQL.md`, tests, and regenerated `labs/data/sqlite_corpus_plan.json` (69 cases, 202 steps) after merging staging T464 paging, release fold, T465 ordered-set, and audit work.
+- Trimmed the next five long docs pages (`docs/LANES.md`, `VOTES.md`, `CODECS.md`, `HTTP_API.md`, `CODEC_PROPOSALS.md`) without dropping facts.
+- Coverage fixes on newest-work pages: soak fresh-run wording and latency estimate, colony pages' local-receipt vs `--publish`/credential wording, and forage/symbiont/install notes for signing, shards, and the checkout-only `forage` extra.
+- README onboarding: complete first Python query, `mycelium --version` first command, matching Node search command, and clear source-quickstart ordering.
+- MySQL and SQLite reject `WITHIN GROUP` with `42601` (`Dialect.within_group`). In PostgreSQL, `WITHIN GROUP` on any other aggregate raises `42809`, the three aggregates without the clause raise `42883`, a column in the direct argument raises `42803`, `DISTINCT` raises `0A000`, more than one ordering expression raises `42883`, a fraction outside `[0, 1]` raises `22003`, and a window frame (`OVER`) raises `0A000`. A statement-level check runs before plan selection, so the aggregate fast paths cannot answer a `WITHIN GROUP` query without the ordered input.
+
 - MySQL and SQLite reject `LIMIT ALL` and `FETCH` with `42601` (`Dialect.limit_all` and `Dialect.fetch_clause`), and keep the plain `LIMIT`/`OFFSET` forms. `FETCH ... WITH TIES` answers `0A000` in every dialect: the tie extension needs the last returned row's sort key, which the set-operation, `DISTINCT`, and vector plans do not carry. The words `FETCH`, `FIRST`, `NEXT`, `ONLY`, and `TIES` are not reserved, so they remain usable as identifiers and aliases.
 - Docs, root guides, the CLI reference, and lab notes are shorter and easier to scan: `AGENTS.md` keeps durable rules and lessons while the prior text is archived at `labs/AGENTS_ARCHIVE.txt`, completed task narrative is archived at `labs/TASKS_ARCHIVE.txt`, and `labs/TASKS.md` is a compact task ledger with the live state at the top.
 - Root docs and lab pages now match the current tree: 30 site routes on coreforge 1.11.0, SQL corpora at PostgreSQL 121/121, MySQL 107/107, and SQLite 69/69, the `gistory-sync` base dependency, and links for official pools, symbiont mode, and local forage views.
@@ -128,6 +139,14 @@ pull requests from editing the same lines; `[Unreleased]` stays empty.
 - Point `UPDATE ... WHERE primary_key = <typed value>` compiles to a cached plan keyed by schema generation and falls back to the general path for other shapes. The paired 100k-row result is 30.89 to 12.14 us per execute-and-stage operation (2.54x) and 54.85 to 32.51 us including commit (1.69x), with matching digests. Report: `labs/reports/T449_PERF_H3P8P_UPDATE_PLAN.md`.
 
 ### Fixed
+
+- SQL parser rejects a missing keyword that was only present as an identifier, and set operations keep duplicate output columns distinct from internal row keys. Missing bind parameters now fail with `42P02` before row evaluation, triggers on temporary tables stay session-local, and schema changes clear the cached SQLite affinity.
+- Storage loaders wrap corrupt, deep, non-UTF-8, or unreadable JSON as their documented errors. Failed vector shard creation removes only new files and never flushes a partial manifest.
+- HTTP rejects any `Transfer-Encoding` on every routed method. The MySQL wire server decodes unsigned integer parameters correctly, rejects an SSL request with extra bytes and an invalid parameter-bound flag, and clears temporary objects on `COM_RESET_CONNECTION`.
+- Edge lane helpers match Python JSON escaping and code-point ordering, use strict JSON content-type checks and string corpus hashes, reject duplicate payload-index entries, decode payload-index text as fatal UTF-8, keep empty-string postings, and validate MYCS4 manifests and codec descriptors.
+- Named `WINDOW` definitions can now build on an earlier window name, inheriting its partition and adding `ORDER BY` or a frame when the base lacks them; unknown, forward, and self names fail with `42P20`.
+- MySQL now rejects the PostgreSQL-only `FOR NO KEY UPDATE` and `FOR KEY SHARE` locking strengths with `42601`, matching the documented dialect matrix.
+
 - Hardened HTTP SQL read paths, request parsing, and the MySQL wire binary protocol against concurrency, smuggling, and malformed input.
 - Fixed SQL session temporary objects, cross-session plan invalidation, INSERT parameter bounds, row membership and precedence rules, JSON subscripts, ORDER BY handling, row caps, and MySQL temporary-table drops.
 - Fixed storage and format edges: sharded vector writes, cache increments, manifest and symlink checks, portable codec selection, colony merge validation, deep JSON handling, and pool ID matching.
@@ -163,7 +182,6 @@ pull requests from editing the same lines; `[Unreleased]` stays empty.
 - `interval '1 day -2 hours'` was parsed as a year-month token, and `Interval` printed `-1 day 02:00:00` for the value `22:00:00`. Days and time now normalize to one sign at construction, matching PostgreSQL: `'1 day -2 hours'` is `22:00:00`, `'26 hours'` is `1 day 02:00:00`.
 - `INTERVAL '90'` and any other bare trailing number now parse as seconds, matching PostgreSQL: `'0'` is `00:00:00`, `'90'` is `00:01:30`, and `'1 day 3'` is `1 day 00:00:03`. A trailing word that is not a unit still raises `22007`.
 - A quantified comparison over an empty set now decides on the set alone: `NULL = ANY (ARRAY[]::int[])` is `FALSE` and `NULL = ALL (ARRAY[]::int[])` is `TRUE`, matching PostgreSQL and `IN`, instead of returning `NULL` because the scalar was `NULL`.
-
 
 ## [0.5.0] - 2026-12-24
 

@@ -44,7 +44,7 @@ def _packet():
         "roster_open": True,
         "ballots_open": False,
         "opened": "2026-12-16",
-        "nomination_url": "https://github.com/dhaupin/mycelium/issues/119",
+        "nomination_url": "https://github.com/dhaupin/mycelium/issues/new?template=lane_vote_nomination.md",
     }
     packet["signoff"] = {
         **packet["signoff"],

@@ -239,7 +239,7 @@ def build_report() -> dict:
         ],
         "next_gates": [
             "A future default change needs a new recorded decision and a release; the current maintainer decision keeps 6+5.",
-            "A future community vote needs four distinct real people and conflict-of-interest disclosure (issue #119).",
+            "A future community vote needs four distinct real people and conflict-of-interest disclosure (nominate through the lane_vote_nomination issue template).",
             "Keep existing collections on 6+5; migration remains not authorized (docs/MIGRATION.md).",
         ],
     }

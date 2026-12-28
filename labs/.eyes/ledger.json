@@ -462,5 +462,20 @@
     "ratified": false,
     "id": "row-0022",
     "ts": 1798473096875
+  },
+  {
+    "type": "wave",
+    "agent": "local-agent",
+    "commit": "uncommitted",
+    "artifacts": [
+      "community-theme-dark/desktop-1280/current.png",
+      "community-theme-light/desktop-1280/current.png",
+      "community-theme-dark/mobile-390/current.png",
+      "community-theme-light/mobile-390/current.png"
+    ],
+    "note": "visual baseline refresh for the desktop/mobile dark/light matrix",
+    "ratified": false,
+    "id": "row-0023",
+    "ts": 1798488333069
   }
 ]
