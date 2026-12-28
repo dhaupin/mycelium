@@ -19,7 +19,21 @@
 - title: Storage
   items:
   - title: Mycelium byte formats
-    url: /format
+    items:
+    - title: Byte formats overview
+      url: /format
+    - title: Format rules and version matrix
+      url: /format-rules
+    - title: MYCS3 and MYCS4 portable snapshots
+      url: /format-portable
+    - title: Packed codecs and lane ids
+      url: /format-codecs
+    - title: Delta journals, snapshots, and WAL
+      url: /format-journals
+    - title: Shard manifests
+      url: /format-shards
+    - title: Canonical JSON and golden vectors
+      url: /format-golden
   - title: Point and batch reads
     url: /reads
   - title: Partial updates

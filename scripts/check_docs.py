@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check local Markdown links and release-version drift.
+"""Check local Markdown links, heading anchors, and release-version drift.
 
 Pass --external to also check every external URL. Git-tracked Markdown is
 checked by default, so generated or ignored files stay out of the sweep.
@@ -15,6 +15,7 @@ sweep and its links are checked, so skipping the source loses no coverage.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import subprocess
@@ -28,6 +29,8 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 IMAGE = re.compile(r"!\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 EXTERNAL = re.compile(r"(?:href=[\"']|\[[^\]]*\]\(|<)(https?://[^\"')\s>]+)")
 BOT_BLOCKED_HOSTS = {"www.npmjs.com", "crates.io"}
 HISTORICAL_DOCS = {"CHANGELOG.md", "labs/TASKS.md", "labs/DECISIONS.md"}
@@ -364,6 +367,117 @@ def permalink_link_resolves(rel: str, entry: tuple[Path, bool]) -> bool:
 SHARED_SOURCE_PARTS = ("web", "src", "shared")
 
 
+def heading_slug(heading: str) -> str:
+    """Return the kramdown-style anchor for a Markdown heading."""
+    text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", heading)
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"`([^`]*)`", r"\1", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = html.unescape(text).strip().lower()
+    text = re.sub(r"[^a-z0-9 -]", "", text)
+    return text.replace(" ", "-")
+
+
+def markdown_headings(text: str) -> list[tuple[int, str]]:
+    """Return (line number, anchor) for ATX headings outside fences."""
+    lines = text.splitlines()
+    start = 0
+    if lines and lines[0].strip() == "---":
+        for index in range(1, len(lines)):
+            if lines[index].strip() == "---":
+                start = index + 1
+                break
+    headings = []
+    fence: tuple[str, int] | None = None
+    for index in range(start, len(lines)):
+        line = lines[index]
+        fence_match = FENCE.match(line)
+        if fence_match:
+            marker = fence_match.group(1)
+            if fence is None:
+                fence = (marker[0], len(marker))
+            elif marker[0] == fence[0] and len(marker) >= fence[1]:
+                fence = None
+            continue
+        if fence is not None:
+            continue
+        heading = HEADING.match(line)
+        if heading:
+            headings.append((index + 1, heading_slug(heading.group(2))))
+    return headings
+
+
+def heading_issues(files: list[Path]) -> list[tuple[str, str]]:
+    """Return broken local heading anchors and duplicate docs headings."""
+    issues: list[tuple[str, str]] = []
+    permalinks = docs_permalinks()
+    cache: dict[Path, set[str]] = {}
+
+    def slugs_for(target: Path) -> set[str]:
+        resolved = target.resolve()
+        if resolved not in cache:
+            text = resolved.read_text(encoding="utf-8", errors="replace")
+            cache[resolved] = {slug for _, slug in markdown_headings(text)}
+        return cache[resolved]
+
+    for path in files:
+        rel_path = path.relative_to(ROOT).as_posix()
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if rel_path.startswith("docs/") and rel_path.endswith(".md"):
+            seen: dict[str, int] = {}
+            for line_no, slug in markdown_headings(text):
+                if slug in seen:
+                    issues.append(
+                        (
+                            rel_path,
+                            f"duplicate heading anchor #{slug} "
+                            f"(lines {seen[slug]} and {line_no})",
+                        )
+                    )
+                else:
+                    seen[slug] = line_no
+        shared_source = path.relative_to(ROOT).parts[:3] == SHARED_SOURCE_PARTS
+        for pattern in (LINK, IMAGE):
+            for match in pattern.finditer(text):
+                target = match.group(1).strip("<>")
+                if not target or target.startswith(("http://", "https://", "mailto:", "tel:")):
+                    continue
+                parsed = urlsplit(target)
+                if parsed.scheme or parsed.netloc:
+                    continue
+                fragment = unquote(parsed.fragment)
+                if not fragment:
+                    continue
+                rel = unquote(parsed.path)
+                if rel == "/mycelium" or rel.startswith("/mycelium/"):
+                    permalink = rel[len("/mycelium"):].strip("/")
+                    entry = permalinks.get(permalink)
+                    if entry is None or not permalink_link_resolves(rel, entry):
+                        continue
+                    target_path = entry[0]
+                elif shared_source and rel.startswith("/"):
+                    continue
+                elif rel:
+                    target_path = (
+                        ROOT / rel.lstrip("/")
+                        if rel.startswith("/")
+                        else (path.parent / rel).resolve()
+                    )
+                else:
+                    target_path = path
+                if not target_path.is_file() or target_path.suffix.lower() != ".md":
+                    continue
+                if fragment not in slugs_for(target_path):
+                    try:
+                        display = target_path.resolve().relative_to(ROOT).as_posix()
+                    except ValueError:
+                        display = str(target_path)
+                    issues.append(
+                        (rel_path, f"missing heading #{fragment} in {display}")
+                    )
+    return issues
+
+
 def local_missing(files: list[Path]) -> list[tuple[str, str]]:
     missing = []
     permalinks = docs_permalinks()
@@ -429,16 +543,20 @@ def main() -> int:
 
     files = markdown_files()
     missing = local_missing(files)
+    anchors = heading_issues(files)
     drift = version_drift(files)
     corpus_drift = corpus_count_drift(files)
     site_drift = site_claim_drift(files)
     print(
         f"checked {len(files)} markdown files; local links: {len(missing)} missing; "
+        f"heading anchors: {len(anchors)} issues; "
         f"release-version drift: {len(drift)}; corpus-count drift: {len(corpus_drift)}; "
         f"site-claim drift: {len(site_drift)}"
     )
     for path, target in missing:
         print(f"  {path}: {target}")
+    for path, issue in anchors:
+        print(f"  {path}: {issue}")
     for path, versions in drift:
         print(f"  {path}: {', '.join(versions)}")
     for path, claims in corpus_drift:
@@ -446,7 +564,13 @@ def main() -> int:
     for path, claims in site_drift:
         print(f"  {path}: {'; '.join(claims)}")
 
-    failures = bool(missing) or bool(drift) or bool(corpus_drift) or bool(site_drift)
+    failures = (
+        bool(missing)
+        or bool(anchors)
+        or bool(drift)
+        or bool(corpus_drift)
+        or bool(site_drift)
+    )
     if args.external:
         urls = external_urls(files)
         with ThreadPoolExecutor(max_workers=8) as pool:

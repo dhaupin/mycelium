@@ -72,5 +72,5 @@ both values, give them different keys before merging.
 A + B produces the same keys, codes and top-k order as one writer appending both
 sets. The duplicate test proves last-write-wins and the reported count.
 
-The journal format is in [FORMAT.md](/mycelium/format). The portable base and its delta
+The journal format is in [Delta journals, snapshots, and WAL](/mycelium/format-journals). The portable base and its delta
 are read by [DB.md](/mycelium/db) and the Node reader.

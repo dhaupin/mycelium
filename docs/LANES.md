@@ -205,7 +205,7 @@ requirement.
 
 ## Current state
 
-The codec registry is live: `packed-residual-e8` is the default for dimensions divisible by 8, `packed-d4` for other dimensions divisible by 4. `MYCS3` carries `codec` plus parameters, `lane_visibility`, and the optional lane receipt (`lane`, `space`, `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`, `reconstruction`); `MYCS4` is the opt-in section directory for ranged reads ([FORMAT.md](/mycelium/format)). Portable shard manifests carry the same `lane` and `space`; Python/Node reject a lane hash or space mismatch with the top manifest or neighbours.
+The codec registry is live: `packed-residual-e8` is the default for dimensions divisible by 8, `packed-d4` for other dimensions divisible by 4. `MYCS3` carries `codec` plus parameters, `lane_visibility`, and the optional lane receipt (`lane`, `space`, `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`, `reconstruction`); `MYCS4` is the opt-in section directory for ranged reads ([portable snapshot formats](/mycelium/format-portable)). Portable shard manifests carry the same `lane` and `space`; Python/Node reject a lane hash or space mismatch with the top manifest or neighbours.
 Node writes all six codecs and fails closed on unknown ids; Python writes `MYCD3` puts/tombstones and Node reads/compacts them. `LaneSpec` includes `SearchSpec` and visibility; the store selects its index separately. At 256 x 64D, E8 is 93 bytes per code (0.026 MB) and D4 is 48 bytes (0.015 MB); both return the same top-1 in Python and Node.
 
 ## Lane search and leaderboard
