@@ -50,7 +50,7 @@ def markdown_files() -> list[Path]:
             for path in ROOT.rglob("*.md")
             if not any(part in {"node_modules", "target", "build", ".git"} for part in path.parts)
         ]
-    return [ROOT / name for name in names if name]
+    return [ROOT / name for name in names if name and (ROOT / name).is_file()]
 
 
 def release_versions() -> list[str]:
