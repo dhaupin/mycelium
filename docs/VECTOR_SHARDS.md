@@ -123,7 +123,15 @@ The directory contains one `MyceliumKV` snapshot per shard plus `manifest.json`:
 ```json
 {
   "schema": "mycelium-vector-shard-db@1",
-  "spec": {"dim": 64, "shards": 8, "centroids": [], "metric": "l2"},
+  "spec": {
+    "schema": "mycelium-vector-shard@1",
+    "spec": 1,
+    "dim": 64,
+    "shards": 8,
+    "centroids": [],
+    "metric": "l2",
+    "seed": 0
+  },
   "spec_hash": "...",
   "storage": {"index": "flat"},
   "shards": [
@@ -136,9 +144,10 @@ On open, the database verifies the manifest schema, spec hash, each shard
 SHA-256 and dimension, and rejects a duplicate key across shards. It trusts the
 recorded shard assignment instead of re-routing decoded vectors: compact
 snapshots store decoded vectors, and a decoded vector can cross a routing
-boundary. Moving a key to a different vector deletes it from the old shard
-before writing the new one. `put_many()` groups a batch by routed shard, writes
-one WAL frame per shard, and keeps the last value for duplicate keys.
+boundary. Moving a key to a different vector writes the new shard and then
+deletes the old copy, so a failed write leaves the existing record untouched.
+`put_many()` groups a batch by routed shard, writes one WAL frame per shard,
+and keeps the last value for duplicate keys.
 
 One `<root>.lock` sidecar beside the directory allows one exclusive writer or
 several shared readers. Read-only opens load shards with `repair_wal=False`, so

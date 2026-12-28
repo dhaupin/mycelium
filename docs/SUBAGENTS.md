@@ -16,15 +16,15 @@ discovered when a conversation starts, so edits require a new conversation.
 | `mycelium-break-hunter` | DB lifecycle, WAL, snapshots, locks, shards, receipts | `hunter/` | `staging` |
 | `mycelium-vant-bridge` | Python/Node/Vant parity, batch/delete/delta/shard contracts | `vant/` | `staging` |
 
-## Rules enforced in each agent
+## Rules for project agents
 
 - Work only in its own branch, based on `staging`.
 - Use the full `T###-LANE-<nonce>` task key allocated by the main thread in
   the launch prompt. Do not choose your own ID; start the PR title with the
   key. If the prompt has no key, stop and ask for one. See
-  `docs/TASK_IDS.md`. An external contributor without a launch prompt does not
-  invent a key: state `Task ID: none (external proposal)` in the PR body; a
-  maintainer assigns one when the work lands.
+  `docs/TASK_IDS.md`. The lane scout file also carries the external-contributor
+  path: without a launch prompt, state `Task ID: none (external proposal)` in
+  the PR body; a maintainer assigns one when the work lands.
 - Open a PR to `staging`; never push to `main`, never merge, never force-push.
 - Use local temp data only; no network beyond git/GitHub.
 - Do not modify generated `web/dist/` by hand; edit `web/src`, `web/public`, or `site.config.js`.

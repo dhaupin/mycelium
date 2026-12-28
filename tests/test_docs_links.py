@@ -21,6 +21,8 @@ def test_local_markdown_links_resolve():
     assert result.returncode == 0, result.stdout + result.stderr
     assert "0 missing" in result.stdout
     assert "release-version drift: 0" in result.stdout
+    assert "corpus-count drift: 0" in result.stdout
+    assert "site-claim drift: 0" in result.stdout
 
 
 def _check_docs():
@@ -51,4 +53,34 @@ def test_a_trailing_slash_needs_a_directory_permalink():
     assert not check_docs.permalink_link_resolves("/mycelium/publishing/", (page, False))
     assert check_docs.permalink_link_resolves(
         "/mycelium/publish-connectors/", (page, True)
+    )
+
+
+def test_corpus_count_drift_flags_a_wrong_doc_count():
+    check_docs = _check_docs()
+    counts = check_docs.corpus_counts()
+    good = (
+        f"PostgreSQL {counts['postgres']}/{counts['postgres']}, "
+        f"MySQL {counts['mysql']}/{counts['mysql']}, "
+        f"SQLite {counts['sqlite']}/{counts['sqlite']}.\n"
+    )
+    assert check_docs.corpus_claim_issues(good, counts) == []
+    bad = good.replace(f"{counts['postgres']}/{counts['postgres']}", f"{counts['postgres'] - 1}/{counts['postgres']}", 1)
+    assert check_docs.corpus_claim_issues(bad, counts)
+    wrong_cases = (
+        f"`sql/corpus/sqlite/corpus.json` has {counts['sqlite'] - 1} cases.\n"
+    )
+    assert check_docs.corpus_claim_issues(wrong_cases, counts)
+
+
+def test_site_claims_match_the_code_metadata():
+    check_docs = _check_docs()
+    version, routes = check_docs.site_metadata()
+    good = f"coreforge {version} builds {routes} routes.\n"
+    assert check_docs.site_claim_issues(good, version, routes) == []
+    assert check_docs.site_claim_issues(
+        good.replace(str(routes), str(routes + 1), 1), version, routes
+    )
+    assert check_docs.site_claim_issues(
+        good.replace(version, "9.9.9", 1), version, routes
     )

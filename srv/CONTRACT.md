@@ -37,16 +37,17 @@ manifest alongside its store routes. The Vant connector adds
 ## Julia
 
 `srv/julia/` is the optional second runtime spike. It implements `/health`,
-`/call`, and `/stop` with the same `l2_topk` typed function and the same golden
-vector as Python. Julia is not a base dependency.
+`/call`, and `/stop` with the same `echo` and `l2_topk` typed functions and the
+same golden vector as Python. Julia is not a base dependency and is not in CI.
 
 ## Rust
 
 `srv/rust/` is the Rust runtime. It implements `/health`, `/call`, and `/stop`
-with `echo`, `l2_topk`, `snapshot_stats`, and `search`. `search` reads a
-`MYCS3` snapshot under `MYCELIUM_SRV_DATA` and decodes its codes with
-`mycelium-core`, so the portable format is searchable without Python or Node.
-Rust is not a base dependency and is not required in CI.
+with `echo`, `l2_topk`, `snapshot_stats`, `search`, and `search_batch`.
+`search` reads a `MYCS3` snapshot under `MYCELIUM_SRV_DATA` and decodes its
+codes with `mycelium-core`, so the portable format is searchable without Python
+or Node. Rust is not a base dependency; the optional `rust-srv` CI job runs its
+format, clippy, and tests.
 
 ## Filter language
 

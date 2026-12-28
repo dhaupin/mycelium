@@ -201,4 +201,5 @@ not a development sandbox.
 
 The current native wheel covers Linux x86_64, Linux aarch64, macOS arm64, and
 Windows x86_64. Build from source (`docs/NATIVE.md`) only for older releases or
-an unsupported platform. The pure-Python path is 13-16x slower on the build.
+an unsupported platform. The pure-Python path is 13-16x slower on the 10M
+build.

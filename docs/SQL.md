@@ -670,7 +670,8 @@ python -m experiments.sql_corpus --dialect sqlite
 The count comes from the `cases` list in each `sql/corpus/<dialect>/corpus.json`.
 The commands above run the files and write the three
 `labs/data/sql_corpus_*_receipt.json` receipts; copy totals from those receipts
-when the corpus changes.
+when the corpus changes. `scripts/check_docs.py` reads the corpus files and
+fails when an active Markdown page states a different total.
 
 The runner writes `labs/data/sql_corpus_receipt.json`,
 `labs/data/sql_corpus_mysql_receipt.json`, and

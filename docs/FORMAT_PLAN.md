@@ -21,23 +21,16 @@ wants one record must read the whole manifest and know the code offset. That is
 fine for a local file and wasteful for a browser or serverless range read.
 
 `MYCS4` adds a fixed header and a section directory with offsets and lengths.
-It keeps the packed code bytes unchanged. It does not change the codec, the
-lattice rules, or the lane ids.
+It keeps packed code bytes unchanged and does not change the codec, lattice
+rules, or lane ids.
 
-The goals are:
+Goals: fetch the header and directory once; fetch one record's key, payload,
+and code with bounded ranges; verify each section independently; stay
+deterministic for a byte-level conformance harness; and keep `MYCS3` files
+readable without migration.
 
-- fetch the header and directory once;
-- fetch one record's key, payload, and code with bounded ranges;
-- verify each section independently;
-- keep the format deterministic enough for a byte-level conformance harness;
-- keep `MYCS3` files readable without a migration step.
-
-Non-goals:
-
-- replacing the native `.myc` snapshot;
-- moving filesystem, locks, or WAL into the format;
-- compressing sections by default;
-- adding a dependency on ZIP, Parquet, or a schema library.
+Non-goals: replacing `.myc`; moving filesystem, locks, or WAL into the format;
+compressing sections by default; and adding ZIP, Parquet, or schema libraries.
 
 ## 2. Layout
 
@@ -79,13 +72,10 @@ offset  size  field
 
 Directory rules:
 
-- entries are sorted by ascending `section_id`;
-- `section_id` is unique;
-- `offset >= 64 + directory_length`;
-- `offset` is a multiple of 8;
-- `offset + length <= file_length`;
-- sections do not overlap, except that a zero-length section may share an
-  offset with the next section;
+- entries are sorted by ascending, unique `section_id`;
+- `offset >= 64 + directory_length`, aligned to 8; `offset + length <= file_length`;
+- sections do not overlap, except a zero-length section may share an offset with
+  the next;
 - `file_length` is exact; trailing bytes are invalid;
 - `crc32` covers exactly `length` bytes at `offset`.
 
@@ -103,12 +93,10 @@ Directory rules:
 | 256 | `payload_index` | no | binary `MYPI` payload index state |
 | 257+ | application | no | private extensions |
 
-`record_index` is relative to `key_blob` and `payload_blob`, not to the file.
-The sentinel entry at index `count` gives the end offsets. A zero-record file
-has one 16-byte entry with both offsets zero.
-
-A record's code is at `codes.offset + index * code_nbytes`. It is not indexed
-separately because the code width is fixed.
+`record_index` is relative to `key_blob` and `payload_blob`, not the file. The
+sentinel at `count` gives end offsets; a zero-record file has one 16-byte entry
+with both offsets zero. A record's code is at
+`codes.offset + index * code_nbytes`, not indexed separately because width is fixed.
 
 ## 4. Manifest
 
@@ -144,22 +132,20 @@ The `manifest` section is canonical JSON:
 }
 ```
 
-Codec-specific fields are the same as `MYCS3`; see
+Codec-specific fields match `MYCS3`; see
 [FORMAT.md](/mycelium/format#35-packed-residual-e8-manifest-fields).
 
-`codec_descriptor` is optional and additive. It names the codec id, descriptor
-version, decode params, and a SHA-256 digest of the canonical params. The
-`codec` string remains the dispatch id; readers resolve both and reject a
-mismatch or an unknown id. A legacy `MYCS4` file without the descriptor is still
-readable through `codec`.
+`codec_descriptor` is optional and additive: codec id, version, decode params,
+and a SHA-256 digest of canonical params. The `codec` string remains the
+dispatch id; readers reject a mismatch or unknown id. A legacy `MYCS4` without
+the descriptor stays readable through `codec`.
 
 `content_hash` is `SHA-256(canonical_json(manifest_without_content_hash_and_volatile_fields))`.
-The volatile fields are `created` and `updated`. A conformance writer omits
-them. A production writer may include them, but they are excluded from the
-content hash and from byte-identity comparisons.
+The volatile fields `created` and `updated` are excluded from the hash and
+byte-identity comparisons; a conformance writer omits them.
 
-`codes_sha256` may be added as a manifest field when the codes section is too
-large to verify in one pass. It is covered by `content_hash`.
+`codes_sha256` may be added when the codes section is too large to verify in
+one pass; it is covered by `content_hash`.
 
 ## 5. Read paths
 
@@ -183,25 +169,22 @@ large to verify in one pass. It is covered by `content_hash`.
 5. Fetch `code_nbytes` from `codes`.
 6. Verify the record-index bounds and, optionally, the section CRCs.
 
-A browser can do this with `Range` requests. A serverless function can do it
-with its storage API. A local reader can still memory-map the whole file.
+A browser can use `Range` requests; a serverless function can use its storage
+API; a local reader can memory-map the whole file.
 
 ## 6. Integrity and versioning
 
-- A reader must reject an unknown `header_version`, an unknown required flag,
-  a directory whose entries are unsorted or overlapping, a section offset that
-  is not aligned, a section that exceeds `file_length`, and a CRC mismatch.
-- A reader must reject an unknown codec id, an unsupported descriptor version,
-  a descriptor digest mismatch, or a descriptor/manifest disagreement.
-- Flags are additive. Bit 0 is reserved for a compressed manifest; bit 1 for a
-  compressed codes section. A v1 reader that does not understand a set bit must
-  reject the file.
-- `MYCS4` readers must accept `MYCS1`, `MYCS2`, and `MYCS3` through the legacy
-  path.
-- `MYCS3` readers must reject `MYCS4` with an unsupported-version error.
-- Writers may emit `MYCS3` with an explicit `--format mycs3` flag. The default
-  can move to `MYCS4` only after the conformance harness and both readers pass.
-- No in-place conversion. Export to a new file, verify, then replace.
+- Reject an unknown `header_version`, unknown required flag, unsorted or
+  overlapping directory, unaligned offset, section past `file_length`, or CRC
+  mismatch. Also reject an unknown codec id, unsupported descriptor version,
+  digest mismatch, or descriptor/manifest disagreement.
+- Flags are additive: bit 0 reserves a compressed manifest, bit 1 compressed
+  codes. A v1 reader that does not know a set bit must reject the file.
+- `MYCS4` readers accept `MYCS1`, `MYCS2`, and `MYCS3` through the legacy path;
+  `MYCS3` readers reject `MYCS4` as an unsupported version.
+- Writers may emit `MYCS3` with `--format mycs3`. The default can move to
+  `MYCS4` only after the conformance harness and both readers pass. No in-place
+  conversion: export to a new file, verify, then replace.
 
 ## 7. Compatibility and migration
 
@@ -213,36 +196,30 @@ with its storage API. A local reader can still memory-map the whole file.
 
 The v1 implementation uses `mycelium.portable4.parse_snapshot()` and
 `read_record()` in Python, and `parseMycs4()` and `readMycs4Record()` in Node.
-`mycelium.portable.read_snapshot()` and `load_portable()` accept `MYCS4`, and
-`MyceliumSnapshot.load()` accepts it in Node. `MYCS3` stays the default writer.
+`mycelium.portable.read_snapshot()` and `mycelium.portable_reader.load_portable()`
+accept `MYCS4`, as does `MyceliumSnapshot.load()`. `MYCS3` stays the default.
 
 ## 8. Acceptance tests
 
-- Header and directory parse from a fixture; every offset and length matches
-  the expected value.
-- A one-byte mutation in the header, directory, manifest, record index, key
-  blob, payload blob, and codes section is detected by CRC or content hash.
-- A section offset that points outside the file is rejected.
-- Overlapping sections are rejected.
-- A missing required section is rejected.
+- Header and directory parse from a fixture with exact offsets and lengths.
+- A one-byte mutation in the header, directory, manifest, record index, key,
+  payload, or codes is caught by CRC or content hash. Offsets past the file
+  end, overlapping sections, and missing required sections are rejected.
 - A zero-record file has one sentinel index entry and empty blobs.
 - A full read and a one-record range read return the same key, payload, vector,
-  and code.
-- Python, Node, and the browser produce the same code bytes for the same
-  `LaneSpec` and input vectors.
-- A `MYCS3` fixture and an equivalent `MYCS4` fixture decode to the same
-  keys, payloads, vectors, and top-k.
-- A `MYCS3`-only reader still rejects a `MYCS4` file with a clear error.
+  and code; Python, Node, and the browser produce the same code bytes for the
+  same `LaneSpec` and vectors.
+- Equivalent `MYCS3` and `MYCS4` fixtures decode to the same keys, payloads,
+  vectors, and top-k; a `MYCS3`-only reader rejects `MYCS4` with a clear error.
 
 ## 9. v1 freeze (ADR-55)
 
-`MYCS4` version 1 is frozen and settles the pre-v1 questions: payloads are
-canonical JSON; `record_index` stores offsets only (a v2 may add lengths if
-measurement needs them); `codes` are uncompressed by default; `lane_spec` is
-optional because the manifest carries the codec parameters; and the conformance
-harness covers `MYCS3` first. The 64-byte header carries fields in bytes 0-35,
-CRC-32 in bytes 36-39, and a validated zero field in bytes 40-63. Checksums are
-per section, not per record; `verify=True` is the whole-section integrity path.
-`MYCS3` stays the default writer. IVF list locality is not persisted in v1; a
-future index revision may add opt-in CSR `offsets` and `ids` without changing
+`MYCS4` version 1 is frozen: payloads are canonical JSON; `record_index` stores
+offsets only (a v2 may add lengths); `codes` are uncompressed by default;
+`lane_spec` is optional because the manifest carries codec parameters; and the
+conformance harness covers `MYCS3` first. The 64-byte header carries fields in
+bytes 0-35, CRC-32 in bytes 36-39, and a validated zero field in bytes 40-63.
+Checksums are per section, not per record; `verify=True` is the whole-section
+integrity path. `MYCS3` stays the default. IVF list locality is not persisted
+in v1; a future revision may add opt-in CSR `offsets` and `ids` without changing
 `MYCS3` or `MYCS4` bytes.

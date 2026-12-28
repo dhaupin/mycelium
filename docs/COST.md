@@ -11,8 +11,10 @@ description: "experiments/cost_model.py normalizes a mycelium-scale-run@1 receip
 million vectors or queries. `experiments/scale_gate.py` compares a candidate
 receipt with a baseline and fails on a measured regression.
 
-By default the model is compute-only; the storage row is optional. It is not a
-cloud quote: rates are inputs, not vendor prices.
+The model reports CPU time cost and an illustrative storage charge in each
+JSON row; the markdown table prints CPU cost only. Pass `--storage-gb-month 0`
+to zero the storage charge. It is not a cloud quote: rates are inputs, not
+vendor prices.
 
 ## Normalized metrics
 
@@ -141,8 +143,9 @@ Report: `labs/reports/T379_SEARCH_BASELINE_PROVENANCE.md`.
 
 ## Limits
 
-- CPU cost only; storage is separate, and network, replicas, backups, egress,
-  and payloads are not modeled.
+- Compute cost uses only hourly rate and query/build time; storage uses only
+  index bytes, and network, replicas, backups, egress, and payloads are not
+  modeled.
 - The 20k CI baseline is a structural regression check, not a 1M or 10M claim.
 - S4 concurrency and p99-under-load are measured in `labs/reports/S4_QUERY_SLO.md`
   and `labs/reports/S4_SERVICE_SLO.md`; this cost model does not include them.

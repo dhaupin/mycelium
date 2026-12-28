@@ -86,7 +86,8 @@ Check health and search. Replace the example vector with a dimension-matching
 array:
 
 ```bash
-curl -fsS http://127.0.0.1:8787/health
+curl -fsS -H "Authorization: Bearer $MYCELIUM_SITE_TOKEN" \
+  http://127.0.0.1:8787/health
 curl -fsS -H "Authorization: Bearer $MYCELIUM_SITE_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"vector":[0.1,0.2,0.3],"k":5}' \

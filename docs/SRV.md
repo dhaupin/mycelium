@@ -24,7 +24,7 @@ JSON.
 - Require a token before reading a request body when a token is configured.
 - Cap request bodies and result sizes.
 - Expose a closed set of typed functions. Never evaluate source text.
-- Leave `/health` readable without a token; the reference Python sidecar checks tokens before every `POST`.
+- Leave `/health` readable without a token; the reference Python sidecar checks tokens before every `POST`. The Julia spike requires a configured token on every route.
 - Report `srv_contract` and the function manifest in `/health`.
 - Use stable error codes and JSON bodies.
 - A sidecar failure must not corrupt the store or the caller.
@@ -148,8 +148,9 @@ The reference Python sidecar lives at
 `srv_contract`, and exposes the manifest. `srv/python/` documents the launch
 path.
 
-`srv/julia/` is the optional second runtime spike. It mirrors `l2_topk` and the
-same golden vector. Julia is not a base dependency and is not required in CI.
+`srv/julia/` is the optional second runtime spike. It mirrors `echo` and
+`l2_topk` and the same golden vector. Julia is not a base dependency and is not
+in CI.
 
 The committed fixture `srv/rust/tests/fixtures/corpus.mycs3` is the shared
 contract: the Rust sidecar and `tests/test_srv_fixture.py` both assert
@@ -158,10 +159,11 @@ SQL surface. A `WHERE` clause and the JSON `where` filter must select the same
 keys for `=`, `<>`, `>`, `>=`, `<`, `<=`, `IN`, `AND`, and `OR`
 (T319-SQL-S2FQQ), so a runtime adopting an operator has an oracle.
 
-`srv/rust/` is the optional third runtime. It mirrors `l2_topk` and the same
-golden vector, and adds `snapshot_stats` and `search` over a `MYCS3` snapshot
-decoded by `mycelium-core`. Rust is not a base dependency and is not required
-in CI.
+`srv/rust/` is the optional third runtime. It mirrors `echo` and `l2_topk`
+with the same golden vector, and adds `snapshot_stats`, `search`, and
+`search_batch` over a `MYCS3` snapshot decoded by `mycelium-core`. Rust is not
+a base dependency; the optional `rust-srv` CI job runs its format, clippy, and
+tests.
 
 ## Filter language
 
@@ -200,4 +202,5 @@ duplicate rejection, unknown functions, bad arguments, and bad output.
 - Return a raw exception object, a callable, or a non-finite number.
 - Put storage ownership in a sidecar. It may call a backend; it does not become
   the database.
-- Require Julia, Rust, or any optional runtime, for the base install or required CI.
+- Require Julia, Rust, or any optional runtime for the base install. Julia is not
+  in CI; Rust runs in its own `rust-srv` job.

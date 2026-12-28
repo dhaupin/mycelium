@@ -134,7 +134,7 @@ sign-off, and every evidence gate; a binding maintainer result needs
 `community_vote: false`, and `quorum_met: false`. Old lanes stay readable, and
 new collections choose the new default only after a release.
 
-### 5. Release
+### 4. Release
 
 A binding promotion updates the release notes, changelog, `LANE_DEFAULT.md`,
 `labs/data/lane_default.json`, and the default codec constant. It never rewrites
