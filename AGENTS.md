@@ -435,8 +435,16 @@ The Jekyll docs live in `docs/` and deploy to `https://docs.creadev.org/mycelium
 - `docs/CLI.md` covers every Python command and option plus the full Node CLI;
   `tests/test_cli_docs_coverage.py` and `tests/test_nav_coverage.py` guard the
   CLI docs, `docs/_data/nav.yml`, and the site menu.
-- SQL corpora pass PostgreSQL 118/118, MySQL 104/104, and SQLite 66/66;
+- SQL corpora pass PostgreSQL 119/119, MySQL 105/105, and SQLite 67/67;
   conformance passes 15/15.
+- T462-SQL-KGDAX: `UPDATE t SET (a, b) = <row>` is PostgreSQL-only
+  (`Dialect.row_assignment`). The parser desugars the source into one
+  `RowField(source, index, width, column)` per column, so key renames, vectors,
+  `NOT NULL`, duplicate targets, and `RETURNING` need no special case, and
+  `ON CONFLICT ... DO UPDATE SET (a, b) = ...` shares the helper. A non-row
+  source and a width mismatch are `42601`; `DEFAULT` inside a row is `42601`;
+  the source runs once per assigned column. Report:
+  `labs/reports/T462_SQL_ROW_ASSIGNMENT.md`.
 - T458-SQL-WRATS: a positional `ORDER BY` over a `VALUES` list resolves against
   the generated columns; `_output_expressions()`/`_positional_expression()` take
   an `outputs` override that `_ordered()` threads through, and `_select_values()`

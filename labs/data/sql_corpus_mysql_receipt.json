@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 104,
-    "total": 104
+    "passed": 105,
+    "total": 105
   },
   "corpus": "sql/corpus/mysql/corpus.json",
-  "corpus_sha256": "a2377ace4efca73ea71a2d04e973d04184cbb537ef410508329addba677b33f5",
+  "corpus_sha256": "35e96effbfa98ec97eed37099eec1c5cc02c17ba3273e2ae645f7ac6338f3532",
   "dialect": "mysql",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T07:25:55+00:00",
+  "generated_at": "2026-12-28T07:48:16+00:00",
   "lanes": {
     "execution": 2,
-    "semantics": 102
+    "semantics": 103
   },
   "results": [
     {
@@ -1786,6 +1786,32 @@
           },
           "ok": true,
           "sql": "SELECT (price, tenant) = ANY (SELECT price, tenant FROM documents)"
+        }
+      ]
+    },
+    {
+      "id": "mysql-row-assignment",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLSyntaxError"
+          },
+          "ok": true,
+          "sql": "UPDATE documents SET (price, tag) = (SELECT 11, 'z') WHERE id = 'a'"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "UPDATE documents SET price = 12, tag = 'q' WHERE id = 'a'",
+          "tag": "UPDATE 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, price, tag FROM documents WHERE id = 'a'",
+          "tag": "SELECT 1"
         }
       ]
     }

@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 118,
-    "total": 118
+    "passed": 119,
+    "total": 119
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "d48cadfee9e6ae961667d57776d424364cdd2aa3599031de88bad1d0c277bc49",
+  "corpus_sha256": "91a71fb890c720b91ff72a450a6ff5b8c746570ec9a53c065d069e9eb34bd5b1",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T07:25:54+00:00",
+  "generated_at": "2026-12-28T07:48:16+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 113
+    "semantics": 114
   },
   "results": [
     {
@@ -2456,6 +2456,66 @@
           },
           "ok": true,
           "sql": "SELECT 1 = ANY (SELECT price, tenant FROM documents)"
+        }
+      ]
+    },
+    {
+      "id": "postgres-row-assignment",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "UPDATE documents SET (price, tag) = (SELECT 11, 'z') WHERE id = 'a' RETURNING id, price, tag",
+          "tag": "UPDATE 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "UPDATE documents SET (title, price) = ROW('delta', 40) WHERE id = 'b' RETURNING id, title, price",
+          "tag": "UPDATE 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "UPDATE documents SET (tag, title) = ('w', 'eps') WHERE id = 'c' RETURNING id, tag, title",
+          "tag": "UPDATE 1"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, price, tag FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        },
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "UPDATE documents SET (price, tag) = (SELECT 1)"
+        },
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "UPDATE documents SET (price, tag) = 5"
+        },
+        {
+          "error": {
+            "code": "42701",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "UPDATE documents SET (price, price) = (1, 2)"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, price, tag FROM documents ORDER BY id",
+          "tag": "SELECT 3"
         }
       ]
     }

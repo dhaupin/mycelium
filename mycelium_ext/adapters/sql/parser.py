@@ -759,6 +759,20 @@ class FieldAccess:
 
 
 @dataclass(frozen=True)
+class RowField:
+    """One field of a row value, `UPDATE t SET (a, b) = <row>` after parsing.
+
+    `width` is the column count the source row must have; a shorter or longer
+    row is `42601`, reported against `column`.
+    """
+
+    row: object
+    index: int
+    width: int
+    column: str
+
+
+@dataclass(frozen=True)
 class FieldStar:
     """`(expr).*`, expanded by the select-item parser."""
 
@@ -2177,9 +2191,15 @@ class Parser:
                     self.expect_keyword("SET")
                     assignments = []
                     while True:
-                        name = self.parse_identifier()
-                        self.expect("PUNCT", "=")
-                        assignments.append((name, self.parse_expression()))
+                        if (
+                            self.peek().kind == "PUNCT"
+                            and self.peek().value == "("
+                        ):
+                            assignments.extend(self._parse_row_assignment())
+                        else:
+                            name = self.parse_identifier()
+                            self.expect("PUNCT", "=")
+                            assignments.append((name, self.parse_expression()))
                         if not self.match("PUNCT", ","):
                             break
                     conflict_assignments = tuple(assignments)
@@ -2221,15 +2241,38 @@ class Parser:
             default_values,
         )
 
+    def _parse_row_assignment(self) -> list[tuple[str, RowField]]:
+        """Parse `(a, b) = <expression>` into one field assignment per column."""
+        self.expect("PUNCT", "(")
+        names = [self.parse_identifier()]
+        while self.match("PUNCT", ","):
+            names.append(self.parse_identifier())
+        self.expect("PUNCT", ")")
+        if not self.dialect.row_assignment:
+            raise SQLSyntaxError(
+                f"multiple-column assignment is not supported by the "
+                f"{self.dialect.name} dialect"
+            )
+        self.expect("PUNCT", "=")
+        source = self.parse_expression()
+        width = len(names)
+        return [
+            (name, RowField(source, index, width, name))
+            for index, name in enumerate(names)
+        ]
+
     def parse_update(self) -> UpdateStatement:
         self.expect_keyword("UPDATE")
         table = self.parse_identifier()
         self.expect_keyword("SET")
         assignments = []
         while True:
-            name = self.parse_identifier()
-            self.expect("PUNCT", "=")
-            assignments.append((name, self.parse_expression()))
+            if self.peek().kind == "PUNCT" and self.peek().value == "(":
+                assignments.extend(self._parse_row_assignment())
+            else:
+                name = self.parse_identifier()
+                self.expect("PUNCT", "=")
+                assignments.append((name, self.parse_expression()))
             if not self.match("PUNCT", ","):
                 break
         from_item = None

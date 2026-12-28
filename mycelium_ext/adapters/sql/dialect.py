@@ -344,6 +344,9 @@ class Dialect:
     # `(a, b) = (SELECT x, y ...)` compares whole rows. PostgreSQL only: MySQL
     # and SQLite answer `42601` for the shape.
     row_subquery: bool = False
+    # `UPDATE t SET (a, b) = <row>` assigns several columns from one row value.
+    # PostgreSQL only: MySQL and SQLite answer `42601` for the shape.
+    row_assignment: bool = False
     # A `VALUES` row is written bare `(1, 2)` or, in MySQL 8.0.19+, `ROW(1, 2)`,
     # and the generated column names differ (`column1` vs `column_0`).
     values_rows: str = "bare"
@@ -387,6 +390,7 @@ POSTGRES = Dialect(
     rows_from=True,
     any_all=True,
     row_subquery=True,
+    row_assignment=True,
 )
 MYSQL = Dialect(
     "mysql",

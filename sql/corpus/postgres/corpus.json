@@ -4756,6 +4756,143 @@
           }
         }
       ]
+    },
+    {
+      "id": "postgres-row-assignment",
+      "steps": [
+        {
+          "sql": "UPDATE documents SET (price, tag) = (SELECT 11, 'z') WHERE id = 'a' RETURNING id, price, tag",
+          "expect": {
+            "tag": "UPDATE 1",
+            "columns": [
+              "id",
+              "price",
+              "tag"
+            ],
+            "rows": [
+              [
+                "a",
+                11,
+                "z"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "UPDATE documents SET (title, price) = ROW('delta', 40) WHERE id = 'b' RETURNING id, title, price",
+          "expect": {
+            "tag": "UPDATE 1",
+            "columns": [
+              "id",
+              "title",
+              "price"
+            ],
+            "rows": [
+              [
+                "b",
+                "delta",
+                40
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "UPDATE documents SET (tag, title) = ('w', 'eps') WHERE id = 'c' RETURNING id, tag, title",
+          "expect": {
+            "tag": "UPDATE 1",
+            "columns": [
+              "id",
+              "tag",
+              "title"
+            ],
+            "rows": [
+              [
+                "c",
+                "w",
+                "eps"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id, price, tag FROM documents ORDER BY id",
+          "expect": {
+            "columns": [
+              "id",
+              "price",
+              "tag"
+            ],
+            "rows": [
+              [
+                "a",
+                11,
+                "z"
+              ],
+              [
+                "b",
+                40,
+                "x"
+              ],
+              [
+                "c",
+                30,
+                "w"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "UPDATE documents SET (price, tag) = (SELECT 1)",
+          "error": {
+            "kind": "SQLError",
+            "code": "42601",
+            "message": "source for a multiple-column UPDATE item must be a sub-SELECT or ROW() expression"
+          }
+        },
+        {
+          "sql": "UPDATE documents SET (price, tag) = 5",
+          "error": {
+            "kind": "SQLError",
+            "code": "42601",
+            "message": "source for a multiple-column UPDATE item must be a sub-SELECT or ROW() expression"
+          }
+        },
+        {
+          "sql": "UPDATE documents SET (price, price) = (1, 2)",
+          "error": {
+            "kind": "SQLError",
+            "code": "42701",
+            "message": "UPDATE has duplicate columns"
+          }
+        },
+        {
+          "sql": "SELECT id, price, tag FROM documents ORDER BY id",
+          "expect": {
+            "columns": [
+              "id",
+              "price",
+              "tag"
+            ],
+            "rows": [
+              [
+                "a",
+                11,
+                "z"
+              ],
+              [
+                "b",
+                40,
+                "x"
+              ],
+              [
+                "c",
+                30,
+                "w"
+              ]
+            ]
+          }
+        }
+      ]
     }
   ],
   "extra_tables": [
