@@ -60,7 +60,7 @@ shipped as stage 2; Supabase platform parity remains deferred.
   numbers, and pass both wire receipts; the MySQL grammar corpus, the
   PostgreSQL client lane, and the SQLite corpus still pass. C8 evidence:
   PostgreSQL 121/121, MySQL 107/107, SQLite 69/69; the SQLite plan now carries 0
-  planned features, 22 implemented features, and 9 unsupported items.
+  planned features, 22 implemented features, and 10 unsupported items.
 - **Blocked by:** nothing. SQLite is an active lane: SQ7 (atomic D1 batches),
   SQ8 (views), SQ9 (triggers), SQ10 (`sql.embedded`), SQ11 (`ATTACH
   DATABASE`), SQ12 (durable `PRAGMA` setters), SQ13-SQ16 (functional
@@ -482,10 +482,10 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C1 | parser, catalog, read-only PostgreSQL single-table `SELECT` | done |
 | C2 | writes, filters, vector search, `EXPLAIN` | done |
 | C3 | `pgwire`, `pg_catalog`, `information_schema`; native-compat gate | done for the tested slice; namespace/class/attribute/type/tables/index/constraint/indexes views added |
-| C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, recursive CTEs, set operations, `INSERT ... SELECT`, and scalar/correlated/`IN`/`EXISTS` subqueries; 120-case corpus |
+| C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, recursive CTEs, set operations, `INSERT ... SELECT`, and scalar/correlated/`IN`/`EXISTS` subqueries; 121-case corpus |
 | C5 | transactions/savepoints within one shard | done for PostgreSQL and MySQL wire connections; `BEGIN`/`COMMIT`/`ROLLBACK`, savepoints, abort status, and staged reads |
 | C6 | Supabase-style HTTP stage 2 | done for the read slice: `GET /rest/v1/{table}` with `select`, filters, `order`, `limit`, and `offset` over the shared `Engine`; Supabase Auth/RLS/Realtime/Storage stay deferred |
-| C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`, `INSERT ... SELECT`, recursive CTEs, set operations, views; 106-case corpus |
+| C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`, `INSERT ... SELECT`, recursive CTEs, set operations, views; 107-case corpus |
 | C7b | MySQL wire hardening | done: prepared statements with binary rows, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`/`WARNINGS`, `@@variables`, `information_schema.schemata`; TLS terminates at a proxy; PyMySQL receipt 9/9 and MySQL Connector/Python prepared receipt 6/6 |
 | C7c | SQLite/D1 lane | done: 69/69 corpus, D1 HTTP 16/16, SQ0-SQ22 complete in `PRD_SQLITE.md` |
 | C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 121/121, MySQL 107/107, SQLite 69/69; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; T230 adds `INSERT ... SELECT`, set operations, recursive CTEs, and read-only views in all three dialects; tests `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py`, `tests/test_sql_insert_select.py`, `tests/test_sql_set_ops.py`, `tests/test_sql_recursive_cte.py` |
