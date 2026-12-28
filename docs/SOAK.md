@@ -42,7 +42,7 @@ prints a warning when `--soak-seconds` is above one hour and retention is off.
 Each checkpoint rewrites the latency samples as `soak-latencies.npy` (float32,
 four bytes per cycle). At the 600-second receipt's roughly 46 cycles/s, a
 24-hour run holds about 16 MB of samples, so a 60-second checkpoint rewrites
-roughly 23 GB over the run. Use 120 seconds on a slow disk; the cycle and
+roughly 12 GB over the run. Use 120 seconds on a slow disk; the cycle and
 operation counters are checkpointed at the same interval, so a crash loses at
 most one interval of latency samples.
 

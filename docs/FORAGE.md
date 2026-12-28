@@ -40,8 +40,8 @@ mycelium forage symbiont --pool '*' --out ./haul --max-units 1 --once --always
 
 The symbiont runs locally unless `--publish` is passed or both credential
 variables (`MYCELIUM_SYMBIONT_TOKEN` and `MYCELIUM_SYMBIONT_PASSPHRASE` by
-default) are set. Contribute to an official pool
-without joining anything; publish to your own colony, or any colony whose
+default) are set and `--no-publish` is not passed. Contribute to an official
+pool without joining anything; publish to your own colony, or any colony whose
 token you hold, when you choose. See [Symbiont mode](/mycelium/symbiont).
 
 ## See your work
@@ -127,7 +127,8 @@ A signed receipt carries an `ed25519:<public>:<signature>` value over its
 
 ## Join a colony
 
-A colony is a Gistory chain. Keep the pairing token and passphrase in
+A colony is a Gistory chain. Use the pairing token and passphrase for your
+Gistory colony chain (Mycelium does not create chains); keep them in
 environment variables:
 
 ```bash

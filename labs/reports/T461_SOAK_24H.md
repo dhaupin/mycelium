@@ -31,8 +31,9 @@ python3 -u -m experiments.reliability --resume --soak-dir .soak-24h \
   --out .soak-24h/receipt.json
 ```
 
-The same command with `--soak-only` starts a fresh run; `--resume` continues an
-existing `.soak-24h` directory.
+Run the same command without `--resume` to start a new state file and
+cumulative clock; use a fresh directory for a clean run. `--resume` continues
+an existing `.soak-24h` directory.
 
 ## Scope
 

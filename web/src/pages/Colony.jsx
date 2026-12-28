@@ -156,8 +156,8 @@ export default function Colony() {
         <div className="wrap">
           <h2 className="section-title">Connect to a colony</h2>
           <p className="sub">
-            The token looks like <code>GS1-&lt;chainId&gt;.&lt;writeSecret&gt;</code>. Create one with
-            the CLI (<code>mycelium forage join</code> docs) or reuse an existing colony token. The
+            The token looks like <code>GS1-&lt;chainId&gt;.&lt;writeSecret&gt;</code>. Use the pairing
+            token issued for your Gistory colony chain, or reuse an existing colony token. The
             passphrase is separate and never travels in the token.
           </p>
           <div className="card colony-form-card">

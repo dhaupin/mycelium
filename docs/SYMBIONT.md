@@ -30,10 +30,10 @@ mycelium forage symbiont --pool '*' --out ./haul --max-units 1 --once --always
 
 The default is local: a compute chain is used only with `--publish` or when
 both credential variables (`MYCELIUM_SYMBIONT_TOKEN` and
-`MYCELIUM_SYMBIONT_PASSPHRASE` by default) are set. `--pool '*'` writes each
-foray's receipts under `forays/<foray>/receipts/`; `forage verify` walks that
-tree. There is no
-pool credential to leak and no pool join to forget. `forage work ./haul` and
+`MYCELIUM_SYMBIONT_PASSPHRASE` by default) are set and `--no-publish` is not
+passed. `--pool '*'` writes each foray's receipts under
+`forays/<foray>/receipts/`; `forage verify` walks that tree. There is no pool
+credential to leak and no pool join to forget. `forage work ./haul` and
 `forage pools --dir ./haul` show local receipts by foray and pool progress;
 both are read-only and never contact a relay.
 
@@ -79,10 +79,9 @@ may show an opt-in summary later; the receipts belong to the compute chain.
 
 ## Run it
 
-Local unsigned runs need only the base install. Add
-`pip install "mycelium-db[forage]"` for `--sign`, `--require-signature`,
-`--publish`, or any run that uses a configured compute chain (Ed25519
-signatures and AES-GCM chain encryption).
+Local unsigned runs need only the base install. Signing, signed-receipt
+verification, and compute-chain publishing need the `forage` extra; use
+`pip install -e ".[forage]"` from a checkout until the current cut is published.
 
 ```bash
 # Local: no chain, no credential, one verified unit.
@@ -99,14 +98,15 @@ mycelium forage symbiont --pool '*' --out ./symbiont-haul \
   --sign --require-signature
 ```
 
-`--token-env` and `--passphrase-env` name other variables. `--relay` overrides
-the environment. An explicit `foray.json` remains supported in place of
+`--token-env`, `--passphrase-env`, and `--signing-key-env` name other
+variables. `--relay` overrides the environment. An explicit `foray.json` remains supported in place of
 `--pool`; the two are mutually exclusive.
 
-The loop claims one free shard across the selected forays, runs its LaneSpec,
-verifies the receipt, signs it when requested, and publishes the merged colony
-snapshot to the compute chain. A busy host is left alone; a failed verification
-stops the loop rather than publishing a bad number.
+The loop picks one free shard across the selected forays (claiming it on the
+compute chain when one is configured), runs its LaneSpec, verifies the receipt,
+signs it when requested, and publishes the merged colony snapshot to the
+compute chain. A busy host is left alone; a failed verification stops the loop
+rather than publishing a bad number.
 
 ## Work source
 

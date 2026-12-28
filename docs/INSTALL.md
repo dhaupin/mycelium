@@ -38,7 +38,8 @@ npx mycelium-db --help
 when you want `mycelium-db` on your PATH.
 
 `forage keygen`, signing, signed-receipt verification, and colony commands
-need the optional `forage` extra: `pip install "mycelium-db[forage]"`. See
+need the optional `forage` extra. Until the current cut is published, use
+`pip install -e ".[forage]"` from a checkout. See
 [Pinned forays and colonies](/mycelium/forage).
 
 Other optional extras in `pyproject.toml`:

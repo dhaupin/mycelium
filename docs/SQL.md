@@ -640,6 +640,11 @@ python -m experiments.sql_corpus --dialect sqlite
 # sqlite corpus: 67/67 passed, 0 failed
 ```
 
+The count comes from the `cases` list in each `sql/corpus/<dialect>/corpus.json`.
+The commands above run the files and write the three
+`labs/data/sql_corpus_*_receipt.json` receipts; copy totals from those receipts
+when the corpus changes.
+
 The runner writes `labs/data/sql_corpus_receipt.json`,
 `labs/data/sql_corpus_mysql_receipt.json`, and
 `labs/data/sql_corpus_sqlite_receipt.json` with the corpus SHA-256, per-case
@@ -1191,7 +1196,7 @@ part of the MySQL adapter. `sql.embedded` is the in-process SQLite surface;
 `sql.d1_http` is the remote D1 surface. The SQLite dialect implements the
 committed corpus:
 
-- `sql/corpus/sqlite/corpus.json` - 66 executable cases;
+- `sql/corpus/sqlite/corpus.json` - 67 executable cases;
 - `sql/corpus/sqlite/planned.json` - no planned features;
 - `sql/corpus/sqlite/unsupported.json` - 8 explicit non-goals;
 - `labs/data/sql_corpus_sqlite_receipt.json` - 67/67 corpus pass;

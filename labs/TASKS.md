@@ -9,8 +9,8 @@ Next key: run the allocator; do not write a future key into this file.
 
 ## Live state
 
-- **Active task:** none; T462-SQL-KGDAX, T461-SQL-978HA, and T461-DOCS-WE5NG are done.
-- **Latest finished:** T462-SQL-KGDAX (multiple-column `UPDATE ... SET (a, b) = <row>`), T461-SQL-978HA (multi-column subquery as a row value, row `IS [NOT] NULL`, duplicate-key `row_to_json`), T461-DOCS-WE5NG (soak write-up, final skip comments, colony/shell accuracy sweep, and five-page docs trim), T458-DOCS-7BS7C (skip audit, shell verification, visual capture, and doc trims), T460-PERF-0PBFP (filter predicate compiler), T459-PERF-3A8K7 (transaction filtered scan), T458-PERF-FB6D3 (non-point UPDATE/DELETE pushdown), T459-DOCS-4E6FP (docs deploy link and trailing-slash gate), T458-SQL-WRATS (positional `ORDER BY` over a `VALUES` list and MySQL `column_0` names), T456-DOCS-AWRZQ (coreforge shell-page confirmation, skipped gates, merge decisions, and unopened-page sweep), T457-SITE-4M2QK (forage current shard), T456-OPS-BNVF2 (refreshed search-perf baseline), T455-PERF-77FYF (T453 first ordered read fix), T455-DOCS-H66P9 (archive audit and coverage/accuracy pass), T454-PERF-CK65X, T453-PERF-X9GND, T452-PERF-GCFV8, T451-PERF-S5FCQ (engine wins rounds), T452-DOCS-16P1J (docs cleanup and simplification pass), T451-DOCS-MHDS6 (docs accuracy pass after the 0.5.1 cut), T448-T450 (payload-index replace, compiled point UPDATE, 0.5.1 release readiness), T441-T446 (six SQL grammar gaps), T438-T439 (official pools, symbiont mode, local work, pool progress, and colony roster views), T430-T437 (`ROWS FROM`, calendar `generate_series`, intervals, arrays, `ANY`/`ALL`, partial pushdown), T428-T429 (CLI/nav coverage and the forage page).
+- **Active task:** none; T463-DOCS-P4PR5, T462-SQL-KGDAX, T461-SQL-978HA, and T461-DOCS-WE5NG are done.
+- **Latest finished:** T463-DOCS-P4PR5 (corpus count sweep to 119/105/67, five docs trims, newest-work coverage, and README onboarding walk), T462-SQL-KGDAX (multiple-column `UPDATE ... SET (a, b) = <row>`), T461-SQL-978HA (multi-column subquery as a row value, row `IS [NOT] NULL`, duplicate-key `row_to_json`), T461-DOCS-WE5NG (soak write-up, final skip comments, colony/shell accuracy sweep, and five-page docs trim), T458-DOCS-7BS7C (skip audit, shell verification, visual capture, and doc trims), T460-PERF-0PBFP (filter predicate compiler), T459-PERF-3A8K7 (transaction filtered scan), T458-PERF-FB6D3 (non-point UPDATE/DELETE pushdown), T459-DOCS-4E6FP (docs deploy link and trailing-slash gate), T458-SQL-WRATS (positional `ORDER BY` over a `VALUES` list and MySQL `column_0` names), T456-DOCS-AWRZQ (coreforge shell-page confirmation, skipped gates, merge decisions, and unopened-page sweep), T457-SITE-4M2QK (forage current shard), T456-OPS-BNVF2 (refreshed search-perf baseline), T455-PERF-77FYF (T453 first ordered read fix), T455-DOCS-H66P9 (archive audit and coverage/accuracy pass), T454-PERF-CK65X, T453-PERF-X9GND, T452-PERF-GCFV8, T451-PERF-S5FCQ (engine wins rounds), T452-DOCS-16P1J (docs cleanup and simplification pass), T451-DOCS-MHDS6 (docs accuracy pass after the 0.5.1 cut), T448-T450 (payload-index replace, compiled point UPDATE, 0.5.1 release readiness), T441-T446 (six SQL grammar gaps), T438-T439 (official pools, symbiont mode, local work, pool progress, and colony roster views), T430-T437 (`ROWS FROM`, calendar `generate_series`, intervals, arrays, `ANY`/`ALL`, partial pushdown), T428-T429 (CLI/nav coverage and the forage page).
 - **Corpora:** PostgreSQL 119/119, MySQL 105/105, SQLite 67/67; shared conformance 15/15.
 - **Release:** the local tree carries the 0.5.1 cut; the published release is live on npm, PyPI, native PyPI (four wheels), and crates.io; `web/src/data/releases.json` is the source for registry status. T161-T163 exercised the release lane. Next open: the S7 site/operations pilot.
 - **Site and docs:** coreforge 1.11.0 builds 29 routes from `site.config.js` + `web/src` + `web/public`; `web/dist` is generated and ignored; docs deploy to `https://docs.creadev.org/mycelium`.
@@ -19,6 +19,38 @@ Next key: run the allocator; do not write a future key into this file.
 - **Long soak:** the 24-hour gate passed in T228 (run `49800274737`, 86,400.048 s, 0 errors), and local T461-DOCS-WE5NG completed 86,400.045 s with 0 errors, 0 WAL repairs, 222.1 MB peak RSS, and p99 154.642 ms (receipt `.soak-24h/receipt.json`; report `labs/reports/T461_SOAK_24H.md`); resumable runs and hosts are in `docs/SOAK.md`.
 - **Open:** S7 site/operations pilot, codec proposals (`docs/CODEC_PROPOSALS.md`), research fork T10 (T11 closed negative), and community roster seats.
 - **History:** full session notes, per-task detail, the 2026-12-17 labs metric snapshot, and the coreforge migration checklist are in [TASKS_ARCHIVE.txt](TASKS_ARCHIVE.txt); the prior full AGENTS.md notes are in [AGENTS_ARCHIVE.txt](AGENTS_ARCHIVE.txt). Pinned measurements stay in [LAWS.md](LAWS.md).
+
+## Session note (2026-12-28, T463-DOCS-P4PR5)
+
+Branch `integration/t463-docs-p4pr5-2026-12-28`: swept active corpus counts
+to PostgreSQL 119/119, MySQL 105/105, SQLite 67/67 across README, lab PRDs,
+SQL docs, tests, and the SQLite plan receipt (67 cases, 197 steps); added a
+count-source note in `docs/SQL.md` pointing at the `cases` list in
+`sql/corpus/<dialect>/corpus.json` and the `labs/data/sql_corpus_*_receipt.json`
+receipts.
+
+Trims: `docs/LANES.md` 390 -> 364, `docs/VOTES.md` 368 -> 339,
+`docs/CODECS.md` 347 -> 324, `docs/HTTP_API.md` 337 -> 308,
+`docs/CODEC_PROPOSALS.md` 308 -> 283; facts, links, headings, and numbers kept.
+
+Coverage: verified soak docs/report/receipt values; fixed fresh-run wording and
+the 23 -> 12 GB latency rewrite estimate; clarified colony pages no longer say
+the CLI creates a Gistory chain or that `--publish` is the only colony path;
+clarified local unsigned vs signing/chain setup in FORAGE/SYMBIONT/INSTALL;
+verified published 0.5.0 lacks `forage` and checkout `.[forage]` is the current
+path.
+
+Onboarding: rewrote README Use it with `mycelium --version` first, a runnable
+8D Python query, source quickstart order, and matching Node `npx mycelium-db
+search` on `notes.mycs`; verified on published 0.5.0 (Python + CLI + Node) and
+source quickstart, including `npm install mycelium-db`/Node API. Fixed
+`web/src/pages/Pools.jsx` local/chain wording and rebuilt `web/dist`.
+
+Checks: full pytest 4,741 passed, 12 skipped, 33 warnings in 475.68 s; focused
+tests 34 passed; docs/web 83 + 21 + 6 passed; `check_docs.py` 506 files,
+0 missing, 0 drift; `task_ids.py check` 351 rows, max T463; `npm run content`
+42 gates, 12 skipped, PASS; `npm run doctor` 52 gates, 2 skipped, 0 fail; web
+build 30/30 pages; `preflight --changed` PASS; `git diff --check` PASS.
 
 ## Session note (2026-12-28, T461-DOCS-WE5NG)
 
@@ -204,6 +236,7 @@ ledger below is the canonical one-line index for every task, newest first.
 
 | Task | Work | Status | Evidence |
 | --- | --- | --- | --- |
+| T463-DOCS-P4PR5 | Sweep corpus counts to 119/105/67 with a count-source note, trim the next five long docs pages, verify newest-work pages and receipts, and walk README install to first query. | done | `README.md`, `docs/{SQL,LANES,VOTES,CODECS,HTTP_API,CODEC_PROPOSALS,SOAK,FORAGE,SYMBIONT,INSTALL}.md`, `labs/{README,PRD_COMPATIBILITY,PRD_INDEX,PRD_CONNECTORS,PRD_REPO,PRD_SQLITE,PRD_SQLITE_PRAGMAS}.md`, `labs/data/sqlite_corpus_plan.json`, `labs/reports/T461_SOAK_24H.md`, `tests/test_sql_corpus.py`, `web/src/pages/{Colony,Pools}.jsx`, `changelog.d/t463-counts-trims-onboarding.md`, `labs/TASKS.md` |
 | T461-DOCS-WE5NG | Document the completed 24-hour soak, annotate the final 12 skips, verify colony/shell docs, menu, and redirects, and trim the five longest docs pages. | done | `labs/reports/T461_SOAK_24H.md`, `docs/SOAK.md`, `tests/test_sql_{function_coverage,insert_select,order_limit,update_from_index,write_path}.py`, `tests/test_examples_godot_demo.py`, `tests/test_wasm_high_recall.py`, `docs/{API,HTTP_API,CLI,SQL,FORMAT,FINDINGS,PUBLISHING,FORAGE,SYMBIONT,index}.md`, `web/src/pages/nav.js`, `changelog.d/t461-soak-accuracy-cleanup.md`, `labs/TASKS.md` |
 | T458-DOCS-7BS7C | Classify and rerun cheap pytest skips, confirm shell behaviors and visual capture, and trim grown docs. | done | `tests/{test_graph_index,test_high_recall_evidence,test_high_recall_perf,test_release,test_sql_function_coverage,test_stream_scale,test_vector_stream_scale,test_wasm_high_recall}.py`, `docs/{how,what,theme,connectors,release-lanes,PUBLISHING}.md`, `web/src/shared/{how,what}.md`, `AGENTS.md`, `docs/INSTALL.md`, `labs/COREFORGE_MIGRATION.md`, `changelog.d/t458-skip-shell-cleanup.md`, `labs/TASKS.md` |
 | T460-PERF-0PBFP | Filter predicate compiler specialization: `mycelium/filters.py` folds scalar equality, membership, `$exists`, and single/multi-operator ranges into per-field matchers while preserving missing/bool/number/NaN/nested/custom-mapping semantics and validation errors. Paired 20k payloads, 6 alternating rounds: direct range 13.455 -> 4.940 ms (2.72x, edge overlap = noisy positive), two-field range 13.399 -> 4.278 (3.13x), equality 12.565 -> 2.768 (4.54x), `$in` 7.888 -> 4.324 (1.82x), range+`$ne` 16.705 -> 7.615 (2.19x), `$or` ranges 24.005 -> 10.562 (2.27x); all except the first range non-overlapping. SQL pushed scan/count ranges overlap = noise (0.955-1.473x) with matching digests. Tests: new differential matrix + 250 random filters; merged broad 809 passed, 4 skipped (2 subprocess receipt tests pass under `.venv`, 4 passed). | done | `mycelium/filters.py`, `tests/test_filters_fast_t460.py`, `experiments/filter_compile_speed.py`, `labs/reports/T460_PERF_0PBFP_FILTER_COMPILE.md`, `labs/data/filter_compile_t460_0pbfp.json`, `changelog.d/t460-perf-filter-compile.md` |

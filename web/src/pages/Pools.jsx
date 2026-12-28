@@ -121,8 +121,10 @@ export default function Pools() {
             <article className="card">
               <h3>Local by default</h3>
               <p>
-                <code>forage symbiont</code> runs on this device. With no token it writes local
-                receipts and stops. <code>--publish</code> is the only colony path.
+                <code>forage symbiont</code> runs on this device. With no credentials it writes
+                local receipts and stops. Pass <code>--publish</code>, or set both
+                compute-chain credential variables, to use a colony chain;
+                <code>--no-publish</code> keeps it local.
               </p>
             </article>
             <article className="card">

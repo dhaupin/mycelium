@@ -7,13 +7,13 @@ description: "The one path for a person or an agent who wants to test a codec la
 
 # Find and submit a codec or lane
 
-Mycelium gets better when people test lanes and propose codecs. You do not need
-to change the default lane to help. This page is the whole path for a person or
+Mycelium gets better when people test lanes and propose codecs; you do not
+need to change the default lane to help. This is the whole path for a person or
 an agent.
 
 ## Pick your track
 
-Ask one question: **does the idea need new bytes or a new decoder?**
+Ask: **does the idea need new bytes or a new decoder?**
 
 | If the answer is... | Your track | What you submit |
 | --- | --- | --- |
@@ -22,48 +22,41 @@ Ask one question: **does the idea need new bytes or a new decoder?**
 
 Both tracks are data first. A JSON file never runs code. A proposal is not a
 lane until a maintainer reviews it, adds in-process code and tests, and
-registers it as an opt-in pilot. Only the promotion path in
-[promotion](/mycelium/promotion) can change the default lane.
+registers it as an opt-in pilot. Only [promotion](/mycelium/promotion) can
+change the default lane.
 
 ## Start with a stored idea or negative result
 
-The site archive at [Ideas](https://mycelium.creadev.org/ideas) lists grounded
-starter hypotheses and a searchable negative-results archive. Every entry
-cites committed evidence. The browser lab at [Lab](https://mycelium.creadev.org/lab)
-can build one lane on a fixed corpus and download a data-only submission JSON.
-The Lab also has a local-data mode: a file you pick is read in the browser,
-split deterministically, hashed, and evaluated without upload. That export is
-schema `mycelium-local-lane-result@1` with `evidence: "local"` and is local-only
-evidence, not a fixed-profile submission. Neither page uploads data or runs a
-server job. The `/lanes` and `/ideas` pages also show the verified lane-results
-ledger, which stays empty until the trusted workflow records a live Sigstore
-attestation; documented negative results are labeled separately from attested
-results.
+[Ideas](https://mycelium.creadev.org/ideas) lists grounded starter hypotheses
+and a searchable negative-results archive; every entry cites committed
+evidence. [Lab](https://mycelium.creadev.org/lab) builds one lane on a fixed
+corpus and downloads a data-only submission JSON. Its local-data mode reads a
+file in the browser, splits it deterministically, hashes, and evaluates it
+without upload, exporting schema `mycelium-local-lane-result@1` with
+`evidence: "local"` as local-only evidence, not a fixed-profile submission.
+Neither page uploads data or runs a server job. `/lanes` and `/ideas` show the
+verified lane-results ledger, empty until the trusted workflow records a live
+Sigstore attestation; documented negative results are labeled separately.
 
 ## Track A: test a lane on a registered codec
 
 Use this for a new bit width, residual size, transform, dimension, or search
-setting on a codec that already exists. The registered codecs are `packed-d4`,
-`packed-e8`, `packed-residual-e8` (the default), `scalar-int8` (pilot), and the
-two high-recall pilots `packed-residual-e8-hp` and `packed-residual-e8-e8`. The
-registry table is in [codecs](/mycelium/codecs).
+setting on an existing codec: `packed-d4`, `packed-e8`, `packed-residual-e8`
+(default), `scalar-int8` (pilot), or high-recall pilots
+`packed-residual-e8-hp`/`packed-residual-e8-e8`. See
+[codecs](/mycelium/codecs).
 
 1. **Look at what is already measured.** Open [the lane
    leaderboard](/mycelium/lanes) for the legacy synthetic fixed corpus and the
-   20 Newsgroups real holdout. In a checkout, get the tools:
+   20 Newsgroups real holdout. In a checkout, get the tools with
+   `pip install -e ".[dev,experiments]"`; add `graph`
+   (`.[dev,experiments,graph]`) for optional store-backed graph search.
 
-   ```bash
-   pip install -e ".[dev,experiments]"
-   ```
-
-   Add `graph` to the extra list (`.[dev,experiments,graph]`) for the optional
-   store-backed graph search.
-
-   The browser lab at `/lab` runs the local sweep, filters the rows, builds
-   a single lane on `fixed-64`, `fixed-128`, `fixed-128-lg`, `fixed-384`, or `fixed-768`, and
-   can evaluate a local file without uploading it. The `/lanes` page also shows
-   the verified candidate ledger: data-only submissions that reproduced locally,
-   marked `not-promoted` and kept separate from default-lane decisions.
+   `/lab` runs the local sweep, filters rows, builds one lane on `fixed-64`,
+   `fixed-128`, `fixed-128-lg`, `fixed-384`, or `fixed-768`, and evaluates a
+   local file without upload. `/lanes` shows the verified candidate ledger:
+   locally reproduced data-only submissions marked `not-promoted`, separate
+   from default-lane decisions.
 2. **Pick one lane and one hypothesis.** For example, `e8.v1.d64.b8.q7.r5` adds
    bytes per code and measured about +0.6 recall points on 20 Newsgroups. Write
    down the lane id and what you expect to win or cost.
@@ -88,21 +81,19 @@ registry table is in [codecs](/mycelium/codecs).
    | `digits-64` | 64D real digits, 256 fit vectors, 64 held-out queries | Pinned hash validates without scikit-learn; bench and verify load it lazily, so install `.[experiments]` first |
    | `uci-iris-8`, `uci-wine-16`, `uci-cancer-32` | 8D/16D/32D public UCI holdouts, 3 frozen splits each | Base-install package data; CC BY 4.0 attribution in `mycelium/data/holdout/ATTRIBUTION.md`; public holdouts, not hidden tests |
 
-   The three UCI public holdouts run across all frozen splits and report mean,
-sample standard deviation, and a 95% confidence interval for `mse`,
-`self_hit`, and `recall_at_10`, plus deterministic `candidates_scanned` and
-`bytes_read` work counters. `synthetic-64` keeps its historical eight-key
-metrics and hash.
+      The UCI holdouts run across all frozen splits and report mean, sample
+   standard deviation, and a 95% confidence interval for `mse`, `self_hit`, and
+   `recall_at_10`, plus deterministic `candidates_scanned` and `bytes_read`
+   counters. `synthetic-64` keeps its historical eight-key metrics and hash.
 
    Search profiles `flat` (decoded candidates) and `exact` (raw transformed
-   candidates) run in the compute backend. Other `SearchSpec` policies fail
-   closed there. Add `--backend store` to run the lane through the real compact
-   store path: `flat` reads decoded store codes, `exact` uses flat exact search,
-   `ivf` uses the store IVF index with exact rerank, and `graph` uses the graph
-   index with exact rerank when the optional `graph` extra
-   (`mycelium-db[graph]`) is installed. The store backend records
-   `bench_backend: "store"` and is verified the same way.
-   The experiment command still works for the legacy corpus:
+   candidates) run in the compute backend; other `SearchSpec` policies fail
+   closed. `--backend store` runs through the real compact store path: `flat`
+   reads decoded store codes, `exact` uses flat exact search, `ivf` uses the
+   store IVF index with exact rerank, and `graph` uses the graph index with
+   exact rerank when `mycelium-db[graph]` is installed. It records
+   `bench_backend: "store"` and verifies the same way. The experiment command
+   still works for the legacy corpus:
 
    ```bash
    python -m experiments.lane_worker \
@@ -112,49 +103,43 @@ metrics and hash.
      --output /tmp/lane-result.json
    ```
 
-   Add `--profile fixed-384` to the experiment command for a shared fixed
-   profile. Leave out `--lane` to run the default lane. `--lane` accepts any
-   valid `LaneSpec` id, for example `d4.v1.d64.b4.q7` or
-   `e8-hp.v1.d64.b8.q6.r10`.
-4. **Verify and validate.** The verifier rebuilds the profile and compares the
+   Add `--profile fixed-384` for a shared fixed profile. Omit `--lane` for the
+   default; `--lane` accepts any valid `LaneSpec` id, such as
+   `d4.v1.d64.b4.q7` or `e8-hp.v1.d64.b8.q6.r10`.
+4. **Verify and validate.** The verifier rebuilds the profile and compares
    metrics; the validator checks shape, hashes, and known scores. Neither runs
-   the submitted `command` string:
+   the submitted `command`:
 
    ```bash
    mycelium lane verify /tmp/lane-result.json
    python -m experiments.lane_submit --result /tmp/lane-result.json
    ```
 
-   `valid: true` with status `reproduced` means the metrics match a fresh local
-   run or cached fixed-corpus score. A valid new lane reports `measured`. The
-   validator rejects unknown top-level fields and forbidden keys such as
-   `code`, `url`, `import`, or `module`; `command` is a metadata label only.
-   The old worker also accepts `--verify /tmp/lane-result.json`. Maintainers
-   can rebuild the committed candidate ledger and Pareto board from verified
-   submission JSON with `python scripts/codec_ledger.py build <files-or-dir>`;
-   rows are deduplicated, sorted, reproduced again locally, and marked
-   `not-promoted`.
+   `valid: true` with status `reproduced` matches a fresh local run or cached
+   fixed-corpus score; a valid new lane reports `measured`. Unknown top-level
+   fields and keys such as `code`, `url`, `import`, or `module` are rejected;
+   `command` is metadata only. The old worker also accepts
+   `--verify /tmp/lane-result.json`. Maintainers rebuild the committed candidate
+   ledger and Pareto board from verified JSON with
+   `python scripts/codec_ledger.py build <files-or-dir>`; rows are deduplicated,
+   sorted, reproduced locally, and marked `not-promoted`.
 5. **Submit it.** Open an issue with the [lane result
    template](https://github.com/dhaupin/mycelium/blob/main/.github/ISSUE_TEMPLATE/lane_result.md)
-   and paste the JSON and the verifier output. Put the JSON in one fenced
-   `json` block so the validation workflow can label it
-   `submission-valid`, `submission-invalid`, or `submission-needs-json`. The
-   workflow never runs the command or opens a URL from the issue. After the
-   `submission-valid` label lands, the `verify-lane-result` workflow checks out
-   the trusted default branch, rebuilds the frozen profile with
-   `mycelium.lane_lab.verify_submission`, and comments the reproduction result
-   on the issue. It never checks out the submitter's commit or runs the JSON
-   `command` field. Editing the issue re-runs verification; invalid edits remove
-   the `submission-valid` label, and the outcome comment and Sigstore
-   attestation include the issue body hash and update time. The attestation
-   names the canonical submission sha256, the trusted commit, the runner, and
-   the compared metrics; timing fields are excluded. If you also
-   want a report in the repository, open a pull request to `staging` and add a
-   short file under `labs/reports/`. Use your own filename if you are an
-   outside contributor; a maintainer assigns a task key when the work is picked
-   up. For maintainer PRs, run `python scripts/preflight.py --changed` and use the
-   pull request template (task key or external-proposal marker, fresh base,
-   and a `changelog.d/` fragment when user-facing behavior changes).
+   and paste the JSON (one fenced `json` block) and verifier output. The
+   validation workflow labels it `submission-valid`, `submission-invalid`, or
+   `submission-needs-json` and never runs the command or opens URLs. After
+   `submission-valid`, the `verify-lane-result` workflow checks out the trusted
+   default branch, rebuilds the frozen profile with
+   `mycelium.lane_lab.verify_submission`, and comments the result; it never
+   checks out the submitter's commit or runs the JSON `command`. Editing re-runs
+   verification; invalid edits remove the label, and the outcome comment and
+   Sigstore attestation include the issue body hash and update time, canonical
+   submission sha256, trusted commit, runner, and compared metrics (timing
+   excluded). For a repository report, open a PR to `staging` with a short file
+   under `labs/reports/` (own filename for outside contributors; a maintainer
+   assigns a task key). Maintainers run `python scripts/preflight.py --changed`
+   and use the PR template (task key or external-proposal marker, fresh base,
+   and a `changelog.d/` fragment for user-facing changes).
 
 What happens next: a maintainer reproduces the lane, checks the tradeoff
 (bytes, MSE, recall, latency), and adds it to the leaderboard evidence if it is
@@ -212,19 +197,15 @@ parity gate runs Node.
    workflow labels the issue after the edit and never imports or runs anything
    from the issue JSON. A negative result is welcome.
 4. **If you can write the code, start from the scaffold.** Generate a starter
-   package outside the repository registry:
+   package outside the registry:
 
    ```bash
-   python scripts/codec_scaffold.py \
-     --codec-id demo-lattice \
-     --dim-multiple 8 \
-     --out /tmp/demo-lattice
+   python scripts/codec_scaffold.py --codec-id demo-lattice --dim-multiple 8 --out /tmp/demo-lattice
    ```
 
-   The scaffold writes a working deterministic scalar-int8 package (`python_codec.py`,
-   `node_adapter.mjs`, starter tests, a real `golden.json`, and a README) only
-   under `--out`. It does not edit the registry or a default. The skeleton
-   passes the one-command pilot gate immediately:
+   It writes a working deterministic scalar-int8 package (`python_codec.py`,
+   `node_adapter.mjs`, starter tests, a real `golden.json`, README) only under
+   `--out`, without editing the registry or a default. Pass the pilot gate:
 
    ```bash
    python scripts/check_codec_pilot.py --package /tmp/demo-lattice --json
@@ -233,17 +214,11 @@ parity gate runs Node.
    The pilot gate checks package files, the Python `validate_codec()` contract,
    starter tests, golden fixture integrity, Python/Node parity, adversarial
    fail-closed cases, registry compatibility, and docs. For a registered codec
-   also run the committed-fixture gate:
-
-   ```bash
-   python scripts/check_codec_parity.py --all --json
-   ```
-
-   The parity gate checks committed fixtures in Python and Node; a new codec
-   needs its Node helper wired before the gate can pass it. Then follow the
-   pull request checklist in [codecs](/mycelium/codecs#submit-a-codec): the
-   Python codec class and registry entry, golden fixtures and parity tests,
-   Node/browser implementation in `shared/codec-core.js` (refresh
+   also run `python scripts/check_codec_parity.py --all --json` (committed
+   fixtures in Python and Node; a new codec needs its Node helper wired first).
+   Then follow the [codec PR checklist](/mycelium/codecs#submit-a-codec): codec
+   class and registry entry, golden fixtures and parity tests, Node/browser
+   implementation in `shared/codec-core.js` (refresh
    `web/public/js/codec-core.js` with `python -m experiments.build_web`),
    fail-closed tests, manifest fields in `docs/FORMAT.md`, and Rust/native/WASM
    parity only if the codec joins those readers.

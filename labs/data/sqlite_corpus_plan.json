@@ -63,17 +63,20 @@
     "sqlite-values-rows",
     "sqlite-temp-table",
     "sqlite-insert-default",
-    "sqlite-values-subquery"
+    "sqlite-values-subquery",
+    "sqlite-values-ordinal-order",
+    "sqlite-row-subquery-scalar-only",
+    "sqlite-row-assignment"
   ],
   "cases": {
-    "steps": 189,
-    "total": 64
+    "steps": 197,
+    "total": 67
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "aaeaf8bcecf61448084c87bdd0a76e50b27b75684422233c4d6e3a9f923b4710",
+  "corpus_sha256": "3d05177d5f5c6efe93f4532bc9d5ee5ba48cd473381c7520dca624d3502fedfe",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-28T03:36:14+00:00",
+  "generated_at": "2026-12-28T08:44:36+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [
