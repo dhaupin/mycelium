@@ -115,6 +115,62 @@ def test_device_view_marks_this_device_and_counts_work():
     assert view["devices"][1]["this"] is False
 
 
+def test_device_view_reads_the_current_shard_from_a_live_claim():
+    state = {
+        "devices": {
+            "a": {"name": "alpha", "lastSeen": "2026-01-01T00:00:00Z"},
+            "b": {
+                "name": "beta",
+                "lastSeen": "2026-01-01T00:01:00Z",
+                "currentShard": "s-record",
+            },
+        },
+        "claims": {
+            "s-old": {
+                "shard": "s-old",
+                "device": "a",
+                "issued": "2026-01-01T00:00:00+00:00",
+                "expires": "2026-01-01T00:15:00+00:00",
+            },
+            "s-new": {
+                "shard": "s-new",
+                "device": "a",
+                "issued": "2026-01-01T00:10:00+00:00",
+                "expires": "2026-01-01T00:25:00+00:00",
+            },
+            "s-other": {
+                "shard": "s-other",
+                "device": "b",
+                "issued": "2026-01-01T00:02:00+00:00",
+                "expires": "2026-01-01T00:17:00+00:00",
+            },
+        },
+        "receipts": {},
+    }
+    view = device_view(state, "a", now="2026-01-01T00:05:00+00:00")
+    by_id = {row["id"]: row for row in view["devices"]}
+    assert by_id["a"]["currentShard"] == "s-new"
+    # A currentShard recorded on the device record still wins over claims.
+    assert by_id["b"]["currentShard"] == "s-record"
+
+
+def test_device_view_drops_an_expired_claim():
+    state = {
+        "devices": {"a": {"name": "alpha", "lastSeen": "2026-01-01T00:00:00Z"}},
+        "claims": {
+            "s-old": {
+                "shard": "s-old",
+                "device": "a",
+                "issued": "2026-01-01T00:00:00+00:00",
+                "expires": "2026-01-01T00:15:00+00:00",
+            }
+        },
+        "receipts": {},
+    }
+    view = device_view(state, "a", now="2026-01-01T00:16:00+00:00")
+    assert view["devices"][0]["currentShard"] is None
+
+
 def test_cli_exposes_the_view_commands():
     from mycelium import cli
 

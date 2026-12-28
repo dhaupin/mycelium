@@ -289,6 +289,7 @@ class PayloadIndex:
     def _ordered(self, value):
         self._ordered_base = value
         self._ordered_pending = {}
+        self._ordered_page_cache = {}
 
     def _queue_ordered_delta(self, field, kind, removed, added) -> None:
         """Queue a sorted-view delta to apply when an ordered read needs it.
@@ -302,6 +303,7 @@ class PayloadIndex:
         """
         if not removed and not added:
             return
+        self._ordered_page_cache.clear()
         key = (field, kind)
         pending = self._ordered_pending.get(key)
         if removed:
@@ -325,6 +327,58 @@ class PayloadIndex:
                 added_map[entry[1]] = entry
         if not removed_list and not added_map:
             self._ordered_pending.pop(key, None)
+
+    def has_ordered_field(self, field: str) -> bool:
+        """Return True if an ordered view exists or has pending deltas."""
+        if field in self._ordered_base:
+            return True
+        return any(pending_field == field for pending_field, _kind in self._ordered_pending)
+
+    def has_single_ordered_kind(self, field: str) -> bool:
+        """Return True when a field has one effective ordered kind."""
+        base = self._ordered_base.get(field)
+        if not base or len(base) != 1:
+            return False
+        kind = next(iter(base))
+        return not any(
+            pending_field == field and pending_kind != kind
+            for pending_field, pending_kind in self._ordered_pending
+        )
+
+    def ordered_page_view(self, field: str):
+        """Return a lazy page view without materializing pending deltas.
+
+        The result is ``(kind, entries, removed, added)`` for a single-kind
+        view: ``entries`` is the base sorted list, ``removed`` is a set of
+        queued base entries (or ``None`` when nothing is pending), and
+        ``added`` is the sorted list of queued additions. Complex pending
+        shapes return ``None`` so callers can use the materialized property.
+        """
+        base = self._ordered_base.get(field)
+        pending = self._ordered_pending
+        if not pending:
+            if not base or len(base) != 1:
+                return None
+            kind, entries = next(iter(base.items()))
+            return kind, entries, None, None
+        if not base or len(base) != 1:
+            return None
+        kind, entries = next(iter(base.items()))
+        for pending_field, pending_kind in pending:
+            if pending_field == field and pending_kind != kind:
+                return None
+        pending_item = pending.get((field, kind))
+        if pending_item is None:
+            return kind, entries, None, None
+        removed_list, added_map = pending_item
+        cache_key = (field, kind)
+        cached = self._ordered_page_cache.get(cache_key)
+        if cached is None:
+            cached = (set(removed_list), sorted(added_map.values()))
+            if len(self._ordered_page_cache) < 64:
+                self._ordered_page_cache[cache_key] = cached
+        removed, added = cached
+        return kind, entries, removed, added
 
     def _materialize_ordered(self) -> None:
         """Apply queued ordered deltas in one pass per affected view."""
@@ -369,6 +423,7 @@ class PayloadIndex:
                         del base[field]
         finally:
             pending.clear()
+            self._ordered_page_cache.clear()
 
     def __init__(self, keys, payloads):
         self._window_cache = {}

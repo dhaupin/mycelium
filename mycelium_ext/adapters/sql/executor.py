@@ -8207,10 +8207,23 @@ class Engine:
         if prefix is None and self._store_has_separator(store):
             # An unprefixed table cannot claim the other tables' index entries.
             return None
-        kinds = index._ordered.get(name)
-        if not kinds or len(kinds) != 1:
-            return None
-        kind, entries = next(iter(kinds.items()))
+        view = index.ordered_page_view(name)
+        overlay = None
+        if view is None:
+            kinds = index._ordered.get(name)
+            if not kinds or len(kinds) != 1:
+                return None
+            kind, entries = next(iter(kinds.items()))
+        else:
+            kind, entries, removed, added = view
+            if removed is not None:
+                if statement.where is not None or len(statement.order) != 1:
+                    kinds = index._ordered.get(name)
+                    if not kinds or len(kinds) != 1:
+                        return None
+                    kind, entries = next(iter(kinds.items()))
+                else:
+                    overlay = (removed, added)
         if kind == "string" and not getattr(self.adapter, "plain_compare", True):
             return None
         candidates = None
@@ -8286,16 +8299,23 @@ class Engine:
                 for key in null_keys:
                     if candidates is None or key in candidates:
                         yield key
-            for key in self._ordered_page_keys(
-                entries,
-                descending,
-                tie_descending,
-                start,
-                stop,
-                tie_sort,
-                want,
-                sort_keys,
-            ):
+            if overlay is not None:
+                removed, added = overlay
+                page_keys = self._ordered_overlay_keys(
+                    entries, removed, added, descending
+                )
+            else:
+                page_keys = self._ordered_page_keys(
+                    entries,
+                    descending,
+                    tie_descending,
+                    start,
+                    stop,
+                    tie_sort,
+                    want,
+                    sort_keys,
+                )
+            for key in page_keys:
                 if prefix is not None and not key.startswith(prefix):
                     continue
                 if candidates is None or key in candidates:
@@ -8330,6 +8350,40 @@ class Engine:
                 )
             )
         return rows
+
+    @staticmethod
+    def _ordered_overlay_keys(entries, removed, added, descending):
+        """Yield keys from a base sorted list merged with pending deltas."""
+        if descending:
+            base_index = len(entries) - 1
+            add_index = len(added) - 1
+            while base_index >= 0 or add_index >= 0:
+                while base_index >= 0 and entries[base_index] in removed:
+                    base_index -= 1
+                if base_index >= 0 and (
+                    add_index < 0 or entries[base_index] >= added[add_index]
+                ):
+                    yield entries[base_index][1]
+                    base_index -= 1
+                else:
+                    yield added[add_index][1]
+                    add_index -= 1
+            return
+        base_index = 0
+        add_index = 0
+        base_len = len(entries)
+        add_len = len(added)
+        while base_index < base_len or add_index < add_len:
+            while base_index < base_len and entries[base_index] in removed:
+                base_index += 1
+            if base_index < base_len and (
+                add_index >= add_len or entries[base_index] <= added[add_index]
+            ):
+                yield entries[base_index][1]
+                base_index += 1
+            else:
+                yield added[add_index][1]
+                add_index += 1
 
     @staticmethod
     def _ordered_page_keys(
@@ -9212,7 +9266,7 @@ class Engine:
             if (
                 current is plan_table
                 and plan.index is getattr((current.db or self.db).store, "_payload_index", None)
-                and plan.field in plan.index._ordered
+                and plan.index.has_ordered_field(plan.field)
             ):
                 return plan
         try:
@@ -9257,9 +9311,10 @@ class Engine:
         index = getattr(db.store, "_payload_index", None)
         if index is None or not table.prefix and self._store_has_separator(db.store):
             return None
-        kinds = index._ordered.get(name)
-        if not kinds or len(kinds) != 1:
-            return None
+        if not index.has_single_ordered_kind(name):
+            kinds = index._ordered.get(name)
+            if not kinds or len(kinds) != 1:
+                return None
         sources = self._table_sources(table, alias)
         columns = tuple(self._projection_columns(statement, sources, {}))
         getters = []
