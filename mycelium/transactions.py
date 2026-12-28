@@ -498,34 +498,12 @@ class Transaction:
         their overlay order without loading vectors for rows that are not in
         the page.
         """
+        from .db import ScanItem, ScanPage, _key_range
+
         store = self._exact_store()
         if store is None:
             return None
         operations = self._operations
-        if predicate is None:
-            ordered = getattr(store, "ordered_keys", None)
-            keys = (
-                list(ordered())
-                if callable(ordered)
-                else sorted(store._key_to_id)
-            )
-            if operations:
-                keys = [key for key in keys if key not in operations]
-            staged = self._staged_candidates(None) if operations else []
-        else:
-            base_ids = self._indexed_candidate_indices(store, where)
-            if base_ids is None:
-                return None
-            keys = [store._keys[index] for index in base_ids]
-            staged = self._staged_candidates(predicate) if operations else []
-
-        staged_by_key = None
-        if staged:
-            staged_by_key = {
-                key: (vector, payload)
-                for key, vector, payload in staged
-            }
-            keys.extend(staged_by_key)
 
         def keep(key: str) -> bool:
             if prefix is not None and not key.startswith(prefix):
@@ -540,12 +518,127 @@ class Transaction:
                 return False
             return True
 
-        kept = [key for key in keys if keep(key)]
-        kept.sort(reverse=reverse)
-        page_keys = kept[:limit]
-        has_more = len(kept) > limit
-        next_after = page_keys[-1] if has_more and page_keys else None
-        from .db import ScanItem, ScanPage
+        staged_by_key = None
+        if predicate is None:
+            ordered = getattr(store, "ordered_keys", None)
+            keys = ordered() if callable(ordered) else sorted(store._key_to_id)
+            if not isinstance(keys, list):
+                keys = list(keys)
+            lo, hi = _key_range(
+                keys,
+                prefix=prefix,
+                start=start,
+                end=end,
+                after=after,
+                before=before,
+                reverse=reverse,
+            )
+            staged = self._staged_candidates(None) if operations else []
+            if not operations:
+                # The cached ordered key list is already sorted; a page is a
+                # direct slice, not a copy and re-sort of every live key.
+                has_more = hi - lo > limit
+                if reverse:
+                    page_keys = list(reversed(keys[max(lo, hi - limit) : hi]))
+                else:
+                    page_keys = keys[lo : min(hi, lo + limit)]
+                next_after = page_keys[-1] if has_more and page_keys else None
+            else:
+                if staged:
+                    staged_by_key = {
+                        key: (vector, payload)
+                        for key, vector, payload in staged
+                    }
+                staged_keys = (
+                    [key for key in staged_by_key if keep(key)]
+                    if staged_by_key
+                    else []
+                )
+                staged_keys.sort(reverse=reverse)
+
+                def merged_keys():
+                    base_index = hi - 1 if reverse else lo
+                    stage_index = 0
+                    stage_count = len(staged_keys)
+                    while True:
+                        if reverse:
+                            while base_index >= lo and keys[base_index] in operations:
+                                base_index -= 1
+                            base_key = keys[base_index] if base_index >= lo else None
+                            staged_key = (
+                                staged_keys[stage_index]
+                                if stage_index < stage_count
+                                else None
+                            )
+                            if base_key is None and staged_key is None:
+                                return
+                            if staged_key is None or (
+                                base_key is not None and base_key >= staged_key
+                            ):
+                                yield base_key
+                                base_index -= 1
+                            else:
+                                yield staged_key
+                                stage_index += 1
+                        else:
+                            while base_index < hi and keys[base_index] in operations:
+                                base_index += 1
+                            base_key = keys[base_index] if base_index < hi else None
+                            staged_key = (
+                                staged_keys[stage_index]
+                                if stage_index < stage_count
+                                else None
+                            )
+                            if base_key is None and staged_key is None:
+                                return
+                            if staged_key is None or (
+                                base_key is not None and base_key <= staged_key
+                            ):
+                                yield base_key
+                                base_index += 1
+                            else:
+                                yield staged_key
+                                stage_index += 1
+
+                picked = []
+                for key in merged_keys():
+                    picked.append(key)
+                    if len(picked) > limit:
+                        break
+                has_more = len(picked) > limit
+                page_keys = picked[:limit]
+                next_after = page_keys[-1] if has_more and page_keys else None
+        else:
+            base_ids = self._indexed_candidate_indices(store, where)
+            if base_ids is None:
+                return None
+            staged = self._staged_candidates(predicate) if operations else []
+            if staged:
+                staged_by_key = {
+                    key: (vector, payload)
+                    for key, vector, payload in staged
+                }
+            keys = [store._keys[index] for index in base_ids]
+            if staged_by_key:
+                keys.extend(staged_by_key)
+            if any(
+                value is not None
+                for value in (prefix, start, end, after, before)
+            ):
+                keys = [key for key in keys if keep(key)]
+            want = limit + 1
+            if want * 32 < len(keys):
+                # A tiny page from a large exact candidate set is cheaper as a
+                # bounded selection than as a full C sort of every key;
+                # heapq returns the picks already in the requested order.
+                pick = heapq.nlargest if reverse else heapq.nsmallest
+                picked = pick(want, keys)
+            else:
+                keys.sort(reverse=reverse)
+                picked = keys[:want]
+            has_more = len(picked) > limit
+            page_keys = picked[:limit]
+            next_after = page_keys[-1] if has_more and page_keys else None
 
         items = []
         for key in page_keys:
@@ -715,13 +808,11 @@ class Transaction:
             return None
         operations = self._operations
         key_to_id = store._key_to_id
-        ids = [
+        return [
             key_to_id[key]
             for key in keys
             if key in key_to_id and key not in operations
         ]
-        ids.sort()
-        return ids
 
     def _base_candidate_indices(self, store, predicate, where=None):
         """Return matching base row ids, or ``None`` when all base rows match."""
