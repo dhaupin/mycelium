@@ -54,25 +54,17 @@ timed-out request body gets `408` with code `57014`. See
 [SERVICE.md](/mycelium/service).
 
 `--native-threads N` sets the native Rayon scan pool before the first search.
-Use `1` when one HTTP request runs per worker thread; otherwise every request
-tries to use every core and concurrent searches oversubscribe the host. On a
-1M SIFT E8-IVF collection at concurrency 4, `--native-threads 1` moved p99 from
-17.39 ms to 14.15 ms and QPS from 340 to 401. `--nprobe` and `--candidates`
-override the stored IVF search settings at startup; `--nprobe 12 --candidates
-150` measured p99 13.42 ms, 504 QPS, and recall 0.9695. The setting is per
-process and must be applied before the first native scan;
-`MYCELIUM_NATIVE=off` uses the Python path.
+Use `1` when one HTTP request runs per worker thread so concurrent searches do
+not oversubscribe the host; `MYCELIUM_NATIVE=off` uses the Python path.
+`--nprobe` and `--candidates` override the stored IVF settings at startup.
 
-`--workers N` starts N read-only processes on one `SO_REUSEPORT` port. It
-requires `--read-only` and a flushed snapshot; writes are not supported in a
-replica set. On POSIX, the parent opens the snapshot (and warms the index when
-`--warm-index` is set) before forking, so workers share the read-only arrays
-copy-on-write. `--no-preload` opens a separate database per worker instead.
-Forked workers disable the native Rayon pool by default because it is not
-fork-safe; `--native-in-workers` opts back in
-only when the caller has verified it is safe. A four-worker 1M SIFT set shares
-about 1.33 GB PSS. Each worker has its own metrics and
-reports `worker_id`. This is POSIX-only because it uses `SO_REUSEPORT`.
+`--workers N` starts N read-only processes on one `SO_REUSEPORT` port; it needs
+`--read-only` and a flushed snapshot. On POSIX the parent opens the snapshot
+(and warms the index with `--warm-index`) before forking so workers share arrays
+copy-on-write; `--no-preload` opens a separate database per worker. Forked
+workers disable the native Rayon pool by default; `--native-in-workers` opts
+back in when verified safe. Each worker has its own metrics and `worker_id`.
+This is POSIX-only.
 
 ## Endpoints
 

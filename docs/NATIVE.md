@@ -123,34 +123,23 @@ On a 1000 x 64 synthetic corpus with the current manifest parameters:
 
 These are codec and storage-path numbers, not a claim that the whole database is
 24x faster. The 10M row is a synthetic, 8-shard, `flat` build on a 4-core
-runtime; it reached 0.994 recall@10 at p50 1005 ms and 4.6 GB RSS. Search now
-uses a native squared-L2 top-k scan for each non-graph index. T123 adds
-`float32` full and subset scans: the subset form returns positions into `ids`,
-so IVF reads
-only probed decoded chunks. The x86_64 kernel uses AVX2/FMA when available,
-AArch64 uses NEON, and other targets use a scalar fallback. Rayon parallelizes
-rows. T132 adds `nearest_l2_subset_i8_f32`: IVF keeps a per-dimension int8
-decoded view, scans it with AVX2/FMA (scalar on other targets), and reranks the
-top candidates with exact float32 vectors. On 1M SIFT1M `e8ivf` (`nprobe=8`)
-T123 cut p50 from 87.87 ms to 13.48 ms at 0.99849 recall and 65.7 QPS; T132
-cuts p50/p99 to 4.91/7.81 ms and reaches 182.2 QPS at the same recall. The
-native scans also release the GIL with `py.detach`, so concurrent HTTP
-searches no longer serialize on the GIL. T133 adds `quantize_i8_f32`, a
-parallel native builder for that view: 0.256 s and 122 MB transient RSS versus
-0.323 s and 976 MB for NumPy on a 1M x 128 matrix. Flat nearest is about 2x faster; flat
-ADC over E8-PQ codes is about 1.7x faster. The binding reads contiguous NumPy
-buffers directly; earlier list conversion cost is gone. Shadow mode compares
-bytes; E8 parity repair uses a stable coordinate order so Python, native, and
-Node resolve clipped-coordinate ties the same way.
+runtime (0.994 recall@10, p50 1005 ms, 4.6 GB RSS). Search uses a native
+squared-L2 top-k scan for each non-graph index; the x86_64 kernel uses AVX2/FMA
+when available, AArch64 uses NEON, other targets use a scalar fallback, and
+Rayon parallelizes rows. `float32` full and subset scans return positions into
+`ids` for IVF; `nearest_l2_subset_i8_f32` scans a per-dimension int8 decoded
+view and reranks top candidates in exact float32. Native scans release the GIL
+with `py.detach`, so concurrent HTTP searches do not serialize on it, and
+`quantize_i8_f32` builds the int8 view in parallel. Flat nearest is about 2x
+faster and flat ADC over E8-PQ about 1.7x. The binding reads contiguous NumPy
+buffers directly, and E8 parity repair uses a stable coordinate order so
+Python, native, and Node resolve clipped-coordinate ties the same way.
 
 T206 reran a 10M synthetic 64D compact build on a 4-core, 15.6 GB sandbox with
-the published native wheel. Eight key-hash shards built in 420.6 s, wrote
-960.5 MB (96.05 B/vector), and peaked at 2.3 GB search RSS. Recall@10 was
-0.9930 at p50 506.03 ms. This is a sandbox probe, not the SIFT 10M gate; the
-key-hash fanout still reads the full snapshot per query. Report:
-`../labs/reports/T206_NATIVE_10M_SANDBOX.md`; receipts:
-`../labs/data/stream_10m_sandbox.json` and
-`../labs/data/stream_10m_sandbox_resume.json`.
+the published wheel: eight key-hash shards built in 420.6 s, wrote 960.5 MB,
+peaked at 2.3 GB search RSS, and reached 0.9930 recall@10 at p50 506.03 ms.
+That is a sandbox probe, not the SIFT 10M gate
+(`../labs/reports/T206_NATIVE_10M_SANDBOX.md`).
 
 ANN search, 1000 x 64 vectors, 50 queries, k=10:
 

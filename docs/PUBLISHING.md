@@ -224,26 +224,25 @@ surface is bumped and a `mode: dry-run` dispatch is green.
 
 ### Current release status
 
-The current release is live; run 50582793223 is green. npm, PyPI, native PyPI,
+The published release is live; run 50582793223 is green. npm, PyPI, native PyPI,
 crates.io, the GitHub Release, and the post-publish verify all pass. Native PyPI
 serves the Linux x86_64 and aarch64, macOS arm64, and Windows x86_64 wheels. The
 native lane uses `pypa/gh-action-pypi-publish` on Linux x86_64 and
 `scripts/pypi_oidc_publish.py` on the other runners because the action is a
 Linux-only Docker action; the script performs the same OIDC exchange and then
-calls twine.
+calls twine. The release ledger shows the latest cut ahead of registry publish.
 
 The tag lane is idempotent for an already-uploaded version: `publish-pypi`
 skips a version already on PyPI, the native PyPI job uses `skip-existing`, the
 npm job checks `npm view`, and `publish-crates` checks the crates.io API before
-publishing. A tag for the bootstrap version would therefore be only a lane
-check: it cannot add provenance to the already-published npm bootstrap, and it
-does not exercise the npm or crates.io OIDC exchange because those jobs stop at
-their version checks. The `publish-pypi` and `publish-crates` probes query with
-a named User-Agent and read the HTTP status code: HTTP 200 skips the upload as
-already served, HTTP 404 proceeds, and any other answer fails the job so a
-refused probe cannot look like a missing version. The first tagged release was
-the first full OIDC and provenance-bearing release; the current release is
-live.
+publishing. The `publish-pypi` and `publish-crates` probes query with a named
+User-Agent and read the HTTP status code: HTTP 200 skips the upload as already
+served, HTTP 404 proceeds, and any other answer fails the job so a refused
+probe cannot look like a missing version. A tag for the untagged bootstrap
+version would be only a lane check: it cannot add provenance to the published
+npm bootstrap, and it does not exercise the npm or crates.io OIDC exchange
+because those jobs stop at their version checks. The first tagged release was
+the first full OIDC and provenance-bearing release.
 
 ## The lane is generated
 
@@ -359,38 +358,34 @@ python -m venv /tmp/native-clean
 
 ## Current status
 
-- All four public projects are live at the current release. The bootstrap upload
-  remains untagged.
-- Trusted Publishers are configured for npm, both PyPI projects, and crates.io.
-- The GitHub environments `npm`, `pypi`, and `crates-io` exist.
+- All four public projects are live at the published release; the bootstrap
+  upload remains untagged. Trusted Publishers are configured for npm, both PyPI
+  projects, and crates.io, and the GitHub environments `npm`, `pypi`, and
+  `crates-io` exist.
 - The npm tarball carries 16 files, including `integrations/vant/README.md`.
   Keep that entry in the `files` allowlist in `package.json`;
   `coreforge verify-release` compares the served and packed sets and fails if a
   file drops or appears as extra.
-- The current release is tagged and verified. T228 completed the durable-host
-  24-hour soak (run `49800274737`, 0 errors). Do not tag the next version until
-  `python scripts/check_published.py` is green.
+- The latest cut is tagged and in the ledger ahead of registry publish. T228
+  completed the durable-host 24-hour soak (run `49800274737`, 0 errors). Do not
+  tag the next version until `python scripts/check_published.py` is green.
 - A `mode: dry-run` dispatch builds and checks all four lanes without
   publishing: npm package gate and pack, PyPI build and `twine check`, four-OS
-  native wheel build and install smoke, and `cargo package`. Workflow
-  artifacts upload for inspection; registry uploads, OIDC, the GitHub Release,
-  and live verification are skipped. Dry-run jobs use the unprotected
-  `dry-run` environment, so publish environment approval rules do not block
-  them.
-- A non-tag `workflow_dispatch` in `mode: publish` is a re-run path, not a
-  cut: it publishes the version in `package.json` and every registry skips a
-  version it already serves, so a dispatch after a partial cut finishes it. The
-  release job still needs the tag (`gh release create --verify-tag`), so a
-  dispatch for an untagged version publishes and then reds at the release. Tag
-  first, or push the tag instead.
-- `mode: verify-only` skips every publish job and re-runs the lane's verify leg
-  for the version in `package.json` on the dispatched ref: npm's served tarball
-  and the GitHub Release. That version must be the registry's latest and have a
-  matching release. The PyPI and crates proofs belong to their own publisher
-  jobs, so verify-only does not re-check them.
+  native wheel build and install smoke, and `cargo package`. Workflow artifacts
+  upload for inspection; registry uploads, OIDC, the GitHub Release, and live
+  verification are skipped. Dry-run jobs use the unprotected `dry-run`
+  environment, so publish approval rules do not block them.
+- A non-tag `workflow_dispatch` in `mode: publish` re-runs a partial cut:
+  every registry skips a version it already serves. The release job still needs
+  the tag (`gh release create --verify-tag`), so an untagged dispatch publishes
+  and then reds at the release. Tag first, or push the tag instead.
+- `mode: verify-only` skips every publish job and re-runs the verify leg for
+  the version in `package.json` on the dispatched ref: npm's served tarball and
+  the GitHub Release. That version must be the registry's latest and have a
+  matching release; PyPI and crates proofs belong to their publisher jobs.
 - If PyPI attestation fails with `sigstore ... RekorClientError: 500`, rerun the
-  failed jobs. That is an upstream transparency-log error, not a publisher
+  failed jobs; that is an upstream transparency-log error, not a publisher
   misconfiguration.
 - Registry pages embed the README from the uploaded version. The bootstrap npm
   and crates.io pages remain frozen with the old `crates/mycelium-core/LEGAL.md`
-  link and pre-namespace copy. Tagged releases publish the corrected README.
+  link and pre-namespace copy; tagged releases publish the corrected README.

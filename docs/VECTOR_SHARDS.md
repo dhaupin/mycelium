@@ -194,12 +194,10 @@ large HDF5 file on every run.
 
 A 1M synthetic clustered receipt (8 shards, `nprobe=1`) builds in 87 s at
 2.57 GB peak RSS, writes a 118.9 MB MYCS4 snapshot, recalls 1.000 while the
-writable rows are present, and recalls 0.949 after compact reopen. The first
-range query reads 20.4 MB, 17.1% of the snapshot; probing more shards does not
-raise the compact-codec recall. A `--no-compact` control keeps exact rows and
-recalls 1.000 after reopen at p50 10.15 ms, but its local store is 322 MB
-(2.7x). The nprobe sweep is in `labs/data/vector_stream_1m_sweep.json` and the
-report is `labs/reports/T190_VECTOR_STREAM.md`.
+writable rows are present and 0.949 after compact reopen, and reads 17.1% of
+the snapshot for the first range query; a `--no-compact` control keeps exact
+rows at 2.7x local store size. Sweep: `labs/data/vector_stream_1m_sweep.json`;
+report: `labs/reports/T190_VECTOR_STREAM.md`.
 
 `ShardedDB.export_portable(format="mycs4")` writes the same per-shard MYCS4
 format for key-hash shards. `ShardedDB.load_portable()` intentionally rejects

@@ -127,25 +127,17 @@ The 24-hour soak is 16-D and bounded by `--retain-cycles`; its working set is
 tens of MB. The 10M gate is 128-D, memory-bound, and needs the native wheel.
 They share the receipt discipline but not a host profile.
 
-S3c already built 10M synthetic vectors with the then-published native wheel:
-8 isolated key-hash shards, `flat`, compact, 0.994 recall@10, p50 1005 ms,
-4.6 GB peak RSS, 1.85 GB snapshot, 832.7 s of shard build time. T211 recorded
-the first true SIFT 10M probe, and T226 added the graph lane and larger IVF
-lists; T228 completed the 24-hour soak gate on the chained GitHub-hosted
-workflow (run `49800274737`): 86,400.048 s cumulative, 4,182,770 cycles,
-403,635,305 operations, 0 errors, `verify_ok` true, p50 8.721 ms, p99
-71.989 ms, and 242.6 MB peak RSS. Receipt `labs/data/t228_soak_24h.json`;
-report `labs/reports/T228_SOAK_24H.md`. The runner supports
-`--isolate-shards` (one subprocess per shard) and `--resume` (skip completed
-shards and rebuild a partial one); see `docs/BENCHMARK.md` and
-`labs/reports/S3_10M_NATIVE.md`. T165 repeated the 10M synthetic build on the
-current release: recall 0.9940, p50 1005.65 ms, p99 1098.04 ms, 3.97 GB peak
-RSS, and 845.7 s of shard build time (`labs/reports/T165_STREAM_030.md`).
+T228 completed the 24-hour soak gate on the chained GitHub-hosted workflow (run
+`49800274737`): 86,400.048 s cumulative, 4,182,770 cycles, 403,635,305
+operations, 0 errors, `verify_ok` true, p50 8.721 ms, p99 71.989 ms, and 242.6 MB
+peak RSS (receipt `labs/data/t228_soak_24h.json`; report
+`labs/reports/T228_SOAK_24H.md`).
 
-The current native wheel covers Linux x86_64, Linux aarch64, macOS arm64, and
-Windows x86_64. Build from source on the host (`docs/NATIVE.md`) only for older
-releases or an unsupported platform. Pure Python is 13-16x slower on the 10M
-build.
+10M benchmark results and the host budget live in
+[Benchmark contract](/mycelium/benchmark#streaming-10m-runner-s3); the runner
+supports `--isolate-shards` and `--resume`. Use the native wheel (Linux x86_64,
+Linux aarch64, macOS arm64, Windows x86_64), or build from source
+(`docs/NATIVE.md`) only for older releases or an unsupported platform.
 
 ## Hosts
 
@@ -207,16 +199,11 @@ gh workflow run soak.yml --ref main \
 
 The short run completes in the second segment; the remaining segments resume a
 completed state and exit. Smoke run `49799017784` passed all five jobs at
-60.098 s cumulative with zero errors; receipt
-`labs/data/t227_soak_smoke.json`. Run `49800274737` completed the real 24-hour
-gate with `complete=true`, 4,182,770 cycles, 403,635,305 operations, 0 errors,
-and `verify_ok` true; receipt `labs/data/t228_soak_24h.json`. Watch it with
-`gh run list --workflow soak.yml` and `gh run watch <run-id>`. Download the
+60.098 s cumulative with zero errors (`labs/data/t227_soak_smoke.json`). Watch
+with `gh run list --workflow soak.yml` and `gh run watch <run-id>`; download the
 final receipt with `gh run download <run-id> -n soak-24h-receipt`.
 
-The 16-D soak's working set is tens of MB; 512 MB is a generous guard. The
-16-24 GB figure in the host section is for the 10M SIFT build, not this soak.
-A larger `--max-rss-mb` does not reserve memory; it is only an abort threshold.
-
-Do not run the 24-hour gate in the development sandbox. It is also not the right
-host for the 10M build; see `labs/PRD_SCALE.md` and `labs/reports/T121_MEMORY.md`.
+The 16-D soak's working set is tens of MB; 512 MB is a generous guard, and a
+larger `--max-rss-mb` does not reserve memory (it is only an abort threshold).
+Do not run the 24-hour gate in the development sandbox; see `labs/PRD_SCALE.md`
+and `labs/reports/T121_MEMORY.md`.
