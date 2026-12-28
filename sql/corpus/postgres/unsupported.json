@@ -86,6 +86,26 @@
       "id": "fetch-with-ties",
       "status": "later",
       "reason": "FETCH ... WITH TIES raises 0A000. The tie extension needs the last returned row's sort key in the set-operation, DISTINCT, and vector plans, so it waits for a shared sort-key carrier."
+    },
+    {
+      "id": "within-group-window",
+      "status": "later",
+      "reason": "Ordered-set aggregates over a window frame answer 0A000; the aggregate is evaluated per group."
+    },
+    {
+      "id": "within-group-distinct",
+      "status": "later",
+      "reason": "DISTINCT with WITHIN GROUP answers 0A000; PostgreSQL drops duplicates before the ordered input."
+    },
+    {
+      "id": "percentile-non-numeric",
+      "status": "later",
+      "reason": "percentile_cont requires numeric input; PostgreSQL also accepts interval, which answers 42883."
+    },
+    {
+      "id": "hypothetical-set-aggregates",
+      "status": "later",
+      "reason": "rank/dense_rank/percent_rank/cume_dist as WITHIN GROUP aggregates are not implemented."
     }
   ]
 }

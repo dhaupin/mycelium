@@ -116,6 +116,21 @@ send the same JSON text through `$1`.
   `group_concat(expr ORDER BY expr DESC SEPARATOR 'text')`. PostgreSQL and
   SQLite also accept `NULLS FIRST`/`NULLS LAST` there; MySQL rejects it. The
   result is capped at 1,000,000 characters.
+- PostgreSQL ordered-set aggregates: `percentile_cont(fraction)`,
+  `percentile_disc(fraction)`, and `mode()`, each with
+  `WITHIN GROUP (ORDER BY expr [ASC|DESC] [NULLS FIRST|NULLS LAST])`.
+  `percentile_cont` interpolates between neighbouring values and returns a
+  float; `percentile_disc` returns an input value; `mode` returns the most
+  frequent value and the first one in sort order on a tie. Null inputs are
+  ignored and an empty group, a null fraction, or an all-null input answers
+  null. A fraction outside `[0, 1]` raises `22003`, an array fraction such as
+  `percentile_cont(ARRAY[0.5, 0.9])` answers one value per element, and
+  aggregate `FILTER (WHERE ...)`, `GROUP BY`, `HAVING`, and `ORDER BY` aliases
+  all apply. Calling one of the three without `WITHIN GROUP` raises `42883`,
+  `WITHIN GROUP` on any other aggregate raises `42809`, a column in the direct
+  argument raises `42803`, `DISTINCT` raises `0A000`, more than one ordering
+  expression raises `42883`, and a window frame (`OVER`) raises `0A000`. MySQL
+  and SQLite answer `42601` for the whole shape.
 - Scalar functions: `abs`, `ceil`/`ceiling`, `floor`, `round`, `sqrt`,
   `power`/`pow`, `mod`, `sign`, `substr`/`substring`, `trim`, `ltrim`, `rtrim`,
   `replace`, `concat`, `concat_ws`, `length`, `octet_length`, `lower`, `upper`.
@@ -643,11 +658,11 @@ rejections for unsupported PostgreSQL and MySQL forms.
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 120/120 passed, 0 failed
+# postgres corpus: 121/121 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 106/106 passed, 0 failed
+# mysql corpus: 107/107 passed, 0 failed
 python -m experiments.sql_corpus --dialect sqlite
-# sqlite corpus: 68/68 passed, 0 failed
+# sqlite corpus: 69/69 passed, 0 failed
 ```
 
 The runner writes `labs/data/sql_corpus_receipt.json`,
@@ -1201,10 +1216,10 @@ part of the MySQL adapter. `sql.embedded` is the in-process SQLite surface;
 `sql.d1_http` is the remote D1 surface. The SQLite dialect implements the
 committed corpus:
 
-- `sql/corpus/sqlite/corpus.json` - 66 executable cases;
+- `sql/corpus/sqlite/corpus.json` - 65 executable cases;
 - `sql/corpus/sqlite/planned.json` - no planned features;
-- `sql/corpus/sqlite/unsupported.json` - 8 explicit non-goals;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 68/68 corpus pass;
+- `sql/corpus/sqlite/unsupported.json` - 10 explicit non-goals;
+- `labs/data/sql_corpus_sqlite_receipt.json` - 69/69 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: done`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs it. A step may use

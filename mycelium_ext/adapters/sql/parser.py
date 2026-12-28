@@ -668,6 +668,10 @@ class Function:
     filter: object | None = None
     separator: object | None = None
     order_by: tuple[OrderItem, ...] = ()
+    # `percentile_cont(0.5) WITHIN GROUP (ORDER BY x)` puts the aggregate's
+    # input order here, separately from the aggregate-local `order_by` that
+    # `string_agg` and `array_agg` take inside their argument list.
+    within_group: tuple[OrderItem, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -3780,6 +3784,21 @@ class Parser:
                             )
                         separator = self.parse_expression()
                     self.expect("PUNCT", ")")
+                within_group = ()
+                if self.match_word("WITHIN"):
+                    if not self.dialect.within_group:
+                        raise SQLSyntaxError(
+                            "WITHIN GROUP is not supported by the "
+                            f"{self.dialect.name} dialect"
+                        )
+                    self.expect_word("GROUP")
+                    self.expect("PUNCT", "(")
+                    within_group = self.parse_order_items()
+                    if not within_group:
+                        raise SQLSyntaxError(
+                            "WITHIN GROUP needs an ORDER BY clause"
+                        )
+                    self.expect("PUNCT", ")")
                 filter_expression = None
                 if self.match_keyword("FILTER"):
                     if not self.adapter.supports_aggregate_filter():
@@ -3797,6 +3816,7 @@ class Parser:
                     filter_expression,
                     separator,
                     order_by,
+                    within_group,
                 )
                 if self.match_keyword("OVER"):
                     if not self.adapter.supports_window():

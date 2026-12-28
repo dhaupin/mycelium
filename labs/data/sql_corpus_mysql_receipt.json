@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 106,
-    "total": 106
+    "passed": 107,
+    "total": 107
   },
   "corpus": "sql/corpus/mysql/corpus.json",
-  "corpus_sha256": "d1b7eb2032cb0925e8b80ee7c79789226e2daa247663ca50b99f0235d64add87",
+  "corpus_sha256": "44909404ec547bdb20ee199ce5b75c03fdf0e19085307a3156466ae652ccb9b0",
   "dialect": "mysql",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T08:23:32+00:00",
+  "generated_at": "2026-12-28T09:13:00+00:00",
   "lanes": {
     "execution": 2,
-    "semantics": 104
+    "semantics": 105
   },
   "results": [
     {
@@ -1840,6 +1840,26 @@
           "rows": 2,
           "sql": "SELECT id FROM documents ORDER BY price LIMIT 2 OFFSET 1",
           "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "mysql-within-group",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLSyntaxError"
+          },
+          "ok": true,
+          "sql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY price) AS p FROM documents"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT count(*) AS n FROM documents",
+          "tag": "SELECT 1"
         }
       ]
     }

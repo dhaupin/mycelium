@@ -2974,6 +2974,32 @@
           }
         }
       ]
+    },
+    {
+      "id": "sqlite-within-group",
+      "steps": [
+        {
+          "sql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY price) AS p FROM documents",
+          "error": {
+            "kind": "SQLSyntaxError",
+            "code": "42601",
+            "message": "WITHIN GROUP is not supported by the sqlite dialect"
+          }
+        },
+        {
+          "sql": "SELECT count(*) AS n FROM documents",
+          "expect": {
+            "columns": [
+              "n"
+            ],
+            "rows": [
+              [
+                3
+              ]
+            ]
+          }
+        }
+      ]
     }
   ],
   "notes": {

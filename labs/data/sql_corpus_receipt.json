@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 120,
-    "total": 120
+    "passed": 121,
+    "total": 121
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "df924ea96a7f8525ec57d438743111c943f72cc80bf1ace04b7efec9296000e7",
+  "corpus_sha256": "328895146b52084d4761cf2e76ebf1533a9b3f8a8ee3df3a2950135c35f72589",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T08:23:31+00:00",
+  "generated_at": "2026-12-28T09:12:55+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 115
+    "semantics": 116
   },
   "results": [
     {
@@ -2578,6 +2578,106 @@
           },
           "ok": true,
           "sql": "SELECT id FROM documents ORDER BY price FETCH FIRST 2 ROWS WITH TIES"
+        }
+      ]
+    },
+    {
+      "id": "postgres-within-group",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY price) AS median FROM documents",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT percentile_cont(0.25) WITHIN GROUP (ORDER BY price) AS p25 FROM documents",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT percentile_disc(0.5) WITHIN GROUP (ORDER BY price) AS p50 FROM documents",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT percentile_disc(0.99) WITHIN GROUP (ORDER BY title) AS last_title FROM documents",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT mode() WITHIN GROUP (ORDER BY tenant) AS common_tenant FROM documents",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT tenant, percentile_cont(0.5) WITHIN GROUP (ORDER BY price) AS p FROM documents GROUP BY tenant ORDER BY tenant",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT percentile_cont(ARRAY[0.0, 0.5, 1.0]) WITHIN GROUP (ORDER BY price) AS quartiles FROM documents",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY price DESC) AS median FROM documents",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY price) FILTER (WHERE price > 15) AS p FROM documents",
+          "tag": "SELECT 1"
+        },
+        {
+          "error": {
+            "code": "42883",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT percentile_cont(0.5) FROM documents"
+        },
+        {
+          "error": {
+            "code": "42809",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT count(*) WITHIN GROUP (ORDER BY price) FROM documents"
+        },
+        {
+          "error": {
+            "code": "22003",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT percentile_cont(1.5) WITHIN GROUP (ORDER BY price) FROM documents"
+        },
+        {
+          "error": {
+            "code": "42883",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY price, title) FROM documents"
+        },
+        {
+          "error": {
+            "code": "0A000",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY price) OVER () AS p FROM documents"
         }
       ]
     }

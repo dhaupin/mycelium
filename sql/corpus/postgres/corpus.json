@@ -5024,6 +5024,178 @@
           }
         }
       ]
+    },
+    {
+      "id": "postgres-within-group",
+      "steps": [
+        {
+          "sql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY price) AS median FROM documents",
+          "expect": {
+            "columns": [
+              "median"
+            ],
+            "rows": [
+              [
+                20.0
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT percentile_cont(0.25) WITHIN GROUP (ORDER BY price) AS p25 FROM documents",
+          "expect": {
+            "columns": [
+              "p25"
+            ],
+            "rows": [
+              [
+                15.0
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT percentile_disc(0.5) WITHIN GROUP (ORDER BY price) AS p50 FROM documents",
+          "expect": {
+            "columns": [
+              "p50"
+            ],
+            "rows": [
+              [
+                20
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT percentile_disc(0.99) WITHIN GROUP (ORDER BY title) AS last_title FROM documents",
+          "expect": {
+            "columns": [
+              "last_title"
+            ],
+            "rows": [
+              [
+                "gamma"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT mode() WITHIN GROUP (ORDER BY tenant) AS common_tenant FROM documents",
+          "expect": {
+            "columns": [
+              "common_tenant"
+            ],
+            "rows": [
+              [
+                "t1"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT tenant, percentile_cont(0.5) WITHIN GROUP (ORDER BY price) AS p FROM documents GROUP BY tenant ORDER BY tenant",
+          "expect": {
+            "columns": [
+              "tenant",
+              "p"
+            ],
+            "rows": [
+              [
+                "t1",
+                15.0
+              ],
+              [
+                "t2",
+                30.0
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT percentile_cont(ARRAY[0.0, 0.5, 1.0]) WITHIN GROUP (ORDER BY price) AS quartiles FROM documents",
+          "expect": {
+            "columns": [
+              "quartiles"
+            ],
+            "rows": [
+              [
+                [
+                  10.0,
+                  20.0,
+                  30.0
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY price DESC) AS median FROM documents",
+          "expect": {
+            "columns": [
+              "median"
+            ],
+            "rows": [
+              [
+                20.0
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY price) FILTER (WHERE price > 15) AS p FROM documents",
+          "expect": {
+            "columns": [
+              "p"
+            ],
+            "rows": [
+              [
+                25.0
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT percentile_cont(0.5) FROM documents",
+          "error": {
+            "kind": "SQLError",
+            "code": "42883",
+            "message": "function percentile_cont requires a WITHIN GROUP clause"
+          }
+        },
+        {
+          "sql": "SELECT count(*) WITHIN GROUP (ORDER BY price) FROM documents",
+          "error": {
+            "kind": "SQLError",
+            "code": "42809",
+            "message": "WITHIN GROUP is not allowed with aggregate function count"
+          }
+        },
+        {
+          "sql": "SELECT percentile_cont(1.5) WITHIN GROUP (ORDER BY price) FROM documents",
+          "error": {
+            "kind": "SQLError",
+            "code": "22003",
+            "message": "percentile value 1.5 is not between 0 and 1"
+          }
+        },
+        {
+          "sql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY price, title) FROM documents",
+          "error": {
+            "kind": "SQLError",
+            "code": "42883",
+            "message": "percentile_cont takes exactly one WITHIN GROUP ordering expression"
+          }
+        },
+        {
+          "sql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY price) OVER () AS p FROM documents",
+          "error": {
+            "kind": "SQLError",
+            "code": "0A000",
+            "message": "ordered-set aggregates are not supported as window functions"
+          }
+        }
+      ]
     }
   ],
   "extra_tables": [
