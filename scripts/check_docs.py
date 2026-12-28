@@ -101,16 +101,27 @@ def version_drift(files: list[Path]) -> list[tuple[str, list[str]]]:
     return drift
 
 
-def docs_permalinks() -> dict[str, Path]:
-    """Map the docs site's root-absolute links back to their source pages."""
+def docs_permalinks() -> dict[str, tuple[Path, bool]]:
+    """Map the docs site's root-absolute links back to their source pages.
+
+    The flag records whether the permalink names a directory. A page that writes
+    `permalink: publishing` emits `publishing.html`, so `/mycelium/publishing/`
+    is a dead link there even though the bare path resolves; freestruct's strict
+    build rejects exactly that pair.
+    """
     mapping = {}
     for path in (ROOT / "docs").rglob("*.md"):
         match = re.search(r"^permalink:\s*(\S+)", path.read_text(encoding="utf-8", errors="replace"), re.M)
         if not match:
             continue
-        permalink = match.group(1).strip("/")
-        mapping[permalink] = path
+        raw = match.group(1)
+        mapping[raw.strip("/")] = (path, raw.endswith("/") or raw == "/")
     return mapping
+
+
+def permalink_link_resolves(rel: str, entry: tuple[Path, bool]) -> bool:
+    path, directory = entry
+    return path.exists() and (not rel.endswith("/") or directory)
 
 
 SHARED_SOURCE_PARTS = ("web", "src", "shared")
@@ -135,8 +146,8 @@ def local_missing(files: list[Path]) -> list[tuple[str, str]]:
                     continue
                 if rel == "/mycelium" or rel.startswith("/mycelium/"):
                     permalink = rel[len("/mycelium"):].strip("/")
-                    candidate = permalinks.get(permalink)
-                    if candidate is None or not candidate.exists():
+                    entry = permalinks.get(permalink)
+                    if entry is None or not permalink_link_resolves(rel, entry):
                         missing.append((str(path.relative_to(ROOT)), target))
                     continue
                 if shared_source and rel.startswith("/"):
