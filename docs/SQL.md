@@ -325,6 +325,21 @@ send the same JSON text through `$1`.
   when every field is non-null, so `ROW(1, NULL)` answers false to both, as
   PostgreSQL does. `row_to_json` keeps duplicate field names: an anonymous
   subquery row renders `{"?column?":1,"?column?":2}`.
+- Multiple-column assignment. `UPDATE t SET (a, b) = <row>` fills several
+  columns from one row-valued source: a multi-column subquery, `ROW(...)`, or a
+  bare `(1, 2)` list. The parser rewrites the source into one field per column,
+  so the ordinary assignment path still handles primary-key changes, vector
+  columns, `NOT NULL` (`23502`), duplicate targets (`42701`), and `RETURNING`;
+  `INSERT ... ON CONFLICT ... DO UPDATE SET (a, b) = ...` takes the same shape.
+  A source that is not a row is `42601` (`source for a multiple-column UPDATE
+  item must be a sub-SELECT or ROW() expression`), and a column-count mismatch
+  is `42601 (number of columns does not match number of values)`. The source
+  expression is evaluated once per assigned column, which costs a second scalar
+  lookup for a two-column subquery but cannot change the answer. `DEFAULT`
+  inside a row source is `42601`. MySQL and SQLite reject the shape with
+  `42601` (`Dialect.row_assignment`); `SET (a) = ROW(...)` is accepted the same
+  way, so a one-column list is not special. Contract:
+  `labs/PRD_SQL_ROW_VALUES.md`.
 - Field access. `(expr).name` reads a field of a row: `(ROW(1, 'a')).f2` is
   `a`, and a table row works the same way, so `(d).id` reads the primary key and
   the result column is named `id`. A scalar operand raises `42809`
@@ -679,11 +694,11 @@ forms.
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 118/118 passed, 0 failed
+# postgres corpus: 119/119 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 104/104 passed, 0 failed
+# mysql corpus: 105/105 passed, 0 failed
 python -m experiments.sql_corpus --dialect sqlite
-# sqlite corpus: 66/66 passed, 0 failed
+# sqlite corpus: 67/67 passed, 0 failed
 ```
 
 The runner writes `labs/data/sql_corpus_receipt.json`,
@@ -1266,7 +1281,7 @@ the committed corpus:
 - `sql/corpus/sqlite/corpus.json` - 66 executable cases;
 - `sql/corpus/sqlite/planned.json` - no planned features;
 - `sql/corpus/sqlite/unsupported.json` - 8 explicit non-goals;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 66/66 corpus pass;
+- `labs/data/sql_corpus_sqlite_receipt.json` - 67/67 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: done`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs the corpus. A step may

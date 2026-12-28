@@ -172,6 +172,7 @@ from .parser import (
     TupleExpr,
     RowExpr,
     FieldAccess,
+    RowField,
     Unary,
     UpdateStatement,
     VariableRef,
@@ -18517,6 +18518,22 @@ class Engine:
                     "42809",
                 )
             return value.field(expression.name)
+        if isinstance(expression, RowField):
+            value = self._eval(expression.row, row, params, aliases, group_rows)
+            if not isinstance(value, _RowValue):
+                raise SQLError(
+                    "source for a multiple-column UPDATE item must be a "
+                    "sub-SELECT or ROW() expression",
+                    "42601",
+                )
+            if len(value.values) != expression.width:
+                raise SQLError(
+                    "number of columns does not match number of values "
+                    f"for {expression.column} (expected {expression.width}, "
+                    f"got {len(value.values)})",
+                    "42601",
+                )
+            return value.values[expression.index]
         if isinstance(expression, ListExpr):
             return [
                 self._eval(value, row, params, aliases, group_rows)

@@ -2889,6 +2889,54 @@
           }
         }
       ]
+    },
+    {
+      "id": "sqlite-row-assignment",
+      "steps": [
+        {
+          "sql": "UPDATE documents SET (price, tag) = (SELECT 11, 'z') WHERE id = 'a'",
+          "error": {
+            "kind": "SQLSyntaxError",
+            "code": "42601",
+            "message": "multiple-column assignment is not supported by the sqlite dialect"
+          }
+        },
+        {
+          "sql": "UPDATE documents SET price = 12, tag = 'q' WHERE id = 'a' RETURNING id, price, tag",
+          "expect": {
+            "tag": "UPDATE 1",
+            "columns": [
+              "id",
+              "price",
+              "tag"
+            ],
+            "rows": [
+              [
+                "a",
+                12,
+                "q"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id, price, tag FROM documents WHERE id = 'a'",
+          "expect": {
+            "columns": [
+              "id",
+              "price",
+              "tag"
+            ],
+            "rows": [
+              [
+                "a",
+                12,
+                "q"
+              ]
+            ]
+          }
+        }
+      ]
     }
   ],
   "notes": {

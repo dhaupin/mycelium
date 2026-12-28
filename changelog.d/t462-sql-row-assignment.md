@@ -1,0 +1,3 @@
+### Added
+
+- Multiple-column assignment in the PostgreSQL dialect: `UPDATE t SET (a, b) = <row>` fills several columns from one row-valued source, so a multi-column subquery, `ROW(1, 2)`, and a bare `(1, 2)` list all work, including `INSERT ... ON CONFLICT ... DO UPDATE SET (a, b) = ...`. Primary-key changes, vector columns, `NOT NULL`, duplicate targets, and `RETURNING` behave exactly as they do for the equivalent list of plain assignments. A non-row source and a column-count mismatch are `42601`. MySQL and SQLite answer `42601 multiple-column assignment is not supported by the <dialect> dialect`.
