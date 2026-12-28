@@ -1,0 +1,93 @@
+{
+  "schema": "mycelium-sql-scan-limit-speed@1",
+  "task": "T463-PERF-Y5D3C",
+  "baseline": "/workspace/chats/082a3af6c60337dfb75df414/base-t461",
+  "candidate": "/workspace/chats/082a3af6c60337dfb75df414/w-t461-sql",
+  "rows": 40000,
+  "rounds": 5,
+  "baseline_module": "/workspace/chats/082a3af6c60337dfb75df414/base-t461/mycelium/__init__.py",
+  "candidate_module": "/workspace/chats/082a3af6c60337dfb75df414/w-t461-sql/mycelium/__init__.py",
+  "all_digests_match": true,
+  "shapes": {
+    "residual_eq_limit10": {
+      "baseline_median_ms": 155.6292,
+      "candidate_median_ms": 44.3632,
+      "speedup": 3.5081,
+      "baseline_range_ms": [
+        123.4486,
+        179.3555
+      ],
+      "candidate_range_ms": [
+        34.2153,
+        63.239
+      ],
+      "ranges_overlap": false,
+      "digests_match": true,
+      "digest": "9a165d6b8a657202"
+    },
+    "residual_range_limit10": {
+      "baseline_median_ms": 240.4563,
+      "candidate_median_ms": 6.4285,
+      "speedup": 37.4047,
+      "baseline_range_ms": [
+        175.988,
+        281.9068
+      ],
+      "candidate_range_ms": [
+        5.8286,
+        9.5212
+      ],
+      "ranges_overlap": false,
+      "digests_match": true,
+      "digest": "6f63fbe66482d1c2"
+    },
+    "residual_range_limit100_offset50": {
+      "baseline_median_ms": 251.5703,
+      "candidate_median_ms": 10.0283,
+      "speedup": 25.086,
+      "baseline_range_ms": [
+        192.8055,
+        273.6163
+      ],
+      "candidate_range_ms": [
+        6.9908,
+        29.1251
+      ],
+      "ranges_overlap": false,
+      "digests_match": true,
+      "digest": "acf1f7ec700de1e6"
+    },
+    "like_prefix_limit10": {
+      "baseline_median_ms": 151.1013,
+      "candidate_median_ms": 6.1715,
+      "speedup": 24.4837,
+      "baseline_range_ms": [
+        120.461,
+        186.585
+      ],
+      "candidate_range_ms": [
+        5.2822,
+        9.3027
+      ],
+      "ranges_overlap": false,
+      "digests_match": true,
+      "digest": "6f63fbe66482d1c2"
+    },
+    "pushed_eq_limit10_control": {
+      "baseline_median_ms": 0.1677,
+      "candidate_median_ms": 0.1858,
+      "speedup": 0.9026,
+      "baseline_range_ms": [
+        0.1603,
+        0.1914
+      ],
+      "candidate_range_ms": [
+        0.1691,
+        0.2044
+      ],
+      "ranges_overlap": true,
+      "digests_match": true,
+      "digest": "9a165d6b8a657202"
+    }
+  }
+}

@@ -24,16 +24,18 @@ Base: `6f2b742f` (`staging`). Date: 2026-12-28.
 
 Each task has its own paired receipt, report, changelog fragment, and tests.
 Before this wave, T455-PERF-77FYF fixed the T453 first ordered read regression
-(paired SQL first read 9.629 -> 4.582 ms vs pre-fix; direct write 13.03 ->
-1.427 ms vs the original baseline).
+with a lazy ordered page view. Its paired timing ranges overlap, so no T455
+speedup ratio is claimed; the structural test proves pending deltas stay
+unmaterialized. The clean direct write-only win is 13.03 -> 1.427 ms (9.13x)
+vs the original baseline.
 
 ## Individual paired receipts
 
 | task | receipt | clear signal | noise / overlap |
 | --- | --- | --- | --- |
-| T458 | `labs/data/sql_update_delete_pushdown_t458_fb6d3.json` | 30k rows, 5 rounds: update equality+AND 104.583 -> 1.972 ms (53.04x), OR 140.267 -> 4.891 (28.68x), range 41.214 -> 4.145 (9.94x), delete equality 153.591 -> 12.499 (12.29x), delete range 57.644 -> 18.106 (3.18x); ranges non-overlap | residual-expression control 115.622 -> 122.910 (0.94x), ranges overlap = noise; intentionally unchanged full scan |
-| T459 | `labs/data/transaction_scan_t459_3a8k7.json` | 50k rows, 5 rounds, direct transaction scans: range limit 5 196.967 -> 9.042 ms (21.78x), range+vectors 179.023 -> 9.818 (18.23x), equality 176.035 -> 0.745 (236.16x), `n<500` limit 1000 170.305 -> 13.230 (12.87x), unfiltered limit 5 146.365 -> 4.421 (33.11x), all non-overlap; SQL inside `BEGIN`: equality 211.314 -> 1.724 (122.57x), range 232.445 -> 15.255 (15.24x), non-overlap | wide SQL `n<500` (25k rows) 347.116 -> 164.358 (2.11x), ranges overlap (one candidate outlier) = noise |
-| T460 | `labs/data/filter_compile_t460_0pbfp.json` | direct predicates, 20k payloads, 6 rounds: range `$gte`+`$lt` 13.455 -> 4.940 ms (2.72x), two-field range 13.399 -> 4.278 (3.13x), equality 12.565 -> 2.768 (4.54x), `$in` 7.888 -> 4.324 (1.82x), range+`$ne` 16.705 -> 7.615 (2.19x), `$or` ranges 24.005 -> 10.562 (2.27x) | direct `range_n` ranges overlap at one edge outlier = noisy positive; all SQL pushed-filter scan/count shapes have overlapping ranges = noise (ratios 0.955-1.473x); matching digests are the SQL claim |
+| T458 | `labs/data/sql_update_delete_pushdown_t458_fb6d3.json` | 30k rows, 5 rounds: update equality+AND 104.583 -> 1.972 ms (53.04x), OR 140.267 -> 4.891 (28.68x), range 41.214 -> 4.145 (9.94x), delete equality 153.591 -> 12.499 (12.29x), delete range 57.644 -> 18.106 (3.18x); ranges non-overlap | residual-expression control medians 115.622 -> 122.910, ranges overlap = noise/no claim; intentionally unchanged full scan |
+| T459 | `labs/data/transaction_scan_t459_3a8k7.json` | 50k rows, 5 rounds, direct transaction scans: range limit 5 196.967 -> 9.042 ms (21.78x), range+vectors 179.023 -> 9.818 (18.23x), equality 176.035 -> 0.745 (236.16x), `n<500` limit 1000 170.305 -> 13.230 (12.87x), unfiltered limit 5 146.365 -> 4.421 (33.11x), all non-overlap; SQL inside `BEGIN`: equality 211.314 -> 1.724 (122.57x), range 232.445 -> 15.255 (15.24x), non-overlap | wide SQL `n<500` (25k rows) medians 347.116 -> 164.358, ranges overlap (one candidate outlier) = noise/no claim |
+| T460 | `labs/data/filter_compile_t460_0pbfp.json` | direct predicates, 20k payloads, 6 rounds: two-field range 13.399 -> 4.278 ms (3.13x), equality 12.565 -> 2.768 (4.54x), `$in` 7.888 -> 4.324 (1.82x), range+`$ne` 16.705 -> 7.615 (2.19x), `$or` ranges 24.005 -> 10.562 (2.27x); non-overlap | direct `range_n` medians 13.455 -> 4.940, ranges overlap at one edge outlier = noise/no claim; all SQL pushed-filter scan/count shapes have overlapping ranges = noise/no claim; matching digests are the SQL check |
 
 ## Integrated paired run (T458 + T459 + T460 on merged `rnd-151`)
 
@@ -50,7 +52,7 @@ the five rounds.
 | transaction `UPDATE ... WHERE tenant=? AND n=?` | 150.354 (141.836-167.866) | 0.175 (0.145-1.330) | **860.6x** | ranges non-overlap |
 | transaction `UPDATE ... WHERE price>=? AND price<?` | 176.394 (153.836-228.650) | 120.908 (118.115-136.908) | **1.46x** | ranges non-overlap |
 | transaction `DELETE ... WHERE price=?` | 166.834 (160.143-190.451) | 0.074 (0.072-0.079) | **2251x** | ranges non-overlap |
-| transaction `DELETE ... WHERE price>=? AND price<?` | 187.253 (178.635-247.560) | 159.943 (144.202-185.020) | 1.17x | **ranges overlap = noise** |
+| transaction `DELETE ... WHERE price>=? AND price<?` | 187.253 (178.635-247.560) | 159.943 (144.202-185.020) | not claimed | **ranges overlap = noise** |
 | transaction `SELECT ... WHERE tenant=? AND n=? LIMIT 10` | 77.218 (72.685-113.034) | 0.235 (0.201-0.352) | **328.7x** | ranges non-overlap |
 | transaction `SELECT ... WHERE n>=? AND n<? LIMIT 100` | 80.105 (72.886-86.010) | 1.309 (1.112-1.669) | **61.2x** | ranges non-overlap |
 
@@ -58,8 +60,8 @@ Reading: T458's exact filter reaches T459's transaction scan for equality
 writes, producing three-digit speedups inside `BEGIN`. SQLite transaction range
 writes still skip payload range pushdown because staged rows can add storage
 classes; they only get T459's unfiltered transaction-scan reflection, so range
-update is 1.46x and range delete is overlapping noise. No format, API, or
-default path changed.
+update is 1.46x and range delete ranges overlap (no speedup claim). No format,
+API, or default path changed.
 
 ## Tests
 
