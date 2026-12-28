@@ -13,7 +13,7 @@ account, or network hop in the local read path.
 
 ## Requirements
 
-- **Python:** 3.11 or newer; pip installs numpy and scipy.
+- **Python:** 3.11 or newer; pip installs numpy, scipy, and gistory-sync.
 - **Node:** 20 or newer.
 - **Rust:** 1.85 or newer, optional; only for the library crate or the
   native wheel.
@@ -37,6 +37,10 @@ npx mycelium-db --help
 
 `npx` finds the CLI in a project install. Use `npm install -g mycelium-db`
 when you want `mycelium-db` on your PATH.
+
+Signed receipts and colony commands need the optional extra:
+`pip install "mycelium-db[forage]"`. See
+[Pinned forays and colonies](/mycelium/forage).
 
 From a checkout, install the research extras and run the example:
 

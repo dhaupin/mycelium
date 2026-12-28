@@ -49,7 +49,7 @@ the installer or service manager runs the sidecar command.
 
 ## 1. Site build and deploy
 
-The landing is a coreforge 1.10.4 React app. The source is `site.config.js`,
+The landing is a coreforge 1.11.0 React app. The source is `site.config.js`,
 `web/src`, `web/public`, and `web/index.html`; `web/dist` is generated and is
 not committed.
 
@@ -66,7 +66,7 @@ python -m http.server -d web/dist 8000
 ```
 
 `npm run build` is the coreforge wrapper around `prestruct build`; it renders
-all 28 routes plus the 404 page into `web/dist`. `npm run doctor` runs the site
+all 29 routes plus the 404 page into `web/dist`. `npm run doctor` runs the site
 doctor gates, including
 the head, route-table, theme, token, contrast, a11y, form, performance, docs,
 and language checks. `npm run content` adds the packstruct lint over
@@ -411,14 +411,11 @@ Python batch validator remains the only reproduction authority.
 
 ## 4. Coreforge rigging
 
-[dhaupin/coreforge](https://github.com/dhaupin/coreforge) 1.9.0 is the site
+[dhaupin/coreforge](https://github.com/dhaupin/coreforge) 1.11.0 is the site
 rig: the landing shell, prestruct prerender, Jekyll/freestruct docs lane, and
-the CI gates. 1.9.0 keeps the 1.8.x release-lane fixes and adds the rendered
-lane's registry probe, prerelease channel, and private-package guards; the
-`release.packages` multi-package form; the a la carte `release.config.json`
-form; the renamed `coreforge-ledger` pack; the shared why/what/how page seam;
-and the light-default manifest and update fixed-point fixes. The adoption is
-recorded in ADR-56.
+the CI gates. 1.11.0 carries the publish-lane `tagTrigger` and `environments`
+knobs (coreforge#240) and the shared shell app and CLI documentation. The
+adoption is recorded in ADR-56.
 
 What we use:
 

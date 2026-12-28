@@ -153,11 +153,17 @@ The frame is generated from committed receipts by `scripts/live_frame.py`.
   T231 tunes the shared executor, T232 adds scalar and MySQL collation parity,
   and T233 closes SQL edge gaps. T237-T239 add compatibility rounds, PostgreSQL
   table functions and LATERAL joins, and MySQL `JSON_TABLE`; T241 adds dialect
-  string aggregates. The corpora now pass PostgreSQL 104/104, MySQL 97/97, and
-  SQLite 60/60, and shared conformance passes 15/15; see `docs/SQL.md`.
-- Main-thread tasks through T429 are recorded; T228 completed the 24-hour soak
-  gate run (run `49800274737`, 86,400.048 s, 0 errors). T10 remains an open research fork; T11 closed
-  negative. C1 shipped the community store and `/community`; B1 shipped
+  string aggregates. T430-T446 add `ROWS FROM`, calendar `generate_series`,
+  bare-number intervals, array element access and `ANY`/`ALL` subqueries,
+  partial AND pushdown, `VALUES` rows and expressions, named windows,
+  grouping sets, locking clauses, temporary tables, and `DEFAULT` in inserts.
+  The corpora pass PostgreSQL 116/116, MySQL 102/102, and SQLite 64/64, and
+  shared conformance passes 15/15; see `docs/SQL.md`.
+- Main-thread tasks through T446 are recorded; T438-T439 add official pools,
+  symbiont mode, the `/pools` page, local work and pool progress, and the
+  colony device roster. T228 completed the 24-hour soak gate run (run
+  `49800274737`, 86,400.048 s, 0 errors). T10 remains an open research fork;
+  T11 closed negative. C1 shipped the community store and `/community`; B1 shipped
   `/bench`. T42/T52 recorded a maintainer decision to keep 6+5; roster
   collection is open at `/community` with 0 of 4 seats confirmed, and ballots
   stay closed until four real people fill the seats.
@@ -169,7 +175,7 @@ The frame is generated from committed receipts by `scripts/live_frame.py`.
   verify-release`; `scripts/verify_release.py` remains a manual check. The
   24-hour soak gate is complete (T228, run `49800274737`, receipt
   `labs/data/t228_soak_24h.json`); the S7 site/operations pilot remains open.
-- Site/docs: coreforge 1.10.4 builds 28 routes from `site.config.js` +
+- Site/docs: coreforge 1.11.0 builds 29 routes from `site.config.js` +
   `web/src` + `web/public`; `web/dist` is generated and ignored. Docs deploy to
   `https://docs.creadev.org/mycelium`.
 - DB contract: one writer lock, context close, iteration, closed errors.

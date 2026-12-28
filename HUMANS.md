@@ -45,8 +45,11 @@ the product.
 - **Lanes:** versioned data-only `LaneSpec` with `SearchSpec` and a
   public/private publication scope, fixed-corpus sweep, real-corpus holdout
   sweep, Pareto leaderboard, validator, community worker. `mycelium forage`
-  runs a pinned grid into data-only receipts, signs them, and syncs a colony
-  through env-held credentials; see [docs/FORAGE.md](docs/FORAGE.md).
+  runs a pinned grid into data-only receipts, signs them, lists official pools,
+  and shows local work and the colony device roster; colony commands sync over
+  a Gistory chain through env-held credentials. `mycelium forage symbiont`
+  lends idle cycles locally by default. See [docs/FORAGE.md](docs/FORAGE.md) and
+  [docs/SYMBIONT.md](docs/SYMBIONT.md).
 - **Edge:** a bounded Pages Function validator with cooldown and denylist.
 - **Shards:** deterministic SHA-256 key routing, vector routing with separate
   per-shard `index_nprobe`, per-shard snapshots, checksummed manifest, exact
@@ -203,7 +206,7 @@ python -m http.server -d web/dist 8000
 
 ## Deploy the site
 
-The public site source is a coreforge 1.10.4 React build. Cloudflare Pages uses `web`
+The public site source is a coreforge 1.11.0 React build. Cloudflare Pages uses `web`
 as the project root, `npm run build` as the build command, and `dist` as the
 output directory. The docs deploy separately through
 `.github/workflows/docs-deploy.yml` to
