@@ -436,7 +436,7 @@
         {
           "label": "ledger",
           "path": "web/src/data/releases.json",
-          "sha256": "cb92c8c999e5b20d7982446dfcb9cc78b4d4472dedad0ad91f17bed6dcf83fbf"
+          "sha256": "996cdccf803a700b8c38237d7ad590d5a4e743f17dcc3385e495c2d3bb0e4b72"
         }
       ],
       "title": "Release registry status"
