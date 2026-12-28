@@ -1680,6 +1680,139 @@ class MyceliumKV:
             prepared, changed_by_key=changed_by_key or None
         )
 
+    def _write_staged_puts(self, staged) -> dict:
+        """Write a transaction's all-put staged mapping in one WAL frame.
+
+        The mapping already owns its vectors and payloads, so the bulk path
+        builds the WAL item dicts once and applies the rows directly. It
+        avoids a second list of row tuples, a second list of ``prepared``
+        tuples, and the generic prepared-apply bookkeeping.
+        """
+        self._require_vectors("write_batch")
+        if self.compact:
+            rows = [
+                (
+                    (key, operation[1], operation[2])
+                    if len(operation) == 3
+                    else (key, operation[1], operation[2], operation[3])
+                )
+                for key, operation in staged.items()
+            ]
+            return self._write_put_rows(rows)
+        key_to_id = self._key_to_id
+        payloads = self._payloads
+        index = self._payload_index
+        old_payloads = {}
+        changed_by_key = {}
+        items = []
+        append_item = items.append
+        vector_dtype = self.vector_dtype
+        for position, (key, operation) in enumerate(staged.items()):
+            if not isinstance(key, str):
+                raise TypeError(f"operation {position} key must be a string")
+            if (
+                type(operation) is not tuple
+                or len(operation) not in (3, 4)
+                or operation[0] != "put"
+            ):
+                raise TypeError(
+                    f"operation {position} must be a (key, vector, payload) "
+                    "triple or a triple plus changed fields"
+                )
+            if len(operation) == 4 and operation[3] is not None:
+                changed_by_key[key] = tuple(operation[3])
+            array = operation[1]
+            payload = operation[2]
+            if not isinstance(array, np.ndarray):
+                array = self._vector(array, learn_dtype=True, copy=True)
+                vector_dtype = self.vector_dtype
+            elif vector_dtype is None:
+                vector_dtype = array.dtype
+                self.vector_dtype = vector_dtype
+            elif array.dtype != vector_dtype:
+                array = array.astype(vector_dtype)
+            if index is not None:
+                existing = key_to_id.get(key)
+                if existing is not None:
+                    old_payloads[key] = payloads[existing]
+            append_item(
+                {"op": "put", "key": key, "vector": array, "payload": payload}
+            )
+        if not items:
+            return {"written": 0, "deleted": 0, "count": len(self)}
+        self._append_log({"op": "batch", "items": items})
+        self._apply_put_mapping_items(
+            items, old_payloads, changed_by_key or None
+        )
+        self._maybe_flush()
+        return {"written": len(items), "deleted": 0, "count": len(self)}
+
+    def _apply_put_mapping_items(
+        self, items, old_payloads: dict, changed_by_key=None
+    ) -> None:
+        """Apply validated all-put WAL items in one array loop."""
+        key_to_id = self._key_to_id
+        keys = self._keys
+        vectors = self._vectors
+        bases = self._vector_basis
+        payloads = self._payloads
+        self.mark_dirty()
+        dirty = self._dirty
+        index = self._index
+        flat_index = isinstance(index, FlatIndex)
+        auto_flat = self.index_mode == "auto" and self.index_name == "flat"
+        cache_present = self._matrix_cache is not None
+        if cache_present and self._payload_index is not None:
+            self._reserve_matrix(len(vectors) + len(items))
+        for item in items:
+            key = item["key"]
+            array = item["vector"]
+            payload = item["payload"]
+            existing = key_to_id.get(key)
+            if existing is not None:
+                vectors[existing] = array
+                bases[existing] = "original"
+                payloads[existing] = payload
+                dirty = True
+                if cache_present:
+                    self._update_vector_cache_row(existing, array)
+            else:
+                existing = len(keys)
+                key_to_id[key] = existing
+                keys.append(key)
+                vectors.append(array)
+                bases.append("original")
+                payloads.append(payload)
+                if not dirty:
+                    if auto_flat and len(vectors) >= AUTO_INDEX_THRESHOLD:
+                        dirty = True
+                    elif not flat_index:
+                        if len(vectors) == 1:
+                            dirty = True
+                        else:
+                            index.add(array[None, :], [key])
+                if cache_present:
+                    self._append_vector_cache_row(array)
+        self._dirty = dirty
+        self._revision += len(items)
+        self._ordered_keys_cache = None
+        self._bounds_cache = None
+        self._separator_cache.clear()
+        self._payload_columns = None
+        payload_index = self._payload_index
+        if payload_index is not None:
+            if not old_payloads:
+                payload_index.add_many(
+                    [item["key"] for item in items],
+                    [item["payload"] for item in items],
+                )
+            else:
+                self._apply_payload_index_batch(
+                    ((item["key"], item["payload"]) for item in items),
+                    old_payloads,
+                    changed_by_key=changed_by_key,
+                )
+
     def _apply_prepared(self, prepared, changed_by_key=None) -> dict:
         """Encode and apply ``(is_put, key, vector, payload)`` rows."""
         if not prepared:
