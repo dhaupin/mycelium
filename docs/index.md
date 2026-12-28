@@ -74,7 +74,8 @@ remain the authority.
   contributor tracks, exact checks, and what happens after you submit.
 - [Pinned forays and colonies](/mycelium/forage) for data-only lane grids,
   signed receipts, official pools, local work and pool progress, and colony
-  sync over a Gistory chain.
+  sync over a Gistory chain, plus the
+  [colony view](https://mycelium.creadev.org/colony) for the browser roster.
 - [Symbiont mode](/mycelium/symbiont) for opt-in, bounded idle-cycle foraging
   over the [official pools](https://mycelium.creadev.org/pools) without a
   colony join, or on a separate compute chain with `--publish`.

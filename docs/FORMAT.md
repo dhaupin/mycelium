@@ -9,16 +9,12 @@ description: "Status: format freeze (T140), 2026-12-14. Scope: the bytes shared 
 
 **Status:** format freeze (T140), 2026-12-14
 **Scope:** the bytes shared by Python, Node, and the browser codec.
-**Related:** [DB.md](/mycelium/db), [PACKAGE.md](/mycelium/package),
-[SUCCESSION.md](/mycelium/succession), [SHARDING.md](/mycelium/sharding),
-[BROWSER_COMPUTE.md](/mycelium/browser-compute), [FORMAT_PLAN.md](/mycelium/format-plan),
-[../labs/PRD_ENGINE.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_ENGINE.md),
-[../experiments/conformance/README.md](https://github.com/dhaupin/mycelium/blob/main/experiments/conformance/README.md),
-[../labs/reports/e1-format-boundary-audit.md](https://github.com/dhaupin/mycelium/blob/main/labs/reports/e1-format-boundary-audit.md)
+**Related:** [DB.md](/mycelium/db), [PACKAGE.md](/mycelium/package), [SUCCESSION.md](/mycelium/succession),
+[SHARDING.md](/mycelium/sharding), [BROWSER_COMPUTE.md](/mycelium/browser-compute), [FORMAT_PLAN.md](/mycelium/format-plan),
+[PRD_ENGINE.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_ENGINE.md), [conformance README](https://github.com/dhaupin/mycelium/blob/main/experiments/conformance/README.md),
+[format-boundary audit](https://github.com/dhaupin/mycelium/blob/main/labs/reports/e1-format-boundary-audit.md)
 
-> **Naming note:** `MYCS3` here is **Mycelium Snapshot v3**, the portable
-> snapshot format. It is not NOAA's **Multi-Year CORS Solution 3** (also
-> abbreviated MYCS3), a geodetic product. See [LEGAL.md](https://github.com/dhaupin/mycelium/blob/main/LEGAL.md).
+> **Naming note:** `MYCS3` here is **Mycelium Snapshot v3**, the portable snapshot format, not NOAA's **Multi-Year CORS Solution 3** (also MYCS3), a geodetic product. See [LEGAL.md](https://github.com/dhaupin/mycelium/blob/main/LEGAL.md).
 
 This document is the contract the conformance harness checks. If the code and
 this document disagree, the code is wrong until the format is deliberately
@@ -48,9 +44,7 @@ byte-identical (T321-SQL-ZHZ03).
 
 ### What "byte-identical" means
 
-For `MYCS3` the whole file is not currently deterministic: the manifest carries
-`created`/`updated` timestamps and is compressed, and the compressed bytes can
-vary with the zlib implementation. The conformance contract therefore separates:
+For `MYCS3` the whole file is not deterministic today: `created`/`updated` timestamps and zlib compression make bytes vary with the zlib implementation. The conformance contract separates:
 
 | Surface | Byte-identical rule |
 | --- | --- |
@@ -81,9 +75,7 @@ across runtimes; see section 8.
 | `MYCW1\n` | legacy native WAL | - | - | none |
 | `MYCW2\n` | current native WAL | - | - | CRC-32 per frame |
 
-`MYCS4` is implemented in `mycelium/portable4.py` and read by the Python and
-Node readers. A bounded HTTP reader is in `mycelium/remote.py`; see
-[REMOTE.md](/mycelium/remote). The detailed layout is in [FORMAT_PLAN.md](/mycelium/format-plan).
+`MYCS4` is implemented in `mycelium/portable4.py` and read by Python and Node; `mycelium/remote.py` is the bounded HTTP reader ([REMOTE.md](/mycelium/remote)). Detailed layout: [FORMAT_PLAN.md](/mycelium/format-plan).
 
 ## 3. `MYCS3` portable snapshot
 
@@ -105,13 +97,7 @@ The digest is:
 SHA-256(bytes from offset 6 through the end of the codes section)
 ```
 
-That range includes both length fields, the compressed manifest, and the codes.
-The digest itself is not hashed. `MYCS3` must have exactly 32 trailing bytes
-after the codes; extra bytes are an error.
-
-`MYCS2` is the same layout without the digest. `MYCS1` is the same layout with
-an uncompressed JSON manifest and no digest. All three use the same two length
-fields and little-endian integers.
+The range includes both length fields, compressed manifest, and codes, not the digest. `MYCS3` requires exactly 32 trailing bytes after the codes; extra bytes are an error. `MYCS2` is this layout without the digest; `MYCS1` uses an uncompressed JSON manifest with no digest. All three share the two length fields and little-endian integers.
 
 ### 3.2 Manifest
 
@@ -235,12 +221,7 @@ dispatches on `codec` and validates `code_nbytes == dim`.
 
 ### 3.7 `MYCS4` section-directory snapshot
 
-`MYCS4` keeps the same manifest fields and packed code bytes as `MYCS3`, but
-replaces the two length-prefixed blobs with a fixed header and a directory of
-independently checksummed sections. The detailed layout is in
-[FORMAT_PLAN.md](/mycelium/format-plan). The section directory is what makes bounded
-HTTP reads possible: a reader fetches the header, directory, manifest, and only
-the index/key/payload/code ranges it needs. See [REMOTE.md](/mycelium/remote).
+`MYCS4` keeps the same manifest fields and packed code bytes as `MYCS3`, but replaces the two length-prefixed blobs with a fixed header and a directory of independently checksummed sections. The section directory enables bounded HTTP reads: a reader fetches the header, directory, manifest, and only the index/key/payload/code ranges it needs.
 
 ```text
 0       6    magic "MYCS4\n"
@@ -281,23 +262,11 @@ entry, key, payload, and code with bounded ranges. Python exposes
 A `MYCS4` writer adds a `codec_descriptor` object to the manifest:
 
 ```json
-{
-  "id": "packed-residual-e8",
-  "version": 1,
-  "params": {
-    "base_bits": 6,
-    "base_mask": 63,
-    "base_nbytes": 49,
-    "base_offset": 32,
-    "code_nbytes": 93,
-    "dim": 64,
-    "residual_bits": 5,
-    "residual_mask": 31,
-    "residual_nbytes": 40,
-    "residual_offset": 16
-  },
-  "digest": "<sha256 of canonical params>"
-}
+{"id": "packed-residual-e8", "version": 1,
+ "params": {"base_bits": 6, "base_mask": 63, "base_nbytes": 49, "base_offset": 32,
+            "code_nbytes": 93, "dim": 64, "residual_bits": 5, "residual_mask": 31,
+            "residual_nbytes": 40, "residual_offset": 16},
+ "digest": "<sha256 of canonical params>"}
 ```
 
 `params` holds the decode parameters, not the fit arrays; those stay in the
@@ -358,11 +327,8 @@ Readers treat malformed bytes as input errors, not crashes:
 
 `PackedD4Codec`:
 
-- `n_blocks = dim / 4`
-- `limit = 2^(bits - 1) - 1`
-- `offset = 2^(bits - 1)`
-- `bits_per_vector = n_blocks * 4 * bits`
-- `nbytes = ceil(bits_per_vector / 8)`
+- `n_blocks = dim / 4`; `limit = 2^(bits - 1) - 1`; `offset = 2^(bits - 1)`
+- `bits_per_vector = n_blocks * 4 * bits`; `nbytes = ceil(bits_per_vector / 8)`
 
 Encoding per block:
 
@@ -399,11 +365,8 @@ decoded = value * scale[block] + center[block * 4 + i]
 
 `PackedE8Codec` base:
 
-- `n_blocks = dim / 8`
-- `limit = 2^(base_bits - 1) - 1`
-- `base_offset = 2^(base_bits - 1)`
-- `bits_per_block = 8 * base_bits + 1`
-- `base_nbytes = ceil(n_blocks * bits_per_block / 8)`
+- `n_blocks = dim / 8`; `limit = 2^(base_bits - 1) - 1`; `base_offset = 2^(base_bits - 1)`
+- `bits_per_block = 8 * base_bits + 1`; `base_nbytes = ceil(n_blocks * bits_per_block / 8)`
 
 Encoding per block:
 
@@ -471,11 +434,7 @@ coordinate:
   parity/half bit. `residual_nbytes = ceil((dim / 8) * (8 * residual_bits + 1) / 8)`
   and `code_nbytes = base_nbytes + residual_nbytes + 4`.
 
-Both manifests carry `codec`, `dim`, `base_bits`, `residual_bits`,
-`residual_mode` (`scalar` or `e8`), `n_blocks`, `base_nbytes`, `residual_nbytes`,
-`code_nbytes`, `base_offset`, `residual_offset`, `base_mask`, `residual_mask`,
-`base_center`, and `base_scale`. Invalid bit widths, mode/codec mismatches, bad
-block counts, wrong widths, or mismatched masks must fail closed.
+Both manifests carry `codec`, `dim`, `base_bits`, `residual_bits`, `residual_mode` (`scalar` or `e8`), `n_blocks`, `base_nbytes`, `residual_nbytes`, `code_nbytes`, `base_offset`, `residual_offset`, `base_mask`, `residual_mask`, `base_center`, and `base_scale`. Invalid bit widths, mode/codec mismatches, bad block counts, wrong widths, or mismatched masks fail closed.
 
 ### 4.3 Rounding and parity rules
 
@@ -521,23 +480,12 @@ metadata. Identity lanes keep their existing ids and hashes.
 The `LaneSpec` canonical object is:
 
 ```json
-{
-  "base_bits": 6,
-  "block": 8,
-  "dim": 64,
-  "fit": "per-block-center-scale",
-  "kernel": "e8",
-  "packing": "little-endian-contiguous",
-  "residual_bits": 5,
-  "spec": 1
-}
+{"base_bits": 6, "block": 8, "dim": 64, "fit": "per-block-center-scale",
+ "kernel": "e8", "packing": "little-endian-contiguous", "residual_bits": 5, "spec": 1}
 ```
 
 Non-identity lanes add `transform`, `transform_seed`, and `transform_spec`.
-`spec_hash` is `SHA-256(canonical_json(spec))`, lowercase hex. `lane_id` is
-derived from `kernel`, `spec`, `dim`, `block`, `base_bits`, and `residual_bits`,
-plus the transform tag when present; `fit`, `packing`, and transform metadata
-are part of the hash.
+`spec_hash` is `SHA-256(canonical_json(spec))` in lowercase hex. `lane_id` derives from `kernel`, `spec`, `dim`, `block`, `base_bits`, `residual_bits`, and the transform tag when present; `fit`, `packing`, and transform metadata are in the hash.
 
 ## 5. `MYCD3` delta journal
 
@@ -591,10 +539,7 @@ Replay is last-operation-wins per key:
 Readers must reject a put whose vector dimension does not match the base
 snapshot, a truncated record, an unknown operation, or a CRC mismatch.
 
-A journal may repeat a key. Replay keeps the last operation, and readers report
-`duplicates` (distinct repeated keys) and `duplicate_records` (extra records).
-The append-only layout is mergeable across git branches with the driver in
-[GIT_DELTA.md](/mycelium/git-delta).
+Readers report `duplicates` (distinct repeated keys) and `duplicate_records` (extra records) for repeated keys; replay keeps the last operation. The append-only layout is mergeable across git branches with the driver in [GIT_DELTA.md](/mycelium/git-delta).
 
 ## 6. Native snapshots and WAL (host-owned)
 
@@ -664,10 +609,7 @@ Primitives:
 - vector = `u16 dim` + `dim * float32 LE`
 - code = `u16 length` + raw bytes
 
-`MYCW2` has a per-frame CRC. A torn tail or checksum mismatch is truncated on
-writable repair; a failed append is truncated back to its previous length
-before the error returns. A reader must not append after a partial frame. WAL
-framing and replay stay in the host, not in the shared byte core.
+A torn tail or checksum mismatch is truncated on writable repair; a failed append is truncated back to its previous length before the error returns. A reader must not append after a partial frame. WAL framing and replay stay in the host, not in the shared byte core.
 
 ## 7. Shard manifests
 
@@ -734,10 +676,7 @@ Rules:
 - `null` is allowed;
 - UTF-8 without a BOM.
 
-Python uses `json.dumps(value, sort_keys=True, separators=(",", ":"))`. The
-JavaScript receipt helper uses an explicit recursive serializer that sorts
-`Object.keys(value)` and calls `JSON.stringify` on scalars. These are not the
-same function:
+Python uses `json.dumps(value, sort_keys=True, separators=(",", ":"))`; the JavaScript receipt helper recursively sorts `Object.keys(value)` and calls `JSON.stringify` on scalars. They differ:
 
 | value | Python | JavaScript |
 | --- | --- | --- |
@@ -746,12 +685,7 @@ same function:
 | `{"s": "café"}` | `{"s":"caf\u00e9"}` | `{"s":"café"}` |
 | `{"n": NaN}` | `{"n":NaN}` (invalid JSON) | `{"n":null}` |
 
-The current lane and shard spec objects contain only integers and ASCII strings,
-so their hashes are stable today. Receipt schemas with floats, non-ASCII labels,
-or `-0` are runtime-local until one canonicalizer is implemented in both
-runtimes. Do not compare a Python `spec_hash` with a JavaScript receipt id, and
-do not add a float or non-ASCII field to a canonical object without a shared
-fixture. RFC 8785 JCS or a documented Python subset is the planned fix.
+Lane and shard spec objects contain only integers and ASCII strings, so their hashes are stable today. Receipt schemas with floats, non-ASCII labels, or `-0` stay runtime-local until one canonicalizer exists in both runtimes. Do not compare a Python `spec_hash` with a JavaScript receipt id, or add a float/non-ASCII field to a canonical object without a shared fixture. RFC 8785 JCS or a documented Python subset is the planned fix.
 
 ## 9. Operations that must be byte-identical
 
@@ -780,12 +714,7 @@ Not byte-identical today:
 - index internals (IVF state, graph state);
 - any host filesystem metadata.
 
-For a canonical export, `export_snapshot(..., sort_keys=True, timestamps=False)`
-orders records by key and omits `created`. Two stores with the same keys,
-payloads, codes and fit then produce the same bytes on one zlib implementation.
-That is the base-merge rule: take either compacted side, replay the merged
-deltas, and re-export canonically; both sides agree instead of asking a human to
-choose a binary.
+For canonical export, `export_snapshot(..., sort_keys=True, timestamps=False)` orders records by key and omits `created`; two stores with the same keys, payloads, codes, and fit produce the same bytes on one zlib implementation. Base-merge rule: take either compacted side, replay merged deltas, and re-export canonically; both sides agree without a human choosing a binary.
 
 ## 10. Golden vectors
 
@@ -837,14 +766,8 @@ still open or explicitly out of scope:
 7. Canonical JSON is not one function across Python and JavaScript. Integral
    floats, exponent formatting, and non-ASCII strings differ; see section 8.
 8. The native `.myc` format is not a portable contract.
-9. The `MYCS3` digest excludes the magic, so a one-byte magic change plus
-   removal of the 32-byte trailer turns a checksummed file into an accepted
-   `MYCS2` file. Legacy reads need an explicit opt-in or an authenticated
-   version field.
-10. Closed: Python and Node validate `code_nbytes` and the
-    `base_center`/`base_scale` lengths against `(codec, dim, bits)` before
-    decoding. A malformed manifest now raises instead of returning wrong
-    vectors.
+9. The `MYCS3` digest excludes the magic, so a one-byte magic change plus removal of the 32-byte trailer turns a checksummed file into an accepted `MYCS2` file; legacy reads need an explicit opt-in or an authenticated version field.
+10. Closed: Python and Node validate `code_nbytes` and `base_center`/`base_scale` lengths against `(codec, dim, bits)` before decoding; a malformed manifest now raises instead of returning wrong vectors.
 11. A torn `MYCD3` tail is rejected but not repairable, so one interrupted
     append makes the intact base snapshot unreadable too.
 12. Python writers use native-endian `float32` in `packed.py` and `wal.py`;
@@ -854,9 +777,7 @@ still open or explicitly out of scope:
 14. Python `LaneSpec.from_lane_id` and the JavaScript edge parser both reject
     non-canonical ids, including non-canonical transform suffixes. Keep the two
     parsers in sync when a new transform tag is added.
-15. Closed: the `MYCS4` header bytes 40-63 are outside the header CRC. Both
-    readers require them to be zero (ADR-55), so they are a reserved zero field
-    rather than unchecked padding.
+15. Closed: the `MYCS4` header bytes 40-63 are outside the header CRC; both readers require them to be zero (ADR-55), so they are a reserved zero field rather than unchecked padding.
 
 Each gap needs either a test that closes it or an explicit decision that it is
 out of scope.

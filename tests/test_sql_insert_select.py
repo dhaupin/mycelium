@@ -87,6 +87,7 @@ def test_insert_select_with_recursive_cte(sql):
 
 def test_insert_select_returning(sql):
     if not sql.dialect.returning:
+        # MySQL has no RETURNING; add RETURNING to the MySQL dialect to run this.
         pytest.skip("RETURNING is not supported by this dialect")
     sql.execute("CREATE TABLE copied (id TEXT PRIMARY KEY, title TEXT, embedding BLOB)")
     result = sql.execute(

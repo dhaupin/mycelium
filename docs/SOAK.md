@@ -133,6 +133,12 @@ operations, 0 errors, `verify_ok` true, p50 8.721 ms, p99 71.989 ms, and 242.6 M
 peak RSS (receipt `labs/data/t228_soak_24h.json`; report
 `labs/reports/T228_SOAK_24H.md`).
 
+The local T461-DOCS-WE5NG run completed on 2026-12-28 after resumes across 11
+segments: 86,400.045 s cumulative, 3,470,356 cycles, 334,887,355 operations,
+0 errors, 0 WAL repairs, `verify_ok` true, p50 10.664 ms, p99 154.642 ms, and
+222.1 MB peak RSS (receipt `.soak-24h/receipt.json`;
+[report](https://github.com/dhaupin/mycelium/blob/main/labs/reports/T461_SOAK_24H.md)).
+
 10M benchmark results and the host budget live in
 [Benchmark contract](/mycelium/benchmark#streaming-10m-runner-s3); the runner
 supports `--isolate-shards` and `--resume`. Use the native wheel (Linux x86_64,

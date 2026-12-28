@@ -75,6 +75,7 @@ def test_update_from_matches_through_the_key(tmp_path, dialect):
 @pytest.mark.parametrize("dialect", ["postgres", "sqlite"])
 def test_delete_using_matches_through_the_key(tmp_path, dialect):
     if dialect == "sqlite":
+        # SQLite has no DELETE ... USING; add it to the SQLite dialect to run this.
         pytest.skip("sqlite has no DELETE ... USING")
     db, engine = _engine(tmp_path, 400, dialect=dialect)
     try:

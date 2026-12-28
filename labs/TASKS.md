@@ -9,16 +9,57 @@ Next key: run the allocator; do not write a future key into this file.
 
 ## Live state
 
-- **Active task:** none; T462-SQL-KGDAX is done.
-- **Latest finished:** T462-SQL-KGDAX (multiple-column `UPDATE ... SET (a, b) = <row>`), T461-SQL-978HA (multi-column subquery as a row value, row `IS [NOT] NULL`, duplicate-key `row_to_json`), T458-DOCS-7BS7C (skip audit, shell verification, visual capture, and doc trims), T460-PERF-0PBFP (filter predicate compiler), T459-PERF-3A8K7 (transaction filtered scan), T458-PERF-FB6D3 (non-point UPDATE/DELETE pushdown), T459-DOCS-4E6FP (docs deploy link and trailing-slash gate), T458-SQL-WRATS (positional `ORDER BY` over a `VALUES` list and MySQL `column_0` names), T456-DOCS-AWRZQ (coreforge shell-page confirmation, skipped gates, merge decisions, and unopened-page sweep), T457-SITE-4M2QK (forage current shard), T456-OPS-BNVF2 (refreshed search-perf baseline), T455-PERF-77FYF (T453 first ordered read fix), T455-DOCS-H66P9 (archive audit and coverage/accuracy pass), T454-PERF-CK65X, T453-PERF-X9GND, T452-PERF-GCFV8, T451-PERF-S5FCQ (engine wins rounds), T452-DOCS-16P1J (docs cleanup and simplification pass), T451-DOCS-MHDS6 (docs accuracy pass after the 0.5.1 cut), T448-T450 (payload-index replace, compiled point UPDATE, 0.5.1 release readiness), T441-T446 (six SQL grammar gaps), T438-T439 (official pools, symbiont mode, local work, pool progress, and colony roster views), T430-T437 (`ROWS FROM`, calendar `generate_series`, intervals, arrays, `ANY`/`ALL`, partial pushdown), T428-T429 (CLI/nav coverage and the forage page).
+- **Active task:** none; T462-SQL-KGDAX, T461-SQL-978HA, and T461-DOCS-WE5NG are done.
+- **Latest finished:** T462-SQL-KGDAX (multiple-column `UPDATE ... SET (a, b) = <row>`), T461-SQL-978HA (multi-column subquery as a row value, row `IS [NOT] NULL`, duplicate-key `row_to_json`), T461-DOCS-WE5NG (soak write-up, final skip comments, colony/shell accuracy sweep, and five-page docs trim), T458-DOCS-7BS7C (skip audit, shell verification, visual capture, and doc trims), T460-PERF-0PBFP (filter predicate compiler), T459-PERF-3A8K7 (transaction filtered scan), T458-PERF-FB6D3 (non-point UPDATE/DELETE pushdown), T459-DOCS-4E6FP (docs deploy link and trailing-slash gate), T458-SQL-WRATS (positional `ORDER BY` over a `VALUES` list and MySQL `column_0` names), T456-DOCS-AWRZQ (coreforge shell-page confirmation, skipped gates, merge decisions, and unopened-page sweep), T457-SITE-4M2QK (forage current shard), T456-OPS-BNVF2 (refreshed search-perf baseline), T455-PERF-77FYF (T453 first ordered read fix), T455-DOCS-H66P9 (archive audit and coverage/accuracy pass), T454-PERF-CK65X, T453-PERF-X9GND, T452-PERF-GCFV8, T451-PERF-S5FCQ (engine wins rounds), T452-DOCS-16P1J (docs cleanup and simplification pass), T451-DOCS-MHDS6 (docs accuracy pass after the 0.5.1 cut), T448-T450 (payload-index replace, compiled point UPDATE, 0.5.1 release readiness), T441-T446 (six SQL grammar gaps), T438-T439 (official pools, symbiont mode, local work, pool progress, and colony roster views), T430-T437 (`ROWS FROM`, calendar `generate_series`, intervals, arrays, `ANY`/`ALL`, partial pushdown), T428-T429 (CLI/nav coverage and the forage page).
 - **Corpora:** PostgreSQL 119/119, MySQL 105/105, SQLite 67/67; shared conformance 15/15.
 - **Release:** the local tree carries the 0.5.1 cut; the published release is live on npm, PyPI, native PyPI (four wheels), and crates.io; `web/src/data/releases.json` is the source for registry status. T161-T163 exercised the release lane. Next open: the S7 site/operations pilot.
 - **Site and docs:** coreforge 1.11.0 builds 29 routes from `site.config.js` + `web/src` + `web/public`; `web/dist` is generated and ignored; docs deploy to `https://docs.creadev.org/mycelium`.
 - **Default lane:** `packed-residual-e8` 6+5. T42/T52 record the maintainer decision to keep 6+5; community roster is open at `/community` with 0 of 4 seats confirmed (issue #119), and ballots stay closed.
 - **Shards:** local key-hash and vector-aware shards, `search_workers`, read-only index-only handles, batched all-resident shard search (T245), and bounded `ShardedSearch` (T240); 32-shard vector routing rejected as the next 10M build.
-- **Long soak:** the 24-hour gate passed in T228 (run `49800274737`, 86,400.048 s, 0 errors); resumable runs and hosts are in `docs/SOAK.md`.
+- **Long soak:** the 24-hour gate passed in T228 (run `49800274737`, 86,400.048 s, 0 errors), and local T461-DOCS-WE5NG completed 86,400.045 s with 0 errors, 0 WAL repairs, 222.1 MB peak RSS, and p99 154.642 ms (receipt `.soak-24h/receipt.json`; report `labs/reports/T461_SOAK_24H.md`); resumable runs and hosts are in `docs/SOAK.md`.
 - **Open:** S7 site/operations pilot, codec proposals (`docs/CODEC_PROPOSALS.md`), research fork T10 (T11 closed negative), and community roster seats.
 - **History:** full session notes, per-task detail, the 2026-12-17 labs metric snapshot, and the coreforge migration checklist are in [TASKS_ARCHIVE.txt](TASKS_ARCHIVE.txt); the prior full AGENTS.md notes are in [AGENTS_ARCHIVE.txt](AGENTS_ARCHIVE.txt). Pinned measurements stay in [LAWS.md](LAWS.md).
+
+## Session note (2026-12-28, T461-DOCS-WE5NG)
+
+Branch `integration/t461-accuracy-soak-2026-12-28`: recorded the completed local
+24-hour soak in `labs/reports/T461_SOAK_24H.md` (86,400.045 s, 3,470,356
+cycles, 334,887,355 operations, 0 errors, 0 WAL repairs, `verify_ok` true, p50
+10.664 ms, p99 154.642 ms, 222.1 MB peak RSS, 11 segments; receipt
+`.soak-24h/receipt.json`) and linked it from `docs/SOAK.md`.
+
+Annotated all 12 remaining skips (2 Godot, 1 WASM gate, 9 SQL dialect) with
+one-line why/run-condition comments; no test logic changed. Probed SQLite
+3.45.1, DuckDB 2.0.1, and PostgreSQL (pgserver): SQLite lacks
+`DELETE ... USING`; DuckDB and PostgreSQL accept it plus `RETURNING`,
+`UPDATE FROM`, and `NULLS FIRST/LAST`. MySQL had no local server; its skips
+assert MySQL grammar limits, and the pg8000/pymysql/mysql.connector clients are
+installed. None of the 9 in-process dialect skips becomes runnable from an
+external engine; all 12 remain skipped by design.
+
+Accuracy: fixed `docs/API.md` (collection handles, match fields, codec default,
+operations, connector methods) and `docs/HTTP_API.md` (metrics, status/error
+codes, auth on `/health`, D1 error shapes, endpoints); fixed
+`web/src/pages/nav.js` to filter drawer links already in `site.nav` so `/pools`
+and `/colony` appear once; clarified symbiont publish credentials in
+`docs/FORAGE.md` and `docs/SYMBIONT.md`; added the `/colony` link to
+`docs/index.md`. `docs/apps.md`, `docs/connectors.md`, `web/public/_redirects`,
+and `site.config.js` verified with no change; the redirect map covers all 24
+legacy `.html` routes from the pre-cutover site. Merged staging T461/T462 SQL
+commits; fixed the corpus prose counts to 119/105/67 to match the files and
+receipts.
+
+Trims: `docs/SQL.md` 1,542 -> 1,455 lines, `docs/FORMAT.md` 862 -> 783,
+`docs/FINDINGS.md` 736 -> 522, `docs/CLI.md` 535 -> 510, `docs/PUBLISHING.md`
+394 -> 368; facts, links, headings, and numbers kept.
+
+Checks: full pytest 4,741 passed, 12 skipped, 33 warnings in 451.22 s on the
+merged tree (4,677 passed, 12 skipped before merging T461/T462 SQL; previous
+pass: 4,665 passed, 12 skipped); `check_docs.py` 506 files, 0 missing, 0 drift;
+`task_ids.py check` 350 rows, max T462; focused tests 283 + 28 passed;
+`npm run content` 42 gates, 12 skipped, PASS; `npm run doctor` 52 gates,
+2 skipped, 0 fail; `preflight --changed` PASS; web build 30/30 pages and 13
+web-contract tests PASS; `git diff --check` PASS.
 
 ## Session note (2026-12-28, T458-DOCS-7BS7C)
 
@@ -163,6 +204,7 @@ ledger below is the canonical one-line index for every task, newest first.
 
 | Task | Work | Status | Evidence |
 | --- | --- | --- | --- |
+| T461-DOCS-WE5NG | Document the completed 24-hour soak, annotate the final 12 skips, verify colony/shell docs, menu, and redirects, and trim the five longest docs pages. | done | `labs/reports/T461_SOAK_24H.md`, `docs/SOAK.md`, `tests/test_sql_{function_coverage,insert_select,order_limit,update_from_index,write_path}.py`, `tests/test_examples_godot_demo.py`, `tests/test_wasm_high_recall.py`, `docs/{API,HTTP_API,CLI,SQL,FORMAT,FINDINGS,PUBLISHING,FORAGE,SYMBIONT,index}.md`, `web/src/pages/nav.js`, `changelog.d/t461-soak-accuracy-cleanup.md`, `labs/TASKS.md` |
 | T458-DOCS-7BS7C | Classify and rerun cheap pytest skips, confirm shell behaviors and visual capture, and trim grown docs. | done | `tests/{test_graph_index,test_high_recall_evidence,test_high_recall_perf,test_release,test_sql_function_coverage,test_stream_scale,test_vector_stream_scale,test_wasm_high_recall}.py`, `docs/{how,what,theme,connectors,release-lanes,PUBLISHING}.md`, `web/src/shared/{how,what}.md`, `AGENTS.md`, `docs/INSTALL.md`, `labs/COREFORGE_MIGRATION.md`, `changelog.d/t458-skip-shell-cleanup.md`, `labs/TASKS.md` |
 | T460-PERF-0PBFP | Filter predicate compiler specialization: `mycelium/filters.py` folds scalar equality, membership, `$exists`, and single/multi-operator ranges into per-field matchers while preserving missing/bool/number/NaN/nested/custom-mapping semantics and validation errors. Paired 20k payloads, 6 alternating rounds: direct range 13.455 -> 4.940 ms (2.72x, edge overlap = noisy positive), two-field range 13.399 -> 4.278 (3.13x), equality 12.565 -> 2.768 (4.54x), `$in` 7.888 -> 4.324 (1.82x), range+`$ne` 16.705 -> 7.615 (2.19x), `$or` ranges 24.005 -> 10.562 (2.27x); all except the first range non-overlapping. SQL pushed scan/count ranges overlap = noise (0.955-1.473x) with matching digests. Tests: new differential matrix + 250 random filters; merged broad 809 passed, 4 skipped (2 subprocess receipt tests pass under `.venv`, 4 passed). | done | `mycelium/filters.py`, `tests/test_filters_fast_t460.py`, `experiments/filter_compile_speed.py`, `labs/reports/T460_PERF_0PBFP_FILTER_COMPILE.md`, `labs/data/filter_compile_t460_0pbfp.json`, `changelog.d/t460-perf-filter-compile.md` |
 | T459-PERF-3A8K7 | Transaction filtered scan fast path: `Transaction._scan` uses exact base payload-index candidates plus staged puts/deletes, avoids full records dictionary and vector copies, and preserves cursors/prefix/reverse/limit/include_vectors/owned-ref behavior with exact full-row fallback. Paired 50k rows, 5 alternating rounds: direct range limit5 196.967 -> 9.042 ms (21.78x), range+vectors 179.023 -> 9.818 (18.23x), equality 176.035 -> 0.745 (236.16x), `n<500` limit1000 170.305 -> 13.230 (12.87x), unfiltered limit5 146.365 -> 4.421 (33.11x), all non-overlap; SQL inside `BEGIN` equality 211.314 -> 1.724 (122.57x), range 232.445 -> 15.255 (15.24x), non-overlap; wide `n<500` 347.116 -> 164.358 (2.11x) ranges overlap = noise. Integrated with T458+T460: transaction equality update 150.354 -> 0.175 ms (860.6x), equality delete 166.834 -> 0.0741 (2251x), equality select 77.218 -> 0.235 (328.7x), range select 80.105 -> 1.309 (61.2x), all non-overlap; range update 1.46x non-overlap, range delete 1.17x overlap = noise. Digests match. Tests: 114 focused; merged broad 809 passed, 4 skipped; integrated test 2 passed. | done | `mycelium/transactions.py`, `tests/test_transaction_scan_t459.py`, `tests/test_sql_engine_integrated_t458_t460.py`, `experiments/transaction_scan_speed.py`, `experiments/sql_engine_integrated_t458_t460_speed.py`, `labs/reports/T459_PERF_3A8K7_TRANSACTION_SCAN.md`, `labs/reports/T458_T460_ENGINE_INTEGRATED_PERF.md`, `labs/data/transaction_scan_t459_3a8k7.json`, `labs/data/sql_engine_integrated_t458_t460.json`, `changelog.d/t459-perf-transaction-scan.md` |

@@ -7,11 +7,7 @@ description: "Exploratory results from intersecting two {5}x{12} duoprisms (\"pi
 
 # Findings: intersecting 4D duoprisms
 
-Exploratory results from intersecting two `{5}x{12}` duoprisms ("pitwadips")
-in R^4, plus a scan across `{p}x{q}`. Everything here is reproducible with the
-scripts in `experiments/`. Receipts are in `labs/data/`. Where a current receipt
-exists, the numbers below match it; earlier runs kept for comparison are marked
-as historical receipts.
+Exploratory results from intersecting two `{5}x{12}` duoprisms ("pitwadips") in R^4, plus a scan across `{p}x{q}`. All results reproduce with `experiments/` scripts; receipts are in `labs/data/`. Numbers match current receipts where they exist; earlier runs are marked historical.
 
 ## Setup
 
@@ -42,18 +38,11 @@ duoprism with that polygon doubled:
 | `pi/p` in the p-plane | `{2p} x {q}` | `2pq` | `2p + q` |
 | `pi/p` and `pi/q` | `{2p} x {2q}` | `4pq` | `2p + 2q` |
 
-Reason: the intersection of a regular p-gon with its `pi/p` rotation is a
-regular 2p-gon, and the other plane is untouched. Consequences, all confirmed
-numerically:
+Reason: a regular p-gon intersected with its `pi/p` rotation is a regular 2p-gon, and the other plane is untouched. Consequences, all confirmed numerically:
 
 - **Volume** = `area(2p-gon, R) * area(q-gon)` with `R = cos(pi/p)/cos(pi/(2p))`.
-- **All vertices lie on a common 3-sphere**, because a duoprism's vertices are
-  `(2p-gon vertex, q-gon vertex)` and each factor is regular. This explains the
-  "isogonal" family seen in the rotation scan: it is just a duoprism, and
-  duoprisms are vertex-transitive.
-- `experiments/duoprism_family_scan.py` checks vertex count, facet count, volume, and spherical
-  vertices across `p in 3..8`, `q in 3..12`, both modes: **120/120 for all four
-  properties.**
+- **All vertices lie on a common 3-sphere**: duoprism vertices are `(2p-gon vertex, q-gon vertex)` and each factor is regular. This explains the "isogonal" rotation-scan family: it is a duoprism, and duoprisms are vertex-transitive.
+- `experiments/duoprism_family_scan.py` checks vertex count, facet count, volume, and spherical vertices across `p in 3..8`, `q in 3..12`, both modes: **120/120 for all four properties.**
 
 ## Result 3: generic rotations produce genuinely new polytopes
 
@@ -70,9 +59,7 @@ and facet counts only `{17, 22, 29, 34}`.
 
 ## Result 4 (negative): not the 600-cell, not a quaternion group
 
-The half-step intersection has 120 vertices on `S^3`, the same count as the
-600-cell / binary icosahedral group. It is tempting to identify them. It does
-not hold:
+The half-step intersection has 120 vertices on `S^3`, the same count as the 600-cell / binary icosahedral group, but they are not identical:
 
 - Quaternion multiplication is **not** closed on the normalized vertex set:
   all 14,400 products (over every choice of real axis, and up to sign) fall
@@ -107,24 +94,15 @@ A Penrose tiling is a 2D slice of a 5D cubic lattice. The dimension rule is
 | 3D | 6D | 3D | icosahedral quasicrystal |
 | 4D | 8D | 4D | H4 / 600-cell analogue |
 
-The cut-and-project engine (`mycelium.geometry.quasicrystal`) implements this
-general recipe. The 2D case is exact via the pentagrid; the 3D and 4D
-projections run but are **not yet validated** (the 3D point set's coordination
-statistics look sparse, so the window or scaling still needs work).
+The cut-and-project engine (`mycelium.geometry.quasicrystal`) implements this recipe. The 2D case is exact via the pentagrid; 3D and 4D projections run but are **not yet validated** (3D coordination statistics look sparse, so the window or scaling still needs work).
 
 The confirmed 4D objects are the regular polytopes:
 
-- **600-cell**: 120 vertices, 720 edges. Its vertices are exactly the unit
-  quaternions of the binary icosahedral group, and they are **closed under
-  quaternion multiplication** (0 bad products out of 14,400). Edge length is
-  `1/phi`. This is the strongest concrete "successor to vectors" result so far:
-  in 4D, rotations are numbers you can multiply.
+- **600-cell**: 120 vertices, 720 edges; its vertices are exactly the unit quaternions of the binary icosahedral group, **closed under quaternion multiplication** (0 bad products out of 14,400), with edge length `1/phi`. This is the strongest concrete "successor to vectors" result so far: in 4D, rotations are numbers you can multiply.
 - **24-cell**: 24 vertices (the D4 roots), 96 edges. D4 is the densest lattice
   packing in 4D and the 24-cell is its Voronoi cell.
 
-Contrast with Result 4: the 120-vertex duoprism intersection is *not* the
-600-cell, even though both have 120 vertices on a sphere. Both are now viewable
-side by side.
+Contrast with Result 4: the 120-vertex duoprism intersection is *not* the 600-cell, though both have 120 vertices on a sphere. Both are viewable side by side.
 
 Geometry checks are covered by `tests/test_geometry.py`,
 `tests/test_penrose.py`, `tests/test_polytopes.py`, and
@@ -137,16 +115,10 @@ number 24, Voronoi cell the 24-cell). `mycelium.lattice.d4` provides an exact
 nearest-point decoder, the 24 minimal vectors, the Voronoi cell, and a bijective
 integer encoding.
 
-- **Exact decoder:** 0 mismatches against brute force on 300 random queries.
-  Quantizing is O(1) per vector.
-- **Scale-free error:** second moment `G` is 0.0767 for D4 versus 0.0839 for
-  Z^4, an 8.6% reduction at equal point density (raw MSE is not comparable
-  because D4 has covolume 2).
-- **Integer keys:** 20,000 quantized vectors produced 19,967 unique keys
-  (max bucket 2), with exact encode/decode round-trips.
-- **ANN index:** quantize the query to a cell, search that cell plus its 24
-  neighbours: 99% recall@1 while examining 36 candidates out of 20,000 (0.18%).
-  Brute force is 0.52 ms/query.
+- **Exact decoder:** 0 mismatches against brute force on 300 random queries; quantizing is O(1) per vector.
+- **Scale-free error:** second moment `G` is 0.0767 for D4 versus 0.0839 for Z^4, an 8.6% reduction at equal point density (raw MSE is not comparable because D4 has covolume 2).
+- **Integer keys:** 20,000 quantized vectors produced 19,967 unique keys (max bucket 2), with exact encode/decode round-trips.
+- **ANN index:** quantize the query to a cell and search that cell plus its 24 neighbours: 99% recall@1 while examining 36 candidates out of 20,000 (0.18%); brute force is 0.52 ms/query.
 
 This is the first concrete store primitive: integer keys, exact decoding, and a
 bounded 25-cell search.
@@ -167,10 +139,7 @@ The report is written to gitignored `experiments/out/d4_report.json`.
 | 1.5 | 86.8% | 364 | 1.8% | 0.10 |
 | 2.5 | 99.7% | 1,758 | 8.8% | 0.40 |
 
-Brute force is 1.38 ms/query, so radius 2.5 is about 3.5x faster. The candidate
-fraction stays near 10% as N grows from 20k to 400k: 11.2% at 20k and 10.1% at
-400k. The receipt reports 2.9x at 20k, 3.8x at 100k, and 3.3x at 400k.
-Receipt: `labs/data/d4_store_bench.json`.
+Brute force is 1.38 ms/query, so radius 2.5 is ~3.5x faster. Candidate fraction stays near 10% as N grows from 20k to 400k: 11.2% at 20k, 10.1% at 400k. Receipt reports 2.9x at 20k, 3.8x at 100k, 3.3x at 400k (`labs/data/d4_store_bench.json`).
 
 **D4PQIndex (D = 4m).** Split a vector into 4D blocks, encode each block as one
 D4 integer, and use ADC over decoded blocks plus exact rerank. On 64D data
@@ -179,37 +148,18 @@ D4 integer, and use ADC over decoded blocks plus exact rerank. On 64D data
 - 13.5x compression (151 bits versus 2048 bits for float32).
 - 96.0% recall@10 at 300 candidates (3% of the data).
 - Reconstruction MSE 9.7.
-- Negative result: naive block voting shortlists 83.2% of the data and reaches
-  only 30.9% recall; ADC is the right mode.
-- Pure-Python ADC is not faster than numpy brute force; the win is memory.
+- Negative result: naive block voting shortlists 83.2% of the data and reaches only 30.9% recall; ADC is the right mode. Pure-Python ADC is not faster than numpy brute force; the win is memory.
 
 ## Result 9: Real embeddings and packed codes
 
-**Real data.** 20 Newsgroups (11,314 documents) -> TF-IDF (20k features) ->
-TruncatedSVD 64D. 8,000 train, 300 held-out queries, seed 7. Explained variance
-8.6% across 64 components.
+**Real data.** 20 Newsgroups (11,314 documents) -> TF-IDF (20k features) -> TruncatedSVD 64D; 8,000 train, 300 held-out queries, seed 7, explained variance 8.6% across 64 components.
+- 4D index on a PCA-4 projection (14.6% variance): 96.4% recall@10 at 21.5% candidates, 0.34 ms versus 0.54 ms brute force (~1.6x). Probes=0 gives 64.4% recall at 1.9% candidates and a 10x speedup; real data is less clustered than synthetic, so full recall costs more candidates.
+- 64D D4-PQ with affine per-block normalization: 15.6x compression (131 bits versus 2048), reconstruction MSE 0.098, 97.1% recall@10 at 300 candidates.
+- Fixed-width packed codes: 6 bits/coordinate gives 48 bytes/vector (5.3x), MSE 0.0025, 96.9% recall@10 at 300 candidates; 8 bits gives 64 bytes (4x), MSE 0.0001, 96.8% recall.
 
-- 4D index on a PCA-4 projection (14.6% variance): 96.4% recall@10 at 21.5%
-  candidates, 0.34 ms versus 0.54 ms brute force (~1.6x). Probes=0 gives 64.4%
-  recall at 1.9% candidates and a 10x speedup; the real data is less clustered
-  than the synthetic set, so the full-recall point costs more candidates.
-- 64D D4-PQ with affine per-block normalization: 15.6x compression (131 bits
-  versus 2048), reconstruction MSE 0.098, 97.1% recall@10 at 300 candidates.
-- Fixed-width packed codes: 6 bits/coordinate gives 48 bytes/vector (5.3x),
-  MSE 0.0025, 96.9% recall@10 at 300 candidates; 8 bits gives 64 bytes (4x),
-  MSE 0.0001, 96.8% recall.
+**Failure mode (historical ADR-8 receipt).** Raw D4-PQ (no affine fit) collapsed on real embeddings: mean code 0.1 bits, 5% recall. LSA coordinates sit inside one lattice cell, so the code was nearly constant. Per-block center/scale is required, not optional; the packed codec already did this and the variable-length quantizer now does too. Receipt: `labs/data/d4_real_report.json`.
 
-**Failure mode worth recording (historical ADR-8 receipt).** Raw D4-PQ (no
-affine fit) collapsed on real embeddings: mean code 0.1 bits, 5% recall. LSA
-coordinates sit inside a single lattice cell, so the code was nearly constant.
-Per-block center/scale is required, not optional. The packed codec already did
-this; the variable-length quantizer now does too. Receipt:
-`labs/data/d4_real_report.json`.
-
-**Tradeoff.** Variable-length keys compress more (15.6x) but use a coarser
-unit-scale lattice (~2 bits/coordinate). Packed 6-bit codes are larger (5.3x)
-but about 40x lower reconstruction MSE and O(1) random access. Pick by whether
-memory or accuracy dominates.
+**Tradeoff.** Variable-length keys compress more (15.6x) but use a coarser unit-scale lattice (~2 bits/coordinate); packed 6-bit codes are larger (5.3x) with ~40x lower reconstruction MSE and O(1) random access. Pick by whether memory or accuracy dominates.
 
 ## Result 10: IVF makes high-dimensional search sublinear
 
@@ -241,277 +191,113 @@ Real LSA (8k, nlist=64), brute 0.92 ms:
 Flat ADC at 300 candidates gets 97.1% at 1.13 ms; IVF matches it at nprobe=16
 in 0.55 ms (2.1x), and nprobe=4 is 4.6x faster at 90.6% recall.
 
-**Design lesson (historical first IVF run).** Residual encoding is required.
-The first IVF attempt encoded raw vectors with a global PQ, so every point
-inside a coarse cell shared a code; recall was ~20% even with all cells probed.
-Encoding `x - centroid` fixed it. The quantizer must see local variation, the
-same lesson as the affine fit.
+**Design lesson (historical first IVF run).** Residual encoding is required: the first IVF attempt used a global PQ on raw vectors, so points inside a coarse cell shared a code and recall was ~20% even with all cells probed. Encoding `x - centroid` fixed it; the quantizer must see local variation, as with the affine fit.
 
 ## Result 11: E8 beats D4 per dimension, but real recall is saturated
 
-E8's normalized second moment is 0.0716 versus 0.0765 for D4 (6.4% lower),
-matching theory. In 64D product quantization, E8 blocks (8D) cut reconstruction
-MSE from 9.79 to 6.44 (-34%) at the same cell scale, or to 7.64 (-22%) at
-matched density. On synthetic clusters E8 improves recall@10 at 300 candidates
-from 96.8% to 99.1%, and at 100 from 83.1% to 89.0%. On real 20 Newsgroups LSA
-the 300-candidate rerank already reaches 97.1% for both; E8 gains 0.4 points at
-100 candidates. Code size needs a unified packed codec before any compression
-claim: D4's Cantor key is 129-151 bits, E8's raw-coordinate code 79-93 bits,
-and D4's coordinate sum 44-54 bits. Receipt: `labs/data/e8_report.json`.
+E8's normalized second moment is 0.0716 versus 0.0765 for D4 (6.4% lower), matching theory. In 64D product quantization, E8 blocks (8D) cut reconstruction MSE from 9.79 to 6.44 (-34%) at the same cell scale, or 7.64 (-22%) at matched density. On synthetic clusters E8 improves recall@10 at 300 candidates from 96.8% to 99.1%, and at 100 from 83.1% to 89.0%. On real 20 Newsgroups LSA the 300-candidate rerank already reaches 97.1% for both; E8 gains 0.4 points at 100 candidates. Code size needs a unified packed codec before any compression claim: D4's Cantor key is 129-151 bits, E8's raw-coordinate code 79-93 bits, D4's coordinate sum 44-54 bits. Receipt: `labs/data/e8_report.json`.
 
 ## Result 12: A persistent KV store with pluggable indexes
 
-`MyceliumKV` supports `put`/`get`/`delete`/`nearest`, bulk `put_many`, and
-snapshots. On 10k synthetic 64D vectors (`labs/data/kv_report.json`): `get`
-~0.5 us; flat search 1.25 ms (100%), D4-PQ 1.44 ms (96.8%), E8-PQ 1.43 ms
-(99.1%), D4-IVF 0.28 ms (99.7%), E8-IVF 0.27 ms (99.7%). A flat snapshot is
-2.27 MB (exact float32 vectors plus a JSON manifest); save ~113 ms, load ~28 ms,
-first query ~6 ms. The initial snapshot design rebuilt the ANN index on the
-first search after load (1.3-1.8 s, historical baseline); Result 14 records the
-warm snapshot change. The snapshot keeps exact vectors for reranking; later
-results add packed codes and persisted indexes.
+`MyceliumKV` supports `put`/`get`/`delete`/`nearest`, bulk `put_many`, and snapshots. On 10k synthetic 64D vectors (`labs/data/kv_report.json`): `get` ~0.5 us; flat search 1.25 ms (100%), D4-PQ 1.44 ms (96.8%), E8-PQ 1.43 ms (99.1%), D4-IVF 0.28 ms (99.7%), E8-IVF 0.27 ms (99.7%). A flat snapshot is 2.27 MB (exact float32 vectors plus JSON manifest); save ~113 ms, load ~28 ms, first query ~6 ms. The initial snapshot rebuilt the ANN index on first search after load (1.3-1.8 s, historical baseline); Result 14 records the warm change. Snapshots keep exact vectors for reranking; later results add packed codes and persisted indexes.
 
 ## Open questions
 
-1. **D4 lattice / 24-cell as a vector primitive.** Decoder, integer keys, a
-   multi-probe 4D index, a D4-PQ index, real-embedding checks, and packed codes
-   are implemented and tested (Results 7-10). IVF now makes high-D search
-   sublinear. Next: compare against IVF-PQ/HNSW on recall, memory, build time,
-   and packed-code throughput.
-2. **Validate the 3D/4D cut-and-project.** Fix the window and density, then
-   check the point set against known icosahedral diffraction peaks.
-3. **Exceptional polytopes from deeper intersections.** Intersect three or more
-   duoprisms, or use `{3}x{3}`, `{4}x{4}`, `{3}x{5}` etc., and look for the
-   24-cell, 120-cell, or 600-cell.
-4. **Algebraic field.** The intersection vertices of `{5}x{12}` should live in
-   `Q(zeta_5, zeta_12)` (contains both `sqrt(5)` and `sqrt(3)`). Determine the
-   exact ring and whether it supports a useful multiplication.
-5. **Classify the generic 240-vertex polytopes.** Are any uniform? Compute
-   f-vectors and compare against the uniform polychora tables.
-6. **Parameter sweeps.** Vary p, q, radii, and rotations; score candidates on
-   symmetry, volume ratio, vertex count, and computation cost.
-7. **What operation is actually better than a vector?** The geometry is rich,
-   but "successor to vectors" needs a concrete algebraic or algorithmic win.
-   Candidates: quaternion multiplication (600-cell) and exact D4 decoding.
+1. **D4 lattice / 24-cell as a vector primitive.** Decoder, integer keys, multi-probe 4D index, D4-PQ index, real-embedding checks, and packed codes are implemented and tested (Results 7-10); IVF makes high-D search sublinear. Next: compare against IVF-PQ/HNSW on recall, memory, build time, and packed-code throughput.
+2. **Validate the 3D/4D cut-and-project.** Fix the window and density, then check the point set against known icosahedral diffraction peaks.
+3. **Exceptional polytopes from deeper intersections.** Intersect three or more duoprisms, or use `{3}x{3}`, `{4}x{4}`, `{3}x{5}` etc., and look for the 24-cell, 120-cell, or 600-cell.
+4. **Algebraic field.** The `{5}x{12}` intersection vertices should live in `Q(zeta_5, zeta_12)` (contains `sqrt(5)` and `sqrt(3)`). Determine the exact ring and whether it supports useful multiplication.
+5. **Classify the generic 240-vertex polytopes.** Are any uniform? Compute f-vectors and compare against uniform polychora tables.
+6. **Parameter sweeps.** Vary p, q, radii, and rotations; score candidates on symmetry, volume ratio, vertex count, and computation cost.
+7. **What operation is actually better than a vector?** Geometry is rich, but "successor to vectors" needs a concrete algebraic or algorithmic win. Candidates: quaternion multiplication (600-cell) and exact D4 decoding.
 
 ## Result 13: Packed E8 at matched bytes
 
-Fixed-width E8 codes only win if the shared parity is stored once. A historical
-probe in ADR-12 found that packing doubled coordinates at `bits` each wastes
-one bit per coordinate and loses to D4 (6-bit MSE 0.167 vs 0.060). Storing the
-D8 floor plus one parity bit per 8D block costs 49 bytes per 64D vector
-(D4: 48) and lowers MSE 30% on synthetic 64D (0.0417 vs 0.0599) and 21% on real
-LSA (0.0019 vs 0.0024); at 8 bits it is 65 vs 64 bytes, 31% lower on synthetic
-and 27% lower on real LSA. Recall is unchanged (~97.5% real, 100% synthetic).
-The lesson is to exploit the lattice's shared parity, not just its density.
-Receipt: `labs/data/packed_e8_report.json`.
+Fixed-width E8 codes only win if the shared parity is stored once. A historical ADR-12 probe found packing doubled coordinates at `bits` each wastes one bit per coordinate and loses to D4 (6-bit MSE 0.167 vs 0.060). Storing the D8 floor plus one parity bit per 8D block costs 49 bytes per 64D vector (D4: 48) and lowers MSE 30% on synthetic 64D (0.0417 vs 0.0599), 21% on real LSA (0.0019 vs 0.0024); at 8 bits it is 65 vs 64 bytes, 31% lower synthetic and 27% lower real LSA. Recall is unchanged (~97.5% real, 100% synthetic): exploit the lattice's shared parity, not just its density. Receipt: `labs/data/packed_e8_report.json`.
 
 ## Result 14: Warm KV snapshots
 
-Persisting PQ centers, IVF centroids, codes, and labels in the snapshot raises
-size 10-20% (2.27 -> 2.49-2.73 MB for 10k x 64D) and load to 0.23-0.59 s, but
-the first query after load is 4-6 ms versus the 1.3-1.8 s historical cold
-baseline. `nearest` stays about 0.27 ms for IVF/E8-IVF and `get` stays ~0.5 us.
-Stale snapshots still rebuild lazily. At this step snapshots still kept exact
-vectors; Result 16 later adds compact code-only snapshots. Receipt:
-`labs/data/kv_report.json`.
+Persisting PQ centers, IVF centroids, codes, and labels in the snapshot raises size 10-20% (2.27 -> 2.49-2.73 MB for 10k x 64D) and load to 0.23-0.59 s, but first query after load is 4-6 ms versus the 1.3-1.8 s historical cold baseline. `nearest` stays ~0.27 ms for IVF/E8-IVF and `get` ~0.5 us. Stale snapshots still rebuild lazily; at this step snapshots still kept exact vectors, and Result 16 later adds compact code-only snapshots. Receipt: `labs/data/kv_report.json`.
 
 ## Result 15: Crash-safe writes with a WAL
 
-Historical JSON-lines WAL receipt (`labs/EXPERIMENTS.md` E13; no current
-receipt). `MyceliumKV` appended put/put_many/delete records to a JSON-lines WAL
-before mutating memory, replayed them on load, and truncated the log only after
-a durable snapshot replace. A truncated final line is ignored, so a crash loses
-only the incomplete record. 5,000 32D puts: 77 us/put without fsync, 1.26 ms
-with fsync, 3.4 MB log, 88 ms replay; flush compacts to a 0.61 MB snapshot.
-The current framed WAL is Result 18 and `labs/data/wal_report.json`.
+Historical JSON-lines WAL receipt (`labs/EXPERIMENTS.md` E13; no current receipt). `MyceliumKV` appended put/put_many/delete records to a JSON-lines WAL before mutating memory, replayed them on load, and truncated the log only after a durable snapshot replace. A truncated final line is ignored, so a crash loses only the incomplete record. 5,000 32D puts: 77 us/put without fsync, 1.26 ms with fsync, 3.4 MB log, 88 ms replay; flush compacts to a 0.61 MB snapshot. The current framed WAL is Result 18 and `labs/data/wal_report.json`.
 
 ## Result 16: Code-only compact snapshots
 
-A 6-bit E8 base plus a 5-bit packed residual stores 10k x 64D in a 0.953 MB
-snapshot (95.3 bytes/vector), MSE 8.3e-05, and keeps 99.0% recall@10 versus
-100% for exact float32 vectors; compact flat first query is 6.2 ms. Compact
-E8-PQ is 0.953 MB at 98.0% but cold (1.3 s) because index state is skipped. A
-4-bit residual reaches 98.8% at 0.863 MB, only 0.2 points below 5-bit. Earlier
-historical comparisons put a 6-bit packed E8 base alone at 90.2%, an 8-bit base
-(65 bytes) at 97.0%, and a 10-bit scalar code (80 bytes) at 99.2%. Those
-comparisons are not in the current receipt, and the lattice advantage is in
-the index. Receipt: `labs/data/compact_report.json`.
+A 6-bit E8 base plus a 5-bit packed residual stores 10k x 64D in a 0.953 MB snapshot (95.3 bytes/vector), MSE 8.3e-05, and keeps 99.0% recall@10 versus 100% for exact float32 vectors; compact flat first query is 6.2 ms. Compact E8-PQ is 0.953 MB at 98.0% but cold (1.3 s) because index state is skipped. A 4-bit residual reaches 98.8% at 0.863 MB, only 0.2 points below 5-bit. Earlier historical comparisons put a 6-bit packed E8 base alone at 90.2%, an 8-bit base (65 bytes) at 97.0%, and a 10-bit scalar code (80 bytes) at 99.2%; those comparisons are not in the current receipt, and the lattice advantage is in the index. Receipt: `labs/data/compact_report.json`.
 
 ## Result 17: Incremental compact writes
 
-After the first compact save, new vectors encode once against the fixed base and
-land in the WAL as `put_code` records. A 1k batch on a 9k x 64D store takes
-0.51 s plus a 35 ms flush, 9.2x faster than a 4.95 s full save; the code WAL is
-0.165 MB, the snapshot is 0.953 MB, and crash replay restores 10k codes in
-0.54 s at 99.4% recall. Receipt: `labs/data/incremental_compact_report.json`.
+After the first compact save, new vectors encode once against the fixed base and land in the WAL as `put_code` records. A 1k batch on a 9k x 64D store takes 0.51 s plus a 35 ms flush, 9.2x faster than a 4.95 s full save; the code WAL is 0.165 MB, snapshot 0.953 MB, and crash replay restores 10k codes in 0.54 s at 99.4% recall. Receipt: `labs/data/incremental_compact_report.json`.
 
 ## Result 18: Binary WAL with group commit
 
-Length-prefixed frames produce a 0.769 MB WAL for 5,000 32D puts and replay it
-in 47.8 ms (historical JSON baseline: 3.4 MB and 88 ms, Result 15). A 5k batch
-is one frame and one fsync: 65.1 ms versus about 7.3 s for 5k individual fsyncs
-at the receipt's 1.46 ms/put. A 5k x 64D compact code WAL is 0.549 MB and parses
-in 16.6 ms; decoding the codes dominates the 300.5 ms load. Legacy JSON WALs
-still load and are appended in JSON until the next flush. Receipt:
-`labs/data/wal_report.json`.
+Length-prefixed frames produce a 0.769 MB WAL for 5,000 32D puts and replay it in 47.8 ms (historical JSON baseline: 3.4 MB, 88 ms, Result 15). A 5k batch is one frame and one fsync: 65.1 ms versus ~7.3 s for 5k individual fsyncs at the receipt's 1.46 ms/put. A 5k x 64D compact code WAL is 0.549 MB and parses in 16.6 ms; decoding codes dominates the 300.5 ms load. Legacy JSON WALs still load and are appended in JSON until the next flush. Receipt: `labs/data/wal_report.json`.
 
 ## Result 19: Vant sidecar
 
-Vant's existing `VectorStorage` connector boundary carried a real workload
-without changing Vant's storage. A stdlib HTTP Mycelium sidecar indexed 120
-Markdown files from Vant's docs into 918 chunks at 384D in 287 ms (one batch
-request). An earlier per-document `addBulk` run took 19.9 s (historical
-receipt); the batch request at 287 ms is 69x faster. The compact snapshot is
-0.746 MB, the exact-chunk self-hit passes, and average search is 26.6 ms (first
-43 ms, warm 3 ms). Receipt: `labs/data/vant_sidecar_report.json`. The connector is async and refuses Vant's sync
-surfaces instead of silently using local memory. The hash embedder is lexical,
-so relevance is modest; T18 is a portable JS snapshot to remove the Python
-process from reads.
+Vant's existing `VectorStorage` connector boundary carried a real workload without changing Vant's storage. A stdlib HTTP Mycelium sidecar indexed 120 Markdown files from Vant's docs into 918 chunks at 384D in 287 ms (one batch request); an earlier per-document `addBulk` run took 19.9 s (historical receipt), so the batch is 69x faster. The compact snapshot is 0.746 MB, the exact-chunk self-hit passes, and average search is 26.6 ms (first 43 ms, warm 3 ms). Receipt: `labs/data/vant_sidecar_report.json`. The connector is async and refuses Vant's sync surfaces instead of silently using local memory. The hash embedder is lexical, so relevance is modest; T18 is a portable JS snapshot to remove the Python process from reads.
 
 ## Result 20: Portable Node snapshot
 
-Historical `MYCS1` receipt (`labs/EXPERIMENTS.md` E18; superseded by `MYCS2`):
-a 918-chunk, 384D compact index exports to a 1.315 MB `MYCS1` file: 0.821 MB
-manifest/payloads and 0.494 MB packed codes. Node decodes the E8 base plus
-residual in 16.8 ms, returns the exact-chunk self-hit, and searches in 0.4 ms
-on average (0-1 ms per query) with no sidecar. The export is a one-time Python
-step; reads and searches are Python-free. The read-only connector refuses
-writes instead of pretending a local map is the index. Payload text is 62% of
-the file, which T19 targets.
+Historical `MYCS1` receipt (`labs/EXPERIMENTS.md` E18; superseded by `MYCS2`): a 918-chunk, 384D compact index exports to a 1.315 MB `MYCS1` file (0.821 MB manifest/payloads, 0.494 MB packed codes). Node decodes the E8 base plus residual in 16.8 ms, returns the exact-chunk self-hit, and searches in 0.4 ms average (0-1 ms per query) with no sidecar. The export is a one-time Python step; reads and searches are Python-free. The read-only connector refuses writes instead of pretending a local map is the index. Payload text is 62% of the file, which T19 targets.
 
 ## Result 21: Compressed portable snapshot
 
-`MYCS2` compresses the 0.821 MB JSON manifest to 0.253 MB with zlib and keeps
-the 0.494 MB code blob raw, cutting the portable file from 1.315 MB to
-0.747 MB (43% smaller). Node loads 918 chunks at 384D in 21.5 ms, returns the
-exact self-hit, and searches in 0.8 ms on average. `MYCS1` remains readable.
-The code blob is the random-access floor; payload text is what compresses.
-Receipt: `labs/data/vant_snapshot_report.json`.
+`MYCS2` compresses the 0.821 MB JSON manifest to 0.253 MB with zlib and keeps the 0.494 MB code blob raw, cutting the portable file from 1.315 MB to 0.747 MB (43% smaller). Node loads 918 chunks at 384D in 21.5 ms, returns the exact self-hit, and searches in 0.8 ms average. `MYCS1` remains readable; the code blob is the random-access floor, and payload text is what compresses. Receipt: `labs/data/vant_snapshot_report.json`.
 
 ## Result 22: Node-written portable snapshot
 
-Node encodes the E8 base plus residual, appends one vector to a `MYCS2`
-snapshot, and writes the file itself. Starting from 918 vectors: add (embed +
-encode + save) 58 ms, save 30.5 ms, reload 14 ms, live and reloaded
-self-hits true, count 919, file 0.748 MB. Python still reads the Node-written
-manifest. No Python or sidecar is involved once the source snapshot exists.
-`addBulk` currently saves once per document, which T21 targets. Receipt:
-`labs/data/vant_writable_report.json`.
+Node encodes the E8 base plus residual, appends one vector to a `MYCS2` snapshot, and writes the file itself. Starting from 918 vectors: add (embed + encode + save) 58 ms, save 30.5 ms, reload 14 ms, live and reloaded self-hits true, count 919, file 0.748 MB; Python still reads the Node-written manifest. No Python or sidecar is involved once the source snapshot exists. `addBulk` currently saves once per document, which T21 targets. Receipt: `labs/data/vant_writable_report.json`.
 
 ## Result 23: Node batch writes
 
-Node appends 100 vectors in one connector batch and one `MYCS2` save. With
-Vant's `VectorStorage.addBulk` delegating to the connector batch: 75 ms batch,
-32.4 ms save, 0.75 ms per vector, 16.6 ms reload, 100/100 exact self-hits, and
-a 0.803 MB file (918 -> 1018 vectors). The Vant default `addBulk` loops
-`addAsync` per document and never calls a connector batch method; a local patch
-adds the delegation and the finding is filed upstream:
-https://github.com/dhaupin/vant/issues/708. Receipt:
-`labs/data/vant_batch_report.json`.
+Node appends 100 vectors in one connector batch and one `MYCS2` save. With Vant's `VectorStorage.addBulk` delegating to the connector batch: 75 ms batch, 32.4 ms save, 0.75 ms per vector, 16.6 ms reload, 100/100 exact self-hits, and a 0.803 MB file (918 -> 1018 vectors). Vant's default `addBulk` loops `addAsync` per document and never calls a connector batch method; a local patch adds the delegation and the finding is filed upstream: https://github.com/dhaupin/vant/issues/708. Receipt: `labs/data/vant_batch_report.json`.
 
 ## Result 24: Node deletion
 
-The writable snapshot physically removes a vector: keep-list, code copy, matrix
-copy, then one save. Deleting one of 918 vectors through Vant's
-`VectorStorage.delete` took 55 ms including save (29.9 ms save), reloaded in
-20.8 ms, and left 917 vectors. The deleted ID is absent from keys and search
-results, and 50/50 sampled remaining vectors still self-hit. The nearest
-surviving sibling answered the deleted vector's query. Receipt:
-`labs/data/vant_delete_report.json`.
+The writable snapshot physically removes a vector: keep-list, code copy, matrix copy, then one save. Deleting one of 918 vectors through Vant's `VectorStorage.delete` took 55 ms including save (29.9 ms save), reloaded in 20.8 ms, and left 917 vectors. The deleted ID is absent from keys and search results, and 50/50 sampled remaining vectors still self-hit. The nearest surviving sibling answered the deleted vector's query. Receipt: `labs/data/vant_delete_report.json`.
 
 ## Result 25: Batch Node deletion
 
-One connector `deleteBulk` call removes 100 of 918 vectors with one rebuild and
-one save: 30 ms batch, 27.5 ms save, 0.3 ms per ID, 15.1 ms reload, 818 vectors
-left, file 0.664 MB. No deleted ID remains in keys, and no deleted ID appears in
-the deleted vectors' top-5; 50/50 sampled survivors still self-hit. Vant has no
-batch-delete surface, so the demo calls the connector directly. Receipt:
-`labs/data/vant_batch_delete_report.json`.
+One connector `deleteBulk` call removes 100 of 918 vectors with one rebuild and one save: 30 ms batch, 27.5 ms save, 0.3 ms per ID, 15.1 ms reload, 818 vectors left, file 0.664 MB. No deleted ID remains in keys, and no deleted ID appears in the deleted vectors' top-5; 50/50 sampled survivors still self-hit. Vant has no batch-delete surface, so the demo calls the connector directly. Receipt: `labs/data/vant_batch_delete_report.json`.
 
 ## Result 26: Durable checksummed snapshots
 
-`MYCS3` adds a SHA-256 over the length-prefixed manifest and raw codes. Saving
-with fsync took 38.6 ms versus 31.9 ms without, a 6.7 ms durability cost; reload
-took 12.4 ms. A one-byte truncation was rejected as truncated, and a one-byte
-code flip was rejected as a checksum mismatch. `MYCS1`/`MYCS2` remain readable,
-and Python and Node read each other's `MYCS3` files. Receipt:
-`labs/data/durable_report.json`.
+`MYCS3` adds a SHA-256 over the length-prefixed manifest and raw codes. Saving with fsync took 38.6 ms versus 31.9 ms without, a 6.7 ms durability cost; reload took 12.4 ms. A one-byte truncation was rejected as truncated, and a one-byte code flip was rejected as a checksum mismatch. `MYCS1`/`MYCS2` remain readable, and Python and Node read each other's `MYCS3` files. Receipt: `labs/data/durable_report.json`.
 
 ## Result 27: Vertical-slice database
 
-`MyceliumDB` runs open -> batch put -> get -> search -> delete -> WAL replay ->
-flush -> MYCS3 export -> Node read. On 500 64D vectors: batch put 16.95 ms, get
-0.002 ms, search 0.338 ms, initial flush 262.5 ms. A 3.2 KB WAL replayed 25 adds
-and 10 deletes on reopen in 28.8 ms and restored 515 vectors. Export took
-40.7 ms to 0.051 MB; Node loaded in 10 ms, searched in 3 ms, and returned
-`doc-500` as top-1. Receipt: `labs/data/vertical_slice_report.json`.
+`MyceliumDB` runs open -> batch put -> get -> search -> delete -> WAL replay -> flush -> MYCS3 export -> Node read. On 500 64D vectors: batch put 16.95 ms, get 0.002 ms, search 0.338 ms, initial flush 262.5 ms. A 3.2 KB WAL replayed 25 adds and 10 deletes on reopen in 28.8 ms and restored 515 vectors. Export took 40.7 ms to 0.051 MB; Node loaded in 10 ms, searched in 3 ms, and returned `doc-500` as top-1. Receipt: `labs/data/vertical_slice_report.json`.
 
 ## Result 28: Codec lanes
 
-`packed-residual-e8` and `packed-d4` are registered codecs. `MYCS3` carries the
-codec id and parameters, and Node dispatches both decoders. At 256 x 64D, E8 is
-93 bytes per code and 0.026 MB per file; D4 is 48 bytes and 0.015 MB. Both
-Python and Node return `lane-000`; E8 builds/exports in 167 ms, D4 in 79 ms.
-Unknown codec ids are rejected. E8 remains the default because it has the lower
-reconstruction error. Receipt: `labs/data/lane_report.json`.
+`packed-residual-e8` and `packed-d4` are registered codecs. `MYCS3` carries the codec id and parameters, and Node dispatches both decoders. At 256 x 64D, E8 is 93 bytes per code and 0.026 MB per file; D4 is 48 bytes and 0.015 MB. Both Python and Node return `lane-000`; E8 builds/exports in 167 ms, D4 in 79 ms. Unknown codec ids are rejected. E8 remains the default because it has the lower reconstruction error. Receipt: `labs/data/lane_report.json`.
 
 ## Result 29: Delta journal
 
-`MyceliumSnapshot.append()` stores `MYCD1` records beside the base snapshot and
-avoids rewriting the full codes. Appending 100 vectors to the 918-vector corpus
-took 30.3 ms and 0.160 MB; reload applied the delta to 1018 vectors in 35.9 ms
-with 100/100 self-hits. A full save compacted to 0.802 MB in 40.1 ms and reloaded
-in 18.0 ms. The demo also fixed a Node E8 residual offset bug: residual bits
-started at 0 instead of `base_nbytes * 8`. Receipt: `labs/data/delta_report.json`.
+`MyceliumSnapshot.append()` stores `MYCD1` records beside the base snapshot and avoids rewriting the full codes. Appending 100 vectors to the 918-vector corpus took 30.3 ms and 0.160 MB; reload applied the delta to 1018 vectors in 35.9 ms with 100/100 self-hits. A full save compacted to 0.802 MB in 40.1 ms and reloaded in 18.0 ms. The demo also fixed a Node E8 residual offset bug: residual bits started at 0 instead of `base_nbytes * 8`. Receipt: `labs/data/delta_report.json`.
 
 ## Result 30: Checksummed delta and auto-compaction
 
-`MYCD2` adds a CRC32 trailer to every delta record. A flipped byte fails with
-"checksum mismatch" and a truncated journal fails with "truncated". At a 64-record
-threshold, appending 40 records to an existing 40-record delta triggered a full
-compaction in 42.7 ms and left 998 vectors. A later manual save compacted 10 more
-appends in 38.8 ms and left 1008 vectors. Legacy `MYCD1` journals still load, but
-must be compacted before further appends. The current
-`labs/data/delta_integrity_report.json` receipt runs `MYCD3` with the same CRC
-rejection and compaction behavior.
+`MYCD2` adds a CRC32 trailer to every delta record. A flipped byte fails with "checksum mismatch" and a truncated journal fails with "truncated". At a 64-record threshold, appending 40 records to an existing 40-record delta triggered full compaction in 42.7 ms and left 998 vectors. A later manual save compacted 10 more appends in 38.8 ms and left 1008 vectors. Legacy `MYCD1` journals still load but must be compacted before further appends. The current `labs/data/delta_integrity_report.json` receipt runs `MYCD3` with the same CRC rejection and compaction behavior.
 
 ## Result 31: Delta tombstones
 
-`MYCD3` adds an operation byte: puts and tombstones share one checksummed
-journal. `deleteBulk(file, ids)` writes tombstones and removes in memory. At 918
-base vectors, 40 appends plus 20 deletes produced 60 records and 0.065 MB; reload
-returned 938 vectors with every deleted ID absent and 20/20 survivor self-hits in
-21.7 ms. Auto-compaction at 70 records took 38.1 ms and left 928 vectors; a
-manual save took 37.3 ms and left 933. Receipt:
-`labs/data/delta_delete_report.json`.
+`MYCD3` adds an operation byte: puts and tombstones share one checksummed journal. `deleteBulk(file, ids)` writes tombstones and removes in memory. At 918 base vectors, 40 appends plus 20 deletes produced 60 records and 0.065 MB; reload returned 938 vectors with every deleted ID absent and 20/20 survivor self-hits in 21.7 ms. Auto-compaction at 70 records took 38.1 ms and left 928 vectors; a manual save took 37.3 ms and left 933. Receipt: `labs/data/delta_delete_report.json`.
 
 ## Result 32: Batched delta replay
 
-`_applyDelta()` replays a delta in one rebuild by tracking the last tombstone per
-ID. On 200 records (100 puts, 100 tombstones) at 918 base vectors, batched load
-took 26.3 ms versus 145.6 ms for the sequential path, a 5.5x saving, with
-identical keys and a final count of 918. T27's reload fell from 127.6 ms to
-35.9 ms; T29's tombstone reload fell from 75.1 ms to 21.7 ms. Manual save still
-compacts in 38.6 ms. Receipt: `labs/data/delta_replay_report.json`.
+`_applyDelta()` replays a delta in one rebuild by tracking the last tombstone per ID. On 200 records (100 puts, 100 tombstones) at 918 base vectors, batched load took 26.3 ms versus 145.6 ms sequential, a 5.5x saving, with identical keys and final count 918. T27's reload fell from 127.6 ms to 35.9 ms; T29's tombstone reload fell from 75.1 ms to 21.7 ms. Manual save still compacts in 38.6 ms. Receipt: `labs/data/delta_replay_report.json`.
 
 ## Result 33: Python reads Node deltas
 
-`portable_reader.py` decodes a Node `MYCS3` snapshot, validates the `MYCD3`
-sidecar CRC, and applies puts/tombstones in one rebuild. A fixture with 40 puts
-and 20 tombstones loaded in Python with 938 keys, exactly matching Node; deleted
-IDs were absent, and the surviving `py-39` self-hit. Python load took 409.9 ms,
-full save 133.5 ms to 0.751 MB, and reload 334.5 ms. `MyceliumDB.open_portable`
-also returned 938 rows. Receipt: `labs/data/python_delta_report.json`.
+`portable_reader.py` decodes a Node `MYCS3` snapshot, validates the `MYCD3` sidecar CRC, and applies puts/tombstones in one rebuild. A fixture with 40 puts and 20 tombstones loaded in Python with 938 keys, exactly matching Node; deleted IDs were absent, and the surviving `py-39` self-hit. Python load took 409.9 ms, full save 133.5 ms to 0.751 MB, and reload 334.5 ms. `MyceliumDB.open_portable` also returned 938 rows. Receipt: `labs/data/python_delta_report.json`.
 
 ## Result 34: Python writes Node deltas
 
-`append_delta()` and `PortableSnapshot.append()`/`delete_bulk()` write `MYCD3`
-records from Python. A test wrote 20 puts and 20 tombstones to a Node `MYCS3`
-base. Node loaded the result with 918 matching keys, the deleted IDs absent, and
-all 10 appended survivors present. The journal was 0.033 MB; Node read it in
-31.8 ms and compacted it in 38.8 ms. Python reloaded 918 rows with no delta.
-Receipt: `labs/data/python_delta_write_report.json`.
+`append_delta()` and `PortableSnapshot.append()`/`delete_bulk()` write `MYCD3` records from Python. A test wrote 20 puts and 20 tombstones to a Node `MYCS3` base. Node loaded the result with 918 matching keys, deleted IDs absent, and all 10 appended survivors present. The journal was 0.033 MB; Node read it in 31.8 ms and compacted it in 38.8 ms. Python reloaded 918 rows with no delta. Receipt: `labs/data/python_delta_write_report.json`.
 
 ## Result 35: First lane Pareto sweep
 

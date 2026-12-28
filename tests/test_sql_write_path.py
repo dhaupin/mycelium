@@ -72,6 +72,7 @@ def test_an_update_does_not_materialize_the_columns_it_filled(sparse, dialect):
 @pytest.mark.parametrize("dialect", DIALECTS)
 def test_returning_reads_an_omitted_column_as_null(sparse, dialect):
     if not RETURNING[dialect]:
+        # MySQL has no RETURNING; add RETURNING to the MySQL dialect to run this.
         pytest.skip(f"{dialect} has no RETURNING")
     db, catalog = sparse
     engine = Engine(db, catalog, dialect=dialect)
@@ -84,6 +85,7 @@ def test_returning_reads_an_omitted_column_as_null(sparse, dialect):
 @pytest.mark.parametrize("dialect", DIALECTS)
 def test_a_write_from_a_join_reads_an_omitted_column(sparse, dialect):
     if dialect == "mysql":
+        # MySQL has no DELETE ... USING/UPDATE ... FROM; add them to its dialect to run.
         pytest.skip("mysql has no DELETE ... USING or UPDATE ... FROM")
     db, catalog = sparse
     engine = Engine(db, catalog, dialect=dialect)

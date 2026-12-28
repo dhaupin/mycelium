@@ -157,7 +157,7 @@ def test_a_row_only_function_needs_a_row(db):
 def test_a_documented_missing_name_answers_42883(dialect, db):
     engine = Engine(db, Catalog.from_store(db), dialect=dialect)
     missing = sorted(DOCUMENTED_MISSING[dialect])
-    # Every documented missing function exists here, so no gap assertion remains.
+    # MySQL has no recorded gap; add a name to DOCUMENTED_MISSING["mysql"] to run this.
     if not missing:
         pytest.skip(f"{dialect} has no recorded gap left")
     for name in missing[:5]:
@@ -169,7 +169,7 @@ def test_a_documented_missing_name_answers_42883(dialect, db):
 @pytest.mark.parametrize("dialect", sorted(SYNTAX_ONLY), ids=sorted(SYNTAX_ONLY))
 def test_a_grammar_only_name_is_a_syntax_error_not_a_missing_function(dialect, db):
     names = sorted(SYNTAX_ONLY[dialect])
-    # This dialect has no documented syntax-only function names left to assert.
+    # MySQL/SQLite have no grammar-only name; add one to SYNTAX_ONLY to run this.
     if not names:
         pytest.skip(f"{dialect} has no grammar-only name")
     engine = Engine(db, Catalog.from_store(db), dialect=dialect)
