@@ -86,7 +86,18 @@ from mycelium.payload_index import EXTREME_UNKNOWN, ordered_extreme
 from mycelium.portable import looks_portable
 from mycelium.search_budget import SearchBudget
 from mycelium.search_calibration import SearchCalibration
-from .sqlite.affinity import INTEGER, NUMERIC, REAL, affinity_for
+from .sqlite.affinity import (
+    FAST_INTEGER,
+    FAST_REAL,
+    FAST_TEXT,
+    INTEGER,
+    INTEGER_MAX,
+    INTEGER_MIN,
+    NUMERIC,
+    REAL,
+    affinity_for,
+    coercer_fast_kind,
+)
 from .catalog import (
     Catalog,
     Column,
@@ -243,6 +254,7 @@ MAX_TABLE_FUNCTION_ROWS = 1_000_000
 # Insert payloads are almost always these exact types; a single set probe per
 # value skips the per-row row-value scan on the common path.
 _SCALAR_PAYLOAD_TYPES = frozenset({str, int, float, bool, type(None)})
+_FAST_COERCER_TYPES = (type(None), str, int, float)
 _TEXT_TYPES = frozenset(
     {"text", "varchar", "char", "character", "character varying", "name"}
 )
@@ -3198,6 +3210,7 @@ class Engine:
         self._plan_memo: dict[tuple[int, int], tuple] = {}
         self._autoincrement_cache: dict[tuple[int, int], tuple] = {}
         self._insert_plan_memo: dict[tuple[int, int], tuple] = {}
+        self._insert_fast_memo: dict[int, tuple] = {}
         self._point_update_memo: dict[tuple[int, int], tuple] = {}
         self._point_plan_memo: dict[tuple, tuple] = {}
         self._schema_generation = 0
@@ -3219,6 +3232,7 @@ class Engine:
         self._point_plan_memo.clear()
         self._point_plan_quick.clear()
         self._insert_plan_memo.clear()
+        self._insert_fast_memo.clear()
         self._point_update_memo.clear()
         self._autoincrement_cache.clear()
         self._order_plan_quick.clear()
@@ -5163,7 +5177,13 @@ class Engine:
         required = []
         for column, name, is_vector, coerce_column, position in slots:
             if name == key_name:
-                key_slot = (position, coerce_column)
+                key_kind = coercer_fast_kind(coerce_column)
+                key_slot = (
+                    position,
+                    coerce_column,
+                    _FAST_COERCER_TYPES[key_kind] if key_kind else None,
+                    key_kind == FAST_INTEGER,
+                )
                 key_bigint = column.data_type == "bigint"
                 continue
             if is_vector and name == table.vector:
@@ -5171,13 +5191,23 @@ class Engine:
                 continue
             # A second vector column is not the stored vector; the general path
             # keeps it in the payload uncoerced, so this one does too.
-            payload_specs.append((name, position, None if is_vector else coerce_column))
+            payload_coercer = None if is_vector else coerce_column
+            payload_kind = coercer_fast_kind(payload_coercer)
+            payload_specs.append(
+                (
+                    name,
+                    position,
+                    payload_coercer,
+                    _FAST_COERCER_TYPES[payload_kind] if payload_kind else None,
+                    payload_kind == FAST_INTEGER,
+                )
+            )
             if not column.nullable:
                 required.append((position, name))
         if key_slot is None:
             return None
         arity = 1 + max(
-            [position for _, position, _ in payload_specs]
+            [position for _, position, _, _, _ in payload_specs]
             + [key_slot[0]]
             + ([] if vector_slot is None else [vector_slot])
         )
@@ -5200,6 +5230,12 @@ class Engine:
                         or expression.name - 1 != index * arity + position
                     ):
                         return None
+        plain = (
+            tuple((name, position) for name, position, _, _, _ in payload_specs)
+            if all(coercer is None for _, _, coercer, _, _ in payload_specs)
+            else None
+        )
+        required_names = frozenset(name for _, name in required)
         return (
             key_slot,
             key_name,
@@ -5213,6 +5249,8 @@ class Engine:
                 if table.vector is None
                 else None
             ),
+            plain,
+            required_names,
             row_count,
             key_bigint,
         )
@@ -5230,6 +5268,8 @@ class Engine:
             required,
             arity,
             zero_vector,
+            plain,
+            required_names,
             row_count,
             key_bigint,
         ) = fast
@@ -5237,15 +5277,16 @@ class Engine:
             raise SQLError(
                 f"missing parameter ${len(params) + 1}", "42P02"
             )
-        position, coerce_key = key_slot
-        rows = []
+        position, coerce_key, key_fast_type, key_fast_is_int = key_slot
+        rows = [] if row_count > 1 else None
         seen = set() if row_count > 1 else None
-        plain = (
-            tuple((name, slot) for name, slot, coercer in payload_specs)
-            if all(coercer is None for _, _, coercer in payload_specs)
-            else None
-        )
-        required_names = frozenset(name for _, name in required)
+        row_one = None
+        scalar_types = _SCALAR_PAYLOAD_TYPES
+        int_min = INTEGER_MIN
+        int_max = INTEGER_MAX
+        separator = TABLE_SEPARATOR
+        append_row = rows.append if rows is not None else None
+        seen_add = seen.add if seen is not None else None
         prefix = table.prefix
         guard_separator = not prefix
         last_key = None
@@ -5253,6 +5294,10 @@ class Engine:
         contains = target.__contains__ if checker is None else checker()
         zero_rows = None
         vector_matrix = None
+        if table_vector is None and row_count > 1:
+            zero_rows = np.zeros(
+                (row_count,) + zero_vector.shape, dtype=zero_vector.dtype
+            )
         if table_vector is not None and row_count > 1:
             # One conversion and one finiteness pass for the whole statement.
             # Anything that is not a plain list of numbers, or that would make
@@ -5277,7 +5322,13 @@ class Engine:
             key_value = params[base + position]
             if key_value is None:
                 raise SQLError(f"INSERT needs a {key_name} value", "23502")
-            if coerce_key is None and type(key_value) is str:
+            if (
+                key_fast_type is not None
+                and type(key_value) is key_fast_type
+                and (not key_fast_is_int or int_min <= key_value <= int_max)
+            ):
+                key = key_value if key_fast_type is str else str(key_value)
+            elif coerce_key is None and type(key_value) is str:
                 key = key_value
             else:
                 key = str(coerce_key(key_value))
@@ -5298,14 +5349,7 @@ class Engine:
                 # row of the batch the same row. One buffer of rows per
                 # statement gives each row its own data without an allocation
                 # per row.
-                if row_count == 1:
-                    vector = zero_vector.copy()
-                else:
-                    if zero_rows is None:
-                        zero_rows = np.zeros(
-                            (row_count,) + zero_vector.shape, dtype=zero_vector.dtype
-                        )
-                    vector = zero_rows[index]
+                vector = zero_vector.copy() if row_count == 1 else zero_rows[index]
             needs_row_check = False
             if plain is not None:
                 payload = {
@@ -5318,7 +5362,7 @@ class Engine:
                             "23502",
                         )
                 for value in payload.values():
-                    if type(value) not in _SCALAR_PAYLOAD_TYPES:
+                    if type(value) not in scalar_types:
                         needs_row_check = True
                         break
             else:
@@ -5326,7 +5370,7 @@ class Engine:
                 # the required list walk the columns in declared order, so the
                 # first offence is the same one a second pass would report.
                 payload = {}
-                for name, slot, coercer in payload_specs:
+                for name, slot, coercer, fast_type, fast_is_int in payload_specs:
                     value = params[base + slot]
                     if value is None:
                         if name in required_names:
@@ -5335,13 +5379,20 @@ class Engine:
                                 "23502",
                             )
                         payload[name] = None
-                    else:
-                        if coercer is not None:
-                            value = coercer(value)
+                        continue
+                    if (
+                        fast_type is not None
+                        and type(value) is fast_type
+                        and (not fast_is_int or int_min <= value <= int_max)
+                    ):
                         payload[name] = value
-                        if type(value) not in _SCALAR_PAYLOAD_TYPES:
-                            needs_row_check = True
-            if guard_separator and TABLE_SEPARATOR in key:
+                        continue
+                    if coercer is not None:
+                        value = coercer(value)
+                    payload[name] = value
+                    if type(value) not in scalar_types:
+                        needs_row_check = True
+            if guard_separator and separator in key:
                 raise SQLError(
                     "key contains the reserved table separator", "22023"
                 )
@@ -5356,18 +5407,21 @@ class Engine:
                     f"{self._key_label(table, key)}",
                     "23505",
                 )
-            if seen is not None:
-                seen.add(storage_key)
+            if seen_add is not None:
+                seen_add(storage_key)
             if needs_row_check:
                 self._reject_row_values(payload)
-            rows.append((storage_key, vector, payload))
+            if rows is None:
+                row_one = (storage_key, vector, payload)
+            else:
+                append_row((storage_key, vector, payload))
             last_key = key
-        if len(rows) == 1:
+        if row_one is not None:
             stage_one = getattr(target, "_stage_owned", None)
             if stage_one is not None:
-                stage_one(*rows[0])
+                stage_one(*row_one)
             else:
-                target.put(*rows[0])
+                target.put(*row_one)
         else:
             stage = getattr(target, "_stage_owned_many", None)
             if stage is not None:
@@ -5392,6 +5446,21 @@ class Engine:
     def _insert(
         self, statement: InsertStatement, params, max_rows: int | None = None
     ) -> Result:
+        # A repeated parameterized INSERT reuses one prepared layout. The quick
+        # entry keeps the resolved table and fast descriptor so a single-row
+        # INSERT does not re-walk catalog lookup and the plan memo per row.
+        quick = self._insert_fast_memo.get(id(statement))
+        if (
+            quick is not None
+            and quick[0] is statement
+            and quick[1] is self.db
+            and quick[2] == self._schema_generation
+        ):
+            fast = quick[4]
+            if isinstance(params, (tuple, list)) and params[fast[0][0]] is not None:
+                if getattr(self.db, "readonly", False):
+                    self._write_check("INSERT")
+                return self._insert_fast(quick[3], self.db, fast, params, "INSERT 0 1")
         self._write_check("INSERT")
         table = self._write_table(statement.table)
         target = table.db or self.db
@@ -5408,6 +5477,16 @@ class Engine:
             has_triggers,
             fast,
         ) = self._insert_plan(table, statement)
+        if fast is not None and table.db is None:
+            if len(self._insert_fast_memo) >= self._INSERT_PLAN_MEMO_LIMIT:
+                self._insert_fast_memo.clear()
+            self._insert_fast_memo[id(statement)] = (
+                statement,
+                self.db,
+                self._schema_generation,
+                table,
+                fast,
+            )
         self._conflict_target(table, statement.conflict_columns)
         conflict_assignments = []
         if statement.on_conflict == "update":
