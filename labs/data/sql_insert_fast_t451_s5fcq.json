@@ -1,0 +1,285 @@
+{
+  "batch": 1000,
+  "digests_match": {
+    "bulk_insert": true,
+    "bulk_insert_batch": true
+  },
+  "medians": {
+    "baseline": {
+      "bulk_insert": {
+        "max": 63322.5,
+        "median": 50003.8,
+        "min": 43380.9
+      },
+      "bulk_insert_batch": {
+        "max": 97493.3,
+        "median": 82771.1,
+        "min": 73185.4
+      }
+    },
+    "candidate": {
+      "bulk_insert": {
+        "max": 66039.0,
+        "median": 60944.6,
+        "min": 56371.0
+      },
+      "bulk_insert_batch": {
+        "max": 98886.2,
+        "median": 87490.6,
+        "min": 78871.3
+      }
+    }
+  },
+  "order": "alternating baseline/candidate",
+  "rounds": 7,
+  "rows": 100000,
+  "runs": {
+    "baseline": [
+      {
+        "batch": 1000,
+        "bulk_insert": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 48640.1,
+          "wall_s": 2.055916
+        },
+        "bulk_insert_batch": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 73185.4,
+          "wall_s": 1.366393
+        },
+        "round": 0,
+        "rows": 100000
+      },
+      {
+        "batch": 1000,
+        "bulk_insert": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 63322.5,
+          "wall_s": 1.579217
+        },
+        "bulk_insert_batch": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 93932.0,
+          "wall_s": 1.0646
+        },
+        "round": 1,
+        "rows": 100000
+      },
+      {
+        "batch": 1000,
+        "bulk_insert": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 61213.7,
+          "wall_s": 1.633621
+        },
+        "bulk_insert_batch": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 97493.3,
+          "wall_s": 1.025711
+        },
+        "round": 2,
+        "rows": 100000
+      },
+      {
+        "batch": 1000,
+        "bulk_insert": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 43380.9,
+          "wall_s": 2.30516
+        },
+        "bulk_insert_batch": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 74608.7,
+          "wall_s": 1.340327
+        },
+        "round": 3,
+        "rows": 100000
+      },
+      {
+        "batch": 1000,
+        "bulk_insert": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 47320.4,
+          "wall_s": 2.113256
+        },
+        "bulk_insert_batch": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 82771.1,
+          "wall_s": 1.208151
+        },
+        "round": 4,
+        "rows": 100000
+      },
+      {
+        "batch": 1000,
+        "bulk_insert": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 50003.8,
+          "wall_s": 1.99985
+        },
+        "bulk_insert_batch": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 81390.7,
+          "wall_s": 1.228642
+        },
+        "round": 5,
+        "rows": 100000
+      },
+      {
+        "batch": 1000,
+        "bulk_insert": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 51590.3,
+          "wall_s": 1.938349
+        },
+        "bulk_insert_batch": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 85644.6,
+          "wall_s": 1.167616
+        },
+        "round": 6,
+        "rows": 100000
+      }
+    ],
+    "candidate": [
+      {
+        "batch": 1000,
+        "bulk_insert": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 60944.6,
+          "wall_s": 1.640835
+        },
+        "bulk_insert_batch": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 82702.2,
+          "wall_s": 1.209158
+        },
+        "round": 0,
+        "rows": 100000
+      },
+      {
+        "batch": 1000,
+        "bulk_insert": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 61411.9,
+          "wall_s": 1.628349
+        },
+        "bulk_insert_batch": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 79605.8,
+          "wall_s": 1.25619
+        },
+        "round": 1,
+        "rows": 100000
+      },
+      {
+        "batch": 1000,
+        "bulk_insert": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 66039.0,
+          "wall_s": 1.514257
+        },
+        "bulk_insert_batch": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 91689.6,
+          "wall_s": 1.090637
+        },
+        "round": 2,
+        "rows": 100000
+      },
+      {
+        "batch": 1000,
+        "bulk_insert": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 56371.0,
+          "wall_s": 1.773961
+        },
+        "bulk_insert_batch": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 78871.3,
+          "wall_s": 1.267888
+        },
+        "round": 3,
+        "rows": 100000
+      },
+      {
+        "batch": 1000,
+        "bulk_insert": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 56387.6,
+          "wall_s": 1.773438
+        },
+        "bulk_insert_batch": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 90013.6,
+          "wall_s": 1.110943
+        },
+        "round": 4,
+        "rows": 100000
+      },
+      {
+        "batch": 1000,
+        "bulk_insert": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 62542.9,
+          "wall_s": 1.598902
+        },
+        "bulk_insert_batch": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 87490.6,
+          "wall_s": 1.14298
+        },
+        "round": 5,
+        "rows": 100000
+      },
+      {
+        "batch": 1000,
+        "bulk_insert": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 58402.2,
+          "wall_s": 1.712265
+        },
+        "bulk_insert_batch": {
+          "count": 100000,
+          "digest": "f38e49467d19340bcacdab6cbca7d9aba884a075d4856882f2e25e77d5bf8fa3",
+          "rows_per_s": 98886.2,
+          "wall_s": 1.011264
+        },
+        "round": 6,
+        "rows": 100000
+      }
+    ]
+  },
+  "schema": "mycelium-sql-insert-fast-paired@1",
+  "speedup_median": {
+    "bulk_insert": 1.219,
+    "bulk_insert_batch": 1.057
+  }
+}

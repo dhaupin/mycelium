@@ -29,6 +29,14 @@ _REAL_RE = re.compile(
 )
 _MIN_INT = -(2**63)
 _MAX_INT = 2**63 - 1
+INTEGER_MIN = _MIN_INT
+INTEGER_MAX = _MAX_INT
+
+# Exact-type fast kinds returned by coercer_fast_kind(). A value already in
+# the target class and range passes through the coercer unchanged.
+FAST_TEXT = 1
+FAST_INTEGER = 2
+FAST_REAL = 3
 
 
 @lru_cache(maxsize=256)
@@ -160,6 +168,17 @@ def affinity_coercer(declared_type: str):
     if affinity == BLOB:
         return _blob_value
     return _numeric_value
+
+
+def coercer_fast_kind(coercer):
+    """Name the exact-type passthrough a coercer supports, or 0 for none."""
+    if coercer is _text_value:
+        return FAST_TEXT
+    if coercer is _integer_value:
+        return FAST_INTEGER
+    if coercer is _real_value:
+        return FAST_REAL
+    return 0
 
 
 def apply_sqlite_affinity(value, declared_type: str):
