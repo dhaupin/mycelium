@@ -23,6 +23,8 @@ import {
   readDeviceIdFor,
 } from './gistory-codec.mjs';
 import { ForageProgressError, validateReceiptShape } from './forage-progress.mjs';
+import { CircuitBreaker, withRetry } from './vendor/creadev-qos/retry.js';
+import { timeoutSignal } from './vendor/creadev-qos/timeout.js';
 
 export const COLONY_SCHEMA = 'mycelium-colony@1';
 export const DEVICES_SCHEMA = 'mycelium-devices@1';
@@ -258,12 +260,29 @@ function retryAfterMs(value) {
   return null;
 }
 
-const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const RETRY_STATUSES = [408, 429, 500, 502, 503, 504];
+const DEFAULT_TIMEOUT_MS = 15000;
+
+/** Internal failure thrown inside the breaker; mapped to ColonyError outside. */
+class RelayAttemptError extends Error {
+  constructor(code, message, { status = null, retryable = false, retryAfterMs = null } = {}) {
+    super(message);
+    this.name = 'RelayAttemptError';
+    this.code = code;
+    this.status = status;
+    this.retryable = retryable;
+    this.retryAfterMs = retryAfterMs;
+  }
+}
 
 /**
  * One browser device on one chain. Options:
- *   relay, token, passphrase, deviceName, deviceId, fetchImpl, retry
- * The passphrase and write secret are kept in this closure only.
+ *   relay, token, passphrase, deviceName, deviceId, fetchImpl,
+ *   retry: { retries, baseDelayMs, maxDelayMs, jitter, statuses },
+ *   timeoutMs, circuit: { failureThreshold, successThreshold, resetTimeoutMs, halfOpenMaxCalls, now }
+ * Requests run through the vendored @creadev.org/qos pieces: a per-attempt
+ * timeoutSignal, withRetry for idempotent GETs only, and a CircuitBreaker
+ * around each call. The passphrase and write secret are kept in this closure only.
  */
 export function createColonyClient({
   relay = DEFAULT_RELAY,
@@ -273,16 +292,30 @@ export function createColonyClient({
   deviceId = null,
   fetchImpl = globalThis.fetch,
   retry = {},
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  circuit = {},
 } = {}) {
   const pairing = parsePairingToken(token);
   const baseUrl = normalizeRelay(relay);
   const chainId = pairing.chainId;
   const writeSecret = pairing.writeSecret;
   const name = String(deviceName || '').trim() || 'web-forager';
-  const attempts = Math.max(1, Number(retry.attempts) || 3);
-  const minDelayMs = retry.minDelayMs ?? 500;
+  const retries = retry.retries ?? 2;
+  const baseDelayMs = retry.baseDelayMs ?? 500;
   const maxDelayMs = retry.maxDelayMs ?? 5000;
-  const sleep = retry.sleep || defaultSleep;
+  const jitter = retry.jitter ?? true;
+  const retryStatuses = new Set(retry.statuses ?? RETRY_STATUSES);
+  if (!Number.isInteger(retries) || retries < 0) fail('invalid_retry', 'retry.retries must be a non-negative integer');
+  if (!Number.isFinite(baseDelayMs) || baseDelayMs < 0) fail('invalid_retry', 'retry.baseDelayMs must be a finite number >= 0');
+  if (!Number.isFinite(maxDelayMs) || maxDelayMs < 0) fail('invalid_retry', 'retry.maxDelayMs must be a finite number >= 0');
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 0) fail('invalid_timeout', 'timeoutMs must be a finite number >= 0');
+  const breaker = new CircuitBreaker({
+    failureThreshold: circuit.failureThreshold ?? 5,
+    successThreshold: circuit.successThreshold ?? 3,
+    resetTimeoutMs: circuit.resetTimeoutMs ?? 30000,
+    halfOpenMaxCalls: circuit.halfOpenMaxCalls ?? 1,
+    now: circuit.now,
+  });
   if (typeof fetchImpl !== 'function') fail('unsupported', 'fetch is not available in this browser');
 
   let keyPromise = null;
@@ -310,17 +343,29 @@ export function createColonyClient({
       opts.headers['content-type'] = 'application/json';
       opts.body = JSON.stringify(body);
     }
-    for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const idempotent = method === 'GET';
+    const route = path.split('?')[0];
+    const colonyError = (code, message, status = null) => new ColonyError(code, message, status);
+
+    async function attempt() {
+      const signal = timeoutSignal(timeoutMs);
       let response;
       try {
-        response = await fetchImpl(baseUrl + path, opts);
+        response = await fetchImpl(baseUrl + path, { ...opts, signal });
       } catch (error) {
-        fail('relay_unreachable', `Relay is unreachable: ${error.message || error}`);
+        throw new RelayAttemptError('relay_unreachable', `Relay is unreachable: ${error?.message || error}`, {
+          retryable: idempotent,
+        });
       }
       let text = '';
       try {
         text = await response.text();
-      } catch {
+      } catch (error) {
+        if (signal?.aborted) {
+          throw new RelayAttemptError('relay_unreachable', `Relay is unreachable: ${error?.message || error}`, {
+            retryable: idempotent,
+          });
+        }
         text = '';
       }
       let json = null;
@@ -330,20 +375,47 @@ export function createColonyClient({
         json = null;
       }
       const ok = response.ok !== undefined ? response.ok : response.status >= 200 && response.status < 300;
-      if ((response.status === 429 || response.status === 503) && attempt < attempts - 1) {
-        const after = retryAfterMs(response.headers?.get?.('retry-after'));
-        const delay = Math.min(Math.max(after ?? 1000, minDelayMs), maxDelayMs);
-        await sleep(delay);
-        continue;
+      if (ok) return json ?? {};
+      const detail = (json && (json.error || json.message)) || text.slice(0, 200) || `HTTP ${response.status}`;
+      const message = `Relay ${method} ${route} failed: ${response.status} ${detail}`;
+      if (retryStatuses.has(response.status)) {
+        throw new RelayAttemptError('relay_error', message, {
+          status: response.status,
+          retryable: idempotent,
+          retryAfterMs: retryAfterMs(response.headers?.get?.('retry-after')),
+        });
       }
-      if (!ok) {
-        const detail = (json && (json.error || json.message)) || text.slice(0, 200) || `HTTP ${response.status}`;
-        const route = path.split('?')[0];
-        fail('relay_error', `Relay ${method} ${route} failed: ${response.status} ${detail}`, response.status);
-      }
-      return json ?? {};
+      // A definite client answer (400, 401, 403, 404 and the like) is a healthy
+      // relay reply: return it as a value so the breaker does not count it.
+      return { error: colonyError('relay_error', message, response.status) };
     }
-    fail('relay_error', `Relay ${method} ${path.split('?')[0]} failed after retries`);
+
+    const run = () => {
+      if (!idempotent) return attempt();
+      return withRetry(attempt, {
+        retries,
+        baseDelayMs,
+        maxDelayMs,
+        jitter,
+        retryableErrors: (error) => error instanceof RelayAttemptError && error.retryable,
+        delayFor: (error, _attempt, computed) =>
+          error instanceof RelayAttemptError && Number.isFinite(error.retryAfterMs) ? error.retryAfterMs : computed,
+      });
+    };
+
+    let result;
+    try {
+      result = await breaker.execute(run);
+    } catch (error) {
+      if (error instanceof ColonyError) throw error;
+      if (error instanceof RelayAttemptError) throw colonyError(error.code, error.message, error.status);
+      if (error instanceof Error && error.message.startsWith('Circuit open.')) {
+        throw colonyError('circuit_open', `Relay ${method} ${route} skipped: ${error.message}`);
+      }
+      throw error;
+    }
+    if (result && result.error instanceof ColonyError) throw result.error;
+    return result;
   }
 
   async function handshake() {
