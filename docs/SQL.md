@@ -7,22 +7,22 @@ description: "The SQL surface: PostgreSQL wire, MySQL wire, the SQLite dialect, 
 
 # SQL surface (PostgreSQL, MySQL, and SQLite)
 
-Status: L2 read slice, L1 write slice, aggregates, planner v1, PostgreSQL,
-MySQL, and SQLite grammar adapters, a hardened MySQL wire server with prepared
+Status: L2 read slice, L1 write slice, aggregates, planner v1, PostgreSQL, MySQL,
+and SQLite grammar adapters, a hardened MySQL wire server with prepared
 statements, and SQLite/D1 support with an in-process `sql.embedded` connector
-and writable `ATTACH DATABASE`. The server
-speaks PostgreSQL protocol v3 and MySQL protocol 4.1 and executes a bounded
-SELECT surface with joins, derived tables, recursive CTEs, set operations,
-views, and scalar/IN/EXISTS subqueries. Each write statement targets one table;
-SQLite snapshots can hold multiple tables, and writable `ATTACH DATABASE` adds
-attached snapshots. It is not a general PostgreSQL or MySQL server and does not
-claim compatibility beyond the messages, grammar, and queries listed here.
+and writable `ATTACH DATABASE`. The server speaks PostgreSQL protocol v3 and
+MySQL protocol 4.1, and executes a bounded SELECT surface: joins, derived
+tables, recursive CTEs, set operations, views, and scalar/IN/EXISTS subqueries.
+Each write statement targets one table; SQLite snapshots can hold multiple
+tables, and writable `ATTACH DATABASE` adds attached snapshots. It is not a
+general PostgreSQL or MySQL server and claims no compatibility beyond the
+messages, grammar, and queries listed here.
 
 The decision record is [labs/PRD_COMPATIBILITY.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_COMPATIBILITY.md):
 PostgreSQL plus `pgwire` is stage 1; a read-only PostgREST-style HTTP slice is
-shipped as the first stage-2 slice, and Supabase platform parity is deferred;
-SQLite/D1 is an active lane alongside PostgreSQL and MySQL, with no file-format
-compatibility claim. All three corpora run in the same CI pipeline.
+the first stage-2 slice, and Supabase platform parity is deferred; SQLite/D1 is
+an active lane alongside PostgreSQL and MySQL, with no file-format compatibility
+claim. All three corpora run in one CI pipeline.
 
 ## Run it
 
@@ -46,15 +46,12 @@ python -m mycelium_ext.connectors.sql \
 
 The database must already exist. The server opens it writable by default; pass
 `--read-only` to reject writes. `--wire` selects the protocol door and
-`--dialect` defaults to that wire. The MySQL door uses the MySQL grammar; see
-[Dialect adapters](#dialect-adapters) and [MySQL wire](#mysql-wire).
-It maps:
+`--dialect` defaults to that wire; `--wire mysql` uses the MySQL grammar (see
+[Dialect adapters](#dialect-adapters) and [MySQL wire](#mysql-wire)). It maps
+`id` to the Mycelium key, `embedding` to the stored vector, and every other
+payload field to a SQL column.
 
-- `id` to the Mycelium key;
-- `embedding` to the stored vector;
-- every other payload field to a SQL column.
-
-Then connect with a PostgreSQL client or the certified PyMySQL client:
+Connect with a PostgreSQL client or the certified PyMySQL client:
 
 ```bash
 psql "host=127.0.0.1 port=5432 user=test dbname=test"
@@ -119,26 +116,25 @@ send the same JSON text through `$1`.
   `group_concat(expr ORDER BY expr DESC SEPARATOR 'text')`. PostgreSQL and
   SQLite also accept `NULLS FIRST`/`NULLS LAST` there; MySQL rejects it. The
   result is capped at 1,000,000 characters.
-- Scalar functions `abs`, `ceil`/`ceiling`, `floor`, `round`, `sqrt`,
-  `power`/`pow`, `mod`, `sign`, `substr`/`substring`, `trim`, `ltrim`,
-  `rtrim`, `replace`, `concat`, `concat_ws`, `length`, `octet_length`,
-  `lower`, and `upper`. PostgreSQL and MySQL add `char_length`,
-  `greatest`/`least`, and `strpos` (PostgreSQL) or `instr` (MySQL); MySQL
-  also adds `if`. PostgreSQL adds `format`, `split_part`, `regexp_replace`,
-  `translate`, `initcap`, `md5`, `to_hex`, `encode`, `decode`,
-  `quote_ident`, and `quote_literal`; MySQL adds `format`, `printf`,
-  `regexp_replace`, `md5`, `sha1`, `sha2`, `hex`, `unhex`, `to_base64`,
-  `from_base64`, `quote`, `locate`, `field`, and `elt`; SQLite adds `printf`,
-  `format`, `unicode`, `char`, `hex`, `unhex`, `quote`, `zeroblob`, `iif`,
-  `likely`, and `unlikely`. `length` counts bytes on MySQL and characters on PostgreSQL
-  and SQLite; `concat` ignores nulls except on MySQL, where a null argument
-  yields null. `||` concatenates text on PostgreSQL and SQLite and is logical
-  `OR` on MySQL. `IS [NOT] DISTINCT FROM` is available on PostgreSQL and
-  SQLite; MySQL uses `<=>`. `substr` follows each engine's zero/negative
-  offset and negative-length rules; `round` uses half-up rounding, ignores
-  negative precision on SQLite, and `power` overflow returns infinity on
-  PostgreSQL/SQLite but raises on MySQL. PostgreSQL rejects numeric truth
-  values and boolean/number comparisons; MySQL and SQLite coerce them.
+- Scalar functions: `abs`, `ceil`/`ceiling`, `floor`, `round`, `sqrt`,
+  `power`/`pow`, `mod`, `sign`, `substr`/`substring`, `trim`, `ltrim`, `rtrim`,
+  `replace`, `concat`, `concat_ws`, `length`, `octet_length`, `lower`, `upper`.
+  PostgreSQL/MySQL add `char_length`, `greatest`/`least`, and `strpos`
+  (PostgreSQL) or `instr` (MySQL); MySQL also adds `if`. PostgreSQL adds
+  `format`, `split_part`, `regexp_replace`, `translate`, `initcap`, `md5`,
+  `to_hex`, `encode`, `decode`, `quote_ident`, `quote_literal`; MySQL adds
+  `format`, `printf`, `regexp_replace`, `md5`, `sha1`, `sha2`, `hex`, `unhex`,
+  `to_base64`, `from_base64`, `quote`, `locate`, `field`, `elt`; SQLite adds
+  `printf`, `format`, `unicode`, `char`, `hex`, `unhex`, `quote`, `zeroblob`,
+  `iif`, `likely`, `unlikely`. `length` counts bytes on MySQL and characters on
+  PostgreSQL/SQLite; `concat` ignores nulls except MySQL, where a null argument
+  yields null. `||` concatenates text on PostgreSQL/SQLite and is logical `OR`
+  on MySQL. `IS [NOT] DISTINCT FROM` is PostgreSQL/SQLite; MySQL uses `<=>`.
+  `substr` follows each engine's zero/negative offset and negative-length rules;
+  `round` is half-up and ignores negative precision on SQLite; `power` overflow
+  returns infinity on PostgreSQL/SQLite but raises on MySQL. PostgreSQL rejects
+  numeric truth values and boolean/number comparisons; MySQL and SQLite coerce
+  them.
 - `ORDER BY` one or more expressions or select-list positions, `ASC`/`DESC`,
   and `NULLS FIRST`/`NULLS LAST` (PostgreSQL and SQLite; MySQL rejects them);
   select aliases are usable in `ORDER BY`. Without an explicit `NULLS` clause,
@@ -147,25 +143,20 @@ send the same JSON text through `$1`.
 - Vector order: `ORDER BY embedding <-> $1` or
   `ORDER BY vector_distance(embedding, $1, 'l2'|'cosine')`.
 - A `LIMIT` page ordered by one indexed column, optionally tie-broken by the
-  primary key, is read from the payload index's sorted `(value, key)` list: only
-  the rows on the page are fetched, and the shape is compiled once per statement
-  so repeat executions skip the generic plan and projection work. Ties follow
-  the declared direction, with an integer key compared numerically and a text
-  key in key order. When every row carries a non-null value for the ordering
-  column there is no null group to place, so the page does not walk the key set
-  to find one. A tie group with no declared order comes back in storage-key
-  text order, which for an integer primary key is not numeric order; add the
-  tiebreak (`ORDER BY col DESC, id DESC`) when the tie order matters. A
-  predicate that is nothing but bounds on the ordering column is read straight
-  from the SQL tree, so the page does not translate a filter it then only reads
-  bounds back out of; anything else keeps the translated candidate path.
-- An ordered page selects a tie run from sort keys the payload index
-  precomputes once per index state, so a low-cardinality `ORDER BY` does not
-  decorate every key in the run on every execution.
-- A text operand compared with a column uses that column's affinity. An
-  unqualified name takes the affinity its declaration gives it, and a declared
-  column outranks an untyped one from the implicit `documents` table, so
-  `WHERE id = '2'` on an INTEGER key compares numbers rather than text.
+  primary key, reads the payload index's sorted `(value, key)` list and fetches
+  only page rows; the shape compiles once per statement so repeats skip generic
+  plan and projection work. Ties follow the declared direction, with integer
+  keys numeric and text keys in key order. With no null value in the ordering
+  column there is no null group to walk for. An undeclared tie group returns in
+  storage-key text order (not numeric for an integer key); add the tiebreak
+  (`ORDER BY col DESC, id DESC`) when tie order matters. A predicate of only
+  ordering-column bounds reads from the SQL tree rather than translating a
+  filter and reading bounds back; anything else uses the translated candidate
+  path. Ordered pages select tie runs from sort keys the index precomputes once
+  per state, so a low-cardinality `ORDER BY` does not decorate every key per
+  execution. A text operand takes its column's affinity: a declared column
+  outranks an untyped implicit `documents` column, so `WHERE id = '2'` on an
+  INTEGER key compares numbers, not text.
 - `LIMIT` and `OFFSET`.
 - `SELECT` without `FROM` for constants and `version()`.
 - `SHOW` for a small set of PostgreSQL settings, and MySQL `SHOW VARIABLES
@@ -277,58 +268,53 @@ send the same JSON text through `$1`.
 - PostgreSQL and MySQL `CROSS|INNER|LEFT JOIN LATERAL (SELECT ...) alias`.
   The derived table is evaluated once per left row and can reference left-row
   columns; SQLite rejects `LATERAL`.
-- `VALUES` rows. `VALUES (1, 'a'), (2, 'b')` is a query with no target list: it
-  answers its rows directly, names the columns by dialect (`column1`, `column2`
-  in PostgreSQL and SQLite; `column_0`, `column_1` in MySQL), and accepts
-  `ORDER BY`, `LIMIT`, `OFFSET`, and set operations (`VALUES (1) UNION ALL
-  VALUES (2)`). A positional `ORDER BY 1` resolves against those generated
-  columns on the list itself and on a set operation whose leftmost operand is a
-  `VALUES` list, so `VALUES (1), (2) ORDER BY 1 DESC` answers `2, 1`; a position
-  past the row width is `42P10`. MySQL writes each row as `ROW(...)`, so
-  `VALUES ROW(1, 'a')` is the MySQL spelling and a bare `(1, 'a')` is `42601`.
-  A `VALUES` list stands in for a table through `FROM (VALUES ...) AS t(a, b)`,
-  including a `WHERE`, a `JOIN`, a CTE body, and an `INSERT ... SELECT` source;
-  without the alias column list the derived columns keep the generated names.
-  Rows of different widths raise `42601`, an empty row is `42601`, and more
-  alias columns than values is `42P10`. `EXPLAIN` reports `strategy: "values"`.
-- `VALUES` as an expression. `SELECT (VALUES (1))` is a scalar subquery over a
-  `VALUES` list, so it answers its single value and runs once per outer row
-  when it is correlated; more than one row raises `21000`. `(a, b) IN (VALUES
-  (1, 2))` compares whole rows and keeps SQL null semantics: a `NULL` member
-  leaves the answer unknown, an empty list answers false, and a width mismatch
-  is `42601`. A one-column list keeps scalar membership. MySQL spells both
-  forms with `ROW(...)`, so `(VALUES ROW(1))` is the MySQL text, and SQLite
-  accepts the scalar form while rejecting row membership (`row-values` in its
+- `VALUES` rows. `VALUES (1, 'a'), (2, 'b')` is a targetless query answering
+  rows directly; columns are `column1`, `column2` in PostgreSQL/SQLite and
+  `column_0`, `column_1` in MySQL. It accepts `ORDER BY`, `LIMIT`, `OFFSET`, and
+  set operations (`VALUES (1) UNION ALL VALUES (2)`). Positional `ORDER BY 1`
+  resolves against generated columns on the list and on a set operation whose
+  leftmost operand is a `VALUES` list, so `VALUES (1), (2) ORDER BY 1 DESC`
+  answers `2, 1`; a position past row width is `42P10`. MySQL spells rows as
+  `ROW(...)`: `VALUES ROW(1, 'a')` is valid, bare `(1, 'a')` is `42601`. A
+  `VALUES` list works as a table via `FROM (VALUES ...) AS t(a, b)`, including
+  `WHERE`, `JOIN`, a CTE body, and an `INSERT ... SELECT` source; without an
+  alias column list, derived columns keep generated names. Different widths
+  raise `42601`, an empty row is `42601`, and more alias columns than values is
+  `42P10`. `EXPLAIN` reports `strategy: "values"`.
+- `VALUES` as an expression. `SELECT (VALUES (1))` is a scalar subquery answering
+  its single value and runs once per outer row when correlated; more than one
+  row raises `21000`. `(a, b) IN (VALUES (1, 2))` compares whole rows with SQL
+  null semantics: a `NULL` member leaves the answer unknown, an empty list is
+  false, and width mismatch is `42601`. A one-column list keeps scalar
+  membership. MySQL spells both with `ROW(...)` (`(VALUES ROW(1))`); SQLite
+  accepts the scalar form but rejects row membership (`row-values` in its
   `unsupported.json`). One divergence remains: SQLite accepts a `VALUES` set
   operation here where a real SQLite rejects one.
 - PostgreSQL row values. `ROW(a, b)` and `(a, b)` build a transient row value;
-  `(expr).f1` reads a field, and anonymous fields are named `f1`, `f2`, and so
-  on. Comparison is lexicographic with SQL null semantics, `IN` accepts rows,
-  `ORDER BY (a, b)` and `DISTINCT` on a row work, and `::text` renders
-  PostgreSQL record text such as `(1,a)`. A row is never a column type:
-  inserting, updating, using one as a key, or placing one in an `ARRAY[...]`
-  fails with `42804`. MySQL and SQLite reject the syntax. Contract:
-  `labs/PRD_SQL_ROW_VALUES.md`.
-- Field access. `(expr).name` reads a field of a row: `(ROW(1, 'a')).f2` is
-  `a`, and a table row works the same way, so `(d).id` reads the primary key and
-  the result column is named `id`. A scalar operand raises `42809`
-  (`column notation .f1 applied to type integer, which is not a composite
-  type`), and an unknown field raises `42703`. `(expr).*` expands a row
-  constructor into its fields, so `SELECT (ROW(1, 'a')).*` gives `f1`/`f2`, and
-  a parenthesised table row behaves like `d.*` (`SELECT (p).*` is
-  `SELECT p.*`); a scalar operand raises `42809` and an unknown name `42P01`.
-  `AS` cannot rename an expansion. One divergence remains: `(1 + 1).f1` and
-  `(1 + 1).*` stop at parse time with `42601` where PostgreSQL answers `42809`.
-- PostgreSQL row JSON. `ROW_TO_JSON(row)` renders a row as an object: an
-  anonymous row uses `f1`, `f2`, ..., and a table alias such as `ROW_TO_JSON(d)`
-  uses the column names in declared order, including the primary key. A bare
-  alias (`SELECT d`) is the same row. `json_build_object`/`jsonb_build_object`
-  and `json_build_array`/`jsonb_build_array` build JSON, and nesting is real
-  JSON rather than a quoted string. `json_agg`/`jsonb_agg` collect values into
-  an array, keep `NULL` as JSON `null`, and support `DISTINCT`, aggregate
-  `ORDER BY`, `GROUP BY`, and window frames. Odd argument counts raise `22023`
-  and a `NULL` object key raises `22004`. These functions are PostgreSQL only;
-  MySQL and SQLite answer `42883`.
+  `(expr).f1` reads a field, with anonymous fields named `f1`, `f2`, ....
+  Comparison is lexicographic with SQL null semantics; `IN` accepts rows,
+  `ORDER BY (a, b)` and `DISTINCT` on a row work, and `::text` renders record
+  text such as `(1,a)`. A row is never a column type: inserting, updating, using
+  as a key, or placing it in `ARRAY[...]` fails with `42804`. MySQL and SQLite
+  reject the syntax. Contract: `labs/PRD_SQL_ROW_VALUES.md`.
+- Field access. `(expr).name` reads a row field: `(ROW(1, 'a')).f2` is `a`; a
+  table row works too, so `(d).id` reads the primary key and names the result
+  column `id`. A scalar operand raises `42809` (`column notation .f1 applied to
+  type integer, which is not a composite type`), an unknown field `42703`.
+  `(expr).*` expands fields: `SELECT (ROW(1, 'a')).*` gives `f1`/`f2`, and a
+  parenthesised table row behaves like `d.*` (`SELECT (p).*` is `SELECT p.*`);
+  scalar operands raise `42809` and unknown names `42P01`. `AS` cannot rename
+  an expansion. Divergence: `(1 + 1).f1` and `(1 + 1).*` stop at parse time with
+  `42601` where PostgreSQL answers `42809`.
+- PostgreSQL row JSON. `ROW_TO_JSON(row)` renders an object: anonymous rows use
+  `f1`, `f2`, ...; a table alias like `ROW_TO_JSON(d)` uses declared column
+  names, including the primary key. A bare alias (`SELECT d`) is the same row.
+  `json_build_object`/`jsonb_build_object` and
+  `json_build_array`/`jsonb_build_array` build real nested JSON, not a quoted
+  string. `json_agg`/`jsonb_agg` collect into an array, keep `NULL` as JSON
+  `null`, and support `DISTINCT`, aggregate `ORDER BY`, `GROUP BY`, and window
+  frames. Odd argument counts raise `22023`; a `NULL` key raises `22004`. These
+  functions are PostgreSQL-only; MySQL and SQLite answer `42883`.
 - Implicit cross joins in the `FROM` list: `FROM a, b` and longer chains join
   every item in order, so `FROM documents d, generate_series(1, 2) AS g(n)`
   works in all three dialects. An explicit `CROSS JOIN` is equivalent.
@@ -337,78 +323,71 @@ send the same JSON text through `$1`.
   and `regexp_split_to_table`, with optional `WITH ORDINALITY` and column
   aliases such as `AS g(n)`. `json_each` returns `key`/`value` pairs;
   `json_each_text` stringifies non-string values. A table function can follow
-  `LATERAL` and read left-row columns, for example
-  `CROSS JOIN LATERAL jsonb_array_elements_text(a.tags) AS x(value)`.
-  A PostgreSQL table function is always evaluated per outer row, so correlated
-  arguments also work in a plain comma join without the `LATERAL` keyword,
-  where PostgreSQL requires it. That is a deliberate superset, not a parity
-  claim: porting Mycelium SQL to PostgreSQL may need `LATERAL` added.
-  `unnest` accepts an array value or a JSON array text, and
-  `unnest(a, b)` zips several arrays, padding the shorter ones with `NULL`.
-  `generate_series` also walks calendar values:
-  `generate_series(timestamp '2024-01-01', timestamp '2024-02-01',
-  interval '1 day')` steps by the interval, clamps month ends the way
-  PostgreSQL does, follows a negative step downwards, returns rows only in the
-  direction of the step, and rejects a zero step with `22023`. `date` arguments
-  step from midnight and render as timestamps, which is also what PostgreSQL
-  returns; there is no zone model, so `timestamptz` renders as a naive
-  timestamp. `now()` and timestamp arithmetic work as arguments.
-  Table functions are PostgreSQL-only and return at most 1,000,000 rows. They
-  also work in a derived table or CTE, so
-  `SELECT (SELECT count(*) FROM generate_series(1, 3))` and
-  `WITH t AS (SELECT * FROM json_each(...)) SELECT ... FROM t` are valid. The
-  result shape there comes from `TABLE_FUNCTION_SCHEMA`, not from the
-  arguments, because a subquery's arguments may reference outer rows.
-  Array values support element access and slicing: `arr[1]` is 1-based and
-  returns `NULL` past either end, `arr[2][1]` walks a nested array, and
-  `arr[1:2]`, `arr[:2]`, `arr[2:]`, and `arr[:]` return sub-arrays with clamped
-  bounds. Subscripting a value that is not an array is `42804`. PostgreSQL's
-  `x op ANY (array)` and `x op ALL (array)` (`SOME` is `ANY`) use three-valued
-  logic: `= ANY` is `NULL` when no element matches but one is `NULL`, and
-  `= ALL` is `NULL` only when every element matches or is `NULL`. An empty set
-  decides the fold on its own, so `NULL = ANY (empty)` is `FALSE` and
-  `NULL = ALL (empty)` is `TRUE`. The quantified form also takes a subquery:
-  `x op ANY (SELECT ...)` and `x op ALL (SELECT ...)` run the subquery with the
+  `LATERAL` and read left-row columns, e.g.
+  `CROSS JOIN LATERAL jsonb_array_elements_text(a.tags) AS x(value)`. It is
+  always evaluated per outer row, so correlated arguments also work in a plain
+  comma join without `LATERAL`, where PostgreSQL requires it. That superset is
+  deliberate, not parity: porting to PostgreSQL may need `LATERAL` added.
+  `unnest` accepts an array value or JSON array text; `unnest(a, b)` zips
+  arrays and pads the shorter with `NULL`. `generate_series` also walks
+  calendar values: `generate_series(timestamp '2024-01-01', timestamp
+  '2024-02-01', interval '1 day')` steps by interval, clamps month ends like
+  PostgreSQL, follows a negative step downwards, returns rows only in the step
+  direction, and rejects a zero step with `22023`. `date` arguments step from
+  midnight and render as timestamps, as in PostgreSQL; there is no zone model,
+  so `timestamptz` renders as a naive timestamp. `now()` and timestamp
+  arithmetic work as arguments. Table functions are PostgreSQL-only, return at
+  most 1,000,000 rows, and work in a derived table or CTE, so `SELECT (SELECT
+  count(*) FROM generate_series(1, 3))` and `WITH t AS (SELECT * FROM
+  json_each(...)) SELECT ... FROM t` are valid. Their result shape comes from
+  `TABLE_FUNCTION_SCHEMA`, not arguments, because subquery arguments may
+  reference outer rows.
+  Array values support 1-based element access and slicing: `arr[1]` returns
+  `NULL` past either end, `arr[2][1]` walks a nested array, and `arr[1:2]`,
+  `arr[:2]`, `arr[2:]`, `arr[:]` return sub-arrays with clamped bounds;
+  subscripting a non-array is `42804`. PostgreSQL `x op ANY (array)` and
+  `x op ALL (array)` (`SOME` is `ANY`) use three-valued logic: `= ANY` is
+  `NULL` when no element matches but one is `NULL`; `= ALL` is `NULL` only when
+  every element matches or is `NULL`. An empty set decides the fold, so
+  `NULL = ANY (empty)` is `FALSE` and `NULL = ALL (empty)` is `TRUE`. Quantified
+  subqueries `x op ANY (SELECT ...)` and `x op ALL (SELECT ...)` run with the
   outer row in scope, fold one column, and share the `IN (SELECT ...)` column
-  check, so a multi-column subquery is `42601`. It executes once per candidate
-  row, so a large uncorrelated subquery is a per-row cost, not a join.
-  `||` concatenates arrays on either side
-  (`ARRAY[1] || 2` is `{1,2}`), and a payload JSON array reads as an array
-  column, so `WHERE 'y' = ANY(tags)` works.
-  `ROWS FROM (f(...) AS (a), g(...) AS (b))` zips the functions row by row,
-  padding a shorter one with `NULL`, and accepts `WITH ORDINALITY` and an outer
-  alias column list. Two functions of the same name in one `ROWS FROM` raise
-  `42702`, because a row is read by name: label them with `AS (name)` instead.
-- A derived table may name its columns: `FROM (SELECT 1, 2) s(a, b)` renames
-  them, a mismatch is `42P10` (`table s has 2 columns available but 1 columns
-  specified`), and the names work with `SELECT *`, qualification (`s.a`),
-  `WHERE`, aggregates, and nesting. All three dialects accept the form for the
-  same reason implicit cross joins are shared grammar: it cannot change the
-  meaning of a query that parsed before.
+  check, so a multi-column subquery is `42601`; they execute once per candidate
+  row, so a large uncorrelated subquery costs per row, not as a join. `||`
+  concatenates arrays on either side (`ARRAY[1] || 2` is `{1,2}`), and a
+  payload JSON array reads as an array column, so `WHERE 'y' = ANY(tags)`
+  works. `ROWS FROM (f(...) AS (a), g(...) AS (b))` zips functions row by row,
+  pads the shorter with `NULL`, and accepts `WITH ORDINALITY` and an outer alias
+  column list. Two same-name functions in one `ROWS FROM` raise `42702` because
+  rows are read by name; label them with `AS (name)`.
+- A derived table may name columns: `FROM (SELECT 1, 2) s(a, b)` renames
+  them; a mismatch is `42P10` (`table s has 2 columns available but 1 columns
+  specified`). Names work with `SELECT *`, qualification (`s.a`), `WHERE`,
+  aggregates, and nesting. All three dialects accept this shared grammar because
+  it cannot change the meaning of a query that parsed before.
 - Target-list set-returning functions: `SELECT generate_series(1, 3)` and the
-  same family expand one input row into several output rows, so
+  same family expand one input row into several rows, so
   `SELECT id, unnest(tags) FROM documents` yields one row per element. Several
-  SRFs in one target list expand in lockstep, the longest wins, and shorter
-  results pad with `NULL` (`SELECT generate_series(1, 2), generate_series(1, 3)`
-  is three rows). An input row disappears only when every SRF is empty.
-  `LIMIT` and `OFFSET` count expanded rows, so `LIMIT 5` over a million-element
-  series costs five rows. `DISTINCT` deduplicates expanded rows and `*` mixes
-  with an SRF. Expansion runs after windows. The family is capped at 1,000,000
-  rows with `54000`, and the form is PostgreSQL only (`select_srf`): MySQL and
-  SQLite answer `42883`. These stay rejected with `0A000`: an SRF in `WHERE`,
-  `GROUP BY`, `HAVING`, `ORDER BY`, or nested inside another expression; an SRF
-  beside an aggregate in one target list; `DISTINCT ON` or vector ordering with
-  an SRF; and ordering by an expanded alias, because the sort runs on input
-  rows. A multi-column SRF such as `json_each` stays in `FROM`, and an SRF
-  inside an aggregate argument raises `42803`.
+  SRFs in a target list expand in lockstep: the longest wins and shorter results
+  pad with `NULL` (`SELECT generate_series(1, 2), generate_series(1, 3)` is
+  three rows); an input row disappears only when every SRF is empty. `LIMIT`
+  and `OFFSET` count expanded rows, so `LIMIT 5` over a million-element series
+  costs five rows. `DISTINCT` deduplicates expanded rows and `*` mixes with an
+  SRF; expansion runs after windows. The family caps at 1,000,000 rows with
+  `54000` and is PostgreSQL-only (`select_srf`): MySQL and SQLite answer
+  `42883`. These stay `0A000`: an SRF in `WHERE`, `GROUP BY`, `HAVING`,
+  `ORDER BY`, or nested inside another expression; an SRF beside an aggregate in
+  one target list; `DISTINCT ON` or vector ordering with an SRF; and ordering by
+  an expanded alias, because sorting runs on input rows. A multi-column SRF such
+  as `json_each` stays in `FROM`; an SRF inside an aggregate argument raises
+  `42803`.
 - MySQL `JSON_TABLE(expr, path COLUMNS (...))` with typed `PATH` columns,
   `FOR ORDINALITY`, `EXISTS PATH`, and recursive `NESTED [PATH] ... COLUMNS`.
-  Paths support `$`, `$.key`, `$[n]`, `$[*]`, and combinations such as
-  `$.items[*]`. `NULL`, `ERROR`, and `DEFAULT` actions are accepted for
-  `ON EMPTY` and `ON ERROR`. A `JSON_TABLE` joined to a table is implicitly
-  lateral, so `JOIN JSON_TABLE(t.doc, '$.tags[*]' COLUMNS (...))` can read
-  `t.doc`. MySQL only; PostgreSQL and SQLite reject it. Results are capped at
-  1,000,000 rows.
+  Paths support `$`, `$.key`, `$[n]`, `$[*]`, and combinations like
+  `$.items[*]`. `NULL`, `ERROR`, and `DEFAULT` actions work for `ON EMPTY` and
+  `ON ERROR`. A `JSON_TABLE` joined to a table is implicitly lateral, so
+  `JOIN JSON_TABLE(t.doc, '$.tags[*]' COLUMNS (...))` can read `t.doc`. MySQL
+  only; PostgreSQL and SQLite reject it. Results cap at 1,000,000 rows.
 - PostgreSQL `ILIKE` and `SELECT DISTINCT ON (...)`.
 - `RETURNING` on `INSERT`, `UPDATE`, and `DELETE`, including `*`,
   `table.*`, expressions, and aliases. The returned rows are the inserted,
@@ -419,90 +398,59 @@ send the same JSON text through `$1`.
 
 Every other statement fails with a SQLSTATE error. `NATURAL` joins,
 multi-statement triggers, `INSTEAD OF` triggers, `UPDATE OF` triggers, and
-full-text search are not supported. Read-only views are available in all three
+full-text search are not supported. Read-only views exist in all three
 dialects; single-statement triggers remain SQLite-only. Writes autocommit
 outside a transaction block.
 
 A single-column equality or `USING` join key uses hash buckets; other join
-conditions, cross joins, and multi-column `USING` fall back to nested loops.
-For an inner join, a filtered side with no pushed predicate on the other side
-probes the other side with its distinct join keys before materialization. A
-single-column primary-key join column is probed by storage key, because the key
-is not in the payload; other join columns use the payload index as an `$in`
-candidate filter, one bounded chunk of at most 4,096 distinct key tuples at a
-time, and composite keys use a per-tuple `$or` of their equality parts. The
-probe covers at most 262,144 distinct key tuples and keeps the same alias
-predicates on both sides. A left join only prunes its right side, and a right
-join only prunes its left side, so unmatched preserved rows are kept. Vector
-keys, text under a non-binary collation, CTEs, views, full joins, and larger key
-sets fall back to the full side, and a chunked probe over a target of at most
-10,000 rows keeps the single indexed scan instead. Materialized joins run in
-memory. A materializing join
-whose estimated pair count exceeds 1,000,000 rows fails with SQLSTATE `54000`;
-add a selective `WHERE` or a smaller relation. Statement text is capped at
-4,000,000 characters; string and blob results at 1,000,000 units; regex
-patterns at 4,096 characters and regex inputs at 1,000,000 characters; JSON
-containment depth at 100; and JSON paths at 256 components or 4,096 characters.
-These limits fail with SQLSTATE `54000` or `22023` instead of allocating without
-bound. A simple inner equi-join `COUNT(*)` is
-answered from hash buckets without materializing rows, and a limited query with
+conditions, cross joins, and multi-column `USING` use nested loops. For an
+inner join, a filtered side with no pushed predicate on the other side probes
+it with distinct join keys before materialization. A single-column primary-key
+join column is probed by storage key (the key is not in the payload); other
+join columns use the payload index as an `$in` candidate filter in chunks of at
+most 4,096 distinct key tuples, and composite keys use a per-tuple `$or` of
+equality parts. The probe covers at most 262,144 distinct key tuples and keeps
+the same alias predicates on both sides. Left joins prune only the right side
+and right joins only the left, so unmatched preserved rows stay. Vector keys,
+text under a non-binary collation, CTEs, views, full joins, and larger key sets
+fall back to the full side; a chunked probe over a target of at most 10,000 rows
+keeps the single indexed scan. Materialized joins run in memory and fail with
+SQLSTATE `54000` above an estimated 1,000,000 pairs; add a selective `WHERE` or
+smaller relation. Statement text caps at 4,000,000 characters; string and blob
+results at 1,000,000 units; regex patterns at 4,096 characters and regex inputs
+at 1,000,000 characters; JSON containment depth at 100; JSON paths at 256
+components or 4,096 characters. These limits fail with SQLSTATE `54000` or
+`22023` rather than allocating without bound. An inner equi-join `COUNT(*)`
+answers from hash buckets without materializing rows, and a limited query with
 pushable predicates can stop once it has enough rows. Tables in the primary
-database and attached SQLite schemas are writable. Attached writes are rejected inside a
-transaction and do not share an atomic commit with the primary database. A
-catalog may also expose additional tables backed by separate read-only stores,
-which is how the corpus exercises a cross-collection join.
-
-Grouped example:
-
-```sql
-SELECT tenant, count(*) AS n, sum(price) AS total
-FROM documents
-WHERE price >= 10
-GROUP BY tenant
-HAVING n > 1
-ORDER BY n DESC;
-```
+database and attached SQLite schemas are writable; attached writes are rejected
+inside a transaction and do not share an atomic commit with the primary
+database. A catalog may also expose additional tables backed by separate
+read-only stores, as in the corpus's cross-collection join.
 
 PostgreSQL and MySQL grouped selects must put every non-aggregate column in
-`GROUP BY`; otherwise the query fails with SQLSTATE `42803`. SQLite follows its
-own rule: a bare column is allowed and is read from an arbitrary row in the
-group. An empty aggregate input returns `count = 0` and `NULL` for `sum`,
-`avg`, `min`, and `max`.
-
-Join and CTE example:
-
-```sql
-WITH totals AS (
-  SELECT tenant, count(*) AS n
-  FROM documents
-  GROUP BY tenant
-)
-SELECT d.id, t.name, totals.n
-FROM documents d
-JOIN tenants t ON d.tenant = t.id
-JOIN totals ON totals.tenant = d.tenant
-WHERE d.price >= 10
-ORDER BY d.id;
-```
+`GROUP BY`; otherwise the query fails with SQLSTATE `42803`. SQLite allows a
+bare column and reads it from an arbitrary row in the group. An empty aggregate
+input returns `count = 0` and `NULL` for `sum`, `avg`, `min`, and `max`.
 
 A derived table needs an alias. Qualified columns (`d.id`, `t.name`) resolve
-across joins, and CTE joins use the same resolution. Unqualified duplicate
-names across joined relations are ambiguous (SQLSTATE `42702`); use the table
-alias. `USING` hides the duplicate right-hand column from an unqualified
-`SELECT *`, but `right_alias.column` remains available.
+across joins, as do CTE joins. Unqualified duplicate names across joined
+relations are ambiguous (SQLSTATE `42702`); use the table alias. `USING` hides
+the duplicate right-hand column from an unqualified `SELECT *`, but
+`right_alias.column` remains available.
 
 ## Dialect adapters
 
-A dialect is a `Dialect` record plus a `SqlAdapter` subclass. Decisions belong in
-the record as fields whenever two execution lanes must agree on them: identifier
-quoting, parameter style, collation flags, null ordering, function allowlists,
-error maps, and the rules added in T405 - `length_counts_bytes`,
-`greatest_nulls`, `ceil_floor_returns_integer`, `concat_nulls_propagate`,
-`pipe_operator`, `pipe_requires_text`. The executor reads the field instead of
-asking the dialect's name. `tests/test_sql_dialect_census.py` holds the number of
-remaining name branches as an exact ratchet (executor 33, parser 48), so a new
-branch is a visible decision rather than drift. Behaviour that may legitimately
-differ per engine, such as join order, chunk sizes, or scan shape, stays a branch.
+A dialect is a `Dialect` record plus a `SqlAdapter` subclass. Decisions two
+execution lanes must agree on belong to the record: identifier quoting,
+parameter style, collation flags, null ordering, function allowlists, error
+maps, and the T405 rules - `length_counts_bytes`, `greatest_nulls`,
+`ceil_floor_returns_integer`, `concat_nulls_propagate`, `pipe_operator`,
+`pipe_requires_text`. The executor reads the field, not the dialect name.
+`tests/test_sql_dialect_census.py` pins remaining name branches as an exact
+ratchet (executor 33, parser 48), so a new branch is a visible decision, not
+drift. Behaviour that legitimately differs per engine, such as join order,
+chunk sizes, or scan shape, stays a branch.
 
 A dialect changes grammar, not storage. `Engine(dialect=...)`, the
 `python -m mycelium_ext.connectors.sql --dialect` flag, and
@@ -544,35 +492,29 @@ ordering.
 
 ## MySQL wire
 
-`--wire mysql` starts `mycelium_ext/connectors/sql/mysql_wire_server.py` on port 3306. It speaks MySQL
-protocol 4.1 with `mysql_native_password` and trust authentication: any username
-and password are accepted, and the connection must stay on localhost or a
-trusted network.
-
-TLS policy: the door does not advertise or terminate TLS. Put it behind a
-trusted proxy that terminates TLS, or use a client with TLS disabled on a
-trusted network. A client that sends `CLIENT_SSL` fails closed with SQLSTATE
-`08S01`.
+`--wire mysql` starts `mycelium_ext/connectors/sql/mysql_wire_server.py` on port
+3306 with MySQL protocol 4.1, `mysql_native_password`, and trust
+authentication: any username/password is accepted; keep the connection on
+localhost or a trusted network. The door does not advertise or terminate TLS;
+use a trusted TLS proxy or a TLS-disabled client on a trusted network. A
+`CLIENT_SSL` request fails closed with SQLSTATE `08S01`.
 
 The wire implements:
 
-- handshake v10 and auth switch;
-- `COM_QUERY` with text result sets, column definitions, EOF, and OK packets;
-- `COM_STMT_PREPARE`, `COM_STMT_EXECUTE`, `COM_STMT_CLOSE`, and
-  `COM_STMT_RESET` with typed integer, float, decimal, string, blob, bit, and
-  null parameters and binary result rows;
-- `COM_FIELD_LIST` with `%` / `_` wildcards;
+- handshake v10 and auth switch; `COM_QUERY` text result sets, column
+  definitions, EOF, and OK packets; `COM_FIELD_LIST` with `%`/`_` wildcards.
+- `COM_STMT_PREPARE`, `COM_STMT_EXECUTE`, `COM_STMT_CLOSE`, `COM_STMT_RESET` with
+  typed integer, float, decimal, string, blob, bit, and null parameters and
+  binary result rows.
 - `COM_PING`, `COM_INIT_DB`, `COM_STATISTICS`, `COM_RESET_CONNECTION`,
-  `COM_SET_OPTION`, and `COM_QUIT`;
-- multi-statement queries with `SERVER_MORE_RESULTS_EXISTS`;
-- MySQL error numbers for the shared SQLSTATEs, for example `42703` becomes
-  `1054`;
+  `COM_SET_OPTION`, `COM_QUIT`; multi-statement queries with
+  `SERVER_MORE_RESULTS_EXISTS`; MySQL error numbers for shared SQLSTATEs (e.g.
+  `42703` -> `1054`).
 - `SET NAMES ... [COLLATE ...]`, `SET CHARACTER SET`, `SET @@session.variable`,
-  `SET SESSION TRANSACTION ...`, and `SET SESSION/GLOBAL` no-ops so client
-  startup probes succeed;
+  `SET SESSION TRANSACTION ...`, and `SET SESSION/GLOBAL` no-ops for client
+  startup probes.
 - `SHOW VARIABLES [LIKE ...]`, `SHOW COLUMNS|FIELDS FROM table [LIKE ...]`,
-  `SHOW WARNINGS|ERRORS`, `@@variable` reads, and
-  `information_schema.schemata`.
+  `SHOW WARNINGS|ERRORS`, `@@variable` reads, `information_schema.schemata`.
 
 ```bash
 python -m mycelium_ext.connectors.sql --db ./vectors.npz --wire mysql --port 3306
@@ -598,68 +540,61 @@ Connector/Python; PyMySQL does not use them.
 
 ## Transactions
 
-Transactions are per wire connection. `BEGIN` (or `START TRANSACTION`) opens
-one, `COMMIT` applies every staged write as a single `write_batch` WAL frame,
-and `ROLLBACK` discards it. Reads on the same connection see staged writes,
-including `INSERT`, `UPDATE`, `DELETE`, aggregates, and vector ordering.
-Vector search inside a transaction scans exact staged vectors instead of using
-an approximate lane.
+Transactions are per wire connection. `BEGIN` (`START TRANSACTION`) opens one;
+`COMMIT` applies each staged write as one `write_batch` WAL frame; `ROLLBACK`
+discards it. Reads on the same connection see staged writes, including `INSERT`,
+`UPDATE`, `DELETE`, aggregates, and vector ordering. Vector search in a
+transaction scans exact staged vectors, not an approximate lane.
 
-`SAVEPOINT name`, `RELEASE [SAVEPOINT] name`, and
-`ROLLBACK TO [SAVEPOINT] name` provide savepoints inside the block. An error
-aborts the transaction; later statements fail with SQLSTATE `25P02` until
-`ROLLBACK` or `ROLLBACK TO SAVEPOINT` recovers. `COMMIT` in an aborted
-transaction rolls back and returns the `ROLLBACK` tag.
+`SAVEPOINT name`, `RELEASE [SAVEPOINT] name`, and `ROLLBACK TO [SAVEPOINT]
+name` savepoints work inside the block. An error aborts; later statements fail
+with SQLSTATE `25P02` until `ROLLBACK` or `ROLLBACK TO SAVEPOINT` recovers.
+`COMMIT` in an aborted transaction rolls back and returns `ROLLBACK`.
 
-The HTTP `/v1/query` endpoint is stateless and rejects transaction statements
-with 400. Use `/v1/collections/{name}/transaction` for one bounded write batch,
-or connect over pgwire for a multi-statement transaction.
+HTTP `/v1/query` is stateless and rejects transaction statements with 400. Use
+`/v1/collections/{name}/transaction` for one bounded write batch, or pgwire for
+multi-statement transactions.
 
 ## Compatibility corpus
 
 Each case may carry a `lane` tag. `semantics` (the default) means every engine
-lane must answer the case identically: same rows, columns, error code, and
-message. `execution` marks a case that pins a plan, scan shape, or cost, which a
-different engine is allowed to choose differently; today those are the `EXPLAIN`
-cases. The loader rejects any other value, and the receipt reports both counts,
-so a future engine-lane matrix can require semantic parity and tolerate plan
-differences.
+lane must answer identically: same rows, columns, error code, and message.
+`execution` marks a case that pins a plan, scan shape, or cost, which another
+engine may choose differently; today those are the `EXPLAIN` cases. The loader
+rejects any other value, and the receipt reports both counts, so a future
+engine-lane matrix can require semantic parity and tolerate plan differences.
 
-
-The committed PostgreSQL corpus is
-`sql/corpus/postgres/corpus.json`. It has 116 cases over one deterministic
+`sql/corpus/postgres/corpus.json` holds 116 cases over one deterministic
 fixture plus a second `tenants` table: projection, constants, `SHOW`, filters,
 `IN`, `LIKE`, `BETWEEN`, `IS NULL`, boolean logic, ordering, `LIMIT`/`OFFSET`,
 `DISTINCT`, vector L2 and cosine order, aggregates, `GROUP BY`/`HAVING`,
-grouping sets, `ROLLUP`, `CUBE`, inner/left/right/full/cross/self/`USING`
-joins, derived tables, `LATERAL`, table functions, `ROWS FROM`, scalar and
-correlated subqueries, `IN`/`EXISTS` subqueries, `ANY`/`ALL` subqueries,
-CTEs, `RETURNING`, `pg_catalog` views and helpers, writes, transactions,
-savepoints, abort state, `EXPLAIN`, `EXPLAIN ANALYZE`, `ILIKE`, `DISTINCT ON`,
-`ON CONFLICT`, `INSERT ... SELECT`, `VALUES` rows and expressions, `DEFAULT`
-in inserts, temporary tables, locking clauses, views, set operations,
-recursive CTEs, DDL, index and column metadata, window functions and named
-windows, aggregate `FILTER`, JSON operators, PostgreSQL arrays and casts,
-interval arithmetic, and expected SQLSTATE failures.
+grouping sets, `ROLLUP`, `CUBE`, inner/left/right/full/cross/self/`USING` joins,
+derived tables, `LATERAL`, table functions, `ROWS FROM`, scalar and correlated
+subqueries, `IN`/`EXISTS` subqueries, `ANY`/`ALL` subqueries, CTEs,
+`RETURNING`, `pg_catalog` views and helpers, writes, transactions, savepoints,
+abort state, `EXPLAIN`, `EXPLAIN ANALYZE`, `ILIKE`, `DISTINCT ON`, `ON
+CONFLICT`, `INSERT ... SELECT`, `VALUES` rows and expressions, `DEFAULT` in
+inserts, temporary tables, locking clauses, views, set operations, recursive
+CTEs, DDL, index and column metadata, window functions and named windows,
+aggregate `FILTER`, JSON operators, PostgreSQL arrays and casts, interval
+arithmetic, and expected SQLSTATE failures.
 
-The MySQL corpus is `sql/corpus/mysql/corpus.json`. It has 102 cases over the
-same fixture: backtick identifiers, `LIMIT offset, count`, `?`
-parameters in reads and writes, `#` comments, backslash strings,
-`CONCAT`/`IFNULL`, `SHOW TABLES`/`COLUMNS`/`VARIABLES`, `@@version_comment`,
-joins, subqueries, CTEs, grouping, transactions and savepoints, `EXPLAIN`,
-JSON `->`/`->>`, windows and named windows, `VALUES ROW(...)`, temporary
-tables, locking clauses, DDL, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`,
-`INSERT IGNORE`, `AUTO_INCREMENT`, `INSERT ... SELECT`, `DEFAULT` in inserts,
-views, set operations, recursive CTEs, `ANY`/`ALL` over subqueries, and
-explicit rejections for `RETURNING`, `ILIKE`, `ON CONFLICT`, and grouping
-sets.
+`sql/corpus/mysql/corpus.json` holds 102 cases over the same fixture: backtick
+identifiers, `LIMIT offset, count`, `?` parameters in reads and writes, `#`
+comments, backslash strings, `CONCAT`/`IFNULL`, `SHOW
+TABLES`/`COLUMNS`/`VARIABLES`, `@@version_comment`, joins, subqueries, CTEs,
+grouping, transactions and savepoints, `EXPLAIN`, JSON `->`/`->>`, windows and
+named windows, `VALUES ROW(...)`, temporary tables, locking clauses, DDL, `ON
+DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, `AUTO_INCREMENT`,
+`INSERT ... SELECT`, `DEFAULT` in inserts, views, set operations, recursive
+CTEs, `ANY`/`ALL` over subqueries, and explicit rejections for `RETURNING`,
+`ILIKE`, `ON CONFLICT`, and grouping sets.
 
-The SQLite corpus is `sql/corpus/sqlite/corpus.json`. It has 64 cases over the
-same fixture: SQLite affinity, `AUTOINCREMENT`, `WITHOUT ROWID`, `PRAGMA`,
-JSON1 operators, `GLOB`, `ON CONFLICT`, window functions, `VALUES` rows and
-expressions, temporary tables, `DEFAULT` in inserts, DDL, transactions and
-savepoints, and explicit rejections for unsupported PostgreSQL and MySQL
-forms.
+`sql/corpus/sqlite/corpus.json` holds 64 cases over the same fixture: SQLite
+affinity, `AUTOINCREMENT`, `WITHOUT ROWID`, `PRAGMA`, JSON1 operators, `GLOB`,
+`ON CONFLICT`, window functions, `VALUES` rows and expressions, temporary
+tables, `DEFAULT` in inserts, DDL, transactions and savepoints, and explicit
+rejections for unsupported PostgreSQL and MySQL forms.
 
 ```bash
 python -m experiments.sql_corpus
@@ -674,13 +609,11 @@ The runner writes `labs/data/sql_corpus_receipt.json`,
 `labs/data/sql_corpus_mysql_receipt.json`, and
 `labs/data/sql_corpus_sqlite_receipt.json` with the corpus SHA-256, per-case
 results, and failures. `sql/corpus/{postgres,mysql,sqlite}/unsupported.json`
-records explicit non-goals and later features (`row-values` is one of them:
-row values, `ROW_TO_JSON`, and target-list set-returning functions are
-PostgreSQL-only, see
-[../labs/PRD_SQL_ROW_VALUES.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_SQL_ROW_VALUES.md));
-`experiments/sql_conformance.py`
-validates those manifests, runs 15 shared cases on all three dialects, and
-captures scan/vector `EXPLAIN` snapshots:
+records explicit non-goals and later features (`row-values` is one: row values,
+`ROW_TO_JSON`, and target-list set-returning functions are PostgreSQL-only; see
+[../labs/PRD_SQL_ROW_VALUES.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_SQL_ROW_VALUES.md)).
+`experiments/sql_conformance.py` validates those manifests, runs 15 shared
+cases on all three dialects, and captures scan/vector `EXPLAIN` snapshots:
 
 ```bash
 python -m experiments.sql_conformance
@@ -689,10 +622,8 @@ python -m experiments.sql_conformance
 # sqlite: 15/15 shared cases passed
 ```
 
-The shared cases also ran live on PostgreSQL 17.12, MariaDB 11.8.9, and
-SQLite: 15/15 passed.
-
-The dev extra includes `pg8000` and `pymysql`, and
+The shared cases also ran live on PostgreSQL 17.12, MariaDB 11.8.9, and SQLite:
+15/15 passed. The dev extra includes `pg8000` and `pymysql`;
 `tests/test_pgwire_pg8000.py` certifies a real Python Postgres driver over
 pgwire: connection startup, column descriptions, `SHOW`, transactions,
 savepoints, rollback, error abort status, aggregates, and vector ordering.
@@ -705,10 +636,10 @@ case.
 ## Filter fidelity
 
 The executor pushes a `WHERE` conjunct into the payload index as a JSON filter
-so a scan visits fewer keys, and the exact and count shortcuts read that
-filtered key set directly. Those paths are only sound while the JSON filter
-answers exactly what the SQL predicate answers, so the translation is kept
-exact rather than merely narrow:
+so a scan visits fewer keys, and exact and count shortcuts read that filtered
+key set directly. These paths are sound only while the JSON filter answers
+exactly what the SQL predicate answers, so translation stays exact, not merely
+narrow:
 
 | SQL | Filter |
 | --- | --- |
@@ -720,15 +651,15 @@ exact rather than merely narrow:
 | `x = null`, `x <> null` | no pushdown |
 
 Two rules follow from SQL three-valued logic. A comparison with `NULL` matches
-nothing, so it is never pushed. And a payload that never carried a field reads
-as `NULL`, while the filter's equality needs the field present, so `IS NULL`
-matches both the present-null and the absent shape. Anything the translation
-cannot express exactly returns no filter and the row path answers instead.
+nothing, so it is never pushed. A payload that never carried a field reads as
+`NULL`, while filter equality needs the field present, so `IS NULL` matches
+both present-null and absent shapes. Anything the translation cannot express
+exactly returns no filter and the row path answers instead.
 
-`python -m experiments.sql_path_fuzz` checks the rule directly: it generates
-statements over a table with nulls, absent fields, and duplicates, runs each one
-with every shortcut on and again on the plain row path, and reports any
-disagreement. `tests/test_sql_path_fuzz.py` runs a bounded version in CI.
+`python -m experiments.sql_path_fuzz` generates statements over a table with
+nulls, absent fields, and duplicates, runs each with every shortcut on and on
+the plain row path, and reports disagreements; `tests/test_sql_path_fuzz.py`
+runs a bounded version in CI.
 
 ## Wire behavior
 
@@ -749,175 +680,165 @@ next `Execute`, so a client can page a portal.
 
 ## Catalog and types
 
-`Catalog.from_store()` samples up to 200 rows and infers payload column types.
 The key is `text`; the vector column is reported as `vector` in
 `information_schema` and sent as JSON text on the wire. Payload scalars map to
-`boolean`, `bigint`, `double precision`, `json`, and `text`.
+`boolean`, `bigint`, `double precision`, `json`, and `text`. The catalog is a
+snapshot of the schema at server start. Without `<database>.schema.json`,
+`Catalog.from_store()` samples up to 200 rows and infers payload column types;
+add a field and restart to refresh an inferred column. Declared DDL (`CREATE
+TABLE`, `ALTER TABLE ... ADD COLUMN`) updates the running catalog and writes
+`<database>.schema.json`, read by the next `Catalog.from_store()` even when the
+collection is empty. A malformed sidecar or one naming a different table fails
+closed.
 
-The catalog is a snapshot of the schema when the server starts. For a collection
-without `<database>.schema.json`, `Catalog.from_store()` samples up to 200 rows
-and infers payload column types; add a field to the payloads and restart to
-refresh an inferred column. Declared DDL (`CREATE TABLE`, `ALTER TABLE ... ADD
-COLUMN`) updates the running catalog and writes `<database>.schema.json`, which
-is read on the next `Catalog.from_store()` even when the collection is empty.
-The sidecar is validated and fails closed when it is malformed or names a
-different table.
-
-A declared column that a row's payload never carried reads as `NULL`, the same
-way an explicit `null` does, wherever the column is named: bare, qualified by
-an alias (`x.n`), on a join, in a `DELETE`/`UPDATE` predicate, and in
-`RETURNING`. A write stores only the fields the row already had plus the
-assignments, so an `UPDATE` never materializes a `NULL` the row never held. A
-name the catalog does not declare still fails with `42703`.
+A declared column the payload never carried reads as `NULL`, like explicit
+`null`, wherever named: bare, alias-qualified (`x.n`), on a join, in a
+`DELETE`/`UPDATE` predicate, and in `RETURNING`. A write stores only the fields
+the row had plus assignments, so `UPDATE` never materializes a `NULL` the row
+never held. An undeclared name still fails with `42703`.
 
 ## Safety
 
-- `INSERT`, `UPDATE`, `DELETE`, and DDL are available by default; `--read-only`
-  rejects them with SQLSTATE `25006`. DDL takes the same write guard and is
-  rejected inside a transaction with SQLSTATE `0A000`.
-- Writes autocommit and take the normal Mycelium single-writer lock. There is no
-  rollback after a multi-row statement has started writing. `SET autocommit` is
-  accepted as a no-op; use explicit `BEGIN`/`COMMIT`/`ROLLBACK` for session
-  transactions.
-- `GLOB` uses the same greedy matcher shape as `LIKE`: `*`, `?`, and `[...]`
-  classes, `^` negation, a leading `]` literal, and an unterminated class that
-  matches nothing. It is case-sensitive and ignores collations.
-- `LIKE` uses a wildcard matcher, not a backtracking regular expression. `%` and
-  `_` are the only wildcards. `ESCAPE` is supported; PostgreSQL and MySQL also
-  default to backslash. Literal patterns and patterns that only use `%` take a
-  string-search fast path; `_` and explicit escapes use the general matcher. A
-  PostgreSQL pattern that ends with the escape character raises SQLSTATE
-  `22025`; SQLite and MySQL return false for the same pattern.
-- `CAST(... AS BLOB)` and `CAST(... AS BYTEA)` return bytes. Text is encoded as
+- `INSERT`, `UPDATE`, `DELETE`, and DDL are enabled by default; `--read-only`
+  rejects them with SQLSTATE `25006`. DDL shares the write guard and fails inside
+  a transaction with SQLSTATE `0A000`.
+- Writes autocommit under the Mycelium single-writer lock. There is no rollback
+  after a multi-row statement starts writing. `SET autocommit` is a no-op; use
+  explicit `BEGIN`/`COMMIT`/`ROLLBACK` for session transactions.
+- `GLOB` uses the greedy `LIKE` matcher shape: `*`, `?`, `[...]` classes, `^`
+  negation, a leading `]` literal, and an unterminated class matching nothing.
+  It is case-sensitive and ignores collations.
+- `LIKE` uses a wildcard matcher, not a backtracking regex: `%` and `_` are the
+  only wildcards. `ESCAPE` is supported; PostgreSQL and MySQL also default to
+  backslash. Literal patterns and `%`-only patterns use a string-search fast
+  path; `_` and explicit escapes use the general matcher. A PostgreSQL pattern
+  ending with the escape character raises SQLSTATE `22025`; SQLite and MySQL
+  return false.
+- `CAST(... AS BLOB)` and `CAST(... AS BYTEA)` return bytes; text encodes as
   UTF-8 and other values use their text representation.
-- Authentication is trust-only. Bind to `127.0.0.1` or a trusted network. Do
-  not expose this port to the public internet.
-- The server does not implement TLS. Put it behind a local proxy if transport
-  encryption is required.
-- The parser rejects unknown syntax instead of guessing. Unknown tables,
+- Authentication is trust-only; bind to `127.0.0.1` or a trusted network and
+  never expose this port to the public internet.
+- The server has no TLS; use a local proxy if transport encryption is required.
+- The parser rejects unknown syntax instead of guessing; unknown tables,
   columns, functions, and codecs fail closed.
 
 ## Planner and performance
 
 `mycelium_ext/adapters/sql/planner.py` chooses one of three strategies:
 
-- **vector_search**: a single `ORDER BY embedding <-> query LIMIT n` runs
-  through `MyceliumDB.search_with_budget()`, so the configured index, source
-  (`vectors` or `codes`), candidate count, and budget are used. The SQL
-  predicate is translated into the payload filter language and pushed into the
-  search. A final SQL predicate pass guards the result.
-- **vector_join**: the same vector order combined with a two-table `INNER` or
-  `LEFT` join where the left side drives. The driving table is answered by the
-  vector index for `OFFSET + LIMIT` rows and only those rows are joined, so the
-  query never materializes both sides. The right side must be unique on its
-  join keys (its whole primary key, single or composite), which makes the
-  first `OFFSET + LIMIT` joined rows a prefix of the driving table's vector
-  order. Matches that belong to another table are dropped, because every
-  declared table shares one store; a store-wide vector search deepens until the
-  table's own top-k is complete rather than returning short. The right side is
-  probed with the driving rows' join keys instead of being materialized: a
-  primary-key join column reads storage keys, other columns use a chunked
-  `$in`/`$or` payload filter, and a right side of at most 10,000 rows is still
-  read in one indexed scan. The search deepens in doubling steps when the right
-  side has no match, so a `LEFT` join can drop rows without starving the
-  result. Predicates that reference only the driving side are pushed into the
-  search; other-side predicates stay on the right-side probe; a predicate that
-  spans both sides falls back to the scan join. Descending order, non-L2 metrics, joins over subqueries or CTEs, right
-  and full joins, join keys that cover only part of a composite primary key,
-  and non-unique right sides also fall back to the exact scan join.
+- **vector_search**: a single `ORDER BY embedding <-> query LIMIT n` runs through
+  `MyceliumDB.search_with_budget()` with the configured index, source (`vectors`
+  or `codes`), candidate count, and budget. The SQL predicate is translated into
+  the payload filter and pushed into the search; a final SQL predicate pass
+  guards the result.
+- **vector_join**: the same vector order plus a two-table `INNER` or `LEFT` join
+  where the left side drives. The driving table returns `OFFSET + LIMIT` rows
+  from the vector index and only those rows are joined, so neither side is
+  materialized. The right side must be unique on its join keys (whole primary
+  key, single or composite), making the first `OFFSET + LIMIT` joined rows a
+  prefix of the driving vector order. Rows from another table are dropped because
+  every declared table shares one store; a store-wide search deepens until the
+  table's top-k is complete. The right side is probed by the driving rows' join
+  keys, not materialized: a primary-key join column reads storage keys, other
+  columns use a chunked `$in`/`$or` payload filter, and a right side of at most
+  10,000 rows still uses one indexed scan. The search deepens in doubling steps
+  when the right side has no match, so a `LEFT` join can drop rows without
+  starving the result. Driving-side predicates push into the search, other-side
+  predicates stay on the right-side probe, and a predicate spanning both sides
+  falls back to the scan join. Descending order, non-L2 metrics, joins over
+  subqueries or CTEs, right and full joins, join keys covering only part of a
+  composite primary key, and non-unique right sides also fall back to the exact
+  scan join.
 - **scan**: everything else uses `MyceliumDB.scan()`. A supported predicate is
   pushed into the payload index; otherwise the exact SQL predicate runs after
-  the scan. Payload ordering and multi-key ordering stay on this path. The scan
-  reads vector payloads only when the select list, predicate, grouping, or
-  ordering references the vector column.
+  the scan. Payload and multi-key ordering stay on this path. The scan reads
+  vector payloads only when the select list, predicate, grouping, or ordering
+  references the vector column.
 
-A primary key is the storage key, so an `=` or `IN` predicate on it reads the
-named keys instead of scanning: the key is not in the payload, and the payload
-index cannot serve it. A composite key is read the same way once every key
-column is constrained by an equality or an `IN` list; the product of those lists
-is the set of keys read. A `NULL` candidate contributes no key, and a predicate
-that constrains only part of a composite key still scans. A constant `IN` list
-is folded once per statement, so a 1,000-value list is a set lookup per row
-rather than 1,000 comparisons. Adapters that fold text, such as the MySQL
-collation, keep the per-candidate comparison so case-insensitive matches stay
-correct.
+A primary key is the storage key, so an `=` or `IN` predicate on it reads named
+keys instead of scanning; the key is not in the payload and the payload index
+cannot serve it. A composite key works the same way once every key column is
+constrained by an equality or `IN` list; the product of those lists is the key
+set read. A `NULL` candidate contributes no key, and a predicate constraining
+only part of a composite key still scans. A constant `IN` list is folded once
+per statement, so a 1,000-value list is a set lookup per row, not 1,000
+comparisons. Folding adapters such as the MySQL collation keep the per-candidate
+comparison so case-insensitive matches stay correct.
 
-A predicate that constrains only the *leading* key columns reads a key range
-instead. The storage key is the encoded key array, so a constrained leading
-prefix is contiguous: `WHERE sku = ?` on `(sku, region)` seeks the range and
-leaves `region` to the exact predicate. A folding adapter keeps the scan when a
-leading column is text, because the range compares bytes (MySQL text keys fall
-back; integer keys still probe).
+A predicate that constrains only the *leading* key columns reads a key range.
+The storage key is the encoded key array, so a constrained leading prefix is
+contiguous: `WHERE sku = ?` on `(sku, region)` seeks the range and leaves
+`region` to the exact predicate. A folding adapter keeps the scan when a leading
+column is text because the range compares bytes (MySQL text keys fall back;
+integer keys still probe).
 
 A `LIMIT` reaches the scan only when one scanned row is one output row. When
 `DISTINCT`, `GROUP BY`, `HAVING`, a window frame, a set operation, or an
-aggregate can change the count after the scan, the scan reads every match and
-the count is decided afterwards. A plain projection stops after
-`offset + limit` matches. An `ORDER BY` on the single primary-key column is the
-scan order in either direction, so the page walks from the start or the end
-with no sort; a multi-column, expression, or `NULLS FIRST/LAST` order reads
-every match and sorts.
+aggregate can change the count, the scan reads every match and counts
+afterwards. A plain projection stops after `offset + limit` matches. An `ORDER
+BY` on the single primary-key column is scan order in either direction, so the
+page walks from the start or end without a sort; a multi-column, expression, or
+`NULLS FIRST/LAST` order reads every match and sorts.
 
-`SELECT DISTINCT` also stops once the page holds `offset + limit` distinct
-projections when there is no grouping, aggregate, window, set operation, or
-`DISTINCT ON`, the scan applies the whole predicate, and the order is absent or
-the key order. It reads in growing pages of 256 rows; an unpushable predicate
-or a projected-column sort still reads every match.
+`SELECT DISTINCT` also stops at `offset + limit` distinct projections when there
+is no grouping, aggregate, window, set operation, or `DISTINCT ON`, the scan
+applies the whole predicate, and the order is absent or key order. It reads in
+growing pages of 256 rows; an unpushable predicate or projected-column sort
+still reads every match.
 
-A case-sensitive `LIKE 'literal%'` on a text key column is the same range, and
-a pattern with no wildcard is an exact key. Only a literal head can be a range:
+A case-sensitive `LIKE 'literal%'` on a text key column is the same range, and a
+wildcard-free pattern is an exact key. Only a literal head can be a range:
 `'%literal'`, `'literal%d'`, `_`, an `ESCAPE` clause, and every folding dialect
-(SQLite, MySQL) keep the scan. Because a pattern has no bound on its width, the
-executor counts each range with a key bisect and keeps the scan once the ranges
-cover more than half the table.
+(SQLite, MySQL) keep the scan. Since a pattern has no width bound, the executor
+counts each range with a key bisect and keeps the scan once ranges cover more
+than half the table.
 
-SQLite's case-sensitive `GLOB 'literal*'` is the same range on the dialect whose
-`LIKE` folds, and a wildcard-free `GLOB` is an exact key. `?`, `[`, or a `*`
+SQLite's case-sensitive `GLOB 'literal*'` is the same range on a dialect whose
+`LIKE` folds, and a wildcard-free `GLOB` is an exact key. `?`, `[`, or `*`
 before the end keeps the scan. `GLOB` is SQLite-only; PostgreSQL and MySQL
-reject it with a syntax error.
+reject it as a syntax error.
 
-A comparison on a *one-column* text key is a range too, and it is the one case
-where a range bound is exact. The storage key of such a key is the value's own
-bytes, so value order is storage order: `WHERE id > 'k500'`, `>=`, `<`, `<=`,
-and `BETWEEN` seek the range, an exclusive bound is the value followed by NUL,
-and two bounds on the same column intersect. A composite key encodes a typed
-JSON array and any other key type is coerced to text, so neither keeps value
-order; those keep the scan, which is why `WHERE sku > 's5'` on `(sku, region)`
-and `WHERE n > 10` on an integer key are scans. A folding adapter keeps the scan
-as well, because it compares text case-insensitively. A range read walks the
-rows it returns, so it declines past a quarter of the table
-(`MAX_KEY_RANGE_FRACTION`) where its paging costs more than one scan pass.
+A comparison on a *one-column* text key is also a range, and the one case where
+a range bound is exact. The storage key is the value's own bytes, so value order
+is storage order: `WHERE id > 'k500'`, `>=`, `<`, `<=`, and `BETWEEN` seek the
+range, an exclusive bound is the value followed by NUL, and two bounds on the
+same column intersect. A composite key encodes a typed JSON array and any other
+key type is coerced to text, so neither keeps value order and both scan; thus
+`WHERE sku > 's5'` on `(sku, region)` and `WHERE n > 10` on an integer key are
+scans. A folding adapter also keeps the scan because it compares text
+case-insensitively. A range read walks returned rows and declines past a quarter
+of the table (`MAX_KEY_RANGE_FRACTION`), where paging costs more than one scan
+pass.
 
-`ORDER BY <key> LIMIT n` on that range reads only the page: the first
-`OFFSET + LIMIT` rows of the range, or the same page from the other end for
-`DESC`. `GROUP BY`, `DISTINCT`, an aggregate, or a different order reads the
-whole range first. A bounded read is not subject to the quarter-table limit.
+`ORDER BY <key> LIMIT n` on that range reads only the page: the first `OFFSET +
+LIMIT` rows of the range, or the same page from the other end for `DESC`.
+`GROUP BY`, `DISTINCT`, an aggregate, or a different order reads the whole range
+first. A bounded read is not subject to the quarter-table limit.
 
-The rest of the predicate over that range is pushed into the read when it
-translates to a payload filter. `_split_key_bounds` separates the bounds from
-the residual conjuncts, and the residual becomes one JSON filter for
+The rest of the predicate over that range pushes into the read when it
+translates to a payload filter. `_split_key_bounds` separates bounds from
+residual conjuncts, and the residual becomes one JSON filter for
 `db.scan(where=...)`, so `LIMIT` counts matches rather than keys. A residual
 that cannot be expressed exactly (`LIKE`, a pattern, a folding dialect's text, a
-SQLite ordered comparison) keeps the read of the whole range, and the exact SQL
-predicate still runs over the rows returned.
+SQLite ordered comparison) reads the whole range, and the exact SQL predicate
+still runs over returned rows.
 
-`SELECT count(*)` never needs the rows. Two shortcuts cover it when the
-statement is one `count` with no `GROUP BY`, `HAVING`, `DISTINCT`, `ORDER BY`,
-`LIMIT`, `OFFSET`, CTE, or set operation, and the argument is `*`, a literal `1`,
-or a primary-key column. Bounds on the one key column count the key range
-directly (the quarter-table limit does not apply because the range is never
-walked); a payload predicate counts the index's match set when that plan is
-exact. Both count only the queried table's keys. Inside a transaction both
-shortcuts decline, so `count(*)` sees staged rows.
+`SELECT count(*)` never needs rows. Two shortcuts cover it when the statement is
+one `count` with no `GROUP BY`, `HAVING`, `DISTINCT`, `ORDER BY`, `LIMIT`,
+`OFFSET`, CTE, or set operation, and the argument is `*`, literal `1`, or a
+primary-key column. Bounds on the one key column count the key range directly
+(the quarter-table limit does not apply because the range is never walked); a
+payload predicate counts the index's match set when that plan is exact. Both
+count only the queried table's keys. Both shortcuts decline inside a
+transaction so `count(*)` sees staged rows.
 
-A count over a key range also carries the residual: the bounds become the range
-and the rest of the predicate becomes the payload filter. A residual that does
-not translate keeps the read of the range. A `BETWEEN` count on a payload
-column answers from the ordered payload index's cached sorted window list by
-bisection; any index mutation drops the cache. Report:
-`labs/reports/T349_SQL_WRITE_COUNT_FLOOR.md`.
+A count over a key range also carries the residual: bounds become the range and
+the rest becomes the payload filter; an untranslatable residual keeps the range
+read. A `BETWEEN` count on a payload column answers from the ordered payload
+index's cached sorted window list by bisection; any index mutation drops the
+cache. Report: `labs/reports/T349_SQL_WRITE_COUNT_FLOOR.md`.
 
-A single-row `INSERT` that lists every column once and binds only positional
+A single-row `INSERT` listing every column once and binding only positional
 parameters skips the general row loop: `_insert_fast_plan()` pre-binds the key
 slot, vector slot, coercers, and NOT NULL names per statement shape, and
 `_insert_fast()` builds the payload from `params` before one `put()`. A
@@ -925,88 +846,86 @@ defaulted column, conflict clause, `RETURNING`, trigger, foreign key, composite
 key, literal, or `NULL` key on an autoincrement table keeps the general path.
 Report: `labs/reports/T350_SQL_INSERT_ROW_PLAN.md`.
 
-Write throughput numbers use `auto_flush=False` (the SQL engine's WAL journal
-sets that mode). The default `auto_flush=True` writes a full snapshot after
-every statement: at 20,000 rows and `fsync=True`, a point insert costs about
-1,069 us instead of about 75 us with the WAL on and no flush. That durability
-model is intentional and unchanged. For throughput, open with
-`auto_flush=False`, keep WAL enabled, or use an explicit transaction and accept
-that a crash before commit loses uncommitted work. Point delete marks its dense
-row position dead in O(1); dense reads, index builds, and snapshots compact dead
-rows once in original row order.
+Write throughput uses `auto_flush=False` (the SQL engine's WAL journal sets that
+mode); default `auto_flush=True` writes a full snapshot after every statement.
+At 20,000 rows and `fsync=True`, a point insert costs about 1,069 us instead of
+about 75 us with WAL on and no flush. That durability model is unchanged. For
+throughput, open with `auto_flush=False`, keep WAL enabled, or use an explicit
+transaction and accept that a crash before commit loses uncommitted work. Point
+delete marks its dense row position dead in O(1); dense reads, index builds,
+and snapshots compact dead rows once in original row order.
 
-The key probe is chunked at `MAX_IN_KEY_VALUES` (10,000) keys, and the exact SQL
-predicate still runs over the returned rows. Above 1,000 values the executor
-compares the key count with the table row count and stops probing past a quarter
-of it (`MAX_KEY_PROBE_FRACTION`). A `NOT IN` complement keeps the scan. An
-`ORDER BY` on one payload column with a `LIMIT` reads its page from the
-column's sorted `(value, key)` list; ties keep key order in both directions,
-`NULL` placement follows the dialect, and a page covering the whole table, a
-second order key, an expression, a folded text column, or an inexact filter
-keeps the sort. `SELECT DISTINCT col ... ORDER BY col` reads distinct values
-from the index; without `ORDER BY`, a multi-column `DISTINCT`, or the key or
-vector column, it keeps the scan. The primary key may be the second `ORDER BY`
-item; an integer key, a non-key second item, or a second `NULLS` clause keeps
-the sort. A range on the ordering column starts the page at its first matching
-value; a comparison on another column, `$or`, `$ne`, `$in`, `$exists`, a bool,
-or a bound of the wrong type keeps the candidate path. `EXPLAIN` reports
-`estimated_candidates` as a bound: the smallest child count for `$and` and the
-sum for `$or`.
+The key probe chunks at `MAX_IN_KEY_VALUES` (10,000) keys, and the exact SQL
+predicate still runs over returned rows. Above 1,000 values the executor
+compares key count with table row count and stops probing past a quarter of it
+(`MAX_KEY_PROBE_FRACTION`). A `NOT IN` complement keeps the scan. An `ORDER BY`
+on one payload column with `LIMIT` reads its page from the column's sorted
+`(value, key)` list; ties keep key order in both directions, `NULL` placement
+follows the dialect, and a whole-table page, second order key, expression,
+folded text column, or inexact filter keeps the sort. `SELECT DISTINCT col ...
+ORDER BY col` reads distinct values from the index; without `ORDER BY`, a
+multi-column `DISTINCT`, or the key or vector column, it keeps the scan. The
+primary key may be the second `ORDER BY` item; an integer key, non-key second
+item, or second `NULLS` clause keeps the sort. A range on the ordering column
+starts the page at its first match; a comparison on another column, `$or`,
+`$ne`, `$in`, `$exists`, a bool, or a wrong-type bound keeps the candidate path.
+`EXPLAIN` reports `estimated_candidates` as a bound: the smallest child count
+for `$and` and the sum for `$or`.
 
-`UPDATE ... FROM` and `DELETE ... USING` match through an equality index: the
-equality conjuncts between target and source bucket the source once, and each
-target row tests only its bucket while the exact predicate still guards every
-candidate. Without an equality pair the cartesian path fails fast above
-1,000,000 target x source pairs with `54000`. `UPDATE ... FROM` is PostgreSQL
-and SQLite; `DELETE ... USING` is PostgreSQL-only.
+`UPDATE ... FROM` and `DELETE ... USING` match through an equality index: target-
+source equality conjuncts bucket the source once, and each target row tests only
+its bucket while the exact predicate guards every candidate. Without an equality
+pair the cartesian path fails fast above 1,000,000 target x source pairs with
+`54000`. `UPDATE ... FROM` is PostgreSQL and SQLite; `DELETE ... USING` is
+PostgreSQL-only.
 
-Inline literal statements use a literal-free shape key plus the values in order:
+Inline literals use a literal-free shape key plus values in order:
 `literal_shape()` scans once, and `rebind_literals()` rebuilds the parsed tree
 per call, so a run of `INSERT ... VALUES` parses once. A shape caches only when
-the parser's literal order and types agree with the text scan; folded,
-reordered, or dropped literals, comments, quoted identifiers, dollar quotes,
-named parameters, and backslash escapes keep the exact-text path. Bound
-parameters were already cached. A payload index is built once a range needs it,
-and `build_payload_index()` or `CREATE INDEX` persists it to skip the build on
+literal order and types agree with the text scan; folded, reordered, or dropped
+literals, comments, quoted identifiers, dollar quotes, named parameters, and
+backslash escapes keep the exact-text path. Bound parameters were already
+cached. A payload index is built once a range needs it, and
+`build_payload_index()` or `CREATE INDEX` persists it to skip the build on
 reopen.
 
 Single-row `INSERT` and `UPDATE` stage through one owned write-batch path that
 validates, clones, and type-checks public batches; the plan's zero vector is
 copied per row. WAL encoding uses cached `struct` packing for small vectors and
-a compiled flat-JSON payload writer that falls back to `json.dumps` for nesting,
+a compiled flat-JSON writer that falls back to `json.dumps` for nesting,
 non-string keys, and non-finite floats, so the fast lane reproduces canonical
 bytes. A repeated multi-row shape reads each row's parameter slice from one
-descriptor and still checks every row before any write.
+descriptor and still checks every row before writing.
 
 A single-table `SELECT` whose only predicate is `primary_key =
-<literal|param>` is compiled once per statement shape: a replay reads the
-storage key, builds the row, and projects. Joins, CTEs, views, aggregates,
-windows, `DISTINCT`, `ORDER BY`, composite keys, multi-conjunct predicates, and
-a non-literal right side stay on the general path; DDL or a moved column list
-drops the plan. The predicate is re-checked only when the bound value's type
-differs from the declared key type; with an exact type match the storage key is
-the predicate, while coercing forms (SQLite affinity, `id = 5` against a `TEXT`
-key) still evaluate it. Literal statements are keyed by their value node, so one
-statement's literal plan never answers another's. Tests:
-`tests/test_sql_point_read.py`; report: `labs/reports/T368_SQL_COMPARATIVE_PASS2.md`.
+<literal|param>` compiles once per statement shape: replay reads the storage key,
+builds the row, and projects. Joins, CTEs, views, aggregates, windows,
+`DISTINCT`, `ORDER BY`, composite keys, multi-conjunct predicates, and a
+non-literal right side stay general; DDL or a moved column list drops the plan.
+The predicate is re-checked only when the bound type differs from the declared
+key type; an exact type match makes the storage key the predicate, while
+coercing forms (SQLite affinity, `id = 5` against a `TEXT` key) still evaluate
+it. Literals key by value node, so one statement's literal plan never answers
+another's. Tests: `tests/test_sql_point_read.py`; report:
+`labs/reports/T368_SQL_COMPARATIVE_PASS2.md`.
 
-A point `UPDATE` reuses that rule. `UPDATE t SET ... WHERE primary_key =
+A point `UPDATE` reuses that rule: `UPDATE t SET ... WHERE primary_key =
 <literal|param>` resolves its row from the storage key and uses the exact match
-as its predicate. The fast path requires an unqualified reference, one
-equality, one primary-key column, and a literal or bound value whose Python type
-is the declared key type; coercing values, floats, nulls, composite keys,
-qualified references, and wider trees keep the general path. Experiments:
+as predicate. The fast path needs an unqualified reference, one equality, one
+primary-key column, and a literal or bound value whose Python type is the
+declared key type; coercing values, floats, nulls, composite keys, qualified
+references, and wider trees stay general. Experiments:
 `python -m experiments.sql_read_write_floor` and
 `python -m experiments.sql_point_update`; reports:
 `labs/reports/T341_SQL_READ_WRITE_FLOOR.md`,
 `labs/reports/T394_SQL_POINT_UPDATE.md`; tests:
 `tests/test_sql_point_update.py`.
 
-A windowed exact count is still linear in its matches: `count(*) WHERE price
-BETWEEN ? AND ?` on a prefixed table filters every entry in the value slice by
+A windowed exact count stays linear in its matches: `count(*) WHERE price BETWEEN
+? AND ?` on a prefixed table filters every entry in the value slice by
 storage-key prefix. A prefix window covering the whole store cannot change a
-count, but deciding coverage needs the store's ordered key list and a count
-must not touch it; the fix belongs in a key-sorted view inside `PayloadIndex`.
+count, but deciding coverage needs the store's ordered key list and a count must
+not touch it; the fix belongs in a key-sorted view inside `PayloadIndex`.
 
 ## Serving a portable snapshot
 
@@ -1021,11 +940,11 @@ on open.
 Both wire doors serve the artifact read-only by construction
 (T324-SQL-0MMY0). `pg8000` and `pymysql` run the same checks in
 `tests/test_sql_portable_wire.py`: `SELECT`, `SHOW`, and the catalog read the
-snapshot, a write or DDL is refused, the artifact's SHA-256 is unchanged
-afterwards, and no `.wal`, `.lock`, or delta file appears beside it. pgwire
-answers SQLSTATE `25006`; the MySQL door maps it to `1290`
-(`ER_OPTION_PREVENTS_STATEMENT`, the code a `--read-only` MySQL server sends),
-where it previously fell through to `1105`.
+snapshot; a write or DDL is refused; the artifact's SHA-256 is unchanged; and no
+`.wal`, `.lock`, or delta file appears beside it. pgwire answers SQLSTATE
+`25006`; the MySQL door maps it to `1290` (`ER_OPTION_PREVENTS_STATEMENT`, the
+code a `--read-only` MySQL server sends), where it previously fell through to
+`1105`.
 
 The shared `/srv` fixture `srv/rust/tests/fixtures/corpus.mycs3` is also a SQL
 oracle: `tests/test_srv_fixture_sql.py` requires a `WHERE` clause and the JSON
@@ -1033,67 +952,63 @@ filter language the sidecar `search` takes to select the same keys on those
 bytes, for `=`, `<>`, `>`, `>=`, `<`, `<=`, `IN`, `AND`, and `OR`
 (T319-SQL-S2FQQ).
 
-`ATTACH DATABASE '<path>' AS <schema>` also accepts a portable
-`MYCS3`/`MYCS4` artifact. The attached schema is read-only, so a write answers
-`0A000`, and the artifact is never modified. That lets one session join local
-rows with a shipped snapshot (T320-SQL-3TGG5). A
-prefix range costs a seek per value tuple, which is about a dozen scanned rows,
-so it declines past a sixteenth of the table (`MAX_KEY_PREFIX_FRACTION`). On
-36,000 rows a composite equality falls from 167 ms to 0.26 ms, a leading
-equality from 161 ms to 0.29 ms, and a list covering the table stays at the
-scan's own cost. On a 12,000-row single text key an 8% range falls from 40 ms
-to 4.2 ms, a 100-row page from 52 ms to 0.7 ms, a 25% range from 40 ms to
-12.3 ms, and a half or full range stays at the scan's own cost.
+`ATTACH DATABASE '<path>' AS <schema>` also accepts a portable `MYCS3`/`MYCS4`
+artifact. The attached schema is read-only, so a write answers `0A000`, and the
+artifact is never modified; one session can join local rows with a shipped
+snapshot (T320-SQL-3TGG5). A prefix range costs a seek per value tuple, about a
+dozen scanned rows, so it declines past a sixteenth of the table
+(`MAX_KEY_PREFIX_FRACTION`). On 36,000 rows a composite equality falls from
+167 ms to 0.26 ms, a leading equality from 161 ms to 0.29 ms, and a list
+covering the table stays at the scan's own cost. On a 12,000-row single text
+key an 8% range falls from 40 ms to 4.2 ms, a 100-row page from 52 ms to
+0.7 ms, a 25% range from 40 ms to 12.3 ms, and a half or full range stays at
+the scan's own cost.
 
 Parsing a literal-heavy statement is a measurable share of a bulk load, so the
-tokenizer and the token cursor carry fast paths. Comment prefixes are checked
-only for a character that can start one, multi-character operators are
-dispatched by their first character instead of being tried in sequence, and
-identifiers, numbers, and a string literal with no `''` escape are scanned with
-one regex or `str.find` instead of a per-character loop. A literal followed by
-`,` or `)` skips the expression precedence ladder, and a constant `IN` list is
-folded once. The token stream, the dialect differences (MySQL backslash escapes
-and `#` comments, SQLite `?` parameters), and the error for a character no
-branch consumes are pinned by `tests/test_sql_tokenizer.py`.
+tokenizer and cursor have fast paths. Comment prefixes are checked only for a
+character that can start one; multi-character operators dispatch by first
+character instead of being tried in sequence; identifiers, numbers, and a
+string literal with no `''` escape scan with one regex or `str.find`, not a
+per-character loop. A literal followed by `,` or `)` skips the expression
+precedence ladder, and a constant `IN` list folds once. The token stream, the
+dialect differences (MySQL backslash escapes and `#` comments, SQLite `?`
+parameters), and the error for an unconsumed character are pinned by
+`tests/test_sql_tokenizer.py`.
 
 Unsupported vector forms fail over to an exact scan and the plan records why:
-`metric_not_indexed`, `descending_vector_order`, `no_limit`, or
-`zero_limit`. A predicate that cannot be translated records
-`where_not_pushable`. MySQL text comparisons use a case-insensitive collation,
-so string predicates are evaluated by the adapter after the scan instead of
-using the byte-ordered payload index. The planner never silently returns an
-approximate answer.
+`metric_not_indexed`, `descending_vector_order`, `no_limit`, or `zero_limit`. A
+predicate that cannot be translated records `where_not_pushable`. MySQL text
+comparisons use a case-insensitive collation, so the adapter evaluates string
+predicates after the scan instead of using the byte-ordered payload index. The
+planner never silently returns an approximate answer.
 
 A predicate that does not translate whole still narrows the scan. The planner
-splits the top-level `AND` tree, translates each conjunct on its own, and keeps
-the ones that translate as `where_partial`, so `WHERE tenant = 't1' AND
-lower(title) = 'alpha'` reads the `tenant` candidates and then applies the whole
+splits the top-level `AND` tree, translates each conjunct, and keeps the ones
+that translate as `where_partial`, so `WHERE tenant = 't1' AND
+lower(title) = 'alpha'` reads `tenant` candidates then applies the whole
 predicate to every row. Partial is a separate plan field, not a flag on `where`:
 `where` is the only field that stands in for the predicate, so a reader that
 ignores `where_partial` falls back to a correct full scan instead of trusting a
-superset. An `OR` is one conjunct and is never split, because dropping a branch
-would be wrong. The candidates must also at least halve the scan; below that the
+superset. An `OR` is one conjunct and is never split because dropping a branch
+would be wrong. The candidates must at least halve the scan; below that the
 plain ordered scan is cheaper, so the plan keeps the full scan. Counts,
-aggregates, `DISTINCT` stops, and index fast paths are left off a partial plan:
-they read a filter as the predicate, and a superset would over-count. A join
-side predicate takes the same split in its collection scan, where each row is
-still checked.
+aggregates, `DISTINCT` stops, and index fast paths are left off a partial plan
+because they read a filter as the predicate, and a superset would over-count. A
+join side predicate takes the same split in its collection scan, where each row
+is still checked.
 
 `EXPLAIN` shows the chosen strategy, index, source, pushed filter, `k`, limit,
-offset, estimated candidates, budget, and fallback. For a join, the plan
-reports a `nested_loop` join node; the executor uses hash buckets for a
-single-column equality or `USING` join and nested loops for other join
-conditions. A join that can use the vector index reports `vector_join` with the
-driving table, the other alias, the join kind, and `k`; `EXPLAIN QUERY PLAN`
-renders it as `SEARCH <table> USING INDEX <index>`. `EXPLAIN ANALYZE` adds the
-actual rows, latency, command tag, and `SearchExplain` record from the budgeted
-search. Join-side predicates that the
-planner can translate use the payload index before the join; the SQL predicate
-still runs as an exact guard, and unsupported predicates fall back to a scan.
-A bounded equi-join also uses the distinct values from a filtered side as an
-`$in` candidate filter on the other side's payload index. A left join only
-prunes its right side, a right join only prunes its left side, and full joins,
-composite keys, and unsupported key types still materialize the join side.
+offset, estimated candidates, budget, and fallback. A join plan reports a
+`nested_loop` node, or `vector_join` with driving table, other alias, join kind,
+and `k` when the vector index applies; `EXPLAIN QUERY PLAN` renders the latter
+as `SEARCH <table> USING INDEX <index>`. `EXPLAIN ANALYZE` adds actual rows,
+latency, command tag, and the `SearchExplain` record from the budgeted search.
+Join-side predicates the planner can translate use the payload index before the
+join; the SQL predicate still runs as an exact guard, and unsupported
+predicates fall back to scan. A bounded equi-join also uses distinct values from
+a filtered side as an `$in` candidate filter on the other side's payload index;
+full joins, composite keys, and unsupported key types still materialize the
+side.
 
 The `--budget` server flag accepts the same JSON as the Python
 `SearchBudget`. For example:
@@ -1129,89 +1044,83 @@ python -m experiments.search_perf --corpus synthetic --count 20000 --dim 64 \
   --out labs/data/sql_calibration_t275_60jf7.json
 ```
 
-The executor (T231) caches table key order until the next write, builds scan
-rows from payloads, skips vector copies on join sides, and uses hash-bucket
-join counts and fast count, group, and join aggregate paths. Qualified columns
-resolve across joins and CTE joins; duplicate bare columns raise `42702`. In
-the T231 probe on 50k rows at d8, a 25M-match join measured about 182 ms, its
-count about 194 ms, an aggregate about 60 ms, and an ordered top-10 about
-43 ms. T249 extends the join-key filter to a filtered right side: on 50k rows
-at d8, `WHERE b.n = 123` falls from 46.26 to 6.94 ms and its count from 28.47
-to 5.50 ms. T274 probes a primary-key join column by storage key and chunks a
+The executor (T231) caches table key order until the next write, builds scan rows
+from payloads, skips vector copies on join sides, and uses hash-bucket join
+counts plus fast count, group, and join aggregate paths. Qualified columns
+resolve across joins and CTE joins; duplicate bare columns raise `42702`. In the
+T231 probe on 50k rows at d8, a 25M-match join measured about 182 ms, its count
+about 194 ms, an aggregate about 60 ms, and an ordered top-10 about 43 ms. T249
+extends the join-key filter to a filtered right side: on 50k rows at d8,
+`WHERE b.n = 123` falls from 46.26 to 6.94 ms and its count from 28.47 to
+5.50 ms. T274 probes a primary-key join column by storage key and chunks a
 payload join column, so a wide filtered side no longer materializes the other
 side: 50k rows against 200k tenant rows, `WHERE d.n < 25000`, a materializing
 join falls from 1,758 to 226 ms and its count from 703 to 128 ms; a 100-row
 filter falls from 1,548 to 1.85 ms and its count from 571 to 0.74 ms.
 
-Flat scans still materialize matching rows; ANN indexes avoid that for a
-bounded top-k vector query. The vector join extends that to a two-table join:
-on 50k x 64D with 100 tenants, the inner and left join top-10 measure about
-1.0 ms where the scan join exceeds the 1M-row join cap (`54000`). At sizes the
-scan join can run, 2k/5k/10k rows measure 0.63/0.68/0.97 ms against
-33.44/83.86/171.34 ms (53x/123x/177x), with identical rows. Open SQL work is
-narrower: `NOT IN` over a key and lists over `MAX_IN_KEY_VALUES` still scan, the
-MySQL text-key prefix path waits behind collation folding. `min(col)` and
-`max(col)` answer from the key order or a loaded payload index (T302-SQL-5APA3):
-on 100k rows `min(n)` falls from 353.8 ms to 0.035 ms and
-`min(n) WHERE s = 's7'` from 12.7 ms to 0.107 ms, with identical answers.
-`GROUP BY` counts and `count(DISTINCT col)` read the payload index's posting
-lengths (T305-SQL-WXK5N), in the same row order; a filtered group, another
-aggregate, `HAVING`, or `ORDER BY` keeps the row path. `sum`, `avg`, `min`, and
-`max` share one index pass (T306-SQL-Z8E5X). The live SQL frame in
-[Mycelium docs live measurements](/mycelium/#live-measurements) carries the
-current 100k-row timings from `labs/data/sql_index_counts_t305.json`. Sums and
-averages need integer values, and MySQL's four-decimal integer average is
-preserved. A float
-column keeps the row path on purpose: `sum` over floats depends on the order the
-rows are added, PostgreSQL and MySQL both accumulate naively, and the index can
-only offer `value x count`, which is a different expression. Switching both
-paths to a correctly rounded sum would make the answer order-independent and
-about 25x faster, but it would also move every float total by an ulp or two away
-from the engines this dialect targets. That is a compatibility decision to make
-deliberately, not a performance patch.
+Flat scans still materialize matching rows; ANN indexes avoid that for a bounded
+top-k vector query. The vector join extends that to a two-table join: on
+50k x 64D with 100 tenants, inner and left join top-10 measure about 1.0 ms
+where the scan join exceeds the 1M-row join cap (`54000`). At runnable sizes,
+2k/5k/10k rows measure 0.63/0.68/0.97 ms against 33.44/83.86/171.34 ms
+(53x/123x/177x), with identical rows. Open SQL work is narrower: `NOT IN` over a
+key and lists over `MAX_IN_KEY_VALUES` still scan, and the MySQL text-key prefix
+path waits behind collation folding. `min(col)` and `max(col)` answer from key
+order or a loaded payload index (T302-SQL-5APA3): on 100k rows `min(n)` falls
+from 353.8 ms to 0.035 ms and `min(n) WHERE s = 's7'` from 12.7 ms to 0.107 ms,
+with identical answers. `GROUP BY` counts and `count(DISTINCT col)` read the
+payload index's posting lengths (T305-SQL-WXK5N), in the same row order; a
+filtered group, another aggregate, `HAVING`, or `ORDER BY` keeps the row path.
+`sum`, `avg`, `min`, and `max` share one index pass (T306-SQL-Z8E5X). The live
+SQL frame in [Mycelium docs live measurements](/mycelium/#live-measurements)
+carries current 100k-row timings from `labs/data/sql_index_counts_t305.json`.
+Sums and averages need integer values, and MySQL's four-decimal integer average
+is preserved. A float column keeps the row path on purpose: `sum` over floats
+depends on row order, PostgreSQL and MySQL accumulate naively, and the index
+can only offer `value x count`, a different expression. A correctly rounded sum
+would be order-independent and about 25x faster, but would move every float
+total by an ulp or two away from the target engines. That is a compatibility
+decision, not a performance patch.
 
-Grouped aggregates over one table now read column views of the payloads
+Grouped aggregates over one table read column views of the payloads
 (T333-SQL-ENYQ0). The store keeps, per revision, a mask per table prefix, a
-float64 view and a coded int32 view per field, and the id-to-key-order rank map,
-all filled in one pass and all dropped by the next write. One table, a
-`GROUP BY` over plain columns, `count`/`sum`/`avg`/`min`/`max` over one column, a
-pushed payload filter, `ORDER BY` over a select position, and `LIMIT`/`OFFSET`
-then answer from a mask and array reductions, in the same group order and with
-the same `NULL` rules as the row path. `HAVING`, `DISTINCT` aggregates, CTEs,
-set operations, windows, a MySQL text group key, a payload key spelled two
-ways, a non-scalar value, and a store over 4,000,000 rows keep the row path; a
-transaction has no views, so its staged rows stay exact. Float sums accumulate
-in store id order, which is the order the grouped row path already used, so the
-answers are identical rather than merely close, and they stay naive
-accumulation rather than a correctly rounded sum. On 100,000 rows and 20
-groups, `sum(n)` falls from 38.1 to 1.18 ms, `min`/`max` from 46.5 to 1.75 ms,
-the five-aggregate shape from 44.2 to 2.82 ms, a group count from 6.1 to
-0.93 ms, and `count(*) WHERE n > 500 GROUP BY s ORDER BY s LIMIT 5` from 17.0 to
-0.39 ms; on a 50,000-row declared SQLite table the float group-by falls from
-46.1 to 0.54 ms. Receipts: `labs/data/sql_group_index_100k_t333.json`,
-`labs/data/sql_filtered_agg_50k_t333.json`. A
-descending key-ordered `LIMIT` reads one page
-(T296-SQL-MYVJM) and a `DISTINCT ... LIMIT` stops once the page is full
-(T297-SQL-PHASF); both were follow-ups recorded at T294.
+float64 view and coded int32 view per field, and the id-to-key-order rank map,
+all filled in one pass and dropped by the next write. One table, `GROUP BY` over
+plain columns, `count`/`sum`/`avg`/`min`/`max` over one column, a pushed payload
+filter, `ORDER BY` a select position, and `LIMIT`/`OFFSET` then answer from a
+mask and array reductions, in the same group order and `NULL` rules as the row
+path. `HAVING`, `DISTINCT` aggregates, CTEs, set operations, windows, a MySQL
+text group key, a payload key spelled two ways, a non-scalar value, and a store
+over 4,000,000 rows keep the row path; a transaction has no views, so staged
+rows stay exact. Float sums accumulate in store id order, the grouped row path's
+order, so answers are identical rather than merely close, and stay naive
+accumulation rather than a correctly rounded sum. On 100,000 rows and 20 groups,
+`sum(n)` falls from 38.1 to 1.18 ms, `min`/`max` from 46.5 to 1.75 ms, the
+five-aggregate shape from 44.2 to 2.82 ms, a group count from 6.1 to 0.93 ms,
+and `count(*) WHERE n > 500 GROUP BY s ORDER BY s LIMIT 5` from 17.0 to 0.39 ms;
+on a 50,000-row declared SQLite table the float group-by falls from 46.1 to
+0.54 ms. Receipts: `labs/data/sql_group_index_100k_t333.json`,
+`labs/data/sql_filtered_agg_50k_t333.json`. A descending key-ordered `LIMIT`
+reads one page (T296-SQL-MYVJM), and `DISTINCT ... LIMIT` stops once full
+(T297-SQL-PHASF); both followed T294.
 
 A grouped *join* aggregate reads the same views (T339-SQL-71BJ3). When both
-sides are declared tables in one store, the join is an `ON a.x = b.y`
-equality, the right side is unique on that key, and every select item is a
-group column or `count`/`sum`/`avg`/`min`/`max` over columns, literals, and
-`+ - *`, the answer is a mask per side, a match array from the right key codes
-into the left key codes, and the same array reductions. A join key that is a
-table's primary key is read from the storage keys, because a declared table
-keeps that column out of the payload. `LEFT`/`RIGHT` joins, `HAVING`,
-`DISTINCT`, windows, extra `ON` predicates, a duplicate right key, a filter
-spanning both sides, and MySQL text group keys keep the row path. On 100,000
-rows and 20 categories the filtered grouped join falls from 91.6 to 0.71 ms,
-the unfiltered one from 1,086.5 to 2.06 ms, and a `sum(a.price * b.weight)`
-from 1,476.6 to 2.47 ms. A float total here accumulates in store id order while
-the row join accumulates in scan order, so a total can differ in its last
-digits; counts, `min`, `max`, and integer sums are exact. The same change makes
-the row cap count matched rows instead of pairs, so a fact table joined to a
-small dimension table no longer fails at `54000` while its keyed output is
-small. Receipt: `labs/data/sql_join_columns_t339.json`.
+sides are declared tables in one store, the join is an `ON a.x = b.y` equality,
+the right side is unique on that key, and every select item is a group column or
+`count`/`sum`/`avg`/`min`/`max` over columns, literals, and `+ - *`, the answer
+is a mask per side, a match array from right key codes into left key codes, and
+the same array reductions. A join key that is a table's primary key reads from
+storage keys, because a declared table keeps that column out of the payload.
+`LEFT`/`RIGHT` joins, `HAVING`, `DISTINCT`, windows, extra `ON` predicates, a
+duplicate right key, a filter spanning both sides, and MySQL text group keys
+keep the row path. On 100,000 rows and 20 categories the filtered grouped join
+falls from 91.6 to 0.71 ms, the unfiltered one from 1,086.5 to 2.06 ms, and a
+`sum(a.price * b.weight)` from 1,476.6 to 2.47 ms. A float total here accumulates
+in store id order while the row join uses scan order, so totals can differ in
+the last digits; counts, `min`, `max`, and integer sums are exact. The row cap
+now counts matched rows, not pairs, so a fact table joined to a small dimension
+table no longer fails at `54000` while keyed output is small. Receipt:
+`labs/data/sql_join_columns_t339.json`.
 
 ## Tests
 
@@ -1244,8 +1153,8 @@ configure the shared tokenizer and parser; they do not fork the engine.
 
 SQLite and Cloudflare D1 are an active lane alongside PostgreSQL and MySQL, not
 part of the MySQL adapter. `sql.embedded` is the in-process SQLite surface;
-`sql.d1_http` is the remote D1 surface. The SQLite dialect is implemented for
-the committed corpus:
+`sql.d1_http` is the remote D1 surface. The SQLite dialect implements the
+committed corpus:
 
 - `sql/corpus/sqlite/corpus.json` - 64 executable cases;
 - `sql/corpus/sqlite/planned.json` - no planned features;
@@ -1253,62 +1162,57 @@ the committed corpus:
 - `labs/data/sql_corpus_sqlite_receipt.json` - 65/65 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: done`.
 
-`python -m experiments.sql_corpus --dialect sqlite` runs the corpus. A step may
-use `{extra:<name>}` to refer to the temporary file for an `extra_tables`
-entry, which is how the `ATTACH DATABASE` case gets a second snapshot. The
-dialect enables `?`, `?NNN`, and `:name`/`@name`/`$name` parameters, `/* */`
-comments, `LIMIT offset, count`, `LIMIT -1` as unlimited, `RETURNING`, ASCII
-case-insensitive `LIKE`, `CASE`, `typeof()`, `sqlite_version()`, `ifnull()`,
-`INSERT OR REPLACE`, `INSERT OR IGNORE`, and `ON CONFLICT DO NOTHING|UPDATE`
-with `excluded.*`. `ON CONFLICT` targets must be the primary key. `NULL` sorts
-first in ascending order, matching SQLite.
+`python -m experiments.sql_corpus --dialect sqlite` runs it. A step may use
+`{extra:<name>}` for the temporary file of an `extra_tables` entry, giving the
+`ATTACH DATABASE` case a second snapshot. The dialect enables `?`, `?NNN`,
+`:name`/`@name`/`$name` parameters, `/* */` comments, `LIMIT offset, count`,
+`LIMIT -1` as unlimited, `RETURNING`, ASCII case-insensitive `LIKE`, `CASE`,
+`typeof()`, `sqlite_version()`, `ifnull()`, `INSERT OR REPLACE`, `INSERT OR
+IGNORE`, and `ON CONFLICT DO NOTHING|UPDATE` with `excluded.*`. `ON CONFLICT`
+targets must be the primary key. `NULL` sorts first ascending, as in SQLite.
 
-DDL is shared across the three dialects. A table needs one or more text or
-integer primary-key columns and an optional vector column; `NOT NULL` is
-enforced for declared columns.
-The declared schema is stored in `<database>.schema.json`, so an empty table
-survives a reopen. The sidecar is not inside the snapshot; copy it with the
-database when moving or backing up a SQLite-schema database. `CREATE TABLE`
-adopts an inferred schema on an existing collection, and a later duplicate
-fails with SQLSTATE `42P07`. `DROP TABLE` deletes that table's rows and writes
-the schema sidecar, so the table stays gone after a reopen. DDL inside a
-transaction fails with SQLSTATE `0A000`.
+DDL is shared by all three dialects. A table needs one or more text or integer
+primary-key columns and an optional vector column; `NOT NULL` is enforced for
+declared columns. `<database>.schema.json` stores the schema, so an empty table
+survives reopen; the sidecar is outside the snapshot, so copy it with the
+database when moving or backing up. `CREATE TABLE` adopts an inferred schema on
+an existing collection; a later duplicate fails with SQLSTATE `42P07`.
+`DROP TABLE` deletes its rows and writes the sidecar, so it stays gone after
+reopen. DDL inside a transaction fails with SQLSTATE `0A000`.
 
-Schema version 3 stores a `tables` list. The original `documents` table keeps
-prefix `""`; a new table `notes` uses prefix `"notes\x1f"`. The separator is
-reserved in the unprefixed table and a key containing it fails with SQLSTATE
-`22023`. A vectorless table stores a hidden zero vector because every
-Mycelium record has one; `SELECT *` does not expose it. Version 1 and version 2
-schemas still load as single-key tables; a missing `key_columns` list means
-`[key]`, so their storage keys do not change.
+Schema version 3 stores a `tables` list: the original `documents` table keeps
+prefix `""`, and a new table `notes` uses `"notes\x1f"`. The separator is
+reserved in the unprefixed table, and a key containing it fails with `22023`.
+A vectorless table stores a hidden zero vector because every record has one;
+`SELECT *` does not expose it. Versions 1 and 2 still load as single-key tables;
+a missing `key_columns` means `[key]`, so storage keys do not change.
 
 SQ3 adds the SQLite catalog and connection state. `sqlite_master` and
-`sqlite_schema` expose the catalog tables and implicit `<table>_pkey` indexes;
-extra read-only collections are not in the main catalog. `rowid` maps to the
-primary key for explicit references but is not part of `SELECT *`.
-`last_insert_rowid()` returns the last key written on the connection, and
-`changes()` returns the affected-row count of the last write. Read-only PRAGMAs:
-`table_info`, `index_list`, `database_list`, `table_xinfo`, `foreign_keys`,
-`journal_mode`, `synchronous`, `user_version`, `schema_version`,
-`application_id`, `page_size`, `page_count`, `freelist_count`, `encoding`,
-`integrity_check`, and `compile_options`; `table_info`/`index_list` return no
-rows for a missing table. Write-side setters cover `user_version`,
-`application_id`, `journal_mode`, `synchronous`, and `foreign_keys`; other
-`PRAGMA` names fail closed with `0A000`.
+`sqlite_schema` expose catalog tables and implicit `<table>_pkey` indexes;
+extra read-only collections are absent from the main catalog. `rowid` maps to
+the primary key for explicit references but not `SELECT *`. `last_insert_rowid()`
+returns the connection's last written key; `changes()` returns the last
+write's affected-row count. Read-only PRAGMAs: `table_info`, `index_list`,
+`database_list`, `table_xinfo`, `foreign_keys`, `journal_mode`, `synchronous`,
+`user_version`, `schema_version`, `application_id`, `page_size`, `page_count`,
+`freelist_count`, `encoding`, `integrity_check`, `compile_options`;
+`table_info`/`index_list` return no rows for a missing table. Write-side setters
+cover `user_version`, `application_id`, `journal_mode`, `synchronous`, and
+`foreign_keys`; other `PRAGMA` names fail closed with `0A000`.
 
 SQ4 adds the D1-style HTTP surface in `mycelium_ext/connectors/http_api_server.py`.
-`POST /query` and `POST /execute` always use the SQLite grammar, accept
+`POST /query` and `POST /execute` always use SQLite grammar, accept
 `{"sql": "...", "params": [...]}`, and return the D1 envelope
 `{"success", "errors", "messages", "result"}` with `results` objects and `meta`
 (`changed_db`, `changes`, `last_row_id`, `rows_read`, `rows_written`,
 `size_after`, timing). `/d1/query`, `/d1/execute`, `/v1/d1/query`, and
-`/v1/d1/execute` are aliases. The endpoints reuse the same `Engine` and
-`Catalog` as `/v1/query`, reject transaction statements and `ATTACH`/`DETACH`,
-and report `last_row_id` as the written key string. A JSON array body is a D1
-batch of up to 100 statements: SQ7 runs it in one transaction (later statements
-see earlier writes), accepts DDL only as a single statement (a batch containing
-DDL fails with HTTP `400` and code `22023`), and forks the server engine while
-keeping connection-local PRAGMA settings. The D1 receipt is 16/16.
+`/v1/d1/execute` alias them. Endpoints reuse the `Engine` and `Catalog` from
+`/v1/query`, reject transaction statements and `ATTACH`/`DETACH`, and report
+`last_row_id` as the written key string. A JSON array body is a D1 batch of up
+to 100 statements: SQ7 runs it in one transaction (later statements see earlier
+writes), accepts DDL only as a single statement (a DDL batch fails with HTTP
+`400` and code `22023`), and forks the server engine while keeping
+connection-local PRAGMA settings. The D1 receipt is 16/16.
 
 SQ5 adds SQLite dynamic type affinity in
 `mycelium_ext/adapters/sql/sqlite/affinity.py`: INTEGER, REAL, TEXT, BLOB, and
@@ -1317,67 +1221,63 @@ numeric. The declared type persists in `<database>.schema.json` (so
 `VARCHAR(255)` and `DECIMAL(10,2)` appear in `PRAGMA table_info`); comparisons
 apply affinity and order mixed storage classes as SQLite does, and ordered
 range predicates fall back to an exact scan. `EXPLAIN QUERY PLAN` returns the
-SQLite `id`, `parent`, `notused`, and `detail` columns; `RETURNING` is covered
-for `INSERT`, `UPDATE`, and `DELETE`.
+SQLite `id`, `parent`, `notused`, and `detail` columns; `RETURNING` covers
+`INSERT`, `UPDATE`, and `DELETE`.
 
-SQ8 adds read-only views to SQLite. `CREATE VIEW [IF NOT EXISTS] name
-[(column, ...)] AS SELECT ...` stores the query in the schema sidecar and
-supports nested views, set operations, and recursive CTEs. `DROP VIEW [IF
-EXISTS]` removes the definition. A circular view fails closed and a view cannot
-be a write target. SQLite returns a `type = 'view'` row from
-`sqlite_master`/`sqlite_schema`, keeps `CREATE TEMP VIEW` in memory, and rejects
-view DDL in a D1 batch. T230 extends the same view store to PostgreSQL and
-MySQL, which expose views as `VIEW` rows in `information_schema.tables`.
+SQ8 adds read-only views. `CREATE VIEW [IF NOT EXISTS] name [(column, ...)] AS
+SELECT ...` stores the query in the schema sidecar and supports nested views,
+set operations, and recursive CTEs. `DROP VIEW [IF EXISTS]` removes it. A
+circular view fails closed and views cannot be write targets. SQLite returns a
+`type = 'view'` row from `sqlite_master`/`sqlite_schema`, keeps `CREATE TEMP
+VIEW` in memory, and rejects view DDL in a D1 batch. T230 extends the same view
+store to PostgreSQL and MySQL, exposing views as `VIEW` rows in
+`information_schema.tables`.
 
-SQ9 adds single-statement triggers. `CREATE TRIGGER [IF NOT EXISTS] name
+SQ9 adds single-statement triggers: `CREATE TRIGGER [IF NOT EXISTS] name
 [BEFORE|AFTER] {INSERT|UPDATE|DELETE} ON table [FOR EACH ROW] [WHEN ...] BEGIN
 <one INSERT, UPDATE, DELETE, or SELECT>; END` stores the definition in the
-schema sidecar, returns a `type = 'trigger'` row from `sqlite_master`, and
-supports `NEW`/`OLD` row references. `DROP TRIGGER [IF EXISTS]` removes it. A
-trigger does not recursively invoke itself; a `CREATE TEMP TRIGGER` stays in
-memory. D1 accepts trigger DDL as a single statement and rejects it in a batch.
+sidecar, returns a `type = 'trigger'` row from `sqlite_master`, and supports
+`NEW`/`OLD` references. `DROP TRIGGER [IF EXISTS]` removes it. Triggers do not
+recursively invoke themselves; a `CREATE TEMP TRIGGER` stays in memory. D1
+accepts trigger DDL as a single statement and rejects it in a batch.
 
-SQ10 adds the in-process `sql.embedded` connector. It opens a `MyceliumDB`,
+SQ10 adds the in-process `sql.embedded` connector: it opens a `MyceliumDB`,
 builds the shared `Catalog` and `Engine`, and exposes `execute`, `query`,
-`begin`, `commit`, `rollback`, and `transaction()` without HTTP. It uses the
-same schema, views, triggers, transactions, and one-writer lock; it does not
-read or write a SQLite file. `sqlite` aliases `sql.embedded`; `d1` remains the
-HTTP surface.
+`begin`, `commit`, `rollback`, and `transaction()` without HTTP. It shares the
+schema, views, triggers, transactions, and one-writer lock, and never reads or
+writes a SQLite file. `sqlite` aliases `sql.embedded`; `d1` remains the HTTP
+surface.
 
 ```python
 from mycelium_ext.connectors import get_connector
-
 with get_connector("embedded").connect("vectors.npz", dim=8) as sql:
     sql.execute("CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB)")
-    sql.execute(
-        "INSERT INTO documents (id, embedding) VALUES ('a', '[1,0,0,0,0,0,0,0]')"
-    )
+    sql.execute("INSERT INTO documents (id, embedding) VALUES ('a', '[1,0,0,0,0,0,0,0]')")
     print(sql.query("SELECT id FROM documents").rows)
 ```
 
-`connect()` requires `dim` only when it creates a new database. A read-only
-session uses `readonly=True` and still rejects writes through the engine.
+`connect()` requires `dim` only when creating a database. A read-only session
+uses `readonly=True` and still rejects writes through the engine.
 
-SQ11 adds `ATTACH DATABASE` over another Mycelium snapshot. SQ19 later makes
-the attached snapshot writable; see below.
+SQ11 adds `ATTACH DATABASE` over another Mycelium snapshot; SQ19 makes it
+writable.
 
 ```sql
 ATTACH DATABASE 'other.npz' AS other;
-SELECT d.id, o.name
-FROM documents AS d
+SELECT d.id, o.name FROM documents AS d
 JOIN other.documents AS o ON d.id = o.id;
 PRAGMA database_list;
 SELECT type, name FROM other.sqlite_master;
 DETACH DATABASE other;
 ```
 
-`PRAGMA table_info(other.documents)` and `other.sqlite_master` resolve inside
-the attached schema. The path must be a Mycelium snapshot; `.sqlite` /
-`.sqlite3` paths, the primary path, reserved schema names, duplicate schema
-names, and missing or invalid files fail closed. D1 and the stateless HTTP query
-endpoint reject `ATTACH`; use the in-process connector for it. Attached views
-and triggers are rejected with `0A000` rather than resolved against the wrong
-catalog. The attached handles close on `DETACH` and on session close.
+`PRAGMA table_info(other.documents)` and `other.sqlite_master` resolve in the
+attached schema. The path must be a Mycelium snapshot; `.sqlite`/`.sqlite3`
+paths, the primary path, reserved schema names, duplicate schema names, and
+missing or invalid files fail closed. D1 and the stateless HTTP query endpoint
+reject `ATTACH`; use the in-process connector. Attached views and triggers are
+rejected with `0A000` rather than resolved against the wrong catalog. Attached
+handles close on `DETACH` and session close.
 
 SQ12 adds durable documented `PRAGMA` setters:
 
@@ -1390,50 +1290,41 @@ PRAGMA foreign_keys = ON;
 ```
 
 `user_version`, `application_id`, and `journal_mode` persist in
-`<database>.pragma.json` and survive a reopen. The setters validate their
-inputs, return the new `journal_mode` as a row, and reject read-only stores
-(`25006`), transactions (`0A000`), and attached schemas (`0A000`).
-`synchronous` and `foreign_keys` stay connection-local, matching SQLite.
-The `synchronous` value is held per engine, but the underlying `store.fsync`
-switch is shared by the database, so two engines do not get independent fsync
-policies. `schema_version` and the other catalog PRAGMAs stay read-only.
-`PRAGMA legacy_alter_table` and `PRAGMA recursive_triggers` are connection-local
-and accept `0`/`1` or `ON`/`OFF`: `legacy_alter_table=ON` updates the table,
-foreign-key parents, and trigger `ON` targets on rename but leaves view and
-trigger bodies unchanged (`OFF` rewrites them); `recursive_triggers` defaults to
-`0` (no re-entry) and `1` allows recursive and cross-trigger re-entry up to the
-engine depth limit.
+`<database>.pragma.json` across reopen. Setters validate inputs, return the new
+`journal_mode` row, and reject read-only stores (`25006`), transactions
+(`0A000`), and attached schemas (`0A000`). `synchronous` and `foreign_keys` are
+connection-local, matching SQLite. `synchronous` is held per engine, but the
+underlying `store.fsync` switch is shared per database, so two engines do not
+get independent fsync policies. `schema_version` and other catalog PRAGMAs
+stay read-only. `PRAGMA legacy_alter_table` and `PRAGMA recursive_triggers` are
+connection-local and accept `0`/`1` or `ON`/`OFF`: `legacy_alter_table=ON`
+updates the table, foreign-key parents, and trigger `ON` targets on rename but
+leaves view and trigger bodies unchanged (`OFF` rewrites them);
+`recursive_triggers` defaults to `0` (no re-entry) and `1` allows recursive and
+cross-trigger re-entry up to the engine depth limit.
 
 SQ13-SQ16 make the settings functional:
 
 - `synchronous = OFF|NORMAL|FULL|EXTRA` maps to `store.fsync`. `OFF` requires
-  `MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC=1`; `NORMAL` is conservative because
-  Mycelium has one durability switch.
+  `MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC=1`; `NORMAL` is conservative because Mycelium
+  has one durability switch.
 - `journal_mode = wal` keeps the append/replay WAL and disables snapshot-on-
-  write. `delete`, `memory`, and `off` flush and remove the WAL;
-  `truncate` and `persist` flush and leave a zero-byte WAL marker. All
-  non-`wal` modes use atomic snapshot-on-write.
+  write. `delete`, `memory`, and `off` flush and remove the WAL; `truncate` and
+  `persist` flush and leave a zero-byte WAL marker. All non-`wal` modes use
+  atomic snapshot-on-write.
 - Foreign-key DDL is parsed, persisted, and enforced on `INSERT`, `UPDATE`, and
-  `DELETE`. `PRAGMA foreign_key_list(table)` returns SQLite-shaped rows and
+  `DELETE`. `PRAGMA foreign_key_list(table)` returns SQLite-shaped rows;
   `PRAGMA foreign_key_check[(table)]` reports orphan rows without writing.
-- Multiple tables share one snapshot through per-table key prefixes, which is
-  what makes cross-table foreign keys possible.
+- Multiple tables share one snapshot through per-table key prefixes, enabling
+  cross-table foreign keys.
 
 ```sql
-CREATE TABLE parents (
-    id TEXT PRIMARY KEY,
-    name TEXT
-);
-
-CREATE TABLE children (
-    id TEXT PRIMARY KEY,
-    parent TEXT REFERENCES parents(id) ON DELETE CASCADE,
-    name TEXT
-);
-
+CREATE TABLE parents (id TEXT PRIMARY KEY, name TEXT);
+CREATE TABLE children (id TEXT PRIMARY KEY,
+    parent TEXT REFERENCES parents(id) ON DELETE CASCADE, name TEXT);
 PRAGMA foreign_keys = ON;
-INSERT INTO parents (id, name) VALUES ('p', 'Parent');
-INSERT INTO children (id, parent, name) VALUES ('c', 'p', 'Child');
+INSERT INTO parents VALUES ('p', 'Parent');
+INSERT INTO children VALUES ('c', 'p', 'Child');
 DELETE FROM parents WHERE id = 'p';  -- cascades to children
 PRAGMA foreign_key_check;
 ```
@@ -1445,85 +1336,73 @@ none exists); `ON UPDATE` actions run when a parent primary key changes.
 before reinserting: `CASCADE` deletes children, `SET NULL`/`SET DEFAULT` update
 them, `RESTRICT` fails with `23503`, and `NO ACTION` succeeds on the same key.
 Child cascade triggers fire; the replaced parent row does not fire a delete
-trigger. `DEFERRABLE INITIALLY DEFERRED` constraints are checked at `COMMIT`;
+trigger. `DEFERRABLE INITIALLY DEFERRED` constraints check at `COMMIT`;
 `INITIALLY IMMEDIATE` and `NOT DEFERRABLE` at statement end. A foreign key must
 target the parent primary key; a missing parent table, self-referential
 `ON UPDATE`, and unknown behavior fail closed; `MATCH` is parsed and ignored,
 like SQLite.
 
-Composite keys use a structured storage key, not concatenated text. The hidden
-key is `\x1e` plus a compact JSON array of typed components
-(`["s", ...]`, `["i", ...]`, `["f", ...]`, `["b", ...]`, `["x", ...]`,
-`["n"]`), so a value containing the table separator cannot collide with
-another row. The primary-key columns remain in the payload and are projected
-back on read. `INSERT`, `UPDATE`, `DELETE`, `ON CONFLICT`, `rowid` display,
-`PRAGMA table_info` ordinals, and `PRAGMA foreign_key_list` all understand the
-composite key:
+Composite keys use a structured storage key, not concatenated text: `\x1e` plus
+a compact JSON array of typed components (`["s", ...]`, `["i", ...]`,
+`["f", ...]`, `["b", ...]`, `["x", ...]`, `["n"]`), so a value containing the
+table separator cannot collide. Primary-key columns stay in the payload and are
+projected back on read. `INSERT`, `UPDATE`, `DELETE`, `ON CONFLICT`, `rowid`
+display, `PRAGMA table_info` ordinals, and `PRAGMA foreign_key_list` all
+understand the composite key:
 
 ```sql
-CREATE TABLE parts (
-    sku TEXT,
-    region TEXT,
-    name TEXT,
-    PRIMARY KEY (sku, region)
-);
-
-CREATE TABLE shipments (
-    id TEXT PRIMARY KEY,
-    sku TEXT,
-    region TEXT,
+CREATE TABLE parts (sku TEXT, region TEXT, name TEXT,
+    PRIMARY KEY (sku, region));
+CREATE TABLE shipments (id TEXT PRIMARY KEY, sku TEXT, region TEXT,
     FOREIGN KEY (sku, region) REFERENCES parts(sku, region)
-        ON DELETE CASCADE ON UPDATE CASCADE
-);
+        ON DELETE CASCADE ON UPDATE CASCADE);
 ```
 
-Composite primary keys reject `AUTOINCREMENT` and any missing key component
-with `23502`. Duplicate composite keys fail with `23505`. A composite foreign
-key must name every parent primary-key column in the same order; a shorter,
-longer, or reordered target fails with `0A000`.
+Composite primary keys reject `AUTOINCREMENT` and missing key components with
+`23502`; duplicate composite keys fail with `23505`. A composite foreign key
+must name every parent primary-key column in the same order; a shorter, longer,
+or reordered target fails with `0A000`.
 
-SQ19 makes `ATTACH DATABASE` open another Mycelium snapshot read-write. DML
-and DDL work through the schema prefix, but attached writes are rejected inside
-a transaction and do not share an atomic commit with the primary database.
-Attached views and triggers fail closed.
+SQ19 makes `ATTACH DATABASE` open another Mycelium snapshot read-write. DML and
+DDL work through the schema prefix under the transaction and commit limits
+above. Attached views and triggers fail closed.
 
-PostgreSQL and MySQL keep their strict coercion; no `.sqlite`/`.sqlite3` file
-is read or written. Reports are named `labs/reports/SQ*_*.md` and
+PostgreSQL and MySQL keep strict coercion and never read or write a
+`.sqlite`/`.sqlite3` file. Reports are named `labs/reports/SQ*_*.md` and
 `labs/reports/C8_SQL_COMPLETION.md`; the durable PRAGMA/FK contract is
 `labs/PRD_SQLITE_PRAGMAS.md`.
 
 ## Connectors, adapters, and `/srv`
 
-The engine-side boundary is explicit and SQL is one family inside it. The old
-`mycelium/sql/` package is retired; `python -m mycelium.sql` is now
-`python -m mycelium_ext.connectors.sql`. The core `mycelium` package never
-imports `mycelium_ext`; SQL is optional at runtime.
+The engine-side boundary is explicit; SQL is one family inside it. The old
+`mycelium/sql/` package is retired: `python -m mycelium.sql` is now `python -m
+mycelium_ext.connectors.sql`. Core `mycelium` never imports `mycelium_ext`; SQL
+is optional at runtime.
 
-- `mycelium_ext/adapters/` owns the generic `Adapter` contract, the registry, and
+- `mycelium_ext/adapters/` owns the generic `Adapter` contract, registry, and
   family registration. `adapters/sql/` owns PostgreSQL, MySQL, and SQLite
-  dialect semantics plus the shared SQL family implementation: `dialect.py`,
-  `types.py`, `parser.py`, `planner.py`, `catalog.py`, and `executor.py`.
-  SQLite affinity lives at `adapters/sql/sqlite/affinity.py`.
-- `mycelium_ext/connectors/` owns the generic `Connector`, `Principal`, `Binding`,
-  `Session`, and `ConnectorSpec` contracts. `connectors/sql/` owns
-  `sql.pgwire`, `sql.mysql_wire`, `sql.d1_http`, and `sql.embedded`; the packet
-  implementations live in `pgwire_server.py` and `mysql_wire_server.py`,
-  `embedded.py` owns the in-process connector, and `__main__.py` is the SQL
-  runner. `connectors/http_api.py` is the
-  adapter-agnostic `http.api` surface. The D1 `/query` and `/execute` handlers
-  live in `connectors/sql/d1_http.py` and are mixed into the HTTP handler.
-- Canonical ids are namespaced: `sql.postgres`, `sql.mysql`, `sql.sqlite`,
-  `sql.pgwire`, `sql.mysql_wire`, `sql.d1_http`, `sql.embedded`, and `http.api`.
-  Short aliases such as `postgres`, `pgwire`, `d1`, `embedded`, `local`, and
-  `http` remain available; `sqlite` now aliases `sql.embedded`.
-- `mycelium_ext/srv/` owns the typed sidecar contract. `SrvRegistry` is a closed
-  function registry; `builtin_registry()` exposes `echo`, `l2_topk`, and
-  store-bound `count`/`store_stats`. Reserved names such as `eval` and `exec`
-  are never callable.
+  dialect semantics plus the shared SQL family: `dialect.py`, `types.py`,
+  `parser.py`, `planner.py`, `catalog.py`, and `executor.py`. SQLite affinity
+  lives in `adapters/sql/sqlite/affinity.py`.
+- `mycelium_ext/connectors/` owns the generic `Connector`, `Principal`,
+  `Binding`, `Session`, and `ConnectorSpec` contracts. `connectors/sql/` owns
+  `sql.pgwire`, `sql.mysql_wire`, `sql.d1_http`, and `sql.embedded`; packet
+  code lives in `pgwire_server.py` and `mysql_wire_server.py`, `embedded.py`
+  owns the in-process connector, and `__main__.py` is the SQL runner.
+  `connectors/http_api.py` is the adapter-agnostic `http.api` surface; D1
+  `/query` and `/execute` handlers live in `connectors/sql/d1_http.py` and mix
+  into the HTTP handler.
+- Canonical ids are `sql.postgres`, `sql.mysql`, `sql.sqlite`, `sql.pgwire`,
+  `sql.mysql_wire`, `sql.d1_http`, `sql.embedded`, and `http.api`. Short aliases
+  `postgres`, `pgwire`, `d1`, `embedded`, `local`, and `http` remain; `sqlite`
+  aliases `sql.embedded`.
+- `mycelium_ext/srv/` owns the typed sidecar contract. `SrvRegistry` is closed;
+  `builtin_registry()` exposes `echo`, `l2_topk`, and store-bound
+  `count`/`store_stats`. Reserved names `eval` and `exec` are never callable.
 - `srv/` is the process contract and language implementations. The Python Vant
-  sidecar remains the compatibility path and now serves `/call`; the Vant
-  connector adds `callAsync()`, and `srv/julia/` is the optional second-runtime
-  spike with the same `l2_topk` golden vector.
+  sidecar stays the compatibility path and serves `/call`; the Vant connector
+  adds `callAsync()`, and `srv/julia/` is the optional second-runtime spike with
+  the same `l2_topk` golden vector.
 
 The registry receipt is `labs/data/connector_matrix.json`:
 
@@ -1532,11 +1411,10 @@ python -m experiments.connector_matrix
 python -m experiments.connector_matrix --check
 ```
 
-Supported pairs are `sql.pgwire` x `sql.postgres`,
-`sql.mysql_wire` x `sql.mysql`, `sql.d1_http` x `sql.sqlite`,
-`sql.embedded` x `sql.sqlite`, and `http.api` x all three adapters. The
-`sqlite_file` file-format connector remains out of scope; `sql.embedded` is
-in-process SQLite dialect over Mycelium snapshots. See
-`labs/PRD_CONNECTORS.md` and `srv/CONTRACT.md`. The extension contracts are in
+Supported pairs: `sql.pgwire` x `sql.postgres`, `sql.mysql_wire` x
+`sql.mysql`, `sql.d1_http` x `sql.sqlite`, `sql.embedded` x `sql.sqlite`, and
+`http.api` x all three adapters. `sqlite_file` remains out of scope;
+`sql.embedded` is the in-process SQLite dialect over Mycelium snapshots. See
+`labs/PRD_CONNECTORS.md`, `srv/CONTRACT.md`, and the extension contracts:
 [Extension contracts](/mycelium/extensions), [Adapters](/mycelium/adapters),
 [Connectors](/mycelium/connectors), and [`/srv` and EFI](/mycelium/srv).

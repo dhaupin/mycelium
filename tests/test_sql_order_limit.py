@@ -151,6 +151,7 @@ def test_a_partial_filter_scan_matches_both_full_answers(tmp_path, dialect, sql)
 @pytest.mark.parametrize("sql", NULL_ORDER_STATEMENTS)
 def test_explicit_null_order_matches_the_row_sort(tmp_path, dialect, sql):
     if dialect == "mysql":
+        # MySQL has no NULLS FIRST/LAST; add it to the MySQL dialect to run this.
         pytest.skip("mysql has no NULLS FIRST/LAST syntax")
     db, catalog = build(tmp_path / f"nulls-{dialect}.npz")
     try:

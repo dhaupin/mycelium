@@ -29,8 +29,10 @@ mycelium forage symbiont --pool '*' --out ./haul --max-units 1 --once --always
 ```
 
 The default is local: a compute chain is used only with `--publish` or when
-`MYCELIUM_SYMBIONT_*` is configured. `--pool '*'` writes each foray's receipts
-under `forays/<foray>/receipts/`; `forage verify` walks that tree. There is no
+both credential variables (`MYCELIUM_SYMBIONT_TOKEN` and
+`MYCELIUM_SYMBIONT_PASSPHRASE` by default) are set. `--pool '*'` writes each
+foray's receipts under `forays/<foray>/receipts/`; `forage verify` walks that
+tree. There is no
 pool credential to leak and no pool join to forget. `forage work ./haul` and
 `forage pools --dir ./haul` show local receipts by foray and pool progress;
 both are read-only and never contact a relay.
