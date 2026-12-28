@@ -32,6 +32,18 @@ def _check_docs():
     return module
 
 
+def test_markdown_files_skips_a_deleted_tracked_path(monkeypatch):
+    check_docs = _check_docs()
+    monkeypatch.setattr(
+        check_docs.subprocess,
+        "check_output",
+        lambda *args, **kwargs: "CHANGELOG.md\ndeleted.md\n",
+    )
+    names = {path.relative_to(ROOT).as_posix() for path in check_docs.markdown_files()}
+    assert "CHANGELOG.md" in names
+    assert "deleted.md" not in names
+
+
 def test_a_trailing_slash_needs_a_directory_permalink():
     check_docs = _check_docs()
     page = ROOT / "docs" / "PUBLISHING.md"
