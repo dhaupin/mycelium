@@ -344,6 +344,9 @@ class Dialect:
     # and the generated column names differ (`column1` vs `column_0`).
     values_rows: str = "bare"
     values_columns: str = "column{}"
+    # PostgreSQL and SQLite number the generated names from 1; MySQL numbers
+    # them from 0 (`column_0`).
+    values_column_base: int = 1
     catalog_views: tuple[str, ...] = ("pg_catalog", "information_schema")
     error_map: tuple[tuple[str, int], ...] = ()
 
@@ -401,6 +404,7 @@ MYSQL = Dialect(
     functions=MYSQL_FUNCTIONS,
     values_rows="row",
     values_columns="column_{}",
+    values_column_base=0,
     catalog_views=("information_schema",),
     error_map=MYSQL_ERROR_CODES,
 )

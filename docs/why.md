@@ -26,7 +26,7 @@ The failures are ordinary, which is why they keep happening.
 
 ## What the shell does about it
 
-**One identity file.** `site.config.js` holds the name, the URL, the docs mount, the theme pack and its keys, the nav vocabulary, the route table, and the app roster. The bundle imports it. The surfaces that cannot import JavaScript are generated from it. The brand census gate refuses the product name anywhere else, so a copy cannot quietly come back.
+**One identity file.** `site.config.js` holds the name, the URL, the docs mount, the theme pack and its keys, the nav vocabulary, the route table, and the app roster. The bundle imports the generated ESM view (`web/src/site.config.js`, or an external app's `identityView`). The surfaces that cannot import JavaScript are generated from it. The brand census gate refuses the product name anywhere else, so a copy cannot quietly come back.
 
 **One generated set.** `coreforge sync` writes the Jekyll config, the after-build config, the bundle's copy of the identity, the token sheet, the paper map, the pre-paint boot, and the web manifest. Every one of them opens with a header naming its source, so a hand edit is drift and drift fails `sync --check`.
 

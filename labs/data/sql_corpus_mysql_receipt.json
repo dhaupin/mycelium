@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 102,
-    "total": 102
+    "passed": 103,
+    "total": 103
   },
   "corpus": "sql/corpus/mysql/corpus.json",
-  "corpus_sha256": "3d05aaf5e12aee317a1b4e3461f5b9d28ad945f7cd867e199f10dcfd5bddd3b7",
+  "corpus_sha256": "9161304d6dc498a4a24e25e44f699cc31e46b8e938308cb402bb23335d79cf48",
   "dialect": "mysql",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T03:43:12+00:00",
+  "generated_at": "2026-12-28T06:13:15+00:00",
   "lanes": {
     "execution": 2,
-    "semantics": 100
+    "semantics": 101
   },
   "results": [
     {
@@ -1738,6 +1738,32 @@
           "rows": 1,
           "sql": "SELECT id FROM documents WHERE tenant IN (VALUES ROW('t2'))",
           "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "mysql-values-ordinal-order",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "VALUES ROW(2), ROW(1) ORDER BY 1 DESC",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "VALUES ROW(1, 'b'), ROW(2, 'a') ORDER BY 2",
+          "tag": "SELECT 2"
+        },
+        {
+          "error": {
+            "code": "42P10",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "VALUES ROW(1) ORDER BY 2"
         }
       ]
     }

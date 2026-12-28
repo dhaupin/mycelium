@@ -52,7 +52,7 @@ def _run(engine, sql):
         (
             "mysql",
             "VALUES ROW(1, 'a'), ROW(2, 'b')",
-            ["column_1", "column_2"],
+            ["column_0", "column_1"],
         ),
     ],
 )
@@ -102,6 +102,77 @@ def test_values_supports_order_by_and_limit(tmp_path):
         names, rows = _run(engine, "VALUES (2), (1), (3) ORDER BY column1 DESC LIMIT 2")
         assert names == ["column1"]
         assert rows == ((3,), (2,))
+    finally:
+        db.close()
+
+
+def test_values_orders_by_output_position(tmp_path):
+    db, engine = _engine(tmp_path)
+    try:
+        _, rows = _run(engine, "VALUES (1, 'b'), (2, 'a') ORDER BY 2")
+        assert rows == ((2, "a"), (1, "b"))
+        _, rows = _run(engine, "VALUES (1), (2), (3) ORDER BY 1 DESC LIMIT 2")
+        assert rows == ((3,), (2,))
+        _, rows = _run(engine, "VALUES (1, 2) ORDER BY 1 DESC, 2 ASC")
+        assert rows == ((1, 2),)
+    finally:
+        db.close()
+
+
+def test_values_positional_order_is_checked_against_width(tmp_path):
+    db, engine = _engine(tmp_path)
+    try:
+        with pytest.raises(SQLError) as error:
+            _run(engine, "VALUES (1) ORDER BY 2")
+        assert error.value.code == "42P10"
+        assert "position 2 is not in select list" in str(error.value)
+    finally:
+        db.close()
+
+
+def test_values_set_operation_orders_by_output_position(tmp_path):
+    db, engine = _engine(tmp_path)
+    try:
+        _, rows = _run(engine, "VALUES (2) UNION ALL VALUES (1) ORDER BY 1")
+        assert rows == ((1,), (2,))
+        _, rows = _run(
+            engine, "VALUES (1) UNION ALL VALUES (2) ORDER BY 1 DESC LIMIT 1"
+        )
+        assert rows == ((2,),)
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize(
+    "dialect, sql, rows",
+    [
+        ("mysql", "VALUES ROW(2), ROW(1) ORDER BY 1 DESC", ((2,), (1,))),
+        ("sqlite", "VALUES (1, 2), (3, 4) ORDER BY 2 DESC", ((3, 4), (1, 2))),
+    ],
+)
+def test_values_ordinal_order_in_other_dialects(tmp_path, dialect, sql, rows):
+    db, engine = _engine(tmp_path, dialect=dialect)
+    try:
+        _, got = _run(engine, sql)
+        assert got == rows
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize(
+    "dialect, sql",
+    [
+        ("postgres", "VALUES (1) ORDER BY 2"),
+        ("sqlite", "VALUES (1) ORDER BY 2"),
+        ("mysql", "VALUES ROW(1) ORDER BY 2"),
+    ],
+)
+def test_values_rejects_an_ordinal_past_the_width(tmp_path, dialect, sql):
+    db, engine = _engine(tmp_path, dialect=dialect)
+    try:
+        with pytest.raises(SQLError) as error:
+            _run(engine, sql)
+        assert error.value.code == "42P10"
     finally:
         db.close()
 
@@ -199,4 +270,7 @@ def test_values_row_spelling_is_a_dialect_field():
     assert get_dialect("sqlite").values_rows == "bare"
     assert get_dialect("mysql").values_rows == "row"
     assert get_dialect("postgres").values_columns.format(1) == "column1"
-    assert get_dialect("mysql").values_columns.format(1) == "column_1"
+    assert get_dialect("postgres").values_column_base == 1
+    assert get_dialect("sqlite").values_column_base == 1
+    assert get_dialect("mysql").values_columns.format(0) == "column_0"
+    assert get_dialect("mysql").values_column_base == 0

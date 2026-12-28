@@ -51,7 +51,7 @@ numerically:
   `(2p-gon vertex, q-gon vertex)` and each factor is regular. This explains the
   "isogonal" family seen in the rotation scan: it is just a duoprism, and
   duoprisms are vertex-transitive.
-- `family_scan.py` checks vertex count, facet count, volume, and spherical
+- `experiments/duoprism_family_scan.py` checks vertex count, facet count, volume, and spherical
   vertices across `p in 3..8`, `q in 3..12`, both modes: **120/120 for all four
   properties.**
 
