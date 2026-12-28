@@ -116,46 +116,23 @@ The T41 dry run failed the Node and second-corpus gates; T42a cleared the Node
 gate and T42b cleared the second-corpus gate. The T41 panel remains advisory
 because it is a simulation, not a vote.
 
-### 3. Ballot
+### 3. Ballot and quorum
 
-Voters are roles, not anonymous popularity counts:
-
-- hobbyist / local storage
-- edge maintainer / free-tier budget
-- release maintainer / migration and support
-- accuracy reviewer / retrieval quality
-- agent developer / nested search and tool loops
-- community reviewer / reproducibility and evidence
-
-The T52 packet seats four of these roles for the 7+5 ballot: hobbyist,
+The T52 packet seats four roles for the 7+5 ballot: hobbyist,
 edge-maintainer, release-maintainer, and accuracy-reviewer. Agent developer and
-community reviewer are advisory observers there, with no ballot weight. See
-[VOTES.md](/mycelium/votes).
+community reviewer are advisory observers with no ballot weight. A real ballot
+carries `choice`, `confidence`, `reason`, and a conflict-of-interest field;
+simulated votes are labeled simulated, comments and reactions are not ballots,
+and the full roster, COI, and tally rules are in [VOTES.md](/mycelium/votes).
 
-Each vote carries `choice`, `confidence`, `reason`, and a conflict-of-interest
-field in a real ballot. Simulated votes are labeled as simulated. Real ballots
-are recorded in `labs/data/lane_vote_packet.json` under the rules in
-[VOTES.md](/mycelium/votes); a comment or reaction is not a ballot.
-
-### 4. Quorum and decision
-
-- Community quorum: 75% of the fixed roster casts a non-abstaining ballot,
-  rounded up, with at least one non-abstaining ballot per voting role.
-- Community result: simple majority of non-abstaining ballots; a tie keeps the
-  status quo.
-- Binding community result: quorum + maintainer and release sign-off + every
-  evidence gate.
-- Binding maintainer result: `decision.authority: maintainer` + maintainer
-  sign-off + every evidence gate, with `community_vote: false` and
-  `quorum_met: false`.
-- No silent default rewrite. Old lanes stay readable; new collections choose the
-  new default only after a release.
-- A blocking objection stops promotion even if the count passes.
-
-The packet in [VOTES.md](/mycelium/votes) fixes the denominator: the roster at `open`,
-75% non-abstaining participation rounded up, and at least one non-abstaining
-ballot per voting role. Abstentions and recusals are recorded but do not count
-toward the majority.
+Community quorum is 75% of the fixed roster casting a non-abstaining ballot,
+rounded up, with at least one non-abstaining ballot per voting role; a simple
+majority decides and a tie keeps the status quo. A blocking objection stops
+promotion. A binding community result needs quorum, maintainer and release
+sign-off, and every evidence gate; a binding maintainer result needs
+`decision.authority: maintainer`, maintainer sign-off, every evidence gate,
+`community_vote: false`, and `quorum_met: false`. Old lanes stay readable, and
+new collections choose the new default only after a release.
 
 ### 5. Release
 

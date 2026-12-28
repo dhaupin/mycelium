@@ -36,40 +36,27 @@ The generator writes:
 
 ## Roster, ballot, and vote flow
 
-`/community` shows the stored state and the next step:
+`/community` shows the stored state and the next step. Roster collection is
+open: the page shows four seat cards and a nomination form whose five
+confirmations are first-person statements. A completed form opens a public
+GitHub nomination issue; an issue is not a record. A maintainer checks the
+handle, role, seat, and conflict-of-interest declaration, then records the
+seat with `roster-add`; all four seats must be filled by real people before
+`lane_vote_collect open` fixes the roster and opens ballots.
 
-1. **Roster collection is open.** The page shows four seat cards and a
-   nomination form. Its five confirmations are first-person statements, so the
-   nominee submits it; a supporter should comment on
-   [issue #119](https://github.com/dhaupin/mycelium/issues/119) and ask the
-   nominee to confirm. A completed form opens a prefilled public GitHub
-   nomination issue. An issue is not a record. A maintainer checks the handle,
-   role, seat, and conflict-of-interest declaration, then records the seat
-   with `python -m experiments.lane_vote_collect roster-add`.
-2. **The roster is fixed when ballots open.** All four seats must be filled
-   with real people before `python -m experiments.lane_vote_collect open`
-   fixes the roster and opens the ballot.
-3. **Ballots.** While ballots are open, the page shows a ballot form for
-   confirmed voters. The voter submits it, and it opens a prefilled GitHub
-   issue with the exact ballot object. A maintainer checks the handle, role,
-   declaration, and ownership, then records the ballot with
-   `python -m experiments.lane_vote_collect ballot-add`. An issue or unmerged
-   pull request is not a ballot; only a recorded packet ballot counts.
-4. **Tally and votes.** Recorded ballots and the published tally appear on the
-   page. `python -m experiments.lane_vote_collect tally` closes the ballot and
-   publishes the counts, quorum, and result. A published tally is advisory
-   until `signoff --role maintainer`, `signoff --role release-maintainer`, and
-   `community-decide` record the signed decision, and a release updates the
-   default.
-
-The page has no backend and makes no automatic upload. The nomination and
-ballot forms only build GitHub issue links after local validation.
+While ballots are open, confirmed voters submit the on-page ballot form, which
+opens a prefilled GitHub issue with the exact ballot object. A maintainer
+records it with `ballot-add`; only a recorded packet ballot counts. `tally`
+closes the ballot and publishes counts, quorum, and result; it stays advisory
+until maintainer and release sign-off plus `community-decide`, and a release
+updates the default. The full seat, COI, quorum, and tally rules are in
+[VOTES.md](/mycelium/votes). The page has no backend and makes no automatic
+upload; forms only build GitHub issue links after local validation.
 
 ## Publish a recorded change
 
-`lane_vote_collect` writes only `labs/data/lane_vote_packet.json`. The page
-reads the generated snapshot, so a recorded change is not public until the
-snapshot is rebuilt:
+`lane_vote_collect` writes only `labs/data/lane_vote_packet.json`. Rebuild the
+public snapshot after any recorded change:
 
 ```bash
 python -m experiments.lane_vote_packet --validate
@@ -79,10 +66,8 @@ npm run build
 ```
 
 Commit the packet with the three regenerated files in `labs/data/community/`
-and their copies in `web/public/data/community/` in one change.
-`tests/test_community_store.py` pins the committed snapshot to the current
-sources, so a packet edit without a rebuild fails that test. `npm run build`
-renders the new snapshot into the site.
+and their copies in `web/public/data/community/` in one change;
+`tests/test_community_store.py` pins the snapshot to the current sources.
 
 ## Codec and lane proposals
 
@@ -149,8 +134,6 @@ writes both results into the receipt.
 C1 removes the storage objection to opening real community collection. T42/T52
 keeps the single-maintainer decision of 2026-12-16: the default stays 6+5 and
 `binding` is true for that decision, not for a community vote. Roster
-collection reopened on 2026-12-22 with 0 of 4 seats confirmed. Ballots stay
-closed until four distinct real people fill the four seats. Issue #119 and the
-`/community` nomination form are the public paths. A future vote must keep the
-conflict-of-interest, quorum, tally, and sign-off rules in
-`labs/data/lane_vote_packet.json`.
+collection reopened on 2026-12-22 with 0 of 4 seats confirmed at issue #119
+and `/community`; ballots stay closed until four distinct real people fill the
+four seats. A future vote keeps the rules in `labs/data/lane_vote_packet.json`.

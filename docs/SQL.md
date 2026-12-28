@@ -849,25 +849,17 @@ back; integer keys still probe).
 A `LIMIT` reaches the scan only when one scanned row is one output row. When
 `DISTINCT`, `GROUP BY`, `HAVING`, a window frame, a set operation, or an
 aggregate can change the count after the scan, the scan reads every match and
-the count is decided afterwards, because a limited scan would hand back fewer
-rows than asked for. When the statement is a plain projection, the scan stops
-after `offset + limit` matches. The same flag decides the `ORDER BY` cost: an
-`ORDER BY` on the single primary-key column is the scan order in either
-direction, so the page is `offset + limit` rows walked from the start or from
-the end of the store and no sort is needed, while a multi-column, expression,
-or `NULLS FIRST/LAST` order still reads every match and sorts. On 50,000 rows
-`ORDER BY id LIMIT 10` is 0.09 ms instead of 140.78 ms, `ORDER BY id DESC LIMIT
-10` is 0.19 ms instead of 156.11 ms, and `WHERE n = ? ORDER BY id LIMIT 10` is
-1.28 ms instead of 131.97 ms (`experiments/sql_scan_limit_bench.py`).
+the count is decided afterwards. A plain projection stops after
+`offset + limit` matches. An `ORDER BY` on the single primary-key column is the
+scan order in either direction, so the page walks from the start or the end
+with no sort; a multi-column, expression, or `NULLS FIRST/LAST` order reads
+every match and sorts.
 
-`SELECT DISTINCT` also stops the scan once the page holds `offset + limit`
-distinct projections, provided the statement has no grouping, aggregate,
-window, set operation, or `DISTINCT ON`, the scan already applies the whole
-predicate, and the order is absent or the key order. The scan then reads in
-growing pages of 256 rows, so `SELECT DISTINCT bucket FROM t LIMIT 2` on 50,000
-rows is 0.06 ms instead of 167.49 ms. An unpushable predicate or a sort on a
-projected column still reads every match, because the scan cannot know which
-rows will survive.
+`SELECT DISTINCT` also stops once the page holds `offset + limit` distinct
+projections when there is no grouping, aggregate, window, set operation, or
+`DISTINCT ON`, the scan applies the whole predicate, and the order is absent or
+the key order. It reads in growing pages of 256 rows; an unpushable predicate
+or a projected-column sort still reads every match.
 
 A case-sensitive `LIKE 'literal%'` on a text key column is the same range, and
 a pattern with no wildcard is an exact key. Only a literal head can be a range:
@@ -893,266 +885,125 @@ as well, because it compares text case-insensitively. A range read walks the
 rows it returns, so it declines past a quarter of the table
 (`MAX_KEY_RANGE_FRACTION`) where its paging costs more than one scan pass.
 
-`ORDER BY <key> LIMIT n` on that range reads only the page. The key order is the
-requested order, so the first `OFFSET + LIMIT` rows of the range are the page,
-and `ORDER BY <key> DESC` reads the same page from the other end. `GROUP BY`,
-`DISTINCT`, an aggregate, or a different order reads the whole range first. A
-bounded read is not subject to the quarter-table limit, because it walks
-`OFFSET + LIMIT` rows whatever the range covers. On 50,000 rows a 100-row page
-over a 99% range falls from 194.48 ms to 0.98 ms, a descending page from
-208.60 ms to 0.47 ms, and a page at `OFFSET 500` from 195.75 ms to 2.98 ms.
+`ORDER BY <key> LIMIT n` on that range reads only the page: the first
+`OFFSET + LIMIT` rows of the range, or the same page from the other end for
+`DESC`. `GROUP BY`, `DISTINCT`, an aggregate, or a different order reads the
+whole range first. A bounded read is not subject to the quarter-table limit.
 
 The rest of the predicate over that range is pushed into the read when it
 translates to a payload filter. `_split_key_bounds` separates the bounds from
 the residual conjuncts, and the residual becomes one JSON filter for
-`db.scan(where=...)`, so the filter runs inside the scan and `LIMIT` counts
-matches rather than keys: `WHERE id > ? AND n > 500 ORDER BY id LIMIT 10` reads
-ten matches instead of the range. A residual that cannot be expressed exactly
-(`LIKE`, a pattern, a folding dialect's text, a SQLite ordered comparison) keeps
-the read of the whole range, because a page taken before the filter could miss a
-match. The exact SQL predicate still runs over the rows returned. On 50,000 rows
-a residual page falls from 246.20 ms to 3.41 ms, the same page at `OFFSET 100`
-from 242.18 ms to 3.91 ms, and a descending residual page from 234.92 ms to
-3.37 ms.
+`db.scan(where=...)`, so `LIMIT` counts matches rather than keys. A residual
+that cannot be expressed exactly (`LIKE`, a pattern, a folding dialect's text, a
+SQLite ordered comparison) keeps the read of the whole range, and the exact SQL
+predicate still runs over the rows returned.
 
-`SELECT count(*)` never needs the rows. Two shortcuts cover it, both only when
-the statement is one `count` with no `GROUP BY`, `HAVING`, `DISTINCT`,
-`ORDER BY`, `LIMIT`, `OFFSET`, CTE, or set operation, and the argument is `*`, a
-literal `1`, or a primary-key column, which is never null. A predicate that is
-nothing but bounds on the one key column counts the key range directly, and the
-quarter-table limit does not apply because the range is never walked. A payload
-predicate counts the payload index's match set when that plan is exact, and a
-conservative plan keeps the candidate loop, so the filter semantics do not
-change. Both count only the queried table's keys; a `documents` namespace that
-shares its store with prefixed tables keeps the row path when it cannot exclude
-them from a range. On 50,000 rows `count(*)` over a full key range falls from
-183.80 ms to 1.83 ms, a 50% range from 183.47 ms to 1.81 ms, a 4,167-row
-`BETWEEN` from 489.38 ms to 1.84 ms, and `count(*) WHERE n > 500` from
-146.99 ms to 7.25 ms. A conservative payload plan stays at the row path's own
-cost. Inside a transaction both shortcuts decline, because a staged row is not
-in the store key list or the payload index yet, so `count(*)` sees the rows the
-transaction has written.
+`SELECT count(*)` never needs the rows. Two shortcuts cover it when the
+statement is one `count` with no `GROUP BY`, `HAVING`, `DISTINCT`, `ORDER BY`,
+`LIMIT`, `OFFSET`, CTE, or set operation, and the argument is `*`, a literal `1`,
+or a primary-key column. Bounds on the one key column count the key range
+directly (the quarter-table limit does not apply because the range is never
+walked); a payload predicate counts the index's match set when that plan is
+exact. Both count only the queried table's keys. Inside a transaction both
+shortcuts decline, so `count(*)` sees staged rows.
 
 A count over a key range also carries the residual: the bounds become the range
-and the rest of the predicate becomes the payload filter, so
-`count(*) WHERE id > ? AND n > 500` is one range count intersected with one
-payload plan instead of a read of the range. On 50,000 rows that falls from
-201.67 ms to 6.85 ms, a `BETWEEN` variant from 502.36 ms to 4.86 ms, and a
-full-range variant from 223.28 ms to 8.43 ms; a residual that does not translate
-keeps the read of the range.
-
-A `BETWEEN` count on a payload column answers from the ordered payload index,
-not from a walk of the matches. The index filters its ordered values for one
-table key window once per write and caches that sorted list, so each count is a
-pair of bisections; `MyceliumKV.key_bounds()` lets a store that holds one table
-skip the window test entirely without reading the sorted key list. At 100,000
-rows and two tables a `count(*) WHERE price BETWEEN ? AND ?` falls from 1.856 ms
-to 0.056 ms (SQLite 0.288 ms, PostgreSQL 1.890 ms, MySQL 1.419 ms). The cached
-window list is dropped by any index mutation, so a count after a write sees it.
-Report: `labs/reports/T349_SQL_WRITE_COUNT_FLOOR.md`.
+and the rest of the predicate becomes the payload filter. A residual that does
+not translate keeps the read of the range. A `BETWEEN` count on a payload
+column answers from the ordered payload index's cached sorted window list by
+bisection; any index mutation drops the cache. Report:
+`labs/reports/T349_SQL_WRITE_COUNT_FLOOR.md`.
 
 A single-row `INSERT` that lists every column once and binds only positional
-parameters skips the general row loop. `_insert_fast_plan()` pre-binds the key
-slot, the vector slot, the per-column coercers, and the NOT NULL names once per
-statement shape, and `_insert_fast()` builds the payload straight from `params`
-before one `put()`. Anything else keeps the general path: a defaulted column, a
-conflict clause, `RETURNING`, a trigger, a foreign key, a composite key, a
-literal, or a `NULL` key on an autoincrement table. In one process with the path
-switched off, 20,000 rows go from 56,586 to 88,820 rows/s (1.57x) and the gap to
-`sqlite3` from 13.2x to 8.4x; every other floor is unchanged. The remaining
-distance is the store's per-row vector validation and payload clone, which are
-the DB contract.
+parameters skips the general row loop: `_insert_fast_plan()` pre-binds the key
+slot, vector slot, coercers, and NOT NULL names per statement shape, and
+`_insert_fast()` builds the payload from `params` before one `put()`. A
+defaulted column, conflict clause, `RETURNING`, trigger, foreign key, composite
+key, literal, or `NULL` key on an autoincrement table keeps the general path.
 Report: `labs/reports/T350_SQL_INSERT_ROW_PLAN.md`.
 
-Every write throughput number in this section and in
-`experiments/sql_read_write_floor` was measured with `auto_flush=False` (the
-SQL engine's WAL journal sets that mode). The default `auto_flush=True` writes
-a full snapshot after every statement: at 20,000 rows and `fsync=True`, a point
-insert costs about 1,069 us instead of about 75 us with the WAL on and no
-flush. That is the documented durability model, not a bug, and the default does
-not change. A caller that wants throughput should open the store with
-`auto_flush=False`, keep WAL enabled, or wrap writes in an explicit transaction
-and accept that a crash before commit loses the uncommitted work. T382-SQL-945Z0
-keeps this decision documented next to the write numbers, adds an internal
-owned-batch commit path so transactions do not clone every staged vector and
-payload twice, and closes the point delete floor with deferred ordered
-compaction. A point delete marks its dense row position dead in O(1); dense
-reads, index builds, and snapshots compact dead rows once in original row
-order, and a large dead fraction triggers the same ordered compaction. On
-20,000 rows the committed receipt measures point delete at 161.65 us (fast
-lane) and 208.08 us (general lane) against 325.07 us for `sqlite3`, with no
-storage-format change. Unordered `SELECT ... LIMIT` row order, WAL replay,
-snapshots, payload indexes, and compact codes stay correct.
+Write throughput numbers use `auto_flush=False` (the SQL engine's WAL journal
+sets that mode). The default `auto_flush=True` writes a full snapshot after
+every statement: at 20,000 rows and `fsync=True`, a point insert costs about
+1,069 us instead of about 75 us with the WAL on and no flush. That durability
+model is intentional and unchanged. For throughput, open with
+`auto_flush=False`, keep WAL enabled, or use an explicit transaction and accept
+that a crash before commit loses uncommitted work. Point delete marks its dense
+row position dead in O(1); dense reads, index builds, and snapshots compact dead
+rows once in original row order.
 
-The key probe is chunked at `MAX_IN_KEY_VALUES` (10,000) keys so memory stays
-bounded, and the exact SQL predicate still runs over the rows it returns, so an
-extra condition cannot be skipped. A probe costs more per value than a scan
-costs per row, so a list that covers a large part of the table declines to the
-scan: above 1,000 values the executor compares the key count against the table's
-row count and stops probing past a quarter of it (`MAX_KEY_PROBE_FRACTION`).
-A 50,000-key sweep puts the crossover near 30% coverage (6.34x at 5%, 3.38x at
-10%, 1.64x at 25%, 1.04x at 33%, 0.97x at 50%), so the quarter-table rule stands
-within about 3% of the measured knee. A `NOT IN` complement walk pays the same
-O(list) setup as the scan and saved no row work (0.99-1.05x from 30% to 97%
-coverage), so `NOT IN` on a key keeps the scan (T307-SQL-K3Q7B). An `ORDER BY`
-on one payload column with a `LIMIT` reads its page from the column's sorted
-`(value, key)` list and fetches only those rows (T309-SQL-SR0MZ): on 100,000
-rows `ORDER BY n LIMIT 10` falls from 288.3 ms to 2.08 ms, `DESC LIMIT 10` from
-288.1 ms to 2.37 ms, `OFFSET 5000` from 313.7 ms to 29.31 ms, and a filtered
-page from 11.49 ms to 2.56 ms. Ties keep key order in both directions, `NULL`
-placement follows the dialect, and a page covering the whole table, a second
-order key, an expression, a folded text column, or an inexact filter keeps the
-sort. `SELECT DISTINCT col ... ORDER BY col` reads the distinct values straight
-from the index (T311-SQL-JZP9S): on 100,000 rows it falls from 456.5 ms to
-0.060 ms, and a filtered version from 14.41 ms to 3.43 ms. Without an `ORDER
-BY` the row path emits values in first-seen order, so that shape, a
-multi-column `DISTINCT`, and the key or vector column keep the scan. The primary
-key may be the second `ORDER BY` item, since the index stores ties by key, so
-`ORDER BY n, id LIMIT 10` and `ORDER BY n DESC, id DESC LIMIT 10` read the same
-page (T313-SQL-KAH51): on 100,000 rows they fall from 440.7 ms to 1.92 ms and
-from 454.0 ms to 1.90 ms. An integer key, a non-key second item, or a second
-`NULLS` clause keeps the sort. A range on the ordering column starts the page at
-its first matching value, so `WHERE n >= 500 ORDER BY n LIMIT 10` builds no
-candidate set (T315-SQL-K9GV3): on 100,000 rows it falls from 324.7 ms to
-0.160 ms and the text form from 119.5 ms to 0.167 ms. A comparison on another
-column, `$or`, `$ne`, `$in`, `$exists`, a bool, or a bound of the wrong type
-keeps the candidate path. `EXPLAIN` reports `estimated_candidates` as a bound for
-a multi-condition filter: the smallest child count for `$and` and the sum for
-`$or` (T317-SQL-JTXZJ), so the plan no longer materializes a key set to count
-it. A two-range filter plans in 0.029 ms instead of 13.267 ms on 100,000 rows.
+The key probe is chunked at `MAX_IN_KEY_VALUES` (10,000) keys, and the exact SQL
+predicate still runs over the returned rows. Above 1,000 values the executor
+compares the key count with the table row count and stops probing past a quarter
+of it (`MAX_KEY_PROBE_FRACTION`). A `NOT IN` complement keeps the scan. An
+`ORDER BY` on one payload column with a `LIMIT` reads its page from the
+column's sorted `(value, key)` list; ties keep key order in both directions,
+`NULL` placement follows the dialect, and a page covering the whole table, a
+second order key, an expression, a folded text column, or an inexact filter
+keeps the sort. `SELECT DISTINCT col ... ORDER BY col` reads distinct values
+from the index; without `ORDER BY`, a multi-column `DISTINCT`, or the key or
+vector column, it keeps the scan. The primary key may be the second `ORDER BY`
+item; an integer key, a non-key second item, or a second `NULLS` clause keeps
+the sort. A range on the ordering column starts the page at its first matching
+value; a comparison on another column, `$or`, `$ne`, `$in`, `$exists`, a bool,
+or a bound of the wrong type keeps the candidate path. `EXPLAIN` reports
+`estimated_candidates` as a bound: the smallest child count for `$and` and the
+sum for `$or`.
 
-`UPDATE ... FROM` and `DELETE ... USING` match through an equality index
-(T327-SQL-EERNJ). The equality conjuncts between the target and the source
-(`t.id = s.id`, qualified or not, one or several columns) bucket the source
-once, and each target row tests only its bucket; the exact predicate still runs
-on every candidate, so the answers do not change. On 1,000 x 1,000 rows the
-`UPDATE` falls from 5.447 s to 0.0208 s and the `DELETE` from 2.944 s to
-0.0216 s; 5,000 x 5,000, which used to build 25M pairs, runs in about 0.1 s.
-Without an equality pair the cartesian path stays and now fails fast above
-1,000,000 target x source pairs with `54000` instead of running for minutes.
-`UPDATE ... FROM` remains PostgreSQL and SQLite; `DELETE ... USING` remains
-PostgreSQL-only.
+`UPDATE ... FROM` and `DELETE ... USING` match through an equality index: the
+equality conjuncts between target and source bucket the source once, and each
+target row tests only its bucket while the exact predicate still guards every
+candidate. Without an equality pair the cartesian path fails fast above
+1,000,000 target x source pairs with `54000`. `UPDATE ... FROM` is PostgreSQL
+and SQLite; `DELETE ... USING` is PostgreSQL-only.
 
-A statement issued with its values inline gets a different text on every call,
-so a parse cache keyed on the exact text can never hit. `literal_shape()` scans
-the statement once and returns a literal-free shape key plus the values in order;
-the shape cache keeps one parsed tree per key and `rebind_literals()` rebuilds it
-with the new values, so a run of `INSERT ... VALUES (1, 'a')`, `VALUES (2, 'b')`
-parses once (T340-SQL-SRG0E). A shape is only cached when the parser's literal
-order and types agree with the text scan, so a folded, reordered, or dropped
-literal keeps the exact-text path; comments, quoted identifiers, dollar quotes,
-named parameters, and backslash escapes are refused up front. The select and
-insert plan memos now key on the shape instead of the statement object, so they
-keep hitting across a rebind. With the shape cache turned off and on in one
-process, 20,000 single-row inserts by inline text go from 87.3 us to 42.9 us per
-row (2.04x, 11.5k to 23.3k rows/s) and a varying-text point read from 175.0 us
-to 85.7 us (2.04x). Bound parameters were already cached and do not change.
-`python -m experiments.sql_statement_shape` measures both styles against
-`sqlite3`; the receipt is `labs/data/sql_statement_shape_t340.json`.
-
-An ordered comparison needs the payload index to prove the column holds one
-storage class, and the planner read `store._payload_index` directly, so a range
-on a fresh store was never pushed and the row scan that replaced it never built
-the index: every later range query took the same slow path. The gate now builds
-the index the way `payload_candidates` does, but only once a range is present, so
-a key lookup or an ordered page does not pay for it. On a freshly loaded 50,000
-row store `count(*) WHERE category = ? AND qty > ?` falls from 46 ms at 20,000
-rows and 115 ms at 50,000, on every call, to a one-time 280 ms index build and
-1.26 ms after it, which is 1.4x faster than `sqlite3`'s 1.86 ms. Persist the
-index with `build_payload_index()` or `CREATE INDEX` to skip the build on
+Inline literal statements use a literal-free shape key plus the values in order:
+`literal_shape()` scans once, and `rebind_literals()` rebuilds the parsed tree
+per call, so a run of `INSERT ... VALUES` parses once. A shape caches only when
+the parser's literal order and types agree with the text scan; folded,
+reordered, or dropped literals, comments, quoted identifiers, dollar quotes,
+named parameters, and backslash escapes keep the exact-text path. Bound
+parameters were already cached. A payload index is built once a range needs it,
+and `build_payload_index()` or `CREATE INDEX` persists it to skip the build on
 reopen.
 
-An INSERT used to resolve the column type for every value it wrote: a
-type-name lower, an affinity cache lookup, and a dispatch, five times per row.
-`SqlAdapter.coerce_plan()` resolves one coercer per column when the insert plan
-is built, and the SQLite adapter returns the affinity function itself. The row
-loop also reads a positional tuple parameter directly (a short list still raises
-`42P02`), passes `NULL` through without a call, and only scans accepted ids for
-an `AUTOINCREMENT` table. On 100,000 rows a row-at-a-time load goes from 54,315
-to 63,072 rows/s and 500-row statements from 73,605 to 87,084 rows/s.
+Single-row `INSERT` and `UPDATE` stage through one owned write-batch path that
+validates, clones, and type-checks public batches; the plan's zero vector is
+copied per row. WAL encoding uses cached `struct` packing for small vectors and
+a compiled flat-JSON payload writer that falls back to `json.dumps` for nesting,
+non-string keys, and non-finite floats, so the fast lane reproduces canonical
+bytes. A repeated multi-row shape reads each row's parameter slice from one
+descriptor and still checks every row before any write.
 
-A row used to be validated and cloned twice on its way to disk: once when a
-transaction staged it, and again when the commit handed the same rows to
-`write_batch`. `Transaction.commit` now goes through `_write_batch_owned`, which
-promises the store that the vectors came back from `_vector(..., copy=True)` and
-the payloads from `clone_payload`; the public `write_batch` is unchanged and
-still validates, clones, and type-checks. Both doors share one implementation,
-`MyceliumKV._write_batch(operations, owned=)`.
-
-Single-row `INSERT` and single-row `UPDATE` stage through the same owned door,
-because the executor built that row itself. Ownership means the plan's zero
-vector is copied per row: one shared array would make every row of a batch the
-same row.
-
-The WAL then dominates. Two encoders carry it: `wal._write_vector` packs small
-vectors with a cached `struct.Struct` instead of three NumPy dispatches, and
-`wal._write_payload` compiles a flat-JSON writer per payload key order. The
-payload writer only handles scalars and returns `None` for nesting, non-string
-keys, and non-finite floats, so `json.dumps` still owns those and the fast lane
-can only reproduce canonical bytes. Measured on 100k rows: `bulk_insert` 48,373
-to 64,493 rows/s, `bulk_insert_batch` 81,324 to 94,530, and `txn_100` 9.26 to
-8.37 ms per 100-row transaction. The vector finite check
-also stopped paying two numpy dispatches to prove that a vector the SQL layer
-had just filled with zeros was finite: a vector of 32 elements or fewer is
-checked in Python. The pre-bound row layout now covers a repeated shape, so a
-multi-row `INSERT` reads each row's parameter slice from one descriptor instead
-of falling back to the general row loop; every row is still checked before any
-is written, so a statement that collides part-way leaves nothing behind. On
-100,000 rows a row-at-a-time load goes from 34,916 to 46,082 rows/s and a
-1,000-row batch from 37,441 to 78,408 rows/s, which is 2.2x the row-at-a-time
-lane instead of level with it. The remaining cost is per-row WAL encoding and
-payload cloning in the store, not the SQL layer.
-
-A primary-key read no longer walks the generic select machinery. A
-single-table `SELECT` whose only predicate is `primary_key = <literal|param>`
-is compiled once per statement shape, holding the table, the projection
-columns, one compiled getter per column, and the predicate; a replay reads the
+A single-table `SELECT` whose only predicate is `primary_key =
+<literal|param>` is compiled once per statement shape: a replay reads the
 storage key, builds the row, and projects. Joins, CTEs, views, aggregates,
 windows, `DISTINCT`, `ORDER BY`, composite keys, multi-conjunct predicates, and
-a non-literal right side all stay on the general path, and DDL or a moved column
-list drops the plan. A parameterized point read goes from 57.45 us to 20.04 us
-and a literal one from 63.87 us to 18.80 us. `python -m
-experiments.sql_read_write_floor` measures both configurations in one process
-against `sqlite3`; the receipt is `labs/data/sql_read_write_floor_t341.json`.
-
-The plan also owns the row builder, the table's storage prefix, the declared
-Python type of the key column, and a result-column OID memo keyed by the row's
-value-type tuple, so a replay rebuilds none of them. The predicate is re-checked
-only when the bound value's type differs from the declared key type: with an
-exact type match the storage key *is* the predicate, and the coercing forms
-(SQLite affinity, `id = 5` against a `TEXT` key) still evaluate it. A quick memo
-answers the `WHERE key = ?` shape without re-walking the statement, guarded by
-table identity, alias, `has_view`, and `_is_virtual`, so a later `CREATE VIEW`
-of the same name still falls back. Literal statements are keyed by their value
-node rather than the shape alone, because a rebound literal is a fresh node per
-statement text and one statement's literal plan must never answer another's.
-Together these take a point read from 21.07 us to 8.59 us, which is parity with
-`sqlite3` and 16x ahead of PostgreSQL on the same host. Report:
-`labs/reports/T368_SQL_COMPARATIVE_PASS2.md`; tests:
-`tests/test_sql_point_read.py`.
+a non-literal right side stay on the general path; DDL or a moved column list
+drops the plan. The predicate is re-checked only when the bound value's type
+differs from the declared key type; with an exact type match the storage key is
+the predicate, while coercing forms (SQLite affinity, `id = 5` against a `TEXT`
+key) still evaluate it. Literal statements are keyed by their value node, so one
+statement's literal plan never answers another's. Tests:
+`tests/test_sql_point_read.py`; report: `labs/reports/T368_SQL_COMPARATIVE_PASS2.md`.
 
 A point `UPDATE` reuses that rule. `UPDATE t SET ... WHERE primary_key =
-<literal|param>` resolves its row from the storage key instead of walking the
-predicate conjuncts, and uses the exact match as its predicate, so neither the
-conjunct walk nor the per-row re-check runs. The fast path requires an
-unqualified reference, a single equality, one primary-key column, and a literal
-or bound value whose Python type is the declared key type; coercing values,
-float and null values, composite keys, qualified references, and wider trees
-keep the general path. At 100,000 rows an in-transaction update falls from 50.36
-to 37.87 us (1.33x) with identical rows. `python -m
-experiments.sql_point_update` measures both paths in one process; the receipt is
-`labs/data/sql_point_update_t394.json`. Report:
+<literal|param>` resolves its row from the storage key and uses the exact match
+as its predicate. The fast path requires an unqualified reference, one
+equality, one primary-key column, and a literal or bound value whose Python type
+is the declared key type; coercing values, floats, nulls, composite keys,
+qualified references, and wider trees keep the general path. Experiments:
+`python -m experiments.sql_read_write_floor` and
+`python -m experiments.sql_point_update`; reports:
+`labs/reports/T341_SQL_READ_WRITE_FLOOR.md`,
 `labs/reports/T394_SQL_POINT_UPDATE.md`; tests:
 `tests/test_sql_point_update.py`.
 
-A windowed exact count is still linear in its matches. `count(*) WHERE price
-BETWEEN ? AND ?` on a prefixed table reaches `_ordered_count` with the table's
-storage-key prefix as the window, and that function filters every entry in the
-value slice by key. At 100,000 rows the count costs 1.3-2.1 ms. A prefix window
-that covers the whole store cannot change a count, so the unbounded form, a
-slice length, would answer it in constant time, but deciding coverage needs the
-store's ordered key list and a count must not touch it. The fix belongs in a
-key-sorted view inside `PayloadIndex`.
+A windowed exact count is still linear in its matches: `count(*) WHERE price
+BETWEEN ? AND ?` on a prefixed table filters every entry in the value slice by
+storage-key prefix. A prefix window covering the whole store cannot change a
+count, but deciding coverage needs the store's ordered key list and a count
+must not touch it; the fix belongs in a key-sorted view inside `PayloadIndex`.
 
 ## Serving a portable snapshot
 
@@ -1429,51 +1280,42 @@ schemas still load as single-key tables; a missing `key_columns` list means
 `[key]`, so their storage keys do not change.
 
 SQ3 adds the SQLite catalog and connection state. `sqlite_master` and
-`sqlite_schema` expose the catalog tables and their implicit `<table>_pkey`
-indexes; extra read-only collections are not in the main catalog.
-`rowid` maps to the primary key for explicit references but is not part of
-`SELECT *`. `last_insert_rowid()` returns the last key written on the
-connection, and `changes()` returns the affected-row count of the last
-`INSERT`, `UPDATE`, or `DELETE`. `PRAGMA table_info`, `index_list`, and
-`database_list` are read-only; `table_info` and `index_list` return no rows for
-a missing table. `table_xinfo`, `foreign_keys`, `journal_mode`, `synchronous`,
-`user_version`, `schema_version`, `application_id`, `page_size`, `page_count`,
-`freelist_count`, `encoding`, `integrity_check`, and `compile_options` are also
-available. SQ12 adds write-side setters for `user_version`, `application_id`,
-`journal_mode`, `synchronous`, and `foreign_keys`. Other `PRAGMA` names fail
-closed with SQLSTATE `0A000`.
+`sqlite_schema` expose the catalog tables and implicit `<table>_pkey` indexes;
+extra read-only collections are not in the main catalog. `rowid` maps to the
+primary key for explicit references but is not part of `SELECT *`.
+`last_insert_rowid()` returns the last key written on the connection, and
+`changes()` returns the affected-row count of the last write. Read-only PRAGMAs:
+`table_info`, `index_list`, `database_list`, `table_xinfo`, `foreign_keys`,
+`journal_mode`, `synchronous`, `user_version`, `schema_version`,
+`application_id`, `page_size`, `page_count`, `freelist_count`, `encoding`,
+`integrity_check`, and `compile_options`; `table_info`/`index_list` return no
+rows for a missing table. Write-side setters cover `user_version`,
+`application_id`, `journal_mode`, `synchronous`, and `foreign_keys`; other
+`PRAGMA` names fail closed with `0A000`.
 
 SQ4 adds the D1-style HTTP surface in `mycelium_ext/connectors/http_api_server.py`.
 `POST /query` and `POST /execute` always use the SQLite grammar, accept
 `{"sql": "...", "params": [...]}`, and return the D1 envelope
-`{"success", "errors", "messages", "result"}`. Each result page carries
-`results` as objects and `meta` with `changed_db`, `changes`, `last_row_id`,
-`rows_read`, `rows_written`, `size_after`, and timing. `/d1/query`,
-`/d1/execute`, `/v1/d1/query`, and `/v1/d1/execute` are aliases. The endpoints
-reuse the same `Engine` and `Catalog` as `/v1/query`; they do not add a second
-parser. Transaction statements (`BEGIN`, `COMMIT`, `SAVEPOINT`) and
-`ATTACH`/`DETACH` are still rejected on the D1 endpoint. Mycelium keys are text,
-so `meta.last_row_id` is the written key string rather than SQLite's integer
-rowid. A JSON array body is
-a D1 batch of up to 100 statements. SQ7 executes the whole batch in one
-transaction: every statement commits together or rolls back on the first
-failure, and later statements see earlier writes. DDL is accepted only as a
-single statement; a batch that contains DDL fails with `0A000` rather than
-claiming atomicity. A D1 batch forks the server engine and keeps its
-connection-local PRAGMA settings, so `PRAGMA foreign_keys = ON` applies inside
-the batch transaction. The D1 receipt is 16/16.
+`{"success", "errors", "messages", "result"}` with `results` objects and `meta`
+(`changed_db`, `changes`, `last_row_id`, `rows_read`, `rows_written`,
+`size_after`, timing). `/d1/query`, `/d1/execute`, `/v1/d1/query`, and
+`/v1/d1/execute` are aliases. The endpoints reuse the same `Engine` and
+`Catalog` as `/v1/query`, reject transaction statements and `ATTACH`/`DETACH`,
+and report `last_row_id` as the written key string. A JSON array body is a D1
+batch of up to 100 statements: SQ7 runs it in one transaction (later statements
+see earlier writes), accepts DDL only as a single statement (a batch containing
+DDL fails with `0A000`), and forks the server engine while keeping
+connection-local PRAGMA settings. The D1 receipt is 16/16.
 
-SQ5 adds SQLite dynamic type affinity.
-`mycelium_ext/adapters/sql/sqlite/affinity.py` applies the INTEGER, REAL, TEXT, BLOB, and NUMERIC
-affinity rules, including lossless integer conversion and text that stays text
-when it is not numeric. The declared type is preserved in
-`<database>.schema.json`, so `VARCHAR(255)` and `DECIMAL(10,2)` survive a
-reopen and appear in `PRAGMA table_info`. Comparisons apply the column
-affinity and order mixed storage classes as SQLite does; ordered range
-predicates fall back to an exact scan instead of a numeric payload-index
-pushdown. `EXPLAIN QUERY PLAN` returns the SQLite `id`, `parent`, `notused`,
-and `detail` columns. `RETURNING` is covered for `INSERT`, `UPDATE`, and
-`DELETE`.
+SQ5 adds SQLite dynamic type affinity in
+`mycelium_ext/adapters/sql/sqlite/affinity.py`: INTEGER, REAL, TEXT, BLOB, and
+NUMERIC rules, lossless integer conversion, and text that stays text when not
+numeric. The declared type persists in `<database>.schema.json` (so
+`VARCHAR(255)` and `DECIMAL(10,2)` appear in `PRAGMA table_info`); comparisons
+apply affinity and order mixed storage classes as SQLite does, and ordered
+range predicates fall back to an exact scan. `EXPLAIN QUERY PLAN` returns the
+SQLite `id`, `parent`, `notused`, and `detail` columns; `RETURNING` is covered
+for `INSERT`, `UPDATE`, and `DELETE`.
 
 SQ8 adds read-only views to SQLite. `CREATE VIEW [IF NOT EXISTS] name
 [(column, ...)] AS SELECT ...` stores the query in the schema sidecar and
@@ -1552,14 +1394,12 @@ inputs, return the new `journal_mode` as a row, and reject read-only stores
 The `synchronous` value is held per engine, but the underlying `store.fsync`
 switch is shared by the database, so two engines do not get independent fsync
 policies. `schema_version` and the other catalog PRAGMAs stay read-only.
-`PRAGMA legacy_alter_table` and `PRAGMA recursive_triggers` are also
-connection-local and accept `0`/`1` or `ON`/`OFF`. With
-`legacy_alter_table=ON`, `ALTER TABLE ... RENAME TO` updates the table,
-foreign-key parents, and trigger `ON` targets, but leaves view and trigger
-body references unchanged. With it `OFF`, those references are rewritten.
-`recursive_triggers` defaults to `0`, which suppresses re-entry into an active
-trigger; `1` allows recursive and cross-trigger re-entry up to the engine
-depth limit.
+`PRAGMA legacy_alter_table` and `PRAGMA recursive_triggers` are connection-local
+and accept `0`/`1` or `ON`/`OFF`: `legacy_alter_table=ON` updates the table,
+foreign-key parents, and trigger `ON` targets on rename but leaves view and
+trigger bodies unchanged (`OFF` rewrites them); `recursive_triggers` defaults to
+`0` (no re-entry) and `1` allows recursive and cross-trigger re-entry up to the
+engine depth limit.
 
 SQ13-SQ16 make the settings functional:
 
@@ -1596,19 +1436,17 @@ PRAGMA foreign_key_check;
 ```
 
 Supported actions are `NO ACTION`, `RESTRICT`, `CASCADE`, `SET NULL`, and
-`SET DEFAULT`; `SET DEFAULT` uses the declared column default, or `NULL` when
-none exists. `ON UPDATE` actions run when a parent primary key changes.
+`SET DEFAULT` (`SET DEFAULT` uses the declared column default, or `NULL` when
+none exists); `ON UPDATE` actions run when a parent primary key changes.
 `INSERT OR REPLACE` and `REPLACE INTO` run the parent-side `ON DELETE` plan
-before reinserting the row. `CASCADE` deletes children, `SET NULL` and
-`SET DEFAULT` update them, and `RESTRICT` fails with `23503`. `NO ACTION`
-succeeds because the same parent key is reinserted. Child cascade triggers
-fire; the replaced parent row does not fire a delete trigger, matching
-SQLite's default `recursive_triggers` behavior.
-`DEFERRABLE INITIALLY DEFERRED` constraints are checked at `COMMIT`;
-`INITIALLY IMMEDIATE` and `NOT DEFERRABLE` are checked at statement end. A
-foreign key must target the parent primary key, and a missing parent table
-fails closed. Self-referential `ON UPDATE` actions fail closed. `MATCH` is
-parsed and ignored, matching SQLite's own behavior.
+before reinserting: `CASCADE` deletes children, `SET NULL`/`SET DEFAULT` update
+them, `RESTRICT` fails with `23503`, and `NO ACTION` succeeds on the same key.
+Child cascade triggers fire; the replaced parent row does not fire a delete
+trigger. `DEFERRABLE INITIALLY DEFERRED` constraints are checked at `COMMIT`;
+`INITIALLY IMMEDIATE` and `NOT DEFERRABLE` at statement end. A foreign key must
+target the parent primary key; a missing parent table, self-referential
+`ON UPDATE`, and unknown behavior fail closed; `MATCH` is parsed and ignored,
+like SQLite.
 
 Composite keys use a structured storage key, not concatenated text. The hidden
 key is `\x1e` plus a compact JSON array of typed components
@@ -1646,21 +1484,9 @@ and DDL work through the schema prefix, but attached writes are rejected inside
 a transaction and do not share an atomic commit with the primary database.
 Attached views and triggers fail closed.
 
-PostgreSQL and MySQL keep their strict coercion; the SQLite-only forms are not
-accepted by those dialects. No `.sqlite` / `.sqlite3` file is read or written.
-See `labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
-`labs/reports/SQ2_SQLITE_DDL.md`, `labs/reports/SQ3_SQLITE_CATALOG.md`,
-`labs/reports/SQ4_SQLITE_HTTP.md`, `labs/reports/SQ5_SQLITE_AFFINITY.md`,
-`labs/reports/SQ7_D1_TRANSACTIONS.md`, `labs/reports/SQ8_SQLITE_VIEWS.md`,
-`labs/reports/SQ9_SQLITE_TRIGGERS.md`, `labs/reports/SQ10_SQL_EMBEDDED.md`,
-`labs/reports/SQ11_ATTACH_DATABASE.md`,
-`labs/reports/SQ12_PRAGMA_SETTERS.md`,
-`labs/reports/SQ13_PRAGMA_SEMANTICS.md`,
-`labs/reports/SQ17_SQ19_SQLITE_SEMANTICS.md`,
-`labs/reports/SQ20_COMPOSITE_KEYS.md`,
-`labs/reports/SQ21_REPLACE_FK.md`,
-`labs/reports/SQ22_RENAME.md`, and
-`labs/reports/C8_SQL_COMPLETION.md`. The durable PRAGMA/FK contract is
+PostgreSQL and MySQL keep their strict coercion; no `.sqlite`/`.sqlite3` file
+is read or written. Reports are named `labs/reports/SQ*_*.md` and
+`labs/reports/C8_SQL_COMPLETION.md`; the durable PRAGMA/FK contract is
 `labs/PRD_SQLITE_PRAGMAS.md`.
 
 ## Connectors, adapters, and `/srv`

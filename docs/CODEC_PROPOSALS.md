@@ -235,18 +235,12 @@ setting.
 
    The parity gate checks committed fixtures in Python and Node; a new codec
    needs its Node helper wired before the gate can pass it. Then follow the
-   pull request checklist in [codecs](/mycelium/codecs#submit-a-codec):
-   - the Python codec class that passes `validate_codec()`;
-   - a registry entry in `mycelium/store/codec_registry.py`;
-   - golden fixtures in `labs/data/codec_golden/` and a Python test;
-   - the Node and browser implementation in `shared/codec-core.js` (refresh
-     `web/public/js/codec-core.js` with `python -m experiments.build_web`) with
-     matching codes and decoded bytes;
-   - fail-closed tests for non-finite input, wrong code width, wrong manifest
-     fields, and corrupt fit arrays;
-   - manifest fields and the width rule in `docs/FORMAT.md`, plus a row in
-     `docs/CODECS.md`;
-   - Rust, native, and WASM parity only if the codec joins those readers.
+   pull request checklist in [codecs](/mycelium/codecs#submit-a-codec): the
+   Python codec class and registry entry, golden fixtures and parity tests,
+   Node/browser implementation in `shared/codec-core.js` (refresh
+   `web/public/js/codec-core.js` with `python -m experiments.build_web`),
+   fail-closed tests, manifest fields in `docs/FORMAT.md`, and Rust/native/WASM
+   parity only if the codec joins those readers.
 5. **Do not change the default.** `packed-residual-e8` 6+5 stays the default
    until a release says otherwise. No existing collection changes.
 

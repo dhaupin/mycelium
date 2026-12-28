@@ -169,13 +169,9 @@ The marginal cost is electricity on hardware you already own; there is no
 cloud bill and no network traffic.
 
 `--solve-jobs` runs after the soak target so the reliability receipt is not
-contaminated by CPU contention. If you want to run solves in another terminal
-while your soak is held, that is allowed, but treat the soak latency as a
-shared-host measurement rather than a quiet-host one.
-
-A solve adds a measured lane point to the community frontier. It is evidence
-toward better recall, throughput, and bytes per code; it is not a promise of
-100% recall by itself.
+contaminated by CPU contention. A solve adds a measured lane point to the
+community frontier; it is evidence toward better recall, throughput, and bytes
+per code, not a promise of 100% recall by itself.
 
 ## Reference receipts
 
@@ -188,17 +184,14 @@ host, not universal performance claims.
 
 ## Host notes
 
-- The soak is small: 16-D vectors and a bounded key space. A laptop, a small
-  Arm VM, or a free-tier instance is enough. Do not assume phone support for the
-  Python soak; the browser lab has separate device caveats.
-- The SIFT 100k profile is the friendly real-corpus run.
-- The SIFT 1M profile wants roughly 8-16 GB RAM for the Python path. Use a
-  16 GB host or the native wheel; set `--max-rss-mb` below the host limit so a
-  budget failure writes a receipt instead of an OOM kill.
-- A 24-hour process needs a host that stays up. A self-hosted runner, a small
-  cloud VM, or a home server is a better fit than an ephemeral sandbox.
-- Run the same level on more than one machine when you can. One receipt is
-  evidence for one host, not a universal performance claim.
+- The soak is small (16-D, bounded keys): a laptop, small Arm VM, or free-tier
+  instance is enough; do not assume phone support for the Python soak.
+- The SIFT 100k profile is the friendly real-corpus run. SIFT 1M wants roughly
+  8-16 GB RAM for the Python path; use a 16 GB host or the native wheel and set
+  `--max-rss-mb` below the host limit so a budget failure writes a receipt.
+- A 24-hour process needs a host that stays up; a self-hosted runner, small
+  cloud VM, or home server beats an ephemeral sandbox. Run the same level on
+  more than one machine when you can: one receipt is evidence for one host.
 
 ## Publish a receipt
 

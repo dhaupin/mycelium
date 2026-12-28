@@ -13,16 +13,11 @@ the web site, or optional graph/plot dependencies.
 
 ## Quick start
 
+Run the [quickstart](/mycelium/install) first, then add a payload filter:
+
 ```python
-import numpy as np
-from mycelium import MyceliumDB
-
-vectors = np.array([[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]], dtype=np.float32)
-
 with MyceliumDB.open("notes.npz", dim=8, compact=True) as db:
-    db.put_many(["note-a"], vectors, [{"title": "Alpha", "group": 1}])
-    hits = db.search(vectors[0], k=5, where={"group": 1})
-    db.export_portable("notes.mycs")
+    hits = db.search(vector, k=5, where={"group": 1})
 ```
 
 ## Collection handles

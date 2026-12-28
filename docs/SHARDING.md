@@ -142,23 +142,17 @@ hits = search.search_batch(queries, k=10, ef_search=256)
 ```
 
 Every loaded shard is checked against its manifest SHA-256, count, dimension,
-codec, lane visibility, and key routing. `verify_checksums=False` skips the
+codec, lane visibility, and key routing; `verify_checksums=False` skips the
 SHA-256 pass when the caller already verified the directory. `search()` is a
-one-query batch; `get()` loads one shard. The class is read-only; it holds a
+one-query batch and `get()` loads one shard. The class is read-only: it holds a
 shared `<root>.lock`, never rewrites a shard or manifest, and keeps shard WALs
 intact. `search.last_timing` separates group load time from search time, and
-`search.last_total_query_ms` holds per-query search latency.
-
-Pass `load_vectors=False` for graph search without decoded vectors. The CLI
-runner is `python -m experiments.product_fanout ... --resident-shards N`;
-receipts and reproduce commands are in `labs/reports/T240_BOUNDED_PRODUCT.md`.
-
-For throughput, pass `batch_queries=True` to `search_batch()`. Each resident
-shard then receives the whole query list through `nearest_batch()`, which lets
-the graph index share one FAISS batch. Batch timing is wall time for the whole
-query list in `last_timing["batch_s"]` and `last_batch_ms`; it is not a
-per-query p50. The benchmark flag is
-`python -m experiments.product_fanout ... --batch-queries`.
+`search.last_total_query_ms` holds per-query latency. Pass `load_vectors=False`
+for graph search without decoded vectors, and `batch_queries=True` to send the
+whole query list through `nearest_batch()`; batch timing is wall time in
+`last_timing["batch_s"]`/`last_batch_ms`, not a per-query p50. CLI:
+`python -m experiments.product_fanout ... --resident-shards N`
+([report](https://github.com/dhaupin/mycelium/blob/main/labs/reports/T240_BOUNDED_PRODUCT.md)).
 
 ## Guarantees
 
@@ -201,11 +195,11 @@ manifest and every shard. The Node reader
 `integrations/vant/lib/sharded-snapshot.js` verifies both, loads every shard,
 and merges top-k with the shard id attached.
 
-On 512 x 64D, 4 compact shards: 93 B/code, 0.0506 MB, Node load 10.3 ms,
-Node search 8.8 ms for 24 queries. Top-1 is exact on all queries; recall@10 is
-0.9958 against the original-vector source because the portable reader searches
-decoded codes. There are no network key-hash shards; vector-aware shards and
-remote `MYCS4` readers are separate contracts.
+On 512 x 64D, 4 compact shards: 93 B/code, 0.0506 MB, Node load 10.3 ms and
+8.8 ms search for 24 queries, exact top-1, recall@10 0.9958 against the
+original-vector source because the portable reader searches decoded codes.
+There are no network key-hash shards; vector-aware shards and remote `MYCS4`
+readers are separate contracts.
 
 ## Bounded counts (T73)
 

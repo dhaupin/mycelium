@@ -234,31 +234,13 @@ The v1 implementation uses `mycelium.portable4.parse_snapshot()` and
   keys, payloads, vectors, and top-k.
 - A `MYCS3`-only reader still rejects a `MYCS4` file with a clear error.
 
-## 9. Design questions (v1 outcomes)
+## 9. v1 freeze (ADR-55)
 
-These were the open design questions before v1. Section 10 records the freeze.
-
-1. Should `payload_blob` store canonical JSON or a length-prefixed opaque byte
-   string? Canonical JSON is easier to diff and hash; opaque bytes are easier
-   to preserve exactly. Recommendation: canonical JSON for v1, because payloads
-   are already JSON values.
-2. Should `record_index` store a payload length as well as an offset? A sentinel
-   plus the next offset is enough, but a length makes a single-record read
-   cheaper and catches a bad next offset. Recommendation: keep offsets only in
-   v1; add lengths in v2 if measurement shows a need.
-3. Should `codes` be compressed? Not by default. Compression makes ranged
-   reads and byte identity harder. Use HTTP compression on the manifest and
-   key/payload blobs if needed.
-4. Should `lane_spec` be required? No. The manifest already carries the codec
-   parameters. The optional section is for consumers that want the full
-   versioned lane description without reconstructing it.
-5. Should `MYCS4` be implemented before the Rust spike? Only if the browser or
-   serverless read path needs it. The conformance harness can cover `MYCS3`
-   first; the section plan is a design gate, not a reason to delay Phase 1.
-
-## 10. v1 freeze (ADR-55)
-
-`MYCS4` version 1 is frozen. The 64-byte header carries fields in bytes 0-35,
+`MYCS4` version 1 is frozen and settles the pre-v1 questions: payloads are
+canonical JSON; `record_index` stores offsets only (a v2 may add lengths if
+measurement needs them); `codes` are uncompressed by default; `lane_spec` is
+optional because the manifest carries the codec parameters; and the conformance
+harness covers `MYCS3` first. The 64-byte header carries fields in bytes 0-35,
 CRC-32 in bytes 36-39, and a validated zero field in bytes 40-63. Checksums are
 per section, not per record; `verify=True` is the whole-section integrity path.
 `MYCS3` stays the default writer. IVF list locality is not persisted in v1; a

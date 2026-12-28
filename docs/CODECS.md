@@ -261,47 +261,30 @@ default.
 
 ## Submit a codec
 
-The complete walkthrough, with both tracks and exact commands, is
-[Find and submit a codec or lane](/mycelium/codec-proposals). The short
-version:
-
-Two data-only tracks feed the registry. They use different JSON shapes, so pick
-the one that matches the idea:
+The complete walkthrough, with both tracks, exact commands, profiles, arena
+fields, and issue labels, is [Find and submit a codec or lane](/mycelium/codec-proposals).
+Two data-only tracks feed the registry:
 
 1. **A parameter lane on a registered codec.** Run
-   `mycelium lane bench <lane-id> --profile fixed-384 --output /tmp/lane-result.json`
-   (or the legacy `python -m experiments.lane_worker --lane <lane-id>`), then
-   run `mycelium lane verify /tmp/lane-result.json` or validate it with
-   `python -m experiments.lane_submit --result <result.json>`. The validator
+   `mycelium lane bench <lane-id> --profile fixed-384 --output /tmp/lane-result.json`,
+   then `mycelium lane verify /tmp/lane-result.json` (or legacy
+   `python -m experiments.lane_worker --lane <lane-id>` and
+   `python -m experiments.lane_submit --result <result.json>`). The validator
    checks the canonical `LaneSpec` hash, corpus hash, code version, and metric
-   ranges, and never runs the submitted command. Fixed profiles
-   `fixed-64/128/384/768`, the optional `digits-64` holdout, and the `/lab`
-   builder share hashes with Python. See [lanes](/mycelium/lanes) and
-   `labs/LANE_DEFAULT.md`.
-2. **A new codec, kernel, transform, or fit.** Start with a data-only proposal
-   JSON that follows `schemas/algo_submission.schema.json` (example:
-   `labs/data/algo_submission_example.json`). Optional `proposal_type`,
-   `transform`, `transform_seed`, and `fit` fields select allowlisted arena
-   studies; transforms are `identity`, `hadamard`, seeded `orthogonal`, seeded
-   `permutation`, and `dct`; fits are `per-block-center-scale`,
-   `coordinate-standardize`, `global-standardize`, and
-   `per-block-standardize` (all arena-only fit studies). Check the JSON
-   with `python -m experiments.algo_arena --check-submission <file>`, then open
-   an issue with the `.github/ISSUE_TEMPLATE/codec_proposal.md` template. A new
-   codec id cannot run in the arena until a maintainer implements it in-process
-   and registers it. The issue validation workflow labels submissions
-   `submission-valid`, `submission-invalid`, or `submission-needs-json`, labels
-   valid negative-result issues `negative-result`, and never executes them.
+   ranges, and never runs the submitted command.
+2. **A new codec, kernel, transform, or fit.** Follow
+   `schemas/algo_submission.schema.json` (example:
+   `labs/data/algo_submission_example.json`) and check it with
+   `python -m experiments.algo_arena --check-submission <file>`, then open an
+   issue with `.github/ISSUE_TEMPLATE/codec_proposal.md`. A new codec id cannot
+   run in the arena until a maintainer implements it in-process and registers
+   it; issue validation labels submissions without executing them.
 
 A proposal is not a lane. The registry accepts reviewed in-process code with
-tests, never an executable payload from a submission or manifest. The
-[Algorithm arena](/mycelium/algorithms) describes the fixed corpora and the
-submission shape. New codec authors can generate a starter package with
+tests, never an executable payload from a submission or manifest. New codec
+authors can generate a starter package with
 `python scripts/codec_scaffold.py --codec-id <id> --dim-multiple 8 --out /tmp/<name>`,
-run the one-command pilot gate with
-`python scripts/check_codec_pilot.py --package /tmp/<name> --json` (scaffold,
-starter tests, golden fixture, Python/Node parity, fail-closed cases, registry
-compatibility, and docs), and run the committed-fixture parity gate with
+run `python scripts/check_codec_pilot.py --package /tmp/<name> --json`, and run
 `python scripts/check_codec_parity.py --all --json`. Outside contributors use
 their own report filename; a maintainer assigns a task key when the work lands.
 
