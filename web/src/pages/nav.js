@@ -22,6 +22,7 @@ export const sidebarSections = [
       { label: 'Hobbyist', to: '/hobbyist' },
       { label: 'Benchmarks', to: '/bench' },
       { label: 'Official pools', to: '/pools' },
+      { label: 'Colony view', to: '/colony' },
       { label: 'Scale', to: '/scale' },
     ],
   },
