@@ -1,5 +1,5 @@
 import { readBoundedBody } from "./_body.js";
-import { laneId, normalizeSpec, sha256Hex, specHash } from "./_lane.js";
+import { isJsonContentType, laneId, normalizeSpec, sha256Hex, specHash } from "./_lane.js";
 
 export { laneId, specHash };
 
@@ -56,7 +56,10 @@ export async function validatePayload(payload) {
   if (spec) {
     const hash = await specHash(spec);
     if (payload.spec_hash !== hash) errors.push("spec_hash does not match the canonical spec");
-    if (!/^[0-9a-f]{64}$/.test(String(payload.corpus_hash || ""))) {
+    if (
+      typeof payload.corpus_hash !== "string" ||
+      !/^[0-9a-f]{64}$/.test(payload.corpus_hash)
+    ) {
       errors.push("corpus_hash must be 64 lowercase hex characters");
     }
   }
@@ -189,7 +192,7 @@ export async function onRequestOptions() {
 export async function onRequestPost({ request, env }) {
   const declared = Number(request.headers.get("content-length") || 0);
   if (declared > MAX_BODY_BYTES) return json({ error: "payload too large" }, 413);
-  if (!(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
+  if (!isJsonContentType(request.headers.get("content-type"))) {
     return json({ error: "content-type must be application/json" }, 415);
   }
   const limiter =

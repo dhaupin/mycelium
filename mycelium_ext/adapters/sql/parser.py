@@ -1203,7 +1203,7 @@ class Parser:
         return token
 
     def expect_keyword(self, value: str) -> Token:
-        token = self.match_keyword(value)
+        token = self.match("KEYWORD", value)
         if token is None:
             found = self.peek()
             raise SQLSyntaxError(f"expected {value}, found {found.value or found.kind}")

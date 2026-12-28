@@ -248,7 +248,7 @@ def _load_shard_manifest(
             manifest_path.read_text(encoding="utf-8"),
             parse_constant=_reject_constant,
         )
-    except (OSError, json.JSONDecodeError) as error:
+    except (OSError, ValueError, RecursionError) as error:
         raise ValueError(f"corrupt {label} manifest") from error
     if not isinstance(manifest, dict) or not isinstance(
         manifest.get("shards"), list
@@ -777,7 +777,7 @@ class ShardedDB:
             )
         except FileNotFoundError as error:
             raise FileNotFoundError(f"portable shard manifest is missing: {root}") from error
-        except (json.JSONDecodeError, RecursionError) as error:
+        except (ValueError, RecursionError) as error:
             raise ValueError("corrupt portable shard manifest") from error
         if not isinstance(manifest, dict) or not isinstance(manifest.get("shards"), list):
             raise ValueError("corrupt portable shard manifest")
