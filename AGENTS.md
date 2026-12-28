@@ -435,8 +435,16 @@ The Jekyll docs live in `docs/` and deploy to `https://docs.creadev.org/mycelium
 - `docs/CLI.md` covers every Python command and option plus the full Node CLI;
   `tests/test_cli_docs_coverage.py` and `tests/test_nav_coverage.py` guard the
   CLI docs, `docs/_data/nav.yml`, and the site menu.
-- SQL corpora pass PostgreSQL 117/117, MySQL 103/103, and SQLite 65/65;
+- SQL corpora pass PostgreSQL 119/119, MySQL 105/105, and SQLite 67/67;
   conformance passes 15/15.
+- T462-SQL-KGDAX: `UPDATE t SET (a, b) = <row>` is PostgreSQL-only
+  (`Dialect.row_assignment`). The parser desugars the source into one
+  `RowField(source, index, width, column)` per column, so key renames, vectors,
+  `NOT NULL`, duplicate targets, and `RETURNING` need no special case, and
+  `ON CONFLICT ... DO UPDATE SET (a, b) = ...` shares the helper. A non-row
+  source and a width mismatch are `42601`; `DEFAULT` inside a row is `42601`;
+  the source runs once per assigned column. Report:
+  `labs/reports/T462_SQL_ROW_ASSIGNMENT.md`.
 - T458-SQL-WRATS: a positional `ORDER BY` over a `VALUES` list resolves against
   the generated columns; `_output_expressions()`/`_positional_expression()` take
   an `outputs` override that `_ordered()` threads through, and `_select_values()`
@@ -444,6 +452,17 @@ The Jekyll docs live in `docs/` and deploy to `https://docs.creadev.org/mycelium
   `column_0`, `column_1` (`Dialect.values_column_base`), matching MySQL
   8.0.19+. A position past the row width stays `42P10`. Report:
   `labs/reports/T458_SQL_VALUES_ORDINAL_ORDER.md`.
+- T461-SQL-978HA: a multi-column subquery is a row value under
+  `Dialect.row_subquery` (PostgreSQL only), so `(a, b) = (SELECT x, y ...)`,
+  `IS [NOT] DISTINCT FROM`, `ROW_TO_JSON(...)`, and `x op ANY|ALL (SELECT ...)`
+  carry whole rows; the scalar rules stay (`21000`, unknown on empty, `42601`
+  on a width mismatch, which `_subquery_terms()` checks against the left
+  operand). `ROW(...) IS NULL` is all-fields-null and `IS NOT NULL` is
+  all-fields-non-null; `_JsonObject` keeps duplicate `row_to_json` keys; a row
+  operand to arithmetic is `42883`; `pg_typeof` says `record`. Two divergences
+  are documented in `docs/SQL.md`: `(1, 2) = (SELECT 1)` is `42804` (the
+  subquery cannot see the left width) and `((SELECT 1, 2)).f2` stops at parse
+  time. Report: `labs/reports/T461_SQL_ROW_SUBQUERY.md`.
 - T459-DOCS-4E6FP: the strict docs deploy failed on every staging push with
   `release-lanes/index.html -> /mycelium/publishing/`. `permalink: publishing`
   emits `publishing.html`, so a trailing-slash link is dead there.

@@ -291,30 +291,64 @@ send the same JSON text through `$1`.
   `unsupported.json`). One divergence remains: SQLite accepts a `VALUES` set
   operation here where a real SQLite rejects one.
 - PostgreSQL row values. `ROW(a, b)` and `(a, b)` build a transient row value;
-  `(expr).f1` reads a field, with anonymous fields named `f1`, `f2`, ....
-  Comparison is lexicographic with SQL null semantics; `IN` accepts rows,
-  `ORDER BY (a, b)` and `DISTINCT` on a row work, and `::text` renders record
-  text such as `(1,a)`. A row is never a column type: inserting, updating, using
-  as a key, or placing it in `ARRAY[...]` fails with `42804`. MySQL and SQLite
-  reject the syntax. Contract: `labs/PRD_SQL_ROW_VALUES.md`.
-- Field access. `(expr).name` reads a row field: `(ROW(1, 'a')).f2` is `a`; a
-  table row works too, so `(d).id` reads the primary key and names the result
-  column `id`. A scalar operand raises `42809` (`column notation .f1 applied to
-  type integer, which is not a composite type`), an unknown field `42703`.
-  `(expr).*` expands fields: `SELECT (ROW(1, 'a')).*` gives `f1`/`f2`, and a
-  parenthesised table row behaves like `d.*` (`SELECT (p).*` is `SELECT p.*`);
-  scalar operands raise `42809` and unknown names `42P01`. `AS` cannot rename
-  an expansion. Divergence: `(1 + 1).f1` and `(1 + 1).*` stop at parse time with
-  `42601` where PostgreSQL answers `42809`.
-- PostgreSQL row JSON. `ROW_TO_JSON(row)` renders an object: anonymous rows use
-  `f1`, `f2`, ...; a table alias like `ROW_TO_JSON(d)` uses declared column
-  names, including the primary key. A bare alias (`SELECT d`) is the same row.
-  `json_build_object`/`jsonb_build_object` and
-  `json_build_array`/`jsonb_build_array` build real nested JSON, not a quoted
-  string. `json_agg`/`jsonb_agg` collect into an array, keep `NULL` as JSON
-  `null`, and support `DISTINCT`, aggregate `ORDER BY`, `GROUP BY`, and window
-  frames. Odd argument counts raise `22023`; a `NULL` key raises `22004`. These
-  functions are PostgreSQL-only; MySQL and SQLite answer `42883`.
+  `(expr).f1` reads a field, and anonymous fields are named `f1`, `f2`, and so
+  on. Comparison is lexicographic with SQL null semantics, `IN` accepts rows,
+  `ORDER BY (a, b)` and `DISTINCT` on a row work, and `::text` renders
+  PostgreSQL record text such as `(1,a)`. A row is never a column type:
+  inserting, updating, using one as a key, or placing one in an `ARRAY[...]`
+  fails with `42804`. MySQL and SQLite reject the syntax. Contract:
+  `labs/PRD_SQL_ROW_VALUES.md`.
+- A multi-column subquery is a row value. `(a, b) = (SELECT x, y ...)` compares
+  whole rows and keeps every scalar-subquery rule: at most one row (`21000`), an
+  empty result compares as unknown, and the column count must match the left
+  operand (`42601`). It works in `WHERE`, in a `JOIN ... ON`, in `IS [NOT]
+  DISTINCT FROM`, and inside `ROW_TO_JSON`; `x op ANY|ALL (SELECT ...)` takes
+  the same row shape, so `(a, b) = ANY (SELECT x, y ...)` compares row by row.
+  `SELECT (SELECT 1, 2)` answers the record text `(1,2)`. MySQL and SQLite stay
+  scalar-only (`Dialect.row_subquery`), so they keep `42601`. Two divergences:
+  `(a, b) = (SELECT x)` raises `42804` where PostgreSQL says `42601 subquery has
+  too few columns`, since the subquery cannot see the expected width; and
+  `((SELECT 1, 2)).f2` stops at parse time with `42601`, like the other
+  parenthesised-expression cases. `pg_typeof(ROW(...))` reports `record`.
+- `ROW(...) IS NULL` is true when every field is null and `IS NOT NULL` is true
+  when every field is non-null, so `ROW(1, NULL)` answers false to both, as
+  PostgreSQL does. `row_to_json` keeps duplicate field names: an anonymous
+  subquery row renders `{"?column?":1,"?column?":2}`.
+- Multiple-column assignment. `UPDATE t SET (a, b) = <row>` fills several
+  columns from one row-valued source: a multi-column subquery, `ROW(...)`, or a
+  bare `(1, 2)` list. The parser rewrites the source into one field per column,
+  so the ordinary assignment path still handles primary-key changes, vector
+  columns, `NOT NULL` (`23502`), duplicate targets (`42701`), and `RETURNING`;
+  `INSERT ... ON CONFLICT ... DO UPDATE SET (a, b) = ...` takes the same shape.
+  A source that is not a row is `42601` (`source for a multiple-column UPDATE
+  item must be a sub-SELECT or ROW() expression`), and a column-count mismatch
+  is `42601 (number of columns does not match number of values)`. The source
+  expression is evaluated once per assigned column, which costs a second scalar
+  lookup for a two-column subquery but cannot change the answer. `DEFAULT`
+  inside a row source is `42601`. MySQL and SQLite reject the shape with
+  `42601` (`Dialect.row_assignment`); `SET (a) = ROW(...)` is accepted the same
+  way, so a one-column list is not special. Contract:
+  `labs/PRD_SQL_ROW_VALUES.md`.
+- Field access. `(expr).name` reads a field of a row: `(ROW(1, 'a')).f2` is
+  `a`, and a table row works the same way, so `(d).id` reads the primary key and
+  the result column is named `id`. A scalar operand raises `42809`
+  (`column notation .f1 applied to type integer, which is not a composite
+  type`), and an unknown field raises `42703`. `(expr).*` expands a row
+  constructor into its fields, so `SELECT (ROW(1, 'a')).*` gives `f1`/`f2`, and
+  a parenthesised table row behaves like `d.*` (`SELECT (p).*` is
+  `SELECT p.*`); a scalar operand raises `42809` and an unknown name `42P01`.
+  `AS` cannot rename an expansion. One divergence remains: `(1 + 1).f1` and
+  `(1 + 1).*` stop at parse time with `42601` where PostgreSQL answers `42809`.
+- PostgreSQL row JSON. `ROW_TO_JSON(row)` renders a row as an object: an
+  anonymous row uses `f1`, `f2`, ..., and a table alias such as `ROW_TO_JSON(d)`
+  uses the column names in declared order, including the primary key. A bare
+  alias (`SELECT d`) is the same row. `json_build_object`/`jsonb_build_object`
+  and `json_build_array`/`jsonb_build_array` build JSON, and nesting is real
+  JSON rather than a quoted string. `json_agg`/`jsonb_agg` collect values into
+  an array, keep `NULL` as JSON `null`, and support `DISTINCT`, aggregate
+  `ORDER BY`, `GROUP BY`, and window frames. Odd argument counts raise `22023`
+  and a `NULL` object key raises `22004`. These functions are PostgreSQL only;
+  MySQL and SQLite answer `42883`.
 - Implicit cross joins in the `FROM` list: `FROM a, b` and longer chains join
   every item in order, so `FROM documents d, generate_series(1, 2) AS g(n)`
   works in all three dialects. An explicit `CROSS JOIN` is equivalent.
@@ -564,7 +598,8 @@ engine may choose differently; today those are the `EXPLAIN` cases. The loader
 rejects any other value, and the receipt reports both counts, so a future
 engine-lane matrix can require semantic parity and tolerate plan differences.
 
-`sql/corpus/postgres/corpus.json` holds 116 cases over one deterministic
+The committed PostgreSQL corpus is
+`sql/corpus/postgres/corpus.json`. It has 119 cases over one deterministic
 fixture plus a second `tenants` table: projection, constants, `SHOW`, filters,
 `IN`, `LIKE`, `BETWEEN`, `IS NULL`, boolean logic, ordering, `LIMIT`/`OFFSET`,
 `DISTINCT`, vector L2 and cosine order, aggregates, `GROUP BY`/`HAVING`,
@@ -579,7 +614,7 @@ CTEs, DDL, index and column metadata, window functions and named windows,
 aggregate `FILTER`, JSON operators, PostgreSQL arrays and casts, interval
 arithmetic, and expected SQLSTATE failures.
 
-`sql/corpus/mysql/corpus.json` holds 102 cases over the same fixture: backtick
+`sql/corpus/mysql/corpus.json` holds 105 cases over the same fixture: backtick
 identifiers, `LIMIT offset, count`, `?` parameters in reads and writes, `#`
 comments, backslash strings, `CONCAT`/`IFNULL`, `SHOW
 TABLES`/`COLUMNS`/`VARIABLES`, `@@version_comment`, joins, subqueries, CTEs,
@@ -590,7 +625,7 @@ DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, `AUTO_INCREMENT`,
 CTEs, `ANY`/`ALL` over subqueries, and explicit rejections for `RETURNING`,
 `ILIKE`, `ON CONFLICT`, and grouping sets.
 
-`sql/corpus/sqlite/corpus.json` holds 64 cases over the same fixture: SQLite
+`sql/corpus/sqlite/corpus.json` holds 67 cases over the same fixture: SQLite
 affinity, `AUTOINCREMENT`, `WITHOUT ROWID`, `PRAGMA`, JSON1 operators, `GLOB`,
 `ON CONFLICT`, window functions, `VALUES` rows and expressions, temporary
 tables, `DEFAULT` in inserts, DDL, transactions and savepoints, and explicit
@@ -598,11 +633,11 @@ rejections for unsupported PostgreSQL and MySQL forms.
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 117/117 passed, 0 failed
+# postgres corpus: 119/119 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 103/103 passed, 0 failed
+# mysql corpus: 105/105 passed, 0 failed
 python -m experiments.sql_corpus --dialect sqlite
-# sqlite corpus: 65/65 passed, 0 failed
+# sqlite corpus: 67/67 passed, 0 failed
 ```
 
 The runner writes `labs/data/sql_corpus_receipt.json`,
@@ -1156,10 +1191,10 @@ part of the MySQL adapter. `sql.embedded` is the in-process SQLite surface;
 `sql.d1_http` is the remote D1 surface. The SQLite dialect implements the
 committed corpus:
 
-- `sql/corpus/sqlite/corpus.json` - 64 executable cases;
+- `sql/corpus/sqlite/corpus.json` - 66 executable cases;
 - `sql/corpus/sqlite/planned.json` - no planned features;
 - `sql/corpus/sqlite/unsupported.json` - 8 explicit non-goals;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 65/65 corpus pass;
+- `labs/data/sql_corpus_sqlite_receipt.json` - 67/67 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: done`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs it. A step may use

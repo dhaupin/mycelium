@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 65,
-    "total": 65
+    "passed": 67,
+    "total": 67
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "eed69092bc1a2d07442610e8be01f82559d579a20fb9a9b9dfc180500b4cbdc8",
+  "corpus_sha256": "3d05177d5f5c6efe93f4532bc9d5ee5ba48cd473381c7520dca624d3502fedfe",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T06:12:30+00:00",
+  "generated_at": "2026-12-28T07:48:17+00:00",
   "lanes": {
     "execution": 1,
-    "semantics": 64
+    "semantics": 66
   },
   "results": [
     {
@@ -1098,7 +1098,7 @@
         {
           "ok": true,
           "rows": 0,
-          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-31g2o_el/attach-database.tenants.npz' AS tenants",
+          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-dv1jm45b/attach-database.tenants.npz' AS tenants",
           "tag": "ATTACH"
         },
         {
@@ -1572,6 +1572,54 @@
           },
           "ok": true,
           "sql": "VALUES (1) ORDER BY 2"
+        }
+      ]
+    },
+    {
+      "id": "sqlite-row-subquery-scalar-only",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT (SELECT price, tenant FROM documents WHERE id = 'a')"
+        },
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLSyntaxError"
+          },
+          "ok": true,
+          "sql": "SELECT (price, tenant) = ANY (SELECT price, tenant FROM documents)"
+        }
+      ]
+    },
+    {
+      "id": "sqlite-row-assignment",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLSyntaxError"
+          },
+          "ok": true,
+          "sql": "UPDATE documents SET (price, tag) = (SELECT 11, 'z') WHERE id = 'a'"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "UPDATE documents SET price = 12, tag = 'q' WHERE id = 'a' RETURNING id, price, tag",
+          "tag": "UPDATE 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, price, tag FROM documents WHERE id = 'a'",
+          "tag": "SELECT 1"
         }
       ]
     }
