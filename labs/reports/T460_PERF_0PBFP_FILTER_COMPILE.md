@@ -46,7 +46,7 @@ medians and full sample ranges over six rounds.
 
 | shape | baseline median (range) | candidate median (range) | median speedup |
 | --- | ---: | ---: | ---: |
-| `range_n` (`$gte` + `$lt`) | 13.455 (10.578-29.991) | 4.940 (4.628-12.166) | **2.72x** |
+| `range_n` (`$gte` + `$lt`) | 13.455 (10.578-29.991) | 4.940 (4.628-12.166) | not claimed |
 | `range_tenant_n` (two fields) | 13.399 (12.922-18.270) | 4.278 (4.113-6.215) | **3.13x** |
 | `eq_n` (scalar equality) | 12.565 (10.927-16.544) | 2.768 (2.584-5.151) | **4.54x** |
 | `in_n` (`$in`) | 7.888 (7.394-10.202) | 4.324 (4.259-4.553) | **1.82x** |
@@ -54,10 +54,9 @@ medians and full sample ranges over six rounds.
 | `or_range` (`$or`) | 24.005 (23.064-34.728) | 10.562 (10.298-15.525) | **2.27x** |
 
 Noise note: five of six direct shapes have non-overlapping ranges and clear
-wins. `range_n` ranges overlap only at the edge (one candidate sample 12.166
-ms above the baseline minimum 10.578 ms) while the medians separate 2.72x; treat
-the range_n ratio as a noisy positive signal. All other direct ranges separate
-cleanly.
+wins. `range_n` ranges overlap at the edge (one candidate sample 12.166 ms
+above the baseline minimum 10.578 ms); no speedup ratio is claimed for it. All
+other direct ranges separate cleanly.
 
 ### SQL pushed-filter scan and count shapes
 
@@ -65,22 +64,20 @@ cleanly.
 query, medians and full sample ranges over six rounds. All result digests
 matched.
 
-| query | baseline median (range) | candidate median (range) | median ratio |
-| --- | ---: | ---: | ---: |
-| `scan_range` (`n >= 500 AND n < 900`) | 197.547 (146.344-244.414) | 157.368 (142.582-186.046) | 1.255x |
-| `scan_tenant_range` (`n < 500 AND tenant = 't7'`) | 19.754 (13.431-29.079) | 15.928 (12.520-26.216) | 1.240x |
-| `scan_like_prefix` (`s LIKE 'name01%'`) | 144.537 (118.559-197.519) | 151.299 (119.445-198.051) | 0.955x |
-| `count_range` | 0.134 (0.113-0.171) | 0.124 (0.112-0.219) | 1.079x |
-| `count_tenant_range` | 6.397 (2.734-9.471) | 4.343 (2.245-7.861) | 1.473x |
+| query | baseline median (range) | candidate median (range) | timing claim |
+| --- | ---: | ---: | --- |
+| `scan_range` (`n >= 500 AND n < 900`) | 197.547 (146.344-244.414) | 157.368 (142.582-186.046) | not claimed (overlap) |
+| `scan_tenant_range` (`n < 500 AND tenant = 't7'`) | 19.754 (13.431-29.079) | 15.928 (12.520-26.216) | not claimed (overlap) |
+| `scan_like_prefix` (`s LIKE 'name01%'`) | 144.537 (118.559-197.519) | 151.299 (119.445-198.051) | not claimed (overlap) |
+| `count_range` | 0.134 (0.113-0.171) | 0.124 (0.112-0.219) | not claimed (overlap) |
+| `count_tenant_range` | 6.397 (2.734-9.471) | 4.343 (2.245-7.861) | not claimed (overlap) |
 
 Noise note: every SQL scan/count row has overlapping ranges and wide host
-variance. `scan_range`, `scan_tenant_range`, and `count_tenant_range` lean
-positive in the medians, while `scan_like_prefix` is 0.955x and
-`count_range` is within noise; none is a clean SQL speedup. These end-to-end
-queries are dominated by row projection, store reads, or payload-index counts,
-not predicate evaluation. The SQL result is an integration/no-regression check
-with matching digests, not the basis for the claim. The measured win is the
-direct compiled-predicate throughput above.
+variance; no SQL speedup ratio is claimed. These end-to-end queries are
+dominated by row projection, store reads, or payload-index counts, not
+predicate evaluation. The SQL result is an integration/no-regression check
+with matching digests, not the basis for the claim. The measured wins are the
+five non-overlapping direct compiled-predicate shapes above.
 
 ## Tests
 
@@ -110,17 +107,18 @@ all invalid-filter error messages, and 250 randomized differential filters.
 
 ## Integration note
 
-Merged with T458 and T459 on `rnd-151`; the direct predicate wins above remain
-the clean signal. The integrated transaction/equality SQL receipt is in
+Merged with T458 and T459 on `rnd-151`; the five non-overlapping direct
+predicate wins above remain the clean signal. The integrated
+transaction/equality SQL receipt is in
 `labs/reports/T458_T460_ENGINE_INTEGRATED_PERF.md`; SQL scan/count ranges
-remain overlapping noise with matching digests.
+remain overlapping noise with matching digests and no speedup claim.
 
 ## Limits
 
 - This is a pure Python predicate evaluator win. It does not change the filter
   language, payload index candidate planning, SQL row projection, or formats.
-- SQL scan/count ranges overlap under shared-host noise; do not quote the SQL
-  medians as clean wins.
+- SQL scan/count ranges overlap under shared-host noise; no SQL speedup ratio
+  is claimed, and `range_n` also overlaps at the edge.
 - `compile_where` still calls `_validate_field` once for operator objects; the
   fast path assumes that validation has run, and the reference/fallback
   helpers remain for non-covered operator shapes.

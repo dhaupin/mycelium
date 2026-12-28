@@ -41,17 +41,16 @@ ran baseline (`82d71b04`, read-only worktree) and candidate workers in
 alternating order. Every run checks both lane digests and row counts against
 the baseline; all match.
 
-| lane | baseline median rows/s | candidate median rows/s | median speedup | baseline min-max | candidate min-max |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| single-row `bulk_insert` | 50,003.8 | 60,944.6 | **1.22x** | 43,380.9-63,322.5 | 56,371.0-66,039.0 |
-| batch `bulk_insert_batch` | 82,771.1 | 87,490.6 | **1.06x** | 73,185.4-97,493.3 | 78,871.3-98,886.2 |
+| lane | baseline median rows/s | candidate median rows/s | timing claim | baseline min-max | candidate min-max |
+| --- | ---: | ---: | --- | ---: | ---: |
+| single-row `bulk_insert` | 50,003.8 | 60,944.6 | no claim (ranges overlap) | 43,380.9-63,322.5 | 56,371.0-66,039.0 |
+| batch `bulk_insert_batch` | 82,771.1 | 87,490.6 | no claim (ranges overlap) | 73,185.4-97,493.3 | 78,871.3-98,886.2 |
 
-The host is shared and noisy: the run ranges overlap, so the single-row median
-gain (about +22%) is the reliable win and the batch median gain (about +6%) is
-small. A separate post-change profile confirms the affinity coercer functions
-are no longer in the top frames; the remaining batch time is dominated by
-`_insert_fast` row construction and transaction staging/key checks, which are
-outside this task's files.
+The host is shared and noisy: both timing ranges overlap, so no speedup ratio is
+claimed from this paired run. A separate post-change profile confirms the
+affinity coercer functions are no longer in the top frames; the remaining batch
+time is dominated by `_insert_fast` row construction and transaction
+staging/key checks, which are outside this task's files.
 
 Receipt: `labs/data/sql_insert_fast_t451_s5fcq.json`.
 
@@ -78,17 +77,16 @@ duplicate/read-only rejection.
 
 `experiments/sql_insert_fast_speed.py --rounds 7` rerun with the integrated
 `rnd-151` tree as candidate (`labs/data/sql_insert_fast_t451_s5fcq_integrated.json`)
-gave single-row `bulk_insert` 48,432 -> 79,610 rows/s (1.64x; ranges overlap
-40,002-58,712 vs 34,352-95,691 because one candidate run was low) and batch
-`bulk_insert_batch` 81,442 -> 99,907 rows/s (1.23x; slight overlap 87,849-88,931).
-Both lane digests matched; the medians are positive, but the range overlap is
-noisy and is not a clean separation.
+gave single-row `bulk_insert` 48,432 -> 79,610 rows/s (ranges 40,002-58,712 vs
+34,352-95,691) and batch `bulk_insert_batch` 81,442 -> 99,907 rows/s (ranges
+69,365-88,931 vs 87,849-113,667). Both lane digests matched, but both ranges
+overlap, so no integrated speedup ratio is claimed.
 
 ## Limits
 
 - The fast coercer check is SQLite-specific; other dialects get `fast_type =
   None` and keep the existing general coercion calls.
-- The batch lane gain is small and host noise overlaps the ranges. The
-  single-row lane is the clear measured win.
+- Host noise overlaps the timing ranges of both lanes; no speedup ratio is
+  claimed for T451. The profile evidence and correctness tests are the receipt.
 - `_insert_fast` still checks every row and writes the full payload dict; this
   task does not change transaction staging or payload-index commit work.

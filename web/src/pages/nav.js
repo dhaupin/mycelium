@@ -4,7 +4,8 @@
  * extraNav appends to site.config.js's nav list. headerLinks overrides the
  * header's inline links (null keeps the shell's default: every nav item except
  * GitHub). sidebarSections render under the drawer's main nav, each
- * { title, links } with the same { label, to | href } shape as nav items.
+ * { title, links } with the same { label, to | href } shape as nav items;
+ * links already in the main nav are filtered out so each route shows once.
  *
  * Site-owned: `update` never overwrites this file.
  */
@@ -15,7 +16,7 @@ export const extraNav = []
 // links stay in the drawer so the inline row does not duplicate the GitHub
 // icon or carry two outbound labels. The footer renders npm and Docs.
 export const headerLinks = site.nav.filter(item => !['npm', 'GitHub'].includes(item.label))
-export const sidebarSections = [
+const sections = [
   {
     title: 'Product',
     links: [
@@ -51,3 +52,11 @@ export const sidebarSections = [
     ],
   },
 ]
+
+// The drawer main list already renders every site.nav route; skip repeats here
+// so the menu shows each page once.
+const mainLinks = new Set(site.nav.map(item => item.to || item.href))
+export const sidebarSections = sections.map(section => ({
+  ...section,
+  links: section.links.filter(item => !mainLinks.has(item.to || item.href)),
+}))

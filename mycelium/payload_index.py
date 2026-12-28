@@ -1948,7 +1948,11 @@ def exact_candidate_keys(where: Mapping | None, index: PayloadIndex):
 
 
 def exact_candidate_count(where: Mapping | None, index: PayloadIndex):
-    """Return an exact index match count without materializing keys, or ``None``."""
+    """Return an exact index match count without materializing keys, or ``None``.
+
+    Covers single-field shapes plus compound equality, one-range, and
+    multi-field equality shapes; unsupported filters keep the fallback.
+    """
     if not isinstance(where, Mapping):
         return None
     counted = _exact_node_count(index, where)
@@ -1957,7 +1961,10 @@ def exact_candidate_count(where: Mapping | None, index: PayloadIndex):
     counted = _exact_and_range_count(where, index, None, None)
     if counted is not None:
         return counted
-    return _exact_and_ne_count(where, index, None, None)
+    counted = _exact_and_ne_count(where, index, None, None)
+    if counted is not None:
+        return counted
+    return _exact_compound_count(where, index, None, None)
 
 
 def estimate_candidate_count(where: Mapping | None, index: PayloadIndex):
@@ -2089,6 +2096,176 @@ def _exact_and_range_count(
         )
         if total <= 0:
             return 0
+    return total
+
+
+def _compound_constraints(where: Mapping):
+    """Flatten one exact compound predicate into equality and range constraints.
+
+    Returns ``(equalities, ranges)`` or ``None`` when any part is outside the
+    exact equality-plus-one-range shape. Nested ``$and`` nodes are flattened;
+    ``$or``, membership, ``$ne``, ``$exists``, and two range fields stay on the
+    existing candidate-set fallback.
+    """
+    equalities = []
+    ranges = {}
+
+    def visit(node):
+        if not isinstance(node, Mapping) or not node:
+            return False
+        for key, expected in node.items():
+            if key == "$and":
+                if not isinstance(expected, list) or not expected:
+                    return False
+                for child in expected:
+                    if not visit(child):
+                        return False
+                continue
+            if not isinstance(key, str) or key.startswith("$"):
+                return False
+            if not isinstance(expected, Mapping):
+                if not _exact_scalar(expected):
+                    return False
+                equalities.append((key, expected))
+                continue
+            if not expected:
+                return False
+            if any(
+                not isinstance(operator, str) or not operator.startswith("$")
+                for operator in expected
+            ):
+                return False
+            if all(operator in _RANGE_OPERATORS for operator in expected):
+                ranges.setdefault(key, []).extend(expected.items())
+                continue
+            if len(expected) == 1 and "$eq" in expected:
+                operand = expected["$eq"]
+                if not _exact_scalar(operand):
+                    return False
+                equalities.append((key, operand))
+                continue
+            return False
+        return True
+
+    if not visit(where):
+        return None
+    return equalities, ranges
+
+
+def _exact_compound_count(
+    where: Mapping,
+    index: PayloadIndex,
+    low: str | None,
+    high: str | None,
+):
+    """Count a compound exact predicate without building candidate key sets.
+
+    Equality fields use their existing posting sets. With one range field, the
+    ordered slice is walked directly and tested against the posting sets; the
+    count never materializes a new key set. Equality-only compounds walk the
+    smallest posting and test membership in the others. Key-range bounds and
+    missing fields keep the exact single-field semantics.
+    """
+    constraints = _compound_constraints(where)
+    if constraints is None:
+        return None
+    equalities, ranges = constraints
+    if not equalities:
+        return None
+    if len(ranges) > 1:
+        return None
+    range_fields = set(ranges)
+    equality_fields = {field for field, _operand in equalities}
+    if range_fields & equality_fields:
+        return None
+    if len(range_fields | equality_fields) < 2:
+        # Keep the historical single-field ``$and`` fallback contract.
+        return None
+    if low is not None or high is not None:
+        # The bounded count caller has a cheap key-range fallback; walking an
+        # ordered value slice with key checks was slower for narrow key ranges.
+        return None
+
+    postings = []
+    seen_equalities = {}
+    for field, operand in equalities:
+        encoded = canonical(operand)
+        previous = seen_equalities.get(field)
+        if previous is not None:
+            if previous != encoded:
+                return 0
+            continue
+        seen_equalities[field] = encoded
+        posting = _posting(index, field, operand)
+        if not posting:
+            return 0
+        postings.append(posting)
+    if not postings:
+        return None
+
+    postings.sort(key=len)
+    smallest = postings[0]
+    others = postings[1:]
+    if not ranges:
+        if len(postings) == 1:
+            return len(smallest)
+        total = 0
+        for key in smallest:
+            if all(key in posting for posting in others):
+                total += 1
+        return total
+
+    field, bounds = next(iter(ranges.items()))
+    slice_info = _range_slice(index, field, bounds)
+    if slice_info is None:
+        return None
+    entries, start, end = slice_info
+    if end <= start:
+        return 0
+    range_exists = index._exists.get(field)
+    if (
+        range_exists is not None
+        and len(entries) == len(index._keys)
+        and len(range_exists) == len(index._keys)
+    ):
+        slice_len = end - start
+        complement_len = len(entries) - slice_len
+        if complement_len and complement_len + len(smallest) < slice_len:
+            # Every key is present and ordered on the range field, so counting
+            # the narrow outside slices and subtracting is exact and cheaper.
+            if len(postings) == 1:
+                total = len(smallest)
+                for _value, key in entries[:start]:
+                    if key in smallest:
+                        total -= 1
+                for _value, key in entries[end:]:
+                    if key in smallest:
+                        total -= 1
+                return total
+            total = 0
+            for key in smallest:
+                if all(key in posting for posting in others):
+                    total += 1
+            for _value, key in entries[:start]:
+                if key in smallest and all(
+                    key in posting for posting in others
+                ):
+                    total -= 1
+            for _value, key in entries[end:]:
+                if key in smallest and all(
+                    key in posting for posting in others
+                ):
+                    total -= 1
+            return total
+    total = 0
+    if len(postings) == 1:
+        for _value, key in entries[start:end]:
+            if key in smallest:
+                total += 1
+        return total
+    for _value, key in entries[start:end]:
+        if key in smallest and all(key in posting for posting in others):
+            total += 1
     return total
 
 
@@ -2251,9 +2428,9 @@ def exact_candidate_count_in_range(
     """Count exact index matches with ``low <= key < high``, without keys.
 
     A ``None`` bound leaves that end open. Single-field exact plans,
-    same-field ``$and`` range clauses (with optional ``$ne`` exclusions), and
-    ``$and`` chains of ``$ne`` tests on one field are counted; compound and
-    conservative predicates return ``None``.
+    same-field ``$and`` range clauses (with optional ``$ne`` exclusions),
+    ``$and`` chains of ``$ne`` tests on one field, and compound equality plus
+    one range field are counted; conservative predicates return ``None``.
     """
     if not isinstance(where, Mapping):
         return None
@@ -2267,7 +2444,10 @@ def exact_candidate_count_in_range(
     counted = _exact_and_range_count(where, index, low, high)
     if counted is not None:
         return counted
-    return _exact_and_ne_count(where, index, low, high)
+    counted = _exact_and_ne_count(where, index, low, high)
+    if counted is not None:
+        return counted
+    return _exact_compound_count(where, index, low, high)
 
 
 def _empty_ids() -> np.ndarray:

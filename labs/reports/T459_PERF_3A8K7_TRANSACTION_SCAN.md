@@ -61,14 +61,13 @@ deleted, and one inserted inside the transaction before the queries.
 | --- | ---: | ---: | ---: | --- |
 | `WHERE tenant = 't7' LIMIT 100` | 211.314 (179.528-246.349) | 1.724 (1.523-5.356) | **122.57x** | non-overlap |
 | `WHERE n >= 500 AND n < 900 LIMIT 100` | 232.445 (183.232-240.285) | 15.255 (11.909-30.836) | **15.24x** | non-overlap |
-| `WHERE n < 500` (returns 25k rows) | 347.116 (316.277-585.288) | 164.358 (150.815-359.112) | 2.11x | **overlap = noise** |
+| `WHERE n < 500` (returns 25k rows) | 347.116 (316.277-585.288) | 164.358 (150.815-359.112) | not claimed | **overlap = noise** |
 
 Noise notes: every direct row and the equality/range SQL rows have
 non-overlapping ranges across five paired rounds. The wide `n < 500` SQL row
 returns 25,000 projected rows and its ranges overlap because one candidate
-round hit 359.112 ms while baseline ranged 316.277-585.288 ms; four of five
-candidate rounds were below every baseline round, so the 2.11x median is
-directionally positive but not a clean separation.
+round hit 359.112 ms while baseline ranged 316.277-585.288 ms; no speedup ratio
+is claimed for that row.
 
 ## Tests
 
@@ -101,16 +100,18 @@ T460 compiling the payload predicates, the merged paired receipt
 update 150.354 -> 0.175 ms (860.6x), equality delete 166.834 -> 0.0741 ms
 (2251x), equality select 77.218 -> 0.235 ms (328.7x), and range select 80.105
 -> 1.309 ms (61.2x), all non-overlapping; range update 1.46x non-overlap and
-range delete 1.17x with overlapping ranges = noise. See
-`T458_T460_ENGINE_INTEGRATED_PERF.md`.
+range delete medians 187.253 -> 159.943 ms with overlapping ranges (no claim).
+See `T458_T460_ENGINE_INTEGRATED_PERF.md`.
 
 ## Limits
 
 - The filtered shortcut requires an already-loaded exact payload index; an
   unloaded/unsupported index keeps the old exact full-row fallback.
-- Unfiltered scans still sort the candidate key list on each call when an
-  overlay or cursor is present; the candidate set is the live keys, not rows.
+- Unfiltered scans sorted the candidate key list on each call when an
+  overlay or cursor was present; T461-PERF-4CAAA removes that full-key sort
+  for small pages (this T459 receipt predates T461).
 - SQL UPDATE/DELETE inside transactions only benefit once the executor passes
   an exact filter into `Transaction._scan_ref_page` (separate T458 task); this
   task's SQL measurements are filtered SELECTs.
-- Shared-host noise remains; the `n < 500` SQL row overlaps as noted.
+- Shared-host noise remains; the `n < 500` SQL row overlaps and carries no
+  speedup claim.

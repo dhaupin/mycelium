@@ -39,14 +39,11 @@ Checked against the public registries during this pass:
 | crates.io | `mycelium-db` | published; the bootstrap was manual |
 | crates.io | `mycelium-core` | taken by an unrelated 2019 crate, `mycelium_core` 0.1.1 |
 
-The PyPI `mycelium-core` name is not ours. The native wheel uses
-**`mycelium-db-native`**, which is published on PyPI and matches the product
-name. Keep the library crate name `mycelium_core`; the extension module inside
-the wheel is still `mycelium_core`.
-
-The Cargo package is **`mycelium-db`**, matching the npm and PyPI product names.
-It is live on crates.io at the published release, so the name stays consistent
-across all three registries.
+The PyPI `mycelium-core` name is not ours. The native wheel is
+**`mycelium-db-native`** on PyPI; keep library crate name `mycelium_core` and
+extension module `mycelium_core` inside the wheel. The Cargo package is
+**`mycelium-db`**, matching npm and PyPI, and is live on crates.io at the
+published release.
 
 ## npm: checkout bootstrap
 
@@ -67,11 +64,11 @@ NPM_TOKEN=<npm-token> node scripts/npm-bootstrap.cjs
 NPM_TOKEN=x node scripts/npm-bootstrap.cjs --token-file ~/npm-token
 ```
 
-The placeholder is accepted only with `--dry-run`. The token is read from the
-environment or `--token-file`, never from argv. The temporary userconfig uses
+The placeholder is accepted only with `--dry-run`. The token comes from the
+environment or `--token-file`, never argv. The temporary userconfig uses
 `${NPM_TOKEN}` expansion and is removed in a `finally`. The script refuses a
 non-`mycelium-db` package, an invalid dist-tag, an already-published version,
-and a token that is not `npm_`-prefixed. It does not run `npm login`.
+and a token not prefixed `npm_`; it does not run `npm login`.
 
 ## npm: phone publish lane
 
@@ -90,15 +87,12 @@ NPM_TOKEN=<npm-token> node scripts/ship-from-download.cjs --dry-run
 NPM_TOKEN=<npm-token> node scripts/ship-from-download.cjs
 ```
 
-The script auto-detects the extracted tree in the usual Download locations:
-`.../Download/mycelium-main/mycelium-main`, `.../Download/mycelium-main`, and
-the `~/storage/downloads` equivalents. It picks the first folder whose
-`package.json` is `mycelium-db`. The staging root defaults to
-`~/web/mycelium-main`.
-
-Override with `--target` or `--root` if the zip extracted elsewhere. Use
-`--token-file ~/npm-token` if the token is in a file. `--clean` removes the
-staged root after the run.
+The script auto-detects the tree in `.../Download/mycelium-main/mycelium-main`,
+`.../Download/mycelium-main`, and `~/storage/downloads` equivalents; it picks
+the first folder whose `package.json` is `mycelium-db`. The staging root
+defaults to `~/web/mycelium-main`. Override with `--target` or `--root`; use
+`--token-file ~/npm-token` for a file token; `--clean` removes the staged root
+after the run.
 
 What the lane refuses:
 
@@ -113,11 +107,10 @@ lockfile), so the phone does not download `wrangler`. The repository’s
 `prepublishOnly` gate (`scripts/check-npm-package.cjs`) still runs inside
 `npm publish`.
 
-For the first upload, an **Automation** token is the simplest choice; a
-**Granular Access Token** scoped to `mycelium-db` can be used after the package
-exists. The first manual upload could not carry provenance. The configured
-Trusted Publisher is repository `dhaupin/mycelium`, workflow `publish.yml`,
-environment `npm`.
+For the first upload, an **Automation** token is simplest; a **Granular Access
+Token** scoped to `mycelium-db` works after the package exists. The first
+manual upload could not carry provenance. The configured Trusted Publisher is
+repository `dhaupin/mycelium`, workflow `publish.yml`, environment `npm`.
 
 ## PyPI: `mycelium-db`
 
@@ -135,28 +128,20 @@ TWINE_USERNAME=__token__ TWINE_PASSWORD=<pypi-token> \
 PyPI supports a pending Trusted Publisher before the project exists; this
 project used OIDC for the `mycelium-db` first upload. An account-scoped API token
 is the fallback if the pending publisher is not set up. Do not use your PyPI
-password.
-
-The configured Trusted Publisher for `mycelium-db` is:
-
-- owner: `dhaupin`
-- repository: `mycelium`
-- workflow: `publish.yml`
-- environment: `pypi`
+password. The configured Trusted Publisher is owner `dhaupin`, repository
+`mycelium`, workflow `publish.yml`, environment `pypi`.
 
 ## PyPI: `mycelium-db-native` wheels
 
-`mycelium-db-native` is the optional PyO3 extension. It is a separate PyPI
-project with its own wheels. Do not upload the pure-Python `mycelium-db` wheel
-to this project. The published release ships Linux x86_64, Linux aarch64,
-macOS arm64, and Windows x86_64 wheels. The release matrix includes
-`ubuntu-24.04-arm`; older releases required a source build on Arm. See
-`docs/NATIVE.md`.
+`mycelium-db-native` is the optional PyO3 extension in its own PyPI project
+with its own wheels. Do not upload the pure-Python `mycelium-db` wheel here.
+The published release ships Linux x86_64, Linux aarch64, macOS arm64, and
+Windows x86_64 wheels. The matrix includes `ubuntu-24.04-arm`; older releases
+required a source build on Arm. See `docs/NATIVE.md`.
 
-Build the wheels in CI, or use the artifacts from the **latest** green
-dry-run dispatch or manual `release` workflow run. Do not reuse artifacts from
-a run before the native-wheel rename: those wheels carry the old
-`mycelium-core` metadata name.
+Build in CI or use artifacts from the **latest** green dry-run dispatch or
+manual `release` workflow run. Do not reuse artifacts from before the
+native-wheel rename: those wheels carry the old `mycelium-core` metadata name.
 
 1. Run `publish.yml` with `mode: dry-run` (or the manual `release` workflow)
    to build the wheels, or let the `publish` lane build them on a tag.
@@ -180,8 +165,7 @@ repository `dhaupin/mycelium`, workflow `publish.yml`, environment `pypi`.
 
 ## crates.io: `mycelium-db`
 
-The Cargo package is `mycelium-db`; it is live at the published release and matches
-the npm and PyPI product names. The library crate name remains `mycelium_core`.
+The Cargo package `mycelium-db` has library crate name `mycelium_core`.
 
 ```bash
 cargo publish --dry-run -p mycelium-db
@@ -198,15 +182,15 @@ environment `crates-io`. The release workflow exchanges a short-lived token
 with `rust-lang/crates-io-auth-action`; no long-lived `CARGO_REGISTRY_TOKEN`
 secret is needed or stored.
 
-Because token publishing is disabled, a missing or mismatched trusted
-publisher blocks the next release. Before the next tag, confirm that triple in
-the crates.io crate settings. `cargo publish --dry-run -p mycelium-db`
-validates packaging locally but does not exercise the OIDC exchange.
+Token publishing is disabled, so a missing or mismatched trusted publisher
+blocks the next release; confirm that triple in the crates.io crate settings
+before the next tag. `cargo publish --dry-run -p mycelium-db` validates
+packaging locally but does not exercise the OIDC exchange.
 
-Before a tag, confirm the npm triple too: repository `dhaupin/mycelium`,
+Confirm the npm triple too before a tag: repository `dhaupin/mycelium`,
 workflow `publish.yml`, environment `npm`. A failed npm job with `ENEEDAUTH`
-while GitHub OIDC itself answers 200 and the npm exchange endpoint returns 404
-`OIDC token exchange error - package not found` means the trusted publisher is
+while GitHub OIDC answers 200 and the npm exchange endpoint returns 404 `OIDC
+token exchange error - package not found` means the trusted publisher is
 missing or mismatched, not that the workflow lacks `id-token: write`. Re-add
 it, then rerun all jobs: the PyPI, native, crates, release, and verify lanes
 were skipped behind npm and do not rerun from a failed-job-only retry.
@@ -225,47 +209,41 @@ surface is bumped and a `mode: dry-run` dispatch is green.
 ### Current release status
 
 The published release is live; publish run 51585980578 is green. npm, PyPI,
-native PyPI, crates.io, the GitHub Release, and the post-publish verify all
-pass. Native PyPI
-serves the Linux x86_64 and aarch64, macOS arm64, and Windows x86_64 wheels. The
-native lane uses `pypa/gh-action-pypi-publish` on Linux x86_64 and
-`scripts/pypi_oidc_publish.py` on the other runners because the action is a
-Linux-only Docker action; the script performs the same OIDC exchange and then
-calls twine. The release ledger shows the latest cut ahead of its tag and
-registry publish.
+native PyPI, crates.io, the GitHub Release, and post-publish verify all pass.
+Native PyPI serves Linux x86_64 and aarch64, macOS arm64, and Windows x86_64
+wheels. The native lane uses `pypa/gh-action-pypi-publish` on Linux x86_64 and
+`scripts/pypi_oidc_publish.py` elsewhere because the action is Linux-only Docker;
+the script does the same OIDC exchange then calls twine. The release ledger
+shows the latest cut ahead of its tag and registry publish.
 
-The tag lane is idempotent for an already-uploaded version: `publish-pypi`
-skips a version already on PyPI, the native PyPI job uses `skip-existing`, the
-npm job checks `npm view`, and `publish-crates` checks the crates.io API before
-publishing. The `publish-pypi` and `publish-crates` probes query with a named
-User-Agent and read the HTTP status code: HTTP 200 skips the upload as already
-served, HTTP 404 proceeds, and any other answer fails the job so a refused
-probe cannot look like a missing version. A tag for the untagged bootstrap
-version would be only a lane check: it cannot add provenance to the published
-npm bootstrap, and it does not exercise the npm or crates.io OIDC exchange
-because those jobs stop at their version checks. The first tagged release was
-the first full OIDC and provenance-bearing release.
+The tag lane is idempotent for an uploaded version: `publish-pypi` skips a
+version on PyPI, native PyPI uses `skip-existing`, npm checks `npm view`, and
+`publish-crates` checks the crates.io API. The `publish-pypi` and
+`publish-crates` probes send a named User-Agent and read HTTP status: 200 skips
+as already served, 404 proceeds, and any other answer fails the job so a
+refused probe cannot look like a missing version. A tag for the untagged
+bootstrap version is only a lane check: it cannot add provenance to the
+published npm bootstrap and does not exercise npm or crates.io OIDC exchanges
+because those jobs stop at version checks. The first tagged release was the
+first full OIDC and provenance-bearing release.
 
 ## The lane is generated
 
 `.github/workflows/publish.yml` is rendered from `site.config.js` by
-`coreforge publish declare` - the publishers, `cratesPackage`, the tag trigger,
-and the environment names all come from the `release` line. Do not hand-edit
-the lane; change the config and re-render. The per-distribution build for the
-native wheels is this tree's own fragment,
+`coreforge publish declare` - publishers, `cratesPackage`, tag trigger, and
+environment names come from the `release` line. Do not hand-edit the lane;
+change config and re-render. The native-wheel build is this tree's fragment
 `lib/publish/lane/jobs/pypi.native.adopter.yml`, which the renderer prefers
 over the shell's.
 
 The tree pins `coreforge: 1.11.0`, which carries the `tagTrigger` and
-`environments` knobs (coreforge#240). `coreforge publish declare` therefore
-reproduces this lane byte for byte: `coreforge publish declare --check` reports
-PASS against the committed file, so a re-render cannot silently strip the tag
-trigger or the environment names.
+`environments` knobs (coreforge#240). `coreforge publish declare --check`
+reports PASS against the committed file, so a re-render cannot silently strip
+the tag trigger or environment names.
 
-The renderer owns the native job's shape but not its `timeout-minutes`, so that
-key lives in the fragment beside the steps it protects, not in the rendered
-lane. A re-render is a no-op; `coreforge doctor` reports
-`RELEASE LANE: PASS`.
+The renderer owns the native job shape but not its `timeout-minutes`, so that
+key lives in the fragment beside the protected steps. A re-render is a no-op;
+`coreforge doctor` reports `RELEASE LANE: PASS`.
 
 The environment names are the registry ids unless `release.environments` says
 otherwise. It is a map here because the trusted publishers are registered on
@@ -278,34 +256,32 @@ the registries' side under names this repository cannot rename:
 | PyPI `mycelium-db-native` | `pypi` | pypi.org, publishing |
 | crates.io `mycelium-db` | `crates-io` | crates.io, trusted publishing |
 
-`crates-io` is the one that is not its registry id: `environments: { crates:
-'crates-io' }` in `site.config.js` is what puts it in the lane, and a
-mismatched name fails the OIDC exchange rather than the publish.
+`crates-io` is not its registry id: `environments: { crates: 'crates-io' }` in
+`site.config.js` puts it in the lane; a mismatched name fails OIDC exchange
+rather than the publish.
 
 ## Verification after each upload
 
 The tag lane's `release` job waits for all four publisher jobs, then creates
 or updates the GitHub Release from the dated `CHANGELOG.md` section and
-attaches every artifact uploaded by the publish jobs: the npm tarball, the
-Python sdist/wheel, the native wheels, and the crate. A rerun edits the
-existing Release notes from the current `CHANGELOG.md` section before attaching
-assets, so a corrected changelog can land without re-cutting the tag. It
-promotes an orphaned draft release and refuses to leave an unpublished draft. The `verify` job is
-the post-publish trust ladder for the two things no publisher job can see -
-the npm tarball's contents as npm serves them, and the release object targeting
-the tag's commit with each attached asset's digest intact. Both the publish and
-verify legs pack with npm 11, because the npm pack set can change between
-majors. Every registry is proved where it is published instead:
-`publish-pypi` and `publish-crates` prove the served bytes are the bytes they
-built, and `publish-pypi-native` proves the version is served on all four
-platforms. A missing platform wheel, a stale version, or a changed artifact
-fails the run. `release.yml` is a manual artifact-build lane; it no longer
-triggers on version tags.
+attaches every artifact from the publish jobs: npm tarball, Python sdist/wheel,
+native wheels, and crate. A rerun edits existing Release notes from the current
+`CHANGELOG.md` section before attaching assets, so a corrected changelog can
+land without re-cutting the tag; it promotes an orphaned draft release and
+refuses to leave an unpublished draft. The `verify` job is the post-publish
+trust ladder for two things no publisher job sees: the npm tarball's contents as
+npm serves them, and the release object targeting the tag's commit with each
+attached asset's digest intact. Both publish and verify legs pack with npm 11
+because the npm pack set can change between majors. Every registry is proved
+where published: `publish-pypi` and `publish-crates` prove served bytes are
+built bytes, and `publish-pypi-native` proves the version is served on all four
+platforms. A missing platform wheel, stale version, or changed artifact fails
+the run. `release.yml` is a manual artifact-build lane; it no longer triggers
+on version tags.
 
 `scripts/verify_release.py` still exists, but the lane no longer runs it: it
-compares all four registries at once, which is what the per-job proofs already
-do, and it needs the artifact sets downloaded. It is a manual cross-registry
-check now, and it still works the same way:
+compares all four registries at once, as the per-job proofs already do, and
+needs the artifact sets downloaded. It remains a manual cross-registry check:
 
 ```bash
 VERSION=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
@@ -361,34 +337,32 @@ python -m venv /tmp/native-clean
 ## Current status
 
 - All four public projects are live at the published release; the bootstrap
-  upload remains untagged. Trusted Publishers are configured for npm, both PyPI
-  projects, and crates.io, and the GitHub environments `npm`, `pypi`, and
-  `crates-io` exist.
+  stays untagged. Trusted Publishers cover npm, both PyPI projects, and
+  crates.io; GitHub environments `npm`, `pypi`, and `crates-io` exist.
 - The npm tarball carries 17 files, including `integrations/vant/README.md`.
-  Keep that entry in the `files` allowlist in `package.json`;
-  `coreforge verify-release` compares the served and packed sets and fails if a
-  file drops or appears as extra.
-- The latest cut is in the ledger ahead of its tag and registry publish; the
+  Keep that entry in `package.json` `files`; `coreforge verify-release` compares
+  served and packed sets and fails on a dropped or extra file.
+- The latest cut is in the ledger ahead of its tag and registry publish;
   registries stay behind until then. T228 completed the durable-host 24-hour
-  soak (run `49800274737`, 0 errors). Do not
-  tag the next version until `python scripts/check_published.py` is green.
+  soak (run `49800274737`, 0 errors). Do not tag the next version until
+  `python scripts/check_published.py` is green.
 - A `mode: dry-run` dispatch builds and checks all four lanes without
   publishing: npm package gate and pack, PyPI build and `twine check`, four-OS
-  native wheel build and install smoke, and `cargo package`. Workflow artifacts
-  upload for inspection; registry uploads, OIDC, the GitHub Release, and live
+  native wheel build and install smoke, and `cargo package`. Artifacts upload
+  for inspection; registry uploads, OIDC, the GitHub Release, and live
   verification are skipped. Dry-run jobs use the unprotected `dry-run`
   environment, so publish approval rules do not block them.
-- A non-tag `workflow_dispatch` in `mode: publish` re-runs a partial cut:
-  every registry skips a version it already serves. The release job still needs
-  the tag (`gh release create --verify-tag`), so an untagged dispatch publishes
-  and then reds at the release. Tag first, or push the tag instead.
-- `mode: verify-only` skips every publish job and re-runs the verify leg for
-  the version in `package.json` on the dispatched ref: npm's served tarball and
-  the GitHub Release. That version must be the registry's latest and have a
-  matching release; PyPI and crates proofs belong to their publisher jobs.
+- A non-tag `workflow_dispatch` in `mode: publish` re-runs a partial cut: every
+  registry skips a version it already serves. The release job still needs the
+  tag (`gh release create --verify-tag`), so an untagged dispatch publishes
+  then reds at release; tag first or push the tag.
+- `mode: verify-only` skips every publish job and re-runs the verify leg for the
+  `package.json` version on the dispatched ref: npm's served tarball and the
+  GitHub Release. That version must be the registry's latest with a matching
+  release; PyPI and crates proofs belong to publisher jobs.
 - If PyPI attestation fails with `sigstore ... RekorClientError: 500`, rerun the
   failed jobs; that is an upstream transparency-log error, not a publisher
   misconfiguration.
-- Registry pages embed the README from the uploaded version. The bootstrap npm
-  and crates.io pages remain frozen with the old `crates/mycelium-core/LEGAL.md`
-  link and pre-namespace copy; tagged releases publish the corrected README.
+- Registry pages embed the README from the uploaded version. Bootstrap npm and
+  crates.io pages stay frozen with the old `crates/mycelium-core/LEGAL.md` link
+  and pre-namespace copy; tagged releases publish the corrected README.
