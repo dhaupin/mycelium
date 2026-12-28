@@ -54,6 +54,61 @@
         {
           "name": "Added",
           "notes": [
+            "`scripts/check_docs.py` now rejects stale corpus counts against `sql/corpus/<dialect>/corpus.json`, stale coreforge versions against `package.json`, and stale site route counts against `site.config.js` in active docs. `tests/test_docs_links.py` covers the checks, and `docs/SQL.md` and `AGENTS.md` name the source of truth.",
+            "`labs/TASKS.md` now carries a docs coverage ledger recording which `docs/` pages were checked and when.",
+            "Node/JS API drift tests in `tests/test_node_api_docs.py` compare package exports, method names, constructor options, and README/docs examples with the real `mycelium-db` modules and run the documented snapshot append options. Deliberate break: renaming `searchBatch` and `compact_records` failed the checks; restored.",
+            "SQL support drift tests in `tests/test_sql_docs.py` compare documented scalar and JSON functions with dialect allowlists and the engine, exercise documented operators and clauses across PostgreSQL, MySQL, and SQLite, and probe the unsupported markers.",
+            "Docs tree test `tests/test_docs_tree.py` checks that every page under `docs/` appears in `docs/_data/nav.yml` exactly once, every nav entry points at a real page, no page is orphaned, and frontmatter has a title and description unique across the tree.",
+            "Code-sample drift test `tests/test_docs_code_samples.py` checks that every documented `mycelium`/`mycelium_ext` import names a real attribute and every `mycelium` or SQL shell command uses flags present in `--help`. Deliberate breaks: a ghost import in `docs/DB.md` failed as a missing attribute, and `--dims` in `docs/CLI.md` failed against `--help`; both restored. The real checks found zero gaps (73 pages, 34 import blocks, 168 commands), so no page needed a check-driven correction.",
+            "Split the 1315-line `docs/SQL.md` into a 69-line overview plus short pages: `SQL_GRAMMAR.md`, `SQL_FUNCTIONS.md`, `SQL_DIALECTS.md`, `SQL_SQLITE.md`, `SQL_ERRORS.md`, `SQL_PLANNER.md`, `SQL_SERVING.md`, and `SQL_CORPUS.md`; added the nested SQL group to `docs/_data/nav.yml`, updated links and the ledger, and expanded `tests/test_sql_docs.py` to pin the split pages and exact function allowlists.",
+            "Added `docs/SITE_CONFIG.md` with all 51 tracked `web/src/site.config.js` leaf keys, parent objects, and 12 optional coreforge keys, plus its nav entry.",
+            "Added `tests/test_docs_env_config.py`: documented `MYCELIUM_*` names must exist in code, every runtime env read must be documented, documented config paths must exist in site config/coreforge, and the config reference must cover all tracked and optional keys.",
+            "Split the 545-line `docs/FORMAT.md` into a 27-line overview plus six topic pages: `FORMAT_RULES.md`, `FORMAT_PORTABLE.md`, `FORMAT_CODECS.md`, `FORMAT_JOURNALS.md`, `FORMAT_SHARDS.md`, and `FORMAT_GOLDEN.md`; added the nested Mycelium byte formats group to `docs/_data/nav.yml`, updated links and the ledger, and kept section numbers across pages.",
+            "Added heading-anchor checking to `scripts/check_docs.py`: local `page.md#heading` links must match a heading on the target page, and `docs/` pages must not repeat a heading anchor. Added tests in `tests/test_docs_links.py` and proved the check with a deliberate broken anchor."
+          ]
+        },
+        {
+          "name": "Changed",
+          "notes": [
+            "Trimmed the next five long docs pages: `docs/DB.md` 276 -> 255, `docs/FORMAT_PLAN.md` 248 -> 225, `docs/SHARDING.md` 222 -> 206, `docs/AUDIT.md` 217 -> 201, `docs/SOAK.md` 215 -> 199.",
+            "Parallel accuracy sweep of the 47 `docs/` pages last passes did not open, plus a re-check of `docs/SOAK.md`: fixed stale claims in 24 pages covering SQL adapters, algorithms, branches, budget, changefeed, filters, cost, high-recall, package timings, lane receipts, site/security/remote behavior, transactions, updates, upgrading, vector shards, connector contracts, and `/srv` runtimes.",
+            "Adopted the four refreshed `/community` CI visual baselines after regenerating the community snapshot for the `docs/PROMOTION.md` hash change.",
+            "Rebuilt the docs coverage ledger as one row per `docs/*.md` page with last-checked date and source; rechecked the 25 older pages against code, receipts, and the live site, and fixed stale claims in 19 pages.",
+            "Trimmed the next five longest docs pages without dropping facts: `docs/SQL.md` 1488 -> 1373, `docs/FORMAT.md` 783 -> 744, `docs/FINDINGS.md` 522 -> 462, `docs/CLI.md` 510 -> 474, `docs/PUBLISHING.md` 368 -> 332.",
+            "Audited `CHANGELOG.md`: removed duplicate blocks copied from older sections, fixed the wrong release date and coreforge version references, corrected the SQL locking-clause entry, removed the redundant `sql-window-locking-spec.md` fragment, and regenerated the release data.",
+            "Added CLI help drift tests against `docs/CLI.md` covering every command, flag, and documented default, plus a `--help` run for every command; aligned the CLI exit-code and SRV error-code tables with code constants; trimmed the next five longest docs pages; shortened published help and error text and added docs links.",
+            "Added route and body-field drift tests for the JSON HTTP API and API/config drift tests for the Python reference, aligned documented names and defaults with code, trimmed five more docs pages, and fixed contributor setup, docs-page, changelog, and PR steps.",
+            "MySQL now rejects grouping sets, `ROLLUP`, `CUBE`, and `GROUPING()` with `42601` (PostgreSQL-only); corrected `docs/SQL.md` to limit aggregate `FILTER` to PostgreSQL and SQLite, clarify locking forms and error codes, and updated the MySQL unsupported marker.",
+            "Fixed Node doc drift: package README `snapshot.append`, API docs `search()`, FINDINGS, and adapter append receiver.",
+            "Merged duplicated docs text to one home with links: install quickstart to README, docs intro to README, Node codec rewrite sentence to CLI, publish steps to COMMUNITY, T52 status to VOTES, manifest validation rules to EXTENSIONS, and vector fanout to VECTOR_SHARDS.",
+            "Trimmed the next five longest docs pages: `docs/SRV.md` 206 -> 182, `docs/SHARDING.md` 206 -> 186, `docs/BENCHMARK.md` 205 -> 185, `docs/BROWSER_COMPUTE.md` 201 -> 182, and `docs/AUDIT.md` 201 -> 185; updated their coverage ledger rows.",
+            "Trimmed the next five longest docs pages: `docs/SQL.md` 1375 -> 1315, `docs/FORMAT.md` 744 -> 705, `docs/CLI.md` 474 -> 451, `docs/FINDINGS.md` 462 -> 425, and `docs/LANES.md` 320 -> 299; updated their coverage ledger rows.",
+            "Documented `MYCELIUM_SRV_*` in `docs/SRV.md`, `MYCELIUM_SIFT_SHA256` in `docs/AUDIT.md`, the native decode baseline/candidate variables in `docs/BENCHMARK.md`, and `MYCELIUM_URL`/`MYCELIUM_SKIP_EXPORT` in `integrations/vant/README.md`.",
+            "Trimmed the next five longest docs pages: `docs/FORMAT.md` 705 -> 545, `docs/CLI.md` 451 -> 389, `docs/FINDINGS.md` 425 -> 379, `docs/PUBLISHING.md` 305 -> 210, and `docs/LANES.md` 299 -> 253; updated their ledger rows and all changed pages.",
+            "Trimmed the next five longest docs pages: `docs/CLI.md` 389 -> 347, `docs/FINDINGS.md` 379 -> 326, `docs/SQL_GRAMMAR.md` 306 -> 261, `docs/VOTES.md` 295 -> 255, and `docs/HTTP_API.md` 288 -> 260; updated their ledger rows and all changed pages.",
+            "The community nomination path moved off the closed collection thread: `docs/VOTES.md`, `docs/PROMOTION.md`, `docs/COMMUNITY.md`, `README.md`, the lab PRDs, the `/community` page, `labs/data/lane_vote_packet.json`, and the simulated vote receipt now point at the `lane_vote_nomination` issue template. The roster stays empty and ballots stay closed; nothing about the recorded maintainer decision changes.",
+            "The site rig moves to coreforge 1.11.3. `package.json`, `package-lock.json`, and `.coreforge/stamp.json` carry the exact pin, and `coreforge update --check` reports up to date.",
+            "`coreforge publish declare` re-renders `.github/workflows/publish.yml` from the 1.11.3 renderer, which adopts the npm publisher's registry-state probe: it reads `versions` and `time` together, refuses a version that exists only as a tombstone instead of reporting a green skip, and settles a refused upload by asking the registry whether the version is installable now. `publish declare --check` PASSes against the committed lane.",
+            "Five shell doc pages stay site-owned and were kept rather than taken from the update: `docs/apps.md`, `docs/connectors.md` (which keeps its `publish-connectors/` permalink so it cannot collide with the product `/connectors` page), `docs/release-lanes.md` (which keeps its nav order and version line), `docs/theme.md` (which keeps this tree's four-scheme shape), and `packs/README.md` (which keeps this tree's pack section).",
+            "Coreforge 1.11.3 claims replace 1.11.0 in `AGENTS.md`, `DEPLOY.md`, `HUMANS.md`, `README.md`, `docs/PUBLISHING.md`, `labs/PRD_INDEX.md`, and `labs/README.md`.",
+            "Dependency sweep. Root: `packstruct` 1.1.5 -> 1.2.0, `poststruct` 1.6.0 -> 1.7.0, `wrangler` 4.176.0 -> 4.177.0 (workerd 20261217.1). Web: `vite` 8.4.4 -> 8.4.6, `@vitejs/plugin-react` 6.3.1 -> 6.4.0. All pins stay exact.",
+            "The docs lane moves to freestruct v1.7.0, which is the pin the coreforge 1.11.3 template carries: the engine now validates the site identity through `site-identity`, and the docs header carries the suite launcher.",
+            "`tests/test_content_gates.py` holds the new `packstruct` and `poststruct` pins.",
+            "Gates on the bump: `build` 31 pages with HEAD and SHIPPED PASS, `content` 42 gates, `doctor` 52 gates, `eyes:check` 24 slots on unchanged baselines, and the Node suite at 391 passed / 1 skipped."
+          ]
+        },
+        {
+          "name": "Fixed",
+          "notes": [
+            "Replaced fake documentation example variables `MYCELIUM_HTTP_TOKEN` and `MYCELIUM_SITE_TOKEN` with shell-local token variables in `docs/HTTP_API.md` and `docs/SITE.md`.",
+            "Added `#define MYCELIUM_CAPI 1` in `capi/include/myc.h` to match `docs/ENGINES.md`.",
+            "Updated cross-links to moved format sections in `docs/FORMAT_PLAN.md`, `docs/LANE_RECEIPT.md`, `docs/GIT_DELTA.md`, `docs/LANES.md`, `docs/DB.md`, `docs/CODECS.md`, and `docs/CODEC_PROPOSALS.md`.",
+            "`scripts/pr_contract.py` no longer calls a task-key span malformed. A title such as `post-PR #243 follow-ups (T375-T382)` names a range, so the gate now reports the missing declaration and its remedy instead of pointing at the title. Legacy `T1-T254` spans behave the same way."
+          ]
+        },
+        {
+          "name": "Added",
+          "notes": [
             "Short count-source note in `docs/SQL.md`: corpus totals come from the `cases` list in each `sql/corpus/<dialect>/corpus.json` and the matching `labs/data/sql_corpus_*_receipt.json`.",
             "PostgreSQL ordered-set aggregates: `percentile_cont(fraction)`, `percentile_disc(fraction)`, and `mode()` with `WITHIN GROUP (ORDER BY expr [ASC|DESC] [NULLS FIRST|NULLS LAST])`, so the p50/p95 and most-frequent-value queries monitoring dashboards emit now run. `percentile_cont` interpolates between neighbouring values, `percentile_disc` returns an input value, and `mode` returns the most frequent value. Null inputs are ignored, an empty group or null fraction answers null, and an array fraction such as `percentile_cont(ARRAY[0.5, 0.9])` answers one value per element. Aggregate `FILTER`, `GROUP BY`, and `HAVING` apply.",
             "PostgreSQL standard paging: `LIMIT ALL`, `OFFSET n [ROW|ROWS]`, `FETCH FIRST|NEXT [n|ALL] ROW|ROWS ONLY`, and `OFFSET` before `LIMIT`, so the statements JDBC and ORM dialects emit now parse. `OFFSET` keeps working without the `ROW`/`ROWS` unit, `FETCH` without a count means one row, and the paging clauses apply to plain selects, `VALUES` lists, set operations, grouped queries, subqueries, and vector ordering alike. MySQL's `LIMIT offset, count` is unchanged.",

@@ -1,6 +1,0 @@
-### Changed
-
-- The site rig moves to coreforge 1.11.3. `package.json`, `package-lock.json`, and `.coreforge/stamp.json` carry the exact pin, and `coreforge update --check` reports up to date.
-- `coreforge publish declare` re-renders `.github/workflows/publish.yml` from the 1.11.3 renderer, which adopts the npm publisher's registry-state probe: it reads `versions` and `time` together, refuses a version that exists only as a tombstone instead of reporting a green skip, and settles a refused upload by asking the registry whether the version is installable now. `publish declare --check` PASSes against the committed lane.
-- Five shell doc pages stay site-owned and were kept rather than taken from the update: `docs/apps.md`, `docs/connectors.md` (which keeps its `publish-connectors/` permalink so it cannot collide with the product `/connectors` page), `docs/release-lanes.md` (which keeps its nav order and version line), `docs/theme.md` (which keeps this tree's four-scheme shape), and `packs/README.md` (which keeps this tree's pack section).
-- Coreforge 1.11.3 claims replace 1.11.0 in `AGENTS.md`, `DEPLOY.md`, `HUMANS.md`, `README.md`, `docs/PUBLISHING.md`, `labs/PRD_INDEX.md`, and `labs/README.md`.
