@@ -90,10 +90,25 @@ def _ordered_kind(value: Any) -> str | None:
 
 def _canonical_and_kind(value: Any) -> tuple[Canonical, str | None]:
     """Return ``(canonical(value), ordered_kind)`` in one type pass."""
-    if isinstance(value, bool):
+    exact = type(value)
+    if exact is str:
+        return ("string", value), "string"
+    if exact is int:
+        return ("number", value), "number"
+    if exact is float:
+        if math.isnan(value):
+            return ("number", repr(value)), None
+        if math.isinf(value):
+            return ("number", repr(value)), "number"
+        if value.is_integer():
+            return ("number", int(value)), "number"
+        return ("number", value), "number"
+    if exact is bool:
         return ("bool", value), None
     if value is None:
         return ("null",), None
+    if isinstance(value, bool):
+        return ("bool", value), None
     if isinstance(value, (int, float)):
         if isinstance(value, float):
             if math.isnan(value):
@@ -740,6 +755,8 @@ class PayloadIndex:
                     continue
                 old_value = old.get(field, _ABSENT)
                 new_value = new.get(field, _ABSENT)
+                if old_value is new_value:
+                    continue
                 if old_value is _ABSENT:
                     if new_value is not _ABSENT:
                         encoded, kind = _canonical_and_kind(new_value)
@@ -762,10 +779,111 @@ class PayloadIndex:
                 additions.append(
                     (key, field, new_value, new_encoded, new_kind)
                 )
-        if removals:
-            self._apply_flat_prepared(removals, add=False)
-        if additions:
-            self._apply_flat_prepared(additions, add=True)
+        if removals and additions:
+            self._apply_flat_delta(removals, additions)
+        else:
+            if removals:
+                self._apply_flat_prepared(removals, add=False)
+            if additions:
+                self._apply_flat_prepared(additions, add=True)
+
+    def _apply_flat_delta(self, removals, additions) -> None:
+        """Apply removals and additions with one ordered-list copy per view.
+
+        The postings update matches calling ``_apply_flat_prepared`` once with
+        ``add=False`` and once with ``add=True``. Ordered views remove and
+        insert in a single sorted pass instead of copying the full list twice.
+        """
+        ordered_removals: dict = {}
+        ordered_additions: dict = {}
+        values_by_field = self._values
+        exists_by_field = self._exists
+        last_field = _ABSENT
+        values = None
+        exists = None
+        for key, field, value, canonical_value, kind in removals:
+            if field != last_field:
+                last_field = field
+                values = values_by_field.get(field)
+                exists = exists_by_field.get(field)
+            if values is not None:
+                posting = values.get(canonical_value)
+                if posting is not None:
+                    posting.discard(key)
+                    if not posting:
+                        del values[canonical_value]
+                        if not values:
+                            del values_by_field[field]
+                            values = None
+            if exists is not None:
+                exists.discard(key)
+                if not exists:
+                    del exists_by_field[field]
+                    exists = None
+            if kind is not None:
+                ordered_removals.setdefault((field, kind), []).append(
+                    (value, key)
+                )
+        last_field = _ABSENT
+        values = None
+        exists = None
+        for key, field, value, canonical_value, kind in additions:
+            if field != last_field:
+                last_field = field
+                values = values_by_field.get(field)
+                exists = exists_by_field.get(field)
+            if exists is None:
+                exists = set()
+                exists_by_field[field] = exists
+            exists.add(key)
+            if values is None:
+                values = {}
+                values_by_field[field] = values
+            posting = values.get(canonical_value)
+            if posting is None:
+                posting = set()
+                values[canonical_value] = posting
+            posting.add(key)
+            if kind is not None:
+                ordered_additions.setdefault((field, kind), []).append(
+                    (value, key)
+                )
+        ordered_keys = list(ordered_removals) + [
+            field_kind
+            for field_kind in ordered_additions
+            if field_kind not in ordered_removals
+        ]
+        for field_kind in ordered_keys:
+            field, kind = field_kind
+            removed = ordered_removals.get(field_kind)
+            added = ordered_additions.get(field_kind)
+            field_ordered = self._ordered.get(field)
+            current = None if field_ordered is None else field_ordered.get(kind)
+            if current is None:
+                if removed:
+                    raise KeyError(kind)
+                if field_ordered is None:
+                    field_ordered = {}
+                    self._ordered[field] = field_ordered
+                added.sort()
+                field_ordered[kind] = added
+                continue
+            if not removed:
+                added.sort()
+                field_ordered[kind] = _add_sorted_entries(current, added)
+                continue
+            removed.sort()
+            if added:
+                added.sort()
+                kept = _replace_sorted_entries(current, removed, added)
+            else:
+                kept = _remove_sorted_entries(current, removed)
+            if kept:
+                field_ordered[kind] = kept
+            else:
+                del field_ordered[kind]
+                if not field_ordered:
+                    del self._ordered[field]
 
     def _apply_fields(self, items, *, add: bool) -> None:
         """Apply per-field postings, merging each ordered view once."""
@@ -1912,6 +2030,55 @@ def _exact_and_ne_count(
         if posting:
             total += _posting_count(posting, low, high)
     return exists - total
+
+
+def _replace_sorted_entries(current, removed, added):
+    """Remove and insert sorted entries in one copy pass.
+
+    ``current``, ``removed``, and ``added`` are sorted by entry. Removals and
+    additions are merged by entry order; each slice of ``current`` is copied
+    once. Equal entries are removed before an insertion at the same position,
+    matching the two-pass remove-then-add behaviour.
+    """
+    if not removed:
+        return _add_sorted_entries(current, added)
+    if not added:
+        return _remove_sorted_entries(current, removed)
+    kept = []
+    extend = kept.extend
+    append = kept.append
+    pos_cur = 0
+    pos_rem = 0
+    pos_add = 0
+    n = len(current)
+    nr = len(removed)
+    na = len(added)
+    while pos_rem < nr or pos_add < na:
+        if pos_add >= na or (
+            pos_rem < nr and removed[pos_rem] <= added[pos_add]
+        ):
+            rem = removed[pos_rem]
+            pos_rem += 1
+            cut = bisect_left(current, rem, pos_cur)
+            if cut > pos_cur:
+                extend(current[pos_cur:cut])
+            if cut < n and current[cut] == rem:
+                pos_cur = cut + 1
+                while pos_cur < n and current[pos_cur] == rem:
+                    pos_cur += 1
+            else:
+                pos_cur = cut
+        else:
+            add = added[pos_add]
+            pos_add += 1
+            cut = bisect_left(current, add, pos_cur)
+            if cut > pos_cur:
+                extend(current[pos_cur:cut])
+            append(add)
+            pos_cur = cut
+    if pos_cur < n:
+        extend(current[pos_cur:])
+    return kept
 
 
 def _add_sorted_entries(current, changed):
