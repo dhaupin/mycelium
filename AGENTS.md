@@ -300,9 +300,18 @@ DEPLOY.md                 deploy/release runbook
 
 ## Commands
 
+From a fresh checkout, create and activate a virtualenv and install the Python
+and Node dependencies before running these commands:
+
 ```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev,plot,experiments]"
+npm ci && npm ci --prefix web && npm run build
+
 python -m pytest -q
 python scripts/check_docs.py  # links, release versions, corpus counts, coreforge version and routes
+python -m pytest -q tests/test_nav_coverage.py  # docs pages need docs/_data/nav.yml entries
+node node_modules/coreforge/lib/gates/check-changelog.cjs --root .
 python scripts/task_ids.py check
 python scripts/task_ids.py next --lane SQL
 python3 scripts/preflight.py --changed
@@ -321,7 +330,7 @@ python -m mycelium --help
 python -m mycelium serve-snapshots --help
 python -m mycelium_ext.connectors.sql --help
 node integrations/vant/bin/mycelium-db.js --help
-npm ci && npm ci --prefix web && npm run build && npm run doctor
+npm run build && npm run doctor
 python3 experiments/scale_contract.py manifest
 python3 experiments/scale_run.py --corpus synthetic --count 100000 --dim 64 --queries 100
 python3 experiments/scale_run.py --corpus sift1m --data-dir /tmp/sift-128-euclidean.hdf5
@@ -388,6 +397,9 @@ candidates (see `docs/VISUAL.md`). `/` is the product home; `/hobbyist`,
 `/developer`, and `/agent` are audience lanes; `/research` is the geometry hub;
 technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and `/lab`.
 The Jekyll docs live in `docs/` and deploy to `https://docs.creadev.org/mycelium`.
+A new docs page needs `permalink`, `layout: default`, `title`, and `description`
+frontmatter plus an entry in `docs/_data/nav.yml`; stage it before
+`scripts/check_docs.py`, which reads tracked Markdown only.
 
 ## Working rules
 
@@ -438,7 +450,7 @@ The Jekyll docs live in `docs/` and deploy to `https://docs.creadev.org/mycelium
     rebased on `origin/staging`. Fill `.github/PULL_REQUEST_TEMPLATE.md`, start
     the title with the full task key (or write `Task ID: none (external
     proposal)` for an outside proposal), sign commits with `git commit -s`, run
-    `python3 scripts/preflight.py --changed`, and add a
+    `python3 scripts/preflight.py --changed`, push the branch, and add a
     `changelog.d/<slug>.md` fragment for user-facing changes or write
     `no user-facing change`. Full rules: `CONTRIBUTING.md`.
 14. **Merge your own PR once CI is green.** Do not wait for the owner to merge

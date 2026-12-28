@@ -108,14 +108,15 @@ plus a `SearchExplain`; `plan_filter()` reports the chosen candidate plan.
 
 - `backup`, `restore`, `verify`, `branch`, `branch_store`, and
   `export_portable` / `import_portable` cover local operations.
-- `BackupStore`, `BranchStore`, and `ChangeFeed` provide named objects with
-  verify/prune/checkpoint helpers; `compare` and `replicate` copy changes
+- `BackupStore` manages named snapshots with `verify`/`prune`; `BranchStore`
+  manages branches; `ChangeFeed` adds `verify`/`prune` and
+  `get_checkpoint`/`set_checkpoint`. `compare` and `replicate` copy changes
   between stores.
 - `ShardedDB` routes keys by SHA-256; `VectorShardedDB` routes by vector
   centroids. Both expose filtered search, count, and scan.
-- Optional `mycelium_ext` owns SQL adapters/connectors, the JSON HTTP API, and
-  `/srv`. See the extension docs before adding a custom adapter, connector, or
-  function.
+- Optional `mycelium_ext` owns SQL adapters/connectors, the JSON HTTP API
+  (routes in [HTTP_API.md](/mycelium/http-api)), and `/srv`. See the extension
+  docs before adding a custom adapter, connector, or function.
 
 ## Node
 
