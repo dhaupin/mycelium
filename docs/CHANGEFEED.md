@@ -97,8 +97,8 @@ feed.prune(keep_segments=3)
 ```
 
 `verify()` recomputes each segment's SHA-256, checks the manifest counts and
-sequence continuity, flags unmanifested segments, and rejects a checkpoint
-beyond the last sequence. `prune()` deletes the oldest rotated segments and
+sequence continuity, and flags unmanifested segments and checkpoints beyond
+the last sequence. `prune()` deletes the oldest rotated segments and
 keeps the active file. Pruned events are gone; a consumer behind the oldest
 remaining segment must reset its checkpoint.
 

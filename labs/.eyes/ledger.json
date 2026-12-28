@@ -432,5 +432,35 @@
     "ratified": false,
     "id": "row-0020",
     "ts": 1798440488417
+  },
+  {
+    "type": "wave",
+    "agent": "local-agent",
+    "commit": "uncommitted",
+    "artifacts": [
+      "community-theme-dark/desktop-1280/current.png",
+      "community-theme-dark/mobile-390/current.png",
+      "community-theme-light/desktop-1280/current.png",
+      "community-theme-light/mobile-390/current.png"
+    ],
+    "note": "adopt CI-runner candidates for the community snapshot rebuild after the docs/PROMOTION.md hash refresh (T466-DOCS-H6Y8N)",
+    "ratified": false,
+    "id": "row-0021",
+    "ts": 1798457751562
+  },
+  {
+    "type": "wave",
+    "agent": "local-agent",
+    "commit": "uncommitted",
+    "artifacts": [
+      "community-theme-dark/desktop-1280/current.png",
+      "community-theme-light/desktop-1280/current.png",
+      "community-theme-dark/mobile-390/current.png",
+      "community-theme-light/mobile-390/current.png"
+    ],
+    "note": "community snapshot rebuild: /community shows the new snapshot hash after the docs/PROMOTION.md hash refresh (T470-DOCS-T00M2)",
+    "ratified": false,
+    "id": "row-0022",
+    "ts": 1798473096875
   }
 ]

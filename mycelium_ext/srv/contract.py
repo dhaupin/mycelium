@@ -10,6 +10,18 @@ from typing import Any, Callable, Mapping
 from ..validation import MAX_JSON_DEPTH, json_safe
 
 SRV_CONTRACT_VERSION = 1
+EFI_FORBIDDEN = "EFI_FORBIDDEN"
+EFI_NOT_FOUND = "EFI_NOT_FOUND"
+EFI_BAD_ARGUMENT = "EFI_BAD_ARGUMENT"
+EFI_BAD_SCHEMA = "EFI_BAD_SCHEMA"
+EFI_BAD_OUTPUT = "EFI_BAD_OUTPUT"
+SRV_ERROR_STATUS = {
+    EFI_FORBIDDEN: 403,
+    EFI_NOT_FOUND: 404,
+    EFI_BAD_ARGUMENT: 400,
+    EFI_BAD_SCHEMA: 500,
+    EFI_BAD_OUTPUT: 500,
+}
 _RESERVED = frozenset({"eval", "exec", "system", "run", "include", "require"})
 _NAME = re.compile(r"^[a-z][a-z0-9_.-]{0,63}$")
 _MAX_SCHEMA_DEPTH = 32
@@ -43,8 +55,12 @@ def _type_matches(value: Any, expected: str) -> bool:
     return False
 
 
+def _typed_error(code: str, message: str) -> SrvError:
+    return SrvError(code, message, SRV_ERROR_STATUS[code])
+
+
 def _schema_error(message: str) -> SrvError:
-    return SrvError("EFI_BAD_SCHEMA", message, 500)
+    return _typed_error(EFI_BAD_SCHEMA, message)
 
 
 def _schema_limit(schema: Mapping[str, Any], name: str, path: str) -> int | None:
@@ -266,39 +282,39 @@ class SrvRegistry:
 
     def get(self, name: str) -> SrvFunction:
         if name in _RESERVED:
-            raise SrvError("EFI_FORBIDDEN", f"function is not callable: {name}", 403)
+            raise _typed_error(EFI_FORBIDDEN, f"function is not callable: {name}")
         function = self._functions.get(name)
         if function is None:
-            raise SrvError("EFI_NOT_FOUND", f"unknown function: {name}", 404)
+            raise _typed_error(EFI_NOT_FOUND, f"unknown function: {name}")
         return function
 
     def call(self, name: str, args: Mapping[str, Any] | None = None) -> Any:
         if args is None:
             args = {}
         if not isinstance(args, Mapping):
-            raise SrvError("EFI_BAD_ARGUMENT", "args must be an object", 400)
+            raise _typed_error(EFI_BAD_ARGUMENT, "args must be an object")
         function = self.get(name)
         try:
             json_safe(args, "args", max_depth=MAX_JSON_DEPTH)
         except ValueError as error:
-            raise SrvError("EFI_BAD_ARGUMENT", str(error), 400) from error
+            raise _typed_error(EFI_BAD_ARGUMENT, str(error)) from error
         _validate_value(args, function.input_schema, "args")
         try:
             result = function.handler(args)
         except SrvError:
             raise
         except (KeyError, TypeError, ValueError) as error:
-            raise SrvError("EFI_BAD_ARGUMENT", str(error), 400) from error
+            raise _typed_error(EFI_BAD_ARGUMENT, str(error)) from error
         try:
             json_safe(result, "result", max_depth=MAX_JSON_DEPTH)
         except ValueError as error:
-            raise SrvError("EFI_BAD_OUTPUT", str(error), 500) from error
+            raise _typed_error(EFI_BAD_OUTPUT, str(error)) from error
         _validate_value(
             result,
             function.output_schema,
             "result",
-            code="EFI_BAD_OUTPUT",
-            status=500,
+            code=EFI_BAD_OUTPUT,
+            status=SRV_ERROR_STATUS[EFI_BAD_OUTPUT],
         )
         return result
 
@@ -315,9 +331,15 @@ class SrvRegistry:
 EfiRegistry = SrvRegistry
 EfiFunction = SrvFunction
 __all__ = [
+    "EFI_BAD_ARGUMENT",
+    "EFI_BAD_OUTPUT",
+    "EFI_BAD_SCHEMA",
+    "EFI_FORBIDDEN",
+    "EFI_NOT_FOUND",
     "EfiFunction",
     "EfiRegistry",
     "SRV_CONTRACT_VERSION",
+    "SRV_ERROR_STATUS",
     "SrvError",
     "SrvFunction",
     "SrvRegistry",

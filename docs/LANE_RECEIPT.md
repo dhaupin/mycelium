@@ -8,11 +8,11 @@ description: "Lane receipt v1 binds a lane id, space, fit metadata, and conforma
 # Lane receipt v1
 
 **Status:** draft. Python carries the lane, space, and fit fields in the `MYCS3`
-manifest (implemented 2026-12-11); the full `lane-receipt@1` sidecar is not
-written yet.
+and `MYCS4` manifests (implemented 2026-12-11); the full `lane-receipt@1`
+sidecar is not written yet.
 **Scope:** any vector store that keeps a compact or approximate index -- not only
 Mycelium. A receipt makes a geometry decision travel with the data it produced.
-**Related:** [FORMAT.md](/mycelium/format) section 3.2, [LANES.md](/mycelium/lanes),
+**Related:** [portable snapshot manifest](/mycelium/format-portable#32-manifest), [LANES.md](/mycelium/lanes),
 [DB.md](/mycelium/db), [CODEC_SEARCH.md](https://github.com/dhaupin/mycelium/blob/main/labs/CODEC_SEARCH.md).
 
 ## The problem
@@ -38,9 +38,9 @@ and what was measured on this exact file.
 
 ## Where it lives
 
-Inside the snapshot manifest where the format allows it (`MYCS3` today, fields
-`lane`, `space`, `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`,
-`reconstruction`). For a store whose format cannot change, the draft contract
+Inside the snapshot manifest where the format allows it (`MYCS3` and `MYCS4`
+today, fields `lane`, `space`, `fit_generation`, `fit_sha256`, `fit_basis`,
+`saturation`, `reconstruction`). For a store whose format cannot change, the draft contract
 proposes a sidecar `<snapshot>.receipt.json` with the same `receipt` object;
 when both exist they must agree. Mycelium does not write that sidecar yet.
 
@@ -93,7 +93,7 @@ hash helpers in `web/functions/api/lanes/_lane.js`.
 | Field | Rule |
 | --- | --- |
 | `schema` | Fixed string `lane-receipt@1`. A new shape gets a new string. |
-| `lane.spec_hash` | `SHA-256` of the canonical JSON lane spec (FORMAT.md 4.4). The identity used for compatibility, never `lane_id` alone. |
+| `lane.spec_hash` | `SHA-256` of the canonical JSON lane spec ([FORMAT_CODECS.md](/mycelium/format-codecs) 4.4). The identity used for compatibility, never `lane_id` alone. |
 | `lane.lane_id` | Human-readable, derived from the spec. Never parsed to recover the fit. |
 | `space` | Opaque, caller-owned, never parsed by the store. Default `null` on a legacy artifact. |
 | `fit.generation` | Monotonic refit counter. `0` is the first fit; every `refit()` increments it. |

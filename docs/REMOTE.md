@@ -46,7 +46,7 @@ bytes, and every range. A one-record read should be far smaller than the file.
 ## JavaScript and browser
 
 `integrations/vant/lib/mycelium-range.js` provides the same bounded reader for
-Node and browsers:
+Node:
 
 ```js
 const { RemoteMycs4 } = require('./integrations/vant/lib/mycelium-range');
@@ -59,10 +59,13 @@ const record = await snapshot.record(42);
 console.log(record.key, record.payload, snapshot.stats());
 ```
 
-It uses `fetch`, `Uint8Array`, `DataView`, and `TextDecoder`, so it has no Node
-`Buffer` dependency in the parse path. Pass `fetchImpl` to inject a different
-fetch implementation. `record(index, { verify: true })` re-reads and checks
-every section; the default verifies the manifest and the fetched ranges.
+The reader uses `fetch`, `Uint8Array`, `DataView`, and `TextDecoder`; pass
+`fetchImpl` to inject a different fetch implementation.
+The module is CommonJS and imports Node's `crypto` and `path`, and checksum
+verification uses `Buffer`, so a browser needs a bundle with shims for those
+modules. `record(index, { verify: true })` re-reads and checks every required
+section; the default validates the manifest checksum and each HTTP range, but
+does not verify section CRCs.
 
 The server must expose `Content-Range` and `ETag` through CORS:
 
@@ -79,9 +82,7 @@ auth. The bucket must answer `Range` requests and expose `Content-Range` and
 `ETag`; that is normal R2 behavior.
 
 Browser reads need `Range` in the CORS allow-list and `Content-Range`/`ETag` in
-`Access-Control-Expose-Headers`. `integrations/vant/lib/mycelium-range.js` uses
-`fetch` and `Uint8Array`, so the same reader runs in a browser; the server below
-sets those headers.
+`Access-Control-Expose-Headers`; the server below sets those headers.
 
 ## Serving snapshots with scoped tokens
 
@@ -183,17 +184,7 @@ through `SnapshotServer` with scoped tokens. It records the same 1.57% and
 
 ## Vector-routed shard fanout
 
-`VectorShardedDB.export_portable(format="mycs4")` writes one MYCS4 per shard
-plus a centroid manifest. `VectorShardedRemote` opens only the headers and
-manifests, routes a query to `nprobe` shards, reads each probed shard's code
-section once, and fetches keys and payloads only for the local top-k. The
-receipt is `labs/data/vector_fanout_receipt.json`: on 2,000 x 64D with four
-shards, `nprobe` 1/2/4 reads 18.1/36.1/71.9% of snapshot bytes at recall
-0.396/0.672/0.996. The 18.1% case is one routed shard, not the whole object.
-
-Node has the same reader: `VectorShardedRemote` and `routeVectorShards()` in
-`integrations/vant/lib/mycelium-range.js`. It validates the portable manifest,
-routes the query, and reads only the probed shards.
-`ShardedDB.export_portable(format="mycs4")` writes the same per-shard format
-for key-hash shards. `ShardedDB.load_portable()` rejects MYCS4 on purpose; use
-`RemoteSnapshot` or `VectorShardedRemote` for the range path.
+See [MYCS4 export and remote fanout](/mycelium/vector-shards#mycs4-export-and-remote-fanout)
+for the per-shard format, fanout receipt, and `ShardedDB` note. Node has the
+same reader: `VectorShardedRemote` and `routeVectorShards()` in
+`integrations/vant/lib/mycelium-range.js`.

@@ -64,30 +64,9 @@ python -m examples.quickstart
 
 ## Five-minute quickstart
 
-```python
-import numpy as np
-from mycelium import MyceliumDB
-
-vectors = np.array([
-    [0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80],
-    [0.80, 0.70, 0.60, 0.50, 0.40, 0.30, 0.20, 0.10],
-], dtype=np.float32)
-
-with MyceliumDB.open("notes.npz", dim=8, compact=True) as db:
-    db.put_many(
-        ["note-a", "note-b"],
-        vectors,
-        [{"title": "Alpha"}, {"title": "Beta"}],
-    )
-    hits = db.search(vectors[0], k=2)
-    for hit in hits:
-        print(hit.key, hit.distance, hit.payload)
-    db.export_portable("notes.mycs")
-```
-
-Search prints the nearest key, squared-L2 distance, and payload.
-`MyceliumDB.open` takes the writer lock, replays the WAL, and flushes on exit;
-`export_portable` writes the checksummed `notes.mycs` file that Node reads.
+Follow [README.md § Use it](https://github.com/dhaupin/mycelium/blob/main/README.md#use-it)
+for the first Python query, source install, and Node CLI read. That query writes
+the checksummed `notes.mycs` file used below.
 
 ## Read the same file from Node
 

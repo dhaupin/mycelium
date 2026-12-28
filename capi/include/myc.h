@@ -9,6 +9,10 @@
 #ifndef MYCELIUM_CAPI_H
 #define MYCELIUM_CAPI_H
 
+#ifndef MYCELIUM_CAPI
+#define MYCELIUM_CAPI 1
+#endif
+
 #include <stddef.h>
 
 #ifdef __cplusplus

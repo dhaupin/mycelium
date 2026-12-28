@@ -6,8 +6,8 @@
   "record_schema": "mycelium-community-record@1",
   "schema": "mycelium-community-pointer@1",
   "snapshot": "community.mycs",
-  "snapshot_bytes": 5899,
-  "snapshot_sha256": "7f119106dff6b8203cc34399ad8eb09e10825ac3e4e4125330f1f19685c33733",
+  "snapshot_bytes": 5898,
+  "snapshot_sha256": "e877b15a2ba720aa319e0cc498c5e7313408d3777f5451fdbe36d67873c7fff9",
   "source_hashes": {
     "labs/data/lane_gate.json": "89f3d32b429e92d67d515874321803ec667d7bc49f80468c2a596f674d2fca1d",
     "labs/data/lane_node_conformance.json": "525ec197f87347baff056f9ae1a63b0c0fc4cd152ed755ea3a4724ee80ef73b6",

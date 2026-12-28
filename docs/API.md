@@ -53,10 +53,13 @@ Common operations:
 | `handle.stats()` | JSON-safe store facts |
 | `handle.close()` | release the handle and flush when writable |
 
+Not every handle supports every row: `VectorShardedRemote` omits `get`,
+`search_batch`, `count`, and `scan`, while the resident `ShardedSearch` reader
+omits `count` and `scan`; `collection_capabilities(handle)` reports the exact set.
 Local handles return `Match(key, distance, payload)` tuples. Sharded and
 vector-sharded handles return `(key, distance, payload, shard)` tuples, with
 `shard` added. Payloads are copied. `distance` is squared L2 on local collection
-handles. The Node `MyceliumSnapshot.search()` returns `distance` as squared L2
+handles. The Node `MyceliumSnapshot` `search()` returns `distance` as squared L2
 and `score` as cosine. The Vant JSON sidecar
 (`integrations/vant/srv/mycelium-sidecar`) returns `distance = 1 - cosine`; read
 the metric field or connector docs when mixing surfaces.
@@ -105,14 +108,15 @@ plus a `SearchExplain`; `plan_filter()` reports the chosen candidate plan.
 
 - `backup`, `restore`, `verify`, `branch`, `branch_store`, and
   `export_portable` / `import_portable` cover local operations.
-- `BackupStore`, `BranchStore`, and `ChangeFeed` provide named objects with
-  verify/prune/checkpoint helpers; `compare` and `replicate` copy changes
+- `BackupStore` manages named snapshots with `verify`/`prune`; `BranchStore`
+  manages branches; `ChangeFeed` adds `verify`/`prune` and
+  `get_checkpoint`/`set_checkpoint`. `compare` and `replicate` copy changes
   between stores.
 - `ShardedDB` routes keys by SHA-256; `VectorShardedDB` routes by vector
   centroids. Both expose filtered search, count, and scan.
-- Optional `mycelium_ext` owns SQL adapters/connectors, the JSON HTTP API, and
-  `/srv`. See the extension docs before adding a custom adapter, connector, or
-  function.
+- Optional `mycelium_ext` owns SQL adapters/connectors, the JSON HTTP API
+  (routes in [HTTP_API.md](/mycelium/http-api)), and `/srv`. See the extension
+  docs before adding a custom adapter, connector, or function.
 
 ## Node
 
@@ -121,5 +125,6 @@ Vant connectors. The snapshot library reads and writes all six registered
 codecs, accepts `where` filters, and exposes `searchBatch()`. The HTTP Vant
 connector exposes `searchAsync`, `searchBatchAsync`, `getAsync`, `getManyAsync`,
 `scanAsync`, `countAsync`, and maintenance methods; the local snapshot connector
-exposes `searchAsync`, `searchBatchAsync`, add/delete, `compact`, and `close`.
+exposes `searchAsync`, `searchBatchAsync`, `addAsync`/`addBulk`,
+`deleteAsync`/`deleteBulk`, `compact`, and `close`; writes need `write: true`.
 See [the Vant guide](https://github.com/dhaupin/mycelium/blob/main/integrations/vant/README.md).

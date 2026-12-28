@@ -23,6 +23,7 @@ import math
 import threading
 import time
 from contextlib import contextmanager
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
@@ -80,6 +81,104 @@ DRAIN_TIMEOUT = 1.0
 _DRAIN_CHUNK = 65_536
 
 D1_CONNECTOR = D1Connector()
+
+
+@dataclass(frozen=True)
+class HttpRoute:
+    """One HTTP route: method, path pattern, action, and request fields."""
+
+    method: str
+    path: str
+    action: str
+    body_fields: tuple[str, ...] = ()
+    query_fields: tuple[str, ...] = ()
+    item_fields: tuple[str, ...] = ()
+
+
+SQL_BODY_FIELDS = ("sql", "params", "max_rows")
+REST_QUERY_FIELDS = ("select", "order", "limit", "offset", "apikey")
+
+HTTP_ROUTES = (
+    HttpRoute("GET", "/health", "health"),
+    HttpRoute("GET", "/", "health"),
+    HttpRoute("GET", "/v1/metrics", "metrics"),
+    HttpRoute("GET", "/v1/tables", "tables"),
+    HttpRoute("GET", "/rest/v1/{table}", "rest", query_fields=REST_QUERY_FIELDS),
+    HttpRoute("POST", "/v1/query", "query", body_fields=SQL_BODY_FIELDS),
+    HttpRoute("POST", "/query", "d1", body_fields=SQL_BODY_FIELDS),
+    HttpRoute("POST", "/execute", "d1", body_fields=SQL_BODY_FIELDS),
+    HttpRoute("POST", "/d1/query", "d1", body_fields=SQL_BODY_FIELDS),
+    HttpRoute("POST", "/d1/execute", "d1", body_fields=SQL_BODY_FIELDS),
+    HttpRoute("POST", "/v1/d1/query", "d1", body_fields=SQL_BODY_FIELDS),
+    HttpRoute("POST", "/v1/d1/execute", "d1", body_fields=SQL_BODY_FIELDS),
+    HttpRoute(
+        "POST",
+        "/v1/collections/{name}/search",
+        "search",
+        body_fields=("vector", "k", "where", "budget", "source"),
+    ),
+    HttpRoute(
+        "POST",
+        "/v1/collections/{name}/search-batch",
+        "search_batch",
+        body_fields=("vectors", "k", "where"),
+    ),
+    HttpRoute("GET", "/v1/collections/{name}/stats", "stats"),
+    HttpRoute(
+        "GET",
+        "/v1/collections/{name}/records",
+        "records",
+        query_fields=("limit", "after", "before", "prefix", "vectors"),
+    ),
+    HttpRoute("GET", "/v1/collections/{name}/records/{key}", "record"),
+    HttpRoute(
+        "PUT",
+        "/v1/collections/{name}/records/{key}",
+        "put",
+        body_fields=("vector", "payload"),
+    ),
+    HttpRoute(
+        "POST",
+        "/v1/collections/{name}/records/{key}",
+        "put",
+        body_fields=("vector", "payload"),
+    ),
+    HttpRoute(
+        "POST",
+        "/v1/collections/{name}/records",
+        "put_many",
+        body_fields=("records",),
+        item_fields=("key", "vector", "payload"),
+    ),
+    HttpRoute(
+        "POST",
+        "/v1/collections/{name}/transaction",
+        "transaction",
+        body_fields=("operations",),
+        item_fields=("op", "key", "vector", "payload"),
+    ),
+    HttpRoute("DELETE", "/v1/collections/{name}/records/{key}", "delete"),
+)
+
+
+def _match_http_route(
+    method: str, parts: list[str]
+) -> tuple[HttpRoute | None, dict[str, str]]:
+    """Return the route and path values for a method and decoded path."""
+    for route in HTTP_ROUTES:
+        pattern = [segment for segment in route.path.split("/") if segment]
+        if len(pattern) != len(parts):
+            continue
+        values: dict[str, str] = {}
+        for expected, actual in zip(pattern, parts):
+            if expected.startswith("{") and expected.endswith("}"):
+                values[expected[1:-1]] = actual
+            elif expected != actual:
+                break
+        else:
+            if route.method == method:
+                return route, values
+    return None, {}
 
 
 class _Metrics:
@@ -512,27 +611,13 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             parsed = urlparse(self.path)
             parts = [unquote(part) for part in parsed.path.split("/") if part]
             query = parse_qs(parsed.query)
-            if method == "GET" and parts in ([], ["health"]):
-                return self._health()
-            if method == "GET" and parts == ["v1", "tables"]:
-                return self._tables()
-            if method == "GET" and parts == ["v1", "metrics"]:
-                return self._metrics()
-            if method == "GET" and len(parts) == 3 and parts[:2] == ["rest", "v1"]:
-                return self._rest(parts[2], query)
-            if method == "POST" and parts == ["v1", "query"]:
-                return self._query()
-            if method == "POST" and parts in (
-                ["query"],
-                ["execute"],
-                ["d1", "query"],
-                ["d1", "execute"],
-                ["v1", "d1", "query"],
-                ["v1", "d1", "execute"],
-            ):
-                return self._d1(parts[-1])
+            route, params = _match_http_route(method, parts)
+            if route is not None:
+                return self._dispatch_route(route, params, query)
             if len(parts) >= 3 and parts[:2] == ["v1", "collections"]:
-                return self._collection(method, parts[2], parts[3:], query)
+                if self._collection_table(parts[2]) is not None:
+                    return self._error(405, "method not allowed", "405")
+                return None
             return self._error(404, "not found", "404")
         except SQLError as error:
             self._error(400, str(error), error.code)
@@ -777,35 +862,55 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             },
         )
 
-    def _collection(self, method: str, name: str, rest: list[str], query: dict):
-        api = self.server.api
+    def _collection_table(self, name: str):
         try:
-            table = api.engine.catalog.table(name)
+            return self.server.api.engine.catalog.table(name)
         except KeyError:
-            return self._error(404, f"collection not found: {name}", "42P01")
-        if rest == ["search"] and method == "POST":
+            self._error(404, f"collection not found: {name}", "42P01")
+            return None
+
+    def _dispatch_route(
+        self, route: HttpRoute, params: dict[str, str], query: dict
+    ):
+        action = route.action
+        if action == "health":
+            return self._health()
+        if action == "metrics":
+            return self._metrics()
+        if action == "tables":
+            return self._tables()
+        if action == "rest":
+            return self._rest(params["table"], query)
+        if action == "query":
+            return self._query()
+        if action == "d1":
+            return self._d1(route.path.rsplit("/", 1)[-1])
+        table = self._collection_table(params["name"])
+        if table is None:
+            return None
+        if action == "search":
             return self._search(table)
-        if rest == ["search-batch"] and method == "POST":
+        if action == "search_batch":
             return self._search_batch(table)
-        if rest == ["records"] and method == "GET":
+        if action == "records":
             return self._records(table, query)
-        if rest == ["records"] and method == "POST":
+        if action == "put_many":
             return self._put_many(table)
-        if rest == ["transaction"] and method == "POST":
+        if action == "transaction":
             return self._transaction(table)
-        if rest == ["stats"] and method == "GET":
+        if action == "stats":
+            api = self.server.api
             with api.read_lock():
                 stats = dict(api.db.stats())
                 stats["count"] = self._collection_count(table)
             return self._send(200, stats)
-        if len(rest) == 2 and rest[0] == "records":
-            if method == "GET":
-                return self._record(table, rest[1])
-            if method in ("PUT", "POST"):
-                return self._put(table, rest[1])
-            if method == "DELETE":
-                return self._delete(table, rest[1])
-        return self._error(405, "method not allowed", "405")
+        if action == "record":
+            return self._record(table, params["key"])
+        if action == "put":
+            return self._put(table, params["key"])
+        if action == "delete":
+            return self._delete(table, params["key"])
+        raise RuntimeError(f"unknown HTTP route action: {action}")
 
     def _storage_key(self, table, key) -> str:
         """Return the storage key for one visible collection record."""

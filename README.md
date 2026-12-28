@@ -308,7 +308,7 @@ viewers are still public.
 
 ## Current state
 
-- **Done:** main-thread work through T464, plus C1 and B1. The package, portable
+- **Done:** main-thread work through T465, plus C1 and B1. The package, portable
   formats, lanes, community store, local shards, browser lab and arena, audit
   ladder, PostgreSQL/MySQL/SQLite dialects, release lane, and site are wired end
   to end. SQL compatibility through T465 and corpus counts are in

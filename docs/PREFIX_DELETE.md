@@ -62,5 +62,5 @@ node integrations/vant/bin/mycelium-db.js delete-range demo.mycs --start doc-001
 node integrations/vant/bin/mycelium-db.js clear demo.mycs --json
 ```
 
-Node uses the same key order and limit rules and rewrites the full `MYCS3`
-snapshot for a single-file store that uses any of the six registered codecs.
+Node uses the same key order and limit rules. See [Node CLI](/mycelium/cli#node-cli)
+for writes and the six supported codecs.

@@ -96,7 +96,9 @@ The Vant connector exposes the read routes as `searchAsync`, `searchBatchAsync`,
 Every store request accepts `collection` (default `"default"`); each collection
 has its own width, codec, and file, and search never crosses collections. `/call`
 and `/stop` do not use a collection. The connector sets it globally with
-`new MyceliumConnector({ collection })` or `MYCELIUM_COLLECTION`.
+`new MyceliumConnector({ collection })` or `MYCELIUM_COLLECTION`. It also reads
+`MYCELIUM_URL` for the sidecar base URL (default `http://127.0.0.1:8765`) and
+`MYCELIUM_SIDECAR_TOKEN` for the bearer token when constructor options are absent.
 
 The token rides `X-Mycelium-Token` or `Authorization: Bearer <token>`. A wrong
 or missing token is HTTP 401 with `WWW-Authenticate: Bearer`; the credential is
@@ -174,6 +176,9 @@ python3 -m mycelium.portable \
   integrations/vant/demo/data/vant-demo.mycs
 node integrations/vant/demo/search-snapshot.js
 ```
+
+Set `MYCELIUM_SKIP_EXPORT=1` to reuse an existing `data/vant-demo.mycs` and skip
+the Python exporter step.
 
 `MYCS3` zlib-compresses the manifest, keeps codes raw, and appends a SHA-256;
 `MYCS1`/`MYCS2` remain readable. Use `--no-compress` for MYCS1 or
@@ -282,10 +287,10 @@ At 256 x 64D: E8 uses 93 bytes/code (0.026 MB), D4 uses 48 bytes/code
 
 ### Append delta (T27)
 
-`MyceliumSnapshot.append(file, items)` writes a `MYCD3` journal beside the base
-snapshot, fsyncs it, and updates memory. `load()` applies the delta automatically
-and `save()` compacts it back into a full `MYCS3`. T27 first shipped the `MYCD1`
-journal; T28 added CRC32 and T29 added tombstones.
+`snapshot.append(file, items)` on a loaded snapshot writes a `MYCD3` journal
+beside the base, fsyncs it, and updates memory. `load()` applies the delta
+automatically and `save()` compacts it back into a full `MYCS3`. T27 first
+shipped the `MYCD1` journal; T28 added CRC32 and T29 added tombstones.
 
 ```bash
 node integrations/vant/demo/delta-write.js

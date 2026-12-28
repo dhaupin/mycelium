@@ -72,26 +72,10 @@ requested or decided. The default remains 6+5. See
 
 ## T52 decision packet
 
-The 7+5 evidence gates are clear. [VOTES.md](/mycelium/votes) defines two valid
-paths: a four-seat community vote (hobbyist, edge-maintainer,
-release-maintainer, accuracy-reviewer) or a single-maintainer decision when no
-real roster exists. Both require a mandatory conflict-of-interest record, a
-keep/promote outcome, and the authority boundary. The machine-readable packet is
-`labs/data/lane_vote_packet.json`.
-
-Status: **`decided` by maintainer decision; roster collection open**. On
-2026-12-16 the maintainer recorded `keep-e8.v1.d64.b8.q6.r5`. `binding` is `true`
-for that decision; the decision record sets `community_vote` and `quorum_met` to
-`false`. The roster is empty, and ballots stay closed. No aliases or same-owner
-accounts were used.
-
-The community layer stores the proposal, roles, evidence, decision, and
-receipts in MyceliumDB and exports a read-only `MYCS3` snapshot for `/community`.
-Roster collection reopened on 2026-12-22 at `/community` and
-[the nomination
-template](https://github.com/dhaupin/mycelium/issues/new?template=lane_vote_nomination.md). Ballots open only
-after four distinct real people fill the four seats. The current decision does
-not claim community consent.
+The 7+5 evidence gates are clear. [VOTES.md](/mycelium/votes) is the home for the
+T52 decision, roster state, and authority boundary;
+[COMMUNITY.md](/mycelium/community) explains how recorded changes reach
+`/community`. Machine-readable packet: `labs/data/lane_vote_packet.json`.
 
 ## Mechanism
 
@@ -135,7 +119,7 @@ sign-off, and every evidence gate; a binding maintainer result needs
 `community_vote: false`, and `quorum_met: false`. Old lanes stay readable, and
 new collections choose the new default only after a release.
 
-### 5. Release
+### 4. Release
 
 A binding promotion updates the release notes, changelog, `LANE_DEFAULT.md`,
 `labs/data/lane_default.json`, and the default codec constant. It never rewrites

@@ -7,12 +7,7 @@ description: "python -m mycelium and the installed mycelium console script expos
 
 # Command-line interface
 
-`python -m mycelium` and the installed `mycelium` console script are thin
-shells over `MyceliumDB` and call `mycelium.cli:main`. Local commands make no
-network calls. Opt-in network commands are `serve-http`, `serve-snapshots`,
-`remote-info`, `remote-record`, `replicate --target-url`, and the colony
-commands under `forage`. `serve-http` imports `mycelium_ext` only when it runs;
-importing `mycelium.cli` does not load extension code.
+`python -m mycelium` and `mycelium` call `mycelium.cli:main` over `MyceliumDB`. Local commands make no network calls; opt-in network commands are `serve-http`, `serve-snapshots`, `remote-info`, `remote-record`, `replicate --target-url`, and colony commands under `forage`. `serve-http` imports `mycelium_ext` only when it runs; importing `mycelium.cli` does not load extension code.
 
 ## Install and run
 
@@ -27,30 +22,22 @@ python -m mycelium --help
 ```text
 mycelium [--json] COMMAND ...
 
-init     PATH --dim N [--index INDEX] [--nlist N] [--nprobe N] [--codec CODEC]
-         [--residual-bits N] [--lane-visibility public|private]
-         [--compact | --no-compact]
-         [--select-lane [--candidates FILE] [--min-recall F]]
+init     PATH --dim N [--index INDEX] [--nlist N] [--nprobe N] [--codec CODEC] [--residual-bits N] [--lane-visibility public|private] [--compact | --no-compact] [--select-lane [--candidates FILE] [--min-recall F]]
 put      PATH --key KEY --vector JSON [--payload JSON]
 put-many PATH --file BATCH
 batch    PATH (--file OPS | --ops JSON)
-update   PATH --key KEY [--vector JSON] [--payload JSON | --merge-payload JSON]
-         [--create]
+update   PATH --key KEY [--vector JSON] [--payload JSON | --merge-payload JSON] [--create]
 get      PATH --key KEY
 get-many PATH --keys JSON
 delete   PATH --key KEY
 delete-many PATH --keys JSON
 delete-prefix PATH --prefix P [--limit N]
 clear    PATH
-compare-and-set PATH --key KEY --vector JSON [--payload JSON]
-         [--expected-payload JSON] [--expected-vector JSON] [--create]
+compare-and-set PATH --key KEY --vector JSON [--payload JSON] [--expected-payload JSON] [--expected-vector JSON] [--create]
 delete-if PATH --key KEY [--expected-payload JSON] [--expected-vector JSON]
-search   PATH --vector JSON [-k N] [--where JSON] [--budget JSON]
-         [--calibration FILE] [--source vectors|codes] [--explain]
-scan     PATH [--prefix P] [--where JSON] [--limit N] [--after KEY]
-         [--before KEY] [--start KEY] [--end KEY] [--reverse] [--vectors]
-count    PATH [--where JSON] [--prefix P] [--after KEY] [--before KEY]
-         [--start KEY] [--end KEY]
+search   PATH --vector JSON [-k N] [--where JSON] [--budget JSON] [--calibration FILE] [--source vectors|codes] [--explain]
+scan     PATH [--prefix P] [--where JSON] [--limit N] [--after KEY] [--before KEY] [--start KEY] [--end KEY] [--reverse] [--vectors]
+count    PATH [--where JSON] [--prefix P] [--after KEY] [--before KEY] [--start KEY] [--end KEY]
 compact  PATH
 warm-index PATH
 build-payload-index PATH
@@ -65,17 +52,11 @@ backup   PATH OUTPUT
 restore  BACKUP PATH [--force]
 verify   PATH
 lane-add ROOT --spec JSON [--metadata JSON] [--overwrite]
-lane-recommend --dim N [--report PATH] [--max-bytes N] [--min-recall F]
-               [--max-mse F] [--kernel d4|e8|e8-hp|e8-e8]
-               [--high-recall] [--near-exact]
-               [--verified [--candidates FILE]]
-               [--prefer bytes|recall|mse|balanced|latency] [--index INDEX]
-vector-shard-train --input FILE --shards N [--dim N] [--metric l2|cosine]
-                   [--seed N] [--iterations N] [--output FILE]
+lane-recommend --dim N [--report PATH] [--max-bytes N] [--min-recall F] [--max-mse F] [--kernel d4|e8|e8-hp|e8-e8] [--high-recall] [--near-exact]
+               [--verified [--candidates FILE]] [--prefer bytes|recall|mse|balanced|latency] [--index INDEX]
+vector-shard-train --input FILE --shards N [--dim N] [--metric l2|cosine] [--seed N] [--iterations N] [--output FILE]
 vector-shard-route --spec FILE --vector JSON [--nprobe N]
-changes PATH [--feed FILE] [--after N] [--limit N] [--consumer NAME]
-        [--checkpoint] [--no-save] [--follow] [--interval SECONDS]
-        [--max-polls N] [--verify] [--prune-keep N]
+changes PATH [--feed FILE] [--after N] [--limit N] [--consumer NAME] [--checkpoint] [--no-save] [--follow] [--interval SECONDS] [--max-polls N] [--verify] [--prune-keep N]
 backup-snapshot PATH [--root DIR] [--name NAME] [--message TEXT]
 backups PATH [--root DIR]
 backup-show PATH NAME [--root DIR]
@@ -83,59 +64,36 @@ backup-verify PATH NAME [--root DIR]
 backup-restore PATH NAME TARGET [--root DIR] [--overwrite]
 backup-delete PATH NAME [--root DIR]
 backup-prune PATH [--root DIR] [--keep N]
-replicate SOURCE [TARGET] [--target-url URL] [--collection NAME]
-          [--target-token-env VAR] [--target-token-file FILE] [--after KEY]
-          [--expect-count N] [--expect-fit-sha256 HASH] [--keep-extra]
-          [--batch-size N] [--dim N] [--dry-run]
-serve-http PATH [--host HOST] [--port PORT] [--table NAME] [--key NAME]
-            [--vector NAME] [--token TOKEN] [--api-key TOKEN:SCOPE]
-            [--cors ORIGIN] [--max-body BYTES] [--read-only]
-            [--native-in-workers] [--native-threads N] [--nprobe N]
-            [--candidates N] [--calibration FILE] [--max-concurrent N]
-            [--request-timeout SECONDS] [--workers N] [--warm-index]
-            [--no-preload] [--no-auto-defaults] [--portable]
-            [--sql-dialect DIALECT]
-serve-snapshots [--snapshot NAME=PATH] [--snapshot-dir DIR]
-            [--snapshot-allow TOKEN=NAME[,NAME]] [--host HOST] [--port PORT]
-            [--token TOKEN] [--api-key TOKEN:SCOPE] [--cors ORIGIN]
+replicate SOURCE [TARGET] [--target-url URL] [--collection NAME] [--target-token-env VAR] [--target-token-file FILE] [--after KEY] [--expect-count N] [--expect-fit-sha256 HASH] [--keep-extra] [--batch-size N] [--dim N] [--dry-run]
+serve-http PATH [--host HOST] [--port PORT] [--table NAME] [--key NAME] [--vector NAME] [--token TOKEN] [--api-key TOKEN:SCOPE] [--cors ORIGIN] [--max-body BYTES] [--read-only] [--native-in-workers] [--native-threads N] [--nprobe N] [--candidates N] [--calibration FILE] [--max-concurrent N]
+            [--request-timeout SECONDS] [--workers N] [--warm-index] [--no-preload] [--no-auto-defaults] [--portable] [--sql-dialect DIALECT]
+serve-snapshots [--snapshot NAME=PATH] [--snapshot-dir DIR] [--snapshot-allow TOKEN=NAME[,NAME]] [--host HOST] [--port PORT] [--token TOKEN] [--api-key TOKEN:SCOPE] [--cors ORIGIN]
 lane-list ROOT [--visibility public|private]
 lane-show ROOT LANE_ID
 lane-release ROOT LANE_ID [--metadata JSON]
-lane     bench LANE_ID [--profile PROFILE] [--backend compute|store]
-         [--submitter NAME] [--notes TEXT] [--output FILE]
+lane     bench LANE_ID [--profile PROFILE] [--backend compute|store] [--submitter NAME] [--notes TEXT] [--output FILE]
 lane     submit RESULT [--receipt FILE]
 lane     verify RESULT [--receipt FILE]
 lane     profiles [--check]
-forage   run FORAY --out DIR [--max-units N] [--device LABEL] [--shard SHARD]
-         [--sign] [--signing-key-env VAR]
+forage   run FORAY --out DIR [--max-units N] [--device LABEL] [--shard SHARD] [--sign] [--signing-key-env VAR]
 forage   verify DIR [--require-signature]
 forage   work [DIR]
 forage   pools [--dir DIR]
-forage   devices [--relay URL] [--token-env VAR] [--passphrase-env VAR]
-forage   join [--relay URL] [--token-env VAR] [--passphrase-env VAR]
-         [--device ID] [--device-name NAME]
-forage   status [--relay URL] [--token-env VAR] [--passphrase-env VAR]
-         [--device ID] [--device-name NAME]
-forage   publish DIR [--require-signature] [--relay URL] [--token-env VAR]
-         [--passphrase-env VAR] [--device ID] [--device-name NAME]
-forage   claim FORAY [--expires-minutes N] [--count N] [--relay URL]
-         [--token-env VAR] [--passphrase-env VAR] [--device ID]
-         [--device-name NAME]
-forage   symbiont [FORAY | --pool IDS] --out DIR [--share N] [--max-minutes N]
-         [--max-units N] [--expires-minutes N] [--interval-seconds N]
-         [--always] [--once] [--publish] [--no-publish] [--require-signature]
-         [--sign] [--signing-key-env VAR] [--relay URL] [--token-env VAR]
-         [--passphrase-env VAR] [--device ID] [--device-name NAME]
+forage   devices [--relay URL] [--token-env VAR] [--passphrase-env VAR] [--device ID] [--device-name NAME]
+forage   join [--relay URL] [--token-env VAR] [--passphrase-env VAR] [--device ID] [--device-name NAME]
+forage   status [--relay URL] [--token-env VAR] [--passphrase-env VAR] [--device ID] [--device-name NAME]
+forage   publish DIR [--require-signature] [--relay URL] [--token-env VAR] [--passphrase-env VAR] [--device ID] [--device-name NAME]
+forage   claim FORAY [--expires-minutes N] [--count N] [--relay URL] [--token-env VAR] [--passphrase-env VAR] [--device ID] [--device-name NAME]
+forage   symbiont [FORAY | --pool IDS] --out DIR [--share N] [--max-minutes N] [--max-units N] [--expires-minutes N] [--interval-seconds N] [--always] [--once] [--publish] [--no-publish] [--require-signature]
+         [--sign] [--signing-key-env VAR] [--relay URL] [--token-env VAR] [--passphrase-env VAR] [--device ID] [--device-name NAME]
 forage   keygen
 remote-info URL [--header NAME=VALUE] [--token-file FILE] [--token-env VAR]
-remote-record URL INDEX [--header NAME=VALUE] [--token-file FILE]
-            [--token-env VAR] [--verify]
+remote-record URL INDEX [--header NAME=VALUE] [--token-file FILE] [--token-env VAR] [--verify]
 branch PATH NAME [--message TEXT] [--parent NAME] [--root DIR]
 branches PATH [--root DIR]
 branch-log PATH [NAME] [--root DIR]
 branch-diff PATH LEFT RIGHT [--root DIR]
-branch-merge PATH BASE LEFT RIGHT TARGET [--strategy fail|left|right]
-             [--message TEXT] [--root DIR]
+branch-merge PATH BASE LEFT RIGHT TARGET [--strategy fail|left|right] [--message TEXT] [--root DIR]
 branch-checkout PATH NAME TARGET [--overwrite] [--root DIR]
 branch-delete PATH NAME [--force] [--root DIR]
 branch-gc PATH [--keep N] [--root DIR]
@@ -157,7 +115,7 @@ branch-gc PATH [--keep N] [--root DIR]
 | `delete-many` | Delete keys from a JSON array; missing keys are ignored and `deleted` is reported. |
 | `compare-and-set` | Write only on a matching payload/vector; `--create` creates a missing key. Mismatch returns `updated: false`. |
 | `delete-if` | Delete only on a matching payload/vector; needs one expected value. |
-| `search` | Squared-L2 search. `--where` prefilters; `--explain` reports the filter plan; `--source` picks vectors or decoded codes; `--budget`/`--calibration` add budgets and measured plans. See [FILTERS.md](/mycelium/filters) and [BUDGET.md](/mycelium/budget). |
+| `search` | Squared-L2 search; `--k` defaults to 10. `--where` prefilters; `--explain` reports the filter plan; `--source` picks vectors or decoded codes; `--budget`/`--calibration` add budgets and measured plans. See [FILTERS.md](/mycelium/filters) and [BUDGET.md](/mycelium/budget). |
 | `scan` | Key-order scan. `--after`/`--before` exclusive, `--start` inclusive, `--end` exclusive; `--prefix`/`--where` filter, `--reverse`, `--vectors`. See [SCAN.md](/mycelium/scan). |
 | `count` | Count all or filtered records with the same bounds as `scan`. Node accepts a portable shard directory and returns `kind: "sharded"`. |
 | `compact` | Flush WAL frames into the snapshot; report reclaimed bytes. |
@@ -206,9 +164,7 @@ branch-gc PATH [--keep N] [--root DIR]
 
 ### Forage commands
 
-`devices`, `join`, `status`, `publish`, and `claim` accept the relay, token,
-passphrase, and device options shown above. The pairing token and passphrase
-come from environment variables and are never written to disk.
+`devices`, `join`, `status`, `publish`, and `claim` accept the relay, token, passphrase, and device flags in the synopsis; token and passphrase come from environment variables, never disk.
 
 | Command | Meaning |
 | --- | --- |
@@ -226,87 +182,35 @@ come from environment variables and are never written to disk.
 
 ### Batch files and operations
 
-`put-many` accepts a JSON array, an object with an `items` list, or JSONL with
-one record per line:
+`put-many` accepts a JSON array, an `items` object, or JSONL (one record per line):
 
 ```json
 [{"key": "a", "vector": [0.1, 0.2], "payload": {"source": "x"}}, {"key": "b", "vector": [0.3, 0.4]}]
 ```
 
-Each record is `{"key", "vector", "payload"}`; `id` is accepted as a key alias.
-Unknown fields, duplicate keys, a non-string key, a non-array vector, and a
-wrong-length vector are validation errors.
-
-`batch` accepts a JSON list or an object with an `items` list:
+Each record is `{"key", "vector", "payload"}`; `id` aliases the key. Unknown fields, duplicate keys, non-string keys, non-array vectors, and wrong-length vectors fail validation. `batch` accepts a JSON list or an `items` object:
 
 ```json
 [{"op": "put", "key": "a", "vector": [0.1, 0.2], "payload": {"source": "x"}}, {"op": "delete", "key": "b"}]
 ```
 
-Operations run in order; missing deletes are ignored. `--file` and `--ops` are
-mutually exclusive; an empty list is a successful no-op.
+Operations run in order; missing deletes are ignored. `--file` and `--ops` are mutually exclusive; an empty list is a no-op.
 
 ### Storage, export, and import
 
-`init` defaults to compact storage for a multiple-of-8 `--dim` with
-`packed-residual-e8`. A multiple of 4 not divisible by 8 needs `--compact` and
-defaults to `packed-d4`; other dimensions need `--compact` and an explicit
-`--codec` such as `scalar-int8`. `--no-compact` disables compact storage for a
-multiple-of-8 dimension. `--codec` also accepts `packed-e8` (multiple of 8) and
-the opt-in high-recall `packed-residual-e8-hp` and `packed-residual-e8-e8`
-(multiple of 8; 10 residual bits by default). `--residual-bits` accepts 2-8 for
-`packed-residual-e8` and 2-16 for the high-recall codecs. No pilot is a default
-lane. `--lane-visibility private` keeps the lane (index + codec) local until an
-export releases it. `--select-lane` opts in to verified-candidate lane
-selection at creation and needs compact storage; `--candidates` names a ledger
-JSON (default: committed ledger) and `--min-recall` sets the recall@10 floor
-(default 0.8).
+`init` defaults to compact `packed-residual-e8` for a multiple-of-8 `--dim`. A multiple of 4 not divisible by 8 needs `--compact` and defaults to `packed-d4`; other dimensions need `--compact` and an explicit `--codec` such as `scalar-int8`. `--no-compact` disables compact storage for a multiple-of-8 dimension. `--codec` also accepts `packed-e8` (multiple of 8) and opt-in `packed-residual-e8-hp`/`packed-residual-e8-e8` (multiple of 8; `--residual-bits` defaults to 10). `--residual-bits` accepts 2-8 for `packed-residual-e8` and 2-16 for the high-recall codecs; no pilot is a default lane. `--lane-visibility private` keeps the lane (index + codec) local until export releases it. `--select-lane` opts in to verified-candidate lane selection at creation and needs compact storage; `--candidates` names a ledger JSON (default: committed ledger) and `--min-recall` sets the recall@10 floor (default 0.8).
 
-`export` writes the portable format Node readers consume and needs a compact
-database. A private lane requires `--release-lane`, which publishes the codec
-recipe and `lane_visibility` in the manifest without changing the local
-database. For reproducible bytes on one zlib implementation, pass
-`--sort-keys --no-timestamps`: records are key-ordered and the volatile
-`created` field is omitted.
-
-`import` reads a portable snapshot into a new compact local database,
-preserving keys, payloads, dimension, and codec family; a `MYCS3` delta sidecar
-is applied when present. The target must not exist.
+`export` writes the portable format Node readers consume and needs compact storage. A private lane requires `--release-lane`, which publishes the codec recipe and `lane_visibility` in the manifest without changing the local database. Pass `--sort-keys --no-timestamps` for key-ordered records and no volatile `created` field (byte-identical on one zlib implementation). `import` reads a portable snapshot into a new compact local database, keeping keys, payloads, dimension, and codec family; a `MYCS3` delta sidecar applies when present. The target must not exist.
 
 ### Backup, restore, and verify
 
-`backup` flushes the open database, then atomically copies the local `.npz`
-snapshot; the copy is self-contained and needs no WAL.
+`backup` flushes the open database and atomically copies the local `.npz` snapshot; the copy is self-contained and needs no WAL. `restore` verifies the backup, copies it to the target, and removes a stale `<target>.wal` so old writes cannot replay; the target must not exist unless `--force` is given. Use `import` for a portable `MYCS3` snapshot.
 
-`restore` verifies the backup, copies it to the target, and removes a stale
-`<target>.wal` so old writes cannot replay into the restored generation. The
-target must not exist unless `--force` is passed. It expects a local backup;
-use `import` for a portable `MYCS3` snapshot.
-
-`verify` detects the format from the file magic:
-
-- **Local database:** opens a shared read-only handle, replays the WAL without
-  repairing it, and checks count, unique keys, finite vectors of the right
-  dimension, serializable payloads, and compact codes.
-- **Portable snapshot:** checks the magic, SHA-256 checksum when present,
-  manifest/code lengths, count, unique keys, finite vectors, and payloads.
-
-Corrupt, truncated, or inconsistent files exit `5`.
+`verify` detects the format. **Local database:** opens a shared read-only handle, replays the WAL without repairing it, and checks count, unique keys, finite vectors of the right dimension, serializable payloads, and compact codes. **Portable snapshot:** checks the magic, SHA-256 checksum when present, manifest/code lengths, count, unique keys, finite vectors, and payloads. Corrupt, truncated, or inconsistent files exit `5`.
 
 ### Lanes, forays, and signing
 
-`lane` and `forage` write and verify data-only files. `lane` profiles are
-`fixed-64`, `fixed-128`, `fixed-128-lg`, `fixed-384`, `fixed-768`,
-`uci-iris-8`, `uci-wine-16`, `uci-cancer-32`, `digits-64`, and `synthetic-64`
-([LANES.md](/mycelium/lanes)). `forage` evaluates a pinned grid and writes one
-receipt per unit; colony actions and `forage symbiont` are the only
-network-using forage commands. Keygen, signing, signed-receipt verification,
-and colony commands need `pip install "mycelium-db[forage]"`. Credentials stay
-in environment variables: `MYCELIUM_FORAGE_KEY` for signing,
-`MYCELIUM_FORAGE_TOKEN` and `MYCELIUM_FORAGE_PASSPHRASE` for a colony, and
-`MYCELIUM_FORAGE_RELAY` for the relay. See [FORAGE.md](/mycelium/forage),
-[SYMBIONT.md](/mycelium/symbiont), and
-[CODEC_PROPOSALS.md](/mycelium/codec-proposals).
+`lane` and `forage` write and verify data-only files. `lane` profiles are `fixed-64`, `fixed-128`, `fixed-128-lg`, `fixed-384`, `fixed-768`, `uci-iris-8`, `uci-wine-16`, `uci-cancer-32`, `digits-64`, and `synthetic-64` ([LANES.md](/mycelium/lanes)). `forage` runs a pinned grid and writes one receipt per unit; only colony actions and `forage symbiont` use the network. Keygen, signing, signed-receipt verification, and colony commands need `pip install "mycelium-db[forage]"`. Credentials live in `MYCELIUM_FORAGE_KEY` (signing), `MYCELIUM_FORAGE_TOKEN`/`MYCELIUM_FORAGE_PASSPHRASE` (colony), and `MYCELIUM_FORAGE_RELAY` (relay) environment variables. See [FORAGE.md](/mycelium/forage), [SYMBIONT.md](/mycelium/symbiont), and [CODEC_PROPOSALS.md](/mycelium/codec-proposals).
 
 ```bash
 export MYCELIUM_FORAGE_KEY='...'
@@ -322,34 +226,19 @@ python -m mycelium forage symbiont --pool '*' --out haul --max-units 1 --once --
 
 ## Exit codes
 
-| Code | Name | Meaning |
+| Code | Error names | Meaning |
 | ---: | --- | --- |
 | `0` | ok | Command completed. |
-| `2` | validation | Bad arguments, bad JSON, wrong vector dimension, unsupported operation. |
-| `3` | not found | Database, key, batch file, or portable snapshot is missing. |
-| `4` | locked / conflict | Another writer holds the lock, a target already exists, or a read-only handle rejected a write. |
-| `5` | integrity | A snapshot failed verification, is corrupt, or is truncated. |
+| `2` | validation | Bad arguments, bad JSON, wrong vector dimension, or unsupported operation. |
+| `3` | not_found | Database, key, batch file, or portable snapshot is missing. |
+| `4` | locked, conflict | Another writer holds the lock, a target already exists, or a read-only handle rejected a write. |
+| `5` | integrity, internal | A snapshot failed verification, is corrupt, or is truncated; `internal` marks an unexpected failure. |
 
-Argument-parsing errors also exit `2`; with `--json` they produce the same
-error object as any other validation failure.
+Argument-parsing errors also exit `2`; with `--json` they produce the same error object as any other validation failure.
 
 ## JSON output
 
-Every JSON response uses `schema: "mycelium-cli@1"`.
-
-```json
-{"schema": "mycelium-cli@1", "ok": true, "command": "get", ...}
-```
-
-```json
-{"schema": "mycelium-cli@1", "ok": false, "command": "get",
- "error": {"code": "not_found", "message": "key not found: 'missing'"}}
-```
-
-`command` is `null` when argument parsing fails before a command is selected.
-Error codes match the exit-code names: `validation`, `not_found`, `conflict`,
-`locked`, `integrity`, plus `internal` for an unexpected failure, which also
-exits `5`.
+Every JSON response uses `schema: "mycelium-cli@1"`: `{"schema":"mycelium-cli@1","ok":true,"command":"get",...}`. Errors add `"error":{"code":"not_found","message":"..."}`; `command` is `null` when argument parsing fails before a command is selected, and error names match the table above.
 
 Core command fields:
 
@@ -378,7 +267,7 @@ Core command fields:
 | `update-range` | `path`, `start`, `end`, `updated`, `count` |
 | `delete-range` | `path`, `start`, `end`, `deleted`, `count` |
 | `delete-where` | `path`, `where`, `deleted`, `count` |
-| `stats` | `path`, `dim`, `count`, `index`, `index_ready`, `compact`, `codec`, `lane`, `space`, `scanned`, `lane_visibility`, `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`, `reconstruction`, `wal`, `payload_index`, `snapshot_bytes` |
+| `stats` | `path`, `dim`, `count`, `index`, `index_ready`, `compact`, `codec`, `lane`, `lane_selection`, `space`, `scanned`, `lane_visibility`, `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`, `reconstruction`, `wal`, `payload_index`, `snapshot_bytes` |
 | `export` | `path`, `output`, `format`, `count`, `dim`, `lane_visibility`, `checksum`, `compressed`, `file_mb` |
 | `import` | `source`, `path`, `count`, `dim` |
 | `backup` | `path`, `output`, `count`, `bytes` |
@@ -386,32 +275,15 @@ Core command fields:
 | `verify` | `path`, `kind` (`local` or `portable`), `count`, `dim`, `checks`; portable verification also reports `format` |
 | `serve-snapshots` | `host`, `port`, `snapshots` |
 
-Branch, backup, change-feed, lane, remote, and server commands return the
-fields shown by their `--json` output and command descriptions above.
+Branch, backup, change-feed, lane, remote, and server commands return the fields shown by their `--json` output and command descriptions above.
 
-`search` distances are squared L2, matching `MyceliumDB.search`. `--where`
-uses the predicate in [FILTERS.md](/mycelium/filters); invalid JSON or a bad
-predicate exits 2. `--explain` adds a `plan` object with `mode` (`index` or
-`scan`), `indexed`, and `candidate_count` (otherwise `plan` is `null`).
-`--budget` uses [BUDGET.md](/mycelium/budget) and adds a `budget` explain object
-(otherwise `null`). `--source codes` ranks decoded codes instead of stored
-vectors. `scan --after` is an exclusive key cursor, not an offset; `next_after`
-is `null` when `has_more` is false. `stats.snapshot_bytes` is the on-disk
-snapshot size, not the WAL size.
+`search` distances are squared L2, matching `MyceliumDB.search`. `--where` uses the predicate in [FILTERS.md](/mycelium/filters); invalid JSON or a bad predicate exits 2. `--explain` adds a `plan` object with `mode` (`index` or `scan`), `indexed`, and `candidate_count` (otherwise `null`); `--budget` uses [BUDGET.md](/mycelium/budget) and adds a `budget` explain object (otherwise `null`). `--source codes` ranks decoded codes instead of stored vectors. `scan --after` is an exclusive key cursor, not an offset; `next_after` is `null` when `has_more` is false. `stats.snapshot_bytes` is the on-disk snapshot size, not the WAL size.
 
 ## Node CLI
 
-`mycelium-db` (or `npx mycelium-db`) is the Node CLI. `search`, `scan`, `count`,
-and `inspect-shards` read portable shard directories. Writes use one snapshot
-file and a full save. Node reads and writes all six codecs:
-`packed-residual-e8`, `packed-e8`, `packed-d4`, `scalar-int8`,
-`packed-residual-e8-hp`, and `packed-residual-e8-e8`.
+`mycelium-db` (or `npx mycelium-db`) is the Node CLI. `search`, `scan`, `count`, and `inspect-shards` read portable shard directories; writes use one snapshot file and a full save. Node reads and writes all six codecs: `packed-residual-e8`, `packed-e8`, `packed-d4`, `scalar-int8`, `packed-residual-e8-hp`, and `packed-residual-e8-e8`.
 
-All commands accept `--json`. JSON results go to stdout; JSON errors go to
-stderr as `{"ok": false, "code": <exit code>, "error": "..."}` (the Python CLI
-uses `mycelium-cli@1` errors on stdout instead). Node exit codes are `0` ok, `2`
-usage or validation, `3` missing or not found, and `5` integrity or unexpected
-failure.
+All commands accept `--json`. JSON results go to stdout; errors go to stderr as `{"ok": false, "code": <exit code>, "error": "..."}` (the Python CLI uses `mycelium-cli@1` errors on stdout). Node exit codes: `0` ok, `2` usage or validation, `3` missing or not found, `5` integrity or unexpected failure.
 
 ```text
 mycelium-db init FILE --dim N [--codec CODEC] [--file BATCH] [--json]
@@ -429,16 +301,13 @@ mycelium-db delete-range FILE [--start KEY] [--end KEY] [--json]
 mycelium-db put FILE --key KEY --vector JSON [--payload JSON] [--json]
 mycelium-db put-many FILE --file BATCH [--json]
 mycelium-db batch FILE --file OPS [--json]
-mycelium-db update FILE --key KEY [--vector JSON] [--payload JSON]
-    [--merge-payload JSON] [--create] [--json]
+mycelium-db update FILE --key KEY [--vector JSON] [--payload JSON] [--merge-payload JSON] [--create] [--json]
 mycelium-db delete FILE --key KEY [--json]
 mycelium-db delete-many FILE --keys JSON [--json]
 mycelium-db delete-prefix FILE --prefix P [--limit N] [--json]
 mycelium-db clear FILE [--json]
-mycelium-db compare-and-set FILE --key KEY --vector JSON [--payload JSON]
-    [--expected-payload JSON] [--expected-vector JSON] [--create] [--json]
-mycelium-db delete-if FILE --key KEY [--expected-payload JSON]
-    [--expected-vector JSON] [--json]
+mycelium-db compare-and-set FILE --key KEY --vector JSON [--payload JSON] [--expected-payload JSON] [--expected-vector JSON] [--create] [--json]
+mycelium-db delete-if FILE --key KEY [--expected-payload JSON] [--expected-vector JSON] [--json]
 mycelium-db verify FILE [--json]
 mycelium-db inspect-shards DIR [--json]
 mycelium-db doctor [--url URL] [--token TOKEN] [--collection NAME] [--json]
@@ -446,19 +315,13 @@ mycelium-db --help
 mycelium-db --version
 ```
 
-`search --k` defaults to 5. `inspect` reads one snapshot, `inspect-shards`
-reads a portable shard directory, and `doctor` checks a sidecar URL with an
-optional token and collection. The Node library's `search()` returns hits with
-`id`; the Node CLI returns `key`. See
-[the Node README](https://github.com/dhaupin/mycelium/blob/main/integrations/vant/README.md)
-for examples.
+`search --k` defaults to 5. `inspect` reads one snapshot, `inspect-shards` reads a portable shard directory, and `doctor` checks a sidecar URL with an optional token and collection. The Node library's `search()` returns hits with `id`; the Node CLI returns `key`. See [the Node README](https://github.com/dhaupin/mycelium/blob/main/integrations/vant/README.md) for examples.
 
 ## Examples
 
 ```bash
 python -m mycelium init demo.npz --dim 64
 python -m mycelium put-many demo.npz --file batch.jsonl
-python -m mycelium batch demo.npz --file ops.json --json
 python -m mycelium get demo.npz --key doc-1 --json
 python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 --where '{"bucket": 2, "score": {"$gte": 0.5}}' --json
 python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 --where '{"bucket": 2}' --explain
@@ -467,44 +330,18 @@ python -m mycelium scan demo.npz --prefix doc- --limit 50 --json
 python -m mycelium count demo.npz --where '{"kind":"drop"}' --json
 python -m mycelium compact demo.npz --json
 python -m mycelium update-where demo.npz --where '{"kind":"drop"}' --merge-payload '{"seen":true}' --json
-python -m mycelium update demo.npz --key doc-1 --merge-payload '{"state":"ready"}' --json
-python -m mycelium compare-and-set demo.npz --key doc-1 --vector '[0.1, 0.2, ...]' --payload '{"state":"ready"}' --expected-payload '{"state":"draft"}' --json
 python -m mycelium stats demo.npz
 ```
 
-Calibrated search needs a receipt that matches the database index and
-dimension; the committed `labs/data/search_perf_1m.json` is a 64D `e8ivf`
-receipt:
+Calibrated search needs a matching receipt; `labs/data/search_perf_1m.json` is a 64D `e8ivf` receipt:
 
 ```bash
 python -m mycelium init calibrated.npz --dim 64 --index e8ivf
 python -m mycelium search calibrated.npz --vector "[0.1, 0.2, ...]" -k 5 --budget '{"recall_target": 0.95}' --calibration labs/data/search_perf_1m.json --json
 ```
 
-Move, back up, and restore:
-
-```bash
-python -m mycelium export demo.npz demo.mycs
-python -m mycelium import demo.mycs copy.npz
-python -m mycelium verify demo.mycs
-python -m mycelium backup demo.npz demo-backup.npz
-python -m mycelium restore demo-backup.npz demo-restored.npz
-python -m mycelium verify demo-restored.npz --json
-```
-
 ## Lifecycle compatibility and limits
 
-The CLI prefers lifecycle methods when present: `backup` uses
-`MyceliumDB.backup(output)`, `restore` uses
-`MyceliumDB.restore(backup, target)`, `import` uses
-`MyceliumDB.import_portable(source, target)`, and `verify` uses
-`MyceliumDB.verify()`. Without them it falls back to flush plus an atomic
-snapshot copy for `backup`, a locked snapshot copy for `restore`,
-`MyceliumDB.open(...).put_many(...)` for `import`, and a read-only consistency
-check for `verify`. A forced `restore` always uses the local copy path, so
-`--force` replaces an existing generation even if a lifecycle restore refuses.
+The CLI prefers lifecycle methods: `backup` uses `MyceliumDB.backup(output)`, `restore` uses `MyceliumDB.restore(backup, target)`, `import` uses `MyceliumDB.import_portable(source, target)`, and `verify` uses `MyceliumDB.verify()`. Otherwise it falls back to flush plus atomic snapshot copy for `backup`, a locked snapshot copy for `restore`, `MyceliumDB.open(...).put_many(...)` for `import`, and a read-only consistency check for `verify`. Forced `restore` always uses the local copy path, so `--force` replaces an existing generation even when lifecycle restore refuses.
 
-Local commands expose one writer per path and shared local readers. SQL, HTTP,
-replication, and remote snapshots use the opt-in commands above. The local
-contract excludes multi-writer consensus, cross-shard transactions, and online
-rebalancing. See [DB.md](/mycelium/db).
+Local commands expose one writer per path and shared local readers. SQL, HTTP, replication, and remote snapshots use the opt-in commands above. The local contract excludes multi-writer consensus, cross-shard transactions, and online rebalancing ([DB.md](/mycelium/db)).

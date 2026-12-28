@@ -85,7 +85,7 @@
     {
       "id": "grouping-sets",
       "status": "never",
-      "reason": "MySQL has GROUP BY ... WITH ROLLUP only. GROUPING SETS, CUBE, and GROUPING() are PostgreSQL-only here; see docs/SQL.md."
+      "reason": "MySQL has GROUP BY ... WITH ROLLUP only. GROUPING SETS, ROLLUP (...), CUBE (...), and GROUPING() are PostgreSQL-only here; see docs/SQL.md."
     },
     {
       "id": "locking-clause-variants",

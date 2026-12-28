@@ -7,9 +7,8 @@ description: "The S0 benchmark contract every scale result must satisfy, from co
 
 # Benchmark contract (S0)
 
-This page is the contract every scale result must satisfy. It exists so a
-number cannot become a claim without its corpus, split, hardware, ground truth,
-configuration, and failures attached.
+This contract exists so a number cannot become a claim without its corpus,
+split, hardware, ground truth, configuration, and failures attached.
 
 The plan and tiers are in [labs/PRD_SCALE.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_SCALE.md). The
 machine-readable files are:
@@ -31,17 +30,11 @@ dropping it.
 
 ## Corpus rules
 
-Every corpus entry carries:
-
-- a name, dimension, and vector count;
-- a source and license note;
-- a SHA-256 once the data is fetched, or `null` while it is not;
-- the split (train/query/neighbors, seed);
-- the ground-truth command;
-- a status: `not-fetched`, `generated`, or `ready`.
-
-A non-synthetic result needs a real SHA-256. A synthetic result names its
-generator and seed. If a corpus cannot be redistributed, commit the hash and the
+Every corpus entry carries a name, dimension, vector count, source, license note,
+SHA-256 once fetched (or `null`), split (train/query/neighbors, seed),
+ground-truth command, and status (`not-fetched`, `generated`, or `ready`).
+A non-synthetic result needs a real SHA-256; a synthetic result names its
+generator and seed. If a corpus cannot be redistributed, commit its hash and
 download command, not the data.
 
 ## Result rules
@@ -60,10 +53,9 @@ Every result has `schema: "mycelium-scale-run@1"` and these top-level fields:
 | `config` | index parameters, candidate budgets, query count |
 | `failures` | stage, code, and error for anything that failed |
 
-Required metrics are `recall_at_10`, `qps`, `p50_ms`, `p95_ms`, `p99_ms`,
-`rss_mb`, `build_s`, `index_bytes`, and `bytes_per_query`. A run may add more,
-but it cannot omit those. Percentiles must be ordered, recall stays in `[0, 1]`,
-and counts are positive.
+Required metrics: `recall_at_10`, `qps`, `p50_ms`, `p95_ms`, `p99_ms`, `rss_mb`,
+`build_s`, `index_bytes`, `bytes_per_query`; a run may add more but cannot omit
+these. Percentiles must be ordered, recall stays in `[0, 1]`, counts positive.
 
 ## What a result must not do
 
@@ -77,55 +69,49 @@ and counts are positive.
 
 ## Query volume
 
-Name the window. `1M queries/day` is about 11.6 QPS; `1M/hour` is about 278
-QPS. They are different architectures. A burst test is separate from an
-average-rate test.
+Name the window. `1M queries/day` is about 11.6 QPS and `1M/hour` about 278 QPS;
+they are different architectures. A burst test is separate from an average rate.
 
 ## Browser field arena (B1)
 
-`/bench` is a separate, local field surface. It is not a scale result and must
-not be used as one. It runs fixed workloads in one Web Worker on the browser
-codec/index path, reports p50/p95/p99, QPS, bytes per code, heap where available,
-and a coarse device class, and labels every result `field`.
+`/bench` is a separate, local field surface, not a scale result. It runs fixed
+workloads in one Web Worker on the browser codec/index path, reports p50/p95/p99,
+QPS, bytes per code, heap where available, and a coarse device class, and labels
+every result `field`.
 
-The first slice covers build, batch put, search, mixed read/write,
-delete/compact, and reload at 1k, 10k, 100k, and 1M rows. The default seed is
-`20261212` and the default layout is 32D. Every tier is checked against a
-512 MiB memory estimate; the default 1M tier estimates 355 MiB, so it runs
-unless the browser refuses the allocation (`allocation_failed`). A higher
-dimension or a lower budget fails closed with `memory_budget_exceeded`
-instead of freezing the tab.
+It covers build, batch put, search, mixed read/write, delete/compact, and reload
+at 1k, 10k, 100k, and 1M rows; defaults are seed `20261212` and 32D. Every tier
+is checked against a 512 MiB memory estimate; the 1M tier estimates 355 MiB, so
+it runs unless the browser refuses the allocation (`allocation_failed`). Higher
+dimensions or a lower budget fail closed with `memory_budget_exceeded`.
 
-Results stay local. Export JSON always works. Submit is explicit: the page copies
-an aggregate report and opens a normal GitHub issue form; it does not upload in
-the background. Reports contain no vectors, keys, payloads, identifiers, IP
-addresses, or full user agent.
-
-The committed example is `labs/data/browser_bench_example.json`; the receipt is
+Results stay local. Export JSON always works. Submit copies an aggregate report
+and opens a normal GitHub issue form; it never uploads in the background.
+Reports contain no vectors, keys, payloads, identifiers, IP addresses, or full
+user agent. Example: `labs/data/browser_bench_example.json`; receipt:
 `labs/reports/B1_BROWSER_BENCH.md`.
 
 ## Next
 
 S1 is done: the 1M-vector SIFT1M flat result is in
 `labs/data/scale-run-sift1m-flat.json` and `labs/reports/T72_SCALE.md`. S2 adds
-fair-tuned baselines: `experiments/baselines.py` (FAISS flat, IVF-Flat, IVF-PQ,
+fair-tuned baselines in `experiments/baselines.py` (FAISS flat, IVF-Flat, IVF-PQ,
 HNSW) and `experiments/baselines_services.py` (pgvector IVFFlat/HNSW, Qdrant
-HNSW) on a disjoint 200-query tuning split and a 1,000-query evaluation split;
+HNSW) on a disjoint 200-query tuning split and 1,000-query evaluation split;
 tables and negative results are in `labs/reports/S2_BASELINES.md` and `/scale`.
-Both harnesses warm one query; Mycelium reports `warmup_ms` separately and an
-explicit warm-index pass as `index_warm_s`. Service rows run in local Docker
-containers, so latency includes localhost TCP/HTTP overhead. S5 is a bounded
-reliability slice (`labs/reports/S5_RELIABILITY.md`: fault injection, fuzz, 60 s
-soak), not the 24 h gate; T228 completed that gate (run `49800274737`,
-`complete=true`, 0 errors, `labs/data/t228_soak_24h.json`). B1 field reports
-are separate and never a scale claim.
+Both harnesses warm one query; Mycelium reports `warmup_ms` separately and
+`index_warm_s` for an explicit warm pass. Service rows run in local Docker, so
+latency includes localhost TCP/HTTP overhead. S5 is a bounded reliability slice
+(`labs/reports/S5_RELIABILITY.md`: fault injection, fuzz, 60 s soak), not the
+24 h gate; T228 completed that gate (run `49800274737`, `complete=true`, 0
+errors, `labs/data/t228_soak_24h.json`). B1 field reports are separate and never
+a scale claim.
 
 ## Official ops profiles
 
-`scripts/ops/audit.py` owns the repeatable scale profiles. The 100k profile uses
+`scripts/ops/audit.py` owns the repeatable scale profiles: the 100k profile uses
 the first 100,000 SIFT base vectors and recomputes exact truth; the 1M profile
-uses the full SIFT1M file. Both are opt-in and neither changes the default
-`mycelium init` path.
+uses the full SIFT1M file. Both are opt-in and neither changes `mycelium init`.
 
 ```bash
 python scripts/ops/audit.py scale --profile sift100k --data-dir /data/sift.hdf5
@@ -134,60 +120,65 @@ python scripts/ops/audit.py scale --profile synthetic100k
 ```
 
 Each run writes a `mycelium-scale-run@1` receipt and a `mycelium-audit@1` host
-envelope. The reference receipts are in `labs/data/audit/`: SIFT 100k
-(E8-IVF compact, nprobe 8) measured 0.998492 recall@10 at p50 1.00 ms / p99
-1.30 ms, and SIFT 1M measured 0.998995 at p50 5.85 ms / p99 8.15 ms on a 4-core
-reference host. The `rss_mb` in these receipts is post-close with the corpus
-still loaded, not steady open-DB memory. The community ladder is in
+envelope. Reference receipts in `labs/data/audit/`: SIFT 100k (E8-IVF compact,
+nprobe 8), 0.998492 recall@10 at p50 1.00 ms / p99 1.30 ms; SIFT 1M, 0.998995
+at p50 5.85 ms / p99 8.15 ms on a 4-core host. `rss_mb` is post-close with the
+corpus loaded, not steady open-DB memory. Community ladder:
 [Community audit ladder](/mycelium/audit).
 
 ## Streaming 10M runner (S3)
 
 `experiments/stream_scale.py` is the bounded-memory path for the 10M gate. It
-reads or generates the corpus in fixed blocks, builds and closes one shard at a
-time, computes exact truth in chunks, and writes the same
-`mycelium-scale-run@1` receipt:
+reads or generates fixed blocks, builds and closes one shard at a time, computes
+exact truth in chunks, and writes the same `mycelium-scale-run@1` receipt:
 
 ```bash
-MYCELIUM_NATIVE=on python -m experiments.stream_scale \
-  --corpus synthetic --count 10000000 --dim 128 --queries 100 \
-  --shards 8 --index flat --batch 5000 --compact \
-  --max-rss-mb 6000 --isolate-shards --resume \
+MYCELIUM_NATIVE=on python -m experiments.stream_scale --corpus synthetic \
+  --count 10000000 --dim 128 --queries 100 --shards 8 --index flat --batch 5000 \
+  --compact --max-rss-mb 6000 --isolate-shards --resume \
   --root /data/stream-10m --out labs/data/stream_10m.json
 ```
 
 For the SIFT gate, name the corpus explicitly:
 
 ```bash
-MYCELIUM_NATIVE=on python -m experiments.stream_scale \
-  --corpus sift10m --data-dir /data/sift-10m.hdf5 \
-  --count 10000000 --dim 128 --queries 100 --k 10 \
-  --shards 8 --index flat --batch 5000 --compact \
-  --max-rss-mb 6000 --isolate-shards --resume \
-  --root /data/stream-10m-sift --out labs/data/stream_10m_sift.json
+MYCELIUM_NATIVE=on python -m experiments.stream_scale --corpus sift10m \
+  --data-dir /data/sift-10m.hdf5 --count 10000000 --dim 128 --queries 100 --k 10 \
+  --shards 8 --index flat --batch 5000 --compact --max-rss-mb 6000 \
+  --isolate-shards --resume --root /data/stream-10m-sift \
+  --out labs/data/stream_10m_sift.json
 ```
 
-`--corpus sift10m` writes `corpus.name = "sift10m"` (or `sift10m-subset`
-when `--count` is smaller). The preflight checks the HDF5 `train`/`test`
-dimensions, the query count, and the `neighbors` shape before any shard is
-built, so a 10M file cannot produce a `sift1m` receipt. Record the file SHA-256
-and license in `experiments/corpora.json` when the corpus is fetched.
+`--corpus sift10m` writes `corpus.name = "sift10m"` (or `sift10m-subset` when
+`--count` is smaller). Preflight checks the HDF5 `train`/`test` dimensions, query
+count, and `neighbors` shape before building, so a 10M file cannot produce a
+`sift1m` receipt. Record the file SHA-256 and license in `experiments/corpora.json`
+when fetched.
 
 `--isolate-shards` builds one shard per subprocess so RSS does not accumulate;
-`--resume` skips completed shards after a restart. `--max-rss-mb` writes a
-failure receipt instead of letting the OOM killer end the run.
-`--search-workers N` searches one group of N shards at a time; only that group
-is resident. On true SIFT 1M graph M12, four workers cut p50 from 3.67 ms to
-1.80 ms and raised QPS from 280.73 to 557.57 at 1.03 GB RSS. On true SIFT 10M
-M12, four workers give 0.996 recall, 2.86 ms p50, 4.98 ms p99, and 345.1 QPS at
-9.66 GB RSS; two workers give 3.14 ms p50 and 319.9 QPS at 5.75 GB. Sequential
-10M is 4.56 ms p50 and 220.2 QPS at 3.79 GB. For search-only fanout,
-`--graph-index-only --search-workers 8` skips decoded vectors and fits all
-eight 10M shards in 8.76 GB: 2.48 ms p50 and 388.43 QPS, or 1.69 ms and
-593.03 QPS for batch.
-`get()` and `nearest(keys=...)` are unavailable in that mode. Keep
-`--batch-queries` sequential; FAISS already parallelizes a query matrix. See
-`labs/reports/T234_PARALLEL_FANOUT.md`.
+`--resume` skips completed shards after a restart; `--max-rss-mb` writes a
+failure receipt instead of an OOM kill. `--search-workers N` searches one group
+of N shards at a time; only that group is resident. On true SIFT 1M graph M12,
+four workers cut p50 from 3.67 ms to 1.80 ms and raised QPS from 280.73 to
+557.57 at 1.03 GB RSS. On true SIFT 10M M12, four workers give 0.996 recall,
+2.86 ms p50, 4.98 ms p99, and 345.1 QPS at 9.66 GB RSS; two give 3.14 ms p50
+and 319.9 QPS at 5.75 GB; sequential is 4.56 ms p50 and 220.2 QPS at 3.79 GB.
+For search-only fanout, `--graph-index-only --search-workers 8` skips decoded
+vectors and fits all eight 10M shards in 8.76 GB: 2.48 ms p50 and 388.43 QPS,
+or 1.69 ms and 593.03 QPS for batch. `get()` and `nearest(keys=...)` are
+unavailable there. Keep `--batch-queries` sequential; FAISS already parallelizes
+a query matrix. See `labs/reports/T234_PARALLEL_FANOUT.md`.
+
+## Native decode A/B runs
+
+`experiments/native_hp_decode_speed.py --alternating-median` compares a
+baseline build and a candidate build in separate subprocesses. The environment
+variables `MYCELIUM_BASELINE_PYTHON`, `MYCELIUM_BASELINE_SOURCE`, and
+`MYCELIUM_BASELINE_NATIVE_DIR` provide defaults for the baseline interpreter,
+source tree, and native output directory. `MYCELIUM_CANDIDATE_SOURCE` and
+`MYCELIUM_CANDIDATE_NATIVE_DIR` provide the candidate source tree and native
+output directory; the candidate interpreter defaults to `sys.executable`.
+Command-line flags override these values.
 
 The 10M synthetic build reaches 0.994 recall@10, p50 1005 ms, 4.6 GB peak RSS,
 1.85 GB snapshot, and 832.7 s shard build time (`labs/reports/S3_10M_NATIVE.md`);
@@ -201,4 +192,5 @@ not a development sandbox.
 
 The current native wheel covers Linux x86_64, Linux aarch64, macOS arm64, and
 Windows x86_64. Build from source (`docs/NATIVE.md`) only for older releases or
-an unsupported platform. The pure-Python path is 13-16x slower on the build.
+an unsupported platform. The pure-Python path is 13-16x slower on the 10M
+build.

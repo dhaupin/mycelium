@@ -36,8 +36,8 @@ from .replication import (
 )
 from .search_budget import BudgetedSearch, SearchBudget, SearchExplain
 from .search_calibration import SearchCalibration, SearchPlan
-from .store.kv import MyceliumKV
-from .store.sharding import ShardedSearch
+from .store.kv import Match, MyceliumKV
+from .store.sharding import ShardedDB, ShardedSearch
 from .store.lane_scope import PRIVATE, PUBLIC
 from .store.lane_spec import LaneSpec, SearchSpec
 from .store.locking import DatabaseLockedError
@@ -63,6 +63,8 @@ __all__ = [
     "SnapshotServer",
     "Transaction",
     "MyceliumKV",
+    "Match",
+    "ShardedDB",
     "ShardedSearch",
     "BatchResult",
     "GetItem",

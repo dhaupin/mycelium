@@ -23,8 +23,8 @@ behavior changes to check when moving an existing project to a newer release.
 
 ## Additive opt-in high-recall codecs
 
-After the 0.4 release, two opt-in codecs were added without changing any
-existing format or the default lane:
+The 0.4 release added two opt-in codecs without changing any existing format
+or the default lane:
 
 - `packed-residual-e8-hp` stores an E8 base code plus a packed scalar residual
   at 2-16 bits per coordinate.

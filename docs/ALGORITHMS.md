@@ -31,17 +31,18 @@ lane](/mycelium/codec-proposals). This page covers the arena itself.
 - **Data-only submissions:** `schemas/algo_submission.schema.json` is the
   public proposal shape. A submission names a `codec_id` and parameters; it
   cannot contain code, imports, module paths, commands, or callables. Optional
-  `proposal_type` (`codec`, `transform`, or `fit`), `transform`
-  (`identity`/`hadamard` with an optional seed), and `fit`
-  (`per-block-center-scale` or `coordinate-standardize`) let transform and fit
-  ideas enter the same check. Every option is an in-process allowlist entry; a
+  `proposal_type` (`codec`, `transform`, or `fit`), `transform` (`identity`,
+  `hadamard`, seeded `orthogonal`, seeded `permutation`, or `dct`), and `fit`
+  (`per-block-center-scale`, `coordinate-standardize`, `global-standardize`, or
+  `per-block-standardize`) let transform and fit ideas enter the same check.
+  Every option is an in-process allowlist entry; a
   codec id that is not registered yet passes the shape check, but the arena
   cannot run it until a maintainer implements it in-process.
 
 ## Transform and fit proposals
 
-Transform proposals select a registered preprocessing transform and run it in
-process before the codec fits, encodes, and searches. The transform applies to
+Transform proposals select a reviewed in-process preprocessing transform and
+run it before the codec fits, encodes, and searches. The transform applies to
 train and queries; truth is measured on the transformed arrays. For example:
 
 ```json
@@ -59,14 +60,14 @@ train and queries; truth is measured on the transformed arrays. For example:
 }
 ```
 
-Fit proposals select a registered fit study. `per-block-center-scale` is the
-current codec fit. `coordinate-standardize` is an arena-only study: the arena
-standardizes train and queries per coordinate with a finite standard-deviation
-floor, fits and searches in that space, and inverse-maps decoded vectors back
-to original coordinates for MSE. It does not change snapshot bytes, a runnable
-lane, or the default. Both proposal types keep the same data-only rules and
-forbidden-field checks; the arena reports the metadata in each result row and
-run id. `--check-submission` prints `proposal_type`, `transform`, `transform_seed`,
+Fit proposals select a reviewed in-process fit study. `per-block-center-scale`
+is the current codec fit. `coordinate-standardize`, `global-standardize`, and
+`per-block-standardize` are arena-only studies learned from the train split;
+they fit and search in the standardized space, and inverse-map decoded vectors
+for MSE. They do not change snapshot bytes, a runnable lane, or the default.
+Transform and fit proposals keep the same data-only rules and forbidden-field
+checks; the arena reports the metadata in each result row and run id.
+`--check-submission` prints `proposal_type`, `transform`, `transform_seed`,
 `fit`, and `codec_registered` before any run.
 
 ## Run the arena

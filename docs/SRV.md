@@ -24,7 +24,7 @@ JSON.
 - Require a token before reading a request body when a token is configured.
 - Cap request bodies and result sizes.
 - Expose a closed set of typed functions. Never evaluate source text.
-- Leave `/health` readable without a token; the reference Python sidecar checks tokens before every `POST`.
+- Leave `/health` readable without a token; the reference Python sidecar checks tokens before every `POST`. The Julia spike requires a configured token on every route.
 - Report `srv_contract` and the function manifest in `/health`.
 - Use stable error codes and JSON bodies.
 - A sidecar failure must not corrupt the store or the caller.
@@ -52,13 +52,10 @@ The shared process text is in [`srv/CONTRACT.md`](https://github.com/dhaupin/myc
       "k": {"type": "integer", "minimum": 1}
     }
   },
-  "output_schema": {
-    "type": "object",
-    "properties": {
-      "indices": {"type": "array", "items": {"type": "integer"}},
-      "distances": {"type": "array", "items": {"type": "number"}}
-    }
-  }
+  "output_schema": {"type": "object", "properties": {
+    "indices": {"type": "array", "items": {"type": "integer"}},
+    "distances": {"type": "array", "items": {"type": "number"}}
+  }}
 }
 ```
 
@@ -71,27 +68,14 @@ The schema is [`schemas/srv.schema.json`](https://github.com/dhaupin/mycelium/bl
 ```python
 from mycelium_ext.srv import SrvFunction, SrvRegistry
 
+schema = {"type": "object", "required": ["a", "b"],
+          "properties": {"a": {"type": "number"}, "b": {"type": "number"}}}
+out = {"type": "object", "required": ["sum"],
+       "properties": {"sum": {"type": "number"}}}
 registry = SrvRegistry()
-registry.register(
-    SrvFunction(
-        "add",
-        "Add two numbers.",
-        lambda args: {"sum": args["a"] + args["b"]},
-        {
-            "type": "object",
-            "required": ["a", "b"],
-            "properties": {
-                "a": {"type": "number"},
-                "b": {"type": "number"},
-            },
-        },
-        {
-            "type": "object",
-            "required": ["sum"],
-            "properties": {"sum": {"type": "number"}},
-        },
-    )
-)
+registry.register(SrvFunction(
+    "add", "Add two numbers.", lambda args: {"sum": args["a"] + args["b"]}, schema, out
+))
 assert registry.call("add", {"a": 2, "b": 3}) == {"sum": 5}
 ```
 
@@ -102,19 +86,11 @@ A bad input is `EFI_BAD_ARGUMENT` (400). A bad result is `EFI_BAD_OUTPUT` (500).
 
 ## Typed validation
 
-The runtime validator supports the subset of JSON Schema used by the built-in
-functions:
-
-- `type`: `object`, `array`, `string`, `integer`, `number`, `boolean`, `null`,
-  or a list of those;
-- `required`;
-- `properties`;
-- `additionalProperties`: `false` or a schema;
-- `items`;
-- `enum`;
-- `minimum`, `maximum`, and `minLength`.
-
-A malformed schema is `EFI_BAD_SCHEMA` (500). Booleans are not integers.
+The runtime validator supports the JSON Schema subset used by the built-ins:
+`type` (`object`, `array`, `string`, `integer`, `number`, `boolean`, `null`, or
+a list), `required`, `properties`, `additionalProperties` (`false` or a schema),
+`items`, `enum`, and `minimum`/`maximum`/`minLength`. A malformed schema is
+`EFI_BAD_SCHEMA` (500); booleans are not integers.
 
 ## Error codes
 
@@ -141,6 +117,17 @@ source text.
 | `store_stats` | object | backend stats, when a backend is bound |
 | `count` | optional filters | `{count}`, when a backend is bound |
 
+## Environment variables
+
+The Julia and Rust runtimes read the same process environment; command-line defaults apply when a variable is unset.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `MYCELIUM_SRV_HOST` | `127.0.0.1` | Bind address. |
+| `MYCELIUM_SRV_PORT` | `8767` for Rust, `8766` for Julia | Listen port. |
+| `MYCELIUM_SRV_TOKEN` | empty | When set, required on every route in the `X-Mycelium-Token` header. |
+| `MYCELIUM_SRV_DATA` | `.` | Snapshot root directory; snapshot names stay relative to it. |
+
 ## Python, Julia, and Rust
 
 The reference Python sidecar lives at
@@ -148,8 +135,9 @@ The reference Python sidecar lives at
 `srv_contract`, and exposes the manifest. `srv/python/` documents the launch
 path.
 
-`srv/julia/` is the optional second runtime spike. It mirrors `l2_topk` and the
-same golden vector. Julia is not a base dependency and is not required in CI.
+`srv/julia/` is the optional second runtime spike. It mirrors `echo` and
+`l2_topk` and the same golden vector. Julia is not a base dependency and is not
+in CI.
 
 The committed fixture `srv/rust/tests/fixtures/corpus.mycs3` is the shared
 contract: the Rust sidecar and `tests/test_srv_fixture.py` both assert
@@ -158,10 +146,11 @@ SQL surface. A `WHERE` clause and the JSON `where` filter must select the same
 keys for `=`, `<>`, `>`, `>=`, `<`, `<=`, `IN`, `AND`, and `OR`
 (T319-SQL-S2FQQ), so a runtime adopting an operator has an oracle.
 
-`srv/rust/` is the optional third runtime. It mirrors `l2_topk` and the same
-golden vector, and adds `snapshot_stats` and `search` over a `MYCS3` snapshot
-decoded by `mycelium-core`. Rust is not a base dependency and is not required
-in CI.
+`srv/rust/` is the optional third runtime. It mirrors `echo` and `l2_topk`
+with the same golden vector, and adds `snapshot_stats`, `search`, and
+`search_batch` over a `MYCS3` snapshot decoded by `mycelium-core`. Rust is not
+a base dependency; the optional `rust-srv` CI job runs its format, clippy, and
+tests.
 
 ## Filter language
 
@@ -200,4 +189,5 @@ duplicate rejection, unknown functions, bad arguments, and bad output.
 - Return a raw exception object, a callable, or a non-finite number.
 - Put storage ownership in a sidecar. It may call a backend; it does not become
   the database.
-- Require Julia, Rust, or any optional runtime, for the base install or required CI.
+- Require Julia, Rust, or any optional runtime for the base install. Julia is not
+  in CI; Rust runs in its own `rust-srv` job.

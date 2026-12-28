@@ -36,14 +36,14 @@ adds scoped keys; repeat the flag for multiple keys.
 | `POST /v1/query` read-only SQL | yes | yes | yes |
 
 Auth is checked before the body is read and before admission control. Missing
-or wrong credentials return `401` with `WWW-Authenticate`; a valid but
-insufficient scope returns `403` with `42501`. Token comparison uses
-`hmac.compare_digest`. `/health` reports the effective `scope`, never the token.
+or wrong credentials return `401`; a valid but insufficient scope returns `403`
+with `42501`. Token comparison uses `hmac.compare_digest`. `/health` reports the
+effective `scope`, never the token.
 
 ## Resource limits
 
 - `--max-body` caps a request body in bytes; oversized or malformed
-  `Content-Length` and chunked bodies are rejected before dispatch.
+  `Content-Length` and chunked bodies return `400`.
 - `--max-concurrent` bounds in-flight requests; excess requests get `503`
   with `Retry-After` and SQLSTATE `53300`.
 - `--request-timeout` bounds a slow request body; expiry returns `408`/`57014`

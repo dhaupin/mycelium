@@ -70,7 +70,9 @@ const CODECS = new Set([
     'packed-residual-e8-hp',
     'packed-residual-e8-e8'
 ]);
-const USAGE = `usage:
+const USAGE = `mycelium-db - portable MYCS snapshot CLI
+
+usage:
   mycelium-db init FILE --dim N [--codec CODEC] [--file BATCH] [--json]
   mycelium-db compact FILE [--json]
   mycelium-db inspect FILE [--json]
@@ -108,7 +110,8 @@ const USAGE = `usage:
   mycelium-db --version
 
 search --k defaults to 5. Exit codes: 0 ok, 2 usage/validation,
-3 missing/not found, 5 integrity or unexpected failure.`;
+3 missing/not found, 5 integrity or unexpected failure.
+Docs: https://docs.creadev.org/mycelium/cli`;
 
 class CliError extends Error {
     constructor(exitCode, message) {
@@ -1823,7 +1826,7 @@ async function doctorSidecar(url, token, collection) {
     const base = (url || 'http://127.0.0.1:8765').replace(/\/$/, '');
     const remedy =
         'start the Python sidecar: python3 integrations/vant/srv/mycelium-sidecar/main.py ' +
-        '--path data/index.npz --dim <dim> (Python 3.10+ and numpy required)';
+        '--path data/index.npz --dim <dim>';
     let response;
     try {
         response = await fetch(`${base}/health`, {
@@ -1902,7 +1905,9 @@ async function run(argv, io = process) {
     }
 
     const [command, target] = options.positional;
-    if (!command) return report(usageError(`missing command\n${USAGE}`), options.json, io);
+    if (!command) {
+        return report(usageError("missing command (run 'mycelium-db --help')"), options.json, io);
+    }
     if (options.positional.length > 2) {
         return report(usageError(`unexpected argument: ${options.positional[2]}`), options.json, io);
     }
@@ -2173,7 +2178,7 @@ async function run(argv, io = process) {
                 options.collection
             );
         } else {
-            throw usageError(`unknown command: ${command}\n${USAGE}`);
+            throw usageError(`unknown command: ${command} (run 'mycelium-db --help')`);
         }
         if (options.json) {
             io.stdout.write(`${JSON.stringify(result)}\n`);

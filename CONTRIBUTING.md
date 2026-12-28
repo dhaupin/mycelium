@@ -41,6 +41,21 @@ if the work lands. Never change the default lane or an existing collection.
 Trusted default-branch code reproduces lane results; an issue command is data
 and never runs.
 
+## Setup
+
+From a fresh clone:
+
+```bash
+git clone --branch staging https://github.com/dhaupin/mycelium.git
+cd mycelium
+git switch -c <your-branch>
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -e ".[dev,plot,experiments]"
+npm ci
+npm ci --prefix web
+```
+
 ## Workflow
 
 - `main` is the release mirror. Do not target it with a pull request.
@@ -52,6 +67,11 @@ and never runs.
   engine or SQL changes.
 - Add or update the test that proves the change. A behavior change without a
   test is not ready.
+- For a docs page, create `docs/<name>.md` with `permalink`, `layout: default`,
+  `title`, and `description` frontmatter, add its URL to `docs/_data/nav.yml`,
+  and stage it before `python scripts/check_docs.py` (that check reads tracked
+  Markdown only). `python -m pytest -q tests/test_nav_coverage.py` checks the
+  menu.
 - Add a `changelog.d/<slug>.md` fragment for user-facing changes. The file holds a
   `### Added`, `### Changed`, `### Fixed`, or other Keep a Changelog type heading
   and at least one bullet. Leave `[Unreleased]` empty; `coreforge release cut
@@ -63,27 +83,26 @@ and never runs.
   link from `labs/CODEC_SEARCH.md` in a bookkeeping change, so parallel pull
   requests do not edit the same lines.
 - Run `python scripts/preflight.py --changed` to select focused checks before you
-  open the pull request, then complete the pull request template.
-- Use `git commit -s` (Developer Certificate of Origin). No CLA is required.
-
-## Setup
-
-```bash
-pip install -e ".[dev,plot,experiments]"
-npm ci
-npm ci --prefix web
-```
+  open the pull request.
+- Stage and commit with sign-off: `git add <files> && git commit -s -m "<task key>: <summary>"`
+  (Developer Certificate of Origin; no CLA is required).
+- Push the branch (`git push -u origin <branch>`), open the pull request against
+  `staging`, and complete `.github/PULL_REQUEST_TEMPLATE.md`. Use GitHub's web
+  form or `gh pr create --base staging --fill` when `gh` is installed; rebase on
+  `origin/staging` before review.
 
 ## Checks
 
 ```bash
+npm run build
 python -m pytest -q
 python scripts/check_docs.py
+python -m pytest -q tests/test_nav_coverage.py
+node node_modules/coreforge/lib/gates/check-changelog.cjs --root .
 python scripts/check_release.py
 npm run releases:check
 npm run test:edge
 npm run sync:check
-npm run build
 npm run content
 npm run doctor
 python -m pytest -q tests/test_web_contract.py

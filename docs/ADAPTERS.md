@@ -32,7 +32,7 @@ optional `mycelium_ext` package; the core `mycelium` package never imports them.
 | `id` | `<family>.<name>`, lower case, at least one separator |
 | `version` | integer >= 1 |
 | `family` | lower-case name; must equal the id prefix |
-| `capabilities` | string to boolean map; omitted means false |
+| `capabilities` | string to boolean map; an omitted capability is false |
 | `metadata` | JSON-safe descriptive data only |
 
 Family-specific fields are allowed. SQL adds `dialect`, for example
@@ -70,28 +70,23 @@ assert adapter.supports("returning")
 assert adapter.describe()["dialect"] == "postgres"
 ```
 
-The subclass keeps the generic manifest fields and adds only the family
-runtime object, such as a `Dialect`.
+The subclass keeps the generic manifest fields and adds its family runtime
+object, such as a `Dialect`, plus behavior hooks.
 
 `SqlAdapter` also owns dialect behavior hooks: named-parameter prefixes, grammar
 gates, rowid and `sqlite_master`, coercion, comparison, IN/BETWEEN, system
-variables, SHOW surfaces, and version text. The shared parser, planner, and
-executor call those methods instead of branching on `dialect.name`; the name
-remains only in error text. `Engine(dialect=...)`, `parse()`,
+variables, SHOW surfaces, and version text. The parser, planner, and executor
+call those methods where they exist; some older parser and executor paths still
+branch on `dialect.name`. `Engine(dialect=...)`, `parse()`,
 `split_statements()`, `build_select_plan()`, and `to_json_filter()` accept a
 dialect name, a `Dialect`, or a `SqlAdapter`; the engine passes its adapter
-object to the parser and planner so a subclass hook is honored end to end.
+object to the parser and planner so subclass hooks apply on those paths.
 
 ## Validation rules
 
-`validate_adapter()` rejects:
-
-- an id or family that is not namespaced lower case;
-- an id whose prefix does not equal the family;
-- a version below 1 or a boolean version;
-- capability keys that are not strings or values that are not booleans;
-- metadata that is not JSON-safe, has non-string keys, or contains a non-finite
-  float.
+Manifest ids, versions, capability maps, and JSON-safe data follow the
+[golden rules](/mycelium/extensions#golden-rules). `validate_adapter()` also
+rejects metadata that has non-string keys or contains a non-finite float.
 
 The constructor calls the same validator, so an invalid adapter cannot exist
 long enough to be registered.

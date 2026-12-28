@@ -31,7 +31,7 @@ The release verbs, and the prose tool:
 
 | verb | what it does |
 | ---- | ------------ |
-| `coreforge verify-release` | the post-publish trust ladder (`--npm`, or `--gh --tag vX.Y.Z --asset <name>`). |
+| `coreforge verify-release` | the post-publish trust ladder (`--npm`, `--pypi <dir>`, `--crates <file>`, `--docker <image> --version <tag>`, and `--gh --tag vX.Y.Z --asset <name>`). |
 | `coreforge release cut <version>` | the changelog half of a release: date the section about to ship, fold `changelog.d/` fragments into it in canonical type order, consume them, and leave an empty `[Unreleased]`. Idempotent - a second run at the same version writes nothing. It never touches the version surfaces, which the protocol keeps in one commit by hand (`--date YYYY-MM-DD` for a reproducible run). |
 | `coreforge release-notes <version>` | extract the CHANGELOG section for a version; empty output and exit 1 refuse a release with no notes. |
 | `coreforge lint-packs [dir]` | run packstruct over the tree's own install. |
@@ -55,9 +55,9 @@ A factory that already owns its repo shape should not vendor a copy of the shell
 Without `--root` or `--answers`, the output is tokenized (`mycelium`, `https://mycelium.creadev.org`, the pack keys) for a factory to fill at stamp time. With either source, every token is filled and a token that survives is refused by name. `--out` is the root of the rendered tree, not the directory a profile's first path happens to start in: `docs-shell` writes `docs/...` below it, and `ci` writes `.github/workflows/...` below it. `--check` compares a directory that holds only the block with the render and names a missing, drifted or stale file, so a factory can gate its vendored copy instead of trusting it.
 
 ```bash
-npx coreforge blocks --profile docs-shell --out ./shell-blocks/docs
+npx coreforge blocks --profile docs-shell --out ./shell-blocks
 npx coreforge blocks --profile ci --root ./my-site --out ./shell-blocks
-npx coreforge blocks --profile docs-shell --out ./shell-blocks/docs --check
+npx coreforge blocks --profile docs-shell --out ./shell-blocks --check
 npx coreforge blocks --profile publish --root ./my-site --json
 ```
 
@@ -138,4 +138,4 @@ The shell's entry points import site-owned modules, and the update may not write
 
 ## What the tool owns, and what you own
 
-The tool half lives in the installed package's `lib/` and travels by `npm install coreforge`. The site half travels by `create` and is yours to edit. When a gate or a lane improves, the tool half improves through the package version; your site keeps your brand data. That split is why a stamped repo's `package.json` carries the installed `coreforge` plus the exact `packstruct`/`poststruct` the battery runs, and nothing else at the root.
+The tool half lives in the installed package's `lib/` and travels by `npm install coreforge`. The site half travels by `create` and is yours to edit. When a gate or a lane improves, the tool half improves through the package version; your site keeps your brand data. That split is why a freshly stamped repo's `package.json` starts with the installed `coreforge` plus the exact `packstruct`/`poststruct` the battery runs; any other root devDependency (such as `eyestruct` here) is the site's own addition.
