@@ -284,6 +284,7 @@ def _publish_gate_script():
 
 def _run_gate(tmp_path, version, ref, event):
     bash = shutil.which("bash")
+    # _run_gate executes the extracted workflow step with bash; Windows cannot run it.
     if bash is None or os.name == "nt":
         pytest.skip("the gate script is bash")
     bin_dir = tmp_path / "bin"

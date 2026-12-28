@@ -9,8 +9,8 @@ Next key: run the allocator; do not write a future key into this file.
 
 ## Live state
 
-- **Active task:** none; T456-DOCS-AWRZQ is done.
-- **Latest finished:** T456-DOCS-AWRZQ (coreforge shell-page confirmation, skipped gates, merge decisions, and unopened-page sweep), T457-SITE-4M2QK (forage current shard), T456-OPS-BNVF2 (refreshed search-perf baseline), T455-PERF-77FYF (T453 first ordered read fix), T455-DOCS-H66P9 (archive audit and coverage/accuracy pass), T454-PERF-CK65X, T453-PERF-X9GND, T452-PERF-GCFV8, T451-PERF-S5FCQ (engine wins rounds), T452-DOCS-16P1J (docs cleanup and simplification pass), T451-DOCS-MHDS6 (docs accuracy pass after the 0.5.1 cut), T448-T450 (payload-index replace, compiled point UPDATE, 0.5.1 release readiness), T441-T446 (six SQL grammar gaps), T438-T439 (official pools, symbiont mode, local work, pool progress, and colony roster views), T430-T437 (`ROWS FROM`, calendar `generate_series`, intervals, arrays, `ANY`/`ALL`, partial pushdown), T428-T429 (CLI/nav coverage and the forage page).
+- **Active task:** none; T458-DOCS-7BS7C is done.
+- **Latest finished:** T458-DOCS-7BS7C (skip audit, shell verification, visual capture, and doc trims), T456-DOCS-AWRZQ (coreforge shell-page confirmation, skipped gates, merge decisions, and unopened-page sweep), T457-SITE-4M2QK (forage current shard), T456-OPS-BNVF2 (refreshed search-perf baseline), T455-PERF-77FYF (T453 first ordered read fix), T455-DOCS-H66P9 (archive audit and coverage/accuracy pass), T454-PERF-CK65X, T453-PERF-X9GND, T452-PERF-GCFV8, T451-PERF-S5FCQ (engine wins rounds), T452-DOCS-16P1J (docs cleanup and simplification pass), T451-DOCS-MHDS6 (docs accuracy pass after the 0.5.1 cut), T448-T450 (payload-index replace, compiled point UPDATE, 0.5.1 release readiness), T441-T446 (six SQL grammar gaps), T438-T439 (official pools, symbiont mode, local work, pool progress, and colony roster views), T430-T437 (`ROWS FROM`, calendar `generate_series`, intervals, arrays, `ANY`/`ALL`, partial pushdown), T428-T429 (CLI/nav coverage and the forage page).
 - **Corpora:** PostgreSQL 116/116, MySQL 102/102, SQLite 64/64; shared conformance 15/15.
 - **Release:** the local tree carries the 0.5.1 cut; the published release is live on npm, PyPI, native PyPI (four wheels), and crates.io; `web/src/data/releases.json` is the source for registry status. T161-T163 exercised the release lane. Next open: the S7 site/operations pilot.
 - **Site and docs:** coreforge 1.11.0 builds 29 routes from `site.config.js` + `web/src` + `web/public`; `web/dist` is generated and ignored; docs deploy to `https://docs.creadev.org/mycelium`.
@@ -19,6 +19,53 @@ Next key: run the allocator; do not write a future key into this file.
 - **Long soak:** the 24-hour gate passed in T228 (run `49800274737`, 86,400.048 s, 0 errors); resumable runs and hosts are in `docs/SOAK.md`.
 - **Open:** S7 site/operations pilot, codec proposals (`docs/CODEC_PROPOSALS.md`), research fork T10 (T11 closed negative), and community roster seats.
 - **History:** full session notes, per-task detail, the 2026-12-17 labs metric snapshot, and the coreforge migration checklist are in [TASKS_ARCHIVE.txt](TASKS_ARCHIVE.txt); the prior full AGENTS.md notes are in [AGENTS_ARCHIVE.txt](AGENTS_ARCHIVE.txt). Pinned measurements stay in [LAWS.md](LAWS.md).
+
+## Session note (2026-12-28, T458-DOCS-7BS7C)
+
+Branch `integration/skip-audit-2026-12-28`: classified all 94 pytest skips from
+the previous run, installed the cheap optional dependencies, reran them, and
+closed the shell and visual open items. `web/dist` was now present, so the 12
+`tests/test_web_contract.py` skips already passed.
+
+Skips: 84 skipped on purpose (61 native extension, 12 web/dist, 2 Godot, 9 SQL
+dialect capability), 1 missing gate (`MYCELIUM_WASM_DIR` from the Rust
+wasm-bindgen gate), and 9 with no explicit reason (bare `importorskip` for
+`faiss` and `h5py`). Installed `faiss-cpu 1.16.1`, `h5py 3.16.0`, and
+`mycelium-db-native 0.5.0`; all 70 cheap-install skip entries now pass (faiss
+module 5 tests, h5py 8 entries, native 61 entries across seven files), plus the
+12 web-contract tests. The 12 remaining skips are 2 Godot, 1 WASM gate, and 9
+SQL dialect capability skips. Added 10 one-line skip comments in eight test
+files; no test logic changed.
+
+Shell verification with coreforge 1.11.0 confirmed `create --theme/--preset`,
+external-app `web.root`/`web.tokens`/`web.apps`/`update --adopt`, package mounts,
+and the published 0.3 binProbe story (npm 0.3 tarball has no `--version`, 0.3.1
+does; coreforge changelog records the refusal). Fixed docs claims: `docs/how.md`
+line 19 and `web/src/shared/how.md` line 14 (`create` needs `--name`, `--url`,
+`--repo` or `site.json`); `docs/what.md` line 35 and shared line 30
+(`nav_packages.yml` also for inherited `release.packages`); `docs/theme.md`
+line 125 capitalization; `docs/connectors.md` lines 15 and 43 (`create
+--publishes` needs matching manifests); `docs/release-lanes.md` line 21 (npm
+probe reads `E404`, PyPI/crates use HTTP status; 0.3 story unchanged at line
+29); `docs/PUBLISHING.md` line 367 (npm tarball 17 files). `npm run sync`
+passes.
+
+Visual: no local Chrome was present; a fresh Playwright render of the deployed
+`/visual/` page confirmed the six-page/two-width/two-theme matrix, pinned
+Chrome, Inter font, and no overflow. No `docs/VISUAL.md` change; capture at
+`/tmp/t458-visual-page-desktop.png`.
+
+Cleanup: `AGENTS.md` 540 -> 510 lines, `docs/INSTALL.md` 141 -> 134,
+`labs/COREFORGE_MIGRATION.md` 129 -> 117; rules, links, numbers, and facts kept.
+
+Checks: full pytest 4,620 passed, 12 skipped, 33 warnings in 611.80 s (previous
+run: 4,529 passed, 94 skipped; collection 4,623 -> 4,632 as optional modules
+unskipped); `check_docs.py` 486 files, 0 missing, 0 drift; `coreforge sync
+--check`, `publish declare --check`, release/live-frame checks, focused
+task/changelog tests, and `git diff --check` pass. Remaining unverified: Godot
+and Rust WASM tests need heavy external engines; live `verify-release --npm
+0.3` waits on registry latest (confirmed from tarballs and changelog); local
+24-capture matrix not rerun.
 
 ## Session note (2026-12-28, T456-DOCS-AWRZQ)
 
@@ -111,6 +158,7 @@ ledger below is the canonical one-line index for every task, newest first.
 
 | Task | Work | Status | Evidence |
 | --- | --- | --- | --- |
+| T458-DOCS-7BS7C | Classify and rerun cheap pytest skips, confirm shell behaviors and visual capture, and trim grown docs. | done | `tests/{test_graph_index,test_high_recall_evidence,test_high_recall_perf,test_release,test_sql_function_coverage,test_stream_scale,test_vector_stream_scale,test_wasm_high_recall}.py`, `docs/{how,what,theme,connectors,release-lanes,PUBLISHING}.md`, `web/src/shared/{how,what}.md`, `AGENTS.md`, `docs/INSTALL.md`, `labs/COREFORGE_MIGRATION.md`, `changelog.d/t458-skip-shell-cleanup.md`, `labs/TASKS.md` |
 | T457-SITE-4M2QK | Forage device roster: `device_view()` derives a device's `currentShard` from its newest unexpired claim when the device record has none; a recorded `currentShard` still wins. The live two-device relay smoke showed every row as `-` while both devices held live claims. Claims compare as the canonical UTC strings `select_claims()` writes, so an expired lease is dropped. Tests: `tests/test_pools.py`. Changelog: `changelog.d/pool-roster-current-shard.md`. | done | `mycelium/views.py`, `tests/test_pools.py`, `changelog.d/pool-roster-current-shard.md` |
 | T456-OPS-BNVF2 | Refresh the search-perf baseline after the T451-T454 engine wins. `mycelium/db.py` and `mycelium/store/kv.py` changed, so `search_gate` failed closed with `stale baseline: source fingerprint differs`. Regenerated with the documented `MYCELIUM_NATIVE=off` 20k/50-query quick matrix and the pinned nprobe=2 / candidates=50 plan; recall 0.982, p99 0.313 ms, 3,757 QPS locally. The gate passes against a fresh candidate with the same plan. | done | `labs/data/search_perf_baseline_20k.json` |
 | T455-PERF-77FYF | T453 first ordered read fix: lazy ordered page view merges the base sorted list with pending removals/additions instead of materializing the full list; WHERE/tie/mixed-kind paths keep the materialized fallback. Paired SQL first ordered read 9.629 -> 4.582 ms vs pre-fix (2.10x, edge range overlap; six of seven candidate trials faster) and 8.616 -> 6.390 ms vs `82d71b04` (1.35x, ranges overlap = noisy). Write lanes kept: direct write 13.03 -> 1.427 ms (9.13x, ranges non-overlap); SQL `txn_100` 8.006 -> 3.304 ms (2.42x, slight overlap). Digests match. Tests: 347 passed, 2 skipped. | done | `mycelium/payload_index.py`, `mycelium_ext/adapters/sql/executor.py`, `tests/test_payload_index_ordered_t455.py`, `labs/reports/T455_PERF_77FYF_ORDERED_FIRST_READ.md`, `labs/data/payload_index_ordered_t455_77fyf_vs_prefix.json`, `labs/data/payload_index_ordered_t455_77fyf_vs_base.json` |

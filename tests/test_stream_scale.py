@@ -46,6 +46,7 @@ def _args(tmp_path, **overrides):
 
 
 def _write_hdf5(path, train, test, neighbors=None):
+    # Optional HDF5 helpers need h5py; skip the calling test when h5py is absent.
     h5py = pytest.importorskip("h5py")
     with h5py.File(path, "w") as handle:
         handle.create_dataset("train", data=train)
@@ -106,6 +107,7 @@ def test_streaming_memory_budget_writes_a_failure_receipt(tmp_path):
 
 
 def test_hdf5_streaming_recomputes_truth_for_a_subset(tmp_path):
+    # Optional HDF5 streaming test needs h5py; skip this test when h5py is absent.
     h5py = pytest.importorskip("h5py")
     rng = np.random.default_rng(5)
     path = tmp_path / "corpus.h5"

@@ -122,6 +122,6 @@ The attribute is derived, never authored: a package declares its `dir` and optio
 
 ## The paper, and the boot that paints it
 
-The pack is the only source for the color a browser paints before the app loads. the installed shell's `lib/theme-paper.mjs` resolves the effective `--paper` per scheme and per theme by walking the pack's blocks in cascade order (base, then `[data-scheme]`, then `[data-theme="light"]`), and `sync` generates two surfaces from that map: `web/src/theme-paper.js`, which the theme and scheme switches import, and `web/public/theme-boot.js`, the synchronous pre-paint script that applies the persisted theme and scheme and owns the `theme-color` meta.
+The pack is the only source for the color a browser paints before the app loads. The installed shell's `lib/theme-paper.mjs` resolves the effective `--paper` per scheme and per theme by walking the pack's blocks in cascade order (base, then `[data-scheme]`, then `[data-theme="light"]`), and `sync` generates two surfaces from that map: `web/src/theme-paper.js`, which the theme and scheme switches import, and `web/public/theme-boot.js`, the synchronous pre-paint script that applies the persisted theme and scheme and owns the `theme-color` meta.
 
 `web/index.html` therefore carries no paper map and no static `theme-color` meta, and `check-theme-boot` refuses both if they come back. Deriving the map caught a real bug the hand-written one had shipped: `jade` overrides no paper in the pack, so its paper is the base one, and the hand map had given it golden's for months.

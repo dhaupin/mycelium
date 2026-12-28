@@ -11,7 +11,7 @@ Five steps take an empty repository to a green check. Each one is a single comma
 npx coreforge create ./my-site
 ```
 
-`create` asks for a name, a URL, and a repo, or reads them from a `site.json` answer file. It writes the landing, the docs tree, the identity file, the packs slot, and the CI lanes that belong to the site: the test battery, the docs caller, the staging fast-forward, and the publish ladder when a publisher is declared. It never clobbers a file that already exists, so a second run over a half-written tree is safe.
+`create` needs a name, a URL, and a repo: pass them as `--name`, `--url`, and `--repo`, or put them in a `site.json` answer file in the target. It writes the landing, the docs tree, the identity file, the packs slot, and the CI lanes that belong to the site: the test battery, the docs caller, the staging fast-forward, and the publish ladder when a publisher is declared. It never clobbers a file that already exists, so a second run over a half-written tree is safe.
 
 The receipt is a tree that passes `doctor` before you have written a word of your own.
 
