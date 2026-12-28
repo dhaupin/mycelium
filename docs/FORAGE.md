@@ -58,6 +58,28 @@ Both commands are read-only and local. `work` verifies each receipt's own hash;
 it does not recompute the measurement. Use `forage verify` for that. Neither
 command uploads anything, chooses a default, or changes a collection.
 
+## In the browser
+
+Two site pages show the same views without the CLI:
+
+- [Official pools](https://mycelium.creadev.org/pools) reads a local haul folder
+  in the tab and shows the same pool progress as `forage pools --dir`: units
+  done per pool, signed and unsigned receipts, and what is left. No token is
+  needed, and the files never leave the browser.
+- [Colony view](https://mycelium.creadev.org/colony) reads a colony roster over
+  the relay when you enter a pairing token and passphrase and press a button.
+  It shows the same fields as `forage devices`: name, last seen, current shard,
+  claims, and receipt count. It can also join the browser as a device, which
+  pushes one encrypted snapshot. The passphrase and token stay in the tab and
+  are never written to disk.
+
+The browser client speaks the same Gistory protocol as the CLI and defaults to
+the self-hosted relay at `https://mycelium-sync.creadev.org`. It counts
+receipts by shard and signature presence; it does not recompute receipt
+metrics, hashes, or Ed25519 signatures. Use `forage verify` for that. The
+roster is a view, not an authority: write access is chain-wide and a device
+leaves by losing the chain credentials.
+
 ## Run and verify a foray
 
 A foray is a JSON manifest with schema `mycelium-foray@1`. It names a corpus

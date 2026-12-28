@@ -109,6 +109,11 @@ const site = {
       "group": "site"
     },
     {
+      "label": "Colony",
+      "to": "/colony",
+      "group": "site"
+    },
+    {
       "label": "Community",
       "to": "/community",
       "group": "site"
@@ -384,6 +389,15 @@ const site = {
       "meta": {
         "title": "Official pools | mycelium",
         "description": "Public foray selections for local contribution: the mycelium-pools@1 catalog, local receipts, pool progress, and the colony device view."
+      }
+    },
+    {
+      "path": "/colony",
+      "priority": "0.7",
+      "changefreq": "weekly",
+      "meta": {
+        "title": "Colony view | mycelium",
+        "description": "Read a colony roster in the browser over an encrypted Gistory chain: device names, last seen, current shard, claims, and receipts. It is a view, not an authority."
       }
     },
     {
