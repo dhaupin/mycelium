@@ -4597,6 +4597,165 @@
           }
         }
       ]
+    },
+    {
+      "id": "postgres-row-subquery",
+      "steps": [
+        {
+          "sql": "SELECT (SELECT 10, 'x') AS r, (SELECT count(*) FROM documents) AS n",
+          "expect": {
+            "columns": [
+              "r",
+              "n"
+            ],
+            "rows": [
+              [
+                "(10,x)",
+                3
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents WHERE (tenant, price) = (SELECT tenant, min(price) FROM documents WHERE tenant = 't1' GROUP BY tenant) ORDER BY id",
+          "expect": {
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "a"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents WHERE (price, tenant) > (SELECT price, tenant FROM documents WHERE id = 'a') ORDER BY id",
+          "expect": {
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "b"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT (SELECT price, tag FROM documents WHERE id = 'a') IS NULL AS empty_tag, (SELECT price, tenant FROM documents WHERE id = 'a') IS NOT NULL AS bound",
+          "expect": {
+            "columns": [
+              "empty_tag",
+              "bound"
+            ],
+            "rows": [
+              [
+                false,
+                true
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents WHERE (price, tag) = (SELECT price, tag FROM documents WHERE id = 'a')",
+          "expect": {
+            "columns": [
+              "id"
+            ],
+            "rows": []
+          }
+        },
+        {
+          "sql": "SELECT ROW_TO_JSON((SELECT 1, 2))",
+          "expect": {
+            "columns": [
+              "row_to_json"
+            ],
+            "rows": [
+              [
+                "{\"?column?\":1,\"?column?\":2}"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT (price, tenant) = ANY (SELECT price, tenant FROM documents WHERE tenant = 't2') AS seen FROM documents ORDER BY id",
+          "expect": {
+            "columns": [
+              "seen"
+            ],
+            "rows": [
+              [
+                false
+              ],
+              [
+                false
+              ],
+              [
+                true
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT (price, tenant) = ALL (SELECT price, tenant FROM documents WHERE tenant = 't1') AS first FROM documents WHERE id = 'a'",
+          "expect": {
+            "columns": [
+              "first"
+            ],
+            "rows": [
+              [
+                false
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT ROW(NULL, NULL) IS NULL AS all_null, ROW(1, NULL) IS NULL AS mixed, ROW(1, NULL) IS NOT NULL AS mixed_not_null",
+          "expect": {
+            "columns": [
+              "all_null",
+              "mixed",
+              "mixed_not_null"
+            ],
+            "rows": [
+              [
+                true,
+                false,
+                false
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT (1, 2) = (SELECT price, price FROM documents)",
+          "error": {
+            "kind": "SQLError",
+            "code": "21000",
+            "message": "more than one row returned by a subquery used as an expression"
+          }
+        },
+        {
+          "sql": "SELECT (1, 2) = (SELECT price FROM documents WHERE id = 'a')",
+          "error": {
+            "kind": "SQLError",
+            "code": "42804",
+            "message": "cannot compare a row value with a non-row value"
+          }
+        },
+        {
+          "sql": "SELECT 1 = ANY (SELECT price, tenant FROM documents)",
+          "error": {
+            "kind": "SQLError",
+            "code": "42601",
+            "message": "subquery has too many columns for ANY/ALL"
+          }
+        }
+      ]
     }
   ],
   "extra_tables": [

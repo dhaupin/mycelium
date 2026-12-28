@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 117,
-    "total": 117
+    "passed": 118,
+    "total": 118
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "7d47d592aca221bc2b89393800fdaeb8babea8ce79d276944deeb351849dc76b",
+  "corpus_sha256": "d48cadfee9e6ae961667d57776d424364cdd2aa3599031de88bad1d0c277bc49",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T06:12:14+00:00",
+  "generated_at": "2026-12-28T07:25:54+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 112
+    "semantics": 113
   },
   "results": [
     {
@@ -2372,6 +2372,90 @@
           },
           "ok": true,
           "sql": "VALUES (1) ORDER BY 2"
+        }
+      ]
+    },
+    {
+      "id": "postgres-row-subquery",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT (SELECT 10, 'x') AS r, (SELECT count(*) FROM documents) AS n",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE (tenant, price) = (SELECT tenant, min(price) FROM documents WHERE tenant = 't1' GROUP BY tenant) ORDER BY id",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents WHERE (price, tenant) > (SELECT price, tenant FROM documents WHERE id = 'a') ORDER BY id",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT (SELECT price, tag FROM documents WHERE id = 'a') IS NULL AS empty_tag, (SELECT price, tenant FROM documents WHERE id = 'a') IS NOT NULL AS bound",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "SELECT id FROM documents WHERE (price, tag) = (SELECT price, tag FROM documents WHERE id = 'a')",
+          "tag": "SELECT 0"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT ROW_TO_JSON((SELECT 1, 2))",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT (price, tenant) = ANY (SELECT price, tenant FROM documents WHERE tenant = 't2') AS seen FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT (price, tenant) = ALL (SELECT price, tenant FROM documents WHERE tenant = 't1') AS first FROM documents WHERE id = 'a'",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT ROW(NULL, NULL) IS NULL AS all_null, ROW(1, NULL) IS NULL AS mixed, ROW(1, NULL) IS NOT NULL AS mixed_not_null",
+          "tag": "SELECT 1"
+        },
+        {
+          "error": {
+            "code": "21000",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT (1, 2) = (SELECT price, price FROM documents)"
+        },
+        {
+          "error": {
+            "code": "42804",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT (1, 2) = (SELECT price FROM documents WHERE id = 'a')"
+        },
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT 1 = ANY (SELECT price, tenant FROM documents)"
         }
       ]
     }

@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 103,
-    "total": 103
+    "passed": 104,
+    "total": 104
   },
   "corpus": "sql/corpus/mysql/corpus.json",
-  "corpus_sha256": "9161304d6dc498a4a24e25e44f699cc31e46b8e938308cb402bb23335d79cf48",
+  "corpus_sha256": "a2377ace4efca73ea71a2d04e973d04184cbb537ef410508329addba677b33f5",
   "dialect": "mysql",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T06:13:15+00:00",
+  "generated_at": "2026-12-28T07:25:55+00:00",
   "lanes": {
     "execution": 2,
-    "semantics": 101
+    "semantics": 102
   },
   "results": [
     {
@@ -1764,6 +1764,28 @@
           },
           "ok": true,
           "sql": "VALUES ROW(1) ORDER BY 2"
+        }
+      ]
+    },
+    {
+      "id": "mysql-row-subquery-scalar-only",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT (SELECT price, tenant FROM documents WHERE id = 'a')"
+        },
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLSyntaxError"
+          },
+          "ok": true,
+          "sql": "SELECT (price, tenant) = ANY (SELECT price, tenant FROM documents)"
         }
       ]
     }
