@@ -146,7 +146,7 @@ CLI steps are in [docs/INSTALL.md](docs/INSTALL.md) and
 
 ## Deploy the site
 
-The public site is a coreforge 1.11.0 React build. Cloudflare Pages uses `web`
+The public site is a coreforge 1.11.3 React build. Cloudflare Pages uses `web`
 as the project root, `npm run build` as the build command, and `dist` as the
 output directory; docs deploy through `.github/workflows/docs-deploy.yml` to
 `https://docs.creadev.org/mycelium`. From a checkout: `npm ci`, `npm ci --prefix

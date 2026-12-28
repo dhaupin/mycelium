@@ -49,7 +49,7 @@ the installer or service manager runs the sidecar command.
 
 ## 1. Site build and deploy
 
-The landing is a coreforge 1.11.0 React app. The source is `site.config.js`,
+The landing is a coreforge 1.11.3 React app. The source is `site.config.js`,
 `web/src`, `web/public`, and `web/index.html`; `web/dist` is generated and is
 not committed.
 
@@ -411,9 +411,9 @@ Python batch validator remains the only reproduction authority.
 
 ## 4. Coreforge rigging
 
-[dhaupin/coreforge](https://github.com/dhaupin/coreforge) 1.11.0 is the site
+[dhaupin/coreforge](https://github.com/dhaupin/coreforge) 1.11.3 is the site
 rig: the landing shell, prestruct prerender, Jekyll/freestruct docs lane, and
-the CI gates. 1.11.0 carries the publish-lane `tagTrigger` and `environments`
+the CI gates. 1.11.3 carries the publish-lane `tagTrigger` and `environments`
 knobs (coreforge#240) and the shared shell app and CLI documentation. The
 adoption is recorded in ADR-56.
 

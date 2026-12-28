@@ -131,7 +131,7 @@ The tag lane is idempotent for an uploaded version: `publish-pypi` skips a versi
 
 `.github/workflows/publish.yml` is rendered from `site.config.js` by `coreforge publish declare` - publishers, `cratesPackage`, tag trigger, and environment names come from the `release` line. Do not hand-edit the lane; change config and re-render. The native-wheel build is this tree's fragment `lib/publish/lane/jobs/pypi.native.adopter.yml`, which the renderer prefers over the shell's.
 
-The tree pins `coreforge: 1.11.0`, which carries the `tagTrigger` and `environments` knobs (coreforge#240). `coreforge publish declare --check` reports PASS against the committed file, so a re-render cannot silently strip the tag trigger or environment names. The renderer owns the native job shape but not its `timeout-minutes`; that key lives in the fragment beside the protected steps. A re-render is a no-op; `coreforge doctor` reports `RELEASE LANE: PASS`.
+The tree pins `coreforge: 1.11.3`, which carries the `tagTrigger` and `environments` knobs (coreforge#240). `coreforge publish declare --check` reports PASS against the committed file, so a re-render cannot silently strip the tag trigger or environment names. The renderer owns the native job shape but not its `timeout-minutes`; that key lives in the fragment beside the protected steps. A re-render is a no-op; `coreforge doctor` reports `RELEASE LANE: PASS`.
 
 The environment names are the registry ids unless `release.environments` says otherwise. It is a map here because trusted publishers are registered on the registries' side under names this repository cannot rename:
 
