@@ -490,6 +490,7 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C7c | SQLite/D1 lane | done: 59/59 corpus, D1 HTTP 16/16, SQ0-SQ22 complete in `PRD_SQLITE.md` |
 | C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 90/90, MySQL 90/90, SQLite 59/59; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; T230 adds `INSERT ... SELECT`, set operations, recursive CTEs, and read-only views in all three dialects; tests `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py`, `tests/test_sql_insert_select.py`, `tests/test_sql_set_ops.py`, `tests/test_sql_recursive_cte.py` |
 | C9 | cross-dialect conformance and explicit non-goals | done: `sql/corpus/{postgres,mysql,sqlite}/unsupported.json`; `experiments/sql_conformance.py` runs 15 shared cases on all three dialects and records `EXPLAIN` snapshots; tests `tests/test_sql_conformance.py` |
+| C10 | PostgreSQL standard paging: `LIMIT ALL`, `OFFSET n [ROW|ROWS]`, `FETCH FIRST|NEXT [n|ALL] ROW|ROWS ONLY`, and `OFFSET` before `LIMIT` (done, T464-SQL-YEAPR) | corpus cases `postgres-paging` and the MySQL/SQLite `*-paging` rejections; `tests/test_sql_paging.py`; `Dialect.limit_all`/`fetch_clause`; `FETCH ... WITH TIES` is `0A000` |
 
 ## Stage 2 decision
 

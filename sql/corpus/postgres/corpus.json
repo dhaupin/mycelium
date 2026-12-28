@@ -4893,6 +4893,137 @@
           }
         }
       ]
+    },
+    {
+      "id": "postgres-paging",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents ORDER BY price LIMIT ALL",
+          "expect": {
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY price OFFSET 1 ROWS",
+          "expect": {
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "b"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY price OFFSET 1",
+          "expect": {
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "b"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY price FETCH FIRST 2 ROWS ONLY",
+          "expect": {
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY price FETCH FIRST ROW ONLY",
+          "expect": {
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "a"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY price OFFSET 1 ROWS FETCH NEXT 1 ROWS ONLY",
+          "expect": {
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "b"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY price DESC LIMIT ALL OFFSET 1",
+          "expect": {
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "b"
+              ],
+              [
+                "a"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY price OFFSET 5 ROWS",
+          "expect": {
+            "columns": [
+              "id"
+            ],
+            "rows": []
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY price FETCH FIRST 2 ROWS WITH TIES",
+          "error": {
+            "kind": "SQLError",
+            "code": "0A000",
+            "message": "WITH TIES"
+          }
+        }
+      ]
     }
   ],
   "extra_tables": [
