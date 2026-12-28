@@ -9,6 +9,7 @@
  */
 
 const COMPARISONS = new Set(['$gt', '$gte', '$lt', '$lte']);
+const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
 
 function isObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -288,7 +289,13 @@ function readText(data, offset) {
     [length, offset] = readVarint(data, offset);
     const end = offset + length;
     if (end > data.length) throw new Error('truncated payload index text');
-    return [data.subarray(offset, end).toString('utf8'), end];
+    let text;
+    try {
+        text = UTF8_DECODER.decode(data.subarray(offset, end));
+    } catch {
+        throw new Error('payload index text is not UTF-8');
+    }
+    return [text, end];
 }
 
 function decodeCanonical(data, offset) {
@@ -379,16 +386,25 @@ PayloadIndex.fromBinary = function fromBinary(keys, data) {
     offset += 1;
     if (offset + 32 > data.length) throw new Error('truncated payload index digest');
     offset += 32;
+    if (new Set(keys).size !== keys.length) {
+        throw new Error('payload index keys must be unique');
+    }
     let fieldCount;
     [fieldCount, offset] = readVarint(data, offset);
     if (fieldCount > data.length) throw new Error('payload index field count is too large');
     const index = new PayloadIndex(keys, []);
+    const seenFields = new Set();
     for (let fieldIndex = 0; fieldIndex < fieldCount; fieldIndex += 1) {
         let field;
         [field, offset] = readText(data, offset);
+        if (seenFields.has(field)) {
+            throw new Error('duplicate payload index field');
+        }
+        seenFields.add(field);
         let valueCount;
         [valueCount, offset] = readVarint(data, offset);
         if (valueCount > data.length) throw new Error('payload index value count is too large');
+        const seenValues = new Set();
         for (let valueIndex = 0; valueIndex < valueCount; valueIndex += 1) {
             let value;
             [value, offset] = decodeCanonical(data, offset);
@@ -405,7 +421,11 @@ PayloadIndex.fromBinary = function fromBinary(keys, data) {
                 posting.add(keys[position]);
             }
             if (!posting.size) continue;
-            if (typeof value === 'string' && value.length === 0) continue;
+            const encoded = canonical(value);
+            if (seenValues.has(encoded)) {
+                throw new Error('duplicate payload index value');
+            }
+            seenValues.add(encoded);
             index._insert(field, value, posting);
         }
     }

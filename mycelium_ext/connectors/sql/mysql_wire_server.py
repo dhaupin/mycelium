@@ -124,6 +124,12 @@ INTEGER_TYPES = {
     MYSQL_TYPE_INT24: (None, 3),
     MYSQL_TYPE_LONGLONG: ("<q", 8),
 }
+UNSIGNED_INTEGER_FORMATS = {
+    MYSQL_TYPE_TINY: "<B",
+    MYSQL_TYPE_SHORT: "<H",
+    MYSQL_TYPE_LONG: "<I",
+    MYSQL_TYPE_LONGLONG: "<Q",
+}
 MAX_PREPARED_STATEMENTS = 1024
 
 
@@ -304,7 +310,7 @@ class PreparedStatement:
     sql: str
     num_params: int
     columns: tuple[ResultColumn, ...]
-    param_types: tuple[int, ...] | None = None
+    param_types: tuple[tuple[int, bool], ...] | None = None
 
 
 class MySqlConnection:
@@ -354,6 +360,7 @@ class MySqlConnection:
                     self._write(self._eof())
                 elif command == COM_RESET_CONNECTION:
                     self.engine.close_transaction()
+                    self.engine.close()
                     self.prepared.clear()
                     self._write(self._ok())
                 elif command in (COM_PROCESS_KILL,):
@@ -413,6 +420,14 @@ class MySqlConnection:
             )
             raise MySQLProtocolError("TLS requested", "08S01")
         client = self._parse_handshake_response(payload)
+        if client.capabilities & CLIENT_SSL:
+            await self._error(
+                SQLError(
+                    "TLS is not terminated in-process; terminate TLS at a trusted proxy",
+                    "08S01",
+                )
+            )
+            raise MySQLProtocolError("TLS requested", "08S01")
         if not client.capabilities & CLIENT_PROTOCOL_41:
             await self._error(SQLError("MySQL protocol 4.1 is required", "08S01"))
             raise MySQLProtocolError("protocol 4.1 required", "08S01")
@@ -609,6 +624,11 @@ class MySqlConnection:
         else:
             null_bitmap = b""
             new_params_bound = 0
+        if new_params_bound not in (0, 1):
+            await self._error(
+                MySQLProtocolError("invalid parameter type bound flag", "08S01")
+            )
+            return
         if new_params_bound:
             types = []
             for _ in range(statement.num_params):
@@ -617,7 +637,7 @@ class MySqlConnection:
                         MySQLProtocolError("truncated parameter types", "08S01")
                     )
                     return
-                types.append(payload[offset])
+                types.append((payload[offset], bool(payload[offset + 1] & 0x80)))
                 offset += 2
             statement.param_types = tuple(types)
         if statement.num_params and statement.param_types is None:
@@ -627,11 +647,13 @@ class MySqlConnection:
             return
         params = []
         try:
-            for index, type_code in enumerate(statement.param_types or ()):
+            for index, (type_code, unsigned) in enumerate(statement.param_types or ()):
                 if null_bitmap[index // 8] & (1 << (index % 8)):
                     params.append(None)
                     continue
-                value, offset = self._decode_param(payload, offset, type_code)
+                value, offset = self._decode_param(
+                    payload, offset, type_code, unsigned
+                )
                 params.append(value)
         except _DECODE_ERRORS as error:
             await self._error(error)
@@ -679,7 +701,9 @@ class MySqlConnection:
         self._write(self._ok())
         await self.writer.drain()
 
-    def _decode_param(self, payload: bytes, offset: int, type_code: int):
+    def _decode_param(
+        self, payload: bytes, offset: int, type_code: int, unsigned: bool = False
+    ):
         if type_code == MYSQL_TYPE_NULL:
             return None, offset
         if type_code in INTEGER_TYPES:
@@ -688,8 +712,12 @@ class MySqlConnection:
                 raise MySQLProtocolError("truncated integer parameter", "08S01")
             if fmt is None:
                 value = int.from_bytes(
-                    payload[offset : offset + size], "little", signed=True
+                    payload[offset : offset + size], "little", signed=not unsigned
                 )
+            elif unsigned:
+                value = struct.unpack_from(
+                    UNSIGNED_INTEGER_FORMATS[type_code], payload, offset
+                )[0]
             else:
                 value = struct.unpack_from(fmt, payload, offset)[0]
             return value, offset + size

@@ -224,9 +224,12 @@ def validate_foray(data: dict) -> None:
 
 
 def load_foray(path) -> dict:
-    data = json.loads(
-        Path(path).read_text(encoding="utf-8"), parse_constant=_reject_constant
-    )
+    try:
+        data = json.loads(
+            Path(path).read_text(encoding="utf-8"), parse_constant=_reject_constant
+        )
+    except (OSError, ValueError, RecursionError) as error:
+        raise ForageError(f"cannot read foray {path}: {error}") from None
     validate_foray(data)
     return data
 

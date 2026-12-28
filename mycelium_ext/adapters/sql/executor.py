@@ -1125,6 +1125,31 @@ def _mentions_column(node, name: str) -> bool:
     return False
 
 
+def _param_names(statement) -> tuple:
+    """Collect every parameter name in a parsed statement tree in order."""
+    names = []
+    seen = set()
+    stack = [statement]
+    while stack:
+        node = stack.pop()
+        if node is None:
+            continue
+        if isinstance(node, Param):
+            if node.name not in seen:
+                seen.add(node.name)
+                names.append(node.name)
+            continue
+        if isinstance(node, (tuple, list)):
+            stack.extend(node)
+        elif isinstance(node, dict):
+            stack.extend(node.values())
+        elif hasattr(node, "__dataclass_fields__"):
+            stack.extend(
+                getattr(node, name) for name in node.__dataclass_fields__
+            )
+    return tuple(names)
+
+
 def _value_key(value):
     if isinstance(value, np.ndarray):
         return ("ndarray", value.dtype.str, value.shape, value.tobytes())
@@ -3258,6 +3283,7 @@ class Engine:
         self._parse_cache: dict[str, object] = {}
         self._shape_cache: dict[str, object] = {}
         self._parse_cache_bytes = 0
+        self._param_names_cache: dict[object, tuple] = {}
         self._plan_memo: dict[tuple[int, int], tuple] = {}
         self._autoincrement_cache: dict[tuple[int, int], tuple] = {}
         self._insert_plan_memo: dict[tuple[int, int], tuple] = {}
@@ -3295,6 +3321,7 @@ class Engine:
         """Drop plans whose answer can change with schema, triggers, or FKs."""
         self._schema_stamp = self.catalog.bump_schema_stamp()
         self._reset_schema_plans()
+        self._affinity_cache = None
 
     def _sync_schema_plans(self) -> None:
         """Notice DDL run by another session on the shared catalog."""
@@ -3303,6 +3330,31 @@ class Engine:
             self._schema_stamp = stamp
             self._reset_schema_plans()
             self._affinity_cache = None
+
+    def _required_param_names(self, statement) -> tuple:
+        """Return every parameter name bound by a statement, cached per shape."""
+        shape_key = getattr(statement, "_shape_key", None)
+        if shape_key is not None:
+            cached = self._param_names_cache.get(shape_key)
+            if cached is not None:
+                return cached
+        names = getattr(statement, "_param_names", None)
+        if not isinstance(names, tuple):
+            names = _param_names(statement)
+            try:
+                object.__setattr__(statement, "_param_names", names)
+            except (AttributeError, TypeError):
+                pass
+        if shape_key is not None:
+            if len(self._param_names_cache) >= self._SHAPE_CACHE_LIMIT:
+                self._param_names_cache.clear()
+            self._param_names_cache[shape_key] = names
+        return names
+
+    def _validate_params(self, statement, params) -> None:
+        """Reject missing bindings before execution, even on an empty table."""
+        for name in self._required_param_names(statement):
+            self._param(params, name)
 
     def _select_shape(self, statement, table) -> tuple[bool, frozenset[str] | None]:
         """The two AST walks a plain SELECT needs, remembered per statement.
@@ -3543,6 +3595,7 @@ class Engine:
                 "current transaction is aborted, commands ignored until end of transaction block",
                 "25P02",
             )
+        self._validate_params(statement, params)
         self._sync_schema_plans()
         if isinstance(statement, SelectStatement):
             return self._select(statement, params, max_rows)
@@ -4082,7 +4135,9 @@ class Engine:
             statement.event,
             statement.sql,
             statement=statement,
-            temporary=statement.temporary,
+            # A trigger on a temporary table belongs to that session too; it
+            # must never leak into the shared catalog or the schema file.
+            temporary=statement.temporary or table.temporary,
         )
         self.catalog.add_trigger(trigger)
         self.catalog.save_schema()
@@ -10343,12 +10398,19 @@ class Engine:
         names = [column.name for column in columns]
         row_keys = []
         seen_names = set()
+        used_keys = set(names)
         for index, name in enumerate(names):
-            if name in seen_names:
-                row_keys.append(f"__set_column_{index}")
-            else:
+            if name not in seen_names:
                 seen_names.add(name)
                 row_keys.append(name)
+                continue
+            key = f"__set_column_{index}"
+            suffix = 0
+            while key in used_keys:
+                suffix += 1
+                key = f"__set_column_{index}_{suffix}"
+            used_keys.add(key)
+            row_keys.append(key)
         dictionaries = [dict(zip(row_keys, row)) for row in rows]
         if statement.order:
             # A set operation orders its result rows by output column, not by

@@ -650,6 +650,11 @@ class VectorShardedDB:
             iterations=iterations,
         )
         existed = root_path.exists()
+        before_names = (
+            {entry.name for entry in root_path.iterdir()}
+            if existed and root_path.is_dir()
+            else set()
+        )
         database = None
         try:
             database = cls(root_path, spec, index=index, **options)
@@ -664,12 +669,33 @@ class VectorShardedDB:
             database.flush()
         except Exception:
             if database is not None:
+                # Release without flushing: close() would write a manifest
+                # and leave a half-created database behind.
                 try:
-                    database.close()
+                    database._shutdown_pools()
                 except Exception:
                     pass
+                lock = getattr(database, "_lock", None)
+                database._closed = True
+                database._lock = None
+                if lock is not None:
+                    try:
+                        lock.release()
+                    except Exception:
+                        pass
             if not existed:
                 shutil.rmtree(root_path, ignore_errors=True)
+            elif root_path.is_dir():
+                for entry in root_path.iterdir():
+                    if entry.name in before_names:
+                        continue
+                    try:
+                        if entry.is_dir() and not entry.is_symlink():
+                            shutil.rmtree(entry, ignore_errors=True)
+                        else:
+                            entry.unlink(missing_ok=True)
+                    except OSError:
+                        pass
             raise
         return database
 

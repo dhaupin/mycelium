@@ -264,11 +264,13 @@ send the same JSON text through `$1`.
   `last_value`, `nth_value`, `lag`, `lead`, and aggregate windows) and
   aggregate `FILTER (WHERE ...)` for all three dialects.
 - Named windows. `WINDOW name AS (spec) [, ...]` defines a window that
-  `OVER name` reuses, and a definition may build on another name with
-  `name AS (base PARTITION BY ... ORDER BY ... frame)`. An unknown name is
-  `42P20`, a duplicate name is `42710`, and an unused definition is accepted,
-  as PostgreSQL accepts it. Named windows work in every dialect that has window
-  functions.
+  `OVER name` reuses, and a definition may build on an earlier name with
+  `name AS (base ORDER BY ... frame)`. The derived window inherits the base
+  partition and cannot specify its own `PARTITION BY`; it may add `ORDER BY` or
+  a frame only when the base lacks that clause and cannot override one the base
+  already has. An unknown, forward, or self name is `42P20`, a duplicate name is
+  `42710`, and an unused definition is accepted, as PostgreSQL accepts it. Named
+  windows work in every dialect that has window functions.
 - Grouping sets. `GROUP BY GROUPING SETS ((a, b), (a), ())`, `ROLLUP (a, b)`,
   and `CUBE (a, b)` expand to one grouped pass per set; a column that is not in
   the current set reads as `NULL`, and `GROUPING(column)` returns 1 for such a
