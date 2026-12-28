@@ -230,7 +230,15 @@ AGGREGATES = {
     "array_agg",
     "json_agg",
     "jsonb_agg",
+    "percentile_cont",
+    "percentile_disc",
+    "mode",
 }
+
+# Ordered-set aggregates take their input through `WITHIN GROUP (ORDER BY ...)`
+# rather than a plain argument, so they need that clause; the reverse is also
+# true, and `WITHIN GROUP` on any other aggregate is a wrong-object error.
+ORDERED_SET_AGGREGATES = frozenset({"percentile_cont", "percentile_disc", "mode"})
 
 # MySQL refuses a text GROUP BY key because its collation is not the byte order
 # the index sorts by, so only a non-text declared type may group there; a column
@@ -1014,6 +1022,24 @@ def _column_refs(expression):
         if isinstance(node, (SelectStatement, SubqueryExpr)):
             continue
         if isinstance(node, ColumnRef):
+            yield node
+        if hasattr(node, "__dataclass_fields__"):
+            for field in fields(node):
+                value = getattr(node, field.name)
+                if isinstance(value, (list, tuple)):
+                    stack.extend(value)
+                elif value is not None:
+                    stack.append(value)
+
+
+def _functions_in(expression):
+    """Every function call in one expression, subqueries excluded."""
+    stack = [expression]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (SelectStatement, SubqueryExpr)):
+            continue
+        if isinstance(node, Function):
             yield node
         if hasattr(node, "__dataclass_fields__"):
             for field in fields(node):
@@ -9684,6 +9710,7 @@ class Engine:
                 if result is not None:
                     return result
         local_ctes = self._materialize_ctes(statement.ctes, params, ctes)
+        self._validate_within_group(statement)
         if statement.locking is not None:
             self._validate_locking(statement)
         self._cte_scope = local_ctes
@@ -12704,6 +12731,36 @@ class Engine:
                     oid = _oid_for_value(row[index])
                     columns[index] = ResultColumn(column.name, oid, TYPE_SIZES[oid])
                     break
+
+    def _validate_within_group(self, statement) -> None:
+        """`WITHIN GROUP` names an ordered-set aggregate, and only those.
+
+        The aggregate fast paths answer `count`/`sum`/`min`/`max` without
+        reaching `_aggregate`, so this runs before plan selection: a clause the
+        evaluator would reject cannot slip through a shortcut.
+        """
+        expressions = [item.expression for item in statement.items]
+        expressions.extend(item.expression for item in statement.order)
+        expressions.extend(statement.group_by)
+        expressions.extend(statement.distinct_on)
+        expressions.extend([statement.where, statement.having])
+        for expression in expressions:
+            if expression is None:
+                continue
+            for function in _functions_in(expression):
+                name = function.name.lower().split(".")[-1]
+                if function.within_group:
+                    if name not in ORDERED_SET_AGGREGATES:
+                        raise SQLError(
+                            "WITHIN GROUP is not allowed with aggregate function"
+                            f" {function.name}",
+                            "42809",
+                        )
+                elif name in ORDERED_SET_AGGREGATES:
+                    raise SQLError(
+                        f"function {function.name} requires a WITHIN GROUP clause",
+                        "42883",
+                    )
 
     def _validate_locking(self, statement) -> None:
         """A locking clause parses and is a no-op under the single writer.
@@ -17753,6 +17810,12 @@ class Engine:
                     else:
                         value = None
                 elif name in AGGREGATES:
+                    if function.within_group:
+                        raise SQLError(
+                            "ordered-set aggregates are not supported as window"
+                            " functions",
+                            "0A000",
+                        )
                     if spec.frame is not None and (
                         "UNBOUNDED PRECEDING" not in spec.frame
                         or "CURRENT ROW" not in spec.frame
@@ -18936,6 +18999,118 @@ class Engine:
                 raise SQLError("string aggregate result is too large", "54000")
         return separator_text.join(values)
 
+    def _ordered_set_aggregate(
+        self, expression: Function, name: str, params, aliases, group_rows
+    ):
+        """Evaluate `percentile_cont`, `percentile_disc`, or `mode`.
+
+        The ordered input comes from `WITHIN GROUP (ORDER BY ...)`; the direct
+        argument is a constant fraction (or an array of fractions). NULL inputs
+        are ignored, as PostgreSQL does, and an empty group returns NULL.
+        """
+        if name not in ORDERED_SET_AGGREGATES:
+            raise SQLError(
+                f"WITHIN GROUP is not allowed with aggregate function {name}",
+                "42809",
+            )
+        if expression.distinct:
+            raise SQLError("DISTINCT is not supported with WITHIN GROUP", "0A000")
+        if len(expression.within_group) != 1:
+            raise SQLError(
+                f"{name} takes exactly one WITHIN GROUP ordering expression",
+                "42883",
+            )
+        expected = 0 if name == "mode" else 1
+        if len(expression.args) != expected:
+            raise SQLError(f"function does not exist: {name}", "42883")
+        for argument in expression.args:
+            if any(_column_refs(argument)):
+                raise SQLError(
+                    "direct arguments of an ordered-set aggregate cannot"
+                    " reference columns",
+                    "42803",
+                )
+            if _is_aggregate(argument):
+                raise SQLError("aggregate functions cannot be nested", "42803")
+        if expression.filter is not None:
+            group_rows = [
+                row
+                for row in group_rows
+                if self._truth(self._eval(expression.filter, row, params, aliases))
+            ]
+        item = expression.within_group[0]
+        if _is_aggregate(item.expression):
+            raise SQLError("aggregate functions cannot be nested", "42803")
+        nulls_first = self._order_nulls_first(item)
+        entries = []
+        for row in group_rows:
+            value = self._eval(item.expression, row, params, aliases, group_rows)
+            if value is None:
+                continue
+            entries.append(
+                (value, self._sort_key(value, nulls_first, item.descending))
+            )
+        entries.sort(key=lambda entry: entry[1], reverse=item.descending)
+        values = [_unwrap_value(value) for value, _key in entries]
+        if name == "mode":
+            if not values:
+                return None
+            counts: dict = {}
+            order: list = []
+            for value in values:
+                key = self._value_key(value)
+                if key not in counts:
+                    counts[key] = 0
+                    order.append(key)
+                counts[key] += 1
+            best = order[0]
+            for key in order[1:]:
+                if counts[key] > counts[best]:
+                    best = key
+            return next(
+                value for value in values if self._value_key(value) == best
+            )
+        if not values:
+            return None
+        fraction = self._eval(expression.args[0], group_rows[0], params, aliases)
+        if isinstance(fraction, (list, tuple)):
+            return [
+                self._percentile(name, values, part)
+                for part in fraction
+            ]
+        return self._percentile(name, values, fraction)
+
+    def _percentile(self, name: str, values: list, fraction):
+        fraction = _unwrap_value(fraction)
+        if fraction is None:
+            return None
+        if isinstance(fraction, bool) or not isinstance(fraction, (int, float)):
+            raise SQLError(
+                f"percentile fraction must be a number, not {type(fraction).__name__}",
+                "42883",
+            )
+        if not 0.0 <= float(fraction) <= 1.0:
+            raise SQLError(
+                f"percentile value {fraction} is not between 0 and 1", "22003"
+            )
+        if name == "percentile_disc":
+            position = math.ceil(float(fraction) * len(values)) - 1
+            return values[max(0, min(position, len(values) - 1))]
+        numbers = []
+        for value in values:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise SQLError(
+                    "percentile_cont requires a numeric WITHIN GROUP expression",
+                    "42883",
+                )
+            numbers.append(float(value))
+        position = float(fraction) * (len(numbers) - 1)
+        lower = math.floor(position)
+        if lower >= len(numbers) - 1:
+            return numbers[-1]
+        weight = position - lower
+        return numbers[lower] + weight * (numbers[lower + 1] - numbers[lower])
+
     def _grouping_value(self, expression: Function, row: dict) -> int:
         """The GROUPING() bitmask for one grouping-set row.
 
@@ -18970,6 +19145,14 @@ class Engine:
         if group_rows is None:
             raise SQLError(
                 f"aggregate function {name} used outside an aggregate query", "42803"
+            )
+        if expression.within_group:
+            return self._ordered_set_aggregate(
+                expression, name, params, aliases, group_rows
+            )
+        if name in ORDERED_SET_AGGREGATES:
+            raise SQLError(
+                f"function {name} requires a WITHIN GROUP clause", "42883"
             )
         if len(expression.args) != 1 and name not in (
             "group_concat",

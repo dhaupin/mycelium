@@ -96,6 +96,11 @@
       "id": "standard-paging",
       "status": "never",
       "reason": "LIMIT ALL, OFFSET n ROWS, and FETCH FIRST|NEXT ... ROWS ONLY are PostgreSQL spellings; the mysql dialect answers 42601 and keeps LIMIT/OFFSET."
+    },
+    {
+      "id": "within-group",
+      "status": "never",
+      "reason": "WITHIN GROUP is PostgreSQL-only; MySQL answers 42601 for the shape."
     }
   ]
 }

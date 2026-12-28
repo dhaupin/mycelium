@@ -63,13 +63,14 @@ def test_unsupported_manifests_are_valid_and_explicit():
         # T434 removes the `arrays` placeholder and records the two limits
         # that remain: ANY over a subquery, and array lower-bound metadata.
         # T444 adds `temp-table-in-transaction` as a later item; T464 adds
-        # `fetch-with-ties`.
-        "postgres": {"later": 6, "never": 11},
+        # `fetch-with-ties`; T465 adds the four ordered-set limits (window,
+        # DISTINCT, non-numeric percentiles, hypothetical-set aggregates).
+        "postgres": {"later": 10, "never": 11},
         # T419 records `row-values` as a deliberate later item in both lanes;
         # T442/T443 add the PostgreSQL-only grouping-set and locking variants;
-        # T464 adds `standard-paging`.
-        "mysql": {"later": 2, "never": 17},
-        "sqlite": {"later": 1, "never": 8},
+        # T464 adds `standard-paging`; T465 adds `within-group`.
+        "mysql": {"later": 2, "never": 18},
+        "sqlite": {"later": 1, "never": 9},
     }
     for dialect in DIALECTS:
         manifest = load_unsupported(dialect)

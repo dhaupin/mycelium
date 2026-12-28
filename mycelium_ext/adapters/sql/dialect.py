@@ -353,6 +353,10 @@ class Dialect:
     # The SQL-standard paging clauses `OFFSET n ROWS` and
     # `FETCH FIRST|NEXT [n] ROW|ROWS ONLY`. PostgreSQL only.
     fetch_clause: bool = False
+    # Ordered-set aggregates: `percentile_cont`, `percentile_disc`, and `mode`
+    # take their input through `WITHIN GROUP (ORDER BY ...)`. PostgreSQL only:
+    # MySQL and SQLite answer `42601` for the shape.
+    within_group: bool = False
     # A `VALUES` row is written bare `(1, 2)` or, in MySQL 8.0.19+, `ROW(1, 2)`,
     # and the generated column names differ (`column1` vs `column_0`).
     values_rows: str = "bare"
@@ -399,6 +403,7 @@ POSTGRES = Dialect(
     row_assignment=True,
     limit_all=True,
     fetch_clause=True,
+    within_group=True,
 )
 MYSQL = Dialect(
     "mysql",
