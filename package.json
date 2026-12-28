@@ -84,7 +84,7 @@
   },
   "devDependencies": {
     "@creadev.org/qos": "0.7.2",
-    "coreforge": "1.11.0",
+    "coreforge": "1.11.3",
     "eyestruct": "1.5.0",
     "packstruct": "1.1.5",
     "poststruct": "1.6.0",
