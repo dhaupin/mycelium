@@ -244,10 +244,10 @@ Counts below are from the SQ22 pass.
 - `tests/test_sqlite_composite_keys.py`: 7 passed.
 - Focused SQL suite: 97 passed (eight SQLite/SQL test files).
 - Full Python suite: 1281 passed.
-- SQLite corpus: 68/68; `pragma-setters` covers `legacy_alter_table`,
+- SQLite corpus: 69/69; `pragma-setters` covers `legacy_alter_table`,
   `pragma-recursive-triggers` covers the new setting, and `alter-table-rename`
   covers table and column rename.
-- SQLite plan: 68 cases and 200 steps; 0 planned, 22 implemented, 9 unsupported.
+- SQLite plan: 69 cases and 202 steps; 0 planned, 22 implemented, 10 unsupported.
 - No new runtime dependencies. Only stdlib `os` was already present in the
   executor.
 

@@ -30,7 +30,9 @@ EXECUTOR_DIALECT_SITES = 33
 # T462 added one: the multiple-column assignment message names the dialect; the
 # decision itself is the `row_assignment` field. T464 added two the same way
 # (`LIMIT ALL` and `FETCH`), both gated by `limit_all`/`fetch_clause`.
-PARSER_DIALECT_SITES = 51
+# T465 adds one the same way: the `WITHIN GROUP` rejection is gated by
+# `within_group`, and the message names the dialect.
+PARSER_DIALECT_SITES = 52
 
 
 def _count(path: Path) -> int:

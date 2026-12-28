@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 68,
-    "total": 68
+    "passed": 69,
+    "total": 69
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "441666ecbbfdc75a412e12026dbd8037a2b527e785e44567f01b6aca319c798e",
+  "corpus_sha256": "a705cb078654241b2b25a4e15870162ff745d5a278f56be80f4f6d24aefcd484",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T08:23:32+00:00",
+  "generated_at": "2026-12-28T09:13:01+00:00",
   "lanes": {
     "execution": 1,
-    "semantics": 67
+    "semantics": 68
   },
   "results": [
     {
@@ -1098,7 +1098,7 @@
         {
           "ok": true,
           "rows": 0,
-          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-ve0b2zuj/attach-database.tenants.npz' AS tenants",
+          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-o741i7dv/attach-database.tenants.npz' AS tenants",
           "tag": "ATTACH"
         },
         {
@@ -1648,6 +1648,26 @@
           "rows": 2,
           "sql": "SELECT id FROM documents ORDER BY price LIMIT 2 OFFSET 1",
           "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "sqlite-within-group",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLSyntaxError"
+          },
+          "ok": true,
+          "sql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY price) AS p FROM documents"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT count(*) AS n FROM documents",
+          "tag": "SELECT 1"
         }
       ]
     }

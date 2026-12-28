@@ -443,14 +443,25 @@ The Jekyll docs live in `docs/` and deploy to `https://docs.creadev.org/mycelium
 
 ## Current notes (2026-12-28) - pools, symbiont, and doc accuracy (T451-DOCS-MHDS6)
 
-- The site builds 29 routes on coreforge 1.11.0; `/pools` shows the official
-  `mycelium-pools@1` catalog. Root docs say 29 routes, corpus counts 120/106/68,
-  and 56 default plus 6 opt-in browser lanes.
+- The site builds 30 routes on coreforge 1.11.0; `/pools` shows the official
+  `mycelium-pools@1` catalog and `/colony` is the browser colony view. Root docs
+  say 30 routes, corpus counts 121/107/69, and 56 default plus 6 opt-in browser
+  lanes.
 - `docs/CLI.md` covers every Python command and option plus the full Node CLI;
   `tests/test_cli_docs_coverage.py` and `tests/test_nav_coverage.py` guard the
   CLI docs, `docs/_data/nav.yml`, and the site menu.
-- SQL corpora pass PostgreSQL 120/120, MySQL 106/106, and SQLite 68/68;
+- SQL corpora pass PostgreSQL 121/121, MySQL 107/107, and SQLite 69/69;
   conformance passes 15/15.
+- T465-SQL-9F19F: PostgreSQL ordered-set aggregates are in.
+  `Dialect.within_group` gates `percentile_cont(fraction)`,
+  `percentile_disc(fraction)`, and `mode()` with
+  `WITHIN GROUP (ORDER BY expr [ASC|DESC] [NULLS FIRST|NULLS LAST])`; MySQL and
+  SQLite answer `42601`. `_validate_within_group()` runs in `_select_impl`
+  before plan selection, because the counted and grouped fast paths never reach
+  `_aggregate` and would answer a `WITHIN GROUP` query without its ordered
+  input. Window frames, `DISTINCT`, hypothetical-set aggregates, and
+  `percentile_cont` over `interval` are recorded as `later`. Report:
+  `labs/reports/T465_SQL_WITHIN_GROUP.md`.
 - T464-SQL-YEAPR: PostgreSQL standard paging is in. `Dialect.limit_all` and
   `Dialect.fetch_clause` gate `LIMIT ALL`, `OFFSET n [ROW|ROWS]`, and
   `FETCH FIRST|NEXT [n|ALL] ROW|ROWS ONLY`; `_parse_limit_offset()` is the one

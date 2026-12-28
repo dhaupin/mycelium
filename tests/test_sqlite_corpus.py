@@ -21,14 +21,14 @@ def test_sqlite_dialect_is_implemented():
 def test_sqlite_corpus_shape():
     corpus = load_corpus(CORPUS_PATH, "sqlite")
     assert corpus["dialect"] == "sqlite"
-    assert len(corpus["cases"]) == 68
-    assert sum(len(case["steps"]) for case in corpus["cases"]) == 200
+    assert len(corpus["cases"]) == 69
+    assert sum(len(case["steps"]) for case in corpus["cases"]) == 202
     assert corpus["notes"]["file_format"].startswith("No .sqlite file")
 
 
 def test_sqlite_corpus_passes():
     receipt = run_corpus(CORPUS_PATH, dialect="sqlite", write=False)
-    assert receipt["cases"] == {"total": 68, "passed": 68, "failed": 0}
+    assert receipt["cases"] == {"total": 69, "passed": 69, "failed": 0}
     assert receipt["failures"] == []
 
 
@@ -39,13 +39,13 @@ def test_sqlite_plan_receipt(tmp_path):
     assert receipt["format"] == "mycelium-sqlite-corpus-plan@1"
     assert receipt["implemented"] is True
     assert receipt["next_gate"] == "done"
-    assert receipt["cases"] == {"total": 68, "steps": 200}
+    assert receipt["cases"] == {"total": 69, "steps": 202}
     assert receipt["planned"]["total"] == 0
     assert receipt["planned"]["by_gate"] == {}
     assert receipt["implemented_features"]["total"] == 22
     # T419 records `row-values` as a deliberate later item; T464 adds
-    # `standard-paging`.
-    assert receipt["unsupported"]["total"] == 9
-    assert receipt["unsupported"]["by_status"] == {"later": 1, "never": 8}
+    # `standard-paging`; T465 adds `within-group`.
+    assert receipt["unsupported"]["total"] == 10
+    assert receipt["unsupported"]["by_status"] == {"later": 1, "never": 9}
     assert len(receipt["case_ids"]) == len(set(receipt["case_ids"]))
     assert plan()["corpus_sha256"] == receipt["corpus_sha256"]

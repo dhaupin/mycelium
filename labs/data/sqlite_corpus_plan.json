@@ -67,17 +67,18 @@
     "sqlite-values-ordinal-order",
     "sqlite-row-subquery-scalar-only",
     "sqlite-row-assignment",
-    "sqlite-paging"
+    "sqlite-paging",
+    "sqlite-within-group"
   ],
   "cases": {
-    "steps": 200,
-    "total": 68
+    "steps": 202,
+    "total": 69
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "441666ecbbfdc75a412e12026dbd8037a2b527e785e44567f01b6aca319c798e",
+  "corpus_sha256": "a705cb078654241b2b25a4e15870162ff745d5a278f56be80f4f6d24aefcd484",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-28T09:20:18+00:00",
+  "generated_at": "2026-12-28T09:39:11+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [
@@ -239,7 +240,7 @@
   "unsupported": {
     "by_status": {
       "later": 1,
-      "never": 8
+      "never": 9
     },
     "features": [
       {
@@ -286,10 +287,15 @@
         "id": "standard-paging",
         "reason": "LIMIT ALL, OFFSET n ROWS, and FETCH FIRST|NEXT ... ROWS ONLY are PostgreSQL spellings; the sqlite dialect answers 42601 and keeps LIMIT/OFFSET.",
         "status": "never"
+      },
+      {
+        "id": "within-group",
+        "reason": "WITHIN GROUP is PostgreSQL-only; SQLite answers 42601 for the shape.",
+        "status": "never"
       }
     ],
     "path": "sql/corpus/sqlite/unsupported.json",
-    "sha256": "d146af21542206fe3e439bff8e0492e57f6ec7b1d7fa2953283396664695652a",
-    "total": 9
+    "sha256": "aa261c9125d73dec077334808e7c33bb10dcd03691df7d3817870d3e1b4a5a9c",
+    "total": 10
   }
 }

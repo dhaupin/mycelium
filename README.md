@@ -311,8 +311,8 @@ viewers are still public.
 - **Done:** main-thread work through T464, plus C1 and B1. The package, portable
   formats, lanes, community store, local shards, browser lab and arena, audit
   ladder, PostgreSQL/MySQL/SQLite dialects, release lane, and site are wired end
-  to end. SQL compatibility through T464 and corpus counts are in
-  [docs/SQL.md](docs/SQL.md): PostgreSQL 120/120, MySQL 106/106, SQLite 68/68.
+  to end. SQL compatibility through T465 and corpus counts are in
+  [docs/SQL.md](docs/SQL.md): PostgreSQL 121/121, MySQL 107/107, SQLite 69/69.
   T234-T240 add bounded shard fanout, index-only graph handles, and
   `ShardedSearch`; the 32-shard vector routing probe is a measured negative for
   the next 10M build. The `fixed-128-lg` profile and the `mycelium forage` and
@@ -324,7 +324,7 @@ viewers are still public.
   cycles, 403,635,305 operations, 0 errors).
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. The
-  coreforge 1.11.0 source builds 29 routes; the live site is
+  coreforge 1.11.0 source builds 30 routes; the live site is
   [mycelium.creadev.org](https://mycelium.creadev.org) and docs are at
   [docs.creadev.org/mycelium](https://docs.creadev.org/mycelium). See
   [docs/HOSTS.md](docs/HOSTS.md) and [DEPLOY.md](DEPLOY.md).

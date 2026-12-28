@@ -42,8 +42,8 @@ shipped as stage 2; Supabase platform parity remains deferred.
   T247-SQL adds bounded left-value join-key pruning, and T249-SQL adds
   filtered-right-side join-key pruning.
   The committed corpora are `sql/corpus/postgres/corpus.json`
-  (120 cases), `sql/corpus/mysql/corpus.json` (106 cases), and
-  `sql/corpus/sqlite/corpus.json` (68 cases); the MySQL wire receipts are
+  (121 cases), `sql/corpus/mysql/corpus.json` (107 cases), and
+  `sql/corpus/sqlite/corpus.json` (69 cases); the MySQL wire receipts are
   `labs/data/mysql_wire_receipt.json` and
   `labs/data/mysql_prepared_receipt.json`. C4 joins, subqueries, CTEs, and the
   `pg_catalog` compatibility views are gated by the PostgreSQL corpus.
@@ -59,7 +59,7 @@ shipped as stage 2; Supabase platform parity remains deferred.
   writes, use prepared statements and metadata probes, receive MySQL error
   numbers, and pass both wire receipts; the MySQL grammar corpus, the
   PostgreSQL client lane, and the SQLite corpus still pass. C8 evidence:
-  PostgreSQL 120/120, MySQL 106/106, SQLite 68/68; the SQLite plan now carries 0
+  PostgreSQL 121/121, MySQL 107/107, SQLite 69/69; the SQLite plan now carries 0
   planned features, 22 implemented features, and 9 unsupported items.
 - **Blocked by:** nothing. SQLite is an active lane: SQ7 (atomic D1 batches),
   SQ8 (views), SQ9 (triggers), SQ10 (`sql.embedded`), SQ11 (`ATTACH
@@ -212,7 +212,7 @@ Product sequence now: **PostgreSQL, MySQL, and SQLite are all active**. The
 MySQL grammar adapter is done (T184), the first wire slice is done (T186), and
 C7b hardening is done (T187): prepared statements, the TLS proxy policy,
 `COM_FIELD_LIST`, and a small `information_schema` / `SHOW VARIABLES` surface.
-The SQLite/D1 lane passes its 68-case corpus and the 16/16 D1 receipt; SQ7
+The SQLite/D1 lane passes its 69-case corpus and the 16/16 D1 receipt; SQ7
 atomic batches, SQ8 views, SQ9 triggers, SQ10 in-process connector, SQ11
 `ATTACH DATABASE`, SQ12 durable `PRAGMA` setters, SQ13-SQ16 functional
 PRAGMA/foreign-key semantics, and SQ17-SQ22 deferred/composite keys, REPLACE
@@ -487,10 +487,11 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C6 | Supabase-style HTTP stage 2 | done for the read slice: `GET /rest/v1/{table}` with `select`, filters, `order`, `limit`, and `offset` over the shared `Engine`; Supabase Auth/RLS/Realtime/Storage stay deferred |
 | C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`, `INSERT ... SELECT`, recursive CTEs, set operations, views; 106-case corpus |
 | C7b | MySQL wire hardening | done: prepared statements with binary rows, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`/`WARNINGS`, `@@variables`, `information_schema.schemata`; TLS terminates at a proxy; PyMySQL receipt 9/9 and MySQL Connector/Python prepared receipt 6/6 |
-| C7c | SQLite/D1 lane | done: 68/68 corpus, D1 HTTP 16/16, SQ0-SQ22 complete in `PRD_SQLITE.md` |
-| C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 120/120, MySQL 106/106, SQLite 68/68; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; T230 adds `INSERT ... SELECT`, set operations, recursive CTEs, and read-only views in all three dialects; tests `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py`, `tests/test_sql_insert_select.py`, `tests/test_sql_set_ops.py`, `tests/test_sql_recursive_cte.py` |
+| C7c | SQLite/D1 lane | done: 69/69 corpus, D1 HTTP 16/16, SQ0-SQ22 complete in `PRD_SQLITE.md` |
+| C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 121/121, MySQL 107/107, SQLite 69/69; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; T230 adds `INSERT ... SELECT`, set operations, recursive CTEs, and read-only views in all three dialects; tests `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py`, `tests/test_sql_insert_select.py`, `tests/test_sql_set_ops.py`, `tests/test_sql_recursive_cte.py` |
 | C9 | cross-dialect conformance and explicit non-goals | done: `sql/corpus/{postgres,mysql,sqlite}/unsupported.json`; `experiments/sql_conformance.py` runs 15 shared cases on all three dialects and records `EXPLAIN` snapshots; tests `tests/test_sql_conformance.py` |
 | C10 | PostgreSQL standard paging: `LIMIT ALL`, `OFFSET n [ROW|ROWS]`, `FETCH FIRST|NEXT [n|ALL] ROW|ROWS ONLY`, and `OFFSET` before `LIMIT` (done, T464-SQL-YEAPR) | corpus cases `postgres-paging` and the MySQL/SQLite `*-paging` rejections; `tests/test_sql_paging.py`; `Dialect.limit_all`/`fetch_clause`; `FETCH ... WITH TIES` is `0A000` |
+| C11 | PostgreSQL ordered-set aggregates: `percentile_cont`, `percentile_disc`, and `mode` with `WITHIN GROUP (ORDER BY ...)` (done, T465-SQL-9F19F) | corpus case `postgres-within-group` and the MySQL/SQLite `*-within-group` rejections; `tests/test_sql_within_group.py`; `Dialect.within_group`; window and `DISTINCT` forms are `0A000` |
 
 ## Stage 2 decision
 
@@ -553,17 +554,17 @@ corpus proves the compatibility claim:
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 120/120 passed, 0 failed
+# postgres corpus: 121/121 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 106/106 passed, 0 failed
+# mysql corpus: 107/107 passed, 0 failed
 python -m experiments.mysql_wire_receipt
 # mysql wire: 9/9 passed, 0 failed
 python -m experiments.mysql_prepared_receipt
 # mysql prepared: 6/6 passed, 0 failed
 python -m experiments.sql_corpus --dialect sqlite
-# sqlite corpus: 68/68 passed, 0 failed
+# sqlite corpus: 69/69 passed, 0 failed
 python -m experiments.sqlite_corpus
-# sqlite plan: 68 cases, 200 steps, 0 planned, 22 implemented, 9 unsupported
+# sqlite plan: 69 cases, 202 steps, 0 planned, 22 implemented, 10 unsupported
 python -m experiments.sqlite_http_receipt
 # sqlite D1 HTTP: 16/16 passed, 0 failed
 ```

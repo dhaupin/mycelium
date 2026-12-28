@@ -19,9 +19,8 @@ verifying a signed receipt, or using a colony:
 pip install "mycelium-db[forage]"
 ```
 
-Until the current cut is published to the registries, install the current
-checkout: `pip install -e '.[forage]'`. The published wheel predates the
-forage commands and does not carry the extra.
+From a checkout, install the same extra with
+`pip install -e '.[forage]'`.
 
 `forage run` and `forage verify` on unsigned receipts work with the base
 install. The base install depends on `gistory-sync>=1.3.0` for transport; the
