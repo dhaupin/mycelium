@@ -11,15 +11,11 @@ Exploratory results from intersecting two `{5}x{12}` duoprisms ("pitwadips") in 
 
 ## Setup
 
-A duoprism `{p}x{q}` is the Cartesian product of a regular p-gon and q-gon in
-two orthogonal planes. `{5}x{12}` has:
-
-- 60 vertices (`5*12`), 120 edges (`2*5*12`), 17 facets (12 pentagonal prisms +
-  5 dodecagonal prisms)
-- volume = area(p-gon) * area(q-gon) = 7.1329 (unit circumradii)
-
-Intersect it with a rotated copy and analyze the convex intersection
-polytope (vertices, facets, 4-volume, and whether all vertices share a radius).
+A duoprism `{p}x{q}` is the Cartesian product of a regular p-gon and q-gon in two orthogonal planes.
+`{5}x{12}` has 60 vertices (`5*12`), 120 edges (`2*5*12`), 17 facets (12 pentagonal prisms + 5
+dodecagonal prisms), and volume `area(p-gon) * area(q-gon) = 7.1329` (unit circumradii). Intersect
+it with a rotated copy and analyze the convex intersection polytope: vertices, facets, 4-volume, and
+whether all vertices share a radius.
 
 ## Result 1: self-alignments are the product symmetry group
 
@@ -241,208 +237,175 @@ The loaded Node snapshot's `append()` stores `MYCD1` records beside the base sna
 
 ## Result 35: First lane Pareto sweep
 
-Versioned `LaneSpec` plus a conformance-first sweep produced 56 E8/D4 candidates;
-all passed and 15 were Pareto non-dominated on the fixed 64D corpus. The frontier
-runs from D4 q2 at 16 B/code and MSE 44.319 to E8 q8+r8 at 133 B/code and
-MSE 7e-08. Mid-range E8 q6+r5 is 93 B and MSE 0.000081. The JSONL cache reused
-56/56 rows on the second run. This is a harness baseline, not a universal
-ranking: transform, layout, and permutation were not swept in this first pass.
-Receipt: `labs/data/lane_sweep_report.json`.
+Versioned `LaneSpec` plus a conformance-first sweep produced 56 E8/D4 candidates; all passed and 15
+were Pareto non-dominated on the fixed 64D corpus. The frontier runs from D4 q2 at 16 B/code and MSE
+44.319 to E8 q8+r8 at 133 B/code and MSE 7e-08; mid-range E8 q6+r5 is 93 B and MSE 0.000081. The
+JSONL cache reused 56/56 rows on the second run. This harness baseline is not a universal ranking:
+transform, layout, and permutation were not swept. Receipt: `labs/data/lane_sweep_report.json`.
 
 ## Result 36: Data-only lane leaderboard
 
-The T33 frontier is published at `/lanes` with 15 Pareto lanes. A
-data-only submission schema and validator were added; the reference frontier
-submission validates as `reproduced`, tampered metrics remain `measured`, and
-bad hashes or non-finite metrics are rejected. The validator never executes the
-submitted command. Promotion remains a release action, documented in
-`labs/LANE_DEFAULT.md`.
+The T33 frontier is published at `/lanes` with 15 Pareto lanes. A data-only submission schema and
+validator were added; the reference frontier submission validates as `reproduced`, tampered metrics
+remain `measured`, and bad hashes or non-finite metrics are rejected. The validator never executes
+the submitted command. Promotion remains a release action (`labs/LANE_DEFAULT.md`).
 
 ## Result 37: Worker + edge validator
 
-`experiments/lane_worker.py` emits a data-only submission for one lane on the
-fixed corpus. The default E8 6+5 lane reproduces at 93 B/code and
-MSE 0.00008066 (`labs/data/lane_worker_submission.json`). The Pages Function at
-`/api/lanes/validate` performs bounded schema/hash/metric validation and returns
-`measured`; it never executes the command or requires a network.
-`tests/lane_edge.test.mjs` (16 tests) covers the canonical hash, acceptance,
+`experiments/lane_worker.py` emits a data-only submission for one lane on the fixed corpus. The
+default E8 6+5 lane reproduces at 93 B/code and MSE 0.00008066
+(`labs/data/lane_worker_submission.json`). The Pages Function at `/api/lanes/validate` performs
+bounded schema/hash/metric validation and returns `measured`; it never executes the command or
+requires a network. `tests/lane_edge.test.mjs` (16 tests) covers the canonical hash, acceptance,
 tampering, non-finite metrics, readiness, byte caps, and guard paths.
 
 ## Result 38: Free-tier edge guards
 
-The edge validator is bounded for Cloudflare Pages free-tier limits: 64 KiB
-body cap, JSON-only content type, 60s per-hashed-client cooldown, and a
-10-minute denylist after three failed validations. `MYCELIUM_LANE_EDGE_KV` is the optional
-cross-isolate binding; without it the limiter is isolate-local. No bodies are
-stored, no commands run, and the heavy sweep stays in `experiments/lane_worker.py`.
-The same Node test file covers the guard paths.
+The edge validator is bounded for Cloudflare Pages free-tier limits: 64 KiB body cap, JSON-only
+content type, 60s per-hashed-client cooldown, and a 10-minute denylist after three failed
+validations. `MYCELIUM_LANE_EDGE_KV` is the optional cross-isolate binding; without it the limiter
+is isolate-local. No bodies are stored, no commands run, and the heavy sweep stays in
+`experiments/lane_worker.py`; the same Node test file covers the guard paths.
 
 ## Result 39: Local key shards, exact fanout
 
-`ShardedDB` routes keys with SHA-256, writes one normal `MyceliumKV` per shard,
-and keeps a checksummed manifest. On 512 x 64D with 4 shards, distribution is
-[137, 117, 136, 122], global recall@10 is 1.0, reload is 3.89 ms, and the shard
-set is 0.116 MB. Twenty deletes disappear after reload; 492 keys remain. The
-first fanout with one worker costs 4.12 ms versus 2.30 ms flat, so this is a
-boundary and durability win, not a latency win. Receipt:
-`labs/data/shard_report.json`. T234 and T235 add bounded
-parallel fanout for multi-core hosts; see `docs/SHARDING.md`.
+`ShardedDB` routes keys with SHA-256, writes one normal `MyceliumKV` per shard, and keeps a
+checksummed manifest. On 512 x 64D with 4 shards, distribution is [137, 117, 136, 122], global
+recall@10 is 1.0, reload is 3.89 ms, and the shard set is 0.116 MB. Twenty deletes disappear after
+reload; 492 keys remain. The first fanout with one worker costs 4.12 ms versus 2.30 ms flat, so this
+is a boundary and durability win, not a latency win. Receipt: `labs/data/shard_report.json`.
+T234/T235 add bounded parallel fanout for multi-core hosts; see `docs/SHARDING.md`.
 
 ## Result 40: Portable shards, Node fanout
 
-T38 exports one `MYCS3` per shard plus a checksummed `mycelium-shard-portable@1`
-manifest. On 512 x 64D with 4 compact shards: 93 B/code, 0.0506 MB, Node load
-10.3 ms, Node search 8.8 ms for 24 queries. Top-1 matches the Python source on
-all 24 queries; recall@10 is 0.9958 because the portable reader searches decoded
-codes, not the original vectors. Node verifies every shard SHA-256 before load.
+T38 exports one `MYCS3` per shard plus a checksummed `mycelium-shard-portable@1` manifest. On 512 x
+64D with 4 compact shards: 93 B/code, 0.0506 MB, Node load 10.3 ms, Node search 8.8 ms for 24
+queries. Top-1 matches the Python source on all 24 queries; recall@10 is 0.9958 because the portable
+reader searches decoded codes, not original vectors. Node verifies every shard SHA-256 before load.
 Receipt: `labs/data/shard_portable_report.json`.
 
 ## Result 41: Real-corpus holdout frontier
 
-On 20 Newsgroups LSA (2000 fit, 300 held out), all 56 D4/E8 lane candidates
-passed; 22 are Pareto. D4 6-bit reaches 92.9% recall@10 at 48 B, E8 6+5 reaches
-96.8% at 93 B, and E8 7+5 reaches 97.4% at 101 B. Recall is against exact
-source-vector brute force, not self-hit. The corpus hash and all rows are in
-`labs/data/lane_real_report.json` and `lane_real_scores.jsonl`.
+On 20 Newsgroups LSA (2000 fit, 300 held out), all 56 D4/E8 lane candidates passed; 22 are Pareto.
+D4 6-bit reaches 92.9% recall@10 at 48 B, E8 6+5 reaches 96.8% at 93 B, and E8 7+5 reaches 97.4% at
+101 B. Recall is against exact source-vector brute force, not self-hit. Corpus hash and rows:
+`labs/data/lane_real_report.json`, `labs/data/lane_real_scores.jsonl`.
 
 ## Result 42: Real-corpus leaderboard
 
-`/lanes` now renders both the synthetic T33 frontier and the real T39
-holdout, including source, fit/holdout counts, corpus hash, per-lane metrics,
-and links to the raw report and scores. The store page links the real holdout,
-so the synthetic table is no longer the only promotion evidence.
+`/lanes` renders both the synthetic T33 frontier and the real T39 holdout, including source,
+fit/holdout counts, corpus hash, per-lane metrics, and links to the raw report and scores. The store
+page links the real holdout, so the synthetic table is no longer the only promotion evidence.
 
 ## Result 43: Promotion dry run, not a mandate
 
-T41 ran a 24-voter synthetic role panel on `e8 6+5 → e8 7+5`. The panel split
-13 keep / 11 promote / 0 abstain, quorum met, recommendation keep 6+5. The
-simulation is explicitly `binding: false`; the default is unchanged. Storage and
-release roles opposed the +8 B (+8.6%) change; accuracy and agent roles supported
-the +0.6 recall-point gain and lower MSE. Objections are recorded in
-`labs/data/lane_promotion_vote.json`; the gate history is in `docs/PROMOTION.md`.
+T41 ran a 24-voter synthetic role panel on `e8 6+5 → e8 7+5`. The panel split 13 keep / 11 promote /
+0 abstain, quorum met, recommendation keep 6+5. The simulation is explicitly `binding: false`; the
+default is unchanged. Storage and release roles opposed the +8 B (+8.6%) change; accuracy and agent
+roles supported the +0.6 recall-point gain and lower MSE. Objections are in
+`labs/data/lane_promotion_vote.json`; gate history is in `docs/PROMOTION.md`.
 
 ## Result 44: Local browser lab
 
-`/lab` defaults to 56 E8/D4 lanes on a deterministic 192-vector local corpus
-with 64 held-out queries; an opt-in adds six high-recall lanes for 62. The
-historical single-run device receipt records 394 ms and 20 Pareto lanes. Current
-receipts: the opt-in 62-lane run (`labs/data/browser_high_recall_t283_99zbk.json`)
-takes 312.2 ms with 24 Pareto lanes and verifies 62/62 lanes; the five-run
-56-lane example (`labs/data/browser_receipt_example.json`) takes 1,849 ms, and
-`labs/data/browser_receipt_verification.json` recomputes 29 aggregate Pareto
-appearances (the example carries 2 of them). Browser D4/E8 encoders match
-Python golden bytes. The worker starts only after consent, stops when you leave
-the page or close the tab, and has no upload path. A 100% synthetic recall is
-possible and is not a real-corpus claim. This is a local lab, not a grid; T44
-adds receipts only after the production KV binding and trusted recomputation.
-Production receipts are live; the staging preview is degraded and optional.
+`/lab` defaults to 56 E8/D4 lanes on a deterministic 192-vector local corpus with 64 held-out
+queries; an opt-in adds six high-recall lanes for 62. The historical single-run device receipt
+records 394 ms and 20 Pareto lanes. Current receipts: the opt-in 62-lane run
+(`labs/data/browser_high_recall_t283_99zbk.json`) takes 312.2 ms with 24 Pareto lanes and verifies
+62/62 lanes; the five-run 56-lane example (`labs/data/browser_receipt_example.json`) takes 1,849 ms,
+and `labs/data/browser_receipt_verification.json` recomputes 29 aggregate Pareto appearances (the
+example carries 2). Browser D4/E8 encoders match Python golden bytes. The worker starts only after
+consent, stops when you leave the page or close the tab, and has no upload path. A 100% synthetic
+recall is possible and is not a real-corpus claim. This local lab is not a grid; T44 adds receipts
+only after the production KV binding and trusted recomputation. Production receipts are live; the
+staging preview is degraded and optional.
 
 ## Result 45: Browser receipt and Node 7+5 gate
 
 The first browser export was a legacy single-run payload (historical receipt;
-`labs/data/browser_receipt_legacy_example.json` keeps the trimmed shape). The
-T44a validator accepts it as `legacy-browser-job@0` (56 lanes, 20 Pareto,
-verification false), and the new export schema is `mycelium-browser-job@1`.
+`labs/data/browser_receipt_legacy_example.json` keeps the trimmed shape). The T44a validator accepts
+it as `legacy-browser-job@0` (56 lanes, 20 Pareto, verification false); the new export schema is
+`mycelium-browser-job@1`.
 
-T42a cleared the Node half of the 7+5 gate: a 256-vector E8 7+5 snapshot is
-101 B/code; Node loads it, reports the same codec and checksum, and returns the
-same top-1 as Python (`labs/data/lane_node_conformance.json`). T42b cleared the
-second-corpus and larger-holdout gate on sklearn digits
-(`labs/data/lane_second_corpus.json`: 168/168 evaluations passed, 1,197 fit and
-600 queries). The remaining gates were real role votes with
-conflict-of-interest disclosure and a migration note (draft at
-`docs/MIGRATION.md`). Later, T225 recorded a single-maintainer decision to keep
-6+5; no community vote was claimed (`labs/data/lane_gate.json`).
+T42a cleared the Node half of the 7+5 gate: a 256-vector E8 7+5 snapshot is 101 B/code; Node loads
+it, reports the same codec and checksum, and returns the same top-1 as Python
+(`labs/data/lane_node_conformance.json`). T42b cleared the second-corpus and larger-holdout gate on
+sklearn digits (`labs/data/lane_second_corpus.json`: 168/168 evaluations passed, 1,197 fit and 600
+queries). Remaining gates were real role votes with conflict-of-interest disclosure and a migration
+note (draft at `docs/MIGRATION.md`). Later, T225 recorded a single-maintainer decision to keep 6+5;
+no community vote was claimed (`labs/data/lane_gate.json`).
 
 ## Result 46: Package vertical slice
 
-`from mycelium import MyceliumDB, MyceliumKV, LaneSpec` is now the public path.
-A fresh process imports without `experiments` or `scipy`. On 512 x 64D: batch put
-12.0 ms, search 0.092 ms, first compact flush 265.9 ms, export 37.3 ms, portable
-0.051 MB, top-3 self-hit. The first flush is fitting + encoding; it is reported
-separately from export. See `docs/PACKAGE.md`; receipt:
+`from mycelium import MyceliumDB, MyceliumKV, LaneSpec` is now the public path. A fresh process
+imports without `experiments` or `scipy`. On 512 x 64D: batch put 12.0 ms, search 0.092 ms, first
+compact flush 265.9 ms, export 37.3 ms, portable 0.051 MB, top-3 self-hit. The first flush is
+fitting + encoding, reported separately from export. See `docs/PACKAGE.md`; receipt:
 `labs/data/package_vslice_report.json`.
 
 ## Result 47: DB lifecycle and writer lock
 
-`MyceliumDB` now acquires an exclusive `<path>.lock`, supports context-managed
-close, exposes iteration/items, and rejects reads/writes after close. A second
-writer gets `DatabaseLockedError`. Existing reopen experiments were corrected to
-close the first handle. The contract is one writer per path; local transactions
-(T109), one-way replication (T108), and read-only HTTP replicas (T142) were added
-later, while multi-writer concurrency and automatic failover are still not
-claimed. See `docs/DB.md`; tests: `tests/test_db_lifecycle.py`.
+`MyceliumDB` now acquires an exclusive `<path>.lock`, supports context-managed close, exposes
+iteration/items, and rejects reads/writes after close. A second writer gets `DatabaseLockedError`.
+Existing reopen experiments close the first handle. The contract is one writer per path; local
+transactions (T109), one-way replication (T108), and read-only HTTP replicas (T142) were added
+later, while multi-writer concurrency and automatic failover are still not claimed. See
+`docs/DB.md`; tests: `tests/test_db_lifecycle.py`.
 
 ## Result 48: Fair-tuned external baselines on SIFT1M
 
-S2's first slice compares Mycelium with FAISS 1.16.1, pgvector 1.0.0, and
-Qdrant 1.20.3 on 1M x 128D SIFT1M. Approximate indexes tune `nprobe`,
-`efSearch`, `probes`, or `hnsw_ef` on 200 test queries and are measured on a
-disjoint 1,000-query slice. FAISS flat is 6.7x faster than the Mycelium flat
-Python path at the same recall; the Mycelium snapshot is 3.4x smaller. FAISS
-HNSW reaches 0.975 recall at 0.22 ms; Qdrant reaches 0.967 at 1.14 ms; pgvector
-reaches 0.973-0.975 at 4.53-5.39 ms. Mycelium E8-IVF reaches 0.9962 recall but
-p50 156 ms, a 224 s lazy first build, and 7.7 GB RSS. Chunked decoded storage
-cut that RSS from 9.9 GB. Even the service baselines are 29-137x faster than
-Mycelium E8-IVF. This is a historical baseline from that release era and a negative result
-for competitor parity on that Python query path, not a codec result. Receipts:
-`labs/data/s2_baselines.json` and `labs/data/s2_services.json`. Later runs are
-noted in `labs/reports/S2_BASELINES.md`. See `/scale`.
+S2's first slice compares Mycelium with FAISS 1.16.1, pgvector 1.0.0, and Qdrant 1.20.3 on 1M x 128D
+SIFT1M. Approximate indexes tune `nprobe`, `efSearch`, `probes`, or `hnsw_ef` on 200 test queries
+and are measured on a disjoint 1,000-query slice. FAISS flat is 6.7x faster than Mycelium flat
+Python at the same recall; the Mycelium snapshot is 3.4x smaller. FAISS HNSW reaches 0.975 recall at
+0.22 ms; Qdrant reaches 0.967 at 1.14 ms; pgvector reaches 0.973-0.975 at 4.53-5.39 ms. Mycelium
+E8-IVF reaches 0.9962 recall but p50 156 ms, a 224 s lazy first build, and 7.7 GB RSS. Chunked
+decoded storage cut that RSS from 9.9 GB. Even the service baselines are 29-137x faster than
+Mycelium E8-IVF. This historical baseline is a negative result for competitor parity on that Python
+query path, not a codec result. Receipts: `labs/data/s2_baselines.json`,
+`labs/data/s2_services.json`; later runs are in `labs/reports/S2_BASELINES.md`. See `/scale`.
 
 ## Result 49: Bounded reliability slice
 
-The T121 S5 slice is a historical receipt in `labs/reports/S5_RELIABILITY.md`:
-11 fault scenarios, 600 deterministic fuzz cases, and a 60 s soak. All 11
-scenarios passed: crash replay, torn-WAL repair with `verify()` failing closed
-until `acknowledge_repair()`, truncated and bit-flipped snapshots, MYCS3
-truncation/checksum, MYCS4 section CRC, an injected atomic-replace failure, a
-second writer, stale-WAL restore, and corrupt restore. The first slice rejected
-200/200 MYCS3 and 199/200 MYCS4 cases with no non-`ValueError` outcome; the one
-accepted MYCS4 mutation landed in reserved header padding. Since ADR-55, both
-readers require those bytes to be zero; current receipts reject 100/100 MYCS3
-and 100/100 MYCS4 cases. The WAL was the negative result at the time: 200/200
-mutated `MYCW1` logs opened because frames had no checksum. T126 added the
-`MYCW2` CRC-32 frame format, and T174 adds read-only deferred damage reporting
-and failed-append rollback, so the current reader truncates at a damaged frame,
-reports the repair, and does not replay altered frames. The historical 60 s soak
-completed 546 cycles and 41,770 operations with 0 errors, `verify()` true,
-p50 14.44 ms, p99 637.04 ms, and RSS 46.4 -> 77.6 MB. The slice found and fixed
-a real break: a bit-flipped compressed `.npz` leaked `zlib.error` from
-`MyceliumDB.open()`; `mycelium/store/kv.py` now wraps it as `ValueError`.
-T191 later expanded the fault matrix to 17 scenarios. Current receipts:
-`labs/data/t248_reliability.json` records 23 scenarios with 0 failed and 300
-fuzz cases (100 each for MYCS3, MYCS4, WAL) with 0 non-`ValueError` outcomes;
-`labs/data/s5_soak_600.json` records 600.035 s, 27,476 cycles, 2,649,435
-operations, 0 errors, p50 6.55 ms, p99 81.63 ms, and max RSS 59.7 MB. T228
-completed the 24 h soak gate (run `49800274737`, 86,400.048 s, 4,182,770
-cycles, 403,635,305 operations, 0 errors, `verify_ok` true;
-`labs/data/t228_soak_24h.json`). The bounded 1M SIGKILL/replay drill (T139)
-passes 3/3 (`labs/data/t139_crash_matrix.json`). See
+The T121 S5 slice is a historical receipt in `labs/reports/S5_RELIABILITY.md`: 11 fault scenarios,
+600 deterministic fuzz cases, and a 60 s soak. All 11 scenarios passed: crash replay, torn-WAL
+repair with `verify()` failing closed until `acknowledge_repair()`, truncated and bit-flipped
+snapshots, MYCS3 truncation/checksum, MYCS4 section CRC, an injected atomic-replace failure, a
+second writer, stale-WAL restore, and corrupt restore. The first slice rejected 200/200 MYCS3 and
+199/200 MYCS4 cases with no non-`ValueError` outcome; the one accepted MYCS4 mutation landed in
+reserved header padding. Since ADR-55, both readers require those bytes to be zero; current receipts
+reject 100/100 MYCS3 and 100/100 MYCS4 cases. The WAL was the negative result at the time: 200/200
+mutated `MYCW1` logs opened because frames had no checksum. T126 added the `MYCW2` CRC-32 frame
+format, and T174 adds read-only deferred damage reporting and failed-append rollback, so the current
+reader truncates at a damaged frame, reports the repair, and does not replay altered frames. The
+historical 60 s soak completed 546 cycles and 41,770 operations with 0 errors, `verify()` true, p50
+14.44 ms, p99 637.04 ms, and RSS 46.4 -> 77.6 MB. The slice found and fixed a real break: a
+bit-flipped compressed `.npz` leaked `zlib.error` from `MyceliumDB.open()`; `mycelium/store/kv.py`
+now wraps it as `ValueError`. T191 later expanded the fault matrix to 17 scenarios. Current
+receipts: `labs/data/t248_reliability.json` records 23 scenarios with 0 failed and 300 fuzz cases
+(100 each for MYCS3, MYCS4, WAL) with 0 non-`ValueError` outcomes; `labs/data/s5_soak_600.json`
+records 600.035 s, 27,476 cycles, 2,649,435 operations, 0 errors, p50 6.55 ms, p99 81.63 ms, and max
+RSS 59.7 MB. T228 completed the 24 h soak gate (run `49800274737`, 86,400.048 s, 4,182,770 cycles,
+403,635,305 operations, 0 errors, `verify_ok` true; `labs/data/t228_soak_24h.json`). The bounded 1M
+SIGKILL/replay drill (T139) passes 3/3 (`labs/data/t139_crash_matrix.json`). See
 `labs/reports/S5_RELIABILITY.md`, `labs/reports/T191_RELIABILITY.md`, and
 `labs/reports/T228_SOAK_24H.md`.
 
 ## Result 50: Precision shelf and near-exact residual E8
 
-The T266/T272 sweeps locate the precision-recall shelf on real corpora. For
-coordinate decimal rounding, recall is within `1e-3` of plateau at 3-4 decimal
-places, while zero missed top-10 queries needs 4-6 places depending on corpus.
-For squared-L2 score rounding, recall@10 is 0.9998-1.0 at 4 decimals; exact
-ordered top-10 needs 4-6. High-bit residual E8 is the compact near-exact lever:
-on the 1,000/600/1,142 held-out queries, 6+10 (133 B) had zero missed top-10
-queries on digits and repository text and one miss on 20 Newsgroups; 6+14
-(165 B) had zero misses on all three. On a 10,800-query multi-seed holdout,
-6+14 (165 B scalar) still had zero missed top-10 queries but 6 exact-order
-swaps (the 166 B E8 variant had 3); 6+16 (181 B scalar, 182 B E8 lattice)
-matched exact ordered top-10 on all 10,800 queries. Orthogonal mixing (T270)
-cut MSE by 20-93% at equal bytes, but no one basis won everywhere, so existing
-opt-in Hadamard remains the shipped transform. Finite holdouts cannot prove a
-one-in-a-trillion miss rate: zero misses over 10,800 queries bounds the rate
-near `3.4e-4` at 95% confidence, not `1e-12`. Receipts:
-`labs/data/precision_shelf_t266_m7wwc.json`,
-`labs/data/near_exact_holdout_t272_ca4bf.json`, and
-`labs/data/rotation_sweep_t270_zymf3.json`. Reports:
-`labs/reports/T266_PRECISION_SHELF.md`,
-`labs/reports/T272_NEAR_EXACT_HOLDOUT.md`, and
+The T266/T272 sweeps locate the precision-recall shelf on real corpora. For coordinate decimal
+rounding, recall is within `1e-3` of plateau at 3-4 decimal places, while zero missed top-10 queries
+needs 4-6 places depending on corpus. For squared-L2 score rounding, recall@10 is 0.9998-1.0 at 4
+decimals; exact ordered top-10 needs 4-6. High-bit residual E8 is the compact near-exact lever: on
+the 1,000/600/1,142 held-out queries, 6+10 (133 B) had zero missed top-10 queries on digits and
+repository text and one miss on 20 Newsgroups; 6+14 (165 B) had zero misses on all three. On a
+10,800-query multi-seed holdout, 6+14 (165 B scalar) still had zero missed top-10 queries but 6
+exact-order swaps (the 166 B E8 variant had 3); 6+16 (181 B scalar, 182 B E8 lattice) matched exact
+ordered top-10 on all 10,800 queries. Orthogonal mixing (T270) cut MSE by 20-93% at equal bytes, but
+no one basis won everywhere, so existing opt-in Hadamard remains the shipped transform. Finite
+holdouts cannot prove a one-in-a-trillion miss rate: zero misses over 10,800 queries bounds the rate
+near `3.4e-4` at 95% confidence, not `1e-12`. Receipts: `labs/data/precision_shelf_t266_m7wwc.json`,
+`labs/data/near_exact_holdout_t272_ca4bf.json`, and `labs/data/rotation_sweep_t270_zymf3.json`.
+Reports: `labs/reports/T266_PRECISION_SHELF.md`, `labs/reports/T272_NEAR_EXACT_HOLDOUT.md`, and
 `labs/reports/T270_ROTATION_SWEEP.md`.
 
 ## Reproduce
