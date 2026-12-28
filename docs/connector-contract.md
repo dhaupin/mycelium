@@ -116,17 +116,15 @@ one connector. Do not encode a 1:1 assumption in the registry.
 
 ## Validation rules
 
-`validate_connector_spec()` rejects:
+Manifest ids, versions, capability maps, and JSON-safe data follow the
+[golden rules](/mycelium/extensions#golden-rules). `validate_connector_spec()`
+also rejects:
 
-- an id or family that is not namespaced lower case;
-- an id whose prefix does not equal the family;
-- a version below 1 or a boolean version;
 - a transport that is not a lower-case name;
 - a default port outside 1..65535, including a boolean;
 - a default adapter that is not `null` or a namespaced id;
 - a `supported_adapters` list with a non-namespaced id, a duplicate, or a
   `default_adapter` not in the list;
-- capability keys that are not strings or values that are not booleans;
 - an empty description.
 
 `register_connector()` additionally rejects a connector that does not define a

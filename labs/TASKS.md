@@ -9,8 +9,8 @@ Next key: run the allocator; do not write a future key into this file.
 
 ## Live state
 
-- **Active task:** none; T469-DOCS-172AN, T468-DOCS-Y5WR8, T467-DOCS-5A3HT, T466-DOCS-H6Y8N, T465-SQL-9F19F, T464-SQL-YEAPR, T463-DOCS-P4PR5, and the cleanup/performance tasks are done.
-- **Latest finished:** T469-DOCS-172AN (HTTP and Python API drift tests, five-page docs trim, contributor walk), T468-DOCS-Y5WR8 (CLI help and error-code drift tests, five-page docs trim, published help and error cleanup), T467-DOCS-5A3HT (per-page docs coverage ledger, older-page accuracy recheck, five-page docs trim, changelog audit), T466-DOCS-H6Y8N (docs drift checks for corpus counts, coreforge version, and site routes; five-page docs trim; accuracy sweep of previously unopened pages; coverage ledger), T465-SQL-9F19F (PostgreSQL ordered-set aggregates with `WITHIN GROUP`), T464-SQL-YEAPR (PostgreSQL standard paging: `LIMIT ALL`, `OFFSET n ROWS`, `FETCH FIRST|NEXT ... ROWS ONLY`), T461-OPS-63WPQ (claim cleanup, owner PR rule, full suites), T463-PERF-Y5D3C (SQL filtered LIMIT early stop), T462-PERF-56D3A (compound exact payload count), T461-PERF-4CAAA (transaction scan limit), T463-DOCS-P4PR5 (corpus count sweep to 121/107/69, five docs trims, newest-work coverage, and README onboarding walk), T462-SQL-KGDAX (multiple-column `UPDATE ... SET (a, b) = <row>`), T461-SQL-978HA (multi-column subquery as a row value, row `IS [NOT] NULL`, duplicate-key `row_to_json`), T461-DOCS-WE5NG (soak write-up, final skip comments, colony/shell accuracy sweep, and five-page docs trim), T458-DOCS-7BS7C (skip audit, shell verification, visual capture, and doc trims), T460-PERF-0PBFP (filter predicate compiler), T459-PERF-3A8K7 (transaction filtered scan), T458-PERF-FB6D3 (non-point UPDATE/DELETE pushdown), T459-DOCS-4E6FP (docs deploy link and trailing-slash gate), T458-SQL-WRATS (positional `ORDER BY` over a `VALUES` list and MySQL `column_0` names), T456-DOCS-AWRZQ (coreforge shell-page confirmation, skipped gates, merge decisions, and unopened-page sweep), T457-SITE-4M2QK (forage current shard), T456-OPS-BNVF2 (refreshed search-perf baseline), T455-PERF-77FYF (T453 first ordered read fix), T455-DOCS-H66P9 (archive audit and coverage/accuracy pass), T454-PERF-CK65X, T453-PERF-X9GND, T452-PERF-GCFV8, T451-PERF-S5FCQ (engine wins rounds), T452-DOCS-16P1J (docs cleanup and simplification pass), T451-DOCS-MHDS6 (docs accuracy pass after the 0.5.1 cut), T448-T450 (payload-index replace, compiled point UPDATE, 0.5.1 release readiness), T441-T446 (six SQL grammar gaps), T438-T439 (official pools, symbiont mode, local work, pool progress, and colony roster views), T430-T437 (`ROWS FROM`, calendar `generate_series`, intervals, arrays, `ANY`/`ALL`, partial pushdown), T428-T429 (CLI/nav coverage and the forage page).
+- **Active task:** none; T470-DOCS-T00M2, T469-DOCS-172AN, T468-DOCS-Y5WR8, T467-DOCS-5A3HT, T466-DOCS-H6Y8N, T465-SQL-9F19F, T464-SQL-YEAPR, T463-DOCS-P4PR5, and the cleanup/performance tasks are done.
+- **Latest finished:** T470-DOCS-T00M2 (Node/SQL docs drift tests, duplicate merges, five-page docs trim), T469-DOCS-172AN (HTTP and Python API drift tests, five-page docs trim, contributor walk), T468-DOCS-Y5WR8 (CLI help and error-code drift tests, five-page docs trim, published help and error cleanup), T467-DOCS-5A3HT (per-page docs coverage ledger, older-page accuracy recheck, five-page docs trim, changelog audit), T466-DOCS-H6Y8N (docs drift checks for corpus counts, coreforge version, and site routes; five-page docs trim; accuracy sweep of previously unopened pages; coverage ledger), T465-SQL-9F19F (PostgreSQL ordered-set aggregates with `WITHIN GROUP`), T464-SQL-YEAPR (PostgreSQL standard paging: `LIMIT ALL`, `OFFSET n ROWS`, `FETCH FIRST|NEXT ... ROWS ONLY`), T461-OPS-63WPQ (claim cleanup, owner PR rule, full suites), T463-PERF-Y5D3C (SQL filtered LIMIT early stop), T462-PERF-56D3A (compound exact payload count), T461-PERF-4CAAA (transaction scan limit), T463-DOCS-P4PR5 (corpus count sweep to 121/107/69, five docs trims, newest-work coverage, and README onboarding walk), T462-SQL-KGDAX (multiple-column `UPDATE ... SET (a, b) = <row>`), T461-SQL-978HA (multi-column subquery as a row value, row `IS [NOT] NULL`, duplicate-key `row_to_json`), T461-DOCS-WE5NG (soak write-up, final skip comments, colony/shell accuracy sweep, and five-page docs trim), T458-DOCS-7BS7C (skip audit, shell verification, visual capture, and doc trims), T460-PERF-0PBFP (filter predicate compiler), T459-PERF-3A8K7 (transaction filtered scan), T458-PERF-FB6D3 (non-point UPDATE/DELETE pushdown), T459-DOCS-4E6FP (docs deploy link and trailing-slash gate), T458-SQL-WRATS (positional `ORDER BY` over a `VALUES` list and MySQL `column_0` names), T456-DOCS-AWRZQ (coreforge shell-page confirmation, skipped gates, merge decisions, and unopened-page sweep), T457-SITE-4M2QK (forage current shard), T456-OPS-BNVF2 (refreshed search-perf baseline), T455-PERF-77FYF (T453 first ordered read fix), T455-DOCS-H66P9 (archive audit and coverage/accuracy pass), T454-PERF-CK65X, T453-PERF-X9GND, T452-PERF-GCFV8, T451-PERF-S5FCQ (engine wins rounds), T452-DOCS-16P1J (docs cleanup and simplification pass), T451-DOCS-MHDS6 (docs accuracy pass after the 0.5.1 cut), T448-T450 (payload-index replace, compiled point UPDATE, 0.5.1 release readiness), T441-T446 (six SQL grammar gaps), T438-T439 (official pools, symbiont mode, local work, pool progress, and colony roster views), T430-T437 (`ROWS FROM`, calendar `generate_series`, intervals, arrays, `ANY`/`ALL`, partial pushdown), T428-T429 (CLI/nav coverage and the forage page).
 - **Corpora:** PostgreSQL 121/121, MySQL 107/107, SQLite 69/69; shared conformance 15/15.
 - **Release:** the local tree carries the 0.5.1 cut but is not tagged; 0.5.0 remains the published release on npm, PyPI, native PyPI (four wheels), and crates.io. `web/src/data/releases.json` is the source for registry status. T161-T163 exercised the release lane. Next open: the S7 site/operations pilot.
 - **Site and docs:** coreforge 1.11.0 builds 30 routes from `site.config.js` + `web/src` + `web/public`; `web/dist` is generated and ignored; docs deploy to `https://docs.creadev.org/mycelium`.
@@ -19,6 +19,57 @@ Next key: run the allocator; do not write a future key into this file.
 - **Long soak:** the 24-hour gate passed in T228 (run `49800274737`, 86,400.048 s, 0 errors), and local T461-DOCS-WE5NG completed 86,400.045 s with 0 errors, 0 WAL repairs, 222.1 MB peak RSS, and p99 154.642 ms (receipt `.soak-24h/receipt.json`; report `labs/reports/T461_SOAK_24H.md`); resumable runs and hosts are in `docs/SOAK.md`.
 - **Open:** S7 site/operations pilot, codec proposals (`docs/CODEC_PROPOSALS.md`), research fork T10 (T11 closed negative), and community roster seats.
 - **History:** full session notes, per-task detail, the 2026-12-17 labs metric snapshot, and the coreforge migration checklist are in [TASKS_ARCHIVE.txt](TASKS_ARCHIVE.txt); the prior full AGENTS.md notes are in [AGENTS_ARCHIVE.txt](AGENTS_ARCHIVE.txt). Pinned measurements stay in [LAWS.md](LAWS.md).
+
+## Session note (2026-12-28, T470-DOCS-T00M2)
+
+Branch `integration/t470-node-sql-drift-2026-12-28`: added
+`tests/test_node_api_docs.py`. It runs a Node probe against the package itself
+to compare package exports, subpath modules, class/static/instance methods,
+constructor and call options, README examples, and docs mentions with the real
+`mycelium-db` modules. It also exercises the documented snapshot `append` delta
+options (`auto_compact`, `compact_records`, `compact_bytes`). Deliberate break:
+renaming `searchBatch` and `options.compact_records` in
+`integrations/vant/lib/mycelium-snapshot.js` failed the method and option checks
+(`assert 'searchBatch' in ...`,
+`does not read documented option 'compact_records'`); restored and the test
+passed again (4 passed). Fixed Node doc drift: package README `snapshot.append`,
+`docs/API.md` `search()`, `docs/FINDINGS.md` append wording, and adapter append
+receiver.
+
+SQL: probed documented support claims against
+`mycelium_ext/adapters/sql/dialect.py` and a live engine on all three dialects.
+MySQL now returns `supports_grouping_sets() -> False`; `_grouping_value` rejects
+`GROUPING()` when grouping sets are unsupported. `docs/SQL.md` now limits
+aggregate `FILTER` to PostgreSQL and SQLite (MySQL rejects `42601`), states the
+grouping-construct rejections and `42601`, and fixes locking forms/error codes
+and the MySQL `grouping-sets` marker reason. Added `tests/test_sql_docs.py`:
+documented scalar/JSON functions stay allowlisted and defined, and documented
+operators, clauses, and unsupported markers match engine results.
+
+Duplicate merges (one home, other links): INSTALL quickstart -> README `#use-it`;
+docs index intro -> README; PREFIX_DELETE/UPDATES Node full-save codec sentence -> CLI
+`#node-cli`; VOTES publish steps -> COMMUNITY `#publish-a-recorded-change`;
+PROMOTION T52 status -> VOTES and COMMUNITY; VOTES raw-pixel caveat -> PROMOTION;
+ADAPTERS/connector-contract common manifest validation -> EXTENSIONS
+`#golden-rules`; REMOTE vector fanout/receipt -> VECTOR_SHARDS
+`#mycs4-export-and-remote-fanout` (kept Node reader note). No separate site-content
+dupes beyond generated `docs/{how,what,why}.md`.
+
+Trims: `docs/SRV.md` 206 -> 182, `docs/SHARDING.md` 206 -> 186,
+`docs/BENCHMARK.md` 205 -> 185, `docs/BROWSER_COMPUTE.md` 201 -> 182,
+`docs/AUDIT.md` 201 -> 185; facts, commands, numbers, headings, and links kept.
+Updated their coverage ledger rows plus other edited docs. Regenerated the
+community snapshot/pointer/receipt after the `docs/PROMOTION.md` hash changed
+and adopted the four refreshed `/community` visual baselines (row-0022).
+
+Checks: `python3 scripts/check_docs.py` checked 498 markdown files, 0 missing
+links, 0 release-version drift, 0 corpus-count drift, 0 site-claim drift;
+`python3 scripts/task_ids.py check` 362 rows, max T470; changelog gate passed
+(8 fragments open); `npm run check` passed 42 gates; `npm run sync:check`
+passed; `npm run eyes:check` passed 24 baselines; `python3 scripts/preflight.py --changed`
+passed including build (30/30 pages) and web contract (13 passed); focused
+tests 95 passed, 3 skipped; `node --test tests/package_check.test.mjs` 5
+passed; full `python3 -m pytest -q` passed 4958 tests with 12 skipped in 482.82s.
 
 ## Session note (2026-12-28, T469-DOCS-172AN)
 
@@ -368,28 +419,28 @@ All 73 `docs/*.md` pages, one row each. Start the next pass with the oldest task
 
 | Page | Last checked | Checked against | Task |
 | --- | --- | --- | --- |
-| `docs/ADAPTERS.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
+| `docs/ADAPTERS.md` | 2026-12-28 | code | T470-DOCS-T00M2 |
 | `docs/ALGORITHMS.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
-| `docs/API.md` | 2026-12-28 | code | T469-DOCS-172AN |
-| `docs/AUDIT.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
+| `docs/API.md` | 2026-12-28 | code | T470-DOCS-T00M2 |
+| `docs/AUDIT.md` | 2026-12-28 | code | T470-DOCS-T00M2 |
 | `docs/BACKUPS.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
 | `docs/BATCHES.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
-| `docs/BENCHMARK.md` | 2026-12-28 | code, receipts | T466-DOCS-H6Y8N |
+| `docs/BENCHMARK.md` | 2026-12-28 | code, receipts | T470-DOCS-T00M2 |
 | `docs/BRANCHES.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
-| `docs/BROWSER_COMPUTE.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
+| `docs/BROWSER_COMPUTE.md` | 2026-12-28 | code | T470-DOCS-T00M2 |
 | `docs/BUDGET.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
 | `docs/CHANGEFEED.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
 | `docs/CLI.md` | 2026-12-28 | code | T468-DOCS-Y5WR8 |
 | `docs/CODECS.md` | 2026-12-28 | code, receipts | T468-DOCS-Y5WR8 |
 | `docs/CODEC_PROPOSALS.md` | 2026-12-28 | code, live site | T469-DOCS-172AN |
-| `docs/COMMUNITY.md` | 2026-12-28 | code, receipts | T466-DOCS-H6Y8N |
+| `docs/COMMUNITY.md` | 2026-12-28 | code, receipts | T470-DOCS-T00M2 |
 | `docs/CONDITIONAL_WRITES.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
 | `docs/COST.md` | 2026-12-28 | code, receipts | T466-DOCS-H6Y8N |
 | `docs/DB.md` | 2026-12-28 | code | T469-DOCS-172AN |
 | `docs/ENGINES.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
-| `docs/EXTENSIONS.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
+| `docs/EXTENSIONS.md` | 2026-12-28 | code | T470-DOCS-T00M2 |
 | `docs/FILTERS.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
-| `docs/FINDINGS.md` | 2026-12-28 | code, receipts | T467-DOCS-5A3HT |
+| `docs/FINDINGS.md` | 2026-12-28 | code, receipts | T470-DOCS-T00M2 |
 | `docs/FORAGE.md` | 2026-12-28 | code, live site | T467-DOCS-5A3HT |
 | `docs/FORMAT.md` | 2026-12-28 | code | T467-DOCS-5A3HT |
 | `docs/FORMAT_PLAN.md` | 2026-12-28 | code | T469-DOCS-172AN |
@@ -398,43 +449,43 @@ All 73 `docs/*.md` pages, one row each. Start the next pass with the oldest task
 | `docs/HIGH_RECALL.md` | 2026-12-28 | code, receipts | T466-DOCS-H6Y8N |
 | `docs/HOSTS.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
 | `docs/HTTP_API.md` | 2026-12-28 | code | T469-DOCS-172AN |
-| `docs/INSTALL.md` | 2026-12-28 | code, receipts, live site | T467-DOCS-5A3HT |
+| `docs/INSTALL.md` | 2026-12-28 | code, receipts, live site | T470-DOCS-T00M2 |
 | `docs/LANES.md` | 2026-12-28 | code, receipts | T468-DOCS-Y5WR8 |
 | `docs/LANE_RECEIPT.md` | 2026-12-28 | code, receipts | T466-DOCS-H6Y8N |
 | `docs/MIGRATION.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
 | `docs/NATIVE.md` | 2026-12-28 | code | T469-DOCS-172AN |
 | `docs/PACKAGE.md` | 2026-12-28 | code, receipts | T466-DOCS-H6Y8N |
 | `docs/POSTGREST.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
-| `docs/PREFIX_DELETE.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
-| `docs/PROMOTION.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
+| `docs/PREFIX_DELETE.md` | 2026-12-28 | code | T470-DOCS-T00M2 |
+| `docs/PROMOTION.md` | 2026-12-28 | code | T470-DOCS-T00M2 |
 | `docs/PUBLISHING.md` | 2026-12-28 | code, receipts | T468-DOCS-Y5WR8 |
 | `docs/READS.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
 | `docs/RELEASES.md` | 2026-12-28 | code, receipts | T466-DOCS-H6Y8N |
-| `docs/REMOTE.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
+| `docs/REMOTE.md` | 2026-12-28 | code | T470-DOCS-T00M2 |
 | `docs/REPLICATION.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
 | `docs/SCAN.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
 | `docs/SERVICE.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
-| `docs/SHARDING.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
+| `docs/SHARDING.md` | 2026-12-28 | code | T470-DOCS-T00M2 |
 | `docs/SITE.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
 | `docs/SITE_SECURITY.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
 | `docs/SOAK.md` | 2026-12-28 | code, receipts | T466-DOCS-H6Y8N |
-| `docs/SQL.md` | 2026-12-28 | code, receipts | T467-DOCS-5A3HT |
-| `docs/SRV.md` | 2026-12-28 | code | T468-DOCS-Y5WR8 |
+| `docs/SQL.md` | 2026-12-28 | code, receipts | T470-DOCS-T00M2 |
+| `docs/SRV.md` | 2026-12-28 | code | T470-DOCS-T00M2 |
 | `docs/SUBAGENTS.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
 | `docs/SUCCESSION.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
 | `docs/SYMBIONT.md` | 2026-12-28 | code, live site | T467-DOCS-5A3HT |
 | `docs/TASK_IDS.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
 | `docs/TRANSACTIONS.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
-| `docs/UPDATES.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
+| `docs/UPDATES.md` | 2026-12-28 | code | T470-DOCS-T00M2 |
 | `docs/UPGRADING.md` | 2026-12-28 | code, receipts | T466-DOCS-H6Y8N |
 | `docs/VECTOR_SHARDS.md` | 2026-12-28 | code | T469-DOCS-172AN |
 | `docs/VISUAL.md` | 2026-12-28 | code | T467-DOCS-5A3HT |
-| `docs/VOTES.md` | 2026-12-28 | code, receipts | T468-DOCS-Y5WR8 |
+| `docs/VOTES.md` | 2026-12-28 | code, receipts | T470-DOCS-T00M2 |
 | `docs/apps.md` | 2026-12-28 | code | T467-DOCS-5A3HT |
-| `docs/connector-contract.md` | 2026-12-28 | code | T466-DOCS-H6Y8N |
+| `docs/connector-contract.md` | 2026-12-28 | code | T470-DOCS-T00M2 |
 | `docs/connectors.md` | 2026-12-28 | code | T467-DOCS-5A3HT |
 | `docs/how.md` | 2026-12-28 | code | T467-DOCS-5A3HT |
-| `docs/index.md` | 2026-12-28 | code, live site | T467-DOCS-5A3HT |
+| `docs/index.md` | 2026-12-28 | code, live site | T470-DOCS-T00M2 |
 | `docs/packages.md` | 2026-12-28 | code | T467-DOCS-5A3HT |
 | `docs/release-lanes.md` | 2026-12-28 | code | T467-DOCS-5A3HT |
 | `docs/shell-cli.md` | 2026-12-28 | code | T467-DOCS-5A3HT |
@@ -446,6 +497,7 @@ All 73 `docs/*.md` pages, one row each. Start the next pass with the oldest task
 
 | Task | Work | Status | Evidence |
 | --- | --- | --- | --- |
+| T470-DOCS-T00M2 | Add Node/JS API drift tests against `docs/` and the package README with a deliberate-break proof; check SQL support claims and unsupported markers against code, fix MySQL grouping sets/`GROUPING()` and FILTER docs, and add SQL docs tests; merge duplicated docs text to one home with links; trim the next five longest docs pages and update the coverage ledger. | done | `mycelium_ext/adapters/sql/{mysql,executor}.py`, `sql/corpus/mysql/unsupported.json`, `integrations/vant/README.md`, `tests/{test_node_api_docs,test_sql_docs}.py`, `docs/{SQL,API,FINDINGS,INSTALL,index,PREFIX_DELETE,UPDATES,VOTES,PROMOTION,ADAPTERS,connector-contract,EXTENSIONS,REMOTE,SRV,SHARDING,BENCHMARK,BROWSER_COMPUTE,AUDIT}.md`, `labs/data/community/*`, `web/public/data/community/*`, `labs/.eyes/community-*`, `labs/.eyes/ledger.json`, `changelog.d/t470-node-sql-docs-drift.md`, `labs/TASKS.md` |
 | T469-DOCS-172AN | Add HTTP API route/field drift tests against `docs/HTTP_API.md` and `docs/API.md` with a deliberate-break proof; add Python API/config drift tests against `docs/API.md` and `docs/DB.md`, expose `Match`/`ShardedDB` top level, and fix documented names/defaults; trim the next five longest docs pages; walk fresh-clone install, tests, docs page, changelog, and PR steps and fix CONTRIBUTING/AGENTS gaps. | done | `mycelium_ext/connectors/http_api_server.py`, `mycelium/__init__.py`, `tests/test_http_api_docs.py`, `tests/test_python_api_docs.py`, `docs/{HTTP_API,API,DB,CODEC_PROPOSALS,FORMAT_PLAN,VECTOR_SHARDS,NATIVE}.md`, `CONTRIBUTING.md`, `AGENTS.md`, `changelog.d/t469-api-drift-contributor-walk.md`, `labs/TASKS.md` |
 | T468-DOCS-Y5WR8 | Add CLI help drift tests against `docs/CLI.md` (commands, flags, defaults, and a `--help` run per command) with a deliberate-break proof; align the CLI exit-code and SRV error-code tables with code constants; trim the next five longest docs pages; shorten published help and error text and add docs links. | done | `mycelium/cli.py`, `mycelium_ext/srv/contract.py`, `mycelium_ext/srv/__init__.py`, `mycelium_ext/connectors/sql/__main__.py`, `integrations/vant/bin/mycelium-db.js`, `integrations/vant/srv/mycelium-sidecar/main.py`, `integrations/vant/lib/connectors/mycelium.js`, `tests/test_cli_docs_coverage.py`, `tests/test_docs_error_codes.py`, `docs/{CLI,SRV,LANES,VOTES,PUBLISHING,CODECS,HTTP_API}.md`, `changelog.d/t468-cli-error-codes.md`, `labs/TASKS.md` |
 | T467-DOCS-5A3HT | Confirm docs drift checks run in CI; expand the 73-page docs coverage ledger to one row per page with date and source; recheck and fix the 25 older pages; trim the next five longest pages; audit CHANGELOG and fragments for duplicates, dates, versions, and superseded work. | done | `labs/TASKS.md`, `docs/{SQL,FORMAT,FINDINGS,CLI,PUBLISHING,API,CODECS,CODEC_PROPOSALS,HTTP_API,LANES,VOTES,apps,connectors,release-lanes,shell-cli,theme,VISUAL,what,why}.md`, `web/src/shared/{what,why}.md`, `CHANGELOG.md`, `changelog.d/{t467-docs-ledger-audit.md,sql-window-locking-spec.md}`, `web/src/data/releases*.json`, `web/public/data/live-frame.json`, `docs/_data/live_frame.json` |

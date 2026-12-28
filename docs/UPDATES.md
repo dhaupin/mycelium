@@ -104,6 +104,5 @@ node integrations/vant/bin/mycelium-db.js update demo.mycs --key doc-2 \
   --vector '[0.4,0.3,0.2,0.1]' --create --json
 ```
 
-Node follows the same merge, create, and miss rules and rewrites the full
-`MYCS3` snapshot for a single-file store that uses any of the six registered
-codecs.
+Node follows the same merge, create, and miss rules. See [Node CLI](/mycelium/cli#node-cli)
+for writes and the six supported codecs.

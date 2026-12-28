@@ -59,7 +59,7 @@ omits `count` and `scan`; `collection_capabilities(handle)` reports the exact se
 Local handles return `Match(key, distance, payload)` tuples. Sharded and
 vector-sharded handles return `(key, distance, payload, shard)` tuples, with
 `shard` added. Payloads are copied. `distance` is squared L2 on local collection
-handles. The Node `MyceliumSnapshot.search()` returns `distance` as squared L2
+handles. The Node `MyceliumSnapshot` `search()` returns `distance` as squared L2
 and `score` as cosine. The Vant JSON sidecar
 (`integrations/vant/srv/mycelium-sidecar`) returns `distance = 1 - cosine`; read
 the metric field or connector docs when mixing surfaces.

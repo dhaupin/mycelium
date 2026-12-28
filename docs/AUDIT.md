@@ -11,11 +11,9 @@ Mycelium results depend on the host. Each level has a fixed command, a durable
 working directory, and an inspectable receipt. The runner at
 [`scripts/ops/audit.py`](https://github.com/dhaupin/mycelium/blob/main/scripts/ops/audit.py)
 wraps the S5 reliability and S0 scale harnesses; long runs are opt-in, never
-default `mycelium init` behavior.
+default `mycelium init`. Commands below use `python scripts/ops/audit.py`.
 
 ## Pick a level
-
-The commands below use `python scripts/ops/audit.py`.
 
 | Level | Command | Active target | Best for |
 | --- | --- | --- | --- |
@@ -28,43 +26,37 @@ The commands below use `python scripts/ops/audit.py`.
 | Synthetic | `audit.py scale --profile synthetic100k` | minutes | No dataset required; CI smoke |
 
 The 10M gate is separate and memory-bound; use
-[`experiments/stream_scale.py`](https://github.com/dhaupin/mycelium/blob/main/experiments/stream_scale.py).
-See [Benchmark contract](/mycelium/benchmark#streaming-10m-runner-s3).
+[`experiments/stream_scale.py`](https://github.com/dhaupin/mycelium/blob/main/experiments/stream_scale.py)
+and see [Benchmark contract](/mycelium/benchmark#streaming-10m-runner-s3).
 
 ## Quick start
 
 ```bash
-git clone https://github.com/dhaupin/mycelium.git
-cd mycelium
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -e .
-
+git clone https://github.com/dhaupin/mycelium.git && cd mycelium
+python3 -m venv .venv && . .venv/bin/activate && pip install -e .
 python scripts/ops/audit.py doctor
 python scripts/ops/audit.py soak --level smoke
 ```
 
-The default work directory is `~/.local/share/mycelium/audit`, holding soak
-state, database files, raw receipts, and an `*.audit.json` host envelope. Use
-`--work-dir` before the subcommand to put it on a durable volume:
+The default work directory is `~/.local/share/mycelium/audit` for soak state,
+database files, raw receipts, and an `*.audit.json` host envelope. Use
+`--work-dir` before the subcommand for a durable volume:
 
 ```bash
 python scripts/ops/audit.py --work-dir /srv/mycelium/audit soak --level 24h
 ```
 
-Do not use `/tmp` for a long run: a reboot, container restart, or CI job
-boundary can clear it. The runner defaults away from it.
+Do not use `/tmp` for a long run: a reboot, container restart, or CI boundary can
+clear it; the runner defaults away from it.
 
 ### SIFT 100k and 1M
 
 Fetch the SIFT HDF5 once and keep the hash in the receipt:
 
 ```bash
-python scripts/ops/audit.py scale \
-  --profile sift100k \
+python scripts/ops/audit.py scale --profile sift100k \
   --data-dir /data/sift-128-euclidean.hdf5
-python scripts/ops/audit.py scale \
-  --profile sift1m \
+python scripts/ops/audit.py scale --profile sift1m \
   --data-dir /data/sift-128-euclidean.hdf5
 ```
 
@@ -81,17 +73,17 @@ MYCELIUM_AUDIT_DIR=/srv/mycelium/audit scripts/ops/soak-24h.sh
 ```
 
 For a local long runner, `scripts/ops/soak-24h.sh` resumes by default and keeps
-state under `MYCELIUM_AUDIT_DIR`. A systemd unit can use `Restart=on-failure`
-and a durable `WorkingDirectory` instead of a temporary directory.
+state under `MYCELIUM_AUDIT_DIR`; a systemd unit can use `Restart=on-failure`
+and a durable `WorkingDirectory`.
 
 ### Runner recipes
 
 Laptop or workstation, one terminal:
 
 ```bash
-mkdir -p ~/mycelium-audit
-nohup python scripts/ops/audit.py --work-dir ~/mycelium-audit \
-  soak --level 24h --resume > ~/mycelium-audit/soak.log 2>&1 &
+mkdir -p ~/mycelium-audit && nohup python scripts/ops/audit.py \
+  --work-dir ~/mycelium-audit soak --level 24h --resume \
+  > ~/mycelium-audit/soak.log 2>&1 &
 ```
 
 Self-hosted server, systemd:
@@ -99,7 +91,6 @@ Self-hosted server, systemd:
 ```ini
 [Unit]
 Description=Mycelium 24-hour soak audit
-After=network.target
 [Service]
 Type=simple
 User=mycelium
@@ -107,15 +98,14 @@ WorkingDirectory=/opt/mycelium
 Environment=MYCELIUM_AUDIT_DIR=/var/lib/mycelium/audit
 ExecStart=/opt/mycelium/scripts/ops/soak-24h.sh
 Restart=on-failure
-RestartSec=30
 [Install]
 WantedBy=multi-user.target
 ```
 
-CI segment: run the 6-hour segment command from
+CI segment: run the 6-hour command from
 [Resume and segmented runs](#resume-and-segmented-runs) in a self-hosted job and
-publish the raw receipt plus `.audit.json` as artifacts. A job that stops after
-`--segment-seconds` reports `reason=segment`; `--resume` continues the clock.
+publish the raw receipt plus `.audit.json`. A stop after `--segment-seconds`
+reports `reason=segment`; `--resume` continues the clock.
 
 ## Resume and segmented runs
 
@@ -138,46 +128,41 @@ The receipt reports `complete=false, reason=segment` for a segment and
 
 ## Opt in to lane solves while you test
 
-The soak is a reliability run; the lane worker is the data-only solver. Add
-`--solve-jobs` to run solves after the soak target, or run solves alone:
+The soak is a reliability run; the lane worker is the data-only solver.
+`--solve-jobs` runs solves after the soak target, or run solves alone:
 
 ```bash
 python scripts/ops/audit.py solve --jobs 20
 python scripts/ops/audit.py soak --level smoke --solve-jobs 20
 ```
 
-Each job runs `experiments/lane_worker` on the fixed 128-sample, 64-D corpus
-and writes a `mycelium-lane-submission@1` payload plus a `mycelium-audit@1`
-solve envelope. Nothing is uploaded, no command runs, and the envelope records
-measured solves/hour plus a CPU-count upper bound for parallel runs.
+Each job runs `experiments/lane_worker` on the fixed 128-sample, 64-D corpus and
+writes a `mycelium-lane-submission@1` payload plus a `mycelium-audit@1` envelope
+(no upload, no command run) recording solves/hour plus a CPU-count upper bound.
 
 On the reference 4-core sandbox, two sequential solves took 0.57 s, about
 12,600 solves/hour. A 24-hour soak plus 100 solves adds under a minute; cost is
-electricity on owned hardware, with no cloud bill or network traffic.
-
-`--solve-jobs` runs after the soak target so CPU contention does not contaminate
-the reliability receipt. A solve adds a measured lane point to the community
-frontier: evidence toward recall, throughput, and bytes per code, not a recall
-promise.
+electricity on owned hardware, with no cloud bill or network traffic. Solves run
+after the soak target; each adds a measured lane point to the community
+frontier, not a recall promise.
 
 ## Reference receipts
 
 Committed reference runs are in
 [`labs/data/audit/`](https://github.com/dhaupin/mycelium/tree/main/labs/data/audit).
-On the 4-core reference host: SIFT 100k, 0.998492 recall@10, p50 1.00 ms /
-p99 1.30 ms, 976 QPS; SIFT 1M, 0.998995 recall@10, p50 5.85 ms / p99 8.15 ms,
-170 QPS, 4,815.8 MB RSS. One host, not universal claims.
+On the 4-core reference host: SIFT 100k, 0.998492 recall@10, p50 1.00 / p99
+1.30 ms, 976 QPS; SIFT 1M, 0.998995 recall@10, p50 5.85 / p99 8.15 ms, 170 QPS,
+4,815.8 MB RSS. One host, not universal claims.
 
 ## Host notes
 
 - The soak is small (16-D, bounded keys): a laptop, small Arm VM, or free-tier
   instance is enough; do not assume phone support for the Python soak.
-- The SIFT 100k profile is the friendly real-corpus run. SIFT 1M wants roughly
-  8-16 GB RAM for the Python path; use a 16 GB host or the native wheel and set
-  `--max-rss-mb` below the host limit so a budget failure writes a receipt.
-- A 24-hour process needs a host that stays up: a self-hosted runner, small
-  cloud VM, or home server beats an ephemeral sandbox; one receipt is evidence
-  for one host.
+- SIFT 100k is the friendly real-corpus run. SIFT 1M wants roughly 8-16 GB RAM
+  for Python; use a 16 GB host or the native wheel and set `--max-rss-mb` below
+  the host limit so a budget failure writes a receipt.
+- A 24-hour process needs an always-up host: a self-hosted runner, small cloud
+  VM, or home server beats an ephemeral sandbox; one receipt is one host's evidence.
 
 ## Publish a receipt
 
@@ -185,13 +170,12 @@ The runner never uploads anything. To contribute:
 
 1. Keep the raw receipt `~/.local/share/mycelium/audit/receipts/soak-smoke.json`
    and its `soak-smoke.audit.json` envelope.
-2. Open an issue or pull request with both files, or attach them to a release
-   discussion.
+2. Open an issue or PR with both files, or attach them to a release discussion.
 3. Do not include secrets, private vectors, customer payloads, or a full user
    agent. The envelope records host class and Python version, not credentials.
 
-The `/hobbyist`, `/developer`, and `/agent` pages link here. The same steps work
-for a first smoke run and a full community audit; no separate setup is required.
+The `/hobbyist`, `/developer`, and `/agent` pages link here; the same steps work
+for a first smoke run and a full community audit, with no separate setup.
 
 ## Related
 

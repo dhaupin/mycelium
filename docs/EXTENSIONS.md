@@ -27,17 +27,19 @@ under `mycelium_ext/adapters/sql/` and its wire doors live under
 
 1. **Namespaced ids.** Every adapter and connector id is
    `<family>.<name>` in lower case, for example `sql.postgres` or `http.api`.
-   The id prefix must equal the declared family.
+   The id prefix must equal the declared family. The validators reject a
+   non-namespaced lower-case id or family and any prefix mismatch.
 2. **JSON-safe manifests.** `describe()` and `manifest()` return JSON-safe data:
    string keys, finite numbers, no callables, paths, sockets, or runtime
-   objects.
+   objects. Capability keys are strings and values are booleans.
 3. **No core edits.** A new family registers through `register_adapter()`,
    `register_connector()`, or `SrvRegistry.register()`. It does not edit
    `mycelium/store/`, `mycelium/db.py`, or the default lane.
 4. **Fail closed.** Unknown ids, malformed manifests, duplicate names, and
    unsupported capabilities are rejected at registration, not at request time.
 5. **Version the contract.** Increment the manifest `version` when a field
-   changes meaning. Additive optional fields can stay on the same version.
+   changes meaning. Additive optional fields can stay on the same version. A
+   version below 1, or a boolean version, is rejected.
 6. **Prove it.** A family lands with a test for its manifest, its registry
    lookup, and its actual behavior. The connector x adapter matrix must agree.
 

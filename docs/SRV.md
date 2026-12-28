@@ -52,13 +52,10 @@ The shared process text is in [`srv/CONTRACT.md`](https://github.com/dhaupin/myc
       "k": {"type": "integer", "minimum": 1}
     }
   },
-  "output_schema": {
-    "type": "object",
-    "properties": {
-      "indices": {"type": "array", "items": {"type": "integer"}},
-      "distances": {"type": "array", "items": {"type": "number"}}
-    }
-  }
+  "output_schema": {"type": "object", "properties": {
+    "indices": {"type": "array", "items": {"type": "integer"}},
+    "distances": {"type": "array", "items": {"type": "number"}}
+  }}
 }
 ```
 
@@ -71,27 +68,14 @@ The schema is [`schemas/srv.schema.json`](https://github.com/dhaupin/mycelium/bl
 ```python
 from mycelium_ext.srv import SrvFunction, SrvRegistry
 
+schema = {"type": "object", "required": ["a", "b"],
+          "properties": {"a": {"type": "number"}, "b": {"type": "number"}}}
+out = {"type": "object", "required": ["sum"],
+       "properties": {"sum": {"type": "number"}}}
 registry = SrvRegistry()
-registry.register(
-    SrvFunction(
-        "add",
-        "Add two numbers.",
-        lambda args: {"sum": args["a"] + args["b"]},
-        {
-            "type": "object",
-            "required": ["a", "b"],
-            "properties": {
-                "a": {"type": "number"},
-                "b": {"type": "number"},
-            },
-        },
-        {
-            "type": "object",
-            "required": ["sum"],
-            "properties": {"sum": {"type": "number"}},
-        },
-    )
-)
+registry.register(SrvFunction(
+    "add", "Add two numbers.", lambda args: {"sum": args["a"] + args["b"]}, schema, out
+))
 assert registry.call("add", {"a": 2, "b": 3}) == {"sum": 5}
 ```
 
@@ -102,19 +86,11 @@ A bad input is `EFI_BAD_ARGUMENT` (400). A bad result is `EFI_BAD_OUTPUT` (500).
 
 ## Typed validation
 
-The runtime validator supports the subset of JSON Schema used by the built-in
-functions:
-
-- `type`: `object`, `array`, `string`, `integer`, `number`, `boolean`, `null`,
-  or a list of those;
-- `required`;
-- `properties`;
-- `additionalProperties`: `false` or a schema;
-- `items`;
-- `enum`;
-- `minimum`, `maximum`, and `minLength`.
-
-A malformed schema is `EFI_BAD_SCHEMA` (500). Booleans are not integers.
+The runtime validator supports the JSON Schema subset used by the built-ins:
+`type` (`object`, `array`, `string`, `integer`, `number`, `boolean`, `null`, or
+a list), `required`, `properties`, `additionalProperties` (`false` or a schema),
+`items`, `enum`, and `minimum`/`maximum`/`minLength`. A malformed schema is
+`EFI_BAD_SCHEMA` (500); booleans are not integers.
 
 ## Error codes
 

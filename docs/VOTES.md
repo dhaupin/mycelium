@@ -241,9 +241,8 @@ round and clears earlier sign-offs; the old maintainer decision stays as history
 | policy | [PROMOTION.md](/mycelium/promotion) |
 | T41 simulation (not votes) | `labs/data/lane_promotion_vote.json` |
 
-The digits result is image-pixel modality, not text. A raw-pixel sensitivity run measured only
-+0.02 recall points, so the +0.60 result is preprocessing-sensitive. The evidence is recorded,
-not promoted.
+The digits result is image-pixel modality, not text. See [PROMOTION.md](/mycelium/promotion)
+for the T42 evidence caveat. The evidence is recorded, not promoted.
 
 ## Validate and reproduce
 
@@ -281,18 +280,9 @@ python -m experiments.lane_vote_collect community-decide \
 
 ## Publish the snapshot
 
-`lane_vote_collect` writes only `labs/data/lane_vote_packet.json`. The public page reads the
-generated snapshot, so after any change run:
-
-```bash
-python -m experiments.lane_vote_collect status
-python -m experiments.community_store
-python -m experiments.lane_vote_packet --validate
-```
-
-Commit the packet with regenerated `labs/data/community/` files and their
-`web/public/data/community/` copies. `tests/test_community_store.py` rejects a stale snapshot,
-and `npm run build` renders it. Only the packet is a record; an issue or unmerged PR is not.
+See [Publish a recorded change](/mycelium/community#publish-a-recorded-change) in
+COMMUNITY.md for the validate, store, test, and build steps and the files to
+commit together. Only the packet is a record; an issue or unmerged PR is not.
 
 ## What is missing
 

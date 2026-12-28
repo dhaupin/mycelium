@@ -84,14 +84,9 @@ object to the parser and planner so subclass hooks apply on those paths.
 
 ## Validation rules
 
-`validate_adapter()` rejects:
-
-- an id or family that is not namespaced lower case;
-- an id whose prefix does not equal the family;
-- a version below 1 or a boolean version;
-- capability keys that are not strings or values that are not booleans;
-- metadata that is not JSON-safe, has non-string keys, or contains a non-finite
-  float.
+Manifest ids, versions, capability maps, and JSON-safe data follow the
+[golden rules](/mycelium/extensions#golden-rules). `validate_adapter()` also
+rejects metadata that has non-string keys or contains a non-finite float.
 
 The constructor calls the same validator, so an invalid adapter cannot exist
 long enough to be registered.
