@@ -80,6 +80,10 @@ checked by the guard test.
 ## Full test suites (0.5.1 prepared, no tag or publish)
 
 The final tree merged `origin/staging` at `d7d9fed7` and ran the suites once.
+A later docs/annotation merge at `a3e106b9` (docs trim, skip annotations, nav)
+was verified with the changed test files (283 passed, 12 skipped), `npm run
+build` (30/30 pages), and `tests/test_web_contract.py tests/test_colony_web.py
+tests/test_engine_claim_cleanup_t461.py` (22 passed).
 
 - Python (`PYTHONPATH="$PWD" ../.venv/bin/python -m pytest -q`): **4684 passed,
   84 skipped, 4 failed in 632.40 s**. The four failures were environment-only:
