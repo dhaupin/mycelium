@@ -662,7 +662,10 @@ def compile_where(where: Mapping | None) -> Predicate | None:
         return None
     if not isinstance(where, Mapping):
         raise ValueError("filter must be a JSON object")
-    return _compile_node(where)
+    try:
+        return _compile_node(where)
+    except RecursionError:
+        raise ValueError("filter is nested too deeply") from None
 
 
 def matches(payload: Any, where: Mapping | None) -> bool:

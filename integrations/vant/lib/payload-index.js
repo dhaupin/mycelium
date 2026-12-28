@@ -260,18 +260,27 @@ function candidateKeys(where, index) {
 }
 
 
-function readVarint(data, offset) {
-    let value = 0;
-    let shift = 0;
+function readBigVarint(data, offset) {
+    let value = 0n;
+    let shift = 0n;
     while (offset < data.length) {
         const byte = data[offset];
         offset += 1;
-        value += (byte & 0x7f) * 2 ** shift;
+        value |= BigInt(byte & 0x7f) << shift;
         if (!(byte & 0x80)) return [value, offset];
-        shift += 7;
-        if (shift > 49) break;
+        shift += 7n;
+        if (shift > 1024n) break;
     }
     throw new Error('truncated payload index varint');
+}
+
+function readVarint(data, offset) {
+    let value;
+    [value, offset] = readBigVarint(data, offset);
+    if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
+        throw new Error('payload index varint is too large');
+    }
+    return [Number(value), offset];
 }
 
 function readText(data, offset) {
@@ -291,8 +300,9 @@ function decodeCanonical(data, offset) {
     if (kind === 2) return [true, offset];
     if (kind === 3) {
         let encoded;
-        [encoded, offset] = readVarint(data, offset);
-        return [(encoded >> 1) ^ -(encoded & 1), offset];
+        [encoded, offset] = readBigVarint(data, offset);
+        const decoded = (encoded >> 1n) ^ -(encoded & 1n);
+        return [Number(decoded), offset];
     }
     if (kind === 4) {
         const end = offset + 8;
@@ -335,7 +345,16 @@ function decodeCanonical(data, offset) {
             [key, offset] = readText(data, offset);
             let item;
             [item, offset] = decodeCanonical(data, offset);
-            value[key] = item;
+            if (key === '__proto__') {
+                Object.defineProperty(value, key, {
+                    value: item,
+                    enumerable: true,
+                    configurable: true,
+                    writable: true
+                });
+            } else {
+                value[key] = item;
+            }
         }
         return [value, offset];
     }

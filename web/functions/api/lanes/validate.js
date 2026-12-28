@@ -189,7 +189,7 @@ export async function onRequestOptions() {
 export async function onRequestPost({ request, env }) {
   const declared = Number(request.headers.get("content-length") || 0);
   if (declared > MAX_BODY_BYTES) return json({ error: "payload too large" }, 413);
-  if (!(request.headers.get("content-type") || "").includes("application/json")) {
+  if (!(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
     return json({ error: "content-type must be application/json" }, 415);
   }
   const limiter =

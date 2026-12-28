@@ -343,7 +343,7 @@ def _manifest_schema(root: Path) -> str | None:
             manifest_path.read_text(encoding="utf-8"),
             parse_constant=_reject_constant,
         )
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, RecursionError) as error:
         raise ValueError(f"corrupt collection manifest: {manifest_path}") from error
     if not isinstance(manifest, dict):
         raise ValueError(f"corrupt collection manifest: {manifest_path}")

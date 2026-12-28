@@ -131,10 +131,10 @@ function normalizeSearch(raw) {
   if (!SEARCH_POLICIES.has(policy)) throw new Error("unsupported search policy");
   const candidateBudget = Number(raw.candidate_budget ?? 0);
   const nprobe = Number(raw.nprobe ?? 0);
-  if (!Number.isInteger(candidateBudget) || candidateBudget < 0) {
+  if (!Number.isSafeInteger(candidateBudget) || candidateBudget < 0) {
     throw new Error("candidate_budget must be a non-negative integer");
   }
-  if (!Number.isInteger(nprobe) || nprobe < 0) {
+  if (!Number.isSafeInteger(nprobe) || nprobe < 0) {
     throw new Error("nprobe must be a non-negative integer");
   }
   const rerank = String(raw.rerank ?? "none").trim().toLowerCase();
@@ -190,7 +190,7 @@ export function normalizeSpec(raw) {
     }
   } else {
     if (!SUPPORTED_TRANSFORMS.has(transform)) throw new Error("unsupported transform");
-    if ((dim & -dim) < 2) throw new Error("hadamard transform requires an even dimension");
+    if (dim % 2 !== 0) throw new Error("hadamard transform requires an even dimension");
     if (
       !Number.isSafeInteger(transformSeed) ||
       transformSeed < 0 ||
@@ -300,7 +300,7 @@ export function parseLaneId(value) {
   if (!checked.ok) return null;
   if (transform !== null) {
     if (transform !== "hadamard" || transformSpec !== 1) return null;
-    if ((dim & -dim) < 2) return null;
+    if (dim % 2 !== 0) return null;
     if (!safeInteger(transformSeed) || transformSeed < 0 || transformSeed > 0xffffffff) {
       return null;
     }

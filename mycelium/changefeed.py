@@ -343,7 +343,7 @@ class ChangeFeed:
             return None
         try:
             data = json.loads(path.read_text(encoding="utf-8"), parse_constant=_reject_constant)
-        except (OSError, json.JSONDecodeError) as error:
+        except (OSError, ValueError, RecursionError) as error:
             raise ValueError(f"cannot read checkpoint {consumer!r}: {error}") from error
         if not isinstance(data, dict):
             raise ValueError(f"checkpoint {consumer!r} must be an object")
@@ -447,11 +447,13 @@ class ChangeFeed:
         return entry
 
     def _manifest(self) -> dict:
+        if self.manifest_path.is_symlink():
+            raise ValueError("change feed manifest is a symlink")
         if not self.manifest_path.exists():
             return {"format": MANIFEST_FORMAT, "segments": []}
         try:
             data = json.loads(self.manifest_path.read_text(encoding="utf-8"), parse_constant=_reject_constant)
-        except (OSError, json.JSONDecodeError) as error:
+        except (OSError, ValueError, RecursionError) as error:
             raise ValueError(f"cannot read change feed manifest: {error}") from error
         if not isinstance(data, dict) or data.get("format") != MANIFEST_FORMAT:
             raise ValueError("unsupported change feed manifest")
@@ -469,7 +471,29 @@ class ChangeFeed:
                 or not _SEGMENT_RE.search(name)
             ):
                 raise ValueError(f"unsafe change feed segment name: {name!r}")
-        segments.sort(key=lambda segment: segment.get("index", 0))
+            index = segment.get("index", 0)
+            if isinstance(index, bool) or not isinstance(index, int) or index < 0:
+                raise ValueError("change feed manifest segment index must be an integer")
+            segment["index"] = index
+            for field, minimum in (("last_seq", 0), ("records", 0), ("bytes", 0)):
+                if field not in segment:
+                    continue
+                value = segment[field]
+                if (
+                    isinstance(value, bool)
+                    or not isinstance(value, int)
+                    or value < minimum
+                ):
+                    raise ValueError(
+                        f"change feed manifest segment {field} must be an integer"
+                    )
+            if "first_seq" in segment and segment["first_seq"] is not None:
+                first = segment["first_seq"]
+                if isinstance(first, bool) or not isinstance(first, int) or first < 0:
+                    raise ValueError(
+                        "change feed manifest segment first_seq must be an integer"
+                    )
+        segments.sort(key=lambda segment: segment["index"])
         return data
 
     def _save_manifest(self, manifest: dict) -> None:
@@ -568,26 +592,33 @@ class ChangeFeed:
         }
 
     def _iter_records(self, path: Path):
-        with path.open("r", encoding="utf-8") as handle:
-            for number, line in enumerate(handle, 1):
-                if line.isspace():
-                    continue
-                try:
-                    record = json.loads(line, parse_constant=_reject_constant)
-                except json.JSONDecodeError as error:
-                    raise ValueError(
-                        f"change feed line {number} is not JSON: {error.msg}"
-                    ) from error
-                if not isinstance(record, dict):
-                    raise ValueError(
-                        f"change feed line {number} is not an object"
-                    )
-                seq = record.get("seq")
-                if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
-                    raise ValueError(
-                        f"change feed line {number} has an invalid seq"
-                    )
-                yield record
+        try:
+            with path.open("r", encoding="utf-8") as handle:
+                for number, line in enumerate(handle, 1):
+                    if line.isspace():
+                        continue
+                    try:
+                        record = json.loads(line, parse_constant=_reject_constant)
+                    except json.JSONDecodeError as error:
+                        raise ValueError(
+                            f"change feed line {number} is not JSON: {error.msg}"
+                        ) from error
+                    except RecursionError:
+                        raise ValueError(
+                            f"change feed line {number} is not JSON: nested too deeply"
+                        ) from None
+                    if not isinstance(record, dict):
+                        raise ValueError(
+                            f"change feed line {number} is not an object"
+                        )
+                    seq = record.get("seq")
+                    if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
+                        raise ValueError(
+                            f"change feed line {number} has an invalid seq"
+                        )
+                    yield record
+        except UnicodeDecodeError as error:
+            raise ValueError(f"change feed is not valid UTF-8: {error}") from error
 
     def _consumer_path(self, consumer: str) -> Path:
         if not isinstance(consumer, str) or not _CONSUMER_RE.fullmatch(consumer):
@@ -653,12 +684,15 @@ def _atomic_write_json(path: Path, payload: dict, *, fsync: bool = True) -> None
     data = json.dumps(
         payload, sort_keys=True, separators=(",", ":"), allow_nan=False
     ) + "\n"
-    with temporary.open("w", encoding="utf-8") as handle:
-        handle.write(data)
-        handle.flush()
-        if fsync:
-            os.fsync(handle.fileno())
-    os.replace(temporary, path)
+    try:
+        with temporary.open("w", encoding="utf-8") as handle:
+            handle.write(data)
+            handle.flush()
+            if fsync:
+                os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
     if fsync:
         try:
             descriptor = os.open(path.parent, os.O_RDONLY)

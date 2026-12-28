@@ -157,6 +157,7 @@ from .parser import (
     RowsFromRef,
     ArraySubscript,
     AnyAll,
+    SelectItem,
     SelectStatement,
     GroupingConstruct,
     ShowStatement,
@@ -1781,6 +1782,13 @@ def _json_as_text(value):
 def _json_extract(value, path):
     if path is None:
         return value
+    if isinstance(path, int) and not isinstance(path, bool):
+        # PostgreSQL (and SQLite) accept an integer as an array subscript:
+        # `json -> 0`, with negative indexes counting from the end.
+        current = _json_load(value)
+        if not isinstance(current, list) or not -len(current) <= path < len(current):
+            return None
+        return current[path]
     if not isinstance(path, str):
         raise SQLError(f"invalid JSON path: {path!r}", "22023")
     if len(path) > _MAX_JSON_PATH_CHARS:
@@ -3177,7 +3185,10 @@ class Engine:
     ):
         self._base_db = db
         self.db = db
-        self.catalog = catalog
+        # Every engine is one session: temporary tables, views, triggers, and
+        # attached databases stay local to it while permanent schema objects
+        # stay shared through the catalog root.
+        self.catalog = catalog.session()
         self.adapter = resolve_sql_adapter(dialect)
         self.dialect = self.adapter.dialect
         self.budget = SearchBudget.from_dict(budget) if budget is not None else None
@@ -3209,6 +3220,7 @@ class Engine:
         self._transaction_failed = False
         self._last_insert_rowid = 0
         self._last_changes = 0
+        self._session_nonce = _uuid.uuid4().hex[:12]
         self._outer_rows: list[dict] = []
         self._cte_scope: dict[str, Materialized] = {}
         self._affinity_cache: dict[str, str] | None = None
@@ -3227,6 +3239,7 @@ class Engine:
         self._point_update_memo: dict[tuple[int, int], tuple] = {}
         self._point_plan_memo: dict[tuple, tuple] = {}
         self._schema_generation = 0
+        self._schema_stamp = self.catalog.schema_stamp()
         self._point_plan_quick: dict[object, tuple] = {}
         self._point_plan_fast: dict[int, tuple] = {}
         self._order_plan_quick: dict[object, tuple] = {}
@@ -3239,8 +3252,8 @@ class Engine:
     _INSERT_PLAN_MEMO_LIMIT = 256
     _POINT_UPDATE_MEMO_LIMIT = 256
 
-    def _invalidate_schema_plans(self) -> None:
-        """Drop plans whose answer can change with schema, triggers, or FKs."""
+    def _reset_schema_plans(self) -> None:
+        """Drop this connection's plans after any schema change."""
         self._schema_generation += 1
         self._plan_memo.clear()
         self._point_plan_memo.clear()
@@ -3251,6 +3264,19 @@ class Engine:
         self._point_update_memo.clear()
         self._autoincrement_cache.clear()
         self._order_plan_quick.clear()
+
+    def _invalidate_schema_plans(self) -> None:
+        """Drop plans whose answer can change with schema, triggers, or FKs."""
+        self._schema_stamp = self.catalog.bump_schema_stamp()
+        self._reset_schema_plans()
+
+    def _sync_schema_plans(self) -> None:
+        """Notice DDL run by another session on the shared catalog."""
+        stamp = self.catalog.schema_stamp()
+        if stamp != self._schema_stamp:
+            self._schema_stamp = stamp
+            self._reset_schema_plans()
+            self._affinity_cache = None
 
     def _select_shape(self, statement, table) -> tuple[bool, frozenset[str] | None]:
         """The two AST walks a plain SELECT needs, remembered per statement.
@@ -3441,7 +3467,19 @@ class Engine:
         statement = None
         try:
             statement = self._parse_cached(sql)
-            return self._run_statement(statement, params, max_rows)
+            result = self._run_statement(statement, params, max_rows)
+            # The row cap is part of the result contract. Some compiled fast
+            # paths build their rows without consulting it, so apply it once
+            # more at the door; a capped result keeps its column shape.
+            if (
+                max_rows is not None
+                and max_rows >= 0
+                and isinstance(statement, SelectStatement)
+                and len(result.rows) > max_rows
+            ):
+                rows = result.rows[:max_rows]
+                return Result(result.columns, rows, f"SELECT {len(rows)}")
+            return result
         except Exception as error:
             nested_begin = (
                 isinstance(statement, TransactionStatement)
@@ -3479,6 +3517,7 @@ class Engine:
                 "current transaction is aborted, commands ignored until end of transaction block",
                 "25P02",
             )
+        self._sync_schema_plans()
         if isinstance(statement, SelectStatement):
             return self._select(statement, params, max_rows)
         if isinstance(statement, CreateTableStatement):
@@ -3524,6 +3563,7 @@ class Engine:
         raise SQLError(f"unsupported statement: {statement.__class__.__name__}")
 
     def describe(self, sql: str) -> tuple[ResultColumn, ...]:
+        self._sync_schema_plans()
         statement = self._parse_cached(sql)
         if isinstance(statement, SelectStatement):
             return self._select_columns(statement)
@@ -3761,7 +3801,15 @@ class Engine:
             if statement.if_not_exists:
                 return Result((), (), "CREATE TABLE")
             raise SQLError(f"table {existing.name} already exists", "42P07")
-        if existing is not None:
+        if statement.temporary:
+            # Temporary rows share the index with other sessions, so they live
+            # under a session-specific prefix. Two sessions may both create a
+            # table named ``scratch`` without colliding or purging each other.
+            prefix = (
+                f"{name.lower()}{TABLE_SEPARATOR}tmp"
+                f"{self._session_nonce}{TABLE_SEPARATOR}"
+            )
+        elif existing is not None:
             prefix = existing.prefix
         elif name.lower() == "documents":
             prefix = ""
@@ -4072,6 +4120,7 @@ class Engine:
                 self._trigger_depth -= 1
 
     def _create_index(self, statement: CreateIndexStatement) -> Result:
+        self._invalidate_schema_plans()
         self._write_check("CREATE INDEX")
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
@@ -4122,6 +4171,7 @@ class Engine:
         db.build_payload_index()
 
     def _drop_index(self, statement: DropIndexStatement) -> Result:
+        self._invalidate_schema_plans()
         self._write_check("DROP INDEX")
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
@@ -4620,6 +4670,11 @@ class Engine:
         target_catalog = self._write_catalog(statement.table)
         name = statement.table.split(".")[-1]
         table = target_catalog.tables.get(name.lower())
+        if statement.temporary and (table is None or not table.temporary):
+            # MySQL's DROP TEMPORARY TABLE never touches a permanent table.
+            if statement.if_exists:
+                return Result((), (), "DROP TABLE")
+            raise SQLError(f"table does not exist: {statement.table}", "42P01")
         if table is None:
             if statement.if_exists:
                 return Result((), (), "DROP TABLE")
@@ -4663,6 +4718,14 @@ class Engine:
             for table in temporary:
                 self._purge_table(catalog, table)
             catalog.save_schema()
+        for catalog in catalogs:
+            for name, view in list(catalog.views.items()):
+                if view.temporary:
+                    catalog.views.pop(name, None)
+            for name, trigger in list(catalog.triggers.items()):
+                if trigger.temporary:
+                    catalog.triggers.pop(name, None)
+        self.catalog.close_attached()
 
     def _column(self, table: Table, name: str):
         try:
@@ -5476,7 +5539,12 @@ class Engine:
             and quick[2] == self._schema_generation
         ):
             fast = quick[4]
-            if isinstance(params, (tuple, list)) and params[fast[0][0]] is not None:
+            key_position = fast[0][0]
+            if (
+                isinstance(params, (tuple, list))
+                and len(params) > key_position
+                and params[key_position] is not None
+            ):
                 if getattr(self.db, "readonly", False):
                     self._write_check("INSERT")
                 return self._insert_fast(quick[3], self.db, fast, params, "INSERT 0 1")
@@ -5527,6 +5595,7 @@ class Engine:
         if (
             fast is not None
             and isinstance(params, (tuple, list))
+            and len(params) > fast[0][0]
             # A missing key on an autoincrement table generates one, which is
             # the general path's job.
             and params[fast[0][0]] is not None
@@ -7731,8 +7800,9 @@ class Engine:
         if kind == "column":
             return payload.get(plan[1])
         if kind == "negate":
-            value = self._eval_update_value(plan[1], payload, params)
-            return None if value is None else -value
+            return self._negate3(
+                self._eval_update_value(plan[1], payload, params)
+            )
         left = self._eval_update_value(plan[2], payload, params)
         right = self._eval_update_value(plan[3], payload, params)
         return self._arithmetic3(plan[1], left, right)
@@ -8706,10 +8776,10 @@ class Engine:
 
                 return negate
             if op == "-":
+                negate = self._negate3
 
                 def negate_value(row, aliases):
-                    value = operand(row, aliases)
-                    return None if value is None else -value
+                    return negate(operand(row, aliases))
 
                 return negate_value
             if op == "IS NULL":
@@ -10254,11 +10324,20 @@ class Engine:
                 row_keys.append(name)
         dictionaries = [dict(zip(row_keys, row)) for row in rows]
         if statement.order:
+            # A set operation orders its result rows by output column, not by
+            # re-evaluating the first SELECT's expressions. Rewrite the target
+            # list to plain column references over the combined rows so both
+            # positional and named ORDER BY read the result columns.
+            ordering = replace(
+                statement,
+                items=tuple(SelectItem(ColumnRef(key), None) for key in row_keys),
+                values=None,
+            )
             dictionaries = self._ordered(
                 dictionaries,
                 statement.order,
                 params,
-                statement,
+                ordering,
                 [],
                 outputs=[ColumnRef(key) for key in row_keys],
             )
@@ -12688,7 +12767,16 @@ class Engine:
             expression, statement, sources, "GROUP BY"
         )
         if isinstance(expression, ColumnRef) and "." not in expression.name:
-            return aliases.get(expression.name.lower(), expression)
+            lowered = expression.name.lower()
+            if any(
+                source.visible and source.name.lower() == lowered
+                for source in (sources or ())
+                if getattr(source, "name", None) is not None
+            ):
+                # SQLite and MySQL resolve a bare GROUP BY name to an input
+                # column before a select alias that shadows it.
+                return expression
+            return aliases.get(lowered, expression)
         return expression
 
     def _grouping_sets(self, statement, sources=None):
@@ -12872,6 +12960,16 @@ class Engine:
                 )
             else:
                 expressions.append(item.expression)
+        if (
+            not expressions
+            and getattr(statement, "values", None) is not None
+            and sources
+        ):
+            # A bare VALUES query has no target list; its generated column
+            # names are the select list for positional ORDER BY.
+            expressions = [
+                ColumnRef(source.name) for source in sources if source.visible
+            ]
         return expressions
 
     @classmethod
@@ -17811,6 +17909,8 @@ class Engine:
             number = int(value)
         except (TypeError, ValueError, OverflowError) as error:
             raise SQLError(f"{label} must be an integer", "42601") from error
+        if isinstance(value, float) and not value.is_integer():
+            raise SQLError(f"{label} must be an integer", "42601")
         if number < 0:
             if label == "LIMIT" and self.adapter.negative_limit_is_unbounded():
                 return None
@@ -17826,6 +17926,15 @@ class Engine:
     def _not3(self, value):
         truth = self._bool3(value)
         return None if truth is None else not truth
+
+    def _negate3(self, value):
+        if value is None:
+            return None
+        if isinstance(value, _Interval):
+            return _Interval(-value.months, -value.days, -value.seconds)
+        if isinstance(value, _Temporal):
+            raise SQLError(f"operator does not exist: - {value.kind}", "42883")
+        return -self.adapter.numeric_operand(value)
 
     def _and3(self, left, right):
         left = self._bool3(left)
@@ -18022,9 +18131,18 @@ class Engine:
         if isinstance(left, _Collated) or isinstance(left, _RowValue) or any(
             isinstance(value, (_Collated, _RowValue)) for value in present
         ):
+            unknown = False
             for expr, value in zip(present_exprs, present):
-                if self._compare3("=", left_expr, expr, left, value) is True:
+                verdict = self._compare3("=", left_expr, expr, left, value)
+                if verdict is True:
                     return True
+                if verdict is None:
+                    # A row comparison can be unknown even when the candidate
+                    # tuple itself is not NULL. IN stays unknown unless a later
+                    # member matches exactly.
+                    unknown = True
+            if unknown:
+                return None
         elif self.adapter.contains(
             left_expr,
             present_exprs,
@@ -18412,7 +18530,7 @@ class Engine:
             if expression.op == "NOT":
                 return self._not3(value)
             if expression.op == "-":
-                return None if value is None else -value
+                return self._negate3(value)
             if expression.op == "IS NULL":
                 if isinstance(value, _RowValue):
                     return all(field is None for field in value.values)

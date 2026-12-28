@@ -166,6 +166,13 @@ def _reject_constant(value: str):
     raise ValueError(f"MYCS4 manifest has a non-finite number: {value}")
 
 
+def _loads_json(raw: bytes, label: str):
+    try:
+        return json.loads(raw.decode("utf-8"), parse_constant=_reject_constant)
+    except RecursionError:
+        raise ValueError(f"MYCS4 {label} JSON is nested too deeply") from None
+
+
 def _canonical_number(value: float) -> str:
     if value == 0:
         return "0"
@@ -448,7 +455,7 @@ def _decode_records(manifest: dict, header: Header, source) -> tuple[list[str], 
     payloads = []
     for index in range(count):
         raw = payload_blob[offsets[index][1] : offsets[index + 1][1]]
-        payloads.append(json.loads(raw.decode("utf-8"), parse_constant=_reject_constant) if raw else None)
+        payloads.append(_loads_json(raw, "payload") if raw else None)
     return keys, payloads
 
 
@@ -500,9 +507,7 @@ def inspect_snapshot(source) -> tuple[dict, Header, list[str]]:
     source = _range_source(source)
     header = read_header(source)
     manifest_bytes = read_section(source, header, SECTION_MANIFEST)
-    manifest = json.loads(
-        manifest_bytes.decode("utf-8"), parse_constant=_reject_constant
-    )
+    manifest = _loads_json(manifest_bytes, "manifest")
     _validate_manifest(manifest)
     if manifest.get("content_hash") != content_hash(manifest):
         raise ValueError("MYCS4 manifest content hash mismatch")
@@ -554,10 +559,7 @@ def inspect_snapshot(source) -> tuple[dict, Header, list[str]]:
         if len(payload_raw) != payload_end - payload_start:
             raise ValueError("truncated MYCS4 record payload")
         if payload_raw:
-            json.loads(
-                payload_raw.decode("utf-8"),
-                parse_constant=_reject_constant,
-            )
+            _loads_json(payload_raw, "payload")
         key_start = key_end
         payload_start = payload_end
     if key_start != key_section.length or payload_start != payload_section.length:
@@ -570,7 +572,7 @@ def parse_snapshot(source) -> tuple[dict, bytes]:
     source = _range_source(source)
     header = read_header(source)
     manifest_bytes = read_section(source, header, SECTION_MANIFEST)
-    manifest = json.loads(manifest_bytes.decode("utf-8"), parse_constant=_reject_constant)
+    manifest = _loads_json(manifest_bytes, "manifest")
     _validate_manifest(manifest)
     if manifest.get("content_hash") != content_hash(manifest):
         raise ValueError("MYCS4 manifest content hash mismatch")
@@ -602,7 +604,9 @@ def read_record(source, index: int, verify_sections: bool = False):
             else FileRangeSource(source)
         )
     header = read_header(source)
-    manifest = json.loads(read_section(source, header, SECTION_MANIFEST).decode("utf-8"), parse_constant=_reject_constant)
+    manifest = _loads_json(
+        read_section(source, header, SECTION_MANIFEST), "manifest"
+    )
     _validate_manifest(manifest)
     if manifest.get("content_hash") != content_hash(manifest):
         raise ValueError("MYCS4 manifest content hash mismatch")
@@ -638,7 +642,7 @@ def read_record(source, index: int, verify_sections: bool = False):
     if len(payload_raw) != payload_end - payload_start:
         raise ValueError("truncated MYCS4 record payload")
     key = key_raw.decode("utf-8")
-    payload = json.loads(payload_raw.decode("utf-8"), parse_constant=_reject_constant) if payload_raw else None
+    payload = _loads_json(payload_raw, "payload") if payload_raw else None
     code_section = header.section(SECTION_CODES)
     code_nbytes = int(manifest["code_nbytes"])
     if code_section.length != count * code_nbytes:

@@ -297,6 +297,17 @@ def _reject_constant(value: str):
     raise ValueError(f"portable manifest has a non-finite number: {value}")
 
 
+def _parse_manifest(payload: bytes) -> dict:
+    try:
+        return json.loads(
+            payload.decode("utf-8"), parse_constant=_reject_constant
+        )
+    except RecursionError:
+        raise ValueError(
+            "mycelium portable manifest JSON is nested too deeply"
+        ) from None
+
+
 def _read_uint32(raw: bytes, offset: int) -> int:
     if offset + 4 > len(raw):
         raise ValueError("truncated mycelium portable snapshot")
@@ -422,7 +433,7 @@ def read_snapshot(path) -> tuple[dict, bytes, bytes]:
         payload = manifest_bytes
     else:
         raise ValueError("not a mycelium portable snapshot")
-    manifest = json.loads(payload.decode("utf-8"), parse_constant=_reject_constant)
+    manifest = _parse_manifest(payload)
     return _validate_manifest(manifest, codes), codes, magic
 
 
@@ -471,9 +482,7 @@ def read_manifest(path) -> dict:
             payload = _inflate(manifest_bytes)
         else:
             payload = manifest_bytes
-    return _validate_manifest(
-        json.loads(payload.decode("utf-8"), parse_constant=_reject_constant)
-    )
+    return _validate_manifest(_parse_manifest(payload))
 
 
 def main() -> None:

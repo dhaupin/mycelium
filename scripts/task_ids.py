@@ -118,8 +118,11 @@ class GitHubScan:
 def canonical_lane(value: str | None) -> str | None:
     if value is None:
         return None
-    token = value.strip().lower().replace("_", "-")
-    token = re.sub(r"[^a-z0-9-]", "", token)
+    # The key grammar is T###-LANE[-nonce] with an alphanumeric lane, so
+    # separators such as "_" and "-" fold into the lane token. Keeping a
+    # hyphen here would produce a key that TASK_KEY, TASK_ROW, and
+    # pr_contract.TASK_KEY cannot parse.
+    token = re.sub(r"[^a-z0-9]", "", value.strip().lower())
     if not token:
         return None
     return LANE_ALIASES.get(token, token.upper())
