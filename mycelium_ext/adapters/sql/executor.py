@@ -240,6 +240,9 @@ _MAX_JSON_DEPTH = 100
 _MAX_JSON_PATH_COMPONENTS = 256
 _MAX_JSON_PATH_CHARS = 4_096
 MAX_TABLE_FUNCTION_ROWS = 1_000_000
+# Insert payloads are almost always these exact types; a single set probe per
+# value skips the per-row row-value scan on the common path.
+_SCALAR_PAYLOAD_TYPES = frozenset({str, int, float, bool, type(None)})
 _TEXT_TYPES = frozenset(
     {"text", "varchar", "char", "character", "character varying", "name"}
 )
@@ -422,6 +425,7 @@ class _PointUpdate:
     value_expression: object
     prefix: str
     assignments: tuple
+    changed_names: tuple
     excluded_names: frozenset
     required_columns: tuple
     dim: int
@@ -5302,6 +5306,7 @@ class Engine:
                             (row_count,) + zero_vector.shape, dtype=zero_vector.dtype
                         )
                     vector = zero_rows[index]
+            needs_row_check = False
             if plain is not None:
                 payload = {
                     name: params[base + slot] for name, slot in plain
@@ -5312,6 +5317,10 @@ class Engine:
                             f"NOT NULL constraint failed: {table.name}.{name}",
                             "23502",
                         )
+                for value in payload.values():
+                    if type(value) not in _SCALAR_PAYLOAD_TYPES:
+                        needs_row_check = True
+                        break
             else:
                 # NOT NULL is checked as each value is read; both the plan and
                 # the required list walk the columns in declared order, so the
@@ -5326,10 +5335,12 @@ class Engine:
                                 "23502",
                             )
                         payload[name] = None
-                    elif coercer is None:
-                        payload[name] = value
                     else:
-                        payload[name] = coercer(value)
+                        if coercer is not None:
+                            value = coercer(value)
+                        payload[name] = value
+                        if type(value) not in _SCALAR_PAYLOAD_TYPES:
+                            needs_row_check = True
             if guard_separator and TABLE_SEPARATOR in key:
                 raise SQLError(
                     "key contains the reserved table separator", "22023"
@@ -5347,7 +5358,8 @@ class Engine:
                 )
             if seen is not None:
                 seen.add(storage_key)
-            self._reject_row_values(payload)
+            if needs_row_check:
+                self._reject_row_values(payload)
             rows.append((storage_key, vector, payload))
             last_key = key
         if len(rows) == 1:
@@ -6154,7 +6166,14 @@ class Engine:
                     stage_one = getattr(target, "_stage_owned", None)
                     if stage_one is not None:
                         stage_one(
-                            self._storage_key(table, new_key), vector, payload
+                            self._storage_key(table, new_key),
+                            vector,
+                            payload,
+                            changed=tuple(
+                                column.name
+                                for column, _ in assignments
+                                if column.name != table.vector
+                            ),
                         )
                     else:
                         target.put(
@@ -7580,6 +7599,7 @@ class Engine:
             value_expression=value_side,
             prefix=table.prefix,
             assignments=tuple(assignments),
+            changed_names=tuple(column.name for column, _ in assignments),
             excluded_names=frozenset(excluded),
             required_columns=required,
             dim=table.dim,
@@ -7658,7 +7678,9 @@ class Engine:
         vector = np.zeros(plan.dim, dtype=float)
         stage_one = getattr(target, "_stage_owned", None)
         if stage_one is not None:
-            stage_one(storage_key, vector, updated)
+            stage_one(
+                storage_key, vector, updated, changed=plan.changed_names
+            )
         else:
             target.put(storage_key, vector, updated)
         self._last_changes = 1

@@ -78,3 +78,14 @@ python -m experiments.sql_update_plan_speed --rows 100000 --ops 1000 --blocks 5 
   --out labs/data/sql_point_update_t449_h3p8p.json
 python -m pytest -q tests/test_sql_point_update.py tests/test_sql*.py
 ```
+
+## Integration follow-up
+
+After merging with T448, the compiled point-UPDATE stage call passes
+`changed=plan.changed_names` to `_stage_owned`, so the commit does not diff
+untouched payload fields. The paired integrated receipt
+`labs/data/sql_update_plan_integrated_151.json` measured execute 30.89 -> 12.14
+us/op (2.54x) and total including commit 54.85 -> 32.51 us/op (1.69x), with
+matching digests. In the 100k-row `sql_1v1` board, `txn_100` p50 moved from
+17.381 to 12.264 ms and every lane digest stayed equal
+(`labs/data/sql_1v1_integrated_151.json`).

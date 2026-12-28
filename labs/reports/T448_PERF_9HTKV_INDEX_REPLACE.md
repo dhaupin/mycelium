@@ -36,10 +36,12 @@ at `056a52f`. Date 2026-12-28.
     with that field set; a row without a hint gets `set(old) | set(new)`, so
     mixed hinted and unhinted commits remain exact. New keys still use
     `add_many` with the full payload.
-- The main thread still needs to pass
-  `changed=tuple(column.name for column, _ in assignments if column.name != table.vector)`
-  at the SQL executor's single-row `_stage_owned` call. That file is owned by
-  another parallel task and was not touched here.
+- The main thread wired the hint at the SQL executor's single-row
+  `_stage_owned` call and in the compiled point-UPDATE stage call
+  (`changed=tuple(column.name for column, _ in assignments if column.name !=
+  table.vector)` / `plan.changed_names`). Integrated paired total for 1,000
+  point UPDATEs at 100k rows: 54.85 -> 32.51 us/op (1.69x), digests agree
+  (`labs/data/sql_update_plan_integrated_151.json`).
 
 ## Measurement
 

@@ -228,6 +228,10 @@ Run at most three subagents at once, one per branch prefix. They get separate
 sandboxes; never let two agents share a worktree or branch. Poll at a human
 cadence rather than tight-looping.
 
+- Start all planned subagents in one call so they run in parallel. Do not wait
+  for one subagent's result before you start the next. Use a new call only when
+  a task needs the result of an earlier one.
+
 ### Parallel lane protocol (2026-12-12)
 
 The active split is one integration lane and one hypha lane:
