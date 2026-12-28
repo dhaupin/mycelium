@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 116,
-    "total": 116
+    "passed": 117,
+    "total": 117
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "b36744c981f5abc97f0c0e9c6adb44983bb3d53f69d1fd68fb489f5a1f26266d",
+  "corpus_sha256": "7d47d592aca221bc2b89393800fdaeb8babea8ce79d276944deeb351849dc76b",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T03:26:08+00:00",
+  "generated_at": "2026-12-28T06:12:14+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 111
+    "semantics": 112
   },
   "results": [
     {
@@ -2340,6 +2340,38 @@
           },
           "ok": true,
           "sql": "SELECT (VALUES (1), (2)) AS x"
+        }
+      ]
+    },
+    {
+      "id": "postgres-values-ordinal-order",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "VALUES (2, 'b'), (1, 'a') ORDER BY 1 DESC",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "VALUES (1, 'b'), (2, 'a') ORDER BY 2",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "VALUES (2) UNION ALL VALUES (1) ORDER BY 1",
+          "tag": "SELECT 2"
+        },
+        {
+          "error": {
+            "code": "42P10",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "VALUES (1) ORDER BY 2"
         }
       ]
     }

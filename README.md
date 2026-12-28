@@ -292,7 +292,7 @@ viewers are still public.
   formats, lanes, community store, local shards, browser lab and arena, audit
   ladder, PostgreSQL/MySQL/SQLite dialects, release lane, and site are wired end
   to end. SQL compatibility through T446 and corpus counts are in
-  [docs/SQL.md](docs/SQL.md): PostgreSQL 116/116, MySQL 102/102, SQLite 64/64.
+  [docs/SQL.md](docs/SQL.md): PostgreSQL 117/117, MySQL 103/103, SQLite 65/65.
   T234-T240 add bounded shard fanout, index-only graph handles, and
   `ShardedSearch`; the 32-shard vector routing probe is a measured negative for
   the next 10M build. The `fixed-128-lg` profile and the `mycelium forage` and
