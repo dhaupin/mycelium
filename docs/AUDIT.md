@@ -72,6 +72,10 @@ MYCELIUM_SIFT_DATA=/data/sift-128-euclidean.hdf5 scripts/ops/scale-sift-1m.sh
 MYCELIUM_AUDIT_DIR=/srv/mycelium/audit scripts/ops/soak-24h.sh
 ```
 
+Set `MYCELIUM_SIFT_SHA256` to pin the SIFT file digest when the scale runner
+cannot or should not hash the file itself; `experiments/scale_run.py` records
+that value in the receipt instead of hashing the input.
+
 For a local long runner, `scripts/ops/soak-24h.sh` resumes by default and keeps
 state under `MYCELIUM_AUDIT_DIR`; a systemd unit can use `Restart=on-failure`
 and a durable `WorkingDirectory`.

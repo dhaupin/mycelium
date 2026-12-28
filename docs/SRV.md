@@ -117,6 +117,17 @@ source text.
 | `store_stats` | object | backend stats, when a backend is bound |
 | `count` | optional filters | `{count}`, when a backend is bound |
 
+## Environment variables
+
+The Julia and Rust runtimes read the same process environment; command-line defaults apply when a variable is unset.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `MYCELIUM_SRV_HOST` | `127.0.0.1` | Bind address. |
+| `MYCELIUM_SRV_PORT` | `8767` for Rust, `8766` for Julia | Listen port. |
+| `MYCELIUM_SRV_TOKEN` | empty | When set, required on every route in the `X-Mycelium-Token` header. |
+| `MYCELIUM_SRV_DATA` | `.` | Snapshot root directory; snapshot names stay relative to it. |
+
 ## Python, Julia, and Rust
 
 The reference Python sidecar lives at

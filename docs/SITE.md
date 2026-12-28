@@ -75,10 +75,10 @@ localhost behind a trusted proxy; the built-in token is not a full auth
 system:
 
 ```bash
-export MYCELIUM_SITE_TOKEN="$(openssl rand -hex 32)"
+export SITE_TOKEN="$(openssl rand -hex 32)"
 python -m mycelium serve-http /srv/mycelium/site.db \
   --host 127.0.0.1 --port 8787 --read-only --workers 4 --warm-index \
-  --token "$MYCELIUM_SITE_TOKEN" \
+  --token "$SITE_TOKEN" \
   --max-concurrent 16 --request-timeout 5
 ```
 
@@ -86,9 +86,9 @@ Check health and search. Replace the example vector with a dimension-matching
 array:
 
 ```bash
-curl -fsS -H "Authorization: Bearer $MYCELIUM_SITE_TOKEN" \
+curl -fsS -H "Authorization: Bearer $SITE_TOKEN" \
   http://127.0.0.1:8787/health
-curl -fsS -H "Authorization: Bearer $MYCELIUM_SITE_TOKEN" \
+curl -fsS -H "Authorization: Bearer $SITE_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"vector":[0.1,0.2,0.3],"k":5}' \
   http://127.0.0.1:8787/v1/collections/documents/search

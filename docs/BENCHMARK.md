@@ -169,6 +169,17 @@ or 1.69 ms and 593.03 QPS for batch. `get()` and `nearest(keys=...)` are
 unavailable there. Keep `--batch-queries` sequential; FAISS already parallelizes
 a query matrix. See `labs/reports/T234_PARALLEL_FANOUT.md`.
 
+## Native decode A/B runs
+
+`experiments/native_hp_decode_speed.py --alternating-median` compares a
+baseline build and a candidate build in separate subprocesses. The environment
+variables `MYCELIUM_BASELINE_PYTHON`, `MYCELIUM_BASELINE_SOURCE`, and
+`MYCELIUM_BASELINE_NATIVE_DIR` provide defaults for the baseline interpreter,
+source tree, and native output directory. `MYCELIUM_CANDIDATE_SOURCE` and
+`MYCELIUM_CANDIDATE_NATIVE_DIR` provide the candidate source tree and native
+output directory; the candidate interpreter defaults to `sys.executable`.
+Command-line flags override these values.
+
 The 10M synthetic build reaches 0.994 recall@10, p50 1005 ms, 4.6 GB peak RSS,
 1.85 GB snapshot, and 832.7 s shard build time (`labs/reports/S3_10M_NATIVE.md`);
 T165 repeated it on the current release (`labs/reports/T165_STREAM_030.md`). The

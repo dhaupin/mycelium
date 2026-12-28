@@ -1,4 +1,4 @@
-"""T470: SQL support claims in docs/SQL.md match the code and engine."""
+"""T470/T472: SQL support claims in docs/SQL*.md match the code and engine."""
 
 from __future__ import annotations
 
@@ -16,6 +16,14 @@ from mycelium_ext.adapters.sql.parser import SQLSyntaxError
 
 ROOT = Path(__file__).resolve().parents[1]
 SQL_DOC = (ROOT / "docs" / "SQL.md").read_text(encoding="utf-8")
+GRAMMAR_DOC = (ROOT / "docs" / "SQL_GRAMMAR.md").read_text(encoding="utf-8")
+FUNCTIONS_DOC = (ROOT / "docs" / "SQL_FUNCTIONS.md").read_text(encoding="utf-8")
+DIALECTS_DOC = (ROOT / "docs" / "SQL_DIALECTS.md").read_text(encoding="utf-8")
+SQLITE_DOC = (ROOT / "docs" / "SQL_SQLITE.md").read_text(encoding="utf-8")
+PLANNER_DOC = (ROOT / "docs" / "SQL_PLANNER.md").read_text(encoding="utf-8")
+SERVING_DOC = (ROOT / "docs" / "SQL_SERVING.md").read_text(encoding="utf-8")
+CORPUS_DOC = (ROOT / "docs" / "SQL_CORPUS.md").read_text(encoding="utf-8")
+ERRORS_DOC = (ROOT / "docs" / "SQL_ERRORS.md").read_text(encoding="utf-8")
 DIALECTS = {"postgres": POSTGRES, "mysql": MYSQL, "sqlite": SQLITE}
 SHAPES = (
     "{n}()",
@@ -75,10 +83,24 @@ def _names(text: str) -> set[str]:
     return set(re.findall(r"`([a-z][a-z0-9_]*)`", text))
 
 
+def test_documented_function_allowlists_match_code():
+    documented = {
+        "PostgreSQL": POSTGRES.functions,
+        "MySQL": MYSQL.functions,
+        "SQLite": SQLITE.functions,
+    }
+    for name, expected in documented.items():
+        match = re.search(
+            rf"^- {name}: (.*)$", FUNCTIONS_DOC, re.M
+        )
+        assert match, name
+        assert _names(match.group(1)) == set(expected), name
+
+
 def test_documented_scalar_functions_exist_and_run(engines):
-    block = re.search(
-        r"- Scalar functions:(.*?)\n- `ORDER BY`", SQL_DOC, re.S
-    ).group(1)
+    block = FUNCTIONS_DOC.split("- Scalar functions:", 1)[1].split(
+        "`GREATEST`", 1
+    )[0]
     common = _names(block.split("PostgreSQL/MySQL add", 1)[0])
     shared_part = block.split("PostgreSQL/MySQL add", 1)[1].split(
         "PostgreSQL adds", 1
@@ -115,7 +137,7 @@ def test_documented_scalar_functions_exist_and_run(engines):
 
 def test_documented_sqlite_json_functions_exist_and_run(engines):
     match = re.search(
-        r"SQLite JSON1 `->` and `->>` operators plus (.*?)\.\n", SQL_DOC, re.S
+        r"SQLite JSON1 `->` and `->>` operators plus (.*?)\.\n", FUNCTIONS_DOC, re.S
     )
     assert match
     names = _names(match.group(1))
@@ -496,6 +518,6 @@ def test_unsupported_manifests_keep_sql_markers_real(engines):
 
 
 def test_sql_doc_marks_filter_and_locking_codes_correctly():
-    assert "aggregate `FILTER (WHERE ...)` in PostgreSQL and SQLite" in SQL_DOC
-    assert "MySQL\n  rejects `FILTER` with `42601`" in SQL_DOC
-    assert "A locking clause on a set operation is refused\n  in every dialect (`0A000` in PostgreSQL and MySQL" in SQL_DOC
+    assert "aggregate `FILTER (WHERE ...)` in PostgreSQL and SQLite" in FUNCTIONS_DOC
+    assert "MySQL\n  rejects `FILTER` with `42601`" in FUNCTIONS_DOC
+    assert "A locking clause on a set operation is refused\n  in every dialect (`0A000` in PostgreSQL and MySQL" in GRAMMAR_DOC

@@ -26,8 +26,11 @@ mycelium serve-http ./corpus.npz \
   --max-concurrent 8 \
   --request-timeout 5 \
   --native-threads 1 \
-  --token "$MYCELIUM_HTTP_TOKEN"
+  --token "$HTTP_TOKEN"
 ```
+
+Set `HTTP_TOKEN` to a bearer token, or omit `--token` for an unauthenticated loopback
+server.
 
 For a read-only replica set over one flushed snapshot:
 

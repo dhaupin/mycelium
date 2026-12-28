@@ -11,11 +11,7 @@ Exploratory results from intersecting two `{5}x{12}` duoprisms ("pitwadips") in 
 
 ## Setup
 
-A duoprism `{p}x{q}` is the Cartesian product of a regular p-gon and q-gon in two orthogonal planes.
-`{5}x{12}` has 60 vertices (`5*12`), 120 edges (`2*5*12`), 17 facets (12 pentagonal prisms + 5
-dodecagonal prisms), and volume `area(p-gon) * area(q-gon) = 7.1329` (unit circumradii). Intersect
-it with a rotated copy and analyze the convex intersection polytope: vertices, facets, 4-volume, and
-whether all vertices share a radius.
+A duoprism `{p}x{q}` is the Cartesian product of a regular p-gon and q-gon in two orthogonal planes. `{5}x{12}` has 60 vertices (`5*12`), 120 edges (`2*5*12`), 17 facets (12 pentagonal prisms + 5 dodecagonal prisms), and volume `area(p-gon) * area(q-gon) = 7.1329` (unit circumradii). Intersecting it with a rotated copy yields a convex polytope measured by vertices, facets, 4-volume, and whether all vertices share a radius.
 
 ## Result 1: self-alignments are the product symmetry group
 
@@ -139,7 +135,7 @@ E8's normalized second moment is 0.0716 versus 0.0765 for D4 (6.4% lower), match
 
 ## Open questions
 
-1. **D4 lattice / 24-cell as a vector primitive.** Decoder, integer keys, multi-probe 4D index, D4-PQ index, real-embedding checks, and packed codes are implemented and tested (Results 7-10); IVF makes high-D search sublinear. Next: compare against IVF-PQ/HNSW on recall, memory, build time, and packed-code throughput.
+1. **D4 lattice / 24-cell as a vector primitive.** Decoder, integer keys, multi-probe 4D index, D4-PQ index, real-embedding checks, and packed codes are implemented and tested (Results 7-10); IVF makes high-D search sublinear. Next: compare with IVF-PQ/HNSW on recall, memory, build time, and packed-code throughput.
 2. **Validate the 3D/4D cut-and-project.** Fix the window and density, then check the point set against known icosahedral diffraction peaks.
 3. **Exceptional polytopes from deeper intersections.** Intersect three or more duoprisms, or use `{3}x{3}`, `{4}x{4}`, `{3}x{5}` etc., and look for the 24-cell, 120-cell, or 600-cell.
 4. **Algebraic field.** The `{5}x{12}` intersection vertices should live in `Q(zeta_5, zeta_12)` (contains `sqrt(5)` and `sqrt(3)`). Determine the exact ring and whether it supports useful multiplication.
@@ -237,87 +233,45 @@ The loaded Node snapshot's `append()` stores `MYCD1` records beside the base sna
 
 ## Result 35: First lane Pareto sweep
 
-Versioned `LaneSpec` plus a conformance-first sweep produced 56 E8/D4 candidates; all passed and 15
-were Pareto non-dominated on the fixed 64D corpus. The frontier runs from D4 q2 at 16 B/code and MSE
-44.319 to E8 q8+r8 at 133 B/code and MSE 7e-08; mid-range E8 q6+r5 is 93 B and MSE 0.000081. The
-JSONL cache reused 56/56 rows on the second run. This harness baseline is not a universal ranking:
-transform, layout, and permutation were not swept. Receipt: `labs/data/lane_sweep_report.json`.
+Versioned `LaneSpec` and a conformance-first sweep produced 56 E8/D4 candidates: all passed, 15 were Pareto non-dominated on the fixed 64D corpus. The frontier runs from D4 q2 at 16 B/code and MSE 44.319 to E8 q8+r8 at 133 B/code and MSE 7e-08; mid-range E8 q6+r5 is 93 B and MSE 0.000081. The JSONL cache reused 56/56 rows on the second run. This harness baseline is not a universal ranking: transform, layout, and permutation were not swept. Receipt: `labs/data/lane_sweep_report.json`.
 
 ## Result 36: Data-only lane leaderboard
 
-The T33 frontier is published at `/lanes` with 15 Pareto lanes. A data-only submission schema and
-validator were added; the reference frontier submission validates as `reproduced`, tampered metrics
-remain `measured`, and bad hashes or non-finite metrics are rejected. The validator never executes
-the submitted command. Promotion remains a release action (`labs/LANE_DEFAULT.md`).
+The T33 frontier is published at `/lanes` with 15 Pareto lanes. A data-only submission schema and validator were added: the reference frontier submission validates as `reproduced`, tampered metrics remain `measured`, and bad hashes or non-finite metrics are rejected. The validator never executes the submitted command. Promotion remains a release action (`labs/LANE_DEFAULT.md`).
 
 ## Result 37: Worker + edge validator
 
-`experiments/lane_worker.py` emits a data-only submission for one lane on the fixed corpus. The
-default E8 6+5 lane reproduces at 93 B/code and MSE 0.00008066
-(`labs/data/lane_worker_submission.json`). The Pages Function at `/api/lanes/validate` performs
-bounded schema/hash/metric validation and returns `measured`; it never executes the command or
-requires a network. `tests/lane_edge.test.mjs` (16 tests) covers the canonical hash, acceptance,
-tampering, non-finite metrics, readiness, byte caps, and guard paths.
+`experiments/lane_worker.py` emits a data-only submission for one lane on the fixed corpus. The default E8 6+5 lane reproduces at 93 B/code and MSE 0.00008066 (`labs/data/lane_worker_submission.json`). The Pages Function at `/api/lanes/validate` performs bounded schema/hash/metric validation and returns `measured`; it never executes the command or requires a network. `tests/lane_edge.test.mjs` (16 tests) covers the canonical hash, acceptance, tampering, non-finite metrics, readiness, byte caps, and guard paths.
 
 ## Result 38: Free-tier edge guards
 
-The edge validator is bounded for Cloudflare Pages free-tier limits: 64 KiB body cap, JSON-only
-content type, 60s per-hashed-client cooldown, and a 10-minute denylist after three failed
-validations. `MYCELIUM_LANE_EDGE_KV` is the optional cross-isolate binding; without it the limiter
-is isolate-local. No bodies are stored, no commands run, and the heavy sweep stays in
-`experiments/lane_worker.py`; the same Node test file covers the guard paths.
+The edge validator is bounded for Cloudflare Pages free-tier limits: 64 KiB body cap, JSON-only content type, 60s per-hashed-client cooldown, and a 10-minute denylist after three failed validations. `MYCELIUM_LANE_EDGE_KV` is the optional cross-isolate binding; without it the limiter is isolate-local. No bodies are stored, no commands run, and the heavy sweep stays in `experiments/lane_worker.py`; the same Node test file covers the guard paths.
 
 ## Result 39: Local key shards, exact fanout
 
-`ShardedDB` routes keys with SHA-256, writes one normal `MyceliumKV` per shard, and keeps a
-checksummed manifest. On 512 x 64D with 4 shards, distribution is [137, 117, 136, 122], global
-recall@10 is 1.0, reload is 3.89 ms, and the shard set is 0.116 MB. Twenty deletes disappear after
-reload; 492 keys remain. The first fanout with one worker costs 4.12 ms versus 2.30 ms flat, so this
-is a boundary and durability win, not a latency win. Receipt: `labs/data/shard_report.json`.
-T234/T235 add bounded parallel fanout for multi-core hosts; see `docs/SHARDING.md`.
+`ShardedDB` routes keys with SHA-256, writes one normal `MyceliumKV` per shard, and keeps a checksummed manifest. On 512 x 64D with 4 shards, distribution is [137, 117, 136, 122], global recall@10 is 1.0, reload is 3.89 ms, and the shard set is 0.116 MB. Twenty deletes disappear after reload; 492 keys remain. The first fanout with one worker costs 4.12 ms versus 2.30 ms flat, so this is a boundary and durability win, not a latency win. Receipt: `labs/data/shard_report.json`. T234/T235 add bounded parallel fanout for multi-core hosts; see `docs/SHARDING.md`.
 
 ## Result 40: Portable shards, Node fanout
 
-T38 exports one `MYCS3` per shard plus a checksummed `mycelium-shard-portable@1` manifest. On 512 x
-64D with 4 compact shards: 93 B/code, 0.0506 MB, Node load 10.3 ms, Node search 8.8 ms for 24
-queries. Top-1 matches the Python source on all 24 queries; recall@10 is 0.9958 because the portable
-reader searches decoded codes, not original vectors. Node verifies every shard SHA-256 before load.
-Receipt: `labs/data/shard_portable_report.json`.
+T38 exports one `MYCS3` per shard plus a checksummed `mycelium-shard-portable@1` manifest. On 512 x 64D with 4 compact shards: 93 B/code, 0.0506 MB, Node load 10.3 ms, Node search 8.8 ms for 24 queries. Top-1 matches the Python source on all 24 queries; recall@10 is 0.9958 because the portable reader searches decoded codes, not original vectors. Node verifies every shard SHA-256 before load. Receipt: `labs/data/shard_portable_report.json`.
 
 ## Result 41: Real-corpus holdout frontier
 
-On 20 Newsgroups LSA (2000 fit, 300 held out), all 56 D4/E8 lane candidates passed; 22 are Pareto.
-D4 6-bit reaches 92.9% recall@10 at 48 B, E8 6+5 reaches 96.8% at 93 B, and E8 7+5 reaches 97.4% at
-101 B. Recall is against exact source-vector brute force, not self-hit. Corpus hash and rows:
-`labs/data/lane_real_report.json`, `labs/data/lane_real_scores.jsonl`.
+On 20 Newsgroups LSA (2000 fit, 300 held out), all 56 D4/E8 lane candidates passed; 22 are Pareto. D4 6-bit reaches 92.9% recall@10 at 48 B, E8 6+5 reaches 96.8% at 93 B, and E8 7+5 reaches 97.4% at 101 B. Recall is against exact source-vector brute force, not self-hit. Corpus hash and rows: `labs/data/lane_real_report.json`, `labs/data/lane_real_scores.jsonl`.
 
 ## Result 42: Real-corpus leaderboard
 
-`/lanes` renders both the synthetic T33 frontier and the real T39 holdout, including source,
-fit/holdout counts, corpus hash, per-lane metrics, and links to the raw report and scores. The store
-page links the real holdout, so the synthetic table is no longer the only promotion evidence.
+`/lanes` renders both the synthetic T33 frontier and the real T39 holdout, including source, fit/holdout counts, corpus hash, per-lane metrics, and links to the raw report and scores. The store page links the real holdout, so the synthetic table is no longer the only promotion evidence.
 
 ## Result 43: Promotion dry run, not a mandate
 
-T41 ran a 24-voter synthetic role panel on `e8 6+5 → e8 7+5`. The panel split 13 keep / 11 promote /
-0 abstain, quorum met, recommendation keep 6+5. The simulation is explicitly `binding: false`; the
-default is unchanged. Storage and release roles opposed the +8 B (+8.6%) change; accuracy and agent
-roles supported the +0.6 recall-point gain and lower MSE. Objections are in
-`labs/data/lane_promotion_vote.json`; gate history is in `docs/PROMOTION.md`.
+T41 ran a 24-voter synthetic role panel on `e8 6+5 → e8 7+5`. The panel split 13 keep / 11 promote / 0 abstain, quorum met, recommendation keep 6+5. The simulation is explicitly `binding: false`; the default is unchanged. Storage and release roles opposed the +8 B (+8.6%) change; accuracy and agent roles supported the +0.6 recall-point gain and lower MSE. Objections are in `labs/data/lane_promotion_vote.json`; gate history is in `docs/PROMOTION.md`.
 
 ## Result 44: Local browser lab
 
-`/lab` defaults to 56 E8/D4 lanes on a deterministic 192-vector local corpus with 64 held-out
-queries; an opt-in adds six high-recall lanes for 62. The historical single-run device receipt
-records 394 ms and 20 Pareto lanes. Current receipts: the opt-in 62-lane run
-(`labs/data/browser_high_recall_t283_99zbk.json`) takes 312.2 ms with 24 Pareto lanes and verifies
-62/62 lanes; the five-run 56-lane example (`labs/data/browser_receipt_example.json`) takes 1,849 ms,
-and `labs/data/browser_receipt_verification.json` recomputes 29 aggregate Pareto appearances (the
-example carries 2). Browser D4/E8 encoders match Python golden bytes. The worker starts only after
-consent, stops when you leave the page or close the tab, and has no upload path. A 100% synthetic
-recall is possible and is not a real-corpus claim. This local lab is not a grid; T44 adds receipts
-only after the production KV binding and trusted recomputation. Production receipts are live; the
-staging preview is degraded and optional.
+`/lab` defaults to 56 E8/D4 lanes on a deterministic 192-vector local corpus with 64 held-out queries; an opt-in adds six high-recall lanes for 62. The historical single-run device receipt records 394 ms and 20 Pareto lanes. Current receipts: the opt-in 62-lane run (`labs/data/browser_high_recall_t283_99zbk.json`) takes 312.2 ms with 24 Pareto lanes and verifies 62/62 lanes;
+the five-run 56-lane example (`labs/data/browser_receipt_example.json`) takes 1,849 ms, and `labs/data/browser_receipt_verification.json` recomputes 29 aggregate Pareto appearances (the example carries 2). Browser D4/E8 encoders match Python golden bytes. The worker starts only after consent, stops when you leave the page or close the tab, and has no upload path. A 100% synthetic recall is possible and is not a real-corpus claim.
+This local lab is not a grid; T44 adds receipts only after the production KV binding and trusted recomputation. Production receipts are live; the staging preview is degraded and optional.
 
 ## Result 45: Browser receipt and Node 7+5 gate
 

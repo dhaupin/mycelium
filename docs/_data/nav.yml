@@ -82,8 +82,26 @@
     url: /http-api
   - title: PostgREST-style HTTP read slice
     url: /postgrest
-  - title: SQL surface (PostgreSQL, MySQL, and SQLite)
-    url: /sql
+  - title: SQL
+    items:
+    - title: SQL surface (PostgreSQL, MySQL, and SQLite)
+      url: /sql
+    - title: SQL grammar
+      url: /sql-grammar
+    - title: SQL functions
+      url: /sql-functions
+    - title: SQL dialects and wire servers
+      url: /sql-dialects
+    - title: SQLite and D1 SQL lane
+      url: /sql-sqlite
+    - title: SQL error codes
+      url: /sql-errors
+    - title: SQL planner and performance
+      url: /sql-planner
+    - title: Serving a portable SQL snapshot
+      url: /sql-serving
+    - title: SQL compatibility corpus and tests
+      url: /sql-corpus
   - title: Query-service SLO and admission control
     url: /service
   - title: Site and operations runtime
@@ -144,6 +162,8 @@
     url: /publish-connectors/
   - title: Site security boundary
     url: /site-security
+  - title: Site config keys
+    url: /site-config
   - title: Task IDs
     url: /task-ids
 - title: Research
