@@ -312,6 +312,9 @@ python -m pytest -q
 python scripts/check_docs.py
 python scripts/task_ids.py check
 python scripts/task_ids.py next --lane SQL
+python3 scripts/preflight.py --changed
+python3 scripts/generate_releases.py --check
+python3 scripts/live_frame.py --check
 python scripts/check_release.py
 python scripts/check_extensions.py
 python scripts/check_published.py
@@ -364,12 +367,24 @@ python scripts/codec_scaffold.py --codec-id demo-lattice --dim-multiple 8 --out 
 python scripts/check_codec_parity.py --all --json
 python scripts/validate_issue.py --body-file /tmp/issue.md
 node --test tests/lane_edge.test.mjs
+node --test tests/*.test.mjs
 node --check integrations/vant/lib/mycelium-snapshot.js
+npm run content
+npm run lint:packs
+npm run sync:check
+npm run releases:check
+npm run eyes:gate
+npm run smoke:edge
 git diff --check
 ```
 
 Parallel subagents are defined in `.agents/agents/`; see `docs/SUBAGENTS.md`.
 Each works on its own branch and opens a PR to `staging`, never `main`.
+
+Node cross-language tests spawn `python`; put the Python 3 environment that has
+the package on `PATH` (for example
+`PATH=/path/to/venv/bin:$PATH node --test tests/*.test.mjs`) or they fail on a
+bare interpreter.
 
 To refresh `web/public/data` or the generated `web/public/js/codec-core.js`,
 run `python -m experiments.build_web` deliberately, then `npm run build`. That
@@ -377,7 +392,11 @@ legacy builder also writes `web/dist`, which is ignored.
 
 `web/dist/` is generated and ignored. Do not hand-edit it; edit `web/src`,
 `web/public`, or `site.config.js`, run `npm run build`, and run
-`npm run doctor`. `/` is the product home, `/hobbyist`, `/developer`, and
+`npm run doctor`. Site prose is gated through `npm run content`: poststruct
+checks the baked tree for em dashes, AI cliches, filler, and code residue.
+`npm run eyes:gate` is the browserless visual-ledger check; `npm run eyes:check`
+and `npm run eyes:update` compare or adopt `labs/.eyes/` candidates (see
+`docs/VISUAL.md`). `/` is the product home, `/hobbyist`, `/developer`, and
 `/agent` are the audience lanes, `/research` is the geometry hub, and the
 technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 `/lab`. The Jekyll docs live in `docs/` and deploy to
@@ -405,7 +424,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
    Never silently rewrite an existing collection's lane.
 7. **Version discipline.** A release bumps `pyproject.toml` and
    `mycelium.__version__`, updates `CHANGELOG.md`, and keeps the PRD/default docs
-   truthful.
+   truthful. Keep release version literals out of docs and site source:
+   `scripts/check_docs.py` allows them only in `CHANGELOG.md`, `labs/TASKS.md`,
+   `labs/DECISIONS.md`, and `labs/reports/`. Never write one in `AGENTS.md`.
 8. **Direct branch flow.** Commit to `staging`, fast-forward `main`, push both.
    The fast-forward leaves the working tree on `main`, so run
    `git switch staging` before the next edit; a commit made on `main` first
@@ -425,6 +446,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     the full `T###-LANE-<nonce>` key to every subagent. Do not reuse a base
     key from staging without checking open PRs. `python scripts/task_ids.py
     check` must pass.
+13. **PRs, commits, and changelog.** External PRs target `staging` and stay
+    rebased on `origin/staging`. Fill `.github/PULL_REQUEST_TEMPLATE.md`, start
+    the title with the full task key (or write `Task ID: none (external
+    proposal)` for an outside proposal), sign commits with `git commit -s`, run
+    `python3 scripts/preflight.py --changed`, and add a
+    `changelog.d/<slug>.md` fragment for user-facing changes or write
+    `no user-facing change`. Full rules: `CONTRIBUTING.md`.
 
 ## Current notes (2026-12-28) - pools, symbiont, and doc accuracy (T451-DOCS-MHDS6)
 
@@ -435,8 +463,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_cli_docs_coverage.py` and `tests/test_nav_coverage.py` guard the
   CLI docs, `docs/_data/nav.yml`, and the site menu.
 - SQL corpora pass PostgreSQL 116/116, MySQL 102/102, and SQLite 64/64;
-  conformance passes 15/15. `gistory-sync` is a base dependency; signing and
-  colony commands need the `[forage]` extra. The release ledger and live frames
+  conformance passes 15/15. `gistory-sync` is a base dependency; keygen,
+  signing, signed-receipt verification, and colony commands need the `[forage]`
+  extra. The release ledger and live frames
   match the committed data; the registry snapshot shows the published version
   live and the local cut behind until publish completes.
   `generate_releases.py --check` and `live_frame.py --check` pass.
@@ -454,18 +483,27 @@ back into AGENTS.md.
   not a happy-path test. A fast path must decline what the general path rejects.
 - **Baselines:** regenerate the search-perf baseline on `staging` with a clean
   tree. `provenance.git_commit` must be an ancestor of `HEAD`; a dirty tree
-  records `git_dirty: true`. Verify with `experiments.search_gate --baseline
-  ... --candidate ...`; exit 0 means the pinned plan and tolerance align.
-- **Tests:** check the collected count. A draft that overwrote
-  `tests/test_sql_insert_batch.py` dropped nine cases. A socket-level flake
-  that only shows on Windows is usually a close-with-unread-data RST; drain a
-  bounded, length-validated body before closing.
+  records `git_dirty: true`. Never regenerate on a PR branch: the squash merge
+  orphans the commit and breaks later branches. Verify with
+  `experiments.search_gate --baseline ... --candidate ...`; exit 0 means the
+  pinned plan and tolerance align.
+- **Tests:** a behavior change needs a test that proves it. Check the
+  collected count. A draft that overwrote `tests/test_sql_insert_batch.py`
+  dropped nine cases. A socket-level flake that only shows on Windows is
+  usually a close-with-unread-data RST; drain a bounded, length-validated body
+  before closing.
 - **Release cuts:** run the full suite after the version bump. Version stamps
   (`lane_sweep_report_timing_free.json` pins `code_version`, Pareto rows embed
   it, `test_bench_web` pins every browser run) and the coreforge census
   (`capi/Cargo.toml`, `srv/rust/Cargo.toml`, three docs frontmatter versions)
-  are the usual red gates; `npm run doctor` catches the census. macOS runners
-  stall intermittently with `runner_name: ""` and zero steps; rerun the job.
+  are the usual red gates; `npm run doctor` catches the census. Fold
+  `changelog.d/` fragments into a dated, non-empty `CHANGELOG.md` section
+  (release notes refuse `[Unreleased]`) and regenerate the release ledger and
+  live-frame files before tagging; `scripts/check_release.py` and
+  `npm run releases:check` guard version surfaces. The native zero-width path
+  needs WAL `_PACK_SMALL` to start at 0 (`encode_record` covers 0-64 even though
+  the DB refuses `dim=0`). macOS runners stall intermittently with
+  `runner_name: ""` and zero steps; rerun the job.
 - **PR hygiene (#186):** after opening a PR, confirm the pushed head contains
   the new files; a failed `git push -q` plus an already-merged head produced an
   empty squash merge. Never commit a task on local `staging`; branch first.
@@ -489,10 +527,14 @@ back into AGENTS.md.
   6+5. SQL key reads (T280-T290, T296-SQL-MYVJM, T297) cover composite/prefix
   keys, `LIKE`/`GLOB` prefixes, key-ordered pages, the reverse key walk,
   `min`/`max`/group counts from the index, and `DISTINCT ... LIMIT` early stop;
-  details are in `docs/SQL.md` and `labs/TASKS.md`.
+  details are in `docs/SQL.md` and `labs/TASKS.md`. Python and
+  `web/functions/api/lanes/_lane.js` must agree on canonical hashes; keep its
+  `canonicalJson` recursive (nested keys sorted).
 - **Rust core:** `crates/mycelium-core` holds codecs, CRC-32, `MYCS3`/`MYCS4`/
-  `MYCD3`, WAL, manifests, quantize, and nearest-L2; it has no SQL.
-  `labs/PRD_REPO.md` records `mycelium-sql` as deferred. Local native parity
-  uses a venv install of `mycelium-db-native` plus the repo tests.
+  `MYCD3`, WAL, manifests, quantize, and nearest-L2; it has no SQL. Keep
+  `serde_json`'s `float_roundtrip` feature; without it manifest floats can
+  differ from Python by one ULP. `labs/PRD_REPO.md` records `mycelium-sql` as
+  deferred. Local native parity: install `mycelium-db-native` in a venv and
+  run `tests/test_wal_native.py` and `tests/test_native_bridge.py`.
 - **Older workspace notes** (Vant axolotl path, Hypha brain restore, old suite
   counts) are superseded; use the current commands in this file.

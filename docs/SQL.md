@@ -497,7 +497,7 @@ error maps, and the rules added in T405 - `length_counts_bytes`,
 `greatest_nulls`, `ceil_floor_returns_integer`, `concat_nulls_propagate`,
 `pipe_operator`, `pipe_requires_text`. The executor reads the field instead of
 asking the dialect's name. `tests/test_sql_dialect_census.py` holds the number of
-remaining name branches as an exact ratchet (executor 33, parser 40), so a new
+remaining name branches as an exact ratchet (executor 33, parser 48), so a new
 branch is a visible decision rather than drift. Behaviour that may legitimately
 differ per engine, such as join order, chunk sizes, or scan shape, stays a branch.
 
@@ -1009,7 +1009,7 @@ must not touch it; the fix belongs in a key-sorted view inside `PayloadIndex`.
 
 `python -m mycelium_ext.connectors.sql --portable --db SNAPSHOT.myc` serves a
 portable `MYCS3`/`MYCS4` snapshot in place. `--portable` implies `--read-only`,
-so writes and DDL answer `25006`. `mycelium serve-http --portable SNAPSHOT.myc`
+so writes and DDL answer `25006`. `mycelium serve-http SNAPSHOT.myc --portable`
 is the same door over the JSON API, and `/health` reports `portable: true`
 (T318-SQL-45K78). `--workers` and `--warm-index` are refused with `--portable`:
 the replica cluster needs a writable snapshot, and a portable index is rebuilt
@@ -1304,8 +1304,8 @@ SQ4 adds the D1-style HTTP surface in `mycelium_ext/connectors/http_api_server.p
 and report `last_row_id` as the written key string. A JSON array body is a D1
 batch of up to 100 statements: SQ7 runs it in one transaction (later statements
 see earlier writes), accepts DDL only as a single statement (a batch containing
-DDL fails with `0A000`), and forks the server engine while keeping
-connection-local PRAGMA settings. The D1 receipt is 16/16.
+DDL fails with HTTP `400` and code `22023`), and forks the server engine while
+keeping connection-local PRAGMA settings. The D1 receipt is 16/16.
 
 SQ5 adds SQLite dynamic type affinity in
 `mycelium_ext/adapters/sql/sqlite/affinity.py`: INTEGER, REAL, TEXT, BLOB, and

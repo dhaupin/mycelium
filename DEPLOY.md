@@ -446,8 +446,11 @@ changes.
 
 Current version: canonical in `pyproject.toml`; `scripts/check_release.py`
 verifies every version surface. All four public projects are live at the
-current release, and npm plus both PyPI projects carry provenance attestations.
-Release evidence: `labs/TASKS.md` (T163) and release run `49229716769`. Normal
+published release, and npm plus both PyPI projects carry provenance
+attestations. The latest cut waits in the ledger ahead of its tag and registry
+publish.
+Release evidence: `labs/TASKS.md` (T161-T163 release lane) and publish run
+`51585980578` for the published release. Normal
 releases use the tag lane in `.github/workflows/publish.yml`; the manual
 commands below are the bootstrap path for a new registry project.
 
@@ -541,9 +544,9 @@ fails the job instead of treating a refusal as a missing version.
 The lane is idempotent: a tag for a version that is already live skips the npm
 and crates.io uploads and uses `skip-existing` on PyPI. A tag for the bootstrap
 version would therefore be only a lane check, not a release. The bootstrap upload stays
-untagged. The first tagged release established full npm/crates.io OIDC; the
-current release was the first to exercise the GitHub Release and post-publish
-verification jobs end to end.
+untagged. The first tagged release established full npm/crates.io OIDC; a
+later tagged release was the first to exercise the GitHub Release and
+post-publish verification jobs end to end.
 
 A `mode: dry-run` dispatch runs all four build lanes: the npm package gate and
 pack, the PyPI build and `twine check`, the four-OS native wheel build and

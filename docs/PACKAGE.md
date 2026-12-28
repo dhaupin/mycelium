@@ -27,7 +27,7 @@ with MyceliumDB.open("demo.npz", dim=64, compact=True, auto_flush=False) as db:
 Rules:
 
 - `import mycelium` pulls no `experiments`, `web`, `functions`, `mycelium_ext`,
-  or optional `plot`/`experiments` dependencies.
+  or optional `plot`/`experiments`/`graph`/`forage` dependencies.
 - `MyceliumDB`, `MyceliumKV`, `Collection`, `LaneSpec`, and `SearchSpec` are
   the core public surface; research helpers stay in `experiments/`. See
   [API reference](/mycelium/api) for the full documented surface.

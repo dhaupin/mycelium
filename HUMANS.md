@@ -64,8 +64,8 @@ the product.
   flush includes fitting and encoding every vector.
 - **Registries:** the published release is live on npm, PyPI, and crates.io;
   the release ledger tracks the latest cut and marks each registry behind
-  until it publishes. Native PyPI carries Linux x86_64, Linux aarch64, macOS
-  arm64, and Windows x86_64 wheels. npm and both PyPI projects carry provenance
+  until it is tagged and published. Native PyPI carries Linux x86_64, Linux
+  aarch64, macOS arm64, and Windows x86_64 wheels. npm and both PyPI projects carry provenance
   attestations. The bootstrap upload remains untagged. The site's
   [`/releases`](https://mycelium.creadev.org/releases) page reads the current
   versions from the registries instead of repeating them by hand.

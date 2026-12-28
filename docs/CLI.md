@@ -217,7 +217,7 @@ disk.
 | --- | --- |
 | `forage run` | Expand a `mycelium-foray@1` grid; write one content-addressed receipt per unit. `--max-units` bounds, `--shard` selects, `--device` labels, `--sign` signs with `--signing-key-env` (default `MYCELIUM_FORAGE_KEY`). |
 | `forage verify` | Recompute every receipt in a directory; fail on mismatch; `--require-signature` refuses unsigned receipts. |
-| `forage keygen` | Print a base64url Ed25519 seed and public key; keep the seed in a secret manager, never a file. Signing needs `mycelium-db[forage]`. |
+| `forage keygen` | Print a base64url Ed25519 seed and public key; keep the seed in a secret manager, never a file. Keygen and signing need `mycelium-db[forage]`. |
 | `forage work` | Show local receipts grouped by foray and official pool; reads `DIR` (default `haul`), verifies each receipt hash, and never uses the network. |
 | `forage pools` | List official pools, foray names, corpora, and unit counts; `*` combines all. `--dir DIR` adds local progress (distinct shards, receipts, signed receipts). The catalog is data only, with no credential. |
 | `forage devices` | Pull the colony chain and show the roster: name, last-seen time, current shard, claim count, and receipt count; marks this device. |
@@ -225,7 +225,7 @@ disk.
 | `forage status` | Pull the chain and print counts and the relay roster size. |
 | `forage publish` | Merge a receipt directory into the colony chain and push; `--require-signature` refuses unsigned receipts. |
 | `forage claim` | Claim up to `--count` free shards with a lease in `--expires-minutes`; skip live claims and push state. |
-| `forage symbiont` | Bounded opt-in loop on a foray or official pool; no foray defaults to `--pool '*'` (all official pools). `--share` is the idle duty cycle, `--max-minutes` caps active time, `--max-units` caps receipts, `--always` disables idle gating, `--once` runs one unit. Local is the default; `--publish` uses the compute chain, `--no-publish` forces local even with credentials. `--sign` uses `--signing-key-env`; `--require-signature` refuses unsigned receipts. Default token and passphrase variables are `MYCELIUM_SYMBIONT_TOKEN` and `MYCELIUM_SYMBIONT_PASSPHRASE`, separate from the primary colony. |
+| `forage symbiont` | Bounded opt-in loop on a foray or official pool; no foray defaults to `--pool '*'` (all official pools). `--share` is the idle duty cycle, `--max-minutes` caps active time, `--max-units` caps receipts, `--always` disables idle gating, `--once` runs one unit. Local is the default; `--publish` uses the compute chain, `--no-publish` forces local even with credentials. `--sign` uses `--signing-key-env`; `--require-signature` refuses unsigned receipts. Default token, passphrase, and signing-key variables are `MYCELIUM_SYMBIONT_TOKEN`, `MYCELIUM_SYMBIONT_PASSPHRASE`, and `MYCELIUM_SYMBIONT_KEY`, separate from the primary colony. |
 
 ### Batch files and operations
 
@@ -257,9 +257,11 @@ Operations run in order; deletes of missing keys are ignored. `--file` and
 `packed-residual-e8`. A multiple of 4 that is not a multiple of 8 needs
 `--compact` and then defaults to `packed-d4`; other dimensions need `--compact`
 and an explicit `--codec` such as `scalar-int8`. `--no-compact` disables compact
-storage for a multiple-of-8 dimension. `--codec` also accepts `packed-e8`,
-`packed-residual-e8-hp`, and `packed-residual-e8-e8` (dimension multiple of 8;
-10 residual bits unless `--residual-bits` sets 2-16). No pilot is a default
+storage for a multiple-of-8 dimension. `--codec` also accepts `packed-e8`
+(dimension multiple of 8) and the opt-in high-recall
+`packed-residual-e8-hp` and `packed-residual-e8-e8` (dimension multiple of 8;
+10 residual bits by default). `--residual-bits` accepts 2-8 for
+`packed-residual-e8` and 2-16 for the high-recall codecs. No pilot is a default
 lane. `--lane-visibility private` keeps the lane (index + codec) local until an
 export explicitly releases it. `--select-lane` opts in to verified-candidate
 lane selection at creation and needs compact storage; `--candidates` names a
@@ -304,8 +306,8 @@ Corrupt, truncated, or inconsistent files exit `5`.
 `uci-iris-8`, `uci-wine-16`, `uci-cancer-32`, `digits-64`, and `synthetic-64`
 in [LANES.md](/mycelium/lanes). `forage` evaluates a pinned grid and writes one
 receipt per unit; the colony actions and `forage symbiont` are the only
-network-using forage commands. Signing and colony commands need
-`pip install "mycelium-db[forage]"`. Credentials stay in environment variables:
+network-using forage commands. Keygen, signing, signed-receipt verification,
+and colony commands need `pip install "mycelium-db[forage]"`. Credentials stay in environment variables:
 `MYCELIUM_FORAGE_KEY` for signing, `MYCELIUM_FORAGE_TOKEN` and
 `MYCELIUM_FORAGE_PASSPHRASE` for a colony, and `MYCELIUM_FORAGE_RELAY` for the
 relay. See [FORAGE.md](/mycelium/forage), [SYMBIONT.md](/mycelium/symbiont),
@@ -417,7 +419,8 @@ file and a full save. Node reads and writes all six codecs:
 All commands accept `--json`. JSON results go to stdout; JSON errors go to
 stderr as `{"ok": false, "code": <exit code>, "error": "..."}`. The Python CLI
 uses `mycelium-cli@1` errors on stdout instead. Node exit codes are `0` ok, `2`
-usage or validation, `3` missing or not found, and `5` integrity failure.
+usage or validation, `3` missing or not found, and `5` integrity or unexpected
+failure.
 
 ```text
 mycelium-db init FILE --dim N [--codec CODEC] [--file BATCH] [--json]

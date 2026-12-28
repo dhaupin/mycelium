@@ -32,9 +32,11 @@ from the path:
 - a vector-sharded directory opens `VectorShardedDB` or `VectorShardedRemote`.
 
 `collection_capabilities(handle)` returns JSON-safe facts: `kind`, `dim`,
-`count`, `shards`, `index`, `source`, `readable`, `writable`, and a `supports`
-map for search, filters, batch search, count, scan, writes, transactions,
-backup, branches, portable export, and range reads.
+`count`, `shards`, `writable`, `readonly`, and a `supports` map for search,
+filters, batch search, count, scan, writes, transactions, backup, branches,
+portable export, and range reads. Handles also report `index`, `format`,
+`space`, `lane_visibility`, `resident_shards`, `search_workers`, or `metric`
+when they expose it.
 
 Common operations:
 
@@ -44,16 +46,17 @@ Common operations:
 | `handle.get(key)` | `(vector, payload)` or `KeyError` |
 | `handle.search(vector, k=10, where=None)` | ranked `Match` results |
 | `handle.search_batch(vectors, k=10, where=None)` | one result list per query |
-| `handle.count(where=None, prefix=None, after=None, before=None)` | exact count |
-| `handle.scan(prefix=None, where=None, limit=100, after=None, reverse=False)` | key-ordered page |
+| `handle.count(where=None, *, prefix=None, after=None, before=None, start=None, end=None)` | exact count |
+| `handle.scan(prefix=None, where=None, limit=100, after=None, before=None, reverse=False, include_vectors=False, start=None, end=None)` | key-ordered page |
 | `handle.stats()` | JSON-safe store facts |
 | `handle.close()` | release the handle and flush when writable |
 
 Local and sharded handles return matches as `(key, distance, payload)` tuples
 with copied payloads. `distance` is squared L2 on local collection handles.
 The Node `MyceliumSnapshot.search()` returns `distance` as squared L2 and
-`score` as cosine. The HTTP sidecar returns `distance = 1 - cosine`; read the
-metric field or connector docs when mixing surfaces.
+`score` as cosine. The Vant JSON sidecar
+(`integrations/vant/srv/mycelium-sidecar`) returns `distance = 1 - cosine`; read
+the metric field or connector docs when mixing surfaces.
 
 ## Filters
 

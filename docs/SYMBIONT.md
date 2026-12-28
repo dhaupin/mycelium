@@ -77,6 +77,11 @@ may show an opt-in summary later; the receipts belong to the compute chain.
 
 ## Run it
 
+Local unsigned runs need only the base install. Add
+`pip install "mycelium-db[forage]"` for `--sign`, `--require-signature`,
+`--publish`, or any run that uses a configured compute chain (Ed25519
+signatures and AES-GCM chain encryption).
+
 ```bash
 # Local: no chain, no credential, one verified unit.
 mycelium forage symbiont --pool '*' --out ./haul --max-units 1 --once --always
@@ -141,9 +146,10 @@ job, or a telemetry stream.
 ## Gistory and mycelium-sync
 
 `mycelium-db` depends on the published `gistory-sync>=1.3.0` package for
-pairing tokens, PBKDF2, AES-GCM framing, and the relay transport. Mycelium keeps
-only forager policy: `MYCELIUM_FORAGE_RELAY`, bounded 429/503 retries, and the
-observer identity used to read its own writes.
+pairing tokens, PBKDF2, AES-GCM framing, and the relay transport. Gistory's
+AES-GCM path imports `cryptography`, which the `[forage]` extra installs.
+Mycelium keeps only forager policy: `MYCELIUM_FORAGE_RELAY`, bounded 429/503
+retries, and the observer identity used to read its own writes.
 
 `mycelium-sync` is the self-hosted relay. It stays a blind transport; it does
 not schedule work or see a plaintext. The compute chain is just another chain.
