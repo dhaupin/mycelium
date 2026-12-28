@@ -217,7 +217,7 @@ One connector `deleteBulk` call removes 100 of 918 vectors with one rebuild and 
 
 ## Result 29: Delta journal
 
-`MyceliumSnapshot.append()` stores `MYCD1` records beside the base snapshot and avoids rewriting the full codes. Appending 100 vectors to the 918-vector corpus took 30.3 ms and 0.160 MB; reload applied the delta to 1018 vectors in 35.9 ms with 100/100 self-hits. A full save compacted to 0.802 MB in 40.1 ms and reloaded in 18.0 ms. The demo also fixed a Node E8 residual offset bug: residual bits started at 0 instead of `base_nbytes * 8`. Receipt: `labs/data/delta_report.json`.
+The loaded Node snapshot's `append()` stores `MYCD1` records beside the base snapshot and avoids rewriting the full codes. Appending 100 vectors to the 918-vector corpus took 30.3 ms and 0.160 MB; reload applied the delta to 1018 vectors in 35.9 ms with 100/100 self-hits. A full save compacted to 0.802 MB in 40.1 ms and reloaded in 18.0 ms. The demo also fixed a Node E8 residual offset bug: residual bits started at 0 instead of `base_nbytes * 8`. Receipt: `labs/data/delta_report.json`.
 
 ## Result 30: Checksummed delta and auto-compaction
 

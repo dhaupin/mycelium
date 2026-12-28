@@ -19179,6 +19179,8 @@ class Engine:
         Each argument reports 1 when the current set omits that column and 0
         when it groups by it, packed left to right like PostgreSQL.
         """
+        if not self.adapter.supports_grouping_sets():
+            raise self.adapter.unsupported("GROUPING()")
         present = row.get(_GROUPING_MARK)
         if present is None:
             raise SQLError(

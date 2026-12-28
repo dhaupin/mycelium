@@ -72,6 +72,9 @@ class MySQLAdapter(SqlAdapter):
     def supports_with_rollup(self) -> bool:
         return True
 
+    def supports_grouping_sets(self) -> bool:
+        return False
+
     def supports_locking_clause(self) -> bool:
         return True
 

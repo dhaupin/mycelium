@@ -257,8 +257,9 @@ JSON text through `$1`.
   `json_valid`, `json_array_length`, `json_quote`, `json_object`, and
   `json_array`.
 - Window functions (`row_number`, `rank`, `dense_rank`, `first_value`,
-  `last_value`, `nth_value`, `lag`, `lead`, and aggregate windows) and
-  aggregate `FILTER (WHERE ...)` for all three dialects.
+  `last_value`, `nth_value`, `lag`, `lead`, and aggregate windows) in all three
+  dialects, and aggregate `FILTER (WHERE ...)` in PostgreSQL and SQLite; MySQL
+  rejects `FILTER` with `42601`.
 - Named windows. `WINDOW name AS (spec) [, ...]` defines a window that
   `OVER name` reuses, and a definition may build on an earlier name with
   `name AS (base ORDER BY ... frame)`. The derived window inherits the base
@@ -270,19 +271,20 @@ JSON text through `$1`.
 - Grouping sets. `GROUP BY GROUPING SETS ((a, b), (a), ())`, `ROLLUP (a, b)`,
   and `CUBE (a, b)` expand to one grouped pass per set; a column that is not in
   the current set reads as `NULL`, and `GROUPING(column)` returns 1 for such a
-  row and 0 otherwise. MySQL keeps `GROUP BY ... WITH ROLLUP` and rejects
-  `GROUPING SETS`/`CUBE`; SQLite rejects all three. Both record the rejection in
-  their `unsupported.json`. `HAVING`, `ORDER BY`, and aggregates see the
-  expanded rows exactly as they see a plain `GROUP BY`.
+  row and 0 otherwise. MySQL keeps `GROUP BY ... WITH ROLLUP` and rejects the
+  grouping constructs (`GROUPING SETS`, `ROLLUP (...)`, `CUBE (...)`, and
+  `GROUPING()`) with `42601`; SQLite rejects all of them with `42601`. Both
+  record `grouping-sets` in their `unsupported.json`. `HAVING`, `ORDER BY`, and
+  aggregates see the expanded rows exactly as they see a plain `GROUP BY`.
 - Locking clauses. `SELECT ... FOR UPDATE`, `FOR NO KEY UPDATE`, `FOR SHARE`,
   and `FOR KEY SHARE` parse and are accepted after `ORDER BY`/`LIMIT`, with
   `NOWAIT`, `SKIP LOCKED`, and PostgreSQL `OF table`. The engine has one writer
   per path and no row locks, so the clause is accepted and does not lock
   anything; that is the documented reason it is parsed rather than rejected.
-  PostgreSQL and MySQL accept the four forms their grammar has (`FOR NO KEY
-  UPDATE`/`FOR KEY SHARE`/`OF` are PostgreSQL-only), SQLite and set operations
-  reject them with `42601`, and a locking clause on a set operation is refused
-  in every dialect.
+  PostgreSQL accepts all four forms plus `OF`; MySQL accepts `FOR UPDATE` and
+  `FOR SHARE` and rejects the other forms with `42601`. SQLite rejects every
+  locking clause with `42601`. A locking clause on a set operation is refused
+  in every dialect (`0A000` in PostgreSQL and MySQL, after `42601` in SQLite).
 - PostgreSQL `EXTRACT(field FROM value)` and `DATE_PART('field', value)`.
 - PostgreSQL and MySQL JSON operators `->`, `->>`, `@>`, `<@`, `#>`, `#>>`,
   `?`, `?&`, and `?|` over JSON text values. `@>` and `<@` test containment;
