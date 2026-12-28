@@ -20,6 +20,7 @@ from mycelium.store.lane_spec import LaneSpec
 ROOT = Path(__file__).resolve().parents[1]
 KERNELS = ("e8-hp", "e8-e8")
 DIMS = (64, 128)
+# Native-only comparisons need the optional mycelium_core wheel (mycelium-db-native).
 NATIVE_REASON = "native extension not built"
 
 

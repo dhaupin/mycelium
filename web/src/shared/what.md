@@ -27,7 +27,7 @@ The bundle imports the generated ESM view (`web/src/site.config.js`, or an exter
 | `docs/assets/content.css` | the prose surface the docs and the landing share |
 | `docs/assets/docs-theme.css` | the docs palette, generated from the pack |
 | `docs/assets/apps-menu.css` | the app roster's menu, in the pack's tokens |
-| `docs/_data/nav_packages.yml` | a package's section, written only when `docs.packages` is declared |
+| `docs/_data/nav_packages.yml` | a package's section, written only when `docs.packages` or the inherited `release.packages` list is declared |
 
 An external app names `web.root` - or several roots with `web.apps` - so the web-generated files land under each root instead of `web/`; `theme-paper.js`, `theme-boot.js` and `site.webmanifest` are skipped because the app owns them, while `identityView` and `tokens` move the two files it imports (either may be `false`). The installed shell's `DEPLOY.md` carries the full contract.
 

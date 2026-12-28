@@ -35,6 +35,7 @@ def _fake_rows(config_id: str, lane_id: str, bytes_per_code: int, mse: float):
 
 
 def test_sift_loader_uses_deterministic_subset_and_recomputes_truth(tmp_path):
+    # Optional HDF5 fixture test needs h5py; skip this test when h5py is absent.
     h5py = pytest.importorskip("h5py")
     path = tmp_path / "sift-small.hdf5"
     rng = np.random.default_rng(31)

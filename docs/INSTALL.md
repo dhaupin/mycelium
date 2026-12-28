@@ -7,16 +7,15 @@ description: "Install mycelium-db from npm, PyPI, or crates.io, then write, sear
 
 # Install and quickstart
 
-`mycelium-db` is the same package name on npm, PyPI, and crates.io. The Python
-and Node surfaces read the same checksummed `MYCS3` bytes; there is no service,
-account, or network hop in the local read path.
+`mycelium-db` has the same name on npm, PyPI, and crates.io. Python and Node
+read the same checksummed `MYCS3` bytes; the local read path needs no service,
+account, or network hop.
 
 ## Requirements
 
 - **Python:** 3.11 or newer; pip installs numpy, scipy, and gistory-sync.
 - **Node:** 20 or newer.
-- **Rust:** 1.85 or newer, optional; only for the library crate or the
-  native wheel.
+- **Rust:** 1.85 or newer, optional; only for the library crate or the native wheel.
 - **Storage:** one writer per database path. Readers use a shared lock.
 
 ## Install
@@ -38,12 +37,11 @@ npx mycelium-db --help
 `npx` finds the CLI in a project install. Use `npm install -g mycelium-db`
 when you want `mycelium-db` on your PATH.
 
-`forage keygen`, signing, verifying signed receipts, and colony commands need
-the optional `forage` extra:
-`pip install "mycelium-db[forage]"`. See
+`forage keygen`, signing, signed-receipt verification, and colony commands
+need the optional `forage` extra: `pip install "mycelium-db[forage]"`. See
 [Pinned forays and colonies](/mycelium/forage).
 
-Other optional extras declared in `pyproject.toml`:
+Other optional extras in `pyproject.toml`:
 
 | Extra | Installs | Used for |
 | --- | --- | --- |
@@ -54,8 +52,7 @@ Other optional extras declared in `pyproject.toml`:
 | `plot` | `matplotlib>=3.8` | declared research extra; no in-repo module imports it |
 | `dev` | `pytest>=8`, `pg8000>=1.31`, `pymysql>=1.1`, `mysql-connector-python>=9.0`, `pyyaml>=6`, `cryptography>=42` | tests, SQL client checks, and issue-workflow checks |
 
-From a checkout, install the development and experiment extras and run the
-example:
+From a checkout, install dev and experiment extras and run the example:
 
 ```bash
 git clone https://github.com/dhaupin/mycelium.git
@@ -87,9 +84,9 @@ with MyceliumDB.open("notes.npz", dim=8, compact=True) as db:
     db.export_portable("notes.mycs")
 ```
 
-The search prints the nearest key, its squared-L2 distance, and the payload.
-`MyceliumDB.open` takes the writer lock, replays the WAL, and flushes on exit.
-`export_portable` writes the checksummed `notes.mycs` file that Node can read.
+Search prints the nearest key, squared-L2 distance, and payload.
+`MyceliumDB.open` takes the writer lock, replays the WAL, and flushes on exit;
+`export_portable` writes the checksummed `notes.mycs` file that Node reads.
 
 ## Read the same file from Node
 
@@ -112,8 +109,7 @@ npx mycelium-db search notes.mycs --vector "[0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8]" -
 
 ## Command-line quickstart
 
-This separate example uses a 4D `packed-d4` database so it does not collide
-with `notes.npz` above:
+This 4D `packed-d4` example does not collide with `notes.npz` above:
 
 ```bash
 mycelium init cli-notes.npz --dim 4 --compact --codec packed-d4
@@ -124,18 +120,15 @@ mycelium export cli-notes.npz cli-notes.mycs
 mycelium verify cli-notes.mycs
 ```
 
-`search --json` prints one JSON object with `results`; `verify` exits `0` when
-the portable file passes.
-
-The Python CLI accepts `--json` on every command, before or after the command
-name. Exit codes are stable for scripts; see
-[Command-line interface](/mycelium/cli).
+`search --json` prints one JSON object with `results`; `verify` exits `0` on a
+passing portable file. The Python CLI accepts `--json` on every command, before
+or after the command name; exit codes are stable for scripts (see
+[Command-line interface](/mycelium/cli)).
 
 ## Next steps
 
 - [Database contract](/mycelium/db) for the one-writer lifecycle and WAL replay.
 - [Package vertical slice](/mycelium/package) for the small public API.
 - [Byte formats](/mycelium/format) for `MYCS3`, `MYCD3`, and packed codes.
-- [Lanes](/mycelium/lanes) and [codecs](/mycelium/codecs) when you need to
-  choose or prove a different codec.
+- [Lanes](/mycelium/lanes) and [codecs](/mycelium/codecs) to choose or prove a different codec.
 - [HTTP API](/mycelium/http-api) and [SQL](/mycelium/sql) for service surfaces.
