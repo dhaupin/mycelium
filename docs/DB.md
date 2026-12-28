@@ -256,21 +256,17 @@ Semantics:
 The restored and imported files are ordinary Mycelium snapshots: reopen them
 with `MyceliumDB.open`, back them up again, or export them as portable.
 
-## T46 / T50 checks
+## Tests
 
-Tests cover the context manager, iteration/items, reopen after close, second
-writer rejection, lock release, and closed-state errors. T50 adds shared
-read-only readers, writer/reader exclusion, and read-only mutation rejection.
-The current scope is one local writer plus local shared readers; distributed
-semantics are not claimed.
-
-## T55 checks
-
-`tests/test_db_lifecycle.py` covers backup/restore round trips, point-in-time
-backup, existing-target refusal, overwrite, stale-WAL removal, corrupt and
-truncated backups, portable import from Python and Node-written `MYCS3`
-snapshots (including a valid delta journal and the `packed-d4` lane), bad
-checksum and bad delta rejection, verify on writable/readonly/portable handles,
+Lifecycle tests cover the context manager, iteration/items, reopen after close,
+second-writer rejection, lock release, closed-state errors, shared read-only
+readers, writer/reader exclusion, and read-only mutation rejection. The scope
+is one local writer plus local shared readers; distributed semantics are not
+claimed. `tests/test_db_lifecycle.py` covers backup/restore round trips,
+point-in-time backup, existing-target refusal, overwrite, stale-WAL removal,
+corrupt and truncated backups, portable import from Python and Node-written
+`MYCS3` snapshots (including a valid delta journal and the `packed-d4` lane),
+bad checksum and delta rejection, verify on writable/readonly/portable handles,
 wrong-dimension detection, readonly restrictions, a locked target, and a
 subprocess crash after import that replays the WAL on reopen.
 

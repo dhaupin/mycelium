@@ -33,15 +33,6 @@ with MyceliumDB.open("notes.npz", dim=8, compact=True) as db:
 The exported `MYCS3` file is checksummed and readable from Node. See
 [Install and quickstart](/mycelium/install) for the Node and CLI paths.
 
-## Choose a path
-
-- **Hobbyist:** run the quickstart above, then read
-  [Install and quickstart](/mycelium/install) for the Node and CLI paths.
-- **Developer:** start with the [Python and Node quickstarts](/mycelium/install),
-  then use the [command-line interface](/mycelium/cli) and [lanes](/mycelium/lanes).
-- **Agent:** use the stable JSON output and exit codes in
-  [Command-line interface](/mycelium/cli#node-cli) for the Python and Node CLIs.
-
 ## Start here
 
 - [API reference](/mycelium/api) for the public Python and Node collection,
@@ -82,10 +73,11 @@ remain the authority.
 - [Find and submit a codec or lane](/mycelium/codec-proposals) for the two
   contributor tracks, exact checks, and what happens after you submit.
 - [Pinned forays and colonies](/mycelium/forage) for data-only lane grids,
-  signed receipts, and colony sync over a Gistory chain.
-- [Symbiont mode](/mycelium/symbiont) for opt-in, bounded idle-cycle foraging,
-  including official catch-all pools that need no colony join
-  on a separate compute chain.
+  signed receipts, official pools, local work and pool progress, and colony
+  sync over a Gistory chain.
+- [Symbiont mode](/mycelium/symbiont) for opt-in, bounded idle-cycle foraging
+  over the [official pools](https://mycelium.creadev.org/pools) without a
+  colony join, or on a separate compute chain with `--publish`.
 - [Lanes](/mycelium/lanes) for `LaneSpec`, codec lanes, and the fit lifecycle.
 - [High-recall lanes](/mycelium/high-recall) for the opt-in `e8-hp` and `e8-e8`
   codecs at 6+10, 6+14, and 6+16, and how to select them.

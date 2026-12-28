@@ -336,30 +336,22 @@ Both return the same top-1 in Python and Node.
 
 ## Lane search and leaderboard
 
-The lane program uses `LaneSpec` as the canonical data-only identity. It carries
-the codec fields, `SearchSpec` (policy, candidate budget, nprobe, rerank), and
-visibility. `CodecSpec` and `LaneProfile` are design vocabulary in
-`labs/CODEC_SEARCH.md`, not separate runtime classes. The leaderboard ranks
-specs on a Pareto frontier; promotion to the default requires conformance,
-fixed-corpus benchmarks, review, and a release. See `labs/CODEC_SEARCH.md` and
-`labs/PRD.md`.
+`LaneSpec` is the canonical data-only identity: codec fields, `SearchSpec`
+(policy, candidate budget, nprobe, rerank), and visibility. `CodecSpec` and
+`LaneProfile` are design vocabulary in `labs/CODEC_SEARCH.md`, not runtime
+classes. `experiments/lane_sweep.py` runs conformance before metrics, caches by
+spec/corpus hash, and emits a Pareto frontier; the first 56-candidate E8/D4
+sweep has 15 frontier lanes with transform, layout, and permutation axes
+excluded. Promotion to the default requires conformance, fixed-corpus
+benchmarks, review, and a release. See `labs/CODEC_SEARCH.md` and `labs/PRD.md`.
 
 ## Lane frontier
 
 {% include live-frame.html id="lanes" %}
 
 The frame is generated from committed lane receipts. It shows the default
-stable lane next to measured frontier candidates on one holdout. The receipts
-remain the authority; this page only displays them.
-
-## Lane specs and the first sweep (T33)
-
-`mycelium/store/lane_spec.py` now gives lanes a canonical, data-only identity:
-kernel, dimension, block, bits, fit, packing, transform, search policy, and
-visibility. `experiments/lane_sweep.py`
-runs conformance before metrics, caches by spec/corpus hash, and emits a Pareto
-frontier. The first 56-candidate E8/D4 sweep has 15 frontier lanes; transform,
-layout, and permutation axes are intentionally excluded from this first pass.
+stable lane next to measured frontier candidates on one holdout; the receipts
+remain the authority.
 
 ## Bench, verify, and submit a lane
 

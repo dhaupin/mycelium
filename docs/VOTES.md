@@ -151,24 +151,19 @@ seats, or generate voters to make the packet look complete.
 
 ### Roster and eligibility
 
-Roster collection is open with 0 of 4 seats confirmed. Nominate through the
-form on `/community` or at
-[issue #119](https://github.com/dhaupin/mycelium/issues/119), and add a
-confirmed entry with `python -m experiments.lane_vote_collect roster-add`.
+Roster collection is open with 0 of 4 seats confirmed; nominate through the
+`/community` form or [issue #119](https://github.com/dhaupin/mycelium/issues/119)
+and add a confirmed entry with `roster-add` or a pull request adding
+`{voter_id, role, coi}` to `eligibility.roster` before `status` becomes `open`.
 
 - One real person per role by default; one person holds at most one seat.
-- A voter joins when a maintainer records them with `roster-add`, or by a pull
-  request to `staging` that adds `{voter_id, role, coi}` to
-  `eligibility.roster` and keeps `roster_status` correct, **before** `status`
-  becomes `open`.
+  Aliases, shared accounts, and same-owner accounts are not a roster.
 - A maintainer checks that the handle is a real person, the role is declared,
   and the seat is not double-filled.
 - The roster is fixed at `open`. Late additions do not count for this ballot.
 - The roster (minus seats with a pre-declared `coi.recusal: true`) is the
   quorum denominator. A recused seat must cast `abstain` with `coi.recusal:
-  true`. An empty or fully recused roster cannot meet quorum.
-- Aliases, shared accounts, and accounts controlled by the same person are not
-  a roster.
+  true`; an empty or fully recused roster cannot meet quorum.
 
 ### Ballot
 
@@ -179,12 +174,10 @@ confirmed entry with `python -m experiments.lane_vote_collect roster-add`.
 | `abstain` | Recorded, but not counted toward quorum or the majority. |
 
 Every ballot carries `voter_id`, `role`, `choice`, `confidence` (0 to 1),
-`reason`, and a conflict-of-interest declaration. Submit a ballot through the
-`/community` form, which opens a prefilled GitHub issue, or open a pull request
-to `staging` that appends one object to `votes` and updates `vote_count`. A
-maintainer checks the public handle, the role, the declaration, and that the
-ballot is the voter's own, then records it with
-`python -m experiments.lane_vote_collect ballot-add`.
+`reason`, and a conflict-of-interest declaration. Submit it through the
+`/community` form or a pull request that appends one object to `votes` and
+updates `vote_count`; a maintainer verifies the handle, role, declaration, and
+ownership before recording it with `ballot-add`.
 
 ```json
 {

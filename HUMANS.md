@@ -45,8 +45,11 @@ the product.
 - **Lanes:** versioned data-only `LaneSpec` with `SearchSpec` and a
   public/private publication scope, fixed-corpus sweep, real-corpus holdout
   sweep, Pareto leaderboard, validator, community worker. `mycelium forage`
-  runs a pinned grid into data-only receipts, signs them, and syncs a colony
-  through env-held credentials; see [docs/FORAGE.md](docs/FORAGE.md).
+  runs a pinned grid into data-only receipts, signs them, lists official pools,
+  and shows local work and the colony device roster; colony commands sync over
+  a Gistory chain through env-held credentials. `mycelium forage symbiont`
+  lends idle cycles locally by default. See [docs/FORAGE.md](docs/FORAGE.md) and
+  [docs/SYMBIONT.md](docs/SYMBIONT.md).
 - **Edge:** a bounded Pages Function validator with cooldown and denylist.
 - **Shards:** deterministic SHA-256 key routing, vector routing with separate
   per-shard `index_nprobe`, per-shard snapshots, checksummed manifest, exact
@@ -59,10 +62,11 @@ the product.
   without research code. On the T45 512x64D slice: 0.35 ms open, 12.0 ms batch
   put, 0.092 ms search, 265.9 ms first compact flush, and 37.3 ms export. The
   flush includes fitting and encoding every vector.
-- **Registries:** the current release is live on npm, PyPI, and crates.io;
-  native PyPI carries Linux x86_64, Linux aarch64, macOS arm64, and Windows
-  x86_64 wheels. npm and both PyPI projects carry provenance attestations. The
-  bootstrap upload remains untagged. The site's
+- **Registries:** the published release is live on npm, PyPI, and crates.io;
+  the release ledger tracks the latest cut and marks each registry behind
+  until it publishes. Native PyPI carries Linux x86_64, Linux aarch64, macOS
+  arm64, and Windows x86_64 wheels. npm and both PyPI projects carry provenance
+  attestations. The bootstrap upload remains untagged. The site's
   [`/releases`](https://mycelium.creadev.org/releases) page reads the current
   versions from the registries instead of repeating them by hand.
 - **DB contract:** one local writer per path, context-managed close, iteration,
@@ -74,87 +78,49 @@ target exist; they are not a distributed cluster.
 
 ## Find or submit a codec
 
-You can help without touching the default lane. Start with
-[docs/CODEC_PROPOSALS.md](docs/CODEC_PROPOSALS.md). Pick the track with one
-question: does the idea need new bytes or a new decoder?
+Start with [docs/CODEC_PROPOSALS.md](docs/CODEC_PROPOSALS.md). Ask one question:
+does the idea need new bytes or a new decoder?
 
-- **New parameters on a registered codec.** Run the fixed-corpus worker and
-  check its JSON result:
+- **New parameters on a registered codec:** run
+  `python -m experiments.lane_worker --lane <lane-id> --output /tmp/lane-result.json`,
+  check it with `experiments.lane_submit --result /tmp/lane-result.json`, and
+  open an issue with `.github/ISSUE_TEMPLATE/lane_result.md`.
+- **A new codec, kernel, transform, or fit:** start from
+  `labs/data/algo_submission_example.json`, run
+  `python -m experiments.algo_arena --check-submission /tmp/proposal.json`, and
+  open an issue with `.github/ISSUE_TEMPLATE/codec_proposal.md`.
 
-  ```bash
-  python -m experiments.lane_worker --lane e8.v1.d64.b8.q7.r5 \
-    --submitter <your-handle> --notes "one line on the hypothesis" \
-    --output /tmp/lane-result.json
-  python -m experiments.lane_submit --result /tmp/lane-result.json
-  ```
-
-  Open an issue with `.github/ISSUE_TEMPLATE/lane_result.md` and paste both
-  outputs.
-- **A new codec, kernel, transform, or fit.** Copy
-  `labs/data/algo_submission_example.json` to `/tmp/proposal.json`, then run
-  `python -m experiments.algo_arena --check-submission /tmp/proposal.json`.
-  Open an issue with `.github/ISSUE_TEMPLATE/codec_proposal.md`. If you can
-  write the code, follow the pull request checklist in
-  [docs/CODECS.md](docs/CODECS.md#submit-a-codec).
-
-A JSON submission never executes code. A proposal is not a lane. A new codec
+A JSON submission never runs code, and a proposal is not a lane. A new codec
 enters as an opt-in pilot after review, golden fixtures, Node parity, and
-fail-closed tests. The default lane changes only through
-[docs/PROMOTION.md](docs/PROMOTION.md) and a release. Negative results stay
-documented, and outside contributors do not need to invent a task key.
+fail-closed tests; the default lane changes only through
+[docs/PROMOTION.md](docs/PROMOTION.md) and a release. Outside contributors do
+not invent a task key.
 
-## Run parallel agents on OpenHands Cloud Canvas
+## Run parallel agents
 
-Mycelium is developed in the **OpenHands Cloud Canvas runtime** at
-[app.all-hands.dev](https://app.all-hands.dev). A Canvas conversation is a
-sandbox with the repo checked out. Parallel agents are normal visible
-conversations; there is no hidden local worker.
+Mycelium runs on **OpenHands Cloud Canvas** at
+[app.all-hands.dev](https://app.all-hands.dev): each conversation is a visible
+sandbox with the repo checked out, and there is no hidden local worker. The
+three reusable agents in `.agents/agents/` are `mycelium-lane-scout` (shapes,
+lanes, Pareto sweeps), `mycelium-break-hunter` (DB/WAL/snapshot/lock/shard
+failures), and `mycelium-vant-bridge` (Python/Node/Vant parity).
 
-There are three reusable project agents in `.agents/agents/`:
+1. Start one conversation per agent on `dhaupin/mycelium`, base `staging`.
+2. Use a self-contained prompt with one bounded task; start from the template
+   in [docs/SUBAGENTS.md](docs/SUBAGENTS.md).
+3. Give the agent its own branch (`scout/...`, `hunter/...`, `vant/...`), no
+   `main` access, no force-push, and no merge. It opens a PR to `staging`.
+4. Review the PR, run the relevant tests, then merge. Agents never merge.
 
-- `mycelium-lane-scout`: shapes, lanes, and Pareto sweeps.
-- `mycelium-break-hunter`: DB/WAL/snapshot/lock/shard failures.
-- `mycelium-vant-bridge`: Python/Node/Vant parity.
+Rules: at most three concurrent agents, one per branch prefix; no secrets in
+prompts, commits, or reports; synthetic 100% recall and `verification:false`
+receipts are not evidence; if auth fails, the agent commits and reports the
+push/PR command. The launch contract and API form are in [AGENTS.md](AGENTS.md).
 
-### Do it in Canvas
-
-1. Open [app.all-hands.dev](https://app.all-hands.dev) and start a Mycelium
-   conversation on `dhaupin/mycelium`.
-2. Use `staging` as the base branch.
-3. Start **one new conversation per agent**. Do not run two agents in one
-   conversation; they need separate branches.
-4. Paste a self-contained prompt. Start it with:
-   ```text
-   Repository: dhaupin/mycelium. Base branch: staging.
-   Read .agents/agents/mycelium-lane-scout.md and follow it exactly.
-   Create your own branch from staging named scout/<short-slug>.
-   Do not touch main. Do not force-push. Do not merge.
-   When finished, commit, push, and open a PR whose base is staging.
-   Keep this run bounded: one hypothesis, one reproducible result, one PR.
-   ```
-5. Give it one bounded task, not "improve everything".
-6. Watch the Canvas conversation. Each agent reports its branch and PR.
-7. Review the PR yourself, run the relevant tests, then merge to `staging`.
-   Agents never merge.
-
-### Good first tasks
-
-- Lane scout: read [docs/CODEC_PROPOSALS.md](docs/CODEC_PROPOSALS.md), pick
-  one untested lane parameter on a registered codec, and submit the result with
-  the lane result template.
-- Break hunter: kill a process after an fsynced WAL append but before the first
-  snapshot; verify reopen recovers or loses data.
-- Vant bridge: export 7+5 `MYCS3`, read it in Node, and compare codec, checksum,
-  count, and top-k.
-
-### Rules
-
-- At most three concurrent agents, one per branch prefix.
-- No agent pushes to `main`, force-pushes, or merges.
-- No secrets in prompts, commits, or reports.
-- Synthetic 100% recall and `verification:false` receipts are not evidence.
-- If auth fails, the agent commits and gives you the exact push/PR command.
-- `AGENTS.md` has the API/automation form and review rules.
+Good first tasks: a lane scout picks one untested parameter on a registered
+codec and submits the result; a break hunter kills a process after an fsynced
+WAL append and checks reopen recovery; a Vant bridge exports 7+5 `MYCS3`, reads
+it in Node, and compares codec, checksum, count, and top-k.
 
 ## Try it
 
@@ -167,61 +133,28 @@ cargo add mycelium-db
 ```
 
 From a checkout, `pip install -e .` and `python -m examples.quickstart` run the
-same code plus the research tree.
+same code plus the research tree. The package bar is in
+[docs/PACKAGE.md](docs/PACKAGE.md): clean import, no research modules, and a
+competitive default lane. The DB contract is in [docs/DB.md](docs/DB.md): one
+writer, context-managed close, WAL replay, and checksummed export.
 
-```python
-from mycelium import DatabaseLockedError, MyceliumDB
-```
-
-The package bar is in [docs/PACKAGE.md](docs/PACKAGE.md): clean import, no
-research modules, and a competitive default lane. The DB contract is in
-[docs/DB.md](docs/DB.md): one writer, context-managed close, WAL replay, and
-checksummed export.
-
-Research tree:
-
-```bash
-pip install -e ".[dev,plot,experiments]"
-
-python -m experiments.package_vslice
-python -m experiments.sharded_db          # local 4-shard fanout
-python -m experiments.sharded_portable    # Python export + Node fanout
-python -m experiments.lane_sweep          # E8/D4 Pareto sweep
-python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
-python -m experiments.lane_submit --result labs/data/lane_worker_submission.json
-npm ci && npm ci --prefix web && npm run build   # static site in web/dist/
-npm run doctor                            # site doctor gates
-python -m pytest -q
-node --test tests/lane_edge.test.mjs
-```
-
-Then serve the site:
-
-```bash
-python -m http.server -d web/dist 8000
-```
+For research and tests, install `.[dev,plot,experiments]` and run
+`python -m experiments.package_vslice`, `python -m experiments.sharded_db`,
+`python -m experiments.lane_sweep`, or `python -m pytest -q`. Full install and
+CLI steps are in [docs/INSTALL.md](docs/INSTALL.md) and
+[docs/CLI.md](docs/CLI.md).
 
 ## Deploy the site
 
-The public site source is a coreforge 1.10.4 React build. Cloudflare Pages uses `web`
+The public site is a coreforge 1.11.0 React build. Cloudflare Pages uses `web`
 as the project root, `npm run build` as the build command, and `dist` as the
-output directory. The docs deploy separately through
-`.github/workflows/docs-deploy.yml` to
-`https://docs.creadev.org/mycelium`.
-
-From a checkout:
-
-```bash
-npm ci
-npm ci --prefix web
-npm run build
-npm run doctor
-python -m pytest -q tests/test_web_contract.py
-```
-
-The edge validator and KV binding are already live. The repeatable operator
-checklist, including the production smoke and kill-switch drill, is in
-[DEPLOY.md](DEPLOY.md#3-t36-preflight-and-deploy). Do not hand-edit `web/dist`.
+output directory; docs deploy through `.github/workflows/docs-deploy.yml` to
+`https://docs.creadev.org/mycelium`. From a checkout: `npm ci`, `npm ci --prefix
+web`, `npm run build`, `npm run doctor`, and
+`python -m pytest -q tests/test_web_contract.py`. The edge validator and KV
+binding are live; the operator checklist, production smoke, and kill-switch
+drill are in [DEPLOY.md](DEPLOY.md#3-t36-preflight-and-deploy). Do not hand-edit
+`web/dist`.
 
 ## Why sharding is in the day-1 architecture
 
@@ -260,28 +193,19 @@ Vector-aware shards and bounded remote `MYCS4` readers are separate contracts.
 
 ## Repo map
 
-| Path | What it is |
-| --- | --- |
-| `mycelium/geometry/` | polytopes, duoprisms, Penrose, cut-and-project, SO(4) |
-| `mycelium/lattice/` | D4 quantization, integer keys, cell offsets |
-| `mycelium/store/` | codecs, indexes, WAL/deltas, LaneSpec, sharding |
-| `mycelium/viz/` | self-contained 2D/4D viewers |
-| `experiments/` | reproducible benchmarks and static site builder |
-| `site.config.js` | site identity and route table |
-| `web/src/` | React pages and shell components |
-| `web/public/` | static inputs, data, headers, redirects |
-| `web/dist/` | generated site output; ignored |
-| `web/functions/` | bounded Pages Function edge validator |
-| `tests/` | Python and Node tests |
-| `docs/` | findings, lanes, sharding |
-| `labs/` | PRD, tasks, laws, decisions, reports, lane program |
+See the [README repo map](README.md#repository-map). The short version:
+`mycelium/` is the package (geometry, lattice, store, viz), `mycelium_ext/`
+the optional adapters/connectors/`/srv`, `experiments/` the benchmarks,
+`web/` the coreforge site source and edge function, `docs/` the guides, and
+`labs/` the PRDs, tasks, laws, decisions, and reports.
 
 ## Current status
 
-- **Release:** the current release is live on npm, PyPI, native PyPI (four
-  wheels), and crates.io. The generated
-  [release ledger](https://mycelium.creadev.org/releases) and
-  `python scripts/check_published.py` are the source for versions.
+- **Release:** the published release is live on npm, PyPI, native PyPI (four
+  wheels), and crates.io; the generated
+  [release ledger](https://mycelium.creadev.org/releases) shows when the latest
+  cut reaches each registry. `python scripts/check_published.py` is the source
+  for published versions.
 - **Default lane:** `packed-residual-e8` 6+5 remains the default. Roster
   collection is open at `/community` with 0 of 4 seats confirmed; ballots stay
   closed until four real people fill the seats.

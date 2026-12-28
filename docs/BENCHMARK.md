@@ -107,20 +107,18 @@ The committed example is `labs/data/browser_bench_example.json`; the receipt is
 ## Next
 
 S1 is done: the 1M-vector SIFT1M flat result is in
-`labs/data/scale-run-sift1m-flat.json` and `labs/reports/T72_SCALE.md`.
-
-S2 is a first slice: `experiments/baselines.py` runs FAISS flat, IVF-Flat,
-IVF-PQ, and HNSW, and `experiments/baselines_services.py` runs pgvector IVFFlat
-and HNSW plus Qdrant HNSW. All use a disjoint 200-query tuning split and a
-1,000-query evaluation split. The table and negative results are in
-`labs/reports/S2_BASELINES.md` and `/scale`. Both harnesses warm one query;
-Mycelium reports the first-query `warmup_ms` separately, and an explicit
-warm-index pass as `index_warm_s`. The service rows run in local Docker
-containers; service latency includes localhost TCP/HTTP overhead. S5 adds a bounded reliability slice in
-`labs/reports/S5_RELIABILITY.md`; it is fault injection, fuzz, and a 60 s soak,
-not the 24 h gate. T228 completed the 24-hour gate (run `49800274737`,
-`complete=true`, 0 errors); receipt `labs/data/t228_soak_24h.json`. B1 field
-reports are separate and never a scale claim.
+`labs/data/scale-run-sift1m-flat.json` and `labs/reports/T72_SCALE.md`. S2 adds
+fair-tuned baselines: `experiments/baselines.py` (FAISS flat, IVF-Flat, IVF-PQ,
+HNSW) and `experiments/baselines_services.py` (pgvector IVFFlat/HNSW, Qdrant
+HNSW) on a disjoint 200-query tuning split and a 1,000-query evaluation split;
+tables and negative results are in `labs/reports/S2_BASELINES.md` and `/scale`.
+Both harnesses warm one query; Mycelium reports `warmup_ms` separately and an
+explicit warm-index pass as `index_warm_s`. Service rows run in local Docker
+containers, so latency includes localhost TCP/HTTP overhead. S5 is a bounded
+reliability slice (`labs/reports/S5_RELIABILITY.md`: fault injection, fuzz, 60 s
+soak), not the 24 h gate; T228 completed that gate (run `49800274737`,
+`complete=true`, 0 errors, `labs/data/t228_soak_24h.json`). B1 field reports
+are separate and never a scale claim.
 
 ## Official ops profiles
 
@@ -191,26 +189,15 @@ eight 10M shards in 8.76 GB: 2.48 ms p50 and 388.43 QPS, or 1.69 ms and
 `--batch-queries` sequential; FAISS already parallelizes a query matrix. See
 `labs/reports/T234_PARALLEL_FANOUT.md`.
 
-The 10M synthetic result is 0.994 recall@10, p50 1005 ms, 4.6 GB peak RSS,
-1.85 GB snapshot, and 832.7 s of shard build time
-(`labs/reports/S3_10M_NATIVE.md`). T165 later repeated the build on the current
-release: recall 0.9940, p50 1005.65 ms, p99 1098.04 ms, 3.97 GB peak RSS, and
-845.7 s (`labs/reports/T165_STREAM_030.md`). The 20k SIFT smoke is in
-`labs/reports/S3_STREAM.md`.
-
-The true SIFT 10M probe is measured (T211/T213/T216/T226/T229), not open. T211
-streamed the first 10M BigANN vectors, built eight `e8ivf` shards, and measured
-0.990 recall@10 at p50 35.33 ms and 5,485 MB RSS on a 4-core, 15.6 GB host. T229
-adds graph efficiency profiles on that corpus: M8 reaches 0.978 recall, M12
-0.996, and M16 0.998. A durable-host repeat and the full 1B BigANN set remain
-out of scope.
-
-Host budget for the gate: 4+ cores, 16-24 GB RAM, and about 50 GB free disk for
-the 1.32 GB `.bvecs` stream, 4.8 GB HDF5, 2.3 GB snapshot, and build temp. Use
-the native wheel. A standard GitHub-hosted runner (4 cores, 16 GB RAM, 14 GB
-SSD) is borderline for disk, so prefer a self-hosted or cloud VM with 50 GB SSD.
-A development sandbox can run a bounded confirmation, but it is not a durable
-host.
+The 10M synthetic build reaches 0.994 recall@10, p50 1005 ms, 4.6 GB peak RSS,
+1.85 GB snapshot, and 832.7 s shard build time (`labs/reports/S3_10M_NATIVE.md`);
+T165 repeated it on the current release (`labs/reports/T165_STREAM_030.md`). The
+true SIFT 10M probe is measured, not open: T211 measured 0.990 recall@10 at p50
+35.33 ms and 5,485 MB RSS on a 4-core, 15.6 GB host; T229 adds graph profiles
+M8/M12/M16 at 0.978/0.996/0.998 recall. A durable-host repeat and the full 1B
+BigANN set remain out of scope. Host budget: 4+ cores, 16-24 GB RAM, about 50 GB
+free disk for the stream, HDF5, snapshot, and build temp; use the native wheel,
+not a development sandbox.
 
 The current native wheel covers Linux x86_64, Linux aarch64, macOS arm64, and
 Windows x86_64. Build from source (`docs/NATIVE.md`) only for older releases or

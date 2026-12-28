@@ -113,56 +113,27 @@ Practical choices:
 
 ## Is the extra byte for `e8-e8` worth it?
 
-`e8-e8` adds one parity bit per 8D residual block. That costs **+1 B per code
-at 64D** (8 blocks) and **+2 B at 128D** (16 blocks). On the T278 holdout:
+`e8-e8` adds one parity bit per 8D residual block: **+1 B per code at 64D** and
+**+2 B at 128D**. The table above carries the tradeoff. In short: at 6+14 the
+extra byte buys exact order (4 -> 0 real failures, 5 -> 3 SIFT); at 6+16
+`e8-hp` matches or beats it on order while saving bytes, so pick `e8-e8` only
+for lower MSE; at 6+10 it lowers MSE and real misses but adds one SIFT miss.
 
-- At **6+14**, yes, when top-10 order matters: the extra byte (64D) / two
-  bytes (128D) cut exact-order failures on both real embeddings (4 -> 0) and
-  SIFT (5 -> 3), with no missed top-10 queries for either kernel.
-- At **6+16**, no for exact order alone: both kernels had 0 missed queries and
-  `e8-hp` matched or beat `e8-e8` on exact order while using fewer bytes.
-  Choose `e8-e8` only for lower MSE.
-- At **6+10**, it is a tradeoff: `e8-e8` lowers MSE and slightly cuts real
-  misses and order failures (8 -> 7 missed, 38 -> 36 fail), but on SIFT it
-  introduces 1 missed query where `e8-hp` had 0 (while cutting SIFT
-  exact-order failures 9 -> 6). Keep `e8-hp` if a missed top-10 is worse than
-  a rank swap.
-
-These are finite-holdout measurements, not a proof of zero miss rate. T277 also
-showed that seeded Hadamard mixing can change high-recall order results in a
-seed-dependent way; the selector rows use the identity transform. Use exact
-rerank when the store keeps original vectors and order or ties matter.
+These are finite-holdout measurements, not a proof of zero miss rate. Seeded
+Hadamard mixing can change high-recall order results in a seed-dependent way;
+the selector rows use the identity transform. Use exact rerank when the store
+keeps original vectors and order or ties matter.
 
 ## Scale choice and fit precision
 
-T279 checked whether the residual scale rule or lower-precision fit storage
-caps the 14-16 bit gain. It used the same fixed 64D real and 128D SIFT subset
-data as T278, and kept all lanes, defaults, codecs, and formats unchanged.
-
-- **Residual scale.** The product codecs set one scale per vector from the
-  largest residual coordinate. An experiment-only prototype tested scales
-  from the 2nd, 4th, or 8th largest coordinate, which let 1, 3, or 7 outlier
-  coordinates clip at the same code bytes. Clipping was never better: at
-  14-16 bits it raised MSE by about 78,000x to 105,000,000x, added many missed
-  queries and exact-order failures (for example, 64D 6+14 `e8-hp` went from
-  0 missed and 4 exact-order failures to 203 missed and 1,118 failures for
-  `clip1`), and the clipping error did not shrink at 16 bits. The max-error
-  scale is not the limit; keep it.
-- **Fit storage.** Rounding fitted E8 base centers and scales from float64 to
-  float32, bfloat16, or float16 changed MSE by at most about 2% at 14-16
-  bits. Float32 added no missed queries and no exact-order failures (it
-  removed 4 of the 21 baseline exact-order failures). Float16 and bfloat16
-  flipped near-tie order in both directions and added failures (float16:
-  +1 missed query, +5 exact-order failures; bfloat16: +6 exact-order
-  failures) while removing some too (float16 removed 5, bfloat16 removed 4).
-  Use float32 fit storage if a compact fit is needed; keep float64 fit
-  storage if exact-order results must match the T278 baseline at 14-16 bits.
-  The product now takes the first option (T326): every codec declares its fit
-  at float32, so a snapshot's codes, `fit_sha256`, and a reloaded codec agree.
-  The float32 row above is the cost of that choice, and it is the row that
-  added no missed queries.
-
-These are finite-holdout results from an experiment-only harness. Details:
+T279 tested whether the residual scale rule or fit-storage precision caps the
+14-16 bit gain on the same 64D real and 128D SIFT subset data. A per-vector
+scale from the largest residual coordinate beat clipped alternatives (clipping
+raised MSE and misses), so keep the max-error scale. Rounding fitted float64
+E8 centers/scales to float32 changed MSE by at most about 2% and added no
+missed queries or exact-order failures; float16 and bfloat16 flipped near-tie
+order and added failures. Every codec now declares its fit at float32 (T326),
+so codes, `fit_sha256`, and a reloaded codec agree. Details:
 `labs/data/high_recall_scale_fit_t279_gzxbd.json` and
 `labs/reports/T279_CORE_GZXBD_SCALE_FIT_LIMITS.md`.
 
