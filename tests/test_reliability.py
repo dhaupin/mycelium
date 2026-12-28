@@ -67,7 +67,7 @@ def test_soak_resume_continues_the_cumulative_clock(tmp_path):
     state = _load_state(state_path)
     second = _soak(
         tmp_path,
-        0.6,
+        float(first["cumulative_seconds"]) + 0.4,
         np.random.default_rng(1),
         checkpoint_interval=0.05,
         retain_cycles=5,
