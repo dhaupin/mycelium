@@ -520,4 +520,4 @@ def test_unsupported_manifests_keep_sql_markers_real(engines):
 def test_sql_doc_marks_filter_and_locking_codes_correctly():
     assert "aggregate `FILTER (WHERE ...)` in PostgreSQL and SQLite" in FUNCTIONS_DOC
     assert "MySQL\n  rejects `FILTER` with `42601`" in FUNCTIONS_DOC
-    assert "A locking clause on a set operation is refused\n  in every dialect (`0A000` in PostgreSQL and MySQL" in GRAMMAR_DOC
+    assert "A locking clause on a set operation is refused in every dialect (`0A000` in PostgreSQL and MySQL" in GRAMMAR_DOC

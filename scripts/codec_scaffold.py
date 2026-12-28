@@ -494,8 +494,8 @@ passes. Add `--require-registered` when the codec is already in the registry;
    code width fixed and manifest-driven.
 3. Register the codec only through review: add the Python registry entry in
    `mycelium/store/codec_registry.py`, add shared Node/browser code, add golden
-   fixtures and tests, update `docs/FORMAT.md` and `docs/CODECS.md`, and keep
-   the codec opt-in. Never change the default lane directly.
+   fixtures and tests, update `docs/FORMAT_PORTABLE.md`, `docs/FORMAT_CODECS.md`, and
+   `docs/CODECS.md`, and keep the codec opt-in. Never change the default lane directly.
 4. After registration, run both the pilot gate with `--require-registered` and
    the repository parity gate:
 

@@ -122,7 +122,7 @@ The `manifest` section is canonical JSON:
 }
 ```
 
-Codec-specific fields match `MYCS3`; see [FORMAT.md](/mycelium/format#35-packed-residual-e8-manifest-fields).
+Codec-specific fields match `MYCS3`; see [MYCS3 and MYCS4 portable snapshots](/mycelium/format-portable#35-packed-residual-e8-manifest-fields).
 
 `codec_descriptor` is optional and additive: codec id, version, decode params, and
 SHA-256 of canonical params. `codec` stays the dispatch id; readers reject a

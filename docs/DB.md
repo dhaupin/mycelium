@@ -101,7 +101,7 @@ Mycelium is a local vector database, not a benchmark wrapper. `MyceliumDB` must 
 - **Reproducible export.** `export_portable(sort_keys=True, timestamps=False)`
   orders records by key and omits `created`, so equal stores export
   byte-identically. `format="mycs4"` writes the section-directory container for
-  ranged reads; default `mycs3`. See [FORMAT.md](/mycelium/format).
+  ranged reads; default `mycs3`. See [portable snapshots](/mycelium/format-portable).
 - **Delta conflicts.** A portable handle reports `stats()["delta"]` with `records`,
   `deletes`, `duplicates`, `duplicate_records`; replay is last-write-wins and
   `verify()["snapshot"]` repeats counts. See [GIT_DELTA.md](/mycelium/git-delta).

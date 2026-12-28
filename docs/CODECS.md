@@ -63,7 +63,7 @@ A codec is an object with:
 
 A codec fitted from a corpus declares its fit at the snapshot precision (`float32`) and encodes with it,
 so live and restored codecs produce identical bytes. Rounding a scale up keeps the fit covering its
-training vectors and prevents clipping. See `docs/FORMAT.md` and
+training vectors and prevents clipping. See `docs/FORMAT_PORTABLE.md` and
 `labs/reports/T326_CODEC_FIT_PRECISION.md`.
 
 `validate_codec(codec)` checks width, determinism, finite decode, fit-array presence, and that
@@ -206,7 +206,7 @@ A pilot becomes a default only when all of these hold:
 3. The multi-corpus holdout shows a win, or an honest trade-off, against the current default at the same
    byte width.
 4. The codec has a documented failure mode for non-finite input, wrong width, and corrupt fit arrays.
-5. `docs/FORMAT.md` names the manifest fields and the code width rule.
+5. `docs/FORMAT_PORTABLE.md` names the manifest fields and `docs/FORMAT_CODECS.md` the code width rule.
 6. The promotion is recorded in the brain and the changelog.
 
 `scalar-int8` and both high-recall codecs do not meet the default bar yet. They stay registry pilots and
@@ -250,7 +250,7 @@ A new codec enters as an opt-in pilot. A pull request for a new codec id should 
   copy (refresh with `python -m experiments.build_web`), matching Python codes and decoded float32 bytes;
 - fail-closed tests for non-finite input, wrong code width, wrong `n_blocks` or `code_nbytes`, and corrupt
   fit arrays;
-- manifest fields and width rule in `docs/FORMAT.md`, plus a row in the registry table above;
+- manifest fields in `docs/FORMAT_PORTABLE.md` and the width rule in `docs/FORMAT_CODECS.md`, plus a row in the registry table above;
 - if joining Rust, native, or WASM readers, the matching `crates/mycelium-core` implementation and parity
   tests;
 - a short note in the pull request on evidence, byte cost, and failure mode.
@@ -264,7 +264,7 @@ existing collection.
   [Algorithm arena](/mycelium/algorithms) cover fair evaluation of ideas; executable third-party plugins
   and signing are still out of scope.
 - Vector transforms. Hadamard and other pre-rotations are lane properties or data-only arena transform
-  proposals, not codecs. See `docs/LANES.md`, [Algorithm arena](/mycelium/algorithms), and `docs/FORMAT.md`.
+  proposals, not codecs. See `docs/LANES.md`, [Algorithm arena](/mycelium/algorithms), and `docs/FORMAT_CODECS.md`.
 
 `MYCS3` keeps the frozen manifest string and fit arrays. `MYCS4` carries the optional `codec_descriptor`
 `{id, version, params, digest}` and validates it in both Python and Node. A descriptor still names an

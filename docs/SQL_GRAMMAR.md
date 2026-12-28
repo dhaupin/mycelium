@@ -41,24 +41,10 @@ description: "Supported SQL grammar for the PostgreSQL, MySQL, and SQLite dialec
   SQLite sort `NULL` first ascending and last descending.
 - Vector order: `ORDER BY embedding <-> $1` or
   `ORDER BY vector_distance(embedding, $1, 'l2'|'cosine')`.
-- A `LIMIT` page ordered by one indexed column, optionally tie-broken by the
-  primary key, reads the payload index's sorted `(value, key)` list and fetches
-  only page rows; the shape compiles once per statement. Ties follow the declared
-  direction (integer keys numeric, text keys in key order); undeclared tie groups
-  return in storage-key text order, so add the tiebreak when order matters. A
-  predicate of only ordering-column bounds reads from the SQL tree; anything else
-  uses the translated candidate path. Ordered pages select tie runs from sort keys
-  precomputed once per state. A text operand takes its column's affinity: a declared
-  column outranks an untyped implicit `documents` column, so `WHERE id = '2'` on an
-  INTEGER key compares numbers, not text.
-- `LIMIT` and `OFFSET`, plus PostgreSQL `LIMIT ALL`, `OFFSET n [ROW|ROWS]`, and
-  `FETCH FIRST|NEXT [n|ALL] ROW|ROWS ONLY`. The `OFFSET` unit is optional, and
-  `OFFSET` may precede `LIMIT`. MySQL's `LIMIT offset, count` stays MySQL-only.
-  `FETCH ... WITH TIES` is `0A000`: the extension needs the last row's sort key in
-  every plan, which set-operation and vector paths do not carry. `Dialect.limit_all`
-  and `Dialect.fetch_clause` gate the shapes, so MySQL and SQLite answer `42601`;
-  `FETCH`, `FIRST`, `NEXT`, `ONLY`, and `TIES` stay non-reserved identifiers and
-  never close a table reference as an implicit alias.
+- A `LIMIT` page ordered by one indexed column, optionally tie-broken by the primary key, reads the payload index's sorted `(value, key)` list and fetches only page rows; the shape compiles once per statement. Ties follow the declared direction (integer keys numeric, text keys in key order); undeclared tie groups return in storage-key text order, so add the tiebreak when order matters.
+  A predicate of only ordering-column bounds reads from the SQL tree; anything else uses the translated candidate path. Ordered pages select tie runs from sort keys precomputed once per state. A text operand takes its column's affinity: a declared column outranks an untyped implicit `documents` column, so `WHERE id = '2'` on an INTEGER key compares numbers, not text.
+- `LIMIT` and `OFFSET`, plus PostgreSQL `LIMIT ALL`, `OFFSET n [ROW|ROWS]`, and `FETCH FIRST|NEXT [n|ALL] ROW|ROWS ONLY`. The `OFFSET` unit is optional, and `OFFSET` may precede `LIMIT`. MySQL's `LIMIT offset, count` stays MySQL-only.
+  `FETCH ... WITH TIES` is `0A000`: the extension needs the last row's sort key in every plan, which set-operation and vector paths do not carry. `Dialect.limit_all` and `Dialect.fetch_clause` gate the shapes, so MySQL and SQLite answer `42601`; `FETCH`, `FIRST`, `NEXT`, `ONLY`, and `TIES` stay non-reserved identifiers and never close a table reference as an implicit alias.
 - `SELECT` without `FROM` for constants and `version()`.
 - `SHOW` for a small set of PostgreSQL settings, and MySQL `SHOW VARIABLES
   [LIKE ...]`, `SHOW COLUMNS|FIELDS FROM table [LIKE ...]`, and `SHOW
@@ -103,42 +89,18 @@ description: "Supported SQL grammar for the PostgreSQL, MySQL, and SQLite dialec
   updates are rejected, vector and payload columns are allowed. A source row
   can supply assignment values or filter the target. No `WHERE` on `DELETE`
   deletes every row.
-- `CREATE TABLE [IF NOT EXISTS]`, `DROP TABLE [IF EXISTS]`,
-  `CREATE INDEX [IF NOT EXISTS]`, `DROP INDEX [IF EXISTS] [ON table]`,
-  `ALTER TABLE ... ADD COLUMN`, `ALTER TABLE ... DROP [COLUMN] [IF EXISTS]`,
-  `ALTER TABLE ... RENAME TO new_table`, `ALTER TABLE ... RENAME [COLUMN]
-  old TO new`, `CREATE VIEW [IF NOT EXISTS] name [(column, ...)] AS SELECT ...`,
-  and `DROP VIEW [IF EXISTS] name`; `TRUNCATE` is PostgreSQL and MySQL only
-  (SQLite has no native `TRUNCATE`). Views are read-only and cannot be write
-  targets; SQLite also accepts `CREATE TEMP VIEW`. DDL declares a table schema
-  and persists it in
-  `<database>.schema.json`; DDL inside a transaction fails with `0A000`.
-- `CREATE TEMPORARY TABLE` (`CREATE TEMP TABLE`). A temporary table is a normal
-  table for the life of the session that created it: it is listed in the
-  catalog, accepts reads and writes, and `DROP [TEMPORARY] TABLE` removes it
-  early. It is never written to `<database>.schema.json`, and closing the
-  session deletes its rows and its catalog entry, so a reopen does not see it.
-  `DROP TEMPORARY TABLE` is the MySQL spelling; PostgreSQL and SQLite reject it
-  the way they reject the statement today. A temporary table cannot be created
-  inside a transaction, because DDL there is `0A000`; that is recorded in
-  `sql/corpus/postgres/unsupported.json` as `temp-table-in-transaction`. A
-  table needs one or more text or integer primary-key columns; composite
-  primary keys are supported. A vector column is optional. SQLite schema
-  version 3 can hold multiple tables in one snapshot, each with an isolated
-  key prefix. `DROP COLUMN` migrates payload rows and refuses the primary key,
-  vector column, indexed columns, foreign-key columns, and columns referenced
-  by a view or trigger. `DROP INDEX` refuses the implicit `<table>_pkey` index.
+- `CREATE TABLE [IF NOT EXISTS]`, `DROP TABLE [IF EXISTS]`, `CREATE INDEX [IF NOT EXISTS]`, `DROP INDEX [IF EXISTS] [ON table]`, `ALTER TABLE ... ADD COLUMN`, `ALTER TABLE ... DROP [COLUMN] [IF EXISTS]`, `ALTER TABLE ... RENAME TO new_table`, `ALTER TABLE ... RENAME [COLUMN] old TO new`, `CREATE VIEW [IF NOT EXISTS] name [(column, ...)] AS SELECT ...`, and `DROP VIEW [IF EXISTS] name`; `TRUNCATE` is PostgreSQL and MySQL only (SQLite has no native `TRUNCATE`).
+  Views are read-only and cannot be write targets; SQLite also accepts `CREATE TEMP VIEW`. DDL declares a table schema and persists it in `<database>.schema.json`; DDL inside a transaction fails with `0A000`.
+- `CREATE TEMPORARY TABLE` (`CREATE TEMP TABLE`). A temporary table is a normal table for the life of the session that created it: it is listed in the catalog, accepts reads and writes, and `DROP [TEMPORARY] TABLE` removes it early. It is never written to `<database>.schema.json`, and closing the session deletes its rows and its catalog entry, so a reopen does not see it. `DROP TEMPORARY TABLE` is the MySQL spelling; PostgreSQL and SQLite reject it the way they reject the statement today.
+  A temporary table cannot be created inside a transaction, because DDL there is `0A000`; that is recorded in `sql/corpus/postgres/unsupported.json` as `temp-table-in-transaction`. A table needs one or more text or integer primary-key columns; composite primary keys are supported. A vector column is optional. SQLite schema version 3 can hold multiple tables in one snapshot, each with an isolated key prefix.
+  `DROP COLUMN` migrates payload rows and refuses the primary key, vector column, indexed columns, foreign-key columns, and columns referenced by a view or trigger. `DROP INDEX` refuses the implicit `<table>_pkey` index.
 - SQLite `sqlite_master` / `sqlite_schema`, `rowid` mapped to the primary key,
   `last_insert_rowid()`, `changes()`, `WITHOUT ROWID`, `AUTOINCREMENT`, and
   `PRAGMA table_info`, `table_xinfo`, `index_list`, `database_list`,
   `foreign_key_list`, `foreign_key_check`, `foreign_keys`, `journal_mode`, and
   the documented read-only scalar set.
-- Named windows. `WINDOW name AS (spec) [, ...]` defines a window that `OVER name`
-  reuses; `name AS (base ORDER BY ... frame)` may build on an earlier name and
-  inherits its partition. It cannot specify its own `PARTITION BY`, and may add
-  `ORDER BY` or a frame only when the base lacks that clause and cannot override one
-  the base has. Unknown, forward, or self names are `42P20`; duplicate names `42710`;
-  unused definitions are accepted. Named windows work in every window dialect.
+- Named windows. `WINDOW name AS (spec) [, ...]` defines a window that `OVER name` reuses; `name AS (base ORDER BY ... frame)` may build on an earlier name and inherits its partition. It cannot specify its own `PARTITION BY`, and may add `ORDER BY` or a frame only when the base lacks that clause and cannot override one the base has.
+  Unknown, forward, or self names are `42P20`; duplicate names `42710`; unused definitions are accepted. Named windows work in every window dialect.
 - Grouping sets. `GROUP BY GROUPING SETS ((a, b), (a), ())`, `ROLLUP (a, b)`, and
   `CUBE (a, b)` expand to one grouped pass per set; a column outside the current set
   reads as `NULL`, and `GROUPING(column)` returns 1 for that row and 0 otherwise.
@@ -146,15 +108,8 @@ description: "Supported SQL grammar for the PostgreSQL, MySQL, and SQLite dialec
   SETS`, `ROLLUP (...)`, `CUBE (...)`, `GROUPING()`) with `42601`; SQLite rejects all
   with `42601`. Both record `grouping-sets` in `unsupported.json`. `HAVING`, `ORDER
   BY`, and aggregates see the expanded rows like a plain `GROUP BY`.
-- Locking clauses. `SELECT ... FOR UPDATE`, `FOR NO KEY UPDATE`, `FOR SHARE`,
-  and `FOR KEY SHARE` parse and are accepted after `ORDER BY`/`LIMIT`, with
-  `NOWAIT`, `SKIP LOCKED`, and PostgreSQL `OF table`. The engine has one writer
-  per path and no row locks, so the clause is accepted and does not lock
-  anything; that is the documented reason it is parsed rather than rejected.
-  PostgreSQL accepts all four forms plus `OF`; MySQL accepts `FOR UPDATE` and
-  `FOR SHARE` and rejects the other forms with `42601`. SQLite rejects every
-  locking clause with `42601`. A locking clause on a set operation is refused
-  in every dialect (`0A000` in PostgreSQL and MySQL, after `42601` in SQLite).
+- Locking clauses. `SELECT ... FOR UPDATE`, `FOR NO KEY UPDATE`, `FOR SHARE`, and `FOR KEY SHARE` parse and are accepted after `ORDER BY`/`LIMIT`, with `NOWAIT`, `SKIP LOCKED`, and PostgreSQL `OF table`. The engine has one writer per path and no row locks, so the clause is accepted and does not lock anything; that is the documented reason it is parsed rather than rejected.
+  PostgreSQL accepts all four forms plus `OF`; MySQL accepts `FOR UPDATE` and `FOR SHARE` and rejects the other forms with `42601`. SQLite rejects every locking clause with `42601`. A locking clause on a set operation is refused in every dialect (`0A000` in PostgreSQL and MySQL, after `42601` in SQLite).
 - PostgreSQL `EXTRACT(field FROM value)` and `DATE_PART('field', value)`.
 - PostgreSQL and MySQL JSON operators `->`, `->>`, `@>`, `<@`, `#>`, `#>>`,
   `?`, `?&`, and `?|` over JSON text values. `@>` and `<@` test containment;

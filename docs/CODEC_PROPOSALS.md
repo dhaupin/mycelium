@@ -200,7 +200,7 @@ runs Node.
    entry, golden fixtures and parity tests, Node/browser code in
    `shared/codec-core.js` (refresh `web/public/js/codec-core.js` with
    `python -m experiments.build_web`), fail-closed tests, manifest fields in
-   `docs/FORMAT.md`, and Rust/native/WASM parity only if the codec joins those
+   `docs/FORMAT_PORTABLE.md`, and Rust/native/WASM parity only if the codec joins those
    readers.
 5. **Do not change the default.** `packed-residual-e8` 6+5 stays the default
    until a release says otherwise. No existing collection changes.

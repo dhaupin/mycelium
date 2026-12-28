@@ -7,19 +7,13 @@ description: "The T52 lane-default decision: a maintainer decision for 6+5, with
 
 # Lane decision packet
 
-This packet records the decision on the 7+5 lane proposal: who may vote, what is being voted
-on, ballot rules, conflict-of-interest rules, and when a result binds.
+This packet records the decision on the 7+5 lane proposal: who may vote, what is being voted on, ballot rules, conflict-of-interest rules, and when a result binds.
 
-**Status: `decided` by maintainer decision; default unchanged; roster collection open.** The
-maintainer decided on 2026-12-16 to keep `e8.v1.d64.b8.q6.r5` (6+5); `binding` is `true` for
-that decision. It does **not** mean a community vote passed: `community_vote` and `quorum_met`
+**Status: `decided` by maintainer decision; default unchanged; roster collection open.** The maintainer decided on 2026-12-16 to keep `e8.v1.d64.b8.q6.r5` (6+5); `binding` is `true` for that decision. It does **not** mean a community vote passed: `community_vote` and `quorum_met`
 are `false`, the roster is empty, and ballots are closed.
 
-Roster collection reopened on 2026-12-22 at `/community`; the roster is 0 of 4 seats filled.
-Aliases, same-owner accounts, and generated voters are not used. The four-seat community vote
-below opens when four real people fill the seats. Machine-readable packet:
-`labs/data/lane_vote_packet.json`. The T41 role panel was a **simulation** for calibration, not
-community input or authority; see [PROMOTION.md](/mycelium/promotion).
+Roster collection reopened on 2026-12-22 at `/community`; the roster is 0 of 4 seats filled. Aliases, same-owner accounts, and generated voters are not used. The four-seat community vote below opens when four real people fill the seats. Machine-readable packet:
+`labs/data/lane_vote_packet.json`. The T41 role panel was a **simulation** for calibration, not community input or authority; see [PROMOTION.md](/mycelium/promotion).
 
 ## Current decision
 
@@ -33,9 +27,7 @@ community input or authority; see [PROMOTION.md](/mycelium/promotion).
 | quorum met | `false` |
 | default changed | `false` |
 
-The 7+5 evidence gates pass, but a default change needs a real community roster or an explicit
-maintainer decision. The maintainer kept 6+5 for new collections and did not authorize a
-migration.
+The 7+5 evidence gates pass, but a default change needs a real community roster or an explicit maintainer decision. The maintainer kept 6+5 for new collections and did not authorize a migration.
 
 ## What is being decided
 
@@ -53,11 +45,8 @@ The decision keeps 6+5. The 7+5 proposal remains evidence, not a default.
 
 ## Future community vote
 
-The four-seat vote opens when four distinct real people fill the seats; roster collection is
-open now. Role ids are fixed by `ROLE_IDS` in `experiments/lane_vote_packet.py`; renaming a seat
-(such as `hobbyist` to `application-developer`) needs a code change before a ballot opens, not a
-data-only packet edit. Each role holds one seat and one ballot, answering that role's question
-rather than a general popularity question.
+The four-seat vote opens when four distinct real people fill the seats; roster collection is open now. Role ids are fixed by `ROLE_IDS` in `experiments/lane_vote_packet.py`; renaming a seat (such as `hobbyist` to `application-developer`) needs a code change before a ballot opens, not a
+data-only packet edit. Each role holds one seat and one ballot, answering that role's question rather than a general popularity question.
 
 | role | question | mandate |
 | --- | --- | --- |
@@ -66,53 +55,24 @@ rather than a general popularity question.
 | release-maintainer | Is the migration and support burden acceptable, and is the release ready? | Default changes, migration, support, and release notes. |
 | accuracy-reviewer | Is the recall and MSE gain real and robust across both corpora? | Retrieval quality and evidence review. |
 
-`agent-developer` and `community-reviewer` appear in the T41 simulation but are **observers**
-here: no seat, no ballot weight. Public comments are welcome and are not ballots.
+`agent-developer` and `community-reviewer` appear in the T41 simulation but are **observers** here: no seat, no ballot weight. Public comments are welcome and are not ballots.
 
 ### How to build a real roster
 
-The packet cannot create voters. A real roster needs four distinct people who each agree to take
-one seat. The path is public and auditable:
+The packet cannot create voters. A real roster needs four distinct people who each agree to take one seat. The path is public and auditable:
 
-1. **Recruit in public.** Share [issue #119](https://github.com/dhaupin/mycelium/issues/119)
-   and `/community` with the role's users: local-first database users (`hobbyist`), edge/serverless
-   maintainers (`edge-maintainer`), release and support maintainers (`release-maintainer`), and
-   retrieval/benchmark reviewers (`accuracy-reviewer`). A nomination is not a ballot.
-2. **Nominate.** The nominee submits the `/community` form (confirmations are first-person
-   statements). To suggest someone, comment on #119 instead of checking their boxes; use
-   `.github/ISSUE_TEMPLATE/lane_vote_nomination.md` or comment on #119 with public handle, one
-   role, experience, and any conflict of interest. No aliases, shared accounts, or second
-   accounts.
-3. **Confirm.** A maintainer checks that the handle is a real person, the role is declared, the
-   seat is free, and the nominee did not author the candidate lane or the evidence being voted
-   on.
-4. **Add the roster entry.** Record it with
-   `python -m experiments.lane_vote_collect roster-add --voter-id HANDLE --role ROLE --coi-detail "none or the specific relationship"`
-   (add `--relationship TEXT` per relationship and `--recusal` for a recused seat). Or open a PR
-   to `staging` adding `{voter_id, role, coi}` to `eligibility.roster` and keeping
-   `eligibility.roster_status` correct (`filled` once all four seats fill). Hand edits must pass
-   `python -m experiments.lane_vote_packet --validate`. Entries land **before** `status` becomes
-   `open`.
-5. **Freeze the roster.** With four seats filled, run `python -m experiments.lane_vote_collect open`
-   (`status: open`); late additions do not count. Rebuild the snapshot so `/community` shows it.
-6. **Collect ballots.** The `/community` ballot form opens a prefilled GitHub issue with the
-   exact ballot object. Record a reviewed ballot with
-   `python -m experiments.lane_vote_collect ballot-add --voter-id HANDLE --choice CHOICE --confidence 0.8 --reason "answer to the role question" --coi-detail "none or the specific relationship"`,
-   adding `--relationship TEXT`, `--recusal`, or `--blocking-objection --objection TEXT` as
-   needed. A PR appending the same object to `votes` and updating `vote_count` is valid if
-   `python -m experiments.lane_vote_packet --validate` passes. An issue, comment, or unmerged PR
-   is not a ballot. Use a fixed window (for example seven days) and record its close time.
-7. **Tally and sign off.** `python -m experiments.lane_vote_collect tally` closes the ballot and
-   publishes counts, quorum, and result. Quorum is 75% of the fixed roster casting non-abstaining
-   ballots, rounded up, with at least one per role; simple majority decides, a tie keeps the
-   status quo, and a blocking objection stops promotion until resolved. With quorum met, record
-   both sign-offs with
-   `python -m experiments.lane_vote_collect signoff --role maintainer --name HANDLE --basis TEXT`
-   and `--role release-maintainer`, then run
-   `python -m experiments.lane_vote_collect community-decide --decided-by HANDLE --basis TEXT`.
-   The tally is advisory until that step; rebuild the snapshot afterward.
-8. **Release only if the result changes the default.** A promote result needs the recorded
-   community decision, then a release that updates the default artifacts.
+1. **Recruit in public.** Share [issue #119](https://github.com/dhaupin/mycelium/issues/119) and `/community` with the role's users: local-first database users (`hobbyist`), edge/serverless maintainers (`edge-maintainer`), release and support maintainers (`release-maintainer`), and retrieval/benchmark reviewers (`accuracy-reviewer`). A nomination is not a ballot.
+2. **Nominate.** The nominee submits the `/community` form (confirmations are first-person statements). To suggest someone, comment on #119 instead of checking their boxes; use `.github/ISSUE_TEMPLATE/lane_vote_nomination.md` or comment on #119 with public handle, one role, experience, and any conflict of interest. No aliases, shared accounts, or second accounts.
+3. **Confirm.** A maintainer checks that the handle is a real person, the role is declared, the seat is free, and the nominee did not author the candidate lane or the evidence being voted on.
+4. **Add the roster entry.** Record it with `python -m experiments.lane_vote_collect roster-add --voter-id HANDLE --role ROLE --coi-detail "none or the specific relationship"` (add `--relationship TEXT` per relationship and `--recusal` for a recused seat). Or open a PR
+to `staging` adding `{voter_id, role, coi}` to `eligibility.roster` and keeping `eligibility.roster_status` correct (`filled` once all four seats fill). Hand edits must pass `python -m experiments.lane_vote_packet --validate`. Entries land **before** `status` becomes `open`.
+5. **Freeze the roster.** With four seats filled, run `python -m experiments.lane_vote_collect open` (`status: open`); late additions do not count. Rebuild the snapshot so `/community` shows it.
+6. **Collect ballots.** The `/community` ballot form opens a prefilled GitHub issue with the exact ballot object. Record a reviewed ballot with `python -m experiments.lane_vote_collect ballot-add --voter-id HANDLE --choice CHOICE --confidence 0.8 --reason "answer to the role question" --coi-detail "none or the specific relationship"`,
+adding `--relationship TEXT`, `--recusal`, or `--blocking-objection --objection TEXT` as needed. A PR appending the same object to `votes` and updating `vote_count` is valid if `python -m experiments.lane_vote_packet --validate` passes. An issue, comment, or unmerged PR is not a ballot. Use a fixed window (for example seven days) and record its close time.
+7. **Tally and sign off.** `python -m experiments.lane_vote_collect tally` closes the ballot and publishes counts, quorum, and result. Quorum is 75% of the fixed roster casting non-abstaining ballots, rounded up, with at least one per role; simple majority decides, a tie keeps the status quo, and a blocking objection stops promotion until resolved. With quorum met, record
+both sign-offs with `python -m experiments.lane_vote_collect signoff --role maintainer --name HANDLE --basis TEXT` and `--role release-maintainer`, then run `python -m experiments.lane_vote_collect community-decide --decided-by HANDLE --basis TEXT`.
+The tally is advisory until that step; rebuild the snapshot afterward.
+8. **Release only if the result changes the default.** A promote result needs the recorded community decision, then a release that updates the default artifacts.
 
 If fewer than four real people join, keep the current maintainer decision or leave the packet
 `awaiting-votes`. Do not lower quorum, reuse one person across seats, or generate voters to make
