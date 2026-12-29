@@ -134,6 +134,7 @@ A `MYCS4` writer adds a `codec_descriptor` object to the manifest:
 - A writer emits `MYCS1`/`MYCS2` only through an explicit compatibility flag.
 - A `MYCS4` reader may accept `MYCS3`; a `MYCS3`-only reader rejects `MYCS4` with a clear unsupported-version error.
 - Files are never mutated to upgrade. Conversion is export plus import (or repackaging an open portable handle); in-place file edits are not allowed.
+- A codec release does not move the bytes. Codes written by the previous release decode under the current one, and the current encoder reproduces them byte for byte on `packed-d4` 64 B, `packed-residual-e8` 5+5 85 B, and 6+5 93 B (256/256 vectors, zero decode delta). Measured per release pair in the theorums `version-compat-64` thread; not a guarantee for older tags or a future format-breaking change.
 
 ### 3.9 Malformed input
 
@@ -142,5 +143,6 @@ Readers treat malformed bytes as input errors, not crashes:
 - `MYCS1`-`MYCS4` reject a bad magic, truncated length prefix, invalid zlib, invalid JSON/UTF-8, checksum/CRC mismatch, unknown codec, duplicate key, and out-of-range `dim`, `count`, or `code_nbytes`. `MYCS3`/`MYCS4` validate `keys`/`payloads` against `count` and code length against `count * code_nbytes` before decoding.
 - `MYCD1`-`MYCD3` validate the operation byte, record lengths, CRC, UTF-8 key, and JSON payload per record; duplicate delta keys are allowed and replay is last-write-wins.
 - Format readers raise `ValueError` and never leak `struct.error`, `zlib.error`, `UnicodeDecodeError`, `IndexError`, or a partial snapshot. `tests/test_format_hardening.py` is the fixed-seed negative and fuzz harness.
+- A packed residual code whose stored float32 scale or decoded vector is non-finite raises `ValueError` rather than returning `NaN`/`Inf`; the native and pure paths check the same thing. `verify()` decodes stored compact codes in bounded chunks and names the first key that does not decode, so a corrupt row cannot pass as `ok`.
 
 See [Delta journals, snapshots, and WAL](/mycelium/format-journals) for `MYCD1`-`MYCD3` and WAL validation.

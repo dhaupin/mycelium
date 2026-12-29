@@ -265,6 +265,11 @@ existing collection.
   and signing are still out of scope.
 - Vector transforms. Hadamard and other pre-rotations are lane properties or data-only arena transform
   proposals, not codecs. See `docs/LANES.md`, [Algorithm arena](/mycelium/algorithms), and `docs/FORMAT_CODECS.md`.
+- Code-domain ADC. A lookup-table scan over packed D4 units is exact and reads 8x fewer bytes (640,000 vs
+  5,120,000 at 10k codes), but it is slower than decoding once and using BLAS: 4,439 ms in numpy and 509 ms as a
+  scalar C kernel against 34.15 ms for the decoded matrix. The scan is compute-bound, not byte-bound, so a table
+  lookup only wins with a vectorized kernel. Measured at `d4.v1.d64.b4.q8` on SIFT-PCA64; source: the
+  [`adc-d4-64` thread](https://github.com/CreadevOrg/theorums/tree/main/threads/mycelium-db/adc-d4-64).
 
 `MYCS3` keeps the frozen manifest string and fit arrays. `MYCS4` carries the optional `codec_descriptor`
 `{id, version, params, digest}` and validates it in both Python and Node. A descriptor still names an

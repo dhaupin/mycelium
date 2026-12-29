@@ -560,7 +560,10 @@
 
     function decodeE8Into(codec, code, out, offset = 0) {
         const view = new DataView(code.buffer, code.byteOffset, code.byteLength);
-        const scale = view.getFloat32(codec.baseNbytes + codec.residualNbytes, true);
+        const scale = assertFiniteScale(
+            view.getFloat32(codec.baseNbytes + codec.residualNbytes, true),
+            codec
+        );
         const units = new Float64Array(8);
         const baseBits = codec.baseBits;
         const baseOffset = codec.baseOffset;
@@ -591,11 +594,27 @@
             residualBit += residualBits;
             out[offset + index] += value * scale;
         }
-        return out;
+        return assertFiniteDecoded(out, offset, dim, codec);
     }
 
     function decodeE8(codec, code) {
         return decodeE8Into(codec, code, new Float64Array(codec.dim), 0);
+    }
+
+    function assertFiniteScale(scale, codec) {
+        if (!Number.isFinite(scale)) {
+            throw new Error(`${codec.codec} residual scale must be finite`);
+        }
+        return scale;
+    }
+
+    function assertFiniteDecoded(out, offset, dim, codec) {
+        for (let index = 0; index < dim; index += 1) {
+            if (!Number.isFinite(out[offset + index])) {
+                throw new Error(`${codec.codec} decoded code must be finite`);
+            }
+        }
+        return out;
     }
 
     function validateFiniteVector(vector, dim, label) {
@@ -829,7 +848,10 @@
             throw new Error(`${codec.codec} code must be ${codec.nbytes} bytes`);
         }
         const view = new DataView(code.buffer, code.byteOffset, code.byteLength);
-        const scale = view.getFloat32(codec.baseNbytes + codec.residualNbytes, true);
+        const scale = assertFiniteScale(
+            view.getFloat32(codec.baseNbytes + codec.residualNbytes, true),
+            codec
+        );
         decodeE8BasePartsInto(codec, code, out, offset);
         let residualBit = codec.baseNbytes * 8;
         const residualBits = codec.residualBits;
@@ -839,7 +861,7 @@
             residualBit += residualBits;
             out[offset + index] += value * scale;
         }
-        return out;
+        return assertFiniteDecoded(out, offset, codec.dim, codec);
     }
 
     function decodeE8HP(codec, code) {
@@ -897,7 +919,10 @@
             throw new Error(`${codec.codec} code must be ${codec.nbytes} bytes`);
         }
         const view = new DataView(code.buffer, code.byteOffset, code.byteLength);
-        const scale = view.getFloat32(codec.baseNbytes + codec.residualNbytes, true);
+        const scale = assertFiniteScale(
+            view.getFloat32(codec.baseNbytes + codec.residualNbytes, true),
+            codec
+        );
         decodeE8BasePartsInto(codec, code, out, offset);
         const units = new Float64Array(8);
         const residualBits = codec.residualBits;
@@ -916,7 +941,7 @@
                 out[offset + start + index] += (units[index] + halfValue) * scale;
             }
         }
-        return out;
+        return assertFiniteDecoded(out, offset, codec.dim, codec);
     }
 
     function decodeE8E8(codec, code) {

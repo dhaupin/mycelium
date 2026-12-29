@@ -88,6 +88,13 @@ def _codes_matrix(codes, nbytes: int) -> np.ndarray:
     return np.frombuffer(raw, dtype=np.uint8).reshape(len(codes), nbytes)
 
 
+def _require_finite(values: np.ndarray, message: str) -> np.ndarray:
+    """Reject a non-finite decode result instead of returning NaN/Inf."""
+    if not np.all(np.isfinite(values)):
+        raise ValueError(message)
+    return values
+
+
 def _pack_groups(values: np.ndarray, width: int) -> np.ndarray:
     """Pack (N, groups, 8) non-negative integers into width bytes/group.
 
@@ -303,7 +310,8 @@ class PackedD4Codec:
             raise ValueError(f"packed codes must be {self.nbytes} bytes")
         native = self._native()
         if native is not None and not _native.is_shadow():
-            return np.asarray(native.decode(code), dtype=float)
+            result = np.asarray(native.decode(code), dtype=float)
+            return _require_finite(result, "decoded code must be finite")
         result = self._decode_packed(data.reshape(1, self.nbytes))[0]
         if native is not None:
             _native.check("decode", result, native.decode(code), self.codec_id)
@@ -336,7 +344,8 @@ class PackedD4Codec:
             return np.empty((0, self.dim), dtype=float)
         native = self._native()
         if native is not None and not _native.is_shadow():
-            return np.asarray(native.decode_batch(codes), dtype=float)
+            result = np.asarray(native.decode_batch(codes), dtype=float)
+            return _require_finite(result, "decoded code must be finite")
         if native is not None:
             return np.asarray([self.decode(code) for code in codes])
         data = _codes_matrix(codes, self.nbytes)
@@ -639,7 +648,8 @@ class PackedE8Codec:
             raise ValueError(f"packed codes must be {self.nbytes} bytes")
         native = self._native()
         if native is not None and not _native.is_shadow():
-            return np.asarray(native.decode(code), dtype=float)
+            result = np.asarray(native.decode(code), dtype=float)
+            return _require_finite(result, "decoded code must be finite")
         result = self._decode_packed(data.reshape(1, self.nbytes))[0]
         if native is not None:
             _native.check("decode", result, native.decode(code), self.codec_id)
@@ -896,9 +906,10 @@ class PackedResidualE8Codec:
         residual -= self.residual_offset
         scale_raw = np.ascontiguousarray(data[:, offset + self.residual_nbytes :])
         scale = scale_raw.view(np.float32).reshape(count).astype(float)
+        _require_finite(scale, "residual scale must be finite")
         residual *= scale[:, None]
         residual += base
-        return residual
+        return _require_finite(residual, "decoded residual code must be finite")
 
     def encode(self, vector) -> bytes:
         array = np.asarray(vector, dtype=float)
@@ -921,7 +932,8 @@ class PackedResidualE8Codec:
             raise ValueError(f"packed codes must be {self.nbytes} bytes")
         native = self._native()
         if native is not None and not _native.is_shadow():
-            return np.asarray(native.decode(code), dtype=float)
+            result = np.asarray(native.decode(code), dtype=float)
+            return _require_finite(result, "decoded residual code must be finite")
         result = self._decode_packed(data.reshape(1, self.nbytes))[0]
         if native is not None:
             _native.check("decode", result, native.decode(code), self.codec_id)
@@ -954,7 +966,8 @@ class PackedResidualE8Codec:
             return np.empty((0, self.dim), dtype=float)
         native = self._native()
         if native is not None and not _native.is_shadow():
-            return np.asarray(native.decode_batch(codes), dtype=float)
+            result = np.asarray(native.decode_batch(codes), dtype=float)
+            return _require_finite(result, "decoded code must be finite")
         if native is not None:
             return np.asarray([self.decode(code) for code in codes])
         data = _codes_matrix(codes, self.nbytes)

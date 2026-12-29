@@ -362,3 +362,67 @@ def test_seeded_mutations_only_raise_value_error(artifacts, tmp_path, kind):
             pytest.fail(
                 f"{kind} mutation {index} leaked {type(error).__name__}: {error}"
             )
+
+
+RESIDUAL_CODEC_CASES = [
+    ("packed-residual-e8", 5),
+    ("packed-residual-e8-hp", 12),
+    ("packed-residual-e8-e8", 5),
+]
+
+
+def _fitted_codec(codec_id: str, bits: int):
+    from mycelium.store.codec_registry import make_codec
+
+    codec = make_codec(codec_id, 64, 8, bits)
+    codec.fit(np.random.default_rng(3301).standard_normal((64, 64)))
+    return codec
+
+
+@pytest.mark.parametrize("codec_id,bits", RESIDUAL_CODEC_CASES)
+def test_residual_decode_rejects_non_finite_scale(codec_id, bits):
+    codec = _fitted_codec(codec_id, bits)
+    code = codec.encode(np.random.default_rng(7).standard_normal(64))
+    assert np.all(np.isfinite(codec.decode(code)))
+    with pytest.raises(ValueError, match="finite"):
+        codec.decode(b"\xff" * len(code))
+    with pytest.raises(ValueError, match="finite"):
+        codec.decode_batch([code, b"\xff" * len(code)])
+    assert codec.decode_batch([code]).shape == (1, 64)
+
+
+@pytest.mark.parametrize("codec_id,bits", RESIDUAL_CODEC_CASES)
+def test_residual_decode_seeded_sweep_never_returns_non_finite(codec_id, bits):
+    codec = _fitted_codec(codec_id, bits)
+    nbytes = codec.nbytes
+    for seed in range(200):
+        payload = np.random.default_rng(seed).integers(0, 256, nbytes, dtype=np.uint8)
+        try:
+            decoded = codec.decode(payload.tobytes())
+        except ValueError:
+            continue
+        assert np.all(np.isfinite(decoded)), f"seed {seed} decoded non-finite"
+
+
+def test_verify_reports_a_corrupt_compact_code(tmp_path):
+    db = MyceliumDB.open(
+        tmp_path / "verify.myc",
+        dim=64,
+        compact=True,
+        compact_codec="packed-residual-e8",
+        auto_flush=False,
+    )
+    rng = np.random.default_rng(3)
+    for index in range(64):
+        db.put(f"k{index}", rng.standard_normal(64))
+    db.flush()
+    report = db.verify()
+    assert report["ok"] is True
+    assert report["codes_ok"] is True
+
+    corrupt = bytearray(bytes(db.store._codes[7]))
+    corrupt[-4:] = b"\x00\x00\x80\x7f"
+    db.store._codes[7] = bytes(corrupt)
+    with pytest.raises(ValueError, match="k7"):
+        db.verify()
+    db.close()

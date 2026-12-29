@@ -195,7 +195,17 @@ unless the caller asks for a refit. The store records a fit receipt with explici
   `fit_saturation_threshold=0` to warn on any clipped coordinate.
 
 `fit_policy="refit"` refits before encoding the new batch, so those vectors are never clipped. After reopen the store has only decoded vectors: `db.refit()` records `fit_basis="decoded"` and cannot recover clipped vectors; pass `vectors=` with the originals when available.
-On a two-scale corpus (200 vectors at `N(0.05, 0.05)`, 200 at `N(1.0, 0.005)`, dim 8), `packed-residual-e8` reaches about 0.976 recall@5 after a full fit versus 0.516 after a stale fit. `packed-d4` stays around 0.43 even after a full fit with no saturation, the case the reconstruction metric exposes. Use residual E8 for mixed-scale corpora; a per-vector base scale would not fix D4's offset from the global center, and a true fix is a new D4 residual codec.
+On a two-scale corpus (200 vectors at `N(0.05, 0.05)`, 200 at `N(1.0, 0.005)`, dim 8), `packed-residual-e8` reaches about 0.976 recall@5 after a full fit versus 0.516 after a stale fit. A streaming measurement on 64D (`packed-residual-e8`, 6+5) prices the choice: 500 tight vectors start at 0.999 recall@10, a 500-vector add from a far distribution drops a fixed fit to 0.5465, `fit_policy="refit"` recovers it to 0.9670 at a 1.65x add cost, and deleting the far vectors restores the fixed fit exactly (0.999) while the refit store keeps 0.988 for the original distribution. `"warn"` therefore means "your recall will fall on a moved corpus", and `"refit"` means "your add is slower and your old rows shift slightly". Source: the `streaming-64` thread in the [theorums lab](https://github.com/CreadevOrg/theorums/tree/main/threads/mycelium-db/streaming-64). `packed-d4` stays around 0.43 even after a full fit with no saturation, the case the reconstruction metric exposes. Use residual E8 for mixed-scale corpora; a per-vector base scale would not fix D4's offset from the global center, and a true fix is a new D4 residual codec.
+
+## Codec trade at 1M
+
+Bytes per code buy speed, not recall, and the gap grows with the index. At 1M 64D codes (fit 1M, 1k queries,
+Hadamard seed 123) `packed-d4` is 64 B, encodes 2.87-2.89x and decodes 3.51-3.71x faster than the residual E8
+lanes, and is 31% smaller, at 0.9347 recall@10 against 0.9866 for 6+5 (93 B); the gap was 1.28 points at 10k
+and 4.43 at 100k on easier corpora. 85 B (5+5) lands within 0.99 points of 93 B, so it is the large-index trade
+when a point of recall is affordable. Flat search over the same 1M codes takes 21.1-21.5 s for all three widths,
+within 2%, because the scan is compute-bound on decoded floats rather than byte-bound. Source: the
+[`scale-1m-64` thread](https://github.com/CreadevOrg/theorums/tree/main/threads/mycelium-db/scale-1m-64).
 
 ## Why E8 is the current default
 
