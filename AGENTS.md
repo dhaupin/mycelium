@@ -456,6 +456,38 @@ frontmatter plus an entry in `docs/_data/nav.yml`; stage it before
 14. **Merge your own PR once CI is green.** Do not wait for the owner to merge
     it. If CI fails, fix the branch and wait for all checks to pass again.
 
+## Current notes (2026-12-29)
+
+- T479-FMT-XN3NC/T480-DOCS-AWSV3 merged through PR #332 at `7ea02a81`;
+  `staging` and `main` are aligned. Residual decode is total: a
+  `packed-residual-e8`, `-hp`, or `-e8` code whose stored float32 scale or
+  reconstruction is non-finite raises `ValueError` on the pure and native
+  paths and in `shared/codec-core.js` (`assertFiniteScale`,
+  `assertFiniteDecoded`), and `MyceliumDB.verify()` decodes stored compact
+  codes in 4,096-code chunks and names the first key that does not decode.
+  No byte change: the encoder is untouched and valid codes decode
+  identically. Full suite: 4,965 Python passed / 21 skipped, 393 Node tests.
+  Report: `labs/reports/T479_FMT_XN3NC_DECODE_FINITE.md`; fragment:
+  `changelog.d/decode-finite.md`.
+- The `scale-gate` search-perf baseline pins a source fingerprint over
+  `mycelium/db.py` and `mycelium/store/packed.py`. Any edit to either file
+  fails the gate with exit 2 until the baseline is re-measured with the
+  command the gate prints (`MYCELIUM_NATIVE=off python -m
+  experiments.search_perf --corpus synthetic --count 20000 --dim 64
+  --queries 50 --matrix quick --pin-baseline-plan
+  labs/data/search_perf_baseline_20k.json ...`). This sandbox is the same
+  hardware class as the runner (AMD EPYC 9B14, 4 cores, 15.6 GB), so a local
+  regeneration keeps `--require-same-hardware` green.
+- Local Node tests spawn `python`; run them with the venv first on `PATH`
+  (`PATH=/workspace/venv/bin:$PATH node --test tests/*.test.mjs`) or the
+  Python-interop cases fail with `ModuleNotFoundError: numpy`.
+- theorums evidence for the current release now lives where users read it: the 1M lane
+  trade and fit-policy cost in `docs/LANES.md`, the code-domain ADC negative
+  result in `docs/CODECS.md`, the refit cost in `docs/DB.md`, and the
+  compatibility and decode rules in `docs/FORMAT_PORTABLE.md` §3.8/§3.9 and
+  `docs/FORMAT_CODECS.md`. The theorums repository itself was left to the
+  maintainer.
+
 ## Current notes (2026-12-28) - pools, symbiont, and doc accuracy (T451-DOCS-MHDS6)
 
 - T475-OPS-KPV70 / T476-OPS-14HC2: coreforge is **1.11.3**. `publish declare`
