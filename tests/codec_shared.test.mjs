@@ -176,3 +176,18 @@ test('manifest code width must match the codec', () => {
     /invalid code width/
   );
 });
+
+test('a residual code with a non-finite scale is rejected in every consumer', () => {
+  const train = trainSet(64);
+  const codecs = [
+    ['packed-residual-e8', lane.fitE8(train, 64, 6, 5), lane.encodeE8, lane.decodeE8],
+    ['packed-residual-e8-hp', lane.fitE8HP(train, 64, 6, 12), lane.encodeE8HP, lane.decodeE8HP],
+    ['packed-residual-e8-e8', lane.fitE8E8(train, 64, 6, 5), lane.encodeE8E8, lane.decodeE8E8],
+  ];
+  for (const [name, codec, encode, decode] of codecs) {
+    const good = decode(codec, encode(codec, train[0]));
+    assert.ok(good.every(Number.isFinite), `${name} valid code is finite`);
+    const corrupt = new Uint8Array(codec.nbytes).fill(0xff);
+    assert.throws(() => decode(codec, corrupt), /finite/, `${name} all-ones`);
+  }
+});

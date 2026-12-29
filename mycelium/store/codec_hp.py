@@ -34,6 +34,7 @@ from . import native as _native
 from .packed import (
     PackedE8Codec,
     _bits_of,
+    _require_finite,
     _codes_array,
     _iter_chunks,
     _pack_bits,
@@ -201,7 +202,8 @@ class _ResidualE8Base:
         return np.asarray(scale, dtype=np.float32).tobytes()
 
     def _decode_scale(self, data: np.ndarray) -> np.ndarray:
-        return np.frombuffer(data.tobytes(), dtype=np.float32).astype(float)
+        scale = np.frombuffer(data.tobytes(), dtype=np.float32).astype(float)
+        return _require_finite(scale, "residual scale must be finite")
 
     def encode(self, vector) -> bytes:
         array = np.asarray(vector, dtype=float)
@@ -230,7 +232,8 @@ class _ResidualE8Base:
             )
         native = self._native()
         if native is not None and not _native.is_shadow():
-            return np.asarray(native.decode(code), dtype=float)
+            result = np.asarray(native.decode(code), dtype=float)
+            return _require_finite(result, "decoded code must be finite")
         result = self._decode_chunk([code])[0]
         if native is not None:
             _native.check("decode", result, native.decode(code), self.codec_id)
@@ -260,7 +263,8 @@ class _ResidualE8Base:
             return np.empty((0, self.dim), dtype=float)
         native = self._native()
         if native is not None and not _native.is_shadow():
-            return np.asarray(native.decode_batch(validated), dtype=float)
+            result = np.asarray(native.decode_batch(validated), dtype=float)
+            return _require_finite(result, "decoded code must be finite")
         if native is not None:
             return np.asarray([self.decode(code) for code in validated])
         return np.concatenate(
@@ -325,7 +329,9 @@ class PackedResidualE8HPCodec(_ResidualE8Base):
             )
             - self.offset
         )
-        return base + residual * scale[:, None]
+        return _require_finite(
+            base + residual * scale[:, None], "decoded residual code must be finite"
+        )
 
 
 class PackedResidualE8LatticeCodec(_ResidualE8Base):
@@ -395,4 +401,7 @@ class PackedResidualE8LatticeCodec(_ResidualE8Base):
         units = _values_from_bits(coordinate_bits, self.residual_bits) - self.offset
         half = blocks[:, :, 8 * self.residual_bits :].astype(float)
         points = units.astype(float) + half * 0.5
-        return base + points.reshape(len(data), self.dim) * scale[:, None]
+        return _require_finite(
+            base + points.reshape(len(data), self.dim) * scale[:, None],
+            "decoded residual code must be finite",
+        )

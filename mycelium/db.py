@@ -203,6 +203,33 @@ def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _verify_compact_codes(codec, keys, codes, chunk: int = 4096) -> None:
+    """Decode stored codes in bounded chunks so a corrupt row fails closed."""
+    decode_batch = getattr(codec, "decode_batch", None)
+    if decode_batch is None:
+        return
+    for start in range(0, len(codes), chunk):
+        window = codes[start : start + chunk]
+        try:
+            decoded = decode_batch([bytes(code) for code in window])
+        except ValueError as error:
+            for offset, code in enumerate(window):
+                try:
+                    decode_batch([bytes(code)])
+                except ValueError:
+                    raise ValueError(
+                        f"compact code for {keys[start + offset]!r} does not decode: "
+                        f"{error}"
+                    ) from error
+            raise
+        if not np.all(np.isfinite(decoded)):
+            rows = np.flatnonzero(~np.all(np.isfinite(decoded), axis=1))
+            index = start + int(rows[0])
+            raise ValueError(
+                f"compact code for {keys[index]!r} decodes to non-finite values"
+            )
+
+
 def _restore_marker(target: Path) -> Path:
     return target.with_name(f".{target.name}.restore")
 
@@ -2419,6 +2446,7 @@ class MyceliumDB:
                         raise ValueError(f"missing compact code for {key!r}")
                     if width is not None and len(bytes(code)) != width:
                         raise ValueError(f"compact code for {key!r} has the wrong width")
+                _verify_compact_codes(codec, keys, codes)
                 codes_ok = True
             elif any(code is not None for code in codes):
                 # Codes are only produced once a codec is fitted at flush time.

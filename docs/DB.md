@@ -61,8 +61,10 @@ Mycelium is a local vector database, not a benchmark wrapper. `MyceliumDB` must 
   code, increments `fit_generation`, and saves atomically. `fit_policy` (`"warn"`
   default, `"refit"`, `"error"`, `"ignore"`) handles clipped writes; `"refit"` runs
   before encoding so new vectors are not lost. `stats()`/`verify()` report
-  `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`, `reconstruction`. See
-  [LANES.md](/mycelium/lanes#fit-lifecycle-t95).
+  `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`, `reconstruction`. The measured
+  cost of each policy on a shifted add (a fixed fit falls from 0.999 to 0.5465 recall@10;
+  `"refit"` recovers 0.9670 at 1.65x add time and leaves 0.988 for the original distribution)
+  is in [LANES.md](/mycelium/lanes#fit-lifecycle-t95).
 - **Node-created snapshots.** Node CLI `init` creates a `MYCS3` file, optionally
   seeded from a batch, and Python can import it; see
   [vant README](https://github.com/dhaupin/mycelium/blob/main/integrations/vant/README.md).

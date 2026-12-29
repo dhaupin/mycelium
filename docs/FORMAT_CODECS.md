@@ -95,6 +95,7 @@ quantized = clip(rint(residual / scale), -residual_limit - 1, residual_limit)
 ```
 
 `residual_limit = 2^(residual_bits - 1) - 1`. The base code is a whole `base_nbytes`-byte section; when `n_blocks * (8 * base_bits + 1)` is not a multiple of 8, the unused high bits of the last base byte are zero. The quantized residual values are written as `quantized + residual_offset` in `residual_bits`, starting at bit `base_nbytes * 8`, not at the last used base bit. The float32 residual scale follows the residual bits at byte offset `base_nbytes + residual_nbytes`.
+Decode reads that trailer as a float32 and rejects a non-finite scale, and it rejects a non-finite result after reconstruction, so an arbitrary byte string of the right length fails closed instead of producing `NaN` distances.
 
 Full code length:
 
