@@ -3784,6 +3784,8 @@ class Parser:
                         "array_agg",
                         "json_agg",
                         "jsonb_agg",
+                        "json_group_array",
+                        "json_group_object",
                     ):
                         order_by = self.parse_order_items()
                     if (

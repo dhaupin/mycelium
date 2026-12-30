@@ -505,6 +505,25 @@ def test_rows_from_zips_functions_row_by_row(engine):
     ).rows == ((4,),)
 
 
+def test_rows_from_duplicate_names_need_an_alias_list(engine):
+    # Two functions of one name produce two columns of one name. An alias
+    # column list renames them, so the row can carry both.
+    assert engine.execute(
+        "SELECT * FROM ROWS FROM (generate_series(1, 2), "
+        "generate_series(3, 4)) AS r(a, b)"
+    ).rows == ((1, 3), (2, 4))
+    assert engine.execute(
+        "SELECT * FROM ROWS FROM (json_each('{\"a\": 1}'), "
+        "json_each('{\"b\": 2}')) AS r(k1, v1, k2, v2)"
+    ).rows == (("a", 1, "b", 2),)
+    with pytest.raises(SQLError) as error:
+        engine.execute(
+            "SELECT * FROM ROWS FROM (generate_series(1, 2), generate_series(3, 4))"
+        )
+    assert error.value.code == "42702"
+    assert "AS (generate_series)" in str(error.value)
+
+
 def test_rows_from_labels_ordinality_and_multi_column(engine):
     result = engine.execute(
         "SELECT * FROM ROWS FROM (generate_series(1, 2)) WITH ORDINALITY AS t(n, i)"

@@ -110,6 +110,8 @@ POSTGRES_FUNCTIONS = frozenset(
         "json_build_array",
         "jsonb_build_array",
         "row_to_json",
+        "to_json",
+        "to_jsonb",
         "json_agg",
         "jsonb_agg",
     }
@@ -289,6 +291,8 @@ SQLITE_FUNCTIONS = frozenset(
         "json_quote",
         "json_object",
         "json_array",
+        "json_group_array",
+        "json_group_object",
     }
 )
 

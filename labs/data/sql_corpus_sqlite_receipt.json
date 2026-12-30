@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 69,
-    "total": 69
+    "passed": 70,
+    "total": 70
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "a705cb078654241b2b25a4e15870162ff745d5a278f56be80f4f6d24aefcd484",
+  "corpus_sha256": "283a53405f5708e3b43ff9368a76df76d645b84cf6b3f98fea68a00e0cd989b4",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T09:58:05+00:00",
+  "generated_at": "2026-12-30T19:53:55+00:00",
   "lanes": {
     "execution": 1,
-    "semantics": 68
+    "semantics": 69
   },
   "results": [
     {
@@ -1098,7 +1098,7 @@
         {
           "ok": true,
           "rows": 0,
-          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-7h4h41he/attach-database.tenants.npz' AS tenants",
+          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-x1qv01a8/attach-database.tenants.npz' AS tenants",
           "tag": "ATTACH"
         },
         {
@@ -1668,6 +1668,36 @@
           "rows": 1,
           "sql": "SELECT count(*) AS n FROM documents",
           "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "sqlite-json-group",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT json_group_array(price ORDER BY id) FROM documents",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT json_group_array(tag ORDER BY id) FROM documents",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT json_group_object(id, price ORDER BY id) FROM documents",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT tenant, json_group_array(title ORDER BY title) FROM documents GROUP BY tenant ORDER BY tenant",
+          "tag": "SELECT 2"
         }
       ]
     }

@@ -505,12 +505,12 @@ frontmatter plus an entry in `docs/_data/nav.yml`; stage it before
   outside a `### <type>` section, so a fragment is bullets only.
 - The site builds 30 routes on coreforge 1.11.3; `/pools` shows the official
   `mycelium-pools@1` catalog and `/colony` is the browser colony view. Root docs
-  say 30 routes, corpus counts 121/107/69, and 56 default plus 6 opt-in browser
+  say 30 routes, corpus counts 123/107/70, and 56 default plus 6 opt-in browser
   lanes.
 - `docs/CLI.md` covers every Python command and option plus the full Node CLI;
   `tests/test_cli_docs_coverage.py` and `tests/test_nav_coverage.py` guard the
   CLI docs, `docs/_data/nav.yml`, and the site menu.
-- SQL corpora pass PostgreSQL 121/121, MySQL 107/107, and SQLite 69/69;
+- SQL corpora pass PostgreSQL 123/123, MySQL 107/107, and SQLite 70/70;
   conformance passes 15/15.
 - T465-SQL-9F19F: PostgreSQL ordered-set aggregates are in.
   `Dialect.within_group` gates `percentile_cont(fraction)`,

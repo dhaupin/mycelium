@@ -149,6 +149,8 @@ def test_documented_sqlite_json_functions_exist_and_run(engines):
         "json_quote",
         "json_object",
         "json_array",
+        "json_group_array",
+        "json_group_object",
     }
     assert names <= SQLITE.functions
     for name in sorted(names):

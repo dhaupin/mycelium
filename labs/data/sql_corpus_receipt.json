@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 121,
-    "total": 121
+    "passed": 123,
+    "total": 123
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "328895146b52084d4761cf2e76ebf1533a9b3f8a8ee3df3a2950135c35f72589",
+  "corpus_sha256": "11225b851ba28733c1515116ac81f6703d61fa3bd9570e9bb493067a297051bf",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-28T09:58:04+00:00",
+  "generated_at": "2026-12-30T19:53:53+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 116
+    "semantics": 118
   },
   "results": [
     {
@@ -2678,6 +2678,54 @@
           },
           "ok": true,
           "sql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY price) OVER () AS p FROM documents"
+        }
+      ]
+    },
+    {
+      "id": "postgres-to-json",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT to_json(price) FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT to_json(ROW(id, price)) FROM documents ORDER BY id LIMIT 1",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT to_json(tag) FROM documents WHERE id = 'a'",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT to_jsonb(ARRAY[1, 2])",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT to_json(d) FROM documents AS d ORDER BY id LIMIT 1",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "postgres-rows-from-duplicate-alias",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT * FROM ROWS FROM (generate_series(1, 2), generate_series(3, 4)) AS r(a, b)",
+          "tag": "SELECT 2"
         }
       ]
     }
