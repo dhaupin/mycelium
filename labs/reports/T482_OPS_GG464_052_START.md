@@ -53,6 +53,19 @@ and the native path is built and tested by the `maturin` steps in `test.yml`.
   publish-connectors/` and `nav_order: 7`, so only the version line was taken
   and the staged copies were deleted.
 
+## The two version-stamped references
+
+`AGENTS.md` names them and the first push proved it. `timing-free` failed on
+staging with `differing keys: code_version, pareto`: the sweep reference pins
+`code_version` and every Pareto row embeds it in `cache_key`, so a version bump
+is drift even though all 15 rows keep their metrics. Regenerating the reference
+changed `code_version` 0.5.1 -> 0.5.2 and nothing else - same lane set, same
+`bytes_per_code`, `mse`, and `self_hit` on every row - and the gate passed.
+
+`tests/test_bench_web.py` asserts `code_version == package.json`, so
+`node experiments/bench_example.mjs` was re-run (pure Node, fixed seed) and its
+output copied to `web/public/data/`, which `build_web.py` would otherwise do.
+
 ## Gates on the 0.5.2 tree
 
 | pass | result |
