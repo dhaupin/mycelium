@@ -1,2 +1,0 @@
-### Fixed
-- `packed-residual-e8`, `packed-residual-e8-hp`, and `packed-residual-e8-e8` reject a code whose stored float32 residual scale or decoded value is non-finite instead of returning `NaN`/`Inf`, in Python (pure and native) and in the shared JavaScript core. `MyceliumDB.verify()` decodes stored compact codes in bounded chunks and names the first key that does not decode, so a corrupt row can no longer pass as `ok`.

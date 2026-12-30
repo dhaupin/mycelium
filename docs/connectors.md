@@ -3,7 +3,7 @@ permalink: publish-connectors/
 layout: default
 title: Connectors, one per registry
 description: A publish endpoint is a descriptor, not a fork of the lane - the vant connector model applied to releases.
-version: 0.5.1
+version: 0.5.2
 ---
 
 # Connectors, one per registry

@@ -13,6 +13,16 @@ pull requests from editing the same lines; `[Unreleased]` stays empty.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-30
+
+### Added
+- SQL `to_json`/`to_jsonb` render one value as JSON text (a scalar, `NULL`, an array, a `ROW(...)` value, a column, or a table alias) on the PostgreSQL dialect; MySQL and SQLite answer `42883`.
+- SQLite `json_group_array` and `json_group_object` aggregate values into a JSON array or object with `DISTINCT`, `FILTER`, aggregate `ORDER BY`, and `GROUP BY`; the array form also works as a window aggregate. PostgreSQL and MySQL answer `42883`.
+- `ROWS FROM (f(...), g(...))` accepts a duplicate function name when the alias column list renames the columns; an unaliased duplicate still raises `42702`. Corpora: PostgreSQL 123/123, MySQL 107/107, SQLite 70/70.
+
+### Fixed
+- `packed-residual-e8`, `packed-residual-e8-hp`, and `packed-residual-e8-e8` reject a code whose stored float32 residual scale or decoded value is non-finite instead of returning `NaN`/`Inf`, in Python (pure and native) and in the shared JavaScript core. `MyceliumDB.verify()` decodes stored compact codes in bounded chunks and names the first key that does not decode, so a corrupt row can no longer pass as `ok`.
+
 ## [0.5.1] - 2026-12-28
 
 ### Added

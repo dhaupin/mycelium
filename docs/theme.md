@@ -3,7 +3,7 @@ permalink: theme/
 layout: default
 title: The theme and its primitives
 description: The token scales, the primitives that consume them, and the gates that refuse a literal.
-version: 0.5.1
+version: 0.5.2
 ---
 
 # The theme and its primitives

@@ -4,7 +4,7 @@ layout: default
 title: Publish and release, two lanes
 description: publish.yml publishes to the registries and mirrors what it shipped; the mirror can be re-run without touching the publish chain.
 nav_order: 7
-version: 0.5.1
+version: 0.5.2
 ---
 
 # Publish and release, two lanes

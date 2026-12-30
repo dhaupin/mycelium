@@ -397,46 +397,46 @@
         {
           "cells": [
             "crates.io",
-            "0.5.0",
+            "0.5.1",
             "behind"
           ],
-          "scope": "local version 0.5.1; live registry snapshot 2026-12-28",
+          "scope": "local version 0.5.2; live registry snapshot 2026-12-30",
           "source": "web/src/data/releases.json"
         },
         {
           "cells": [
             "Native PyPI",
-            "0.5.0",
+            "0.5.1",
             "behind"
           ],
-          "scope": "local version 0.5.1; live registry snapshot 2026-12-28",
+          "scope": "local version 0.5.2; live registry snapshot 2026-12-30",
           "source": "web/src/data/releases.json"
         },
         {
           "cells": [
             "npm",
-            "0.5.0",
+            "0.5.1",
             "behind"
           ],
-          "scope": "local version 0.5.1; live registry snapshot 2026-12-28",
+          "scope": "local version 0.5.2; live registry snapshot 2026-12-30",
           "source": "web/src/data/releases.json"
         },
         {
           "cells": [
             "PyPI",
-            "0.5.0",
+            "0.5.1",
             "behind"
           ],
-          "scope": "local version 0.5.1; live registry snapshot 2026-12-28",
+          "scope": "local version 0.5.2; live registry snapshot 2026-12-30",
           "source": "web/src/data/releases.json"
         }
       ],
-      "scope": "local version 0.5.1; live registry snapshot 2026-12-28",
+      "scope": "local version 0.5.2; live registry snapshot 2026-12-30",
       "sources": [
         {
           "label": "ledger",
           "path": "web/src/data/releases.json",
-          "sha256": "996cdccf803a700b8c38237d7ad590d5a4e743f17dcc3385e495c2d3bb0e4b72"
+          "sha256": "d8a8263b609de2b0922b100e3d3039fdd01a81b9d3aef828ddee621573e8aad0"
         }
       ],
       "title": "Release registry status"

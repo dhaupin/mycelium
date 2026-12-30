@@ -1,51 +1,73 @@
 {
   "schema": "mycelium-releases@1",
-  "local_version": "0.5.1",
+  "local_version": "0.5.2",
   "registry_status": "live",
-  "registry_checked_at": "2026-12-28T04:39:55Z",
+  "registry_checked_at": "2026-12-30T21:07:07Z",
   "registries": [
     {
       "id": "npm",
       "project": "mycelium-db",
       "page": "https://www.npmjs.com/package/mycelium-db",
-      "version": "0.5.0",
-      "published_at": "2026-12-24T12:36:39.473Z",
+      "version": "0.5.1",
+      "published_at": "2026-12-29T02:57:56.535Z",
       "status": "behind",
       "stale": false,
-      "version_page": "https://www.npmjs.com/package/mycelium-db/v/0.5.0"
+      "version_page": "https://www.npmjs.com/package/mycelium-db/v/0.5.1"
     },
     {
       "id": "PyPI",
       "project": "mycelium-db",
       "page": "https://pypi.org/project/mycelium-db/",
-      "version": "0.5.0",
-      "published_at": "2026-12-24T12:35:09.477904Z",
+      "version": "0.5.1",
+      "published_at": "2026-12-29T02:56:24.877196Z",
       "status": "behind",
       "stale": false,
-      "version_page": "https://pypi.org/project/mycelium-db/0.5.0/"
+      "version_page": "https://pypi.org/project/mycelium-db/0.5.1/"
     },
     {
       "id": "Native PyPI",
       "project": "mycelium-db-native",
       "page": "https://pypi.org/project/mycelium-db-native/",
-      "version": "0.5.0",
-      "published_at": "2026-12-24T12:59:56.199579Z",
+      "version": "0.5.1",
+      "published_at": "2026-12-29T03:01:56.025172Z",
       "status": "behind",
       "stale": false,
-      "version_page": "https://pypi.org/project/mycelium-db-native/0.5.0/"
+      "version_page": "https://pypi.org/project/mycelium-db-native/0.5.1/"
     },
     {
       "id": "crates.io",
       "project": "mycelium-db",
       "page": "https://crates.io/crates/mycelium-db",
-      "version": "0.5.0",
-      "published_at": "2026-12-24T12:35:18.967002Z",
+      "version": "0.5.1",
+      "published_at": "2026-12-29T02:56:25.30358Z",
       "status": "behind",
       "stale": false,
-      "version_page": "https://crates.io/crates/mycelium-db/0.5.0"
+      "version_page": "https://crates.io/crates/mycelium-db/0.5.1"
     }
   ],
   "releases": [
+    {
+      "version": "0.5.2",
+      "date": "2026-12-30",
+      "summary": "",
+      "sections": [
+        {
+          "name": "Added",
+          "notes": [
+            "SQL `to_json`/`to_jsonb` render one value as JSON text (a scalar, `NULL`, an array, a `ROW(...)` value, a column, or a table alias) on the PostgreSQL dialect; MySQL and SQLite answer `42883`.",
+            "SQLite `json_group_array` and `json_group_object` aggregate values into a JSON array or object with `DISTINCT`, `FILTER`, aggregate `ORDER BY`, and `GROUP BY`; the array form also works as a window aggregate. PostgreSQL and MySQL answer `42883`.",
+            "`ROWS FROM (f(...), g(...))` accepts a duplicate function name when the alias column list renames the columns; an unaliased duplicate still raises `42702`. Corpora: PostgreSQL 123/123, MySQL 107/107, SQLite 70/70."
+          ]
+        },
+        {
+          "name": "Fixed",
+          "notes": [
+            "`packed-residual-e8`, `packed-residual-e8-hp`, and `packed-residual-e8-e8` reject a code whose stored float32 residual scale or decoded value is non-finite instead of returning `NaN`/`Inf`, in Python (pure and native) and in the shared JavaScript core. `MyceliumDB.verify()` decodes stored compact codes in bounded chunks and names the first key that does not decode, so a corrupt row can no longer pass as `ok`."
+          ]
+        }
+      ],
+      "url": "https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md#052---2026-12-30"
+    },
     {
       "version": "0.5.1",
       "date": "2026-12-28",

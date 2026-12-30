@@ -1,6 +1,6 @@
 # TASKS
 
-Last updated: 2026-12-20
+Last updated: 2026-12-30
 New task keys use `T<id>-<LANE>-<nonce>`; the lane and five-character nonce are
 part of the key. Legacy T1-T254 keys without a nonce stay valid. New keys are
 allocated by the main thread with `python scripts/task_ids.py next --lane <LANE>`
@@ -10,16 +10,44 @@ Next key: run the allocator; do not write a future key into this file.
 ## Live state
 
 - **Active task:** none.
-- **Recent:** T481-SQL-JK19X (SQL `to_json`/`to_jsonb`, SQLite `json_group_array`/`json_group_object`, `ROWS FROM` duplicate-name aliases, and the search-perf baseline re-anchor), T473-DOCS-VA3R8, T472-DOCS-N5FSX and T471-DOCS-8C185, T470-DOCS-T00M2, T469-DOCS-172AN, T468-DOCS-Y5WR8, T467-DOCS-5A3HT, T466-DOCS-H6Y8N, T465-SQL-9F19F, T464-SQL-YEAPR, T463-DOCS-P4PR5, and the cleanup/performance tasks are done.
+- **Recent:** T482-OPS-GG464 (the 0.5.1 read-back, the decode gap it shipped, and the 0.5.2 start), T481-SQL-JK19X (SQL `to_json`/`to_jsonb`, SQLite `json_group_array`/`json_group_object`, `ROWS FROM` duplicate-name aliases, and the search-perf baseline re-anchor), T473-DOCS-VA3R8, T472-DOCS-N5FSX and T471-DOCS-8C185, T470-DOCS-T00M2, T469-DOCS-172AN, T468-DOCS-Y5WR8, T467-DOCS-5A3HT, T466-DOCS-H6Y8N, T465-SQL-9F19F, T464-SQL-YEAPR, T463-DOCS-P4PR5, and the cleanup/performance tasks are done.
 - **Latest finished:** T473-DOCS-VA3R8 (FORMAT docs split into a 27-line overview plus six topic pages, heading-anchor and duplicate-heading checks with a deliberate-break proof, five-page docs trim), T472-DOCS-N5FSX (SQL docs split into topic pages, env/config drift tests and doc fixes, site config key reference, five-page docs trim), T471-DOCS-8C185 (docs tree test, code-sample import/CLI drift test, five-page docs trim), T470-DOCS-T00M2 (Node/SQL docs drift tests, duplicate merges, five-page docs trim), T469-DOCS-172AN (HTTP and Python API drift tests, five-page docs trim, contributor walk), T468-DOCS-Y5WR8 (CLI help and error-code drift tests, five-page docs trim, published help and error cleanup), T467-DOCS-5A3HT (per-page docs coverage ledger, older-page accuracy recheck, five-page docs trim, changelog audit), T466-DOCS-H6Y8N (docs drift checks for corpus counts, coreforge version, and site routes; five-page docs trim; accuracy sweep of previously unopened pages; coverage ledger), T465-SQL-9F19F (PostgreSQL ordered-set aggregates with `WITHIN GROUP`), T464-SQL-YEAPR (PostgreSQL standard paging: `LIMIT ALL`, `OFFSET n ROWS`, `FETCH FIRST|NEXT ... ROWS ONLY`), T461-OPS-63WPQ (claim cleanup, owner PR rule, full suites), T463-PERF-Y5D3C (SQL filtered LIMIT early stop), T462-PERF-56D3A (compound exact payload count), T461-PERF-4CAAA (transaction scan limit), T463-DOCS-P4PR5 (corpus count sweep to 121/107/69, five docs trims, newest-work coverage, and README onboarding walk), T462-SQL-KGDAX (multiple-column `UPDATE ... SET (a, b) = <row>`), T461-SQL-978HA (multi-column subquery as a row value, row `IS [NOT] NULL`, duplicate-key `row_to_json`), T461-DOCS-WE5NG (soak write-up, final skip comments, colony/shell accuracy sweep, and five-page docs trim), T458-DOCS-7BS7C (skip audit, shell verification, visual capture, and doc trims), T460-PERF-0PBFP (filter predicate compiler), T459-PERF-3A8K7 (transaction filtered scan), T458-PERF-FB6D3 (non-point UPDATE/DELETE pushdown), T459-DOCS-4E6FP (docs deploy link and trailing-slash gate), T458-SQL-WRATS (positional `ORDER BY` over a `VALUES` list and MySQL `column_0` names), T456-DOCS-AWRZQ (coreforge shell-page confirmation, skipped gates, merge decisions, and unopened-page sweep), T457-SITE-4M2QK (forage current shard), T456-OPS-BNVF2 (refreshed search-perf baseline), T455-PERF-77FYF (T453 first ordered read fix), T455-DOCS-H66P9 (archive audit and coverage/accuracy pass), T454-PERF-CK65X, T453-PERF-X9GND, T452-PERF-GCFV8, T451-PERF-S5FCQ (engine wins rounds), T452-DOCS-16P1J (docs cleanup and simplification pass), T451-DOCS-MHDS6 (docs accuracy pass after the 0.5.1 cut), T448-T450 (payload-index replace, compiled point UPDATE, 0.5.1 release readiness), T441-T446 (six SQL grammar gaps), T438-T439 (official pools, symbiont mode, local work, pool progress, and colony roster views), T430-T437 (`ROWS FROM`, calendar `generate_series`, intervals, arrays, `ANY`/`ALL`, partial pushdown), T428-T429 (CLI/nav coverage and the forage page).
 - **Corpora:** PostgreSQL 123/123, MySQL 107/107, SQLite 70/70; shared conformance 15/15.
-- **Release:** 0.5.1 is live on npm, PyPI, native PyPI (four wheels), and crates.io; `python scripts/check_published.py` read all four back ok on 2026-12-20. `web/src/data/releases.json` is the source for registry status. Open fragments in `changelog.d/` fold at the next cut. Next open: the S7 site/operations pilot.
-- **Site and docs:** coreforge 1.11.0 builds 30 routes from `site.config.js` + `web/src` + `web/public`; `web/dist` is generated and ignored; docs deploy to `https://docs.creadev.org/mycelium`.
+- **Release:** 0.5.1 was tagged `a118aede` on 2026-12-29; run `52436835425` is green on all nine jobs (npm, PyPI, four native wheels, crates.io, the GitHub Release, and `verify`), and `python scripts/check_published.py` reads all four registries back ok, with every served digest identical to the release assets. 0.5.2 is started and not tagged: version 0.5.2 on every surface, `[0.5.2] - 2026-12-30` folded two fragments (SQL JSON constructors, the decode fail-closed fix), 0 fragments open, `coreforge check` and `doctor` at 0 fails. Re-cut the date before the tag. Report: `labs/reports/T482_OPS_GG464_052_START.md`. `web/src/data/releases.json` is the source for registry status. Next open: the S7 site/operations pilot.
+- **Site and docs:** coreforge 1.11.3 builds 30 routes from `site.config.js` + `web/src` + `web/public`; `web/dist` is generated and ignored; docs deploy to `https://docs.creadev.org/mycelium`.
 - **Default lane:** `packed-residual-e8` 6+5. T42/T52 record the maintainer decision to keep 6+5; community roster is open at `/community` with 0 of 4 seats confirmed (issue #119), and ballots stay closed.
 - **Shards:** local key-hash and vector-aware shards, `search_workers`, read-only index-only handles, batched all-resident shard search (T245), and bounded `ShardedSearch` (T240); 32-shard vector routing rejected as the next 10M build.
 - **Long soak:** the 24-hour gate passed in T228 (run `49800274737`, 86,400.048 s, 0 errors), and local T461-DOCS-WE5NG completed 86,400.045 s with 0 errors, 0 WAL repairs, 222.1 MB peak RSS, and p99 154.642 ms (receipt `.soak-24h/receipt.json`; report `labs/reports/T461_SOAK_24H.md`); resumable runs and hosts are in `docs/SOAK.md`.
 - **Open:** S7 site/operations pilot, codec proposals (`docs/CODEC_PROPOSALS.md`), research fork T10 (T11 closed negative), and community roster seats.
 - **History:** full session notes, per-task detail, the 2026-12-17 labs metric snapshot, and the coreforge migration checklist are in [TASKS_ARCHIVE.txt](TASKS_ARCHIVE.txt); the prior full AGENTS.md notes are in [AGENTS_ARCHIVE.txt](AGENTS_ARCHIVE.txt). Pinned measurements stay in [LAWS.md](LAWS.md).
+
+## Session note (2026-12-30, T482-OPS-GG464)
+
+Read 0.5.1 back from the outside and started 0.5.2. The tag `a118aede` and run
+`52436835425` are green on all nine jobs; `check_published.py` reads all four
+registries ok, and every served digest (six PyPI sha256s, the crates checksum,
+the npm sha512/sha1) is identical to the GitHub Release assets. The shipped
+artifact works end to end: a fresh venv with `mycelium-db[forage]==0.5.1`
+resolves `gistory-sync 1.3.0`, and run/verify/publish plus a second device's
+status all pass through `https://mycelium-sync.creadev.org`.
+
+The defect 0.5.1 shipped: `7ea02a81` (#332) landed after the tag, so the
+published wheel still decodes an all-ones residual payload into non-finite
+values where `staging` raises `ValueError: residual scale must be finite`. A
+corrupt row could pass `verify()` on 0.5.1.
+
+0.5.2 is started and not tagged. Every version surface moved in one commit,
+including `capi/Cargo.toml` and `srv/rust/Cargo.toml`, which `check_release.py`
+does not read but the coreforge version census does. `coreforge release cut
+0.5.2 --date 2026-12-30` folded two fragments (T481's SQL JSON constructors,
+T479's decode fix) and left none open; `generate_releases.py` and
+`live_frame.py` were regenerated. Three docs pages carried `version: 0.5.1`
+frontmatter; only that line was bumped, because the staged shell copies would
+also drop `permalink: publish-connectors/` and `nav_order: 7`. Gates: `coreforge
+check` 39/0 fail, `doctor` 49/0 fail, `check_release.py` agrees on 0.5.2,
+`releases:check` and `live_frame --check` match, and the release, nav, and docs
+tests pass (33). Re-cut the date before tagging. Report:
+`labs/reports/T482_OPS_GG464_052_START.md`.
 
 ## Session note (2026-12-20, T481-SQL-JK19X)
 
