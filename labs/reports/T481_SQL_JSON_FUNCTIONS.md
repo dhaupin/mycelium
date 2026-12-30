@@ -69,6 +69,20 @@ JSON value, so a repeated key keeps the last value. That is documented in
 - `python scripts/check_docs.py`: 509 files, 0 link, anchor, release, corpus,
   or site-claim drift.
 
+## Search-perf baseline re-anchor
+
+`scale-gate` failed on `staging` before this branch. T479 re-pinned
+`labs/data/search_perf_baseline_20k.json` on its branch commit `814eabfc`; the
+PR was squash-merged as `7ea02a81`, so the recorded commit was no longer an
+ancestor of `staging` and the gate refused the baseline.
+
+The fingerprinted source (`source.sha256 61735a5b...`) is identical at
+`814eabfc`, `7ea02a81`, and `7d8cbdcc`, so the measurement applies to the same
+tree. The receipt now records `git_commit` `7ea02a81` (and `code_version`
+`0.5.1+7ea02a81`), the mainline commit that carries that tree. Re-checked with
+a fresh 20k candidate built the way CI builds it (`MYCELIUM_NATIVE=off`,
+`--matrix quick`, pinned plan): every check passed, exit 0.
+
 ## Left open
 
 - `json_to_record`/`json_to_recordset` typed column lists are still unsupported;
