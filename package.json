@@ -98,5 +98,8 @@
     "./vant/adapter": "./integrations/vant/lib/adapters/mycelium.js",
     "./vant/*": "./integrations/vant/lib/*.js",
     "./package.json": "./package.json"
+  },
+  "overrides": {
+    "ws": "8.23.4"
   }
 }
