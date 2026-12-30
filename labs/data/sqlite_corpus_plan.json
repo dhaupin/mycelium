@@ -68,17 +68,18 @@
     "sqlite-row-subquery-scalar-only",
     "sqlite-row-assignment",
     "sqlite-paging",
-    "sqlite-within-group"
+    "sqlite-within-group",
+    "sqlite-json-group"
   ],
   "cases": {
-    "steps": 202,
-    "total": 69
+    "steps": 206,
+    "total": 70
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "a705cb078654241b2b25a4e15870162ff745d5a278f56be80f4f6d24aefcd484",
+  "corpus_sha256": "283a53405f5708e3b43ff9368a76df76d645b84cf6b3f98fea68a00e0cd989b4",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-28T09:43:17+00:00",
+  "generated_at": "2026-12-30T20:04:39+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [

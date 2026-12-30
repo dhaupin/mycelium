@@ -2,7 +2,7 @@
   "schema": "mycelium-search-perf@1",
   "generated_at": "2026-12-29T03:52:38.431471+00:00",
   "harness_version": "1",
-  "code_version": "0.5.1+814eabfc",
+  "code_version": "0.5.1+7ea02a81",
   "corpus": {
     "name": "synthetic-clustered",
     "dim": 64,
@@ -51,7 +51,7 @@
   },
   "provenance": {
     "schema": "mycelium-search-perf-provenance@1",
-    "git_commit": "814eabfccb2cfe91de6d4cd3fe2f534174121107",
+    "git_commit": "7ea02a81fc8fbba56e81046026607395e1df49be",
     "git_dirty": false,
     "harness_version": "1",
     "corpus_hash": "72140c464dc3cc9dfbe6fcdbd7f391f726c97f65c6fdcd8fb145a9d4960b5781",

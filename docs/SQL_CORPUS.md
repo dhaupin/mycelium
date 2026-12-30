@@ -15,7 +15,7 @@ scan shape, or cost, which another engine may choose differently; today those ar
 cases. The loader rejects any other value, and the receipt reports both counts, so a future
 engine-lane matrix can require semantic parity and tolerate plan differences.
 
-The committed PostgreSQL corpus is `sql/corpus/postgres/corpus.json`. It has 121 cases over one
+The committed PostgreSQL corpus is `sql/corpus/postgres/corpus.json`. It has 123 cases over one
 deterministic fixture plus a second `tenants` table: projection, constants, `SHOW`, filters,
 `IN`, `LIKE`, `BETWEEN`, `IS NULL`, boolean logic, ordering, `LIMIT`/`OFFSET`, standard paging,
 `DISTINCT`, vector L2 and cosine order, aggregates, ordered-set aggregates, `GROUP BY`/`HAVING`,
@@ -37,7 +37,7 @@ INTO`, `INSERT IGNORE`, `AUTO_INCREMENT`, `INSERT ... SELECT`, `DEFAULT` in inse
 operations, recursive CTEs, `ANY`/`ALL` over subqueries, and explicit rejections for `RETURNING`,
 `ILIKE`, `ON CONFLICT`, grouping sets, standard paging, and ordered-set aggregates.
 
-`sql/corpus/sqlite/corpus.json` holds 69 cases over the same fixture: SQLite affinity,
+`sql/corpus/sqlite/corpus.json` holds 70 cases over the same fixture: SQLite affinity,
 `AUTOINCREMENT`, `WITHOUT ROWID`, `PRAGMA`, JSON1 operators, `GLOB`, `ON CONFLICT`, window
 functions, `VALUES` rows and expressions, temporary tables, `DEFAULT` in inserts, DDL, transactions
 and savepoints, and explicit rejections for unsupported PostgreSQL and MySQL forms, including
@@ -45,11 +45,11 @@ standard paging and ordered-set aggregates.
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 121/121 passed, 0 failed
+# postgres corpus: 123/123 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
 # mysql corpus: 107/107 passed, 0 failed
 python -m experiments.sql_corpus --dialect sqlite
-# sqlite corpus: 69/69 passed, 0 failed
+# sqlite corpus: 70/70 passed, 0 failed
 ```
 
 The count comes from the `cases` list in each `sql/corpus/<dialect>/corpus.json`. The commands above

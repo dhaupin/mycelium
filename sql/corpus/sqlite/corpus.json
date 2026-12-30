@@ -3000,6 +3000,86 @@
           }
         }
       ]
+    },
+    {
+      "id": "sqlite-json-group",
+      "steps": [
+        {
+          "sql": "SELECT json_group_array(price ORDER BY id) FROM documents",
+          "expect": {
+            "columns": [
+              "json_group_array"
+            ],
+            "rows": [
+              [
+                [
+                  10,
+                  20,
+                  30
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT json_group_array(tag ORDER BY id) FROM documents",
+          "expect": {
+            "columns": [
+              "json_group_array"
+            ],
+            "rows": [
+              [
+                [
+                  null,
+                  "x",
+                  "y"
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT json_group_object(id, price ORDER BY id) FROM documents",
+          "expect": {
+            "columns": [
+              "json_group_object"
+            ],
+            "rows": [
+              [
+                {
+                  "a": 10,
+                  "b": 20,
+                  "c": 30
+                }
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT tenant, json_group_array(title ORDER BY title) FROM documents GROUP BY tenant ORDER BY tenant",
+          "expect": {
+            "columns": [
+              "tenant",
+              "json_group_array"
+            ],
+            "rows": [
+              [
+                "t1",
+                [
+                  "alpha",
+                  "beta"
+                ]
+              ],
+              [
+                "t2",
+                [
+                  "gamma"
+                ]
+              ]
+            ]
+          }
+        }
+      ]
     }
   ],
   "notes": {

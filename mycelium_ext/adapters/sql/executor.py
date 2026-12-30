@@ -230,6 +230,8 @@ AGGREGATES = {
     "array_agg",
     "json_agg",
     "jsonb_agg",
+    "json_group_array",
+    "json_group_object",
     "percentile_cont",
     "percentile_disc",
     "mode",
@@ -11315,7 +11317,6 @@ class Engine:
             for column in self._table_function_source_columns(entry):
                 names.append(column.name)
                 oids.append(column.oid)
-        _check_rows_from_names(names)
         if item.ordinality:
             names.append("ordinality")
             oids.append(OID_INT8)
@@ -11323,6 +11324,8 @@ class Engine:
         if item.columns:
             _check_alias_columns(alias, names, item.columns)
             names = list(item.columns)
+        else:
+            _check_rows_from_names(names)
         return [
             SourceColumn(alias, name, oid) for name, oid in zip(names, oids)
         ]
@@ -11341,7 +11344,6 @@ class Engine:
         ]
         names = [column.name for _, column in slots]
         oids = [column.oid for _, column in slots]
-        _check_rows_from_names(names)
         if item.ordinality:
             names.append("ordinality")
             oids.append(OID_INT8)
@@ -11349,6 +11351,8 @@ class Engine:
         if item.columns:
             _check_alias_columns(alias, names, item.columns)
             names = list(item.columns)
+        else:
+            _check_rows_from_names(names)
         rows = []
         for position in range(width):
             values = []
@@ -17903,12 +17907,26 @@ class Engine:
                             raise SQLError(f"{name}(*) is not valid", "42883")
                         value = len(frame)
                     else:
+                        if name == "json_group_object":
+                            raise SQLError(
+                                "json_group_object is not supported as a window"
+                                " function",
+                                "0A000",
+                            )
                         if len(function.args) != 1:
                             raise SQLError(f"{name} takes one argument", "42883")
                         values = [
                             self._eval(function.args[0], candidate, params)
                             for candidate in frame
                         ]
+                        if name == "json_group_array":
+                            kept = (
+                                self._unique_values(values)
+                                if function.distinct
+                                else values
+                            )
+                            results[id(row)] = [_unwrap_value(item) for item in kept]
+                            continue
                         if name in ("array_agg", "json_agg", "jsonb_agg"):
                             kept = (
                                 self._unique_values(values)
@@ -19221,6 +19239,7 @@ class Engine:
         if len(expression.args) != 1 and name not in (
             "group_concat",
             "string_agg",
+            "json_group_object",
         ):
             raise SQLError(f"{name} takes exactly one argument", "42883")
         if expression.filter is not None:
@@ -19235,7 +19254,13 @@ class Engine:
             return self._string_aggregate(
                 expression, name, params, aliases, group_rows
             )
-        if name in ("array_agg", "json_agg", "jsonb_agg") and expression.order_by:
+        if name in (
+            "array_agg",
+            "json_agg",
+            "jsonb_agg",
+            "json_group_array",
+            "json_group_object",
+        ) and expression.order_by:
             if any(_is_aggregate(item.expression) for item in expression.order_by):
                 raise SQLError("aggregate functions cannot be nested", "42803")
             for item in reversed(expression.order_by):
@@ -19246,6 +19271,32 @@ class Engine:
                     ),
                     reverse=bool(item.descending),
                 )
+        if name == "json_group_object":
+            if len(expression.args) != 2:
+                raise SQLError("json_group_object takes exactly two arguments", "42883")
+            pairs = [
+                (
+                    self._eval(expression.args[0], row, params, aliases, group_rows),
+                    self._eval(expression.args[1], row, params, aliases, group_rows),
+                )
+                for row in group_rows
+            ]
+            if expression.distinct:
+                kept, seen = [], set()
+                for key, value in pairs:
+                    marker = (self._value_key(key), self._value_key(value))
+                    if marker in seen:
+                        continue
+                    seen.add(marker)
+                    kept.append((key, value))
+                pairs = kept
+            # SQLite renders a NULL key as the empty string. The result is a JSON
+            # object, so a repeated key keeps the last value instead of repeating
+            # the pair the way SQLite's own text output does.
+            return {
+                "" if key is None else str(_unwrap_value(key)): _unwrap_value(value)
+                for key, value in pairs
+            }
         argument = expression.args[0]
         if isinstance(argument, Star):
             if name != "count" or expression.distinct:
@@ -19269,6 +19320,17 @@ class Engine:
                 seen.add(key)
                 kept.append(_unwrap_value(value))
             return kept
+        if name == "json_group_array":
+            if expression.distinct:
+                kept, seen = [], set()
+                for value in values:
+                    key = self._value_key(value)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    kept.append(value)
+                values = kept
+            return [_unwrap_value(value) for value in values]
         if name in ("json_agg", "jsonb_agg"):
             if not values:
                 return None
@@ -19331,9 +19393,13 @@ class Engine:
                 "as a top-level SELECT item",
                 "0A000",
             )
-        if name in ("json_agg", "jsonb_agg", "row_to_json") and not (
-            self.dialect.supports_function(name)
-        ):
+        if name in (
+            "json_agg",
+            "jsonb_agg",
+            "row_to_json",
+            "json_group_array",
+            "json_group_object",
+        ) and not self.dialect.supports_function(name):
             raise SQLError(f"function does not exist: {expression.name}", "42883")
         if name in AGGREGATES:
             return self._aggregate(expression, name, params, aliases, group_rows)
@@ -19938,6 +20004,13 @@ class Engine:
             if not isinstance(args[0], _RowValue):
                 raise SQLError("row_to_json requires a row value", "42883")
             return _JsonRaw(_json_dump(_json_encode(args[0])))
+        if name in ("to_json", "to_jsonb"):
+            if len(args) != 1:
+                raise SQLError(f"{name} takes exactly one argument", "42883")
+            value = args[0]
+            if isinstance(value, (list, tuple)):
+                value = [_json_encode(item) for item in value]
+            return _JsonRaw(_json_dump(_json_encode(value)))
         if name == "array_to_json" and len(args) == 1:
             return list(args[0]) if isinstance(args[0], (list, tuple)) else None
         if name == "pg_typeof" and len(args) == 1:

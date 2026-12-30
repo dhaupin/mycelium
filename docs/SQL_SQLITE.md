@@ -13,10 +13,10 @@ SQLite and Cloudflare D1 are an active lane alongside PostgreSQL and MySQL, not 
 adapter. `sql.embedded` is the in-process SQLite surface; `sql.d1_http` is the remote D1 surface.
 The SQLite dialect implements the committed corpus:
 
-- `sql/corpus/sqlite/corpus.json` - 69 executable cases;
+- `sql/corpus/sqlite/corpus.json` - 70 executable cases;
 - `sql/corpus/sqlite/planned.json` - no planned features;
 - `sql/corpus/sqlite/unsupported.json` - 10 unsupported entries;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 69/69 corpus pass;
+- `labs/data/sql_corpus_sqlite_receipt.json` - 70/70 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: done`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs it. A step may use `{extra:<name>}` for the
