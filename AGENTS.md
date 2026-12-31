@@ -456,6 +456,27 @@ frontmatter plus an entry in `docs/_data/nav.yml`; stage it before
 14. **Merge your own PR once CI is green.** Do not wait for the owner to merge
     it. If CI fails, fix the branch and wait for all checks to pass again.
 
+## Current notes (2026-12-20) - SQL JSON records (T483-SQL-26F4A)
+
+- `json_to_record`, `jsonb_to_record`, `json_to_recordset`, and
+  `jsonb_to_recordset` read a JSON object into a record typed by a column
+  definition list (`AS t(a int, b text)`). The list works in a FROM item, inside
+  `ROWS FROM`, and with a bound parameter; after `LATERAL` the document may be
+  built from the left row. A missing key and a JSON `null` are SQL `NULL`; each
+  field converts through its declared type (`"7"` fits `int`, a JSON boolean or
+  a fractional number is `22P02`, an out-of-range value is `22003`, an unknown
+  type name is `42704`, a duplicate column is `42701`, a missing list is
+  `42601`, a non-object element is `22023`). Unquoted column names fold to lower
+  case, quoted ones do not. PostgreSQL only; MySQL and SQLite answer `42883`.
+- PostgreSQL `json_object`/`jsonb_object` take one alternating array or two
+  parallel arrays and render every value as a JSON string, because the declared
+  element type is `text`; the variadic form stays on MySQL and SQLite. The
+  choice is `Dialect.json_object_form`, not an executor dialect branch.
+- `parse_type_name` accepts `character varying`, `bit varying`, and
+  `timestamp`/`time [with|without] time zone` after any precision modifier.
+  Corpora: PostgreSQL 127/127, MySQL 107/107, SQLite 70/70; conformance 15/15.
+  Report: `labs/reports/T483_SQL_JSON_RECORD.md`.
+
 ## Current notes (2026-12-29)
 
 - T479-FMT-XN3NC/T480-DOCS-AWSV3 merged through PR #332 at `7ea02a81`;
@@ -511,12 +532,12 @@ frontmatter plus an entry in `docs/_data/nav.yml`; stage it before
   outside a `### <type>` section, so a fragment is bullets only.
 - The site builds 30 routes on coreforge 1.11.3; `/pools` shows the official
   `mycelium-pools@1` catalog and `/colony` is the browser colony view. Root docs
-  say 30 routes, corpus counts 123/107/70, and 56 default plus 6 opt-in browser
+  say 30 routes, corpus counts 127/107/70, and 56 default plus 6 opt-in browser
   lanes.
 - `docs/CLI.md` covers every Python command and option plus the full Node CLI;
   `tests/test_cli_docs_coverage.py` and `tests/test_nav_coverage.py` guard the
   CLI docs, `docs/_data/nav.yml`, and the site menu.
-- SQL corpora pass PostgreSQL 123/123, MySQL 107/107, and SQLite 70/70;
+- SQL corpora pass PostgreSQL 127/127, MySQL 107/107, and SQLite 70/70;
   conformance passes 15/15.
 - T465-SQL-9F19F: PostgreSQL ordered-set aggregates are in.
   `Dialect.within_group` gates `percentile_cont(fraction)`,

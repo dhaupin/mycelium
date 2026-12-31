@@ -1,18 +1,18 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 123,
-    "total": 123
+    "passed": 127,
+    "total": 127
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "11225b851ba28733c1515116ac81f6703d61fa3bd9570e9bb493067a297051bf",
+  "corpus_sha256": "48a046ea0be481a109753ff3fe69179607447169b1e13d91970faf992d4e3c1a",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-30T19:53:53+00:00",
+  "generated_at": "2026-12-31T05:01:01+00:00",
   "lanes": {
     "execution": 5,
-    "semantics": 118
+    "semantics": 122
   },
   "results": [
     {
@@ -2726,6 +2726,206 @@
           "rows": 2,
           "sql": "SELECT * FROM ROWS FROM (generate_series(1, 2), generate_series(3, 4)) AS r(a, b)",
           "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "postgres-json-to-recordset",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT * FROM json_to_recordset('[{\"id\":\"a\",\"n\":1,\"tags\":[\"x\",\"y\"],\"meta\":{\"k\":2}},{\"id\":\"b\"}]') AS t(id text, n int, tags text[], meta jsonb)",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT * FROM json_to_recordset('[{\"n\":1},{\"n\":2}]') WITH ORDINALITY AS t(n int)",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT x.n FROM json_to_recordset('[{\"n\":1},{\"n\":2}]') AS x(n int) WHERE x.n > 1",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT x.n, d.id, d.title FROM json_to_recordset('[{\"n\":1}]') AS x(n int) JOIN documents AS d ON d.id = 'a'",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT d.id, x.n FROM documents AS d CROSS JOIN LATERAL json_to_recordset(json_build_array(json_build_object('n', d.price))) AS x(n int) ORDER BY d.id",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT * FROM ROWS FROM (json_to_recordset('[{\"n\":1},{\"n\":2}]') AS (n int), generate_series(1, 2)) AS r(n, g)",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT * FROM json_to_recordset($1) AS t(n int)",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "postgres-json-to-record",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT * FROM json_to_record('{\"id\":\"a\",\"n\":\"7\",\"flag\":\"yes\",\"gone\":null}') AS t(id text, n int, flag boolean, gone text, missing int)",
+          "tag": "SELECT 1"
+        },
+        {
+          "error": {
+            "code": "22023",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT * FROM json_to_record('[{\"n\":1}]') AS t(n int)"
+        }
+      ]
+    },
+    {
+      "id": "postgres-json-object-arrays",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT json_object(ARRAY['a','1','b','2']) AS one, json_object(ARRAY['a','b'], ARRAY['1','2']) AS two",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT json_object(ARRAY['a','1','a','2']) AS dup, json_object(ARRAY['a',NULL]) AS null_value",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT json_build_object('k', json_object(ARRAY['a','1'])) AS nested, jsonb_object(ARRAY['a','1']) AS jb",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT json_object(NULL) AS null_array",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "postgres-json-record-refusals",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT * FROM json_to_recordset('[{\"n\":1}]')"
+        },
+        {
+          "error": {
+            "code": "42701",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT * FROM json_to_recordset('[{\"n\":1}]') AS t(n int, n text)"
+        },
+        {
+          "error": {
+            "code": "42704",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT * FROM json_to_recordset('[{\"n\":1}]') AS t(n nosuchtype)"
+        },
+        {
+          "error": {
+            "code": "22023",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT * FROM json_to_recordset('{\"n\":1}') AS t(n int)"
+        },
+        {
+          "error": {
+            "code": "22023",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT * FROM json_to_recordset('[1]') AS t(n int)"
+        },
+        {
+          "error": {
+            "code": "22P02",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT * FROM json_to_recordset('[{\"n\":true}]') AS t(n int)"
+        },
+        {
+          "error": {
+            "code": "22P02",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT * FROM json_to_recordset('[{\"n\":1.5}]') AS t(n int)"
+        },
+        {
+          "error": {
+            "code": "22003",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT * FROM json_to_recordset('[{\"n\":70000}]') AS t(n smallint)"
+        },
+        {
+          "error": {
+            "code": "22023",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT json_object(ARRAY['a','1','b'])"
+        },
+        {
+          "error": {
+            "code": "22023",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT json_object(ARRAY['a','b'], ARRAY['1'])"
+        },
+        {
+          "error": {
+            "code": "22004",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT json_object(ARRAY[NULL,'1'])"
+        },
+        {
+          "error": {
+            "code": "42883",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT json_object('a','1')"
         }
       ]
     }

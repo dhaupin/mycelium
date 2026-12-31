@@ -11,7 +11,7 @@ This is the function list for the shared SQL engine. The `Dialect.functions` all
 
 ## Function allowlists
 
-- PostgreSQL: `abs`, `age`, `array`, `array_agg`, `array_length`, `array_to_json`, `btrim`, `ceil`, `ceiling`, `char_length`, `character_length`, `clock_timestamp`, `coalesce`, `concat`, `concat_ws`, `current_database`, `current_date`, `current_schema`, `current_schemas`, `current_setting`, `current_time`, `current_timestamp`, `date_part`, `date_trunc`, `decode`, `encode`, `extract`, `floor`, `format`, `format_type`, `gen_random_uuid`, `greatest`, `has_table_privilege`, `initcap`, `interval`, `json_agg`, `json_build_array`, `json_build_object`, `json_extract_path`, `json_extract_path_text`, `jsonb_agg`, `jsonb_array_length`, `jsonb_build_array`, `jsonb_build_object`, `jsonb_extract_path`, `jsonb_extract_path_text`, `jsonb_typeof`, `jsonb_valid`, `least`, `left`, `length`, `localtime`, `localtimestamp`, `lower`, `lpad`, `ltrim`, `md5`, `mod`, `now`, `nullif`, `octet_length`, `pg_backend_pid`, `pg_get_userbyid`, `pg_is_in_recovery`, `pg_postmaster_start_time`, `pg_table_is_visible`, `pg_typeof`, `pg_version`, `pow`, `power`, `quote_ident`, `quote_literal`, `regexp_replace`, `repeat`, `replace`, `reverse`, `right`, `round`, `row_to_json`, `rpad`, `rtrim`, `set_config`, `sign`, `split_part`, `sqrt`, `string_agg`, `string_to_array`, `strpos`, `substr`, `substring`, `to_char`, `to_date`, `to_hex`, `to_json`, `to_jsonb`, `to_timestamp`, `translate`, `trim`, `upper`, `vector_distance`, `version`
+- PostgreSQL: `abs`, `age`, `array`, `array_agg`, `array_length`, `array_to_json`, `btrim`, `ceil`, `ceiling`, `char_length`, `character_length`, `clock_timestamp`, `coalesce`, `concat`, `concat_ws`, `current_database`, `current_date`, `current_schema`, `current_schemas`, `current_setting`, `current_time`, `current_timestamp`, `date_part`, `date_trunc`, `decode`, `encode`, `extract`, `floor`, `format`, `format_type`, `gen_random_uuid`, `greatest`, `has_table_privilege`, `initcap`, `interval`, `json_agg`, `json_build_array`, `json_build_object`, `json_extract_path`, `json_extract_path_text`, `json_object`, `json_to_record`, `json_to_recordset`, `jsonb_agg`, `jsonb_array_length`, `jsonb_build_array`, `jsonb_build_object`, `jsonb_extract_path`, `jsonb_extract_path_text`, `jsonb_object`, `jsonb_to_record`, `jsonb_to_recordset`, `jsonb_typeof`, `jsonb_valid`, `least`, `left`, `length`, `localtime`, `localtimestamp`, `lower`, `lpad`, `ltrim`, `md5`, `mod`, `now`, `nullif`, `octet_length`, `pg_backend_pid`, `pg_get_userbyid`, `pg_is_in_recovery`, `pg_postmaster_start_time`, `pg_table_is_visible`, `pg_typeof`, `pg_version`, `pow`, `power`, `quote_ident`, `quote_literal`, `regexp_replace`, `repeat`, `replace`, `reverse`, `right`, `round`, `row_to_json`, `rpad`, `rtrim`, `set_config`, `sign`, `split_part`, `sqrt`, `string_agg`, `string_to_array`, `strpos`, `substr`, `substring`, `to_char`, `to_date`, `to_hex`, `to_json`, `to_jsonb`, `to_timestamp`, `translate`, `trim`, `upper`, `vector_distance`, `version`
 - MySQL: `abs`, `adddate`, `ascii`, `bin`, `bit_length`, `ceil`, `ceiling`, `char`, `char_length`, `character_length`, `coalesce`, `concat`, `concat_ws`, `connection_id`, `conv`, `curdate`, `current_database`, `current_date`, `current_time`, `current_timestamp`, `current_user`, `curtime`, `database`, `date_add`, `date_format`, `date_sub`, `datediff`, `day`, `dayofmonth`, `dayofweek`, `dayofyear`, `elt`, `extract`, `field`, `find_in_set`, `floor`, `format`, `from_base64`, `from_unixtime`, `greatest`, `group_concat`, `hex`, `hour`, `if`, `ifnull`, `instr`, `isnull`, `json_array`, `json_array_length`, `json_extract`, `json_keys`, `json_length`, `json_object`, `json_remove`, `json_set`, `json_type`, `json_unquote`, `json_valid`, `last_day`, `least`, `left`, `length`, `locate`, `lower`, `lpad`, `ltrim`, `md5`, `minute`, `mod`, `month`, `now`, `nullif`, `octet_length`, `pow`, `power`, `printf`, `quote`, `regexp_replace`, `repeat`, `replace`, `reverse`, `right`, `round`, `rpad`, `rtrim`, `second`, `sha1`, `sha2`, `sign`, `space`, `sqrt`, `str_to_date`, `subdate`, `substr`, `substring`, `substring_index`, `sysdate`, `timestampdiff`, `to_base64`, `trim`, `truncate`, `unhex`, `unix_timestamp`, `upper`, `user`, `vector_distance`, `version`, `year`
 - SQLite: `abs`, `ceil`, `ceiling`, `changes`, `char`, `coalesce`, `concat`, `concat_ws`, `current_date`, `current_time`, `current_timestamp`, `date`, `datetime`, `floor`, `format`, `group_concat`, `hex`, `ifnull`, `iif`, `instr`, `json_array`, `json_array_length`, `json_extract`, `json_group_array`, `json_group_object`, `json_object`, `json_quote`, `json_type`, `json_valid`, `julianday`, `last_insert_rowid`, `length`, `likely`, `lower`, `ltrim`, `mod`, `nullif`, `octet_length`, `pow`, `power`, `printf`, `quote`, `replace`, `round`, `rtrim`, `sign`, `sqlite_version`, `sqrt`, `strftime`, `substr`, `substring`, `time`, `trim`, `typeof`, `unhex`, `unicode`, `unixepoch`, `unlikely`, `upper`, `vector_distance`, `zeroblob`
 
@@ -108,6 +108,38 @@ This is the function list for the shared SQL engine. The `Dialect.functions` all
   `NULL` object key raises `22004`. These functions are PostgreSQL only; MySQL
   and SQLite answer `42883`.
 
+- PostgreSQL `json_object`/`jsonb_object` take their pairs as arrays:
+  `json_object(ARRAY['a','1'])` is `{"a":"1"}` and
+  `json_object(ARRAY['a','b'], ARRAY['1','2'])` is `{"a":"1","b":"2"}`. Values
+  render as JSON strings, because the declared element type is `text`; a `NULL`
+  value is JSON `null`, a `NULL` key raises `22004`, an odd alternating array
+  raises `22023` (`array must have even number of elements`), and two arrays of
+  different lengths raise `22023` (`mismatched array lengths`). A repeated key
+  keeps the last value. There is no scalar key/value form in PostgreSQL, so
+  `json_object('a', '1')` answers `42883`; MySQL `JSON_OBJECT(k, v, ...)` and
+  SQLite `json_object(k, v, ...)` keep the variadic form.
+
+- PostgreSQL `json_to_record`/`jsonb_to_record` and
+  `json_to_recordset`/`jsonb_to_recordset` read JSON objects into a record that
+  a column definition list types:
+  `SELECT * FROM json_to_recordset('[{"a":1,"b":"x"}]') AS t(a int, b text)`.
+  A missing key and a JSON `null` both answer SQL `NULL`; keys outside the list
+  are ignored; `json_to_record` returns exactly one row and `json_to_recordset`
+  one row per array element. Declared types are `int`/`integer`/`smallint`/
+  `bigint` (with range checks), `real`/`double precision`/`numeric` (as float8),
+  `text`/`varchar`/`char`, `boolean`, `json`/`jsonb`, `date`/`timestamp`/`time`/
+  `interval` (as text), `uuid`, and `type[]` arrays. A JSON string converts
+  through the target type (`"7"` fits `int`), a JSON boolean does not fit an
+  integer (`22P02`), a fractional number does not fit an integer (`22P02`), an
+  out-of-range value raises `22003`, and an unknown type name raises `42704`.
+  The list is required: without it the call raises `42601`, and naming a column
+  twice raises `42701`. `json_to_record` on an array, `json_to_recordset` on a
+  non-array, and a non-object element all raise `22023`. `WITH ORDINALITY` comes
+  before the alias, as it does for every table function. The same list works
+  inside `ROWS FROM` (`ROWS FROM (json_to_recordset(...) AS (n int))`), the
+  document can arrive as a bound parameter (`json_to_recordset($1)`), and after
+  `LATERAL` the document may be built from the left row.
+
 - MySQL `JSON_TABLE(expr, path COLUMNS (...))` with typed `PATH` columns,
   `FOR ORDINALITY`, `EXISTS PATH`, and recursive `NESTED [PATH] ... COLUMNS`.
   Paths support `$`, `$.key`, `$[n]`, `$[*]`, and combinations like
@@ -120,11 +152,12 @@ This is the function list for the shared SQL engine. The `Dialect.functions` all
 
 - PostgreSQL table functions `generate_series`, `unnest`,
   `json[b]_array_elements[_text]`, `json[b]_each[_text]`, `json[b]_object_keys`,
-  and `regexp_split_to_table`, with optional `WITH ORDINALITY` and column aliases
-  such as `AS g(n)`. `json_each` returns `key`/`value` pairs; `json_each_text`
-  stringifies non-string values. A table function after `LATERAL` reads left-row
-  columns, e.g. `CROSS JOIN LATERAL jsonb_array_elements_text(a.tags) AS x(value)`;
-  it evaluates per outer row, so correlated arguments also work in a plain comma
+  `json[b]_to_record[set]`, and `regexp_split_to_table`, with optional
+  `WITH ORDINALITY` and column aliases such as `AS g(n)`. `json_each` returns
+  `key`/`value` pairs; `json_each_text` stringifies non-string values. A table
+  function after `LATERAL` reads left-row columns, e.g.
+  `CROSS JOIN LATERAL jsonb_array_elements_text(a.tags) AS x(value)`; it
+  evaluates per outer row, so correlated arguments also work in a plain comma
   join without `LATERAL` (a deliberate superset over PostgreSQL). `unnest` accepts
   arrays or JSON array text; `unnest(a, b)` zips and pads shorter with `NULL`.
   `generate_series` also steps calendar values:

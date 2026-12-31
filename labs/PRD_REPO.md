@@ -308,7 +308,7 @@ package is the product.
 The SQL parser, catalog, planner, executor, PostgreSQL wire, MySQL wire and
 prepared statements, SQLite/D1 HTTP, and the committed corpora are shipped in
 Python under `mycelium_ext/adapters/sql` and `mycelium_ext/connectors/sql`. The
-corpora already pass 123/123 PostgreSQL, 107/107 MySQL, and 70/70 SQLite cases.
+corpora already pass 127/127 PostgreSQL, 107/107 MySQL, and 70/70 SQLite cases.
 
 The `mycelium-sql` crate is not a wrapper around that code. It would be a second
 implementation of parsing, catalog, planning, and dialect semantics in Rust,

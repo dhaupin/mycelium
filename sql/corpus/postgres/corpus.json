@@ -5296,6 +5296,349 @@
           }
         }
       ]
+    },
+    {
+      "id": "postgres-json-to-recordset",
+      "steps": [
+        {
+          "sql": "SELECT * FROM json_to_recordset('[{\"id\":\"a\",\"n\":1,\"tags\":[\"x\",\"y\"],\"meta\":{\"k\":2}},{\"id\":\"b\"}]') AS t(id text, n int, tags text[], meta jsonb)",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "id",
+              "n",
+              "tags",
+              "meta"
+            ],
+            "rows": [
+              [
+                "a",
+                1,
+                [
+                  "x",
+                  "y"
+                ],
+                {
+                  "k": 2
+                }
+              ],
+              [
+                "b",
+                null,
+                null,
+                null
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT * FROM json_to_recordset('[{\"n\":1},{\"n\":2}]') WITH ORDINALITY AS t(n int)",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "n",
+              "ordinality"
+            ],
+            "rows": [
+              [
+                1,
+                1
+              ],
+              [
+                2,
+                2
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT x.n FROM json_to_recordset('[{\"n\":1},{\"n\":2}]') AS x(n int) WHERE x.n > 1",
+          "expect": {
+            "columns": [
+              "n"
+            ],
+            "rows": [
+              [
+                2
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT x.n, d.id, d.title FROM json_to_recordset('[{\"n\":1}]') AS x(n int) JOIN documents AS d ON d.id = 'a'",
+          "expect": {
+            "columns": [
+              "n",
+              "id",
+              "title"
+            ],
+            "rows": [
+              [
+                1,
+                "a",
+                "alpha"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT d.id, x.n FROM documents AS d CROSS JOIN LATERAL json_to_recordset(json_build_array(json_build_object('n', d.price))) AS x(n int) ORDER BY d.id",
+          "expect": {
+            "columns": [
+              "id",
+              "n"
+            ],
+            "rows": [
+              [
+                "a",
+                10
+              ],
+              [
+                "b",
+                20
+              ],
+              [
+                "c",
+                30
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT * FROM ROWS FROM (json_to_recordset('[{\"n\":1},{\"n\":2}]') AS (n int), generate_series(1, 2)) AS r(n, g)",
+          "expect": {
+            "columns": [
+              "n",
+              "g"
+            ],
+            "rows": [
+              [
+                1,
+                1
+              ],
+              [
+                2,
+                2
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT * FROM json_to_recordset($1) AS t(n int)",
+          "params": [
+            "[{\"n\":5}]"
+          ],
+          "expect": {
+            "columns": [
+              "n"
+            ],
+            "rows": [
+              [
+                5
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "postgres-json-to-record",
+      "steps": [
+        {
+          "sql": "SELECT * FROM json_to_record('{\"id\":\"a\",\"n\":\"7\",\"flag\":\"yes\",\"gone\":null}') AS t(id text, n int, flag boolean, gone text, missing int)",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id",
+              "n",
+              "flag",
+              "gone",
+              "missing"
+            ],
+            "rows": [
+              [
+                "a",
+                7,
+                true,
+                null,
+                null
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT * FROM json_to_record('[{\"n\":1}]') AS t(n int)",
+          "error": {
+            "kind": "SQLError",
+            "code": "22023",
+            "message": "cannot call json_to_record on an array"
+          }
+        }
+      ]
+    },
+    {
+      "id": "postgres-json-object-arrays",
+      "steps": [
+        {
+          "sql": "SELECT json_object(ARRAY['a','1','b','2']) AS one, json_object(ARRAY['a','b'], ARRAY['1','2']) AS two",
+          "expect": {
+            "columns": [
+              "one",
+              "two"
+            ],
+            "rows": [
+              [
+                "{\"a\":\"1\",\"b\":\"2\"}",
+                "{\"a\":\"1\",\"b\":\"2\"}"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT json_object(ARRAY['a','1','a','2']) AS dup, json_object(ARRAY['a',NULL]) AS null_value",
+          "expect": {
+            "columns": [
+              "dup",
+              "null_value"
+            ],
+            "rows": [
+              [
+                "{\"a\":\"2\"}",
+                "{\"a\":null}"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT json_build_object('k', json_object(ARRAY['a','1'])) AS nested, jsonb_object(ARRAY['a','1']) AS jb",
+          "expect": {
+            "columns": [
+              "nested",
+              "jb"
+            ],
+            "rows": [
+              [
+                "{\"k\":{\"a\":\"1\"}}",
+                "{\"a\":\"1\"}"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT json_object(NULL) AS null_array",
+          "expect": {
+            "columns": [
+              "null_array"
+            ],
+            "rows": [
+              [
+                null
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "postgres-json-record-refusals",
+      "steps": [
+        {
+          "sql": "SELECT * FROM json_to_recordset('[{\"n\":1}]')",
+          "error": {
+            "kind": "SQLError",
+            "code": "42601",
+            "message": "column definition list is required"
+          }
+        },
+        {
+          "sql": "SELECT * FROM json_to_recordset('[{\"n\":1}]') AS t(n int, n text)",
+          "error": {
+            "kind": "SQLError",
+            "code": "42701",
+            "message": "specified more than once"
+          }
+        },
+        {
+          "sql": "SELECT * FROM json_to_recordset('[{\"n\":1}]') AS t(n nosuchtype)",
+          "error": {
+            "kind": "SQLError",
+            "code": "42704",
+            "message": "does not exist"
+          }
+        },
+        {
+          "sql": "SELECT * FROM json_to_recordset('{\"n\":1}') AS t(n int)",
+          "error": {
+            "kind": "SQLError",
+            "code": "22023",
+            "message": "on a non-array"
+          }
+        },
+        {
+          "sql": "SELECT * FROM json_to_recordset('[1]') AS t(n int)",
+          "error": {
+            "kind": "SQLError",
+            "code": "22023",
+            "message": "on a non-object"
+          }
+        },
+        {
+          "sql": "SELECT * FROM json_to_recordset('[{\"n\":true}]') AS t(n int)",
+          "error": {
+            "kind": "SQLError",
+            "code": "22P02",
+            "message": "cannot cast JSON boolean"
+          }
+        },
+        {
+          "sql": "SELECT * FROM json_to_recordset('[{\"n\":1.5}]') AS t(n int)",
+          "error": {
+            "kind": "SQLError",
+            "code": "22P02",
+            "message": "invalid input syntax"
+          }
+        },
+        {
+          "sql": "SELECT * FROM json_to_recordset('[{\"n\":70000}]') AS t(n smallint)",
+          "error": {
+            "kind": "SQLError",
+            "code": "22003",
+            "message": "out of range"
+          }
+        },
+        {
+          "sql": "SELECT json_object(ARRAY['a','1','b'])",
+          "error": {
+            "kind": "SQLError",
+            "code": "22023",
+            "message": "even number of elements"
+          }
+        },
+        {
+          "sql": "SELECT json_object(ARRAY['a','b'], ARRAY['1'])",
+          "error": {
+            "kind": "SQLError",
+            "code": "22023",
+            "message": "mismatched array lengths"
+          }
+        },
+        {
+          "sql": "SELECT json_object(ARRAY[NULL,'1'])",
+          "error": {
+            "kind": "SQLError",
+            "code": "22004",
+            "message": "null value not allowed for object key"
+          }
+        },
+        {
+          "sql": "SELECT json_object('a','1')",
+          "error": {
+            "kind": "SQLError",
+            "code": "42883",
+            "message": "does not exist"
+          }
+        }
+      ]
     }
   ],
   "extra_tables": [

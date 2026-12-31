@@ -68,6 +68,11 @@
       "reason": "JSON1 operators are supported; the full SQL/JSON path language is not."
     },
     {
+      "id": "json-populate-record",
+      "status": "later",
+      "reason": "`json_to_record`/`json_to_recordset` read into a typed column definition list; `json_populate_record[set]` would need a named composite or table type as its target."
+    },
+    {
       "id": "partitioning",
       "status": "later",
       "reason": "Declarative table partitioning is not implemented."
