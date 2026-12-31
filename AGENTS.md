@@ -456,6 +456,31 @@ frontmatter plus an entry in `docs/_data/nav.yml`; stage it before
 14. **Merge your own PR once CI is green.** Do not wait for the owner to merge
     it. If CI fails, fix the branch and wait for all checks to pass again.
 
+## Current notes (2026-12-31) - colony store and relay answers
+
+- The colony store is `mycelium/colony_store.py`, wired through
+  `--store`/`MYCELIUM_FORAGE_STORE` on `forage join|status|claim|publish|devices`
+  and read by `forage store`. One directory per colony, chain checked on open.
+  `journal.jsonl` is the truth (CRC per line, fsynced, sequence-ordered) and
+  `state.json` is a checkpoint that is never trusted over the log. A torn last
+  line is truncated and counted; a bad line anywhere else raises. Writers take
+  the existing `FileLock` and replay other processes' lines first; readers take
+  no lock. Readers open with `create=False`, so a wrong path is "no colony
+  store", never an empty colony.
+- It keeps hashes, ids, and the head, not payloads. Nothing is encrypted beyond
+  the OS, recording happens after a command succeeds, and it does not push on
+  its own.
+- Relay answers are untrusted. `mycelium/gistory.py` requires the field each
+  caller depends on (`serverSeq`, `seq`, `blobs`) so an empty 200 or a proxy
+  page cannot read as an empty colony, and a blob that does not decrypt is an
+  error in `_pull_colony`.
+- Retry rule: the relay's windows are 60 s fixed and its `Retry-After` is the
+  remaining window, so the client ceiling is one window (`_RETRY_CEILING_SECONDS
+  = 60`). A shorter ceiling spends the budget inside the window that throttled
+  it. Only 429/503 are retried; the relay returns those without applying the
+  request, so a retried push lands once (proved against local D1: 131 push
+  attempts, 121 rows, 121 distinct seqs).
+
 ## Current notes (2026-12-20) - SQL JSON records (T483-SQL-26F4A)
 
 - `json_to_record`, `jsonb_to_record`, `json_to_recordset`, and
