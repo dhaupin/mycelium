@@ -66,6 +66,7 @@ from .forage import (
     verify_foray,
     verify_receipt_signature,
 )
+from .colony_store import ColonyStore, ColonyStoreError
 from .colony import (
     add_claims,
     add_device,
@@ -1614,6 +1615,32 @@ def cmd_lane_bench(args) -> dict:
     )
 
 
+def _store_path(args):
+    return getattr(args, "store", None) or os.environ.get("MYCELIUM_FORAGE_STORE")
+
+
+def _with_store(fields: dict, args, chain: str, record) -> dict:
+    """Record what this command learned, without losing the command's result."""
+    root = _store_path(args)
+    if not root:
+        return fields
+    try:
+        store = ColonyStore(root, chain=chain)
+        try:
+            record(store)
+            fields["store"] = store.summary()
+        finally:
+            store.close()
+    except (ColonyStoreError, OSError) as exc:
+        fields["store"] = {"ok": False, "error": str(exc)}
+    return fields
+
+
+def _head_after(pushed: dict, status: dict):
+    seq = pushed.get("seq")
+    return seq if isinstance(seq, int) else status.get("serverSeq")
+
+
 def cmd_forage_run(args) -> dict:
     signing_key = None
     if args.sign:
@@ -1670,6 +1697,8 @@ def _forage_client(args) -> GistoryClient:
 
 def _pull_colony(client: GistoryClient) -> tuple[dict, int]:
     pulled = client.pull(include_self=True)
+    # A relay stores bytes it cannot read, so a blob that does not decrypt is an
+    # error and never a shorter colony.
     failures = pulled.get("failures") or []
     if failures:
         seq = ", ".join(str(item.get("seq")) for item in failures[:3])
@@ -1689,7 +1718,7 @@ def cmd_forage_join(args) -> dict:
         pushed = client.push(state)
     except (GistoryError, OSError) as exc:
         raise ValidationError(str(exc)) from None
-    return _result(
+    result = _result(
         "forage-join",
         chain=client.chain_id,
         device=client.device_id,
@@ -1698,6 +1727,18 @@ def cmd_forage_join(args) -> dict:
         pulled=pulled,
         **colony_counts(state),
     )
+
+    def record(store):
+        store.record_handshake(
+            relay=client.relay,
+            device=client.device_id,
+            device_name=client.device_name,
+            head=status.get("serverSeq"),
+            devices=status.get("devices"),
+        )
+        store.record_head(_head_after(pushed, status), source="join")
+
+    return _with_store(result, args, client.chain_id, record)
 
 
 def cmd_forage_status(args) -> dict:
@@ -1708,7 +1749,7 @@ def cmd_forage_status(args) -> dict:
     except (GistoryError, OSError) as exc:
         raise ValidationError(str(exc)) from None
     devices = status.get("devices") or []
-    return _result(
+    result = _result(
         "forage-status",
         chain=client.chain_id,
         device=client.device_id,
@@ -1717,6 +1758,18 @@ def cmd_forage_status(args) -> dict:
         pulled=pulled,
         **colony_counts(state),
     )
+
+    def record(store):
+        store.record_handshake(
+            relay=client.relay,
+            device=client.device_id,
+            device_name=client.device_name,
+            head=status.get("serverSeq"),
+            devices=devices,
+        )
+        store.record_head(status.get("serverSeq"), source="status")
+
+    return _with_store(result, args, client.chain_id, record)
 
 
 def cmd_forage_publish(args) -> dict:
@@ -1736,7 +1789,7 @@ def cmd_forage_publish(args) -> dict:
         pushed = client.push(state)
     except (GistoryError, OSError, ValueError) as exc:
         raise ValidationError(str(exc)) from None
-    return _result(
+    result = _result(
         "forage-publish",
         chain=client.chain_id,
         device=client.device_id,
@@ -1745,6 +1798,11 @@ def cmd_forage_publish(args) -> dict:
         published=len(receipts),
         **colony_counts(state),
     )
+
+    def record(store):
+        store.record_receipts(receipts, head=_head_after(pushed, {}))
+
+    return _with_store(result, args, client.chain_id, record)
 
 
 def cmd_forage_claim(args) -> dict:
@@ -1767,7 +1825,7 @@ def cmd_forage_claim(args) -> dict:
             pushed = {}
     except (GistoryError, OSError, ValueError) as exc:
         raise ValidationError(str(exc)) from None
-    return _result(
+    result = _result(
         "forage-claim",
         chain=client.chain_id,
         device=client.device_id,
@@ -1776,6 +1834,11 @@ def cmd_forage_claim(args) -> dict:
         claimed=[claim["shard"] for claim in claims],
         **colony_counts(state),
     )
+
+    def record(store):
+        store.record_claims(claims, head=_head_after(pushed, {}))
+
+    return _with_store(result, args, client.chain_id, record)
 
 
 def cmd_forage_keygen(args) -> dict:
@@ -1803,13 +1866,48 @@ def cmd_forage_devices(args) -> dict:
         state, pulled = _pull_colony(client)
     except (GistoryError, OSError) as exc:
         raise ValidationError(str(exc)) from None
-    return _result(
+    result = _result(
         "forage-devices",
         chain=client.chain_id,
         device=client.device_id,
         head=status.get("serverSeq"),
         pulled=pulled,
         **device_view(state, client.device_id),
+    )
+
+    def record(store):
+        store.record_handshake(
+            relay=client.relay,
+            device=client.device_id,
+            device_name=client.device_name,
+            head=status.get("serverSeq"),
+            devices=status.get("devices"),
+        )
+        store.record_head(status.get("serverSeq"), source="devices")
+
+    return _with_store(result, args, client.chain_id, record)
+
+
+def cmd_forage_store(args) -> dict:
+    root = _store_path(args)
+    if not root:
+        raise ValidationError("set --store or MYCELIUM_FORAGE_STORE to a store directory")
+    try:
+        store = ColonyStore(root, chain=getattr(args, "chain", None))
+        try:
+            summary = store.summary()
+            state = store.state()
+        finally:
+            store.close()
+    except (ColonyStoreError, OSError) as exc:
+        raise ValidationError(str(exc)) from None
+    return _result(
+        "forage-store",
+        **summary,
+        roster=sorted(state["devices"]),
+        claimShards=sorted(state["claims"]),
+        receiptHashes=sorted(state["receipts"]),
+        handshake=state["handshake"],
     )
 
 
@@ -2810,6 +2908,11 @@ def build_parser() -> argparse.ArgumentParser:
         )
         parser.add_argument("--device", help="stable device id (default: hash of the name)")
         parser.add_argument("--device-name", help="label shown in the colony roster")
+        parser.add_argument(
+            "--store",
+            default=None,
+            help="local colony store directory (default: MYCELIUM_FORAGE_STORE)",
+        )
 
     forage_join = forage_actions.add_parser(
         "join", help="join a colony chain", description="join a colony chain"
@@ -2879,6 +2982,20 @@ def build_parser() -> argparse.ArgumentParser:
     _add_json(forage_devices, argparse.SUPPRESS)
     forage_chain_options(forage_devices)
     forage_devices.set_defaults(handler=cmd_forage_devices)
+
+    forage_store = forage_actions.add_parser(
+        "store",
+        help="read the local colony store without touching the relay",
+        description="read the local colony store: handshake, claims, receipts, head",
+    )
+    _add_json(forage_store, argparse.SUPPRESS)
+    forage_store.add_argument(
+        "--store",
+        default=None,
+        help="local colony store directory (default: MYCELIUM_FORAGE_STORE)",
+    )
+    forage_store.add_argument("--chain", help="expected chain id")
+    forage_store.set_defaults(handler=cmd_forage_store)
 
     forage_pools = forage_actions.add_parser(
         "pools",

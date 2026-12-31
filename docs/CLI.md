@@ -79,11 +79,12 @@ forage   run FORAY --out DIR [--max-units N] [--device LABEL] [--shard SHARD] [-
 forage   verify DIR [--require-signature]
 forage   work [DIR]
 forage   pools [--dir DIR]
-forage   devices [--relay URL] [--token-env VAR] [--passphrase-env VAR] [--device ID] [--device-name NAME]
-forage   join [--relay URL] [--token-env VAR] [--passphrase-env VAR] [--device ID] [--device-name NAME]
-forage   status [--relay URL] [--token-env VAR] [--passphrase-env VAR] [--device ID] [--device-name NAME]
-forage   publish DIR [--require-signature] [--relay URL] [--token-env VAR] [--passphrase-env VAR] [--device ID] [--device-name NAME]
-forage   claim FORAY [--expires-minutes N] [--count N] [--relay URL] [--token-env VAR] [--passphrase-env VAR] [--device ID] [--device-name NAME]
+forage   devices [--relay URL] [--token-env VAR] [--passphrase-env VAR] [--device ID] [--device-name NAME] [--store DIR]
+forage   join [--relay URL] [--token-env VAR] [--passphrase-env VAR] [--device ID] [--device-name NAME] [--store DIR]
+forage   status [--relay URL] [--token-env VAR] [--passphrase-env VAR] [--device ID] [--device-name NAME] [--store DIR]
+forage   store [--store DIR] [--chain ID]
+forage   publish DIR [--require-signature] [--relay URL] [--token-env VAR] [--passphrase-env VAR] [--device ID] [--device-name NAME] [--store DIR]
+forage   claim FORAY [--expires-minutes N] [--count N] [--relay URL] [--token-env VAR] [--passphrase-env VAR] [--device ID] [--device-name NAME] [--store DIR]
 forage   symbiont [FORAY | --pool IDS] --out DIR [--share N] [--max-minutes N] [--max-units N] [--expires-minutes N] [--interval-seconds N] [--always] [--once] [--publish] [--no-publish] [--require-signature]
          [--sign] [--signing-key-env VAR] [--relay URL] [--token-env VAR] [--passphrase-env VAR] [--device ID] [--device-name NAME]
 forage   keygen
@@ -178,6 +179,7 @@ branch-gc PATH [--keep N] [--root DIR]
 | `forage status` | Pull the chain and print counts and the relay roster size. |
 | `forage publish` | Merge a receipt directory into the colony chain and push; `--require-signature` refuses unsigned receipts. |
 | `forage claim` | Claim up to `--count` free shards with a lease in `--expires-minutes`; skip live claims and push state. |
+| `forage store` | Read the local colony store (`--store DIR` or `MYCELIUM_FORAGE_STORE`) and print its head, roster, claimed shards, and receipt hashes. No network. `join`, `status`, `claim`, `publish`, and `devices` accept `--store` and record as they go. |
 | `forage symbiont` | Bounded opt-in loop on a foray or official pool; no foray defaults to `--pool '*'` (all official pools). `--share` is the idle duty cycle, `--max-minutes` caps active time, `--max-units` caps receipts, `--always` disables idle gating, `--once` runs one unit. Local is the default; `--publish` uses the compute chain, `--no-publish` forces local even with credentials. `--sign` uses `--signing-key-env`; `--require-signature` refuses unsigned receipts. Default token, passphrase, and signing-key variables are `MYCELIUM_SYMBIONT_TOKEN`, `MYCELIUM_SYMBIONT_PASSPHRASE`, and `MYCELIUM_SYMBIONT_KEY`, separate from the primary colony. |
 
 ### Batch files and operations

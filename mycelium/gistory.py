@@ -33,7 +33,19 @@ from gistory_sync import GistoryClient as _GistoryClient
 USER_AGENT = "mycelium-gistory/0.2 (+https://github.com/dhaupin/mycelium)"
 
 _RETRY_ATTEMPTS = 3
-_RETRY_CEILING_SECONDS = 5.0
+_RETRY_FLOOR_SECONDS = 0.5
+_RETRY_CEILING_SECONDS = 60.0
+_DEFAULT_RETRY_SECONDS = 1.0
+
+# A route's answer must carry this field. An empty 200, a proxy's HTML page, or a
+# changed payload shape would otherwise read as "nothing there", which for a
+# colony means no devices, no claims, and no head.
+_RESPONSE_FIELDS = {
+    "/sync/handshake": "serverSeq",
+    "/sync/push": "seq",
+    "/sync/pull": "blobs",
+    "/sync/status": "serverSeq",
+}
 
 
 def default_relay() -> str:
@@ -61,14 +73,33 @@ class GistoryClient(_GistoryClient):
         )
 
     def _request(self, method: str, path: str, *, body=None, headers=None) -> dict:
+        route = path.split("?", 1)[0]
+        payload = self._request_with_retries(
+            method, path, body=body, headers=headers
+        )
+        field = _RESPONSE_FIELDS.get(route)
+        if field is not None:
+            if not isinstance(payload, dict) or field not in payload:
+                raise GistoryError(
+                    f"relay {method} {route} returned no {field!r}; "
+                    "an empty or unexpected answer is not an empty colony"
+                )
+        return payload
+
+    def _request_with_retries(self, method: str, path: str, *, body, headers) -> dict:
         for attempt in range(_RETRY_ATTEMPTS):
             try:
                 return super()._request(method, path, body=body, headers=headers)
             except GistoryError as exc:
                 if not exc.retryable or attempt == _RETRY_ATTEMPTS - 1:
                     raise
+                wait_ms = (
+                    exc.retry_after_ms
+                    if exc.retry_after_ms is not None
+                    else int(_DEFAULT_RETRY_SECONDS * 1000)
+                )
                 delay = min(
-                    max((exc.retry_after_ms or 1000) / 1000, 0.5),
+                    max(wait_ms / 1000, _RETRY_FLOOR_SECONDS),
                     _RETRY_CEILING_SECONDS,
                 )
                 time.sleep(delay)
