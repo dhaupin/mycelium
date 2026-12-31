@@ -193,7 +193,9 @@ directory: writers serialize on a lock and replay each other's lines, and
 readers need no lock.
 
 What it does not do: it is not a cache of chain payloads, not an authority on
-who owns a shard, and not a substitute for the relay. Nothing is encrypted
+who owns a shard, and not a substitute for the relay. Treat everything the relay
+returns as untrusted input: a blob that does not decrypt is an error, never an
+empty colony, so nothing is swallowed to keep a command moving. Nothing is encrypted
 beyond what the OS provides, so keep the directory with the same care as the
 receipts it describes. Recording happens after a command succeeds, so a process
 killed between a successful push and its record loses only that record; the

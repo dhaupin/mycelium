@@ -1697,6 +1697,8 @@ def _forage_client(args) -> GistoryClient:
 
 def _pull_colony(client: GistoryClient) -> tuple[dict, int]:
     pulled = client.pull(include_self=True)
+    # A relay stores bytes it cannot read, so a blob that does not decrypt is an
+    # error and never a shorter colony.
     failures = pulled.get("failures") or []
     if failures:
         seq = ", ".join(str(item.get("seq")) for item in failures[:3])

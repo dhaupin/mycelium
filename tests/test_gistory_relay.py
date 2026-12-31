@@ -1,4 +1,4 @@
-"""The client's bounded 429/503 retry, against a relay that throttles on cue."""
+"""How the client treats relay answers: bounded retries, and refusing bad ones."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from mycelium import gistory
+from mycelium import cli, gistory
 from mycelium.gistory import GistoryClient, GistoryError
 
 
@@ -194,3 +194,18 @@ def test_a_healthy_pull_page_is_returned(sleeps):
         pulled = client.pull()
         assert pulled["records"] == []
         assert pulled["head"] == 4
+
+
+def test_a_blob_that_does_not_decrypt_is_never_an_empty_colony(sleeps):
+    def responder(route, index):
+        if route == "/sync/pull":
+            return 200, {}, {
+                "blobs": [{"seq": 1, "deviceId": "dev-b", "data": "AAAA"}],
+                "serverSeq": 1,
+            }
+        return 200, {}, {"serverSeq": 0}
+
+    with FakeRelay(responder) as relay:
+        client = _client(relay)
+        with pytest.raises(GistoryError, match="undecryptable blob"):
+            cli._pull_colony(client)
