@@ -65,7 +65,8 @@ def test_unsupported_manifests_are_valid_and_explicit():
         # T444 adds `temp-table-in-transaction` as a later item; T464 adds
         # `fetch-with-ties`; T465 adds the four ordered-set limits (window,
         # DISTINCT, non-numeric percentiles, hypothetical-set aggregates).
-        "postgres": {"later": 10, "never": 11},
+        # T483 adds `json-populate-record`.
+        "postgres": {"later": 11, "never": 11},
         # T419 records `row-values` as a deliberate later item in both lanes;
         # T442/T443 add the PostgreSQL-only grouping-set and locking variants;
         # T464 adds `standard-paging`; T465 adds `within-group`.

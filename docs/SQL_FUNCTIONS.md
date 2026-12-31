@@ -153,10 +153,11 @@ This is the function list for the shared SQL engine. The `Dialect.functions` all
 - PostgreSQL table functions `generate_series`, `unnest`,
   `json[b]_array_elements[_text]`, `json[b]_each[_text]`, `json[b]_object_keys`,
   `json[b]_to_record[set]`, and `regexp_split_to_table`, with optional
-  `WITH ORDINALITY` and column aliases such as `AS g(n)`. `json_each` returns `key`/`value` pairs; `json_each_text`
-  stringifies non-string values. A table function after `LATERAL` reads left-row
-  columns, e.g. `CROSS JOIN LATERAL jsonb_array_elements_text(a.tags) AS x(value)`;
-  it evaluates per outer row, so correlated arguments also work in a plain comma
+  `WITH ORDINALITY` and column aliases such as `AS g(n)`. `json_each` returns
+  `key`/`value` pairs; `json_each_text` stringifies non-string values. A table
+  function after `LATERAL` reads left-row columns, e.g.
+  `CROSS JOIN LATERAL jsonb_array_elements_text(a.tags) AS x(value)`; it
+  evaluates per outer row, so correlated arguments also work in a plain comma
   join without `LATERAL` (a deliberate superset over PostgreSQL). `unnest` accepts
   arrays or JSON array text; `unnest(a, b)` zips and pads shorter with `NULL`.
   `generate_series` also steps calendar values:

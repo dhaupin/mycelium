@@ -115,7 +115,11 @@ true])` answers `{"a":"true"}` where PostgreSQL would reject the array type.
   `postgres-json-to-record`, `postgres-json-object-arrays`,
   `postgres-json-record-refusals`), MySQL 107/107, SQLite 70/70; shared
   conformance 15/15.
-- `python scripts/check_docs.py`: 510 files, 0 link, anchor, release, corpus, or
+- `sql/corpus/postgres/unsupported.json` records `json-populate-record` as a
+  `later` item: `json_to_record[set]` read into a column definition list, while
+  `json_populate_record[set]` would need a named composite or table type as its
+  target. The manifest is now 11 later / 11 never.
+- `python scripts/check_docs.py`: 512 files, 0 link, anchor, release, corpus, or
   site-claim drift.
 - Full Python suite: see the pull request.
 
@@ -124,5 +128,7 @@ true])` answers `{"a":"true"}` where PostgreSQL would reject the array type.
 - `json_to_recordset` with `WITH ORDINALITY` after the alias is a syntax error,
   as it is in PostgreSQL's grammar.
 - The record functions are PostgreSQL only; MySQL and SQLite reject them.
+- `json_populate_record`/`json_populate_recordset` are not implemented and are
+  recorded in the unsupported manifest.
 - `json_object` does not infer array element types, so every value renders as a
   JSON string.
