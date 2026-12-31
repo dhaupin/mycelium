@@ -23,10 +23,13 @@ Next key: run the allocator; do not write a future key into this file.
 
 ## Session note (2026-12-20, T483-SQL-26F4A)
 
-Merged in PR #337 (`534d92fc`) into `staging`, then fast-forwarded `main`; both
-are aligned at `534d92fc`, which also carries T484/T485 (PR #336, the colony
-store). Post-merge gates on the merged tree: Python 5,097 passed / 21 skipped,
-Node 392 passed / 1 skipped, and the Vant sidecar 36 passed.
+Merged in PR #337 (`534d92fc`) into `staging`, then fast-forwarded `main`. The
+same promotion window also landed T484/T485-CORE (PR #336, the colony store) and
+T488-CORE-ST7V1 (PR #338, a reader that refuses a path with no store);
+`staging` and `main` are aligned at `7565a75b`. Post-merge gates on the merged
+tree: Python 5,097 passed / 21 skipped, Node 392 passed / 1 skipped, and the
+Vant sidecar 36 passed; the T488 spot check (`test_colony_store`,
+`test_forage`, `test_cli_docs_coverage`) is 27 passed.
 
 Finished the two JSON items T481 deliberately deferred. `json_to_record`,
 `jsonb_to_record`, `json_to_recordset`, and `jsonb_to_recordset` now accept a
