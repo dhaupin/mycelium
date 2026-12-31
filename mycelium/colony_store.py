@@ -262,14 +262,11 @@ class ColonyStore:
             offset = newline + 1
             if not line.strip():
                 continue
-            try:
-                records.append(self._verify(line))
-            except ColonyStoreError:
-                if newline == len(raw) - 1:
-                    self.recovered += 1
-                    offset = newline  # leave the torn line for truncation
-                    break
-                raise
+            records.append(self._verify(line))
+        if offset < len(raw):
+            # No trailing newline: the writer died mid-line. A line that does
+            # end in a newline was written whole, so a bad one still raises.
+            self.recovered += 1
         return records, offset
 
     def _verify(self, line: bytes) -> dict:

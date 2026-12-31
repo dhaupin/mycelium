@@ -163,6 +163,42 @@ last-seen time, current shard, claim count, and receipt count. It is a view, not
 an authority: write access is chain-wide, and the roster is advisory. A device
 leaves by losing the chain credentials; there is no pool membership to revoke.
 
+## Keep a local colony store
+
+Every colony command re-reads the chain, and a device that is offline has
+nothing to show. Pass `--store DIR` (or set `MYCELIUM_FORAGE_STORE`) and each
+command records what it learned in that directory: the handshake, the shards
+this device claimed, the signed receipts it published, and the head it last
+read.
+
+```bash
+export MYCELIUM_FORAGE_STORE="$HOME/.mycelium/colony"
+mycelium forage join --device-name hypha-1
+mycelium forage claim foray.json --count 1
+mycelium forage publish receipts/receipts/
+mycelium forage store            # answers from disk, no relay
+```
+
+`forage store` prints the head, the roster, the claimed shards, and the receipt
+hashes, and exits non-zero when the directory is unreadable. It never contacts
+the relay, so it works on a plane and in a script that only needs to know what
+this device already did.
+
+The directory holds one colony. `journal.jsonl` is an append-only log with a
+CRC on every line, and `state.json` is a checkpoint of it; opening the store
+replays the journal past the checkpoint. A process killed mid-write leaves a
+torn last line, which is truncated and counted; a damaged line anywhere else
+stops the store with an error instead of guessing. Two processes may use one
+directory: writers serialize on a lock and replay each other's lines, and
+readers need no lock.
+
+What it does not do: it is not a cache of chain payloads, not an authority on
+who owns a shard, and not a substitute for the relay. Nothing is encrypted
+beyond what the OS provides, so keep the directory with the same care as the
+receipts it describes. Recording happens after a command succeeds, so a process
+killed between a successful push and its record loses only that record; the
+next `status` fills it in from the chain.
+
 ## Opt in to idle-cycle foraging
 
 `mycelium forage symbiont` is the bounded, opt-in version of a forager. It runs
