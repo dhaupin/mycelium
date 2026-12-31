@@ -94,17 +94,22 @@ def _head(value) -> int | None:
 class ColonyStore:
     """One colony's local record, in a directory a second process can read."""
 
-    def __init__(self, root, *, chain: str | None = None):
+    def __init__(self, root, *, chain: str | None = None, create: bool = True):
         self.root = Path(root)
         self.chain = chain
         self.recovered = 0
         self._state = _blank()
         self._offset = 0
         self._applied = 0
-        self.root.mkdir(parents=True, exist_ok=True)
         self._journal = self.root / "journal.jsonl"
         self._checkpoint = self.root / "state.json"
         self._lock = FileLock(self.root / "lock")
+        if create:
+            self.root.mkdir(parents=True, exist_ok=True)
+        elif not self._journal.exists():
+            # A reader must not invent a colony: a wrong path would otherwise
+            # answer "no devices, no head" instead of "nothing was recorded here".
+            raise ColonyStoreError(f"no colony store at {self.root} (no journal.jsonl)")
         self._load()
 
     # -- reading ---------------------------------------------------------
