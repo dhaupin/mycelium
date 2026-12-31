@@ -276,3 +276,17 @@ def test_two_devices_claiming_one_shard_keep_the_later_lease(tmp_path):
                     "expires": "2027-01-01T00:20:00Z"}
     }
     store.close()
+
+
+def test_a_reader_refuses_a_path_with_no_store(tmp_path):
+    with pytest.raises(ColonyStoreError, match="no colony store"):
+        ColonyStore(tmp_path / "absent", chain="chain-1", create=False)
+    assert not (tmp_path / "absent").exists()
+
+    result = subprocess.run(
+        [sys.executable, "-m", "mycelium", "forage", "store", "--json",
+         "--store", str(tmp_path / "absent")],
+        cwd=REPO_ROOT, capture_output=True, text=True, timeout=120,
+    )
+    assert result.returncode == 2
+    assert "no colony store" in json.loads(result.stdout)["error"]["message"]

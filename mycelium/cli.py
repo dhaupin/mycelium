@@ -1893,7 +1893,7 @@ def cmd_forage_store(args) -> dict:
     if not root:
         raise ValidationError("set --store or MYCELIUM_FORAGE_STORE to a store directory")
     try:
-        store = ColonyStore(root, chain=getattr(args, "chain", None))
+        store = ColonyStore(root, chain=getattr(args, "chain", None), create=False)
         try:
             summary = store.summary()
             state = store.state()

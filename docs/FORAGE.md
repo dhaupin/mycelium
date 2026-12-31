@@ -180,9 +180,10 @@ mycelium forage store            # answers from disk, no relay
 ```
 
 `forage store` prints the head, the roster, the claimed shards, and the receipt
-hashes, and exits non-zero when the directory is unreadable. It never contacts
-the relay, so it works on a plane and in a script that only needs to know what
-this device already did.
+hashes. It never contacts the relay, so it works on a plane and in a script that
+only needs to know what this device already did. It also refuses a path that
+holds no store instead of answering with an empty colony, so a mistyped `--store`
+fails loudly and a reader never invents a state.
 
 The directory holds one colony. `journal.jsonl` is an append-only log with a
 CRC on every line, and `state.json` is a checkpoint of it; opening the store
