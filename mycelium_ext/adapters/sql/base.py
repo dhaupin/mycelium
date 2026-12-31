@@ -121,7 +121,25 @@ class SqlAdapter(Adapter):
 
     def column_type(self, declared_type: str) -> str:
         name = declared_type.lower().split("(", 1)[0].strip()
-        if name in {"text", "varchar", "char", "character", "character varying", "clob", "string", "uuid", "date", "time", "timestamp", "timestamptz", "datetime"}:
+        if name in {
+            "text",
+            "varchar",
+            "char",
+            "character",
+            "character varying",
+            "clob",
+            "string",
+            "uuid",
+            "date",
+            "time",
+            "time with time zone",
+            "time without time zone",
+            "timestamp",
+            "timestamp with time zone",
+            "timestamp without time zone",
+            "timestamptz",
+            "datetime",
+        }:
             return "text"
         if name in {"integer", "int", "bigint", "smallint", "tinyint", "serial", "bigserial"}:
             return "bigint"

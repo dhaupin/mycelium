@@ -114,6 +114,12 @@ POSTGRES_FUNCTIONS = frozenset(
         "to_jsonb",
         "json_agg",
         "jsonb_agg",
+        "json_object",
+        "jsonb_object",
+        "json_to_record",
+        "jsonb_to_record",
+        "json_to_recordset",
+        "jsonb_to_recordset",
     }
 )
 
@@ -361,6 +367,9 @@ class Dialect:
     # take their input through `WITHIN GROUP (ORDER BY ...)`. PostgreSQL only:
     # MySQL and SQLite answer `42601` for the shape.
     within_group: bool = False
+    # `json_object` takes its pairs as one alternating array or two parallel
+    # arrays on PostgreSQL; MySQL and SQLite take variadic key/value arguments.
+    json_object_form: str = "variadic"
     # A `VALUES` row is written bare `(1, 2)` or, in MySQL 8.0.19+, `ROW(1, 2)`,
     # and the generated column names differ (`column1` vs `column_0`).
     values_rows: str = "bare"
@@ -408,6 +417,7 @@ POSTGRES = Dialect(
     limit_all=True,
     fetch_clause=True,
     within_group=True,
+    json_object_form="array",
 )
 MYSQL = Dialect(
     "mysql",

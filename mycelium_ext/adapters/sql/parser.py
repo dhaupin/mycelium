@@ -858,6 +858,18 @@ class RowsFromRef:
 
 
 @dataclass(frozen=True)
+class FunctionColumn:
+    """`a int` in the column definition list `AS x(a int, b text)`.
+
+    PostgreSQL requires one for a function that returns `record`, and the
+    declared type decides how each JSON field is read.
+    """
+
+    name: str
+    data_type: str
+
+
+@dataclass(frozen=True)
 class TableFunctionRef:
     name: str
     args: tuple
@@ -865,6 +877,7 @@ class TableFunctionRef:
     columns: tuple[str, ...] = ()
     ordinality: bool = False
     lateral: bool = False
+    definitions: tuple[FunctionColumn, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -2032,6 +2045,14 @@ class Parser:
             precision = self.advance()
             raw = f"{raw} {precision.value}"
             name = "double precision"
+        elif (
+            name in ("character", "char", "bit")
+            and self.peek().kind in ("IDENT", "KEYWORD")
+            and self.peek().value.upper() == "VARYING"
+        ):
+            varying = self.advance()
+            raw = f"{raw} {varying.value}"
+            name = f"{name} varying"
         if self.match("PUNCT", "("):
             depth = 1
             raw += "("
@@ -2044,6 +2065,16 @@ class Parser:
                     depth += 1
                 elif token.kind == "PUNCT" and token.value == ")":
                     depth -= 1
+        # `timestamp [without|with] time zone`, after any precision modifier.
+        for suffix in (("with", "time", "zone"), ("without", "time", "zone")):
+            if all(
+                self.peek(index).kind in ("IDENT", "KEYWORD")
+                and self.peek(index).value.upper() == word.upper()
+                for index, word in enumerate(suffix)
+            ):
+                for _ in suffix:
+                    raw = f"{raw} {self.advance().value}"
+                break
         return raw
 
     def parse_explain(self) -> ExplainStatement:
@@ -2825,7 +2856,9 @@ class Parser:
                 ):
                     raise SQLSyntaxError("expected ORDINALITY after WITH")
                 ordinality = True
-            alias, columns = self.parse_table_function_alias(name.split(".")[-1])
+            alias, columns, definitions = self.parse_table_function_alias(
+                name.split(".")[-1]
+            )
             return TableFunctionRef(
                 name,
                 tuple(args),
@@ -2833,6 +2866,7 @@ class Parser:
                 columns,
                 ordinality,
                 lateral or self.dialect.name == "postgres",
+                definitions,
             )
         if lateral:
             raise SQLSyntaxError(
@@ -2872,17 +2906,14 @@ class Parser:
                 self.expect("PUNCT", ")")
             default = name.lower().split(".")[-1]
             alias, columns = default, ()
+            definitions: tuple[FunctionColumn, ...] = ()
             if self.match_keyword("AS"):
                 self.expect("PUNCT", "(")
-                names = []
-                while True:
-                    names.append(self.parse_identifier())
-                    if not self.match("PUNCT", ","):
-                        break
-                self.expect("PUNCT", ")")
-                columns = tuple(names)
+                columns, definitions = self.parse_alias_column_list()
             entries.append(
-                TableFunctionRef(name, tuple(args), alias, columns, False, True)
+                TableFunctionRef(
+                    name, tuple(args), alias, columns, False, True, definitions
+                )
             )
             if not self.match("PUNCT", ","):
                 break
@@ -2908,7 +2939,9 @@ class Parser:
             return RowsFromRef(tuple(entries), alias, columns, ordinality)
         return RowsFromRef(tuple(entries), alias, columns, ordinality)
 
-    def parse_table_function_alias(self, default: str) -> tuple[str, tuple[str, ...]]:
+    def parse_table_function_alias(
+        self, default: str
+    ) -> tuple[str, tuple[str, ...], tuple[FunctionColumn, ...]]:
         alias = None
         if self.match_keyword("AS"):
             alias = self.parse_identifier()
@@ -2920,15 +2953,38 @@ class Parser:
             ):
                 alias = self.parse_identifier()
         columns: tuple[str, ...] = ()
+        definitions: tuple[FunctionColumn, ...] = ()
         if alias is not None and self.match("PUNCT", "("):
-            names = []
-            while True:
+            columns, definitions = self.parse_alias_column_list()
+        return alias or default, columns, definitions
+
+    def parse_alias_column_list(
+        self,
+    ) -> tuple[tuple[str, ...], tuple[FunctionColumn, ...]]:
+        """`(a, b)` names columns; `(a int, b text)` types them.
+
+        The opening parenthesis is already consumed.
+        """
+        names = [self.parse_identifier()]
+        if self.peek().value in (",", ")"):
+            while self.match("PUNCT", ","):
                 names.append(self.parse_identifier())
-                if not self.match("PUNCT", ","):
-                    break
             self.expect("PUNCT", ")")
-            columns = tuple(names)
-        return alias or default, columns
+            return tuple(names), ()
+        items = [self.parse_function_column(names[0])]
+        while self.match("PUNCT", ","):
+            items.append(self.parse_function_column())
+        self.expect("PUNCT", ")")
+        return (), tuple(items)
+
+    def parse_function_column(self, name: str | None = None) -> FunctionColumn:
+        """One `name type` pair of a column definition list."""
+        name = name or self.parse_identifier()
+        data_type = self.parse_type_name()
+        while self.match("PUNCT", "["):
+            self.expect("PUNCT", "]")
+            data_type += "[]"
+        return FunctionColumn(name, data_type)
 
     def match_word(self, value: str) -> bool:
         return (

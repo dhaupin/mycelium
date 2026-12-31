@@ -55,7 +55,7 @@ def test_corpus_passes_against_the_engine():
     assert receipt["format"] == "mycelium-sql-corpus@1"
     assert receipt["dialect"] == "postgres"
     assert receipt["cases"]["failed"] == 0
-    assert receipt["cases"]["passed"] == receipt["cases"]["total"] == 123
+    assert receipt["cases"]["passed"] == receipt["cases"]["total"] == 127
     assert len(receipt["corpus_sha256"]) == 64
 
 
@@ -109,7 +109,7 @@ def test_corpus_rejects_duplicate_case_ids(tmp_path):
 def test_a_corpus_case_is_semantics_unless_it_says_otherwise():
     corpus = load_corpus(CORPUS_PATHS["postgres"], "postgres")
     lanes = [case.get("lane", "semantics") for case in corpus["cases"]]
-    assert lanes.count("semantics") == 118
+    assert lanes.count("semantics") == 122
     assert lanes.count("execution") == 5
 
 

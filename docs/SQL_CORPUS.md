@@ -15,7 +15,7 @@ scan shape, or cost, which another engine may choose differently; today those ar
 cases. The loader rejects any other value, and the receipt reports both counts, so a future
 engine-lane matrix can require semantic parity and tolerate plan differences.
 
-The committed PostgreSQL corpus is `sql/corpus/postgres/corpus.json`. It has 123 cases over one
+The committed PostgreSQL corpus is `sql/corpus/postgres/corpus.json`. It has 127 cases over one
 deterministic fixture plus a second `tenants` table: projection, constants, `SHOW`, filters,
 `IN`, `LIKE`, `BETWEEN`, `IS NULL`, boolean logic, ordering, `LIMIT`/`OFFSET`, standard paging,
 `DISTINCT`, vector L2 and cosine order, aggregates, ordered-set aggregates, `GROUP BY`/`HAVING`,
@@ -45,7 +45,7 @@ standard paging and ordered-set aggregates.
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 123/123 passed, 0 failed
+# postgres corpus: 127/127 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
 # mysql corpus: 107/107 passed, 0 failed
 python -m experiments.sql_corpus --dialect sqlite

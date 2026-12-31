@@ -121,7 +121,7 @@ decided; Supabase platform parity is deferred.
 C5 is done: pgwire connections now support `BEGIN`/`COMMIT`/`ROLLBACK`,
 savepoints, staged reads, abort status, and exact transaction-local vector
 search. The HTTP query endpoint stays stateless. The dialect corpus is shipped:
-`sql/corpus/postgres/corpus.json` runs 123 cases with
+`sql/corpus/postgres/corpus.json` runs 127 cases with
 `python -m experiments.sql_corpus`, and `pg8000` connects as a real client in
 the dev test lane. C4 joins, derived tables, recursive CTEs, set operations,
 `INSERT ... SELECT`, scalar/correlated/`IN`/`EXISTS` subqueries, and the
@@ -184,7 +184,7 @@ upload or a substitute for S1/S2.
 | Gate | Status | Pass condition | If it fails |
 | --- | --- | --- | --- |
 | Engine Phase 2 | passed; browser WASM is a no-go | Rust core matches Python bytes and is not slower than the JS codec | keep Python/JS, record no-go |
-| SQL native compatibility | L0/L2, `pgwire`, the 123-case Postgres corpus, the 107-case MySQL grammar corpus, the 70-case SQLite corpus, 15/15 shared cross-dialect cases, the 9-case MySQL text wire receipt, and the 6-case prepared/metadata receipt pass; DDL, upserts, JSON1, window functions, index/constraint catalogs, `RETURNING`, recursive CTEs, set operations, `INSERT ... SELECT`, LATERAL, table functions, JSON_TABLE, string aggregates, and prepared statements pass; TLS is proxy-only | `pgwire`, `pg_catalog`, `information_schema`, joins, subqueries, CTEs, and real MySQL clients pass | call it "Postgres-style and MySQL-wire SQL", not native |
+| SQL native compatibility | L0/L2, `pgwire`, the 127-case Postgres corpus, the 107-case MySQL grammar corpus, the 70-case SQLite corpus, 15/15 shared cross-dialect cases, the 9-case MySQL text wire receipt, and the 6-case prepared/metadata receipt pass; DDL, upserts, JSON1, window functions, index/constraint catalogs, `RETURNING`, recursive CTEs, set operations, `INSERT ... SELECT`, LATERAL, table functions, JSON_TABLE, string aggregates, and prepared statements pass; TLS is proxy-only | `pgwire`, `pg_catalog`, `information_schema`, joins, subqueries, CTEs, and real MySQL clients pass | call it "Postgres-style and MySQL-wire SQL", not native |
 | Serverless writes | proposed; decisions needed | durable commit, idempotency, lease fencing, crash tests | do not ship writable serverless |
 | SQLite lane | active; SQ0-SQ22 done | documented subset passes corpus; D1 HTTP and in-process connectors; atomic batches; views, triggers, ATTACH, functional PRAGMA policy, foreign keys, multi-table storage, table/column rename, and recursive trigger control; no file-format claim | ship dialect only, or defer |
 | Packaging | passed; Rust is optional | install works without a Rust/C compiler | fix packages before release |

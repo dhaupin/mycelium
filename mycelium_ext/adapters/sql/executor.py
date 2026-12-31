@@ -112,6 +112,7 @@ from .catalog import (
 from .types import (
     OID_BOOL,
     OID_FLOAT8,
+    OID_INT4,
     OID_INT8,
     OID_JSON,
     OID_TEXT,
@@ -200,6 +201,58 @@ SRF_NAMES = frozenset(
 MULTI_COLUMN_SRF = frozenset(
     {"jsonb_each", "jsonb_each_text", "json_each", "json_each_text"}
 )
+# `json_to_record(...)` and `json_to_recordset(...)` return `record`, so they
+# are only usable with a column definition list, and the declared type decides
+# how each field is read.
+JSON_RECORD_SRFS = frozenset(
+    {"json_to_record", "jsonb_to_record", "json_to_recordset", "jsonb_to_recordset"}
+)
+RECORD_LIST_REQUIRED = (
+    'a column definition list is required for functions returning "record"'
+)
+# kind, output OID, low bound, high bound. The engine has no decimal type, so
+# `numeric` travels as float8; the OID is the one a client expects to see.
+RECORD_TYPE_SPECS = {
+    "smallint": ("int", OID_INT8, -32768, 32767),
+    "int2": ("int", OID_INT8, -32768, 32767),
+    "integer": ("int", OID_INT4, -2147483648, 2147483647),
+    "int": ("int", OID_INT4, -2147483648, 2147483647),
+    "int4": ("int", OID_INT4, -2147483648, 2147483647),
+    "bigint": ("int", OID_INT8, None, None),
+    "int8": ("int", OID_INT8, None, None),
+    "real": ("float", OID_FLOAT8, None, None),
+    "float4": ("float", OID_FLOAT8, None, None),
+    "float": ("float", OID_FLOAT8, None, None),
+    "float8": ("float", OID_FLOAT8, None, None),
+    "double precision": ("float", OID_FLOAT8, None, None),
+    "numeric": ("numeric", OID_FLOAT8, None, None),
+    "decimal": ("numeric", OID_FLOAT8, None, None),
+    "text": ("text", OID_TEXT, None, None),
+    "varchar": ("text", OID_TEXT, None, None),
+    "character varying": ("text", OID_TEXT, None, None),
+    "char": ("text", OID_TEXT, None, None),
+    "character": ("text", OID_TEXT, None, None),
+    "bpchar": ("text", OID_TEXT, None, None),
+    "name": ("text", OID_TEXT, None, None),
+    "citext": ("text", OID_TEXT, None, None),
+    "uuid": ("text", OID_TEXT, None, None),
+    "boolean": ("bool", OID_BOOL, None, None),
+    "bool": ("bool", OID_BOOL, None, None),
+    "json": ("json", OID_JSON, None, None),
+    "jsonb": ("json", OID_JSON, None, None),
+    "date": ("temporal", OID_TEXT, None, None),
+    "timestamp": ("temporal", OID_TEXT, None, None),
+    "timestamp without time zone": ("temporal", OID_TEXT, None, None),
+    "timestamp with time zone": ("temporal", OID_TEXT, None, None),
+    "timestamptz": ("temporal", OID_TEXT, None, None),
+    "time": ("temporal", OID_TEXT, None, None),
+    "time without time zone": ("temporal", OID_TEXT, None, None),
+    "time with time zone": ("temporal", OID_TEXT, None, None),
+    "timetz": ("temporal", OID_TEXT, None, None),
+    "interval": ("temporal", OID_TEXT, None, None),
+}
+_TRUE_WORDS = frozenset({"t", "true", "y", "yes", "on", "1"})
+_FALSE_WORDS = frozenset({"f", "false", "n", "no", "off", "0"})
 # Column names and OIDs of each table function. `generate_series` widens to
 # float8 when its arguments are not all integers, so the static entry is the
 # integer shape; the evaluated path overrides it from the arguments.
@@ -1014,6 +1067,202 @@ def _check_alias_columns(alias: str, columns, names) -> None:
             f"{len(names)} columns specified",
             "42P10",
         )
+
+
+def _check_record_columns(names) -> None:
+    """A column definition list cannot name a column twice."""
+    seen = set()
+    for name in names:
+        if name in seen:
+            raise SQLError(
+                f'column "{name}" specified more than once', "42701"
+            )
+        seen.add(name)
+
+
+def _record_type_spec(data_type: str):
+    """Resolve a declared column type to `(kind, oid, low, high, detail)`.
+
+    Type modifiers are dropped, so `numeric(10, 2)` and `varchar(12)` resolve to
+    their base type. An array type carries the element spec in `detail`.
+    """
+    base = re.sub(r"\([^)]*\)", "", data_type).strip()
+    base = re.sub(r"\s+", " ", base).lower()
+    if base.endswith("[]"):
+        return ("array", OID_TEXT, None, None, _record_type_spec(base[:-2]))
+    spec = RECORD_TYPE_SPECS.get(base)
+    if spec is None:
+        raise SQLError(f'type "{data_type}" does not exist', "42704")
+    return spec + (base,)
+
+
+def _record_type_oid(data_type: str) -> int:
+    return _record_type_spec(data_type)[1]
+
+
+def _json_record_value(value, data_type: str):
+    """Read one JSON field as the declared column type, PostgreSQL style.
+
+    A missing key and a JSON null both answer SQL NULL. A JSON object or array
+    only fits a `text`/`json` column or an array column; a scalar target
+    refuses it the way the type input function does.
+    """
+    return _json_record_coerce(value, _record_type_spec(data_type), data_type)
+
+
+def _json_record_coerce(value, spec, label: str):
+    kind, _oid, low, high, detail = spec
+    if value is None:
+        return None
+    if kind == "array":
+        if not isinstance(value, list):
+            raise SQLError(
+                f"cannot cast JSON {_json_type(value)} to type {label}", "22P02"
+            )
+        return [_json_record_coerce(item, detail, label) for item in value]
+    if kind == "int":
+        if isinstance(value, bool):
+            raise SQLError(f"cannot cast JSON boolean to type {label}", "22P02")
+        if isinstance(value, float):
+            if not value.is_integer():
+                raise SQLError(
+                    f'invalid input syntax for type {label}: "{_json_as_text(value)}"',
+                    "22P02",
+                )
+            number = int(value)
+        elif isinstance(value, int):
+            number = value
+        elif isinstance(value, str):
+            try:
+                number = int(value.strip())
+            except ValueError:
+                raise SQLError(
+                    f'invalid input syntax for type {label}: "{value}"', "22P02"
+                ) from None
+        else:
+            raise SQLError(
+                f"cannot cast JSON {_json_type(value)} to type {label}", "22P02"
+            )
+        if (low is not None and number < low) or (high is not None and number > high):
+            raise SQLError(
+                f'value "{number}" is out of range for type {label}', "22003"
+            )
+        return number
+    if kind in ("float", "numeric"):
+        if isinstance(value, bool):
+            raise SQLError(f"cannot cast JSON boolean to type {label}", "22P02")
+        if isinstance(value, (int, float)):
+            return float(value)
+        if isinstance(value, str):
+            try:
+                return float(value.strip())
+            except ValueError:
+                raise SQLError(
+                    f'invalid input syntax for type {label}: "{value}"', "22P02"
+                ) from None
+        raise SQLError(
+            f"cannot cast JSON {_json_type(value)} to type {label}", "22P02"
+        )
+    if kind == "bool":
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            word = value.strip().lower()
+            if word in _TRUE_WORDS:
+                return True
+            if word in _FALSE_WORDS:
+                return False
+            raise SQLError(
+                f'invalid input syntax for type boolean: "{value}"', "22P02"
+            )
+        if isinstance(value, int) and value in (0, 1):
+            return bool(value)
+        raise SQLError(
+            f"cannot cast JSON {_json_type(value)} to type {label}", "22P02"
+        )
+    if kind == "text":
+        return _json_as_text(value)
+    if kind == "json":
+        if isinstance(value, str):
+            try:
+                return json.loads(value)
+            except (json.JSONDecodeError, RecursionError):
+                raise SQLError(
+                    f'invalid input syntax for type {label}: "{value}"', "22P02"
+                ) from None
+        return value
+    if kind == "temporal":
+        if isinstance(value, str):
+            return value
+        raise SQLError(
+            f"cannot cast JSON {_json_type(value)} to type {label}", "22P02"
+        )
+    raise SQLError(f'type "{label}" does not exist', "42704")
+
+
+def _json_record_documents(name: str, argument):
+    """The JSON objects `json_to_record[set]` reads, one per output row."""
+    is_set = name.endswith("recordset")
+    if argument is None:
+        return [] if is_set else [{}]
+    value = argument
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (json.JSONDecodeError, RecursionError):
+            raise SQLError("invalid input syntax for type json", "22P02") from None
+    if is_set:
+        if not isinstance(value, list):
+            raise SQLError(f"cannot call {name} on a non-array", "22023")
+        documents = []
+        for element in value:
+            if not isinstance(element, dict):
+                raise SQLError(f"cannot call {name} on a non-object", "22023")
+            documents.append(element)
+        return documents
+    if isinstance(value, list):
+        raise SQLError(f"cannot call {name} on an array", "22023")
+    if not isinstance(value, dict):
+        raise SQLError(f"cannot call {name} on a non-object", "22023")
+    return [value]
+
+
+def _postgres_json_object(name: str, args):
+    """`json_object(text[])` and `json_object(keys text[], values text[])`.
+
+    PostgreSQL has no scalar key/value `json_object`; the pairs arrive as one
+    alternating array or as two parallel arrays, and each value renders as a
+    JSON string because the declared element type is `text`. A later duplicate
+    key wins, as it does when PostgreSQL builds the object.
+    """
+    if any(argument is None for argument in args):
+        return None
+    if len(args) == 1:
+        array = _unwrap_value(args[0])
+        if not isinstance(array, (list, tuple)):
+            raise SQLError(f"function {name}(unknown) does not exist", "42883")
+        if len(array) % 2:
+            raise SQLError("array must have even number of elements", "22023")
+        keys, values = array[0::2], array[1::2]
+    elif len(args) == 2:
+        keys, values = _unwrap_value(args[0]), _unwrap_value(args[1])
+        if not isinstance(keys, (list, tuple)) or not isinstance(
+            values, (list, tuple)
+        ):
+            raise SQLError(
+                f"function {name}(unknown, unknown) does not exist", "42883"
+            )
+        if len(keys) != len(values):
+            raise SQLError("mismatched array lengths", "22023")
+    else:
+        raise SQLError(f"function {name}(...) does not exist", "42883")
+    pairs: dict[str, object] = {}
+    for key, value in zip(keys, values):
+        key = _unwrap_value(key)
+        if key is None:
+            raise SQLError("null value not allowed for object key", "22004")
+        pairs[str(key)] = _json_as_text(_unwrap_value(value))
+    return _JsonRaw(_json_dump(pairs))
 
 
 def _column_refs(expression):
@@ -6962,6 +7211,22 @@ class Engine:
         available when the result shape is needed.
         """
         name = item.name.lower().split(".")[-1]
+        if name in JSON_RECORD_SRFS:
+            if not item.definitions:
+                raise SQLError(RECORD_LIST_REQUIRED, "42601")
+            columns = [definition.name for definition in item.definitions]
+            _check_record_columns(columns)
+            oids = [
+                _record_type_oid(definition.data_type)
+                for definition in item.definitions
+            ]
+            if item.ordinality:
+                columns.append("ordinality")
+                oids.append(OID_INT8)
+            return [
+                SourceColumn(item.alias, column, oid)
+                for column, oid in zip(columns, oids)
+            ]
         if name == "unnest" and len(item.args) > 1:
             columns = ["unnest"] * len(item.args)
             oids = [OID_TEXT] * len(item.args)
@@ -10987,6 +11252,11 @@ class Engine:
 
     def _table_function_values(self, name: str, args, label: str, max_rows=None):
         """Columns, OIDs, and rows of one table function, before FROM aliasing."""
+        if name in JSON_RECORD_SRFS:
+            raise SQLError(
+                RECORD_LIST_REQUIRED,
+                "42601",
+            )
         if name == "generate_series":
             if any(
                 isinstance(value, _Interval)
@@ -11146,6 +11416,9 @@ class Engine:
     def _table_function_rows(
         self, item: TableFunctionRef, params, outer_row: dict | None = None
     ) -> tuple[list[dict], list[SourceColumn]]:
+        name = item.name.lower().split(".")[-1]
+        if name in JSON_RECORD_SRFS:
+            return self._json_record_rows(item, name, params, outer_row)
         if outer_row is not None:
             self._outer_rows.append(outer_row)
         try:
@@ -11155,7 +11428,6 @@ class Engine:
         finally:
             if outer_row is not None:
                 self._outer_rows.pop()
-        name = item.name.lower().split(".")[-1]
         rows, columns, oids = self._table_function_values(name, args, item.name)
         if len(rows) > MAX_TABLE_FUNCTION_ROWS:
             raise SQLError("table function returned too many rows", "54000")
@@ -11174,6 +11446,60 @@ class Engine:
         for index, values in enumerate(rows, start=1):
             if item.ordinality:
                 values = tuple(values) + (index,)
+            row = {}
+            for column, value in zip(columns, values):
+                row[column] = value
+                row[_qualify(item.alias, column)] = value
+            result_rows.append(row)
+        return result_rows, [
+            SourceColumn(item.alias, column, oid)
+            for column, oid in zip(columns, oids)
+        ]
+
+    def _json_record_rows(
+        self,
+        item: TableFunctionRef,
+        name: str,
+        params,
+        outer_row: dict | None = None,
+    ) -> tuple[list[dict], list[SourceColumn]]:
+        if not item.definitions:
+            raise SQLError(
+                RECORD_LIST_REQUIRED,
+                "42601",
+            )
+        if outer_row is not None:
+            self._outer_rows.append(outer_row)
+        try:
+            args = [
+                self._eval(argument, {}, params, {}) for argument in item.args
+            ]
+        finally:
+            if outer_row is not None:
+                self._outer_rows.pop()
+        if len(args) != 1:
+            raise SQLError(f"{name} takes exactly one argument", "42883")
+        columns = [definition.name for definition in item.definitions]
+        _check_record_columns(columns)
+        oids = [
+            _record_type_oid(definition.data_type) for definition in item.definitions
+        ]
+        if item.ordinality:
+            columns.append("ordinality")
+            oids.append(OID_INT8)
+        documents = _json_record_documents(name, args[0])
+        if len(documents) > MAX_TABLE_FUNCTION_ROWS:
+            raise SQLError("table function returned too many rows", "54000")
+        result_rows = []
+        for index, document in enumerate(documents, start=1):
+            values = [
+                _json_record_value(
+                    document.get(definition.name), definition.data_type
+                )
+                for definition in item.definitions
+            ]
+            if item.ordinality:
+                values.append(index)
             row = {}
             for column, value in zip(columns, values):
                 row[column] = value
@@ -20131,7 +20457,11 @@ class Engine:
                 except json.JSONDecodeError:
                     return value
             return value
-        if name == "json_object":
+        if name in ("json_object", "jsonb_object"):
+            if self.dialect.json_object_form == "array":
+                return _postgres_json_object(name, args)
+            if name == "jsonb_object":
+                raise SQLError(f"function does not exist: {name}", "42883")
             if len(args) % 2:
                 raise SQLError("json_object needs key/value pairs", "42883")
             return {
@@ -20140,6 +20470,11 @@ class Engine:
             }
         if name == "json_array":
             return list(args)
+        if name in JSON_RECORD_SRFS:
+            raise SQLError(
+                RECORD_LIST_REQUIRED,
+                "42601",
+            )
         raise SQLError(f"function does not exist: {expression.name}", "42883")
 
     @staticmethod

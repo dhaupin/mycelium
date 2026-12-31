@@ -58,11 +58,13 @@ DOCUMENTED_MISSING = {
     },
 }
 
-# Implemented, but only for a row argument: a scalar call is a missing function.
+# Implemented, but only for a row or array argument: a scalar call is a missing
+# function. `json_object` reads its pairs from one alternating array or two
+# parallel arrays on PostgreSQL, so `json_object(1)` is genuinely absent.
 ROW_ARGUMENT = {
     "mysql": set(),
     "sqlite": set(),
-    "postgres": {"row_to_json"},
+    "postgres": {"row_to_json", "json_object", "jsonb_object"},
 }
 
 SHAPES = (
